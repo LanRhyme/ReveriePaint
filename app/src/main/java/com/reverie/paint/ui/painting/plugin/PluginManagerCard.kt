@@ -62,9 +62,10 @@ import com.reverie.paint.core.requestInstallMarketPlugin
 import com.reverie.paint.core.setPluginEnabled
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 无边框纯色阶层插件卡片: 点击左侧主区域或右侧箭头打开详情弹窗, 开关独立交互不串扰
@@ -73,12 +74,12 @@ import com.reverie.paint.ui.theme.Theme
 internal fun PluginCard(
     vm: PaintViewModel,
     plugin: InstalledPlugin,
-    containerColor: Color = Theme.current.panel,
+    containerColor: Color = RevoTheme.colors.panel,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val localized = vm.pluginTexts[plugin.id]
     val manifest = plugin.manifest
-    val shape = RoundedCornerShape(Theme.corners.card)
+    val shape = RoundedCornerShape(RevoTheme.corners.card)
     val interaction = remember { MutableInteractionSource() }
     val marketEntry = remember(vm.pluginMarketCatalog, plugin.id) {
         vm.findMarketEntry(plugin.id)
@@ -98,7 +99,7 @@ internal fun PluginCard(
             .background(containerColor),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 主体点击区: 与右侧 ReSwitch 物理隔离
+        // 主体点击区: 与右侧 RevoSwitch 物理隔离
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -196,21 +197,21 @@ internal fun PluginCard(
             }
         }
 
-        // 右侧独立控制区: ReSwitch 不在 clickable 祖先下
+        // 右侧独立控制区: RevoSwitch 不在 clickable 祖先下
         Row(
             modifier = Modifier.padding(end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReSwitch(
+            RevoSwitch(
                 checked = plugin.enabled,
-                onChecked = { vm.setPluginEnabled(plugin.id, it) },
+                onCheckedChange = { vm.setPluginEnabled(plugin.id, it) },
                 enabled = !plugin.isBroken,
             )
             Spacer(Modifier.width(4.dp))
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .clickable { vm.openPluginDetail(plugin.id) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -225,7 +226,7 @@ internal fun PluginCard(
     }
 }
 
-/** 轻量状态/类型角标 (统一 Theme.corners.xs 用户圆角) */
+/** 轻量状态/类型角标 (统一 RevoTheme.corners.xs 用户圆角) */
 @Composable
 internal fun PluginStatusPill(
     text: String,

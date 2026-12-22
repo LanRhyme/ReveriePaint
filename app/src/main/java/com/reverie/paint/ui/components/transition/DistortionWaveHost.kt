@@ -87,7 +87,6 @@ import com.reverie.paint.model.WaveSize
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,6 +95,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import com.reverie.paint.core.isCurrentlyDark
+import top.reverienook.revo.ui.glassBorder
 
 private enum class WavePhase {
     IDLE,

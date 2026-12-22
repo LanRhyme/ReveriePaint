@@ -42,12 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.pressScale
 
 @Composable
 internal fun GallerySelectionBottomBar(

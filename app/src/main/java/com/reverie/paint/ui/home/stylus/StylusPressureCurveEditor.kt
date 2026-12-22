@@ -52,10 +52,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoDialogSurface
 
 /**
  * 紧凑型压力曲线预览卡片 (用于设置主页，不拦截任何外层垂直滚动)
@@ -68,7 +69,7 @@ internal fun CompactPressureCurveCard(
     onOpenEditDialog: () -> Unit,
     onOpenHelpDialog: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val presetNames = listOf(
         stringResource(R.string.stylus_curve_preset_linear),
         stringResource(R.string.stylus_curve_preset_soft),
@@ -83,7 +84,7 @@ internal fun CompactPressureCurveCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Theme.cornerShape(14.dp))
+                .clip(RevoTheme.corners.shape(14.dp))
                 .background(colors.panelHi)
                 .clickable(onClick = onOpenEditDialog)
                 .padding(12.dp),
@@ -91,7 +92,7 @@ internal fun CompactPressureCurveCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // 只读微缩曲线渲染区 (纯 Canvas 绘制，0 触摸拦截)
-            val miniPreviewShape = Theme.cornerShape(10.dp)
+            val miniPreviewShape = RevoTheme.corners.shape(10.dp)
             Box(
                 modifier = Modifier
                     .size(width = 110.dp, height = 90.dp)
@@ -99,12 +100,12 @@ internal fun CompactPressureCurveCard(
                     .background(colors.panel)
                     .border(1.dp, colors.hairline, miniPreviewShape),
             ) {
+                val gridColor = Theme.current.gridLine.copy(alpha = 0.5f)
                 Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
                     val w = size.width
                     val h = size.height
 
                     // 2x2 辅助网格
-                    val gridColor = colors.gridLine.copy(alpha = 0.5f)
                     drawLine(gridColor, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), 1.dp.toPx())
                     drawLine(gridColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1.dp.toPx())
 
@@ -142,7 +143,7 @@ internal fun CompactPressureCurveCard(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Theme.corners.xs))
+                            .clip(RoundedCornerShape(RevoTheme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
@@ -170,7 +171,7 @@ internal fun CompactPressureCurveCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(Theme.cornerShape(6.dp))
+                            .clip(RevoTheme.corners.shape(6.dp))
                             .background(colors.accent.copy(alpha = 0.12f))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center,
@@ -207,7 +208,7 @@ internal fun CompactPressureCurveCard(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(colors.panelHi)
                     .clickable { onSelectPreset(0) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -261,7 +262,7 @@ internal fun PressureCurveDetailDialog(
     onSelectPreset: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var showHelpDialog by remember { mutableStateOf(false) }
 
     Dialog(
@@ -273,8 +274,8 @@ internal fun PressureCurveDetailDialog(
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 680.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
+                .revoDialogSurface(
+                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(20.dp),
@@ -337,7 +338,7 @@ internal fun PressureCurveDetailDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
                             .background(colors.panelHi)
                             .clickable { onSelectPreset(0) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -410,12 +411,9 @@ internal fun PressureCurveDetailDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.common_done),
-                        onClick = onDismiss,
-                        textColor = colors.accent,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    RevoTextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.common_done), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -437,13 +435,13 @@ internal fun StylusTestStrokeCanvas(
     curvePoints: List<Offset>,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var strokes by remember { mutableStateOf(listOf<TestStroke>()) }
     var currentStrokePoints by remember { mutableStateOf<List<TestStrokePoint>?>(null) }
     var currentRawPressure by remember { mutableFloatStateOf(0f) }
     var currentMappedPressure by remember { mutableFloatStateOf(0f) }
 
-    val padShape = Theme.cornerShape(14.dp)
+    val padShape = RevoTheme.corners.shape(14.dp)
     Box(
         modifier = modifier
             .clip(padShape)
@@ -530,7 +528,7 @@ internal fun StylusTestStrokeCanvas(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
-                    .clip(Theme.cornerShape(6.dp))
+                    .clip(RevoTheme.corners.shape(6.dp))
                     .background(colors.panel.copy(alpha = 0.85f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
@@ -578,14 +576,14 @@ internal fun PressureCurveEditor(
     points: List<Offset>,
     onPointsChanged: (List<Offset>) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val currentPoints by rememberUpdatedState(points)
     val currentOnPointsChanged by rememberUpdatedState(onPointsChanged)
     var draggingPointIdx by remember { mutableIntStateOf(-1) }
     var lastTapTime by remember { mutableStateOf(0L) }
     var lastTapIndex by remember { mutableIntStateOf(-1) }
 
-    val editorShape = Theme.cornerShape(14.dp)
+    val editorShape = RevoTheme.corners.shape(14.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -712,12 +710,12 @@ internal fun PressureCurveEditor(
                 }
             },
     ) {
+        val gridColor = Theme.current.gridLine
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
             // 4x4 细网格
-            val gridColor = colors.gridLine
             for (i in 1..3) {
                 val gx = w * (i / 4f)
                 val gy = h * (i / 4f)
@@ -817,8 +815,8 @@ internal fun CurvePresetIcon(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = Theme.current
-    val chipShape = RoundedCornerShape(Theme.corners.sm)
+    val colors = RevoTheme.colors
+    val chipShape = RoundedCornerShape(RevoTheme.corners.sm)
     Box(
         modifier = Modifier
             .size(34.dp)
@@ -870,10 +868,10 @@ internal fun CurvePresetIcon(
 
 @Composable
 internal fun PressureCurveHelpDialog(onDismiss: () -> Unit) {
-    val colors = Theme.current
-    ReDialogSurface(
+    val colors = RevoTheme.colors
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Theme.corners.dialog),
+        shape = RoundedCornerShape(RevoTheme.corners.dialog),
         containerColor = colors.panel,
         modifier = Modifier.width(340.dp),
     ) {
@@ -895,7 +893,9 @@ internal fun PressureCurveHelpDialog(onDismiss: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            ReTextButton(stringResource(R.string.stylus_curve_i_know), onDismiss, textColor = colors.accent, fontWeight = FontWeight.Bold)
+            RevoTextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.stylus_curve_i_know), fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

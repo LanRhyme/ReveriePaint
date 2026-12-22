@@ -17,16 +17,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -39,13 +35,14 @@ import com.reverie.paint.R
 import com.reverie.paint.core.CrashHandler
 import com.reverie.paint.core.telemetry.TelemetryPrefs
 import com.reverie.paint.core.telemetry.TelemetryReporter
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 fun CrashReportDialog(
@@ -80,7 +77,7 @@ fun CrashReportDialog(
                 .widthIn(max = 560.dp)
                 .heightIn(max = 680.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -254,7 +251,9 @@ fun CrashReportDialog(
                                 lineHeight = 15.sp,
                             )
                         }
-                        ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
+                        PaintRevoTheme {
+                            RevoTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
+                        }
                     }
                 }
 
@@ -265,8 +264,7 @@ fun CrashReportDialog(
                 ) {
                     // 仅当日志不长时才允许复制
                     if (canCopy) {
-                        ReTextButton(
-                            text = stringResource(R.string.crash_report_copy),
+                        RevoTextButton(
                             onClick = {
                                 val ok = CrashHandler.copyToClipboard(context, logInfo.content)
                                 if (ok) {
@@ -274,13 +272,14 @@ fun CrashReportDialog(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                        )
+                        ) {
+                            Text(stringResource(R.string.crash_report_copy))
+                        }
                     }
 
                     // 导出到 Downloads
                     val saveSuccessPattern = stringResource(R.string.diagnostics_save_success_toast)
-                    ReTextButton(
-                        text = stringResource(R.string.crash_report_export),
+                    RevoTextButton(
                         onClick = {
                             val savedPath = CrashHandler.exportCrashLogToDownloads(
                                 context,
@@ -298,16 +297,19 @@ fun CrashReportDialog(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        Text(stringResource(R.string.crash_report_export))
+                    }
 
                     // 系统文件分享
-                    ReTextButton(
-                        text = stringResource(R.string.crash_report_share),
+                    RevoTextButton(
                         onClick = {
                             CrashHandler.shareCrashLog(context, logInfo.file)
                         },
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        Text(stringResource(R.string.crash_report_share))
+                    }
                 }
 
                 // 上报状态说明。默认是自动上报, 所以不再放一个"点了也没区别"的按钮;
@@ -337,12 +339,7 @@ fun CrashReportDialog(
                             modifier = Modifier.weight(1f),
                         )
                         if (!sent && !autoOn) {
-                            ReTextButton(
-                                text = if (uploading) {
-                                    stringResource(R.string.crash_report_uploading)
-                                } else {
-                                    stringResource(R.string.crash_report_upload_once)
-                                },
+                            RevoTextButton(
                                 onClick = {
                                     if (!uploading) {
                                         uploading = true
@@ -357,21 +354,30 @@ fun CrashReportDialog(
                                         }
                                     }
                                 },
-                            )
+                            ) {
+                                Text(
+                                    if (uploading) {
+                                        stringResource(R.string.crash_report_uploading)
+                                    } else {
+                                        stringResource(R.string.crash_report_upload_once)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
 
                 // 忽略 / 已知晓
-                ReTextButton(
-                    text = stringResource(R.string.crash_report_dismiss),
+                RevoTextButton(
                     onClick = {
                         CrashHandler.markLatestLogAsSeen(context, logInfo.timestamp)
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth(),
                     primary = true,
-                )
+                ) {
+                    Text(stringResource(R.string.crash_report_dismiss))
+                }
             }
         }
     }

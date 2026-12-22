@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.dialog
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,10 +14,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -26,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -43,13 +39,13 @@ import com.reverie.paint.model.DownloadStatus
 import com.reverie.paint.model.ReleaseInfo
 import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import java.util.Locale
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 fun UpdateDialog(
@@ -79,7 +75,7 @@ fun UpdateDialog(
                 .widthIn(max = 480.dp)
                 .heightIn(max = 620.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -233,7 +229,9 @@ fun UpdateDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
+                    PaintRevoTheme {
+                        RevoTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -423,56 +421,58 @@ fun UpdateDialog(
                     ) {
                         when (status) {
                             DownloadStatus.IDLE, DownloadStatus.CANCELED -> {
-                                ReTextButton(
-                                    text = stringResource(R.string.common_later),
-                                    onClick = onDismiss,
-                                    textColor = Morandi.subText,
-                                )
+                                RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                                    Text(stringResource(R.string.common_later))
+                                }
 
-                                ReTextButton(
-                                    text = stringResource(R.string.dialog_update_btn_update),
+                                RevoTextButton(
                                     onClick = { UpdateManager.startDownload(context, release) },
                                     primary = true,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                ) {
+                                    Text(
+                                        stringResource(R.string.dialog_update_btn_update),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
 
                             DownloadStatus.DOWNLOADING -> {
-                                ReTextButton(
-                                    text = stringResource(R.string.common_cancel),
+                                RevoTextButton(
                                     onClick = { UpdateManager.cancelDownload() },
-                                    textColor = Morandi.subText,
-                                )
+                                    contentColor = Morandi.subText,
+                                ) {
+                                    Text(stringResource(R.string.common_cancel))
+                                }
 
-                                ReTextButton(
-                                    text = stringResource(R.string.dialog_update_btn_background),
-                                    onClick = { onDismiss() },
-                                    textColor = colors.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
+                                RevoTextButton(onClick = { onDismiss() }, contentColor = colors.text) {
+                                    Text(
+                                        stringResource(R.string.dialog_update_btn_background),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
                             }
 
                             DownloadStatus.FAILED -> {
-                                ReTextButton(
-                                    text = stringResource(R.string.common_close),
-                                    onClick = onDismiss,
-                                    textColor = Morandi.subText,
-                                )
+                                RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                                    Text(stringResource(R.string.common_close))
+                                }
 
-                                ReTextButton(
-                                    text = stringResource(R.string.dialog_update_btn_retry),
+                                RevoTextButton(
                                     onClick = { UpdateManager.startDownload(context, release) },
                                     primary = true,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                ) {
+                                    Text(
+                                        stringResource(R.string.dialog_update_btn_retry),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
 
                             DownloadStatus.COMPLETED -> {
-                                ReTextButton(
-                                    text = stringResource(R.string.dialog_update_btn_install),
+                                RevoTextButton(
                                     onClick = {
                                         val file = UpdateManager.downloadedApkFile
                                         if (file != null) {
@@ -480,9 +480,13 @@ fun UpdateDialog(
                                         }
                                     },
                                     primary = true,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                ) {
+                                    Text(
+                                        stringResource(R.string.dialog_update_btn_install),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         }
                     }

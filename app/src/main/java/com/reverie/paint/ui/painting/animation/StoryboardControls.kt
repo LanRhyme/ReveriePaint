@@ -64,10 +64,10 @@ import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationSplitStoryboardCue
 import com.reverie.paint.core.animationUpdateStoryboardCue
 import com.reverie.paint.model.SrtStoryboard
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 @Composable
 internal fun StoryboardImportButton(vm: PaintViewModel) {
@@ -77,14 +77,17 @@ internal fun StoryboardImportButton(vm: PaintViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.animationImportSrt(uri)
     }
-    ReTextButton(
-        text = stringResource(if (vm.anim.storyboard.importing) R.string.anim_importing else R.string.srt_import_title),
-        textColor = Morandi.text,
-        fontSize = 12.sp,
+    RevoTextButton(
+        contentColor = Morandi.text,
         onClick = { if (!vm.anim.storyboard.importing && !vm.isImportingMedia) confirm = true },
         enabled = !vm.anim.storyboard.importing && !vm.isImportingMedia,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-    )
+    ) {
+        Text(
+            stringResource(if (vm.anim.storyboard.importing) R.string.anim_importing else R.string.srt_import_title),
+            fontSize = 12.sp,
+        )
+    }
     if (confirm) {
         val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { confirm = false }) {
@@ -109,37 +112,36 @@ internal fun StoryboardImportButton(vm: PaintViewModel) {
                     fontSize = 13.sp,
                 )
                 Spacer(Modifier.height(14.dp))
-                ReTextButton(
-                    text = stringResource(R.string.srt_import_text),
-                    textColor = Morandi.text,
-                    fontSize = 13.sp,
+                RevoTextButton(
+                    contentColor = Morandi.text,
                     onClick = {
                         confirm = false
                         pastedText = ""
                         showTextImport = true
                     },
                     modifier = Modifier.fillMaxWidth(),
-                )
+                ) {
+                    Text(stringResource(R.string.srt_import_text), fontSize = 13.sp)
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.srt_close),
-                        onClick = { confirm = false },
-                        textColor = Morandi.subText,
-                    )
+                    RevoTextButton(onClick = { confirm = false }, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.srt_close))
+                    }
                     Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.srt_choose_file),
+                    RevoTextButton(
                         onClick = {
                             confirm = false
                             // Many Android document providers label .srt as application/octet-stream.
                             picker.launch(arrayOf("*/*"))
                         },
                         primary = true,
-                    )
+                    ) {
+                        Text(stringResource(R.string.srt_choose_file))
+                    }
                 }
             }
         }
@@ -189,21 +191,20 @@ internal fun StoryboardImportButton(vm: PaintViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.srt_close),
-                        onClick = { showTextImport = false },
-                        textColor = Morandi.subText,
-                    )
+                    RevoTextButton(onClick = { showTextImport = false }, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.srt_close))
+                    }
                     Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.srt_import_text_confirm),
+                    RevoTextButton(
                         enabled = pastedText.isNotBlank() && !vm.anim.storyboard.importing && !vm.isImportingMedia,
                         onClick = {
                             vm.animationImportText(pastedText)
                             showTextImport = false
                         },
                         primary = true,
-                    )
+                    ) {
+                        Text(stringResource(R.string.srt_import_text_confirm))
+                    }
                 }
             }
         }
@@ -223,14 +224,17 @@ internal fun StoryboardPdfExportButton(vm: PaintViewModel) {
     ) { uri ->
         if (uri != null) vm.animationExportStoryboardPdf(uri, pendingCells)
     }
-    ReTextButton(
-        text = stringResource(if (state.exportingPdf) R.string.srt_pdf_exporting else R.string.srt_pdf_export),
-        textColor = Morandi.text,
-        fontSize = 12.sp,
+    RevoTextButton(
+        contentColor = Morandi.text,
         onClick = { if (!state.exportingPdf) chooseLayout = true },
         enabled = !state.exportingPdf,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-    )
+    ) {
+        Text(
+            stringResource(if (state.exportingPdf) R.string.srt_pdf_exporting else R.string.srt_pdf_export),
+            fontSize = 12.sp,
+        )
+    }
     if (chooseLayout) {
         val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { chooseLayout = false }) {
@@ -255,8 +259,7 @@ internal fun StoryboardPdfExportButton(vm: PaintViewModel) {
                     fontSize = 13.sp,
                 )
                 Spacer(Modifier.height(14.dp))
-                ReTextButton(
-                    text = stringResource(R.string.srt_pdf_four),
+                RevoTextButton(
                     primary = true,
                     onClick = {
                         chooseLayout = false
@@ -264,28 +267,29 @@ internal fun StoryboardPdfExportButton(vm: PaintViewModel) {
                         picker.launch(landscapeName)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                )
+                ) {
+                    Text(stringResource(R.string.srt_pdf_four))
+                }
                 Spacer(Modifier.height(8.dp))
-                ReTextButton(
-                    text = stringResource(R.string.srt_pdf_six),
-                    textColor = Morandi.text,
+                RevoTextButton(
+                    contentColor = Morandi.text,
                     onClick = {
                         chooseLayout = false
                         pendingCells = 6
                         picker.launch(portraitName)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                )
+                ) {
+                    Text(stringResource(R.string.srt_pdf_six))
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.srt_close),
-                        onClick = { chooseLayout = false },
-                        textColor = Morandi.subText,
-                    )
+                    RevoTextButton(onClick = { chooseLayout = false }, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.srt_close))
+                    }
                 }
             }
         }
@@ -417,17 +421,17 @@ internal fun StoryboardReferenceBar(
                                             }
                                         },
                                 )
-                                ReTextButton(
-                                    text = stringResource(R.string.srt_delete_cue),
-                                    textColor = Morandi.error,
-                                    fontSize = 11.5.sp,
+                                RevoTextButton(
+                                    contentColor = Morandi.error,
                                     enabled = state.singleFrameMode && !mappingMissing &&
-                                        !state.adding && !state.importing,
+                                    !state.adding && !state.importing,
                                     onClick = {
                                         pendingDeleteIndex = index
                                         showList = false
                                     },
-                                )
+                                ) {
+                                    Text(stringResource(R.string.srt_delete_cue), fontSize = 11.5.sp)
+                                }
                             }
                             StoryboardCueEditor(
                                 vm = vm,
@@ -462,11 +466,9 @@ internal fun StoryboardReferenceBar(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.srt_close),
-                        onClick = { showList = false },
-                        primary = true,
-                    )
+                    RevoTextButton(onClick = { showList = false }, primary = true) {
+                        Text(stringResource(R.string.srt_close))
+                    }
                 }
             }
         }
@@ -499,14 +501,11 @@ internal fun StoryboardReferenceBar(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.srt_close),
-                        onClick = { pendingDeleteIndex = -1 },
-                        textColor = Morandi.subText,
-                    )
+                    RevoTextButton(onClick = { pendingDeleteIndex = -1 }, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.srt_close))
+                    }
                     Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.srt_delete_cue_confirm),
+                    RevoTextButton(
                         onClick = {
                             val index = pendingDeleteIndex
                             pendingDeleteIndex = -1
@@ -514,7 +513,9 @@ internal fun StoryboardReferenceBar(
                         },
                         containerColor = Morandi.error,
                         contentColor = androidx.compose.ui.graphics.Color.White,
-                    )
+                    ) {
+                        Text(stringResource(R.string.srt_delete_cue_confirm))
+                    }
                 }
             }
         }
@@ -547,21 +548,20 @@ internal fun StoryboardReferenceBar(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.srt_close),
-                        onClick = { showRemove = false },
-                        textColor = Morandi.subText,
-                    )
+                    RevoTextButton(onClick = { showRemove = false }, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.srt_close))
+                    }
                     Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.srt_remove_confirm),
+                    RevoTextButton(
                         onClick = {
                             showRemove = false
                             vm.animationRemoveStoryboardReference()
                         },
                         containerColor = Morandi.error,
                         contentColor = androidx.compose.ui.graphics.Color.White,
-                    )
+                    ) {
+                        Text(stringResource(R.string.srt_remove_confirm))
+                    }
                 }
             }
         }

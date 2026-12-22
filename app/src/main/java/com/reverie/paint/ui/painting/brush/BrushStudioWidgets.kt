@@ -23,14 +23,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,20 +61,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.TextUnit
-import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
@@ -84,6 +73,10 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 @Composable
 
 internal fun StudioGroupCard(
@@ -102,7 +95,7 @@ internal fun StudioGroupCard(
         ) {
             Text(
                 text = title,
-                color = Morandi.accent,
+                color = RevoTheme.colors.accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.5.sp,
@@ -112,8 +105,8 @@ internal fun StudioGroupCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Theme.cornerShape(16.dp))
-                .background(Morandi.panel)
+                .clip(RoundedCornerShape(RevoTheme.corners.lg))
+                .background(RevoTheme.colors.panel)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             content = content,
@@ -129,8 +122,8 @@ internal fun StudioCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(16.dp))
-            .background(Morandi.panel)
+            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .background(RevoTheme.colors.panel)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
@@ -144,7 +137,7 @@ internal fun StudioInnerDivider() {
             .fillMaxWidth()
             .padding(vertical = 2.dp)
             .height(0.8.dp)
-            .background(Morandi.text.copy(alpha = 0.06f)),
+            .background(RevoTheme.colors.text.copy(alpha = 0.06f)),
     )
 }
 
@@ -207,7 +200,7 @@ internal fun StudioGated(reason: String?, textSub: Color, content: @Composable (
 internal fun StudioSwitchItem(
     label: String,
     checked: Boolean,
-    textMain: Color = Morandi.text,
+    textMain: Color = RevoTheme.colors.text,
     subtitle: String? = null,
     labelFontSize: TextUnit = 13.sp,
     onCheckedChange: (Boolean) -> Unit,
@@ -228,42 +221,48 @@ internal fun StudioSwitchItem(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    color = Morandi.subText,
+                    color = RevoTheme.colors.subText,
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
                 )
             }
         }
         Spacer(Modifier.width(10.dp))
-        ReSwitch(
+        RevoSwitch(
             checked = checked,
-            onChecked = onCheckedChange,
+            onCheckedChange = onCheckedChange,
         )
     }
 }
 
 @Composable
 internal fun StudioRadioRow(name: String, selected: Boolean, textMain: Color, textSub: Color, onSelect: () -> Unit) {
+    val colors = RevoTheme.colors
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .pressScale(interaction, pressedScale = 0.98f)
             .clip(Theme.cornerShape(10.dp))
-            .background(if (selected) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (selected) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(interactionSource = interaction, indication = null) { onSelect() }
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             name,
-            color = if (selected) Morandi.accent else textMain,
+            color = if (selected) colors.accent else textMain,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
         if (selected) {
-            Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Morandi.accent, modifier = Modifier.size(16.dp))
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -279,7 +278,7 @@ internal fun StudioSliderItem(
     textMain: Color,
     textSub: Color,
     enabled: Boolean = true,
-    valuePillBg: Color = Morandi.panelHi,
+    valuePillBg: Color = RevoTheme.colors.panelHi,
     labelFontSize: TextUnit = 13.sp,
     onChange: (Double) -> Unit,
 ) {
@@ -312,13 +311,14 @@ internal fun StudioAngleDial(
     modifier: Modifier = Modifier,
     tipShape: Int = 0,
 ) {
+    val colors = RevoTheme.colors
     val safeRatio = ratio.coerceIn(0.08f, 1f)
     val normAngle = ((angle % 360f) + 360f) % 360f
 
     Box(
         modifier = modifier
-            .clip(Theme.cornerShape(12.dp))
-            .background(Morandi.panelHi)
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .background(colors.panelHi)
             .pointerInput(Unit) {
                 detectDragGestures { change, _ ->
                     change.consume()
@@ -338,7 +338,7 @@ internal fun StudioAngleDial(
 
             // Outer dial ring
             drawCircle(
-                color = Morandi.text.copy(alpha = 0.16f),
+                color = colors.text.copy(alpha = 0.16f),
                 radius = radius,
                 center = center,
                 style = Stroke(width = 1.2.dp.toPx()),
@@ -349,7 +349,7 @@ internal fun StudioAngleDial(
                 val tickRad = (i * 30f) * (Math.PI.toFloat() / 180f)
                 val innerR = radius - if (i % 3 == 0) 6.dp.toPx() else 3.5.dp.toPx()
                 drawLine(
-                    color = Morandi.text.copy(alpha = if (i % 3 == 0) 0.28f else 0.12f),
+                    color = colors.text.copy(alpha = if (i % 3 == 0) 0.28f else 0.12f),
                     start = Offset(center.x + cos(tickRad) * innerR, center.y + sin(tickRad) * innerR),
                     end = Offset(center.x + cos(tickRad) * radius, center.y + sin(tickRad) * radius),
                     strokeWidth = 1.dp.toPx(),
@@ -365,14 +365,14 @@ internal fun StudioAngleDial(
                 if (tipShape == 1) {
                     val cr = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                     drawRoundRect(
-                        color = Morandi.accent.copy(alpha = 0.22f),
+                        color = colors.accent.copy(alpha = 0.22f),
                         topLeft = tipTopLeft,
                         size = tipSize,
                         cornerRadius = cr,
                         style = Fill,
                     )
                     drawRoundRect(
-                        color = Morandi.accent.copy(alpha = 0.72f),
+                        color = colors.accent.copy(alpha = 0.72f),
                         topLeft = tipTopLeft,
                         size = tipSize,
                         cornerRadius = cr,
@@ -380,13 +380,13 @@ internal fun StudioAngleDial(
                     )
                 } else {
                     drawOval(
-                        color = Morandi.accent.copy(alpha = 0.22f),
+                        color = colors.accent.copy(alpha = 0.22f),
                         topLeft = tipTopLeft,
                         size = tipSize,
                         style = Fill,
                     )
                     drawOval(
-                        color = Morandi.accent.copy(alpha = 0.72f),
+                        color = colors.accent.copy(alpha = 0.72f),
                         topLeft = tipTopLeft,
                         size = tipSize,
                         style = Stroke(width = 1.2.dp.toPx()),
@@ -399,28 +399,28 @@ internal fun StudioAngleDial(
             val needleX = center.x + cos(rad) * (radius - 4.dp.toPx())
             val needleY = center.y + sin(rad) * (radius - 4.dp.toPx())
             drawLine(
-                color = Morandi.accent.copy(alpha = 0.85f),
+                color = colors.accent.copy(alpha = 0.85f),
                 start = center,
                 end = Offset(needleX, needleY),
                 strokeWidth = 1.8.dp.toPx(),
                 cap = StrokeCap.Round,
             )
             drawCircle(
-                color = Morandi.accent,
+                color = colors.accent,
                 radius = 3.2.dp.toPx(),
                 center = Offset(needleX, needleY),
             )
         }
         Text(
             text = "${normAngle.roundToInt()}°",
-            color = Morandi.text,
+            color = colors.text,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 3.dp)
                 .clip(Theme.cornerShape(6.dp))
-                .background(Morandi.panel.copy(alpha = 0.88f))
+                .background(colors.panel.copy(alpha = 0.88f))
                 .padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }
@@ -432,9 +432,9 @@ internal fun StudioSegmentedRow(
     options: List<Pair<Int, String>>,
     selected: Int,
     enabled: Boolean = true,
-    textMain: Color = Morandi.text,
-    textSub: Color = Morandi.subText,
-    trackColor: Color = Morandi.panelHi,
+    textMain: Color = RevoTheme.colors.text,
+    textSub: Color = RevoTheme.colors.subText,
+    trackColor: Color = RevoTheme.colors.panelHi,
     labelFontSize: TextUnit = 13.sp,
     onSelect: (Int) -> Unit,
 ) {
@@ -452,7 +452,7 @@ internal fun StudioSegmentedRow(
             fontWeight = FontWeight.Normal,
         )
         Box(modifier = Modifier.fillMaxWidth()) {
-            LiquidSegmentedBar(
+            RevoSegmentedBar(
                 count = options.size,
                 selectedIndex = selectedIdx,
                 onSelect = { idx ->
@@ -463,14 +463,14 @@ internal fun StudioSegmentedRow(
                     .height(36.dp)
                     .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
                 trackColor = trackColor,
-                pillColor = Morandi.accent,
-                trackCornerRadius = Theme.corners.md,
-                pillCornerRadius = Theme.corners.sm,
+                pillColor = RevoTheme.colors.accent,
+                trackCornerRadius = RevoTheme.corners.md,
+                pillCornerRadius = RevoTheme.corners.sm,
                 trackPadding = 3.dp,
             ) { idx, isActive ->
                 Text(
                     text = options[idx].second,
-                    color = if (isActive) Morandi.onAccent else textSub,
+                    color = if (isActive) RevoTheme.colors.onAccent else textSub,
                     fontSize = 12.sp,
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
@@ -501,9 +501,9 @@ internal fun StudioSelectorRow(
     valueText: String,
     subtitle: String? = null,
     enabled: Boolean = true,
-    textMain: Color = Morandi.text,
-    textSub: Color = Morandi.subText,
-    pillBg: Color = Morandi.panelHi,
+    textMain: Color = RevoTheme.colors.text,
+    textSub: Color = RevoTheme.colors.subText,
+    pillBg: Color = RevoTheme.colors.panelHi,
     labelFontSize: TextUnit = 13.sp,
     onClick: () -> Unit,
 ) {
@@ -534,13 +534,13 @@ internal fun StudioSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .clip(Theme.cornerShape(8.dp))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Text(
                     text = valueText,
-                    color = if (enabled) Morandi.accent else textSub.copy(alpha = 0.55f),
+                    color = if (enabled) RevoTheme.colors.accent else textSub.copy(alpha = 0.55f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,

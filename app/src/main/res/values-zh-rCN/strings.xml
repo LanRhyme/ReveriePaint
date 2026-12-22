@@ -359,9 +359,6 @@
     <string name="create_from_image">从图片新建</string>
     <string name="create_tab_system_presets">系统预设</string>
     <string name="create_tab_my_presets">我的预设</string>
-    <string name="create_tab_common_presets">常用预设</string>
-    <string name="create_tab_custom_size">自定义尺寸</string>
-    <string name="create_mode_preset_size">尺寸预设</string>
     <string name="create_mode_templates">模板工程</string>
     <string name="template_category_all">全部</string>
     <string name="template_category_uncategorized">未分类</string>
@@ -439,7 +436,6 @@
     <string name="create_preset_name_hint">为此预设命名：</string>
     <string name="create_preset_delete_title">删除预设</string>
     <string name="create_preset_delete_confirm">确定要删除自定义预设「%s」吗？</string>
-    <string name="create_anim_canvas">动画画布 (时间轴模式)</string>
     <string name="create_anim_canvas_desc">创建后自动开启底部时间轴，可绘制逐帧手绘动画</string>
     <string name="create_fps_label">预设帧率</string>
     <string name="create_toast_image_failed">无法载入该图片</string>
@@ -469,8 +465,6 @@
     <string name="create_swap_dimensions">对调</string>
     <string name="create_size_and_res">尺寸与分辨率</string>
     <string name="create_adjust">微调</string>
-    <string name="create_static_canvas">静态</string>
-    <string name="create_anim_tag">动画</string>
     <plurals name="create_max_layers_desc">
         <item quantity="other">最多 %d 层</item>
     </plurals>
@@ -3194,6 +3188,7 @@
     <string name="about_oss_desc_eigen">线性代数库，用于几何与矩阵运算</string>
     <string name="about_oss_desc_libunibreak">Unicode 换行算法实现</string>
     <string name="about_oss_desc_libcxx">C++ 标准库运行时</string>
+    <string name="about_oss_desc_revoui">用于设置与导航的 Compose 组件库</string>
     <string name="about_oss_desc_compose">Android 声明式 UI 工具包，承载全部界面</string>
     <string name="about_oss_desc_androidx">Android 平台扩展库，包含 Core、Lifecycle、Activity 与 Glance 小组件</string>
     <string name="about_oss_desc_haze">为 Compose 提供高性能毛玻璃与背景模糊</string>
@@ -3390,6 +3385,8 @@
     <string name="theme_home_bg_scale_fit">完整显示</string>
     <string name="theme_home_bg_mask">蒙版暗度遮罩</string>
     <string name="theme_home_bg_mask_desc">叠加暗色保护层以保障对比度与文本可读性</string>
+    <string name="theme_value_percent">%1$d%%</string>
+    <string name="theme_value_dp">%1$d dp</string>
     <string name="theme_home_bg_import_success">已成功导入主页背景图</string>
     <string name="theme_home_bg_import_failed">导入背景图失败，请重试</string>
     <string name="theme_home_bg_cleared">已恢复默认背景</string>
@@ -3793,11 +3790,9 @@
     <string name="filter_param_scanline_intensity">光栅浓度</string>
 
     <!-- Create Page Additional Strings -->
-    <string name="create_expected_max_layers">预计最大图层</string>
     <string name="create_preset_default_title_format">预设 %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">自定义预设 · %s</string>
     <string name="create_pigment_mixing_hint">叠色和涂抹时模拟颜料混合</string>
-    <string name="create_anim_canvas_title">动画画布</string>
     <string name="create_anim_timeline_active">含时间轴</string>
     <string name="create_anim_single_frame">静态单帧</string>
     <string name="create_save_preset_btn">保存预设</string>

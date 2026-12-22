@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.shape.RoundedCornerShape
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import dev.chrisbanes.haze.HazeStyle
@@ -30,25 +31,20 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Surface
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,14 +52,12 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -87,8 +81,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -100,7 +92,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,10 +110,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -241,6 +231,7 @@ internal fun FiltersPage(
     initialCategoryId: String? = null,
     onClosePanel: (() -> Unit)? = null,
 ) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val categories = FILTER_CATEGORY_DEFS
 
@@ -274,7 +265,7 @@ internal fun FiltersPage(
                 Icon(
                     painterResource(R.drawable.ic_chevron),
                     contentDescription = stringResource(R.string.back),
-                    tint = Morandi.icon,
+                    tint = colors.icon,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -283,7 +274,7 @@ internal fun FiltersPage(
                 else stringResource(R.string.filter_library_title)
             Text(
                 text = titleText,
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
@@ -320,26 +311,37 @@ internal fun FiltersPage(
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .clip(Theme.cornerShape(8.dp))
-                                        .background(Morandi.accent.copy(alpha = 0.12f)),
+                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                        .background(colors.accent.copy(alpha = 0.12f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         painterResource(cat.iconRes),
                                         contentDescription = null,
-                                        tint = Morandi.accent,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
                                 Column {
-                                    Text(stringResource(cat.nameRes), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                    Text(pluralStringResource(R.plurals.filter_count_format, cat.filters.size, cat.filters.size), color = Morandi.subText, fontSize = 11.sp)
+                                    Text(
+                                        stringResource(cat.nameRes),
+                                        color = colors.text,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        pluralStringResource(
+                                            R.plurals.filter_count_format, cat.filters.size, cat.filters.size,
+                                        ),
+                                        color = colors.subText,
+                                        fontSize = 11.sp,
+                                    )
                                 }
                             }
                             Icon(
                                 painterResource(R.drawable.ic_chevron),
                                 contentDescription = null,
-                                tint = Morandi.subText.copy(alpha = 0.5f),
+                                tint = colors.subText.copy(alpha = 0.5f),
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -361,27 +363,27 @@ internal fun FiltersPage(
                             Box(
                                 modifier = Modifier
                                     .size(30.dp)
-                                    .clip(Theme.cornerShape(8.dp))
-                                    .background(Morandi.accent.copy(alpha = 0.12f)),
+                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                    .background(colors.accent.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_plugin),
                                     contentDescription = null,
-                                    tint = Morandi.accent,
+                                    tint = colors.accent,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
                             Column {
                                 Text(
                                     stringResource(R.string.plugin_filters_entry),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     stringResource(R.string.plugin_manager_entry_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp
                                 )
                             }
@@ -389,12 +391,12 @@ internal fun FiltersPage(
                         Icon(
                             painterResource(R.drawable.ic_chevron),
                             contentDescription = null,
-                            tint = Morandi.subText.copy(alpha = 0.5f),
+                            tint = colors.subText.copy(alpha = 0.5f),
                             modifier = Modifier.size(14.dp)
                         )
                     }
                     }
-                    ReTopRightScrollIndicator(
+                    RevoTopRightScrollIndicator(
                         scrollState = catScroll,
                         topPadding = 6.dp,
                         endPadding = 4.dp,
@@ -423,21 +425,21 @@ internal fun FiltersPage(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(itemName, color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(itemName, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 if (item.descRes != 0) {
-                                    Text(stringResource(item.descRes), color = Morandi.subText, fontSize = 11.sp)
+                                    Text(stringResource(item.descRes), color = colors.subText, fontSize = 11.sp)
                                 }
                             }
                             Icon(
                                 painterResource(R.drawable.ic_chevron),
                                 contentDescription = null,
-                                tint = Morandi.subText.copy(alpha = 0.5f),
+                                tint = colors.subText.copy(alpha = 0.5f),
                                 modifier = Modifier.size(14.dp)
                             )
                         }
                     }
                     }
-                    ReTopRightScrollIndicator(
+                    RevoTopRightScrollIndicator(
                         scrollState = filterScroll,
                         topPadding = 6.dp,
                         endPadding = 4.dp,

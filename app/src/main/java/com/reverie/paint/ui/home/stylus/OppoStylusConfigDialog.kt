@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.stylus.OppoPencilModel
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.core.oppoPencilModel
 import com.reverie.paint.core.showActionToast
+import com.reverie.paint.core.stylus.OppoPencilModel
 import com.reverie.paint.core.updateOppoDoubleTapAction
 import com.reverie.paint.core.updateOppoInPenHapticsEnabled
 import com.reverie.paint.core.updateOppoPencilModelMode
@@ -34,14 +34,14 @@ import com.reverie.paint.core.updateOppoSlideAction
 import com.reverie.paint.core.updateOppoSlideSensitivity
 import com.reverie.paint.core.updateStylusHapticsEnabled
 import com.reverie.paint.core.updateStylusHapticsIntensity
-import com.reverie.paint.core.oppoPencilModel
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun OppoStylusConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val context = LocalContext.current
 
     val detectedEditionName = stringResource(vm.detectedOppoPencilModel.editionNameRes)
@@ -77,7 +77,7 @@ internal fun OppoStylusConfigDialog(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
                             .background(colors.accent.copy(alpha = 0.15f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {

@@ -51,8 +51,6 @@ import com.reverie.paint.model.SYMMETRY_RAY_COUNT_MAX
 import com.reverie.paint.model.SYMMETRY_RAY_COUNT_MIN
 import com.reverie.paint.model.SymmetryType
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
@@ -61,6 +59,8 @@ import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
 
 /**
  * 绘图辅助中心 Tab 枚举
@@ -582,16 +582,16 @@ private fun SymmetryGuideControls(vm: PaintViewModel) {
 
                 val span = (SYMMETRY_RAY_COUNT_MAX - SYMMETRY_RAY_COUNT_MIN).toFloat()
                 val minRays = SYMMETRY_RAY_COUNT_MIN.toFloat()
-                ReSlider(
+                RevoSlider(
                     value = ((guide.symmetryRayCount - minRays) / span).coerceIn(0f, 1f),
-                    onValue = { frac ->
+                    onValueChange = { frac ->
                         val newRays = (minRays + frac * span).roundToInt().coerceIn(
                             SYMMETRY_RAY_COUNT_MIN,
                             SYMMETRY_RAY_COUNT_MAX,
                         )
                         vm.drawingGuide = guide.copy(symmetryRayCount = newRays)
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(20.dp),
                 )
 
                 Box(
@@ -953,7 +953,7 @@ private fun SegmentedModeSelector(
 ) {
     val modes = GuideMode.entries.map { it to stringResource(it.labelRes()) }
     val selectedIdx = modes.indexOfFirst { it.first == currentMode }.coerceAtLeast(0)
-    LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = modes.size,
         selectedIndex = selectedIdx,
         onSelect = { idx -> modes.getOrNull(idx)?.let { onSelectMode(it.first) } },
@@ -997,7 +997,7 @@ private fun PerspectiveSubModeSelector(
         PerspectiveSubMode.FISHEYE to stringResource(R.string.guide_perspective_fisheye),
     )
     val selectedIdx = options.indexOfFirst { it.first == currentMode }.coerceAtLeast(0)
-    LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = options.size,
         selectedIndex = selectedIdx,
         onSelect = { idx -> options.getOrNull(idx)?.let { onSelect(it.first) } },
@@ -1031,7 +1031,7 @@ private fun <T> SegmentedOptionSelector(
     modifier: Modifier = Modifier,
 ) {
     val selectedIdx = options.indexOfFirst { it.first == selectedKey }.coerceAtLeast(0)
-    LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = options.size,
         selectedIndex = selectedIdx,
         onSelect = { idx -> options.getOrNull(idx)?.let { onSelect(it.first) } },
@@ -1135,10 +1135,10 @@ private fun CompactSliderItem(
                 maxLines = 1,
             )
         }
-        ReSlider(
+        RevoSlider(
             value = ((value - range.start) / span).coerceIn(0f, 1f),
-            onValue = { frac -> onValue(range.start + frac * span) },
-            modifier = Modifier.fillMaxWidth(),
+            onValueChange = { frac -> onValue(range.start + frac * span) },
+            modifier = Modifier.fillMaxWidth().height(20.dp),
         )
     }
 }

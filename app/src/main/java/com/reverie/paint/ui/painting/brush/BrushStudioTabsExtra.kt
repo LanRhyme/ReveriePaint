@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,12 +35,12 @@ import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.PaintOpIds
 import com.reverie.paint.core.brushstore.TextureModes
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 private data class StudioPickerOption(
     val id: String,
@@ -55,6 +56,7 @@ private fun StudioOptionPickerDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -62,7 +64,7 @@ private fun StudioOptionPickerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Morandi.scrim)
+                .background(colors.scrim)
                 .noRippleClickable(onDismiss),
             contentAlignment = Alignment.Center,
         ) {
@@ -71,8 +73,8 @@ private fun StudioOptionPickerDialog(
                     .fillMaxWidth(0.88f)
                     .widthIn(max = 420.dp)
                     .heightIn(max = 540.dp)
-                    .clip(Theme.cornerShape(20.dp))
-                    .background(Morandi.panel)
+                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .background(colors.panel)
                     .noRippleClickable {},
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
@@ -83,21 +85,21 @@ private fun StudioOptionPickerDialog(
                     ) {
                         Text(
                             text = title,
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        ReIconButton(
+                        PaintingIconButton(
                             icon = R.drawable.ic_x,
-                            desc = stringResource(R.string.common_close),
-                            onTap = onDismiss,
+                            description = stringResource(R.string.common_close),
+                            onClick = onDismiss,
                             size = 28.dp,
-                            tint = Morandi.subText,
+                            tint = colors.subText,
                             iconSize = 16.dp,
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = Morandi.text.copy(alpha = 0.06f), thickness = 0.8.dp)
+                    HorizontalDivider(color = colors.text.copy(alpha = 0.06f), thickness = 0.8.dp)
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -111,7 +113,7 @@ private fun StudioOptionPickerDialog(
                                     .fillMaxWidth()
                                     .pressScale(rowInteraction, pressedScale = 0.98f)
                                     .clip(Theme.cornerShape(10.dp))
-                                    .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
+                                    .background(if (sel) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
                                     .clickable(interactionSource = rowInteraction, indication = null) {
                                         onSelect(opt.id)
                                         onDismiss()
@@ -122,14 +124,14 @@ private fun StudioOptionPickerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = opt.label,
-                                        color = if (sel) Morandi.accent else Morandi.text,
+                                        color = if (sel) colors.accent else colors.text,
                                         fontSize = 13.sp,
                                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                     )
                                     if (!opt.subtitle.isNullOrBlank()) {
                                         Text(
                                             text = opt.subtitle,
-                                            color = Morandi.subText,
+                                            color = colors.subText,
                                             fontSize = 10.5.sp,
                                         )
                                     }
@@ -138,7 +140,7 @@ private fun StudioOptionPickerDialog(
                                     Icon(
                                         painter = painterResource(R.drawable.ic_check),
                                         contentDescription = null,
-                                        tint = Morandi.accent,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -198,8 +200,8 @@ internal fun ColorTabContent(
             Text(stringResource(R.string.brush_studio_color_secondary_mix), color = textMain, fontSize = 13.sp)
             Box(
                 modifier = Modifier
-                    .clip(Theme.cornerShape(12.dp))
-                    .background(Morandi.panelHi)
+                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .background(RevoTheme.colors.panelHi)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
@@ -518,12 +520,14 @@ internal fun TextureTabContent(
                         .size(56.dp)
                         .pressScale(previewInteraction)
                         .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
+                        .background(RevoTheme.colors.panelHi)
                         .clickable(interactionSource = previewInteraction, indication = null) { onOpenPatternPicker() }
                         .padding(3.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)))
+                    CheckerboardBackground(
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(RevoTheme.corners.sm)),
+                    )
                     PatternThumb(vm.brushTexturePattern, curPattern?.name)
                 }
 
@@ -551,8 +555,8 @@ internal fun TextureTabContent(
                 Box(
                     modifier = Modifier
                         .pressScale(chooseInteraction)
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.panelHi)
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(RevoTheme.colors.panelHi)
                         .clickable(interactionSource = chooseInteraction, indication = null) { onOpenPatternPicker() }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
@@ -727,12 +731,14 @@ internal fun MaskingTabContent(
                         .size(48.dp)
                         .pressScale(previewInteraction)
                         .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
+                        .background(RevoTheme.colors.panelHi)
                         .clickable(interactionSource = previewInteraction, indication = null) { onOpenMaskingTipPicker() }
                         .padding(2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)))
+                    CheckerboardBackground(
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(RevoTheme.corners.sm)),
+                    )
                     if (maskTip?.bitmap != null) {
                         Image(bitmap = maskTip.bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp))
                     } else {
@@ -764,8 +770,8 @@ internal fun MaskingTabContent(
                 Box(
                     modifier = Modifier
                         .pressScale(chooseInteraction)
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.panelHi)
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(RevoTheme.colors.panelHi)
                         .clickable(interactionSource = chooseInteraction, indication = null) { onOpenMaskingTipPicker() }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
@@ -913,6 +919,7 @@ internal fun PresetTabContent(
     onDelete: () -> Unit,
     onImportThumbnail: () -> Unit = {},
 ) {
+    val colors = RevoTheme.colors
     var showEnginePicker by remember { mutableStateOf(false) }
 
     val engines = listOf(
@@ -950,7 +957,7 @@ internal fun PresetTabContent(
                     .size(64.dp)
                     .pressScale(thumbInteraction)
                     .clip(Theme.cornerShape(10.dp))
-                    .background(Morandi.panelHi)
+                    .background(colors.panelHi)
                     .clickable(interactionSource = thumbInteraction, indication = null) { onImportThumbnail() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -974,13 +981,13 @@ internal fun PresetTabContent(
                         .padding(3.dp)
                         .size(16.dp)
                         .clip(CircleShape)
-                        .background(Morandi.accent),
+                        .background(colors.accent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_image),
                         contentDescription = null,
-                        tint = Morandi.onAccent,
+                        tint = colors.onAccent,
                         modifier = Modifier.size(10.dp),
                     )
                 }
@@ -993,13 +1000,13 @@ internal fun PresetTabContent(
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                 )
-                ReTextButton(
-                    text = stringResource(R.string.brush_studio_import_thumbnail),
+                RevoTextButton(
                     onClick = onImportThumbnail,
-                    containerColor = Morandi.accent,
-                    contentColor = Morandi.onAccent,
-                    fontSize = 12.sp,
-                )
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                ) {
+                    Text(stringResource(R.string.brush_studio_import_thumbnail), fontSize = 12.sp)
+                }
             }
         }
     }
@@ -1071,63 +1078,51 @@ internal fun PresetTabContent(
     // 4. 预设生命周期管理
     StudioGroupCard(stringResource(R.string.brush_studio_prop_ops)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReTextButton(
-                stringResource(R.string.brush_studio_prop_copy),
-                onDuplicate,
-                modifier = Modifier.weight(1f),
-                textColor = textMain,
-                fontSize = 12.sp,
-            )
+            RevoTextButton(onClick = onDuplicate, modifier = Modifier.weight(1f), contentColor = textMain) {
+                Text(stringResource(R.string.brush_studio_prop_copy), fontSize = 12.sp)
+            }
             if (preset?.isBuiltIn == true) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
                         .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi),
+                        .background(colors.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(stringResource(R.string.brush_studio_prop_builtin_locked), color = textSub.copy(alpha = 0.5f), fontSize = 11.sp)
                 }
             } else {
-                ReTextButton(
-                    stringResource(R.string.brush_studio_prop_rename),
-                    onRename,
-                    modifier = Modifier.weight(1f),
-                    textColor = textMain,
-                    fontSize = 12.sp,
-                )
+                RevoTextButton(onClick = onRename, modifier = Modifier.weight(1f), contentColor = textMain) {
+                    Text(stringResource(R.string.brush_studio_prop_rename), fontSize = 12.sp)
+                }
             }
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReTextButton(
-                stringResource(R.string.brush_studio_prop_reset),
-                onReset,
-                modifier = Modifier.weight(1f),
-                textColor = textMain,
-                fontSize = 12.sp,
-            )
+            RevoTextButton(onClick = onReset, modifier = Modifier.weight(1f), contentColor = textMain) {
+                Text(stringResource(R.string.brush_studio_prop_reset), fontSize = 12.sp)
+            }
             if (preset?.isBuiltIn == true) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
                         .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi),
+                        .background(colors.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(stringResource(R.string.brush_studio_prop_builtin_cannot_delete), color = textSub.copy(alpha = 0.5f), fontSize = 11.sp)
                 }
             } else {
-                ReTextButton(
-                    stringResource(R.string.brush_studio_prop_delete),
-                    onDelete,
+                RevoTextButton(
+                    onClick = onDelete,
                     modifier = Modifier.weight(1f),
-                    containerColor = Morandi.error.copy(alpha = 0.15f),
-                    contentColor = Morandi.error,
-                    fontSize = 12.sp,
-                )
+                    containerColor = colors.error.copy(alpha = 0.15f),
+                    contentColor = colors.error,
+                ) {
+                    Text(stringResource(R.string.brush_studio_prop_delete), fontSize = 12.sp)
+                }
             }
         }
     }

@@ -13,8 +13,8 @@ Kotlin/Compose UI ──JNI── C++ ReverieCore ── Krita libs (KisImage/Ki
 | 项 | 值 |
 |---|---|
 | 包名 | `com.reverie.paint` |
-| 语言 | Kotlin 2.4 + C++17 (NDK 25.2) |
-| UI | Jetpack Compose (Material3, BOM 2026.05.00), 无 XML 布局 |
+| 语言 | Kotlin 2.4.21 + C++17 (NDK 25.2) |
+| UI | Jetpack Compose (Material3, BOM 2026.05.00) + RevoUI, 无 XML 布局 |
 | 构建 | Gradle 9.5 + AGP 9.x (内置 Kotlin 支持, 无需 kotlin-android 插件) |
 | 工具链 | JDK 17, compileSdk 36, targetSdk 33, minSdk 23 |
 | ABI | arm64-v8a (默认主架构深度调优) + armeabi-v7a (Release 独立分包) |
@@ -28,6 +28,20 @@ Kotlin/Compose UI ──JNI── C++ ReverieCore ── Krita libs (KisImage/Ki
 - **预编译模式 (默认)**: 使用 `third_party/android-native-libs` 内置动态库, 不编译 C++, 克隆后先执行 `./scripts/copy_jni_libs.sh`, 然后 `./gradlew assembleDebug` 即可
 - **buildNative 模式 (开发者)**: 重新编译 C++, 需要本地 Qt for Android 6.6.3 + Krita 源码 + KF6, 执行 `./scripts/build_native.sh` 或 `./gradlew assembleDebug -PbuildNative`
 - **Krita 源码修改与重新编译**: 实现新特性、扩展底层能力或修补引擎缺陷/断言闪退时, 均允许直接修改 Krita 源码, 重新编译并使用 NDK `llvm-strip` 剥离符号后同步至预编译闭包 (详见 §7)
+
+### RevoUI 依赖与联调
+
+| 用途 | 命令 | 预期来源 |
+|---|---|---|
+| 日常开发、CI、发版 | `./gradlew :app:compileDebugKotlin` | Maven Central 的 `io.github.reverienook:revo-ui`，版本固定在 `app/build.gradle.kts` |
+| 跨仓联调 | `./gradlew -PrevoUiPath=../RevoUI :app:compileDebugKotlin` | Gradle 组合构建中的 `:revo-ui` 模块 |
+
+- `revoUiPath` 指向 [RevoUI](https://github.com/ReverieNook/RevoUI) 仓库根目录，接受绝对路径或相对本仓库根目录的路径，移除该属性即可恢复发布版
+- 路径无效时先纠正路径，禁止静默回退、提交机器路径或通过 `mavenLocal()` 覆盖发布版
+- 用 `./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency io.github.reverienook` 核对来源，联调时加同一参数，发布版应解析到 `revo-ui-android`，只有公共 JAR 时检查 Maven Central 的 `.module` 元数据
+- 根目录统一指定 Kotlin 和 Compose 编译器版本，应用继续使用 AGP 内置 Kotlin，升级组件库时检查元数据兼容性
+
+两种构建共用 `main` 源集，本地联调使用 `v0.1.0-alpha02` 或兼容版本。笔刷和图层曲线都由 `RevoCurveEditor` 绘制，插值、通道和预览由应用管理
 
 ### 常用命令
 
@@ -76,11 +90,10 @@ app/src/main/java/com/reverie/paint/     # 正式(与 debug 共用)代码
 ├── model/                   # 纯 Kotlin 数据模型 (无 Android 依赖, 可单测)
 │                            #   含纯逻辑编解码 (如 GradientGgrCodec 的 .ggr 读写), 应配单测
 └── ui/
-    ├── theme/               # 莫兰迪主题 (Morandi 色板 + 语义色 + 圆角令牌 Theme.corners)
+    ├── theme/               # Morandi 色板、语义色、圆角与 PaintRevoTheme.kt 适配
     ├── home/                # 主页: 最近项目/新建入口/设置子页 (含 stylus/ 各品牌校准页)
     ├── create/              # 创建画布页 (尺寸预设/背景色) + 模板工程
-    ├── components/          # 跨页面复用的通用组件: Re 系列 (ReComponents/ReDialogs/ReDropdown)
-    │                        #   + Liquid 交互 (Liquid.kt) + 液态分段栏 (LiquidSegmentedBar.kt) + transition/
+    ├── components/          # 应用专用控件与适配 (绘画按钮、快捷滑块预设、输入弹窗和转场)
     ├── dialog/              # 全局对话框 (更新/崩溃恢复/变更日志/诊断/外部笔刷导入等)
     ├── widget/              # Android 桌面 Glance 小组件 (创作统计/最近画作)
     ├── replay/              # 回放页
@@ -163,7 +176,8 @@ art/        # 图标素材
 ## 6. Kotlin / Compose 编码规范
 
 - 缩进 4 空格, 行宽 ≤120 (见 `.editorconfig`)
-- **UI 文案统一使用 strings.xml 国际化资源管理** (`stringResource(R.string.*)`), 严禁在 Compose 中硬编码中文字符串字面量; 平时日常编写代码时只需维护英文默认兜底 (`values/strings.xml`) 与简体中文 (`values-zh-rCN/strings.xml`), 中文文案尽量少用句号; 日语 (`values-ja/`)、繁体中文 (`values-zh-rTW/`) 与猫猫语 (`values-cat/`) 三种扩展语言只在每次大版本更新发版前或用户明确指示时进行全量增量补全, 平时日常开发无需频繁同步; 主题色一律引用 `ui/theme` 的 Morandi 语义色, 禁止散落硬编码颜色
+- **UI 文案** 在 `values/strings.xml` 和 `values-zh-rCN/strings.xml` 同步维护英文与简体中文，保持占位符一致，Compose 中禁止硬编码中文，中文文案尽量少用句号
+- **扩展语言** 日语 (`values-ja/`)、繁体中文 (`values-zh-rTW/`) 和猫猫语 (`values-cat/`) 在大版本发版前或用户明确要求时补全
 - 状态管理: ViewModel 用 `mutableStateOf/mutableIntStateOf/...` + `by` 委托; 高频数值 (缩放%/旋转°) 用专用 `mutable*StateOf` 重载避免装箱
 - 偏好读写统一走 `PaintViewModel.prefs` 访问器, 不要在任何地方再写 `getSharedPreferences("paint_prefs", ...)` 字面量 (文件名原先散落 180 处, 拼错一处即静默丢设置); 只有接收 `Context` 形参的工具函数可以直接 `context.getSharedPreferences(...)`
 - ViewModel 过大时按域拆分为同包扩展文件 (如 `PaintViewModelBrush.kt`), 保持类名不变, 不要为拆分而引入新接口层
@@ -173,16 +187,31 @@ art/        # 图标素材
 
 ### UI 统一性规范 (新增/改动 UI 必读)
 
-新 UI 必须与既有内建 UI **形似且交互似**, 并优先复用 `ui/components` 的共享组件, 禁止手绘"同款":
+保持既有视觉和交互，复用现有控件，禁止在页面手绘同款或复制组件库源码
 
-- **复用共享组件, 不要手绘同款**: 按钮/图标按钮/标签/输入框/对话框/下拉一律用 Re 系列 —— `ReTextButton` (带 `icon` 的玻璃胶囊, 替换 material3 Button/TextButton)、`ReIconButton`、`ReChip`、`ReSectionTitle`、`ReTextInput` (替换 ad-hoc 文本弹窗里的 `OutlinedTextField`)、`ReDialogSurface` / `ReConfirmDialog`、`ReMenuItem` / `ReDropdownMenu`、`ReSlider` / `ReSwitch`; 横向分段选择用 `LiquidSegmentedBar`
-- **圆角走语义令牌**: 用 `Theme.corners.{xs,sm,md,lg,card,panel,dialog}`, 形状写 `RoundedCornerShape(Theme.corners.x)`; 不要写 `Theme.cornerShape(6.dp)` 这类字面量, 也不要把已缩放的令牌再套进 `Theme.corner()/cornerShape()` (会二次缩放)。胶囊类控件 (滑块轨/指示点/液态滑块) 保持全圆角, 不跟令牌缩放
-- **颜色只用语义色**: `Theme.current` / `Morandi`, 不散落硬编码
+设置目录和子页在 `SettingsPageContent` 统一接入 `PaintRevoTheme(vm)`，子页复用 `ui/home/PaintSettings.kt` 的页面骨架、分组与输入保护
+
+绘画页齿轮面板的画布、导出和设置标签在 `SettingsPanel` 共用一次主题适配，保留绘画页的文字行高。内部容器使用 `settingsPanelContainerColor()`，浅色跟随设置分组，深色可通过 `darkAlpha` 保留原透明度
+
+绘画顶栏、快捷操作编辑器和绘画提示弹窗在各自入口使用 `PaintingRevoTheme(vm)` 保留紧凑行高，悬浮布局设置沿用设置页主题。顶栏资源图标用 `PaintingIconButton`，文字图标通过 `CustomIconGlyph` 按图标框适配，避免放大悬浮栏后重复缩放
+
+| 范围 | 组件与职责 |
+|---|---|
+| RevoUI 通用控件 | 在 `ui/` 引用 `top.reverienook.revo.ui`，优先复用库内控件与动效，通用外观或交互变更在独立仓库实现 |
+| 应用主题适配 | `MainActivity` 在窗口根节点提供 `PaintRevoTheme`，沿用主题偏好、系统取色和动态更新，保留绘画页行高 |
+| 应用页面 | 持有文案、路由、搜索、能力判断、文件选择和 ViewModel 回调，画布背景、网格及阴影保留在应用主题中 |
+| 工具栏滑块 | `PaintQuickSlider` 使用 `RevoQuickSlider`，大小映射、笔刷预览和常用预设由应用提供 |
+
+- **颜色和圆角** 通用控件用 `RevoTheme.colors` 和 `RevoTheme.corners`，绘画专用色仍由应用主题提供，禁止散落硬编码主题色
+- **形状** 按语义选用 `xs/sm/md/lg/card/panel/dialog` 并直接传给 `RoundedCornerShape`，不要用 `Theme.cornerShape(6.dp)` 等字面量，胶囊保持全圆角
+- **避免二次计算** 将 `Theme.current.accent` 传给 `RevoStyle.primary`，将 `Theme.corners.card` 传给 `radius`，不要重复取色、缩放或给浅色控件底色叠加透明度
+- **设置页** 内嵌输入框用 `Modifier.settingsInputGuard(vm)`，保留 `SettingsScrollContainer`、分组标题、`settingsAnchor` 与 `SettingsFocus` 高亮，用搜索索引的标题定位，折叠行可回退到分组标题
+- **设置控件** 静态分组用 `RevoSettingGroup`，需要展开动画时用 `RevoSettingCard` 控制首尾圆角，开关只绑定一次，滑块按业务范围传 `valueRange`，分段选择保留原持久化值
 - **文案取用**: Composable 体内一律 `stringResource(R.string.*)`; 启动器回调 / `onClick` 等非 Composable 作用域需要文案时, 先在体内解析成变量再引用 —— 直接 `context.getString(...)` 会触发 lint `LocalContextGetResourceValueCall`, 而 CI 的 `lintDebug` 会因此失败
 - **面板形态**: 绘画页新增面板是工具式开关 (不是常驻弹窗); 工具属性面板用内置胶囊且必须可关闭
 - **可达性**: 折叠/展开行里的动作要有可见指示; 关键动作 (保存/删除等) 在条目任何状态下都要可达, 不要只藏在长按或下拉里
 - **文本输入必须屏蔽画布快捷键**: 内嵌在画布同一焦点树里的输入框 (浮窗/面板内, 非 Dialog/Popup) 聚焦期间要挂 `TextInputGuard(vm)` —— 否则 `layer_delete` 默认绑定的 Backspace/Delete 会误触发 (曾导致误删图层)。用 `Modifier.onFocusChanged` 跟踪焦点 + `if (focused) TextInputGuard(vm)`; Dialog/Popup 窗口内的输入框不需要 (事件到不了画布根节点与 `MainActivity.dispatchKeyEvent`)
-- **动效**: 走 `Motion` 规格 (`Motion.springSpec()` / `Motion.enterSpring()` 等), 并尊重 `UiAnimationSpeed.OFF` (关闭动效时用 `EnterTransition.None` / `snapTo`)
+- **动效** 通用控件用 `RevoTheme.motion`，应用转场沿用 `Motion`，都要尊重 `UiAnimationSpeed.OFF`，关闭后用 `EnterTransition.None` / `snapTo`
 
 ## 7. C++ 与 Krita 引擎编码规范
 
@@ -224,6 +253,8 @@ art/        # 图标素材
 2. **改动中 — 最小 diff**: 只改与目标相关的代码, 不顺手重构无关部分; 保持每个中间步骤可编译
 3. **改动后 — 两轮自检**:
    - **第一轮 (机械验证)**: 按改动范围运行 §2 命令 — 至少 `compileDebugKotlin`; 改 `model/` 或纯逻辑加跑 `testDebugUnitTest`; 改 UI/资源加跑 `lintDebug` (新增 lint error 会直接挂 CI); 改依赖方向加跑 `check_architecture.sh`; 大范围改动加跑 `assembleDebug`; 动过 JNI 边界 (`external fun` / `reverie_jni_*.cpp`) 必须加跑 `check_jni_symbols.sh`, arm64 与 armv7 都要绿; 动过 Krita 源码或更新预编译库必须额外跑 `check_native_symbols.sh`
+   - **RevoUI 接入或升级** 用默认发布版跑编译、单测、Lint 和打包，有本地源码时再按 §2 切换验证，提交前确认默认模式不依赖未发布 API
+   - **主题与设置页** 核对深浅色、跟随系统、动态取色与手选切换、关闭动画、窄屏返回、双栏搜索定位和折叠项，区分已实测的路径与仅做代码审查的路径
    - **第二轮 (回归审查)**: 对照第 1 步的影响清单, 逐一重新检查每个调用方行为是否被破坏; 重点确认新代码未违反 §4 铁律, 发现问题必须修复后重跑第一轮
    - **引擎/C++ 改动**: 额外真机手动回归受影响路径 (笔画/图层/撤销/滤镜等), 结果写入 commit body
 4. **收尾**: 按需更新 §11 文档; commit 信息按 §10 规范注明验证方式

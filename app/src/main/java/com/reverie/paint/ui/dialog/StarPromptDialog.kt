@@ -36,11 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.BuildConfig
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressGrow
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.pressGrow
 
 private const val GITHUB_REPO_URL = "https://github.com/LanRhyme/ReveriePaint"
 
@@ -57,7 +57,7 @@ fun StarPromptDialog(
     val uriHandler = LocalUriHandler.current
     val primaryInteraction = remember { MutableInteractionSource() }
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onNextTime,
         maxWidth = 380.dp,
         containerColor = colors.panel,
@@ -163,19 +163,13 @@ fun StarPromptDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.star_prompt_next_time),
-                    textColor = colors.subText,
-                    fontSize = 12.sp,
-                    onClick = onNextTime,
-                )
+                RevoTextButton(contentColor = colors.subText, onClick = onNextTime) {
+                    Text(stringResource(R.string.star_prompt_next_time), fontSize = 12.sp)
+                }
 
-                ReTextButton(
-                    text = stringResource(R.string.star_prompt_never),
-                    textColor = colors.subText.copy(alpha = 0.75f),
-                    fontSize = 12.sp,
-                    onClick = onNever,
-                )
+                RevoTextButton(contentColor = colors.subText.copy(alpha = 0.75f), onClick = onNever) {
+                    Text(stringResource(R.string.star_prompt_never), fontSize = 12.sp)
+                }
             }
         }
     }

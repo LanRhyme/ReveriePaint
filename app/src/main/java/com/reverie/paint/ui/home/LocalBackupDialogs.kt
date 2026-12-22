@@ -5,9 +5,7 @@
 package com.reverie.paint.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,18 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,14 +44,16 @@ import com.reverie.paint.core.backup.BackupCategory
 import com.reverie.paint.core.backup.BackupDataMerge
 import com.reverie.paint.core.backup.ConflictResolution
 import com.reverie.paint.core.executeExportBackup
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.components.reDialogSurface
-import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoCircularProgressIndicator
+import top.reverienook.revo.ui.RevoLinearProgressIndicator
+import top.reverienook.revo.ui.RevoRadioRow
+import top.reverienook.revo.ui.RevoSettingCheckbox
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 internal fun LocalBackupExportDialog(
@@ -62,7 +61,7 @@ internal fun LocalBackupExportDialog(
     onSaveAs: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val state = vm.localBackupState
     val estimates = state.exportEstimates
     val selectedTotalBytes = remember(state.selectedExportCategories, estimates) {
@@ -77,8 +76,8 @@ internal fun LocalBackupExportDialog(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(0.92f)
-                .reDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
+                .revoDialogSurface(
+                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -179,12 +178,13 @@ internal fun LocalBackupExportDialog(
                         fontSize = 12.sp,
                     )
                     Spacer(Modifier.height(6.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.backup_save_as),
+                    RevoTextButton(
                         onClick = onSaveAs,
                         enabled = state.selectedExportCategories.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        Text(stringResource(R.string.backup_save_as))
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
                 Row(
@@ -192,18 +192,20 @@ internal fun LocalBackupExportDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.cancel),
+                    RevoTextButton(
                         onClick = onDismiss,
-                        textColor = colors.subText,
-                    )
+                        contentColor = colors.subText,
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
                     Spacer(Modifier.width(10.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.backup_export_btn),
+                    RevoTextButton(
                         onClick = { if (useFolder) vm.executeExportBackup() else onSaveAs() },
                         primary = true,
                         enabled = state.selectedExportCategories.isNotEmpty(),
-                    )
+                    ) {
+                        Text(stringResource(R.string.backup_export_btn))
+                    }
                 }
             }
         }
@@ -216,7 +218,7 @@ internal fun LocalBackupRestoreDialog(
     onConfirmRestore: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val state = vm.localBackupState
     val inspection = state.inspectionResult ?: return
 
@@ -236,8 +238,8 @@ internal fun LocalBackupRestoreDialog(
             modifier = Modifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth(0.92f)
-                .reDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
+                .revoDialogSurface(
+                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -264,7 +266,7 @@ internal fun LocalBackupRestoreDialog(
                 Spacer(Modifier.height(12.dp))
 
                 // 备份文件信息卡片
-                val metaShape = RoundedCornerShape(Theme.corners.md)
+                val metaShape = RoundedCornerShape(RevoTheme.corners.md)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -389,18 +391,20 @@ internal fun LocalBackupRestoreDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.cancel),
+                    RevoTextButton(
                         onClick = onDismiss,
-                        textColor = colors.subText,
-                    )
+                        contentColor = colors.subText,
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
                     Spacer(Modifier.width(10.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.backup_action_restore_confirm),
+                    RevoTextButton(
                         onClick = onConfirmRestore,
                         primary = true,
                         enabled = state.selectedRestoreCategories.isNotEmpty(),
-                    )
+                    ) {
+                        Text(stringResource(R.string.backup_action_restore_confirm))
+                    }
                 }
             }
         }
@@ -416,34 +420,36 @@ private fun ConflictResolutionCard(
     skipLabel: String,
     onSelect: (ConflictResolution) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
-            .background(colors.panelHi.copy(alpha = 0.4f))
-            .padding(14.dp),
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .background(colors.panelHi)
+            .selectableGroup()
+            .padding(vertical = 12.dp),
     ) {
         Text(
             text = title,
+            modifier = Modifier.padding(horizontal = 16.dp),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.text,
         )
         Spacer(Modifier.height(8.dp))
-        ConflictRadioRow(
+        RevoRadioRow(
             title = keepBothLabel,
             selected = selected == ConflictResolution.KEEP_BOTH_COPY,
             onClick = { onSelect(ConflictResolution.KEEP_BOTH_COPY) },
         )
         Spacer(Modifier.height(6.dp))
-        ConflictRadioRow(
+        RevoRadioRow(
             title = skipLabel,
             selected = selected == ConflictResolution.SKIP_EXISTING,
             onClick = { onSelect(ConflictResolution.SKIP_EXISTING) },
         )
         Spacer(Modifier.height(6.dp))
-        ConflictRadioRow(
+        RevoRadioRow(
             title = overwriteLabel,
             selected = selected == ConflictResolution.OVERWRITE,
             onClick = { onSelect(ConflictResolution.OVERWRITE) },
@@ -453,7 +459,7 @@ private fun ConflictResolutionCard(
 
 @Composable
 internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val state = vm.localBackupState
     val isInspecting = state.status == LocalBackupStatus.INSPECTING
     val isExporting = state.status == LocalBackupStatus.EXPORTING
@@ -478,8 +484,8 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
         Box(
             modifier = Modifier
                 .width(340.dp)
-                .reDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
+                .revoDialogSurface(
+                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -491,8 +497,8 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 if (hasTotal) {
-                    LinearProgressIndicator(
-                        progress = { fraction },
+                    RevoLinearProgressIndicator(
+                        progress = fraction,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
@@ -514,10 +520,9 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
                     )
                     Spacer(Modifier.height(10.dp))
                 } else {
-                    CircularProgressIndicator(
+                    RevoCircularProgressIndicator(
                         modifier = Modifier.size(44.dp),
                         color = colors.accent,
-                        strokeWidth = 3.5.dp,
                     )
                     Spacer(Modifier.height(16.dp))
                 }
@@ -547,7 +552,7 @@ internal fun LocalBackupOutcomeDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val state = vm.localBackupState
     val outcome = state.lastRestoreOutcome
     if (!state.showOutcomeDialog || outcome == null) return
@@ -621,8 +626,8 @@ internal fun LocalBackupOutcomeDialog(
             modifier = Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth(0.9f)
-                .reDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
+                .revoDialogSurface(
+                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -650,7 +655,7 @@ internal fun LocalBackupOutcomeDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp)
-                        .clip(RoundedCornerShape(Theme.corners.md))
+                        .clip(RoundedCornerShape(RevoTheme.corners.md))
                         .background(colors.panelHi.copy(alpha = 0.45f))
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp),
@@ -694,11 +699,12 @@ internal fun LocalBackupOutcomeDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.backup_outcome_done),
+                    RevoTextButton(
                         onClick = onDismiss,
                         primary = true,
-                    )
+                    ) {
+                        Text(stringResource(R.string.backup_outcome_done))
+                    }
                 }
             }
         }
@@ -712,86 +718,15 @@ private fun BackupCategoryItemRow(
     estimateText: String,
     onClick: () -> Unit,
 ) {
-    val colors = Theme.current
-    val interaction = remember { MutableInteractionSource() }
-
-    val titleRes = backupCategoryTitleRes(category)
-    val descRes = backupCategoryDescRes(category)
-
-    val rowShape = RoundedCornerShape(Theme.corners.md)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(rowShape)
-            .background(if (isChecked) colors.accent.copy(alpha = 0.08f) else colors.panelHi.copy(alpha = 0.35f))
-            .border(
-                width = 1.dp,
-                color = if (isChecked) colors.accent.copy(alpha = 0.4f) else Color.Transparent,
-                shape = rowShape,
-            )
-            .pressScale(interaction, pressedScale = 0.98f)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(if (isChecked) colors.accent else Color.Transparent)
-                .border(
-                    width = 1.5.dp,
-                    color = if (isChecked) colors.accent else colors.subText.copy(alpha = 0.5f),
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isChecked) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(colors.onAccent),
-                )
-            }
-        }
-
-        Spacer(Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(titleRes),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.text,
-                    modifier = Modifier.weight(1f, fill = false),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (estimateText.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = estimateText,
-                        fontSize = 11.sp,
-                        color = if (isChecked) colors.accent else colors.subText,
-                    )
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(descRes),
-                fontSize = 11.sp,
-                color = colors.subText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    val title = stringResource(backupCategoryTitleRes(category))
+    val summary = stringResource(backupCategoryDescRes(category))
+    RevoSettingCheckbox(
+        title = if (estimateText.isBlank()) title else "$title · $estimateText",
+        summary = summary,
+        checked = isChecked,
+        onCheckedChange = { onClick() },
+        modifier = Modifier.clip(RoundedCornerShape(RevoTheme.corners.md)).background(RevoTheme.colors.panelHi),
+    )
 }
 
 internal fun backupCategoryTitleRes(category: BackupCategory): Int = when (category) {
@@ -814,51 +749,4 @@ internal fun backupCategoryDescRes(category: BackupCategory): Int = when (catego
     BackupCategory.SHORTCUTS_STYLUS -> R.string.backup_cat_shortcuts_desc
     BackupCategory.REFERENCES_FONTS -> R.string.backup_cat_references_desc
     BackupCategory.TIMELAPSE -> R.string.backup_cat_timelapse_desc
-}
-
-@Composable
-private fun ConflictRadioRow(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = Theme.current
-    val interaction = remember { MutableInteractionSource() }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.sm))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(16.dp)
-                .clip(CircleShape)
-                .border(
-                    width = 1.5.dp,
-                    color = if (selected) colors.accent else colors.subText.copy(alpha = 0.5f),
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent),
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = title,
-            fontSize = 12.sp,
-            color = if (selected) colors.text else colors.subText,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        )
-    }
 }

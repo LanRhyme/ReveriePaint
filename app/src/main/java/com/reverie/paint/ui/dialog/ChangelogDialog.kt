@@ -48,13 +48,14 @@ import com.reverie.paint.R
 import com.reverie.paint.core.LanguageManager
 import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 fun ChangelogDialog(
@@ -97,7 +98,7 @@ fun ChangelogDialog(
                 .widthIn(max = 520.dp)
                 .heightIn(max = 620.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = Theme.current.panel,
                 )
@@ -197,7 +198,9 @@ fun ChangelogDialog(
                             )
                         }
                     }
-                    ReTopRightScrollIndicator(scrollState = changelogScroll, topPadding = 8.dp, endPadding = 4.dp)
+                    PaintRevoTheme {
+                        RevoTopRightScrollIndicator(scrollState = changelogScroll, topPadding = 8.dp, endPadding = 4.dp)
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -206,12 +209,9 @@ fun ChangelogDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.common_confirm),
-                        onClick = onDismiss,
-                        textColor = colors.accent,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
+                        Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

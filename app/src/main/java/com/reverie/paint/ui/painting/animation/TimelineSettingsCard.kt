@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.painting.animation
 
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,9 +29,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,26 +77,26 @@ import com.reverie.paint.core.updateCompositionHorizon
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSectionTitle
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.painting.panels.labelRes
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoSectionTitle
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.pressScale
 
 /** 动画设置浮窗: 独立卡片悬在时间轴面板上方 (不占面板高度, 不挤压轨道区) */
 @Composable
@@ -142,10 +143,10 @@ internal fun AnimationSettingsCard(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_x,
-                desc = stringResource(R.string.common_close),
-                onTap = onClose,
+                description = stringResource(R.string.common_close),
+                onClick = onClose,
                 size = 30.dp,
                 iconSize = 15.dp,
             )
@@ -181,7 +182,7 @@ internal fun TimelineSettings(
             stringResource(R.string.anim_tab_media),
             stringResource(R.string.anim_tab_camera),
         )
-        LiquidSegmentedBar(
+        RevoSegmentedBar(
             count = tabLabels.size,
             selectedIndex = vm.anim.settingsTab.coerceIn(0, 3),
             onSelect = { vm.anim.settingsTab = it },
@@ -216,13 +217,13 @@ internal fun TimelineSettings(
                     0 -> {
         TimelineWorkflowSettings(vm)
 
-        ReSectionTitle(text = stringResource(R.string.anim_settings_play), modifier = Modifier.padding(start = 12.dp))
+        RevoSectionTitle(text = stringResource(R.string.anim_settings_play), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_fps)) {
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_minus,
-                desc = stringResource(R.string.anim_fps_decrease),
-                onTap = { vm.animationSetFramerate(vm.anim.framerate - 1) },
+                description = stringResource(R.string.anim_fps_decrease),
+                onClick = { vm.animationSetFramerate(vm.anim.framerate - 1) },
                 size = 28.dp,
                 iconSize = 14.dp,
             )
@@ -241,10 +242,10 @@ internal fun TimelineSettings(
                     textAlign = TextAlign.Center,
                 )
             }
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_plus,
-                desc = stringResource(R.string.anim_fps_increase),
-                onTap = { vm.animationSetFramerate(vm.anim.framerate + 1) },
+                description = stringResource(R.string.anim_fps_increase),
+                onClick = { vm.animationSetFramerate(vm.anim.framerate + 1) },
                 size = 28.dp,
                 iconSize = 14.dp,
             )
@@ -269,7 +270,7 @@ internal fun TimelineSettings(
                 AnimationPlaybackMode.ONCE to stringResource(R.string.anim_mode_once_short),
             )
             val selIdx = modes.indexOfFirst { it.first == vm.anim.playbackMode }.coerceAtLeast(0)
-            LiquidSegmentedBar(
+            RevoSegmentedBar(
                 count = modes.size,
                 selectedIndex = selIdx,
                 onSelect = { idx -> modes.getOrNull(idx)?.let { vm.animationSetPlaybackMode(it.first) } },
@@ -294,9 +295,9 @@ internal fun TimelineSettings(
         val playStart = vm.playbackStartFrame()
         val playEnd = vm.playbackEndFrame()
         CompactSettingRow(label = stringResource(R.string.anim_auto_range)) {
-            ReSwitch(
+            RevoSwitch(
                 checked = !vm.anim.hasCustomPlaybackRange,
-                onChecked = { auto ->
+                onCheckedChange = { auto ->
                     if (auto) {
                         vm.animationResetAutoPlaybackRange()
                     } else {
@@ -308,10 +309,10 @@ internal fun TimelineSettings(
 
         // 起始帧 / 结束帧微调器 (1-based 显示)
         CompactSettingRow(label = stringResource(R.string.anim_start_frame)) {
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_minus,
-                desc = stringResource(R.string.common_decrease),
-                onTap = {
+                description = stringResource(R.string.common_decrease),
+                onClick = {
                     val nextStart = (playStart - 1).coerceAtLeast(0)
                     vm.animationSetPlaybackRange(nextStart, playEnd)
                 },
@@ -325,10 +326,10 @@ internal fun TimelineSettings(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(36.dp),
             )
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_plus,
-                desc = stringResource(R.string.common_increase),
-                onTap = {
+                description = stringResource(R.string.common_increase),
+                onClick = {
                     val nextStart = (playStart + 1).coerceAtMost(playEnd)
                     vm.animationSetPlaybackRange(nextStart, playEnd)
                 },
@@ -338,10 +339,10 @@ internal fun TimelineSettings(
         }
 
         CompactSettingRow(label = stringResource(R.string.anim_end_frame)) {
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_minus,
-                desc = stringResource(R.string.common_decrease),
-                onTap = {
+                description = stringResource(R.string.common_decrease),
+                onClick = {
                     val nextEnd = (playEnd - 1).coerceAtLeast(playStart)
                     vm.animationSetPlaybackRange(playStart, nextEnd)
                 },
@@ -355,10 +356,10 @@ internal fun TimelineSettings(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(36.dp),
             )
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_plus,
-                desc = stringResource(R.string.common_increase),
-                onTap = {
+                description = stringResource(R.string.common_increase),
+                onClick = {
                     vm.animationSetPlaybackRange(playStart, playEnd + 1)
                 },
                 size = 26.dp,
@@ -366,12 +367,15 @@ internal fun TimelineSettings(
             )
         }
 
-        ReSectionTitle(text = stringResource(R.string.anim_settings_display), modifier = Modifier.padding(start = 12.dp))
+        RevoSectionTitle(
+            text = stringResource(R.string.anim_settings_display),
+            modifier = Modifier.padding(start = 12.dp),
+        )
 
         CompactSettingRow(label = stringResource(R.string.anim_settings_thumbnails)) {
-            ReSwitch(
+            RevoSwitch(
                 checked = vm.anim.showThumbnails,
-                onChecked = { vm.anim.showThumbnails = it },
+                onCheckedChange = { vm.anim.showThumbnails = it },
             )
         }
 
@@ -436,10 +440,10 @@ internal fun TimelineSettings(
                                 fontWeight = if (clip.muted) FontWeight.SemiBold else FontWeight.Medium,
                             )
                         }
-                        ReIconButton(
+                        PaintingIconButton(
                             icon = R.drawable.ic_trash,
-                            desc = stringResource(R.string.anim_audio_remove_confirm),
-                            onTap = { removingAudioName = clip.name },
+                            description = stringResource(R.string.anim_audio_remove_confirm),
+                            onClick = { removingAudioName = clip.name },
                             tint = Morandi.error,
                             size = 28.dp,
                             iconSize = 14.dp,
@@ -476,21 +480,20 @@ internal fun TimelineSettings(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            ReTextButton(
-                                text = stringResource(R.string.common_cancel),
-                                onClick = { removingAudioName = null },
-                                textColor = Morandi.subText,
-                            )
+                            RevoTextButton(onClick = { removingAudioName = null }, contentColor = Morandi.subText) {
+                                Text(stringResource(R.string.common_cancel))
+                            }
                             Spacer(Modifier.width(8.dp))
-                            ReTextButton(
-                                text = stringResource(R.string.anim_audio_remove_confirm),
+                            RevoTextButton(
                                 onClick = {
                                     removingAudioName = null
                                     vm.animationRemoveAudio(targetName)
                                 },
                                 containerColor = Morandi.error,
                                 contentColor = Color.White,
-                            )
+                            ) {
+                                Text(stringResource(R.string.anim_audio_remove_confirm))
+                            }
                         }
                     }
                 }
@@ -498,12 +501,12 @@ internal fun TimelineSettings(
         }
                     }
                     1 -> {
-        ReSectionTitle(text = stringResource(R.string.anim_onion_skin), modifier = Modifier.padding(start = 12.dp))
+        RevoSectionTitle(text = stringResource(R.string.anim_onion_skin), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_onion_show)) {
-            ReSwitch(
+            RevoSwitch(
                 checked = vm.anim.onionSkin,
-                onChecked = {
+                onCheckedChange = {
                     vm.anim.onionSkin = it
                     vm.animationApplyOnionSkin()
                 },
@@ -512,9 +515,9 @@ internal fun TimelineSettings(
 
         if (vm.anim.onionSkin) {
             CompactSettingRow(label = stringResource(R.string.anim_onion_keyframes_only)) {
-                ReSwitch(
+                RevoSwitch(
                     checked = vm.anim.onionKeyframesOnly,
-                    onChecked = {
+                    onCheckedChange = {
                         vm.anim.onionKeyframesOnly = it
                         vm.animationApplyOnionSkin()
                     },
@@ -528,7 +531,7 @@ internal fun TimelineSettings(
                     com.reverie.paint.core.OnionDecayMode.CONSTANT to stringResource(R.string.anim_onion_decay_constant_short),
                 )
                 val selIdx = modes.indexOfFirst { it.first == vm.anim.onionDecayMode }.coerceAtLeast(0)
-                LiquidSegmentedBar(
+                RevoSegmentedBar(
                     count = modes.size,
                     selectedIndex = selIdx,
                     onSelect = { idx ->
@@ -576,12 +579,11 @@ internal fun TimelineSettings(
 
             CompactSettingRow(label = stringResource(R.string.layer_opacity)) {
                 val pct = (vm.anim.onionOpacity * 100 + 127) / 255
-                ReSlider(
+                RevoSlider(
                     value = vm.anim.onionOpacity / 255f,
-                    onValue = { vm.anim.onionOpacity = (it * 255f).roundToInt().coerceIn(0, 255) },
-                    onRelease = { vm.animationApplyOnionSkin() },
-                    modifier = Modifier.width(150.dp),
-                    height = 18,
+                    onValueChange = { vm.anim.onionOpacity = (it * 255f).roundToInt().coerceIn(0, 255) },
+                    onValueChangeFinished = { vm.animationApplyOnionSkin() },
+                    modifier = Modifier.width(150.dp).height(18.dp),
                 )
                 Text(
                     text = "$pct%",
@@ -593,12 +595,11 @@ internal fun TimelineSettings(
             }
 
             CompactSettingRow(label = stringResource(R.string.anim_onion_tint)) {
-                ReSlider(
+                RevoSlider(
                     value = vm.anim.onionTint / 100f,
-                    onValue = { vm.anim.onionTint = (it * 100f).roundToInt().coerceIn(0, 100) },
-                    onRelease = { vm.animationApplyOnionSkin() },
-                    modifier = Modifier.width(150.dp),
-                    height = 18,
+                    onValueChange = { vm.anim.onionTint = (it * 100f).roundToInt().coerceIn(0, 100) },
+                    onValueChangeFinished = { vm.animationApplyOnionSkin() },
+                    modifier = Modifier.width(150.dp).height(18.dp),
                 )
                 Text(
                     text = "${vm.anim.onionTint}",
@@ -646,16 +647,19 @@ internal fun TimelineSettings(
             )
         }
 
-        ReSectionTitle(text = stringResource(R.string.anim_guides_section), modifier = Modifier.padding(start = 12.dp))
+        RevoSectionTitle(
+            text = stringResource(R.string.anim_guides_section),
+            modifier = Modifier.padding(start = 12.dp),
+        )
 
         CompactSettingRow(label = stringResource(R.string.anim_guides_title)) {
-            ReChip(
+            RevoChip(
                 text = if (vm.compositionGuides.isEmpty()) {
                     stringResource(R.string.anim_guides_configure)
                 } else {
                     stringResource(R.string.anim_guides_count, vm.compositionGuides.size)
                 },
-                onTap = { showCompositionGuides = true },
+                onClick = { showCompositionGuides = true },
                 selected = vm.compositionGuides.isNotEmpty(),
             )
         }
@@ -665,7 +669,10 @@ internal fun TimelineSettings(
         }
                     }
                     2 -> {
-        ReSectionTitle(text = stringResource(R.string.anim_settings_layers), modifier = Modifier.padding(start = 12.dp))
+        RevoSectionTitle(
+            text = stringResource(R.string.anim_settings_layers),
+            modifier = Modifier.padding(start = 12.dp),
+        )
 
         // 前景 / 背景帧: 作用于**当前图层**, 选中态就是"已经是标记层"。
         // 时间轴轨道头长按菜单里也有同样的入口, 但那个位置没人找得到, 所以这里必须有一份看得见的。
@@ -673,9 +680,9 @@ internal fun TimelineSettings(
         val isMarkerBg = curLayer >= 0 && vm.anim.backgroundLayerIndex == curLayer
         val isMarkerFg = curLayer >= 0 && vm.anim.foregroundLayerIndex == curLayer
         CompactSettingRow(label = stringResource(R.string.anim_marker_row)) {
-            ReChip(
+            RevoChip(
                 text = stringResource(R.string.anim_marker_badge_background),
-                onTap = {
+                onClick = {
                     if (isMarkerBg) {
                         vm.animationClearLayerMarker(toFront = false)
                     } else {
@@ -685,9 +692,9 @@ internal fun TimelineSettings(
                 selected = isMarkerBg,
             )
             Spacer(modifier = Modifier.width(6.dp))
-            ReChip(
+            RevoChip(
                 text = stringResource(R.string.anim_marker_badge_foreground),
-                onTap = {
+                onClick = {
                     if (isMarkerFg) {
                         vm.animationClearLayerMarker(toFront = true)
                     } else {
@@ -698,26 +705,29 @@ internal fun TimelineSettings(
             )
         }
 
-        ReSectionTitle(text = stringResource(R.string.anim_settings_import), modifier = Modifier.padding(start = 12.dp))
+        RevoSectionTitle(
+            text = stringResource(R.string.anim_settings_import),
+            modifier = Modifier.padding(start = 12.dp),
+        )
         TimelineImportRow(vm = vm)
         StoryboardImportButton(vm = vm)
         StoryboardPdfExportButton(vm = vm)
 
-        ReSectionTitle(text = stringResource(R.string.common_export), modifier = Modifier.padding(start = 12.dp))
-        ReTextButton(
-            text = stringResource(R.string.anim_export_chip),
-            icon = R.drawable.ic_export,
+        RevoSectionTitle(text = stringResource(R.string.common_export), modifier = Modifier.padding(start = 12.dp))
+        RevoTextButton(
             primary = true,
-            fontSize = 12.5.sp,
             onClick = {
                 vm.targetSettingsTab = "EXPORT"
                 vm.targetExportAnimation = true
                 vm.settingsPanelOpen = true
             },
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        )
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
+            Text(stringResource(R.string.anim_export_chip), fontSize = 12.5.sp)
+        }
                     }
                     else -> AnimationCameraContent(vm)
                 }
@@ -792,21 +802,17 @@ private fun CompositionGuidesDialog(
                             fontSize = 13.sp,
                         )
                     }
-                    ReSlider(
+                    RevoSlider(
                         value = vm.compositionHorizon,
-                        onValue = vm::updateCompositionHorizon,
-                        onRelease = vm::persistCompositionGuides,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        onValueChange = vm::updateCompositionHorizon,
+                        onValueChangeFinished = vm::persistCompositionGuides,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(20.dp),
                     )
                 }
             }
             Spacer(Modifier.height(14.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ReTextButton(
-                    text = stringResource(R.string.anim_guides_done),
-                    onClick = onDismiss,
-                    primary = true,
-                )
+                RevoTextButton(onClick = onDismiss, primary = true) { Text(stringResource(R.string.anim_guides_done)) }
             }
         }
     }
@@ -889,16 +895,19 @@ internal fun FpsInputDialog(
             )
             Spacer(Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
+                RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    stringResource(R.string.common_confirm),
+                RevoTextButton(
                     onClick = {
                         val v = text.toIntOrNull() ?: initial
                         onConfirm(v.coerceIn(1, 240))
                     },
                     primary = true,
-                )
+                ) {
+                    Text(stringResource(R.string.common_confirm))
+                }
             }
         }
     }
@@ -913,10 +922,10 @@ internal fun OnionFrameStepper(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = prefix, color = Morandi.subText, fontSize = 12.sp)
         Spacer(modifier = Modifier.width(2.dp))
-        ReIconButton(
+        PaintingIconButton(
             icon = R.drawable.ic_minus,
-            desc = stringResource(R.string.common_decrease),
-            onTap = { onChange((value - 1).coerceIn(0, 10)) },
+            description = stringResource(R.string.common_decrease),
+            onClick = { onChange((value - 1).coerceIn(0, 10)) },
             size = 26.dp,
             iconSize = 13.dp,
         )
@@ -927,10 +936,10 @@ internal fun OnionFrameStepper(
             textAlign = TextAlign.Center,
             modifier = Modifier.width(18.dp),
         )
-        ReIconButton(
+        PaintingIconButton(
             icon = R.drawable.ic_plus,
-            desc = stringResource(R.string.common_increase),
-            onTap = { onChange((value + 1).coerceIn(0, 10)) },
+            description = stringResource(R.string.common_increase),
+            onClick = { onChange((value + 1).coerceIn(0, 10)) },
             size = 26.dp,
             iconSize = 13.dp,
         )
@@ -1006,30 +1015,30 @@ internal fun TimelineImportRow(vm: PaintViewModel) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ReTextButton(
-            text = stringResource(R.string.anim_import_images),
-            fontSize = 11.5.sp,
-            textColor = Morandi.text,
+        RevoTextButton(
+            contentColor = Morandi.text,
             onClick = { if (!importing) imagePicker.launch(arrayOf("image/*")) },
             enabled = !importing,
             modifier = Modifier.weight(1f),
-        )
-        ReTextButton(
-            text = stringResource(R.string.anim_import_video),
-            fontSize = 11.5.sp,
-            textColor = Morandi.text,
+        ) {
+            Text(stringResource(R.string.anim_import_images), fontSize = 11.5.sp)
+        }
+        RevoTextButton(
+            contentColor = Morandi.text,
             onClick = { if (!importing) videoPicker.launch("video/*") },
             enabled = !importing,
             modifier = Modifier.weight(1f),
-        )
-        ReTextButton(
-            text = stringResource(R.string.anim_import_audio),
-            fontSize = 11.5.sp,
-            textColor = Morandi.text,
+        ) {
+            Text(stringResource(R.string.anim_import_video), fontSize = 11.5.sp)
+        }
+        RevoTextButton(
+            contentColor = Morandi.text,
             onClick = { if (!importing) audioPicker.launch("audio/*") },
             enabled = !importing,
             modifier = Modifier.weight(1f),
-        )
+        ) {
+            Text(stringResource(R.string.anim_import_audio), fontSize = 11.5.sp)
+        }
     }
     if (importing) {
         Text(

@@ -4,7 +4,6 @@
  */
 package com.reverie.paint.ui.home
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +42,7 @@ import com.reverie.paint.core.pluginHomeWidgetSurfaces
 import com.reverie.paint.core.pluginIcons
 import com.reverie.paint.core.pluginScriptBusy
 import com.reverie.paint.core.refreshPluginHomeWidgetSurface
-import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.plugin.PluginSurfaceErrorState
 import com.reverie.paint.ui.painting.plugin.PluginSurfaceLoadingState
 import com.reverie.paint.ui.painting.plugin.PluginWebViewHost
@@ -245,10 +243,10 @@ private fun PluginHomeWidgetHeader(
             }
         }
         if (!isEditing) {
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_refresh,
-                desc = refreshLabel,
-                onTap = onRefresh,
+                description = refreshLabel,
+                onClick = onRefresh,
                 enabled = !vm.pluginScriptBusy,
                 tint = colors.subText,
                 size = 28.dp,

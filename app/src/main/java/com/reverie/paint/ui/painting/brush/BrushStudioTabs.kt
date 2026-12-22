@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,12 +33,12 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.core.brushstore.ControlId
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 // ==========================================
 // Tab 1: 通用混合 (General & Blend Mode)
@@ -48,6 +49,7 @@ internal fun GeneralTabContent(
     textMain: Color,
     textSub: Color,
 ) {
+    val colors = RevoTheme.colors
     var showBlendPicker by remember { mutableStateOf(false) }
 
     // 1. 核心笔刷参数 (Size / Opacity / Flow)
@@ -58,7 +60,7 @@ internal fun GeneralTabContent(
             min = vm.brushMinSizeLimit.coerceAtLeast(0.5),
             max = vm.effectiveBrushMaxSize,
             unit = ParamUnit.PIXEL,
-            valuePillBg = Morandi.panelHi,
+            valuePillBg = colors.panelHi,
             labelFontSize = 13.sp,
             onChange = { vm.updateBrushSize(it) },
         )
@@ -68,7 +70,7 @@ internal fun GeneralTabContent(
             min = 0.05,
             max = 1.0,
             unit = ParamUnit.PERCENT,
-            valuePillBg = Morandi.panelHi,
+            valuePillBg = colors.panelHi,
             labelFontSize = 13.sp,
             onChange = { vm.updateBrushOpacity(it) },
         )
@@ -78,7 +80,7 @@ internal fun GeneralTabContent(
             min = 0.05,
             max = 1.0,
             unit = ParamUnit.PERCENT,
-            valuePillBg = Morandi.panelHi,
+            valuePillBg = colors.panelHi,
             labelFontSize = 13.sp,
             onChange = { vm.updateBrushFlow(it) },
         )
@@ -97,7 +99,7 @@ internal fun GeneralTabContent(
             onClick = { showBlendPicker = true },
             textMain = textMain,
             textSub = textSub,
-            pillBg = Morandi.panelHi,
+            pillBg = colors.panelHi,
             labelFontSize = 13.sp,
         )
 
@@ -195,6 +197,7 @@ internal fun TipTabContent(
     textMain: Color,
     textSub: Color,
 ) {
+    val colors = RevoTheme.colors
     val curTipItem = remember(vm.brushTipAsset, allTips) {
         allTips.firstOrNull { it.filename == vm.brushTipAsset } ?: allTips.firstOrNull()
     }
@@ -205,7 +208,7 @@ internal fun TipTabContent(
     StudioGroupCard(stringResource(R.string.brush_studio_tip_section_title)) {
         StudioGated(brushDefGate, textSub) {
             Column {
-                LiquidSegmentedBar(
+                RevoSegmentedBar(
                     count = 2,
                     selectedIndex = if (isAutoBrush) 0 else 1,
                     onSelect = { idx ->
@@ -219,10 +222,10 @@ internal fun TipTabContent(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                         .height(36.dp),
-                    trackColor = Morandi.panelHi,
-                    pillColor = Morandi.accent,
-                    trackCornerRadius = Theme.corners.md,
-                    pillCornerRadius = Theme.corners.sm,
+                    trackColor = colors.panelHi,
+                    pillColor = colors.accent,
+                    trackCornerRadius = RevoTheme.corners.md,
+                    pillCornerRadius = RevoTheme.corners.sm,
                     trackPadding = 3.dp,
                 ) { idx, isActive ->
                     val labelRes = if (idx == 0) {
@@ -232,7 +235,7 @@ internal fun TipTabContent(
                     }
                     Text(
                         text = stringResource(labelRes),
-                        color = if (isActive) Morandi.onAccent else textSub,
+                        color = if (isActive) colors.onAccent else textSub,
                         fontSize = 12.sp,
                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
@@ -256,7 +259,7 @@ internal fun TipTabContent(
                         onSelect = { vm.updateBrushTipMaskType(it) },
                     )
 
-                    LiquidSegmentedBar(
+                    RevoSegmentedBar(
                         count = 2,
                         selectedIndex = if (vm.brushTipShape == 0) 0 else 1,
                         onSelect = { idx -> vm.updateBrushTipShape(idx) },
@@ -264,16 +267,16 @@ internal fun TipTabContent(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .height(34.dp),
-                        trackColor = Morandi.panelHi,
-                        pillColor = Morandi.accent,
-                        trackCornerRadius = Theme.corners.md,
-                        pillCornerRadius = Theme.corners.sm,
+                        trackColor = colors.panelHi,
+                        pillColor = colors.accent,
+                        trackCornerRadius = RevoTheme.corners.md,
+                        pillCornerRadius = RevoTheme.corners.sm,
                         trackPadding = 3.dp,
                     ) { idx, isActive ->
                         val shapeRes = if (idx == 0) R.string.brush_studio_tip_round else R.string.brush_studio_tip_square
                         Text(
                             text = stringResource(shapeRes),
-                            color = if (isActive) Morandi.onAccent else textSub,
+                            color = if (isActive) colors.onAccent else textSub,
                             fontSize = 12.sp,
                             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
@@ -351,12 +354,14 @@ internal fun TipTabContent(
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(Theme.cornerShape(10.dp))
-                                .background(Morandi.panelHi)
+                                .background(colors.panelHi)
                                 .noRippleClickable { onOpenTipPicker() }
                                 .padding(3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)))
+                            CheckerboardBackground(
+                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(RevoTheme.corners.sm)),
+                            )
                             if (curTipItem?.bitmap != null) {
                                 Image(
                                     bitmap = curTipItem.bitmap.asImageBitmap(),
@@ -392,8 +397,8 @@ internal fun TipTabContent(
                         Box(
                             modifier = Modifier
                                 .pressScale(browseInteraction, pressedScale = 0.94f)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.panelHi)
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .background(colors.panelHi)
                                 .clickable(interactionSource = browseInteraction, indication = null) { onOpenTipPicker() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
@@ -428,7 +433,7 @@ internal fun TipTabContent(
                                         .weight(1f)
                                         .pressScale(optInteraction, pressedScale = 0.96f)
                                         .clip(Theme.cornerShape(10.dp))
-                                        .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
+                                        .background(if (sel) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
                                         .clickable(interactionSource = optInteraction, indication = null) {
                                             vm.updateBrushApplication(id)
                                         }
@@ -437,7 +442,7 @@ internal fun TipTabContent(
                                 ) {
                                     Text(
                                         text = stringResource(res),
-                                        color = if (sel) Morandi.accent else textSub,
+                                        color = if (sel) colors.accent else textSub,
                                         fontSize = 12.sp,
                                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
@@ -694,6 +699,7 @@ internal fun DynamicsTabContent(
     textMain: Color,
     textSub: Color,
 ) {
+    val colors = RevoTheme.colors
     // 1. 全局压感校准
     StudioGroupCard(stringResource(R.string.brush_studio_pressure_calibration)) {
         StudioSwitchItem(
@@ -729,7 +735,7 @@ internal fun DynamicsTabContent(
                                 .weight(1f)
                                 .pressScale(interaction)
                                 .clip(Theme.cornerShape(10.dp))
-                                .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
+                                .background(if (sel) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
                                 .clickable(interactionSource = interaction, indication = null) {
                                     vm.updateBrushPressureCurve(idx)
                                 }
@@ -738,7 +744,7 @@ internal fun DynamicsTabContent(
                         ) {
                             Text(
                                 text = stringResource(curveRes),
-                                color = if (sel) Morandi.accent else textSub,
+                                color = if (sel) colors.accent else textSub,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
@@ -883,6 +889,7 @@ internal fun BrushTipPickerModal(
     textMain: Color,
     textSub: Color,
 ) {
+    val colors = RevoTheme.colors
     var filterCategoryIndex by remember { mutableIntStateOf(0) }
     val categories = listOf(
         R.string.brush_studio_tip_filter_all,
@@ -905,7 +912,7 @@ internal fun BrushTipPickerModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Morandi.scrim)
+                .background(colors.scrim)
                 .noRippleClickable(onDismiss),
             contentAlignment = Alignment.Center,
         ) {
@@ -914,8 +921,8 @@ internal fun BrushTipPickerModal(
                     .widthIn(min = 320.dp, max = 560.dp)
                     .fillMaxWidth(0.88f)
                     .fillMaxHeight(0.78f)
-                    .clip(Theme.cornerShape(20.dp))
-                    .background(Morandi.panel)
+                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .background(colors.panel)
                     .noRippleClickable {},
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
@@ -937,8 +944,8 @@ internal fun BrushTipPickerModal(
                         Row(
                             modifier = Modifier
                                 .pressScale(importInteraction)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.panelHi)
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .background(colors.panelHi)
                                 .clickable(interactionSource = importInteraction, indication = null) { onImportTip() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -950,23 +957,30 @@ internal fun BrushTipPickerModal(
 
                         Spacer(Modifier.width(8.dp))
 
-                        ReIconButton(R.drawable.ic_x, stringResource(R.string.common_close), onDismiss, size = 28.dp, tint = textSub, iconSize = 16.dp)
+                        PaintingIconButton(
+                            R.drawable.ic_x,
+                            stringResource(R.string.common_close),
+                            onDismiss,
+                            size = 28.dp,
+                            tint = textSub,
+                            iconSize = 16.dp,
+                        )
                     }
 
                     Spacer(Modifier.height(10.dp))
 
                     // Category Filter Bar
-                    LiquidSegmentedBar(
+                    RevoSegmentedBar(
                         count = categories.size,
                         selectedIndex = filterCategoryIndex,
                         onSelect = { filterCategoryIndex = it },
                         modifier = Modifier.fillMaxWidth().height(32.dp),
-                        trackColor = Morandi.panelHi,
-                        pillColor = Morandi.accent,
+                        trackColor = colors.panelHi,
+                        pillColor = colors.accent,
                     ) { idx, isActive ->
                         Text(
                             text = stringResource(categories[idx]),
-                            color = if (isActive) Morandi.onAccent else textSub,
+                            color = if (isActive) colors.onAccent else textSub,
                             fontSize = 11.5.sp,
                             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
@@ -975,7 +989,7 @@ internal fun BrushTipPickerModal(
                     }
 
                     Spacer(Modifier.height(12.dp))
-                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(Morandi.text.copy(alpha = 0.06f)))
+                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
                     Spacer(Modifier.height(12.dp))
 
                     LazyVerticalGrid(
@@ -993,7 +1007,7 @@ internal fun BrushTipPickerModal(
                                 modifier = Modifier
                                     .pressScale(itemInteraction)
                                     .clip(Theme.cornerShape(10.dp))
-                                    .background(if (isSelected) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
+                                    .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.panelHi)
                                     .clickable(interactionSource = itemInteraction, indication = null) {
                                         onSelectTip(item.filename)
                                     }
@@ -1003,7 +1017,7 @@ internal fun BrushTipPickerModal(
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(Theme.cornerShape(6.dp))
-                                        .background(Morandi.panel),
+                                        .background(colors.panel),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(6.dp)))
@@ -1019,7 +1033,7 @@ internal fun BrushTipPickerModal(
                                 }
                                 Text(
                                     text = item.name,
-                                    color = if (isSelected) Morandi.accent else textMain,
+                                    color = if (isSelected) colors.accent else textMain,
                                     fontSize = 10.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

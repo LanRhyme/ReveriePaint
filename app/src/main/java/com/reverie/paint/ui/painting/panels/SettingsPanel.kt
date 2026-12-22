@@ -4,18 +4,14 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import com.reverie.paint.R
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,16 +25,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,24 +45,31 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.ReMenuItem
-import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.painting.ExportTabPage
+import com.reverie.paint.ui.painting.canvas.CanvasTabPage
+import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
-import com.reverie.paint.ui.theme.Glass
-import com.reverie.paint.ui.theme.glassBorder
-import com.reverie.paint.ui.painting.canvas.CanvasTabPage
-import com.reverie.paint.ui.painting.ExportTabPage
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
 enum class SettingsTab { CANVAS, EXPORT, SETTINGS }
+
+/** 三个标签共用设置分组的底色，深色模式保留原有的玻璃层次。 */
+@Composable
+internal fun settingsPanelContainerColor(darkAlpha: Float = 0.5f): Color {
+    val alpha = if (RevoTheme.current.dark) darkAlpha else 0.5f
+    return RevoTheme.colors.panelHi.copy(alpha = alpha)
+}
 
 /**
  * Settings panel (top-right dropdown menu, multi-page 画世界 Pro style)
@@ -184,61 +184,69 @@ fun SettingsPanel(
                 Triple(SettingsTab.SETTINGS, R.drawable.ic_settings, R.string.panel_tab_settings),
             )
             val selectedTabIdx = tabs.indexOfFirst { it.first == currentTab }.coerceAtLeast(0)
-            com.reverie.paint.ui.components.LiquidSegmentedBar(
-                count = tabs.size,
-                selectedIndex = selectedTabIdx,
-                onSelect = { idx -> tabs.getOrNull(idx)?.let { currentTab = it.first } },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp),
-                trackColor = Morandi.panelHi.copy(alpha = 0.5f),
-                pillColor = Morandi.panel,
-                trackCornerRadius = Theme.corners.md,
-                pillCornerRadius = Theme.corners.sm,
-                trackPadding = 3.dp,
-            ) { idx, isActive ->
-                val (_, iconRes, labelRes) = tabs[idx]
-                val label = stringResource(labelRes)
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = label,
-                        tint = if (isActive) Morandi.accent else Morandi.subText,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = label,
-                        color = if (isActive) Morandi.text else Morandi.subText,
-                        fontSize = 12.sp,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
+            // 面板沿用绘画页的紧凑排版，避免 Material 正文行高撑大按钮与说明文字。
+            val panelTextStyle = LocalTextStyle.current
+            PaintRevoTheme(vm) {
+                val colors = RevoTheme.colors
+                val motion = RevoTheme.motion
+                RevoSegmentedBar(
+                    count = tabs.size,
+                    selectedIndex = selectedTabIdx,
+                    onSelect = { idx -> tabs.getOrNull(idx)?.let { currentTab = it.first } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp),
+                    trackColor = settingsPanelContainerColor(),
+                    pillColor = colors.panel,
+                    trackCornerRadius = RevoTheme.corners.md,
+                    pillCornerRadius = RevoTheme.corners.sm,
+                    trackPadding = 3.dp,
+                ) { idx, isActive ->
+                    val (_, iconRes, labelRes) = tabs[idx]
+                    val label = stringResource(labelRes)
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = label,
+                            tint = if (isActive) colors.accent else colors.subText,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = label,
+                            color = if (isActive) colors.text else colors.subText,
+                            fontSize = 12.sp,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
-            }
+                Spacer(Modifier.height(10.dp))
 
-            Spacer(Modifier.height(10.dp))
-
-            AnimatedContent(
-                targetState = currentTab,
-                transitionSpec = {
-                    fadeIn(tween(180, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(tween(120)))
-                },
-                modifier = Modifier.weight(1f, fill = false),
-                label = "SettingsTabTransition"
-            ) { tab ->
-                when (tab) {
-                    SettingsTab.CANVAS -> CanvasTabPage(vm = vm, onClose = onClose, onOpenFilters = onOpenFilters)
-                    SettingsTab.EXPORT -> ExportTabPage(vm = vm, onClose = onClose)
-                    SettingsTab.SETTINGS -> SettingsTabPage(vm = vm, onClose = onClose)
+                CompositionLocalProvider(LocalTextStyle provides panelTextStyle) {
+                    AnimatedContent(
+                        targetState = currentTab,
+                        transitionSpec = {
+                            if (motion == RevoMotion.Off) {
+                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                            } else {
+                                fadeIn(motion.exitTween(180)) togetherWith fadeOut(motion.exitTween(120))
+                            }
+                        },
+                        modifier = Modifier.weight(1f, fill = false),
+                        label = "SettingsTabTransition",
+                    ) { tab ->
+                        when (tab) {
+                            SettingsTab.CANVAS -> CanvasTabPage(vm, onClose, onOpenFilters = onOpenFilters)
+                            SettingsTab.EXPORT -> ExportTabPage(vm = vm, onClose = onClose)
+                            SettingsTab.SETTINGS -> SettingsTabPage(vm = vm, onClose = onClose)
+                        }
+                    }
                 }
             }
         }
     }
 }
-
-

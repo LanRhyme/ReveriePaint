@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.Theme
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -68,15 +67,14 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Tool
 import com.reverie.paint.ui.theme.systemHoverIcon
-import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import com.reverie.paint.ui.painting.panels.ToolIconGlyph
 import com.reverie.paint.ui.painting.panels.displayName
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.glassBorder
 
 private val rowHeight = 48.dp
 
@@ -561,9 +559,9 @@ private fun ToolRowContent(
         }
 
         // Switch
-        ReSwitch(
+        RevoSwitch(
             checked = isEnabled,
-            onChecked = onToggle,
+            onCheckedChange = onToggle,
             modifier = Modifier.scale(0.85f),
         )
     }
@@ -638,9 +636,9 @@ private fun PluginEntryRow(
                 maxLines = 1,
             )
         }
-        ReSwitch(
+        RevoSwitch(
             checked = isEnabled,
-            onChecked = onToggle,
+            onCheckedChange = onToggle,
             modifier = Modifier.scale(0.85f),
         )
     }

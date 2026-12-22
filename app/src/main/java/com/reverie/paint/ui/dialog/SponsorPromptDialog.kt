@@ -62,14 +62,14 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressGrow
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.launch
 import com.reverie.paint.core.postponeSponsorPrompt
 import com.reverie.paint.core.suppressSponsorPrompt
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.pressGrow
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 风格化画室纪念通票与来信组件 (Atelier Commemorative Pass & Letter Overlay)
@@ -486,26 +486,26 @@ fun SponsorPromptDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ReTextButton(
-                                text = stringResource(R.string.sponsor_prompt_next_time),
-                                textColor = colors.subText,
-                                fontSize = 11.5.sp,
+                            RevoTextButton(
+                                contentColor = colors.subText,
                                 onClick = {
                                     vm.postponeSponsorPrompt()
                                     animateDismiss(null)
                                 },
-                            )
+                            ) {
+                                Text(stringResource(R.string.sponsor_prompt_next_time), fontSize = 11.5.sp)
+                            }
 
-                            ReTextButton(
-                                text = stringResource(R.string.sponsor_prompt_never),
-                                textColor = colors.subText.copy(alpha = 0.75f),
-                                fontSize = 11.5.sp,
+                            RevoTextButton(
+                                contentColor = colors.subText.copy(alpha = 0.75f),
                                 onClick = {
                                     vm.suppressSponsorPrompt()
                                     Toast.makeText(context, R.string.sponsor_prompt_toast_suppressed, Toast.LENGTH_SHORT).show()
                                     animateDismiss(null)
                                 },
-                            )
+                            ) {
+                                Text(stringResource(R.string.sponsor_prompt_never), fontSize = 11.5.sp)
+                            }
                         }
                     }
                 }
@@ -690,26 +690,26 @@ fun SponsorPromptDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        ReTextButton(
-                            text = stringResource(R.string.sponsor_prompt_next_time),
-                            textColor = colors.subText,
-                            fontSize = 11.5.sp,
+                        RevoTextButton(
+                            contentColor = colors.subText,
                             onClick = {
                                 vm.postponeSponsorPrompt()
                                 animateDismiss(null)
                             },
-                        )
+                        ) {
+                            Text(stringResource(R.string.sponsor_prompt_next_time), fontSize = 11.5.sp)
+                        }
 
-                        ReTextButton(
-                            text = stringResource(R.string.sponsor_prompt_never),
-                            textColor = colors.subText.copy(alpha = 0.75f),
-                            fontSize = 11.5.sp,
+                        RevoTextButton(
+                            contentColor = colors.subText.copy(alpha = 0.75f),
                             onClick = {
                                 vm.suppressSponsorPrompt()
                                 Toast.makeText(context, R.string.sponsor_prompt_toast_suppressed, Toast.LENGTH_SHORT).show()
                                 animateDismiss(null)
                             },
-                        )
+                        ) {
+                            Text(stringResource(R.string.sponsor_prompt_never), fontSize = 11.5.sp)
+                        }
                     }
                 }
             }

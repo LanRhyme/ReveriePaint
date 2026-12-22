@@ -64,11 +64,11 @@ import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.glassBorder
 
 private val TRACK_HEADER_W = 118.dp
 private val RULER_H = 24.dp

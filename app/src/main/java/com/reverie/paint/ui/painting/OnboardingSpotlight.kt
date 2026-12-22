@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,20 +69,43 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.UiPanelOcclusionTracker
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReButton
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 import com.reverie.paint.core.updateQuickSliderHeight
 import com.reverie.paint.core.updateQuickSliderStyle
 import com.reverie.paint.core.dismissOnboarding
 import com.reverie.paint.core.openMoreSettings
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
+import top.reverienook.revo.ui.RevoButton
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.glassBorder
 
 private const val TOTAL_STEPS = 7
+private const val TOOL_RAIL_STABLE_MS = 120L
+private const val TOOL_RAIL_TIMEOUT_MS = 750L
+
+// 只看首步目标，避免其他浮窗的动画拖延引导。工具栏不可测时沿用原有的估算区域。
+internal suspend fun awaitOnboardingToolRail(panels: UiPanelOcclusionTracker) {
+    val previous = FloatArray(4)
+    val current = FloatArray(4)
+    val start = withFrameMillis { it }
+    var stableSince = start
+    while (true) {
+        val now = withFrameMillis { it }
+        if (now - start >= TOOL_RAIL_TIMEOUT_MS) return
+        if (!panels.bounds(UiPanelSlot.TOOL_RAIL, current)) {
+            previous.fill(0f)
+        } else if (!current.contentEquals(previous)) {
+            current.copyInto(previous)
+            stableSince = now
+        } else if (now - stableSince >= TOOL_RAIL_STABLE_MS) {
+            return
+        }
+    }
+}
 
 /**
  * 沉浸式聚光灯新手引导 (Spotlight / Coach Marks)
@@ -849,13 +873,13 @@ private fun OnboardingCard(
                         )
                     }
                     Spacer(Modifier.height(if (isCompact) 4.dp else 6.dp))
-                    ReSlider(
+                    RevoSlider(
                         value = ((vm.quickSliderHeightDp - 100f) / 160f).coerceIn(0f, 1f),
-                        onValue = { fraction ->
+                        onValueChange = { fraction ->
                             val newHeight = (100f + fraction * 160f).roundToInt()
                             vm.updateQuickSliderHeight(newHeight)
                         },
-                        height = if (isCompact) 18 else 24,
+                        modifier = Modifier.height((if (isCompact) 18 else 24).dp),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -947,12 +971,9 @@ private fun OnboardingCard(
                     FeatureTipRow(R.drawable.ic_settings, stringResource(R.string.onboarding_ws_tip_topbar), isCompact)
                 }
                 Spacer(Modifier.height(if (isCompact) 8.dp else 12.dp))
-                ReButton(
-                    text = stringResource(R.string.onboarding_open_theme_settings),
-                    onClick = onOpenThemeSettings,
-                    primary = false,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                RevoButton(onClick = onOpenThemeSettings, primary = false, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.onboarding_open_theme_settings))
+                }
             }
         }
 
@@ -984,17 +1005,16 @@ private fun OnboardingCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (step > 0) {
-                    ReButton(
-                        text = stringResource(R.string.onboarding_prev),
-                        onClick = onPrev,
-                        primary = false,
-                    )
+                    RevoButton(onClick = onPrev, primary = false) { Text(stringResource(R.string.onboarding_prev)) }
                 }
 
-                ReButton(
-                    text = stringResource(if (step < totalSteps - 1) R.string.onboarding_next else R.string.onboarding_finish),
-                    onClick = onNext,
-                )
+                RevoButton(onClick = onNext) {
+                    Text(
+                        stringResource(
+                            if (step < totalSteps - 1) R.string.onboarding_next else R.string.onboarding_finish,
+                        ),
+                    )
+                }
             }
         }
     }

@@ -7,7 +7,6 @@ package com.reverie.paint.ui.dialog
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,8 +15,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +25,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,12 +34,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.stringResource
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReFab
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoFab
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -57,6 +55,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import top.reverienook.revo.ui.revoDialogSurface
 
 private data class SponsorItem(
     val userName: String,
@@ -234,7 +233,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .reDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panelHi),
+                .revoDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panelHi),
         ) {
             when {
                 isLoading -> {
@@ -316,7 +315,14 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         color = Morandi.subText,
                                     )
                                 }
-                                ReIconButton(R.drawable.ic_x, androidx.compose.ui.res.stringResource(R.string.close), onDismiss, size = 36.dp, tint = Morandi.text, iconSize = 18.dp)
+                                PaintingIconButton(
+                                    R.drawable.ic_x,
+                                    androidx.compose.ui.res.stringResource(R.string.close),
+                                    onDismiss,
+                                    size = 36.dp,
+                                    tint = Morandi.text,
+                                    iconSize = 18.dp,
+                                )
                             }
 
                             // Disclaimer banner (MicYou Style)
@@ -357,8 +363,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                         }
 
                         // Floating Action Button
-                        ReFab(
-                            R.drawable.ic_heart,
+                        RevoFab(
                             androidx.compose.ui.res.stringResource(R.string.sponsor_afdian_btn),
                             {
                                 try {
@@ -366,9 +371,11 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                 } catch (_: Exception) {}
                             },
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(20.dp),
-                        )
+                            .align(Alignment.BottomEnd)
+                            .padding(20.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_heart), null, Modifier.size(22.dp))
+                        }
                     }
                 }
 
@@ -397,7 +404,14 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         color = Morandi.subText,
                                     )
                                 }
-                                ReIconButton(R.drawable.ic_x, androidx.compose.ui.res.stringResource(R.string.close), onDismiss, size = 36.dp, tint = Morandi.text, iconSize = 18.dp)
+                                PaintingIconButton(
+                                    R.drawable.ic_x,
+                                    androidx.compose.ui.res.stringResource(R.string.close),
+                                    onDismiss,
+                                    size = 36.dp,
+                                    tint = Morandi.text,
+                                    iconSize = 18.dp,
+                                )
                             }
 
                             // Disclaimer banner
@@ -432,13 +446,16 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         SponsorListItem(item)
                                     }
                                 }
-                                ReTopRightScrollIndicator(listState = sponsorListState, topPadding = 6.dp, endPadding = 4.dp)
+                                PaintRevoTheme {
+                                    RevoTopRightScrollIndicator(
+                                        listState = sponsorListState, topPadding = 6.dp, endPadding = 4.dp,
+                                    )
+                                }
                             }
                         }
 
                         // Floating Action Button
-                        ReFab(
-                            R.drawable.ic_heart,
+                        RevoFab(
                             androidx.compose.ui.res.stringResource(R.string.sponsor_afdian_btn),
                             {
                                 try {
@@ -446,9 +463,11 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                 } catch (_: Exception) {}
                             },
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(20.dp),
-                        )
+                            .align(Alignment.BottomEnd)
+                            .padding(20.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_heart), null, Modifier.size(22.dp))
+                        }
                     }
                 }
             }

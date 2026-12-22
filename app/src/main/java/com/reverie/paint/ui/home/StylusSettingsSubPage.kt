@@ -5,17 +5,10 @@
 package com.reverie.paint.ui.home
 
 import android.hardware.input.InputManager
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -27,11 +20,13 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,20 +35,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.getOrCreateStylusDriver
 import com.reverie.paint.core.getOrCreateTabletManager
+import com.reverie.paint.core.stylus.StylusAudioType
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.StylusDeviceDetected
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.home.stylus.VolumeKeysDialog
+import com.reverie.paint.core.stylusPredictionMasterEnabled
+import com.reverie.paint.core.stylusTipOffsetForDisplay
+import com.reverie.paint.core.updateBrushCursorMode
+import com.reverie.paint.core.updateCursorOutlineReflectsActualSize
+import com.reverie.paint.core.updateCursorStyleMode
+import com.reverie.paint.core.updateCustomPressureCurve
+import com.reverie.paint.core.updateEraserCursorMode
+import com.reverie.paint.core.updatePenModeSingleFingerPan
+import com.reverie.paint.core.updatePenOnlyMode
+import com.reverie.paint.core.updatePressureCurvePreset
+import com.reverie.paint.core.updatePressureSmoothing
+import com.reverie.paint.core.updateSpeedPressureFingerOnly
+import com.reverie.paint.core.updateSpeedPressureInfluence
+import com.reverie.paint.core.updateSpeedSimulatedPressureEnabled
+import com.reverie.paint.core.updateStylusAudioEnabled
+import com.reverie.paint.core.updateStylusAudioType
+import com.reverie.paint.core.updateStylusAudioVolume
+import com.reverie.paint.core.updateStylusPredictionMaster
 import com.reverie.paint.ui.home.stylus.CompactPressureCurveCard
+import com.reverie.paint.ui.home.stylus.GenericStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.GraphicsTabletConfigDialog
 import com.reverie.paint.ui.home.stylus.HonorStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.HuaweiStylusConfigDialog
@@ -63,30 +75,19 @@ import com.reverie.paint.ui.home.stylus.PressureCurveHelpDialog
 import com.reverie.paint.ui.home.stylus.SamsungStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.StylusTipCalibrationDialog
 import com.reverie.paint.ui.home.stylus.VivoStylusConfigDialog
+import com.reverie.paint.ui.home.stylus.VolumeKeysDialog
 import com.reverie.paint.ui.home.stylus.XiaomiStylusConfigDialog
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.home.stylus.GenericStylusConfigDialog
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.core.updateBrushCursorMode
-import com.reverie.paint.core.updateCursorOutlineReflectsActualSize
-import com.reverie.paint.core.updateCursorStyleMode
-import com.reverie.paint.core.updateEraserCursorMode
-import com.reverie.paint.core.stylusTipOffsetForDisplay
-import com.reverie.paint.core.getOrCreateStylusDriver
-import com.reverie.paint.core.updateCustomPressureCurve
-import com.reverie.paint.core.updatePenModeSingleFingerPan
-import com.reverie.paint.core.updatePenOnlyMode
-import com.reverie.paint.core.updatePressureCurvePreset
-import com.reverie.paint.core.updatePressureSmoothing
 import kotlin.math.roundToInt
-import com.reverie.paint.core.updateStylusAudioEnabled
-import com.reverie.paint.core.updateStylusAudioType
-import com.reverie.paint.core.updateStylusAudioVolume
-import com.reverie.paint.core.updateStylusPredictionMaster
-import com.reverie.paint.core.stylusPredictionMasterEnabled
-import com.reverie.paint.core.updateSpeedSimulatedPressureEnabled
-import com.reverie.paint.core.updateSpeedPressureInfluence
-import com.reverie.paint.core.updateSpeedPressureFingerOnly
+import top.reverienook.revo.ui.RevoChevronIcon
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSettingDropdown
+import top.reverienook.revo.ui.RevoSettingGroup
+import top.reverienook.revo.ui.RevoSettingItem
+import top.reverienook.revo.ui.RevoSettingNavigation
+import top.reverienook.revo.ui.RevoSettingSlider
+import top.reverienook.revo.ui.RevoSettingSwitch
+import top.reverienook.revo.ui.RevoTextButton
 
 @Composable
 internal fun StylusSettingsSubPage(
@@ -95,7 +96,6 @@ internal fun StylusSettingsSubPage(
     compact: Boolean = false,
     onBack: () -> Unit,
 ) {
-    val colors = Theme.current
     val context = LocalContext.current
 
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -154,262 +154,251 @@ internal fun StylusSettingsSubPage(
         stringResource(R.string.stylus_cursor_shape_brush_outline),
     )
 
-    SettingsScrollContainer(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    PaintSettingsPage(
+        title = R.string.settings_stylus,
+        subtitle = R.string.stylus_settings_desc,
+        showBackButton = showBackButton,
+        compact = compact,
+        onBack = onBack,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = LocalSettingsContentMaxWidth.current)
-                .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
-        ) {
-            SettingSubPageHeader(
-                title = stringResource(R.string.settings_stylus),
-                subtitle = stringResource(R.string.stylus_settings_desc),
-                showBackButton = showBackButton,
-                compact = compact,
-                onBack = onBack,
-            )
+        StylusDeviceList(
+            devices = detectedDevices,
+            volumeEnabled = vm.physicalButtons.volume(true).enabled || vm.physicalButtons.volume(false).enabled,
+            tabletConnected = tabletSnapshot.connected,
+            tabletEnabled = vm.tabletAdapterEnabled,
+            tabletSummary = if (tabletSnapshot.connected) {
+                stringResource(
+                    R.string.tablet_row_connected,
+                    tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
+                )
+            } else {
+                stringResource(R.string.tablet_row_summary)
+            },
+            onDevice = { activeConfigBrand = it },
+            onTablet = { showTabletConfigDialog = true },
+            onVolume = { showVolumeKeys = true },
+        )
 
-            StylusDeviceList(
-                devices = detectedDevices,
-                volumeEnabled = vm.physicalButtons.volume(true).enabled || vm.physicalButtons.volume(false).enabled,
-                tabletConnected = tabletSnapshot.connected,
-                tabletEnabled = vm.tabletAdapterEnabled,
-                tabletSummary = if (tabletSnapshot.connected) {
-                    stringResource(
-                        R.string.tablet_row_connected,
-                        tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
-                    )
-                } else {
-                    stringResource(R.string.tablet_row_summary)
-                },
-                onDevice = { activeConfigBrand = it },
-                onTablet = { showTabletConfigDialog = true },
-                onVolume = { showVolumeKeys = true },
-            )
-
-            // 1. 触控与笔画预测
-            SettingCategoryTitle(stringResource(R.string.stylus_category_touch_prediction))
-            SettingGroup {
-                val isPredictionOn = vm.stylusPredictionMasterEnabled
-                val touchTotal = 3
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.Edit,
-                    title = stringResource(R.string.settings_pen_mode),
+        // 1. 触控与笔画预测
+        SettingCategoryTitle(stringResource(R.string.stylus_category_touch_prediction))
+        val pen = stringResource(R.string.settings_pen_mode)
+        val pan = stringResource(R.string.settings_pen_mode_single_finger_pan_title)
+        val prediction = stringResource(R.string.stylus_prediction_title)
+        RevoSettingGroup {
+            searchItem(pen) { title ->
+                RevoSettingSwitch(
+                    icon = { SettingIcon(Icons.Rounded.Edit, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_pen_mode_desc),
                     checked = vm.penOnlyMode,
-                    shape = settingGroupShape(0, touchTotal),
                     onCheckedChange = { vm.updatePenOnlyMode(it) },
                 )
-                SettingSwitchGroupItem(
-                    icon = R.drawable.ic_hand,
-                    title = stringResource(R.string.settings_pen_mode_single_finger_pan_title),
+            }
+            searchItem(pan) { title ->
+                RevoSettingSwitch(
+                    icon = { SettingIcon(R.drawable.ic_hand, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.settings_pen_mode_single_finger_pan_desc),
                     checked = vm.penModeSingleFingerPanEnabled,
-                    shape = settingGroupShape(1, touchTotal),
                     onCheckedChange = { vm.updatePenModeSingleFingerPan(it) },
                 )
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.Speed,
-                    title = stringResource(R.string.stylus_prediction_title),
+            }
+            searchItem(prediction) { title ->
+                RevoSettingSwitch(
+                    icon = { SettingIcon(Icons.Rounded.Speed, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_prediction_desc),
-                    checked = isPredictionOn,
-                    shape = settingGroupShape(2, touchTotal),
+                    checked = vm.stylusPredictionMasterEnabled,
                     onCheckedChange = { vm.updateStylusPredictionMaster(it) },
                 )
             }
+        }
 
-            // 2. 速度模拟压感
-            SettingCategoryTitle(stringResource(R.string.setting_speed_simulated_pressure_title))
-            SettingGroup {
-                val speedPressureTotal = if (vm.speedSimulatedPressureEnabled) 3 else 1
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.Speed,
-                    title = stringResource(R.string.setting_speed_simulated_pressure_title),
+        // 2. 速度模拟压感
+        SettingCategoryTitle(stringResource(R.string.setting_speed_simulated_pressure_title))
+        SettingGroup {
+            PaintSettingCard(
+                R.string.setting_speed_simulated_pressure_title,
+                first = true,
+                last = !vm.speedSimulatedPressureEnabled,
+            ) { title ->
+                RevoSettingSwitch(
+                    icon = { SettingIcon(Icons.Rounded.Speed, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.setting_speed_simulated_pressure_desc),
                     checked = vm.speedSimulatedPressureEnabled,
-                    shape = settingGroupShape(0, speedPressureTotal),
                     onCheckedChange = { vm.updateSpeedSimulatedPressureEnabled(it) },
                 )
-                AnimatedVisibility(
-                    visible = vm.speedSimulatedPressureEnabled,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    SettingGroup {
-                        SettingSliderGroupItem(
-                            icon = Icons.Rounded.Speed,
-                            title = stringResource(R.string.setting_speed_pressure_influence_title),
-                            summary = stringResource(R.string.setting_speed_pressure_influence_desc),
-                            valueText = "${(vm.speedPressureInfluence * 100).toInt()}%",
-                            sliderFraction = (vm.speedPressureInfluence - 0.05f) / (1.0f - 0.05f),
-                            shape = settingGroupShape(1, 3),
-                            onValueChange = { fraction ->
-                                val value = 0.05f + fraction * (1.0f - 0.05f)
-                                vm.updateSpeedPressureInfluence(value)
-                            },
-                        )
-                        SettingSwitchGroupItem(
-                            icon = R.drawable.ic_hand,
-                            title = stringResource(R.string.setting_speed_pressure_finger_only_title),
-                            summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
-                            checked = vm.speedPressureFingerOnly,
-                            shape = settingGroupShape(2, 3),
-                            onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
-                        )
-                    }
+            }
+            PaintSettingDetails(vm.speedSimulatedPressureEnabled) {
+                PaintSettingCard(R.string.setting_speed_pressure_influence_title) { title ->
+                    RevoSettingSlider(
+                        icon = { SettingIcon(Icons.Rounded.Speed, tint = LocalContentColor.current) },
+                        title = title,
+                        summary = stringResource(R.string.setting_speed_pressure_influence_desc),
+                        valueText = stringResource(
+                            R.string.theme_value_percent,
+                            (vm.speedPressureInfluence * 100).roundToInt(),
+                        ),
+                        value = vm.speedPressureInfluence,
+                        valueRange = 0.05f..1f,
+                        onValueChange = vm::updateSpeedPressureInfluence,
+                    )
+                }
+                PaintSettingCard(R.string.setting_speed_pressure_finger_only_title, last = true) { title ->
+                    RevoSettingSwitch(
+                        icon = { SettingIcon(R.drawable.ic_hand, tint = LocalContentColor.current) },
+                        title = title,
+                        summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
+                        checked = vm.speedPressureFingerOnly,
+                        onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
+                    )
                 }
             }
+        }
 
-            // 2. 光标与准星指示
-            SettingCategoryTitle(stringResource(R.string.stylus_category_cursor))
-            SettingGroup {
-                val cursorTotal = 5
-                SettingDropdownGroupItem(
-                    icon = Icons.Rounded.Brush,
-                    title = stringResource(R.string.stylus_brush_cursor),
+        // 2. 光标与准星指示
+        SettingCategoryTitle(stringResource(R.string.stylus_category_cursor))
+        val brush = stringResource(R.string.stylus_brush_cursor)
+        val eraser = stringResource(R.string.stylus_eraser_cursor)
+        val style = stringResource(R.string.stylus_cursor_style)
+        val outline = stringResource(R.string.stylus_cursor_outline_actual_size)
+        // 笔尖落点校准: 磁吸壳 / 磁化笔造成的固定偏差补偿 (非零时把当前修正量直接挂在徽章上)
+        val tipOffsetNow = vm.stylusTipOffsetForDisplay(displayRotation)
+        val calibrate = stringResource(R.string.stylus_tip_offset_row_title)
+        RevoSettingGroup {
+            searchItem(brush) { title ->
+                RevoSettingDropdown(
+                    icon = { SettingIcon(Icons.Rounded.Brush, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_brush_cursor_desc),
-                    currentText = cursorModeOptions.getOrElse(vm.brushCursorMode) { cursorModeOptions[0] },
+                    selectedIndex = vm.brushCursorMode,
+                    placeholder = cursorModeOptions.first(),
                     options = cursorModeOptions,
-                    shape = settingGroupShape(0, cursorTotal),
                     onSelect = { vm.updateBrushCursorMode(it) },
                 )
-                SettingDropdownGroupItem(
-                    icon = Icons.Rounded.AutoFixHigh,
-                    title = stringResource(R.string.stylus_eraser_cursor),
+            }
+            searchItem(eraser) { title ->
+                RevoSettingDropdown(
+                    icon = { SettingIcon(Icons.Rounded.AutoFixHigh, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_eraser_cursor_desc),
-                    currentText = cursorModeOptions.getOrElse(vm.eraserCursorMode) { cursorModeOptions.last() },
+                    selectedIndex = vm.eraserCursorMode,
+                    placeholder = cursorModeOptions.last(),
                     options = cursorModeOptions,
-                    shape = settingGroupShape(1, cursorTotal),
                     onSelect = { vm.updateEraserCursorMode(it) },
                 )
-                SettingDropdownGroupItem(
-                    icon = Icons.Rounded.ControlCamera,
-                    title = stringResource(R.string.stylus_cursor_style),
+            }
+            searchItem(style) { title ->
+                RevoSettingDropdown(
+                    icon = { SettingIcon(Icons.Rounded.ControlCamera, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_cursor_style_desc),
-                    currentText = cursorStyleOptions.getOrElse(vm.cursorStyleMode) { cursorStyleOptions[0] },
+                    selectedIndex = vm.cursorStyleMode,
+                    placeholder = cursorStyleOptions.first(),
                     options = cursorStyleOptions,
-                    shape = settingGroupShape(2, cursorTotal),
                     onSelect = { vm.updateCursorStyleMode(it) },
                 )
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.RadioButtonUnchecked,
-                    title = stringResource(R.string.stylus_cursor_outline_actual_size),
+            }
+            searchItem(outline) { title ->
+                RevoSettingSwitch(
+                    icon = { SettingIcon(Icons.Rounded.RadioButtonUnchecked, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_cursor_outline_actual_size_desc),
                     checked = vm.cursorOutlineReflectsActualSize,
-                    shape = settingGroupShape(3, cursorTotal),
                     onCheckedChange = { vm.updateCursorOutlineReflectsActualSize(it) },
                 )
-                // 笔尖落点校准: 磁吸壳 / 磁化笔造成的固定偏差补偿 (非零时把当前修正量直接挂在徽章上)
-                val tipOffsetNow = vm.stylusTipOffsetForDisplay(displayRotation)
-                SettingNavGroupItem(
-                    icon = Icons.Rounded.Adjust,
-                    title = stringResource(R.string.stylus_tip_offset_row_title),
+            }
+            searchItem(calibrate) { title ->
+                RevoSettingNavigation(
+                    icon = { SettingIcon(Icons.Rounded.Adjust, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_tip_offset_row_summary),
                     badge = if (tipOffsetNow.isZero) null else tipOffsetNow.formatPair(),
-                    shape = settingGroupShape(4, cursorTotal),
                     onClick = { showTipCalibrationDialog = true },
                 )
             }
+        }
 
-            // 2. 真实书写音效
-            val audioTypeOptions = listOf(
-                stringResource(R.string.stylus_audio_type_pencil),
-                stringResource(R.string.stylus_audio_type_ink),
-                stringResource(R.string.stylus_audio_type_tick),
-            )
-            SettingCategoryTitle(stringResource(R.string.stylus_sound_title))
-            SettingGroup {
-                val audioTotal = if (vm.stylusAudioEnabled) 3 else 1
-                SettingSwitchGroupItem(
-                    icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                    title = stringResource(R.string.stylus_sound_paper),
+        // 2. 真实书写音效
+        val audioTypeOptions = listOf(
+            stringResource(R.string.stylus_audio_type_pencil),
+            stringResource(R.string.stylus_audio_type_ink),
+            stringResource(R.string.stylus_audio_type_tick),
+        )
+        SettingCategoryTitle(stringResource(R.string.stylus_sound_title))
+        SettingGroup {
+            PaintSettingCard(R.string.stylus_sound_paper, first = true, last = !vm.stylusAudioEnabled) { title ->
+                RevoSettingSwitch(
+                    icon = { SettingIcon(Icons.AutoMirrored.Rounded.VolumeUp, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.stylus_sound_paper_desc),
                     checked = vm.stylusAudioEnabled,
-                    shape = settingGroupShape(0, audioTotal),
                     onCheckedChange = { vm.updateStylusAudioEnabled(it) },
                 )
-                AnimatedVisibility(
-                    visible = vm.stylusAudioEnabled,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        SettingDropdownGroupItem(
-                            icon = Icons.Rounded.Edit,
-                            title = stringResource(R.string.stylus_sound_type),
-                            summary = stringResource(R.string.stylus_sound_type_desc),
-                            currentText = audioTypeOptions.getOrElse(vm.stylusAudioType.ordinal) { audioTypeOptions[0] },
-                            options = audioTypeOptions,
-                            shape = settingGroupShape(1, 3),
-                            onSelect = { vm.updateStylusAudioType(com.reverie.paint.core.stylus.StylusAudioType.fromOrdinal(it)) },
-                        )
-                        SettingSliderGroupItem(
-                            icon = Icons.AutoMirrored.Rounded.VolumeDown,
-                            title = stringResource(R.string.stylus_sound_volume),
-                            summary = stringResource(R.string.stylus_sound_volume_desc),
-                            valueText = "${(vm.stylusAudioVolume * 100).toInt()}%",
-                            sliderFraction = vm.stylusAudioVolume,
-                            shape = settingGroupShape(2, 3),
-                            onValueChange = { vm.updateStylusAudioVolume(it) },
-                        )
-                    }
+            }
+            PaintSettingDetails(vm.stylusAudioEnabled) {
+                PaintSettingCard(R.string.stylus_sound_type) { title ->
+                    RevoSettingDropdown(
+                        icon = { SettingIcon(Icons.Rounded.Edit, tint = LocalContentColor.current) },
+                        title = title,
+                        summary = stringResource(R.string.stylus_sound_type_desc),
+                        selectedIndex = vm.stylusAudioType.ordinal,
+                        placeholder = audioTypeOptions.first(),
+                        options = audioTypeOptions,
+                        onSelect = { vm.updateStylusAudioType(StylusAudioType.fromOrdinal(it)) },
+                    )
+                }
+                PaintSettingCard(R.string.stylus_sound_volume, last = true) { title ->
+                    RevoSettingSlider(
+                        icon = { SettingIcon(Icons.AutoMirrored.Rounded.VolumeDown, tint = LocalContentColor.current) },
+                        title = title,
+                        summary = stringResource(R.string.stylus_sound_volume_desc),
+                        valueText = stringResource(
+                            R.string.theme_value_percent,
+                            (vm.stylusAudioVolume * 100).roundToInt(),
+                        ),
+                        value = vm.stylusAudioVolume,
+                        onValueChange = { vm.updateStylusAudioVolume(it) },
+                    )
                 }
             }
+        }
 
-            // 3. 全局压力曲线
-            SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
-            SettingGroup {
-                SettingCardBox(shape = settingGroupShape(0, 2)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SettingIcon(icon = Icons.Rounded.Timeline, tint = colors.icon)
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.stylus_curve_mapping),
-                                    color = colors.text,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.stylus_curve_mapping_desc),
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        // 紧凑只读曲线卡片 (零垂直滚动冲突，点击唤起微调弹窗)
+        // 3. 全局压力曲线
+        SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
+        val curve = stringResource(R.string.stylus_curve_mapping)
+        val smoothing = stringResource(R.string.stylus_pressure_smoothing_title)
+        RevoSettingGroup {
+            searchItem(curve) { title ->
+                RevoSettingItem(
+                    title = title,
+                    icon = { Icon(Icons.Rounded.Timeline, null) },
+                    summary = stringResource(R.string.stylus_curve_mapping_desc),
+                    below = {
                         CompactPressureCurveCard(
                             points = vm.pressureControlPoints,
                             presetIndex = vm.pressureCurvePreset,
-                            onSelectPreset = { vm.updatePressureCurvePreset(it) },
+                            onSelectPreset = vm::updatePressureCurvePreset,
                             onOpenEditDialog = { showPressureCurveDialog = true },
                             onOpenHelpDialog = { showHelpDialog = true },
                         )
-                    }
-                }
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.Timeline,
-                    title = stringResource(R.string.stylus_pressure_smoothing_title),
-                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
-                    valueText = "${(vm.pressureSmoothing * 100).roundToInt()}%",
-                    sliderFraction = vm.pressureSmoothing,
-                    shape = settingGroupShape(1, 2),
-                    onValueChange = { vm.updatePressureSmoothing(it) },
+                    },
                 )
             }
-
-            Spacer(Modifier.height(80.dp))
+            searchItem(smoothing) { title ->
+                RevoSettingSlider(
+                    title = title,
+                    icon = { Icon(Icons.Rounded.Timeline, null) },
+                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
+                    valueText = stringResource(
+                        R.string.theme_value_percent,
+                        (vm.pressureSmoothing * 100).roundToInt(),
+                    ),
+                    value = vm.pressureSmoothing,
+                    onValueChange = vm::updatePressureSmoothing,
+                )
+            }
         }
     }
 
@@ -483,23 +472,27 @@ internal fun StylusDeviceList(
     onVolume: () -> Unit,
 ) {
     SettingCategoryTitle(stringResource(R.string.physical_keys))
-    SettingGroup {
-        SettingNavGroupItem(
-            icon = R.drawable.ic_pen_generic,
-            selected = devices.any { it.brand == StylusBrand.GENERIC && it.isConnected },
-            title = stringResource(R.string.stylus_generic_title),
-            summary = stringResource(R.string.stylus_generic_features),
-            shape = settingGroupShape(0, 2),
-            onClick = { onDevice(StylusBrand.GENERIC) },
-        )
-        SettingNavGroupItem(
-            icon = R.drawable.ic_pen_volume,
-            selected = volumeEnabled,
-            title = stringResource(R.string.volume_keys),
-            summary = stringResource(R.string.volume_keys_desc),
-            shape = settingGroupShape(1, 2),
-            onClick = onVolume,
-        )
+    val generic = stringResource(R.string.stylus_generic_title)
+    val volume = stringResource(R.string.volume_keys)
+    RevoSettingGroup {
+        searchItem(generic) { title ->
+            RevoSettingNavigation(
+                icon = { SettingIcon(R.drawable.ic_pen_generic, tint = LocalContentColor.current) },
+                selected = devices.any { it.brand == StylusBrand.GENERIC && it.isConnected },
+                title = title,
+                summary = stringResource(R.string.stylus_generic_features),
+                onClick = { onDevice(StylusBrand.GENERIC) },
+            )
+        }
+        searchItem(volume) { title ->
+            RevoSettingNavigation(
+                icon = { SettingIcon(R.drawable.ic_pen_volume, tint = LocalContentColor.current) },
+                selected = volumeEnabled,
+                title = title,
+                summary = stringResource(R.string.volume_keys_desc),
+                onClick = onVolume,
+            )
+        }
     }
     val tablet = DeviceEntry(
         title = stringResource(R.string.tablet_row_title),
@@ -525,18 +518,22 @@ internal fun StylusDeviceList(
             OtherDevicesMenu(others, hasVisibleDevices = visible.isNotEmpty())
         }
     }
-    SettingGroup {
-        visible.forEachIndexed { index, item ->
-            SettingStylusDeviceRow(
-                title = item.title,
-                iconRes = item.icon,
-                summary = item.summary,
-                isCurrentDevice = item.supported,
-                isConnected = item.connected,
-                isEnabled = item.enabled,
-                shape = settingGroupShape(index, visible.size),
-                onClick = item.onClick,
-            )
+    RevoSettingGroup {
+        visible.forEach { device ->
+            searchItem(device.title) { title ->
+                RevoSettingNavigation(
+                    title = title,
+                    icon = { Icon(painterResource(device.icon), null) },
+                    summary = device.summary,
+                    badge = when {
+                        device.connected -> stringResource(R.string.stylus_connected)
+                        device.enabled -> stringResource(R.string.stylus_device_enabled)
+                        device.supported -> stringResource(R.string.stylus_model_supported)
+                        else -> null
+                    },
+                    onClick = device.onClick,
+                )
+            }
         }
     }
 }
@@ -576,21 +573,20 @@ private fun penEntry(device: StylusDeviceDetected, onDevice: (StylusBrand) -> Un
 private fun OtherDevicesMenu(devices: List<DeviceEntry>, hasVisibleDevices: Boolean) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.padding(top = 10.dp, bottom = 4.dp)) {
-        ReTextButton(
-            text = stringResource(if (hasVisibleDevices) R.string.stylus_other_devices else R.string.stylus_all_devices),
-            icon = R.drawable.ic_chevron_down,
-            onClick = { expanded = true },
-            fontSize = 12.sp,
-        )
-        ReDropdownMenu(
+        RevoTextButton(onClick = { expanded = true }) {
+            val label = if (hasVisibleDevices) R.string.stylus_other_devices else R.string.stylus_all_devices
+            Text(stringResource(label), fontSize = 12.sp)
+            RevoChevronIcon(expanded)
+        }
+        RevoDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             maxWidth = 340.dp,
         ) {
             for (device in devices) {
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = device.title,
-                    icon = device.icon,
+                    leadingIcon = { Icon(painterResource(device.icon), null) },
                     onClick = {
                         expanded = false
                         device.onClick()

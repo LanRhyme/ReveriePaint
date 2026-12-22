@@ -10,11 +10,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,10 +28,11 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.BrushMetadata
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTextInput
-import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.components.PaintInputDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun BrushMetadataCard(vm: PaintViewModel, preset: BrushPresetInfo, onExportGroup: () -> Unit) {
@@ -39,18 +42,20 @@ internal fun BrushMetadataCard(vm: PaintViewModel, preset: BrushPresetInfo, onEx
         title = stringResource(R.string.brush_studio_prop_info_title),
         trailing = {
             if (canEdit) {
-                ReTextButton(
-                    text = stringResource(R.string.common_edit),
-                    icon = R.drawable.ic_pencil,
-                    fontSize = 12.sp,
-                    onClick = { editing = true },
-                )
+                RevoTextButton(onClick = { editing = true }) {
+                    Icon(painterResource(R.drawable.ic_pencil), null, Modifier.size(16.dp))
+                    Text(stringResource(R.string.common_edit), fontSize = 12.sp)
+                }
             }
         },
     ) {
-        Text(preset.name, color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(preset.name, color = RevoTheme.colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         if (preset.isBuiltIn) {
-            Text(stringResource(R.string.brush_studio_prop_builtin_tag), color = Morandi.subText, fontSize = 11.sp)
+            Text(
+                stringResource(R.string.brush_studio_prop_builtin_tag),
+                color = RevoTheme.colors.subText,
+                fontSize = 11.sp,
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
@@ -64,13 +69,10 @@ internal fun BrushMetadataCard(vm: PaintViewModel, preset: BrushPresetInfo, onEx
         if (vm.brushDescription.isNotBlank()) {
             MetadataValue(stringResource(R.string.brush_studio_prop_desc), vm.brushDescription)
         }
-        ReTextButton(
-            text = stringResource(R.string.brush_export_group_action),
-            icon = R.drawable.ic_export,
-            onClick = onExportGroup,
-            modifier = Modifier.fillMaxWidth(),
-            fontSize = 12.sp,
-        )
+        RevoTextButton(onClick = onExportGroup, modifier = Modifier.fillMaxWidth()) {
+            Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
+            Text(stringResource(R.string.brush_export_group_action), fontSize = 12.sp)
+        }
     }
     if (editing && canEdit) {
         BrushMetadataEditor(vm, preset, onDismiss = { editing = false })
@@ -79,17 +81,17 @@ internal fun BrushMetadataCard(vm: PaintViewModel, preset: BrushPresetInfo, onEx
 
 @Composable
 private fun MetadataValue(label: String, value: String) {
-    Text(label, color = Morandi.subText, fontSize = 11.sp)
-    Text(value, color = Morandi.text, fontSize = 13.sp)
+    Text(label, color = RevoTheme.colors.subText, fontSize = 11.sp)
+    Text(value, color = RevoTheme.colors.text, fontSize = 13.sp)
 }
 
 @Composable
 private fun MetadataField(label: String, value: String, limit: Int, lines: Int = 1, onChange: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Morandi.subText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Text("${value.length}/$limit", color = Morandi.subText, fontSize = 11.sp)
+        Text(label, color = RevoTheme.colors.subText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("${value.length}/$limit", color = RevoTheme.colors.subText, fontSize = 11.sp)
     }
-    ReTextInput(
+    RevoTextInput(
         value = value,
         onValueChange = { if (it.length <= limit) onChange(it) },
         modifier = Modifier.semantics { contentDescription = label },
@@ -100,17 +102,18 @@ private fun MetadataField(label: String, value: String, limit: Int, lines: Int =
 
 @Composable
 private fun BrushMetadataEditor(vm: PaintViewModel, preset: BrushPresetInfo, onDismiss: () -> Unit) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val error = stringResource(R.string.brush_metadata_save_failed)
     var author by remember { mutableStateOf(vm.brushAuthor) }
     var version by remember { mutableStateOf(vm.brushVersion) }
     var description by remember { mutableStateOf(vm.brushDescription) }
-    ReDialogSurface(onDismissRequest = onDismiss) {
+    PaintInputDialog(onDismissRequest = onDismiss, containerColor = colors.panel) {
         Text(
             stringResource(R.string.brush_metadata_edit),
-            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Morandi.text,
+            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.text,
         )
-        Text(preset.name, fontSize = 12.sp, color = Morandi.subText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(preset.name, fontSize = 12.sp, color = colors.subText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -131,10 +134,11 @@ private fun BrushMetadataEditor(vm: PaintViewModel, preset: BrushPresetInfo, onD
             ) { description = it }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
+            RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                Text(stringResource(R.string.common_cancel))
+            }
             Spacer(Modifier.width(8.dp))
-            ReTextButton(
-                text = stringResource(R.string.common_save),
+            RevoTextButton(
                 primary = true,
                 enabled = (vm.brushIsAuthorLocked || author.isNotBlank()) && version.isNotBlank(),
                 onClick = {
@@ -144,7 +148,9 @@ private fun BrushMetadataEditor(vm: PaintViewModel, preset: BrushPresetInfo, onD
                         onDismiss()
                     }
                 },
-            )
+            ) {
+                Text(stringResource(R.string.common_save))
+            }
         }
     }
 }
@@ -155,6 +161,7 @@ internal fun BrushBundleExportDialog(
     selection: BrushExportSelection,
     onDismiss: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val groupName = brushCategoryDisplayName(selection.group)
     if (selection.presets.isEmpty()) {
@@ -180,18 +187,18 @@ internal fun BrushBundleExportDialog(
             vm.exportBrushes(context, selection, options, it, complete)
         }
     }
-    ReDialogSurface(onDismissRequest = { if (!exporting) onDismiss() }) {
+    RevoDialogSurface(onDismissRequest = { if (!exporting) onDismiss() }) {
         Text(
             stringResource(R.string.brush_bundle_title, selection.presets.size),
-            color = Morandi.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
         )
-        Text(stringResource(R.string.brush_bundle_hint), fontSize = 12.sp, color = Morandi.subText)
+        Text(stringResource(R.string.brush_bundle_hint), fontSize = 12.sp, color = colors.subText)
         if (exporting) {
             Text(
-                stringResource(R.string.brush_bundle_exporting), color = Morandi.accent,
+                stringResource(R.string.brush_bundle_exporting), color = colors.accent,
                 modifier = Modifier.padding(top = 16.dp),
             )
-            return@ReDialogSurface
+            return@RevoDialogSurface
         }
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
@@ -207,21 +214,25 @@ internal fun BrushBundleExportDialog(
             ) { description = it }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-            ReTextButton(
-                text = stringResource(R.string.common_share),
+            RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                Text(stringResource(R.string.common_cancel))
+            }
+            RevoTextButton(
                 enabled = title.isNotBlank(),
                 onClick = {
                     exporting = true
                     vm.exportBrushes(context, selection, options, onComplete = complete)
                 },
-            )
-            ReTextButton(
-                text = stringResource(R.string.common_save),
+            ) {
+                Text(stringResource(R.string.common_share))
+            }
+            RevoTextButton(
                 primary = true,
                 enabled = title.isNotBlank(),
                 onClick = { save.launch(KritaBundleManager.bundleFileName(title)) },
-            )
+            ) {
+                Text(stringResource(R.string.common_save))
+            }
         }
     }
 }

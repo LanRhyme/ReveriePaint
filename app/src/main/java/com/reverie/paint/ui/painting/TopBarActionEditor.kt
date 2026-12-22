@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,9 +29,9 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,14 +43,13 @@ import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.resolveCustomToolIconFile
 import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.TopBarActions
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSectionTitle
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
 import com.reverie.paint.ui.painting.quickaction.AdvancedActionsBrowser
 import com.reverie.paint.ui.painting.quickaction.AvailableActionChip
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoSectionTitle
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,19 +72,14 @@ internal fun TopBarActionEditor(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(
-                text = stringResource(R.string.floating_topbar_browse_actions),
-                icon = R.drawable.ic_search,
-                onClick = { browsing = true },
-                fontSize = 12.sp,
-                primary = true,
-            )
+            RevoTextButton(onClick = { browsing = true }, primary = true) {
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.size(16.dp))
+                Text(stringResource(R.string.floating_topbar_browse_actions), fontSize = 12.sp)
+            }
             if (actionIds.isNotEmpty()) {
-                ReTextButton(
-                    text = stringResource(R.string.floating_topbar_shortcuts_clear_all),
-                    onClick = { draft.clear() },
-                    fontSize = 12.sp,
-                )
+                RevoTextButton(onClick = { draft.clear() }) {
+                    Text(stringResource(R.string.floating_topbar_shortcuts_clear_all), fontSize = 12.sp)
+                }
             }
         }
 
@@ -92,14 +88,14 @@ internal fun TopBarActionEditor(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (actionIds.isNotEmpty()) {
-                item { ReSectionTitle(stringResource(R.string.floating_topbar_shortcuts_added_title)) }
+                item { RevoSectionTitle(stringResource(R.string.floating_topbar_shortcuts_added_title)) }
                 itemsIndexed(actionIds, key = { _, id -> id }) { index, id ->
                     TopBarActionRow(vm, id, index, draft)
                 }
             }
             if (available.isNotEmpty()) {
                 item {
-                    ReSectionTitle(stringResource(R.string.floating_topbar_shortcuts_add_title))
+                    RevoSectionTitle(stringResource(R.string.floating_topbar_shortcuts_add_title))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -112,11 +108,11 @@ internal fun TopBarActionEditor(
     }
 
     if (browsing) {
-        ReDialogSurface(
+        RevoDialogSurface(
             onDismissRequest = { browsing = false },
             modifier = Modifier.heightIn(max = 560.dp),
             maxWidth = 520.dp,
-            containerColor = Theme.current.panel,
+            containerColor = RevoTheme.colors.panel,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -125,11 +121,13 @@ internal fun TopBarActionEditor(
             ) {
                 Text(
                     stringResource(R.string.floating_topbar_shortcuts_count, actionIds.size),
-                    color = Theme.current.text,
+                    color = RevoTheme.colors.text,
                     fontSize = 14.sp,
                     modifier = Modifier.weight(1f),
                 )
-                ReTextButton(stringResource(R.string.common_done), onClick = { browsing = false })
+                RevoTextButton(onClick = { browsing = false }) {
+                    Text(stringResource(R.string.common_done))
+                }
             }
             AdvancedActionsBrowser(
                 currentActionIds = actionIds + TopBarActions.fixedIds,
@@ -148,13 +146,13 @@ private fun TopBarActionRow(
     index: Int,
     draft: SnapshotStateList<String>,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val title = topBarActionTitle(vm, id) ?: id
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.panelHi, RoundedCornerShape(Theme.corners.sm))
+            .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.sm))
             .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -167,26 +165,26 @@ private fun TopBarActionRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        ReIconButton(
+        PaintingIconButton(
             R.drawable.ic_arrow_up,
             stringResource(R.string.canvas_edit_move_up, title),
-            onTap = { TopBarActions.move(draft, id, -1) },
+            onClick = { TopBarActions.move(draft, id, -1) },
             enabled = index > 0,
             size = 28.dp,
             iconSize = 14.dp,
         )
-        ReIconButton(
+        PaintingIconButton(
             R.drawable.ic_arrow_down,
             stringResource(R.string.canvas_edit_move_down, title),
-            onTap = { TopBarActions.move(draft, id, 1) },
+            onClick = { TopBarActions.move(draft, id, 1) },
             enabled = index < draft.lastIndex,
             size = 28.dp,
             iconSize = 14.dp,
         )
-        ReIconButton(
+        PaintingIconButton(
             R.drawable.ic_trash,
             stringResource(R.string.canvas_edit_remove, title),
-            onTap = { draft.remove(id) },
+            onClick = { draft.remove(id) },
             size = 28.dp,
             iconSize = 14.dp,
         )
@@ -204,8 +202,8 @@ internal fun topBarActionTitle(vm: PaintViewModel, id: String): String? {
 
 @Composable
 internal fun TopBarActionGlyph(vm: PaintViewModel, id: String, title: String, tint: Color, size: Dp) {
-    // Text glyphs show only a couple of characters. Keep the full title for accessibility.
-    Box(Modifier.clearAndSetSemantics { contentDescription = title }) {
+    // 按钮或相邻文字已提供完整标题，避免重复朗读自定义图标。
+    Box(Modifier.clearAndSetSemantics {}) {
         CustomIconGlyph(
             defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(id),
             fallbackLabel = title,

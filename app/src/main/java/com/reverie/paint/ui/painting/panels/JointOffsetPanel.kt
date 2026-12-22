@@ -40,11 +40,11 @@ import com.reverie.paint.core.push3DUndoState
 import com.reverie.paint.core.update3DState
 import com.reverie.paint.model.JointOffsetSpec
 import com.reverie.paint.perf.JointOffsetExport
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.core.currentLayer3DState
+import top.reverienook.revo.ui.RevoSlider
 
 /**
  * 关节位置微调面板。
@@ -178,11 +178,11 @@ fun JointOffsetPanel(
                     fontSize = 12.sp,
                     modifier = Modifier.width(96.dp),
                 )
-                ReSlider(
+                RevoSlider(
                     value = current.coerceIn(-JointOffsetSpec.RANGE, JointOffsetSpec.RANGE),
-                    onValue = { apply((it * 2f).roundToInt() / 2f) },
+                    onValueChange = { apply((it * 2f).roundToInt() / 2f) },
                     valueRange = -JointOffsetSpec.RANGE..JointOffsetSpec.RANGE,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(20.dp),
                 )
             }
 

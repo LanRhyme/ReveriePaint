@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,17 +41,18 @@ import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.CurvePreset
 import com.reverie.paint.model.DynamicOptionConfig
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 笔刷参数动力学曲线组件
@@ -66,12 +68,13 @@ fun BrushDynamicCurveEditor(
     onConfigChange: (DynamicOptionConfig) -> Unit,
     modifier: Modifier = Modifier,
     liveInput: Float = -1f,
-    cardBg: Color = Morandi.panel,
-    borderCol: Color = Morandi.border,
-    textMain: Color = Morandi.text,
-    textSub: Color = Morandi.subText,
+    cardBg: Color = RevoTheme.colors.panel,
+    borderCol: Color = RevoTheme.colors.border,
+    textMain: Color = RevoTheme.colors.text,
+    textSub: Color = RevoTheme.colors.subText,
     title: String? = null,
 ) {
+    val colors = RevoTheme.colors
     val haptic = LocalHapticFeedback.current
     var showDialog by remember { mutableStateOf(false) }
     val resolvedTitle = title ?: stringResource(R.string.brush_dynamics_expand_title)
@@ -115,7 +118,7 @@ fun BrushDynamicCurveEditor(
                         modifier = Modifier
                             .pressScale(pillInteraction, pressedScale = 0.94f)
                             .clip(Theme.cornerShape(6.dp))
-                            .background(Morandi.accent.copy(alpha = 0.16f))
+                            .background(colors.accent.copy(alpha = 0.16f))
                             .clickable(interactionSource = pillInteraction, indication = null) { showDialog = true }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -126,12 +129,12 @@ fun BrushDynamicCurveEditor(
                             Icon(
                                 painter = painterResource(currentSensor.iconRes),
                                 contentDescription = null,
-                                tint = Morandi.accent,
+                                tint = colors.accent,
                                 modifier = Modifier.size(11.dp),
                             )
                             Text(
                                 text = stringResource(currentSensor.titleRes),
-                                color = Morandi.accent,
+                                color = colors.accent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -145,10 +148,10 @@ fun BrushDynamicCurveEditor(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (config.enabled) {
-                    ReIconButton(
+                    PaintingIconButton(
                         icon = R.drawable.ic_refresh,
-                        desc = stringResource(R.string.brush_dynamics_reset),
-                        onTap = {
+                        description = stringResource(R.string.brush_dynamics_reset),
+                        onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onConfigChange(
                                 config.copy(
@@ -162,9 +165,9 @@ fun BrushDynamicCurveEditor(
                         tint = textSub,
                     )
                 }
-                ReSwitch(
+                RevoSwitch(
                     checked = config.enabled,
-                    onChecked = { checked ->
+                    onCheckedChange = { checked ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onConfigChange(config.copy(enabled = checked))
                     },
@@ -180,7 +183,7 @@ fun BrushDynamicCurveEditor(
                     .fillMaxWidth()
                     .pressScale(previewInteraction, pressedScale = 0.985f)
                     .clip(Theme.cornerShape(10.dp))
-                    .background(Morandi.panelHi)
+                    .background(colors.panelHi)
                     .clickable(interactionSource = previewInteraction, indication = null) { showDialog = true }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -190,14 +193,14 @@ fun BrushDynamicCurveEditor(
                 Box(
                     modifier = Modifier
                         .size(width = 72.dp, height = 44.dp)
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.bg),
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(colors.bg),
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
                         val w = size.width
                         val h = size.height
 
-                        val gridCol = Morandi.text.copy(alpha = 0.10f)
+                        val gridCol = colors.text.copy(alpha = 0.10f)
                         drawLine(gridCol, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), 0.8f)
                         drawLine(gridCol, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 0.8f)
 
@@ -210,16 +213,16 @@ fun BrushDynamicCurveEditor(
                             val sy = (1f - yVal) * h
                             if (s == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
                         }
-                        drawPath(path, Morandi.accent, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round))
+                        drawPath(path, colors.accent, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round))
 
                         config.points.forEach { pt ->
-                            drawCircle(Morandi.accent, 2.dp.toPx(), Offset(pt.x * w, (1f - pt.y) * h))
+                            drawCircle(colors.accent, 2.dp.toPx(), Offset(pt.x * w, (1f - pt.y) * h))
                         }
 
                         if (liveInput in 0f..1f) {
                             val liveX = liveInput * w
                             val liveY = (1f - config.evaluate(liveInput)) * h
-                            drawCircle(Morandi.text, 3.dp.toPx(), Offset(liveX, liveY))
+                            drawCircle(colors.text, 3.dp.toPx(), Offset(liveX, liveY))
                         }
                     }
                 }
@@ -277,6 +280,7 @@ internal fun BrushDynamicCurveDialog(
     borderCol: Color,
     title: String = "",
 ) {
+    val colors = RevoTheme.colors
     val haptic = LocalHapticFeedback.current
     var showSensorDropdown by remember { mutableStateOf(false) }
 
@@ -291,7 +295,7 @@ internal fun BrushDynamicCurveDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Morandi.scrim)
+                .background(colors.scrim)
                 .noRippleClickable(onDismiss),
             contentAlignment = Alignment.Center,
         ) {
@@ -299,8 +303,8 @@ internal fun BrushDynamicCurveDialog(
                 modifier = Modifier
                     .widthIn(min = 320.dp, max = 580.dp)
                     .fillMaxWidth(0.92f)
-                    .clip(Theme.cornerShape(20.dp))
-                    .background(Morandi.panel)
+                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .background(colors.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
             ) {
@@ -336,8 +340,8 @@ internal fun BrushDynamicCurveDialog(
                             Box {
                                 Box(
                                     modifier = Modifier
-                                        .clip(Theme.cornerShape(8.dp))
-                                        .background(Morandi.accent.copy(alpha = 0.15f))
+                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                        .background(colors.accent.copy(alpha = 0.15f))
                                         .noRippleClickable { showSensorDropdown = true }
                                         .padding(horizontal = 9.dp, vertical = 5.dp),
                                 ) {
@@ -348,32 +352,32 @@ internal fun BrushDynamicCurveDialog(
                                         Icon(
                                             painter = painterResource(currentSensor.iconRes),
                                             contentDescription = null,
-                                            tint = Morandi.accent,
+                                            tint = colors.accent,
                                             modifier = Modifier.size(13.dp),
                                         )
                                         Text(
                                             text = stringResource(currentSensor.titleRes),
-                                            color = Morandi.accent,
+                                            color = colors.accent,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Icon(
                                             painter = painterResource(R.drawable.ic_chevron),
                                             contentDescription = null,
-                                            tint = Morandi.accent.copy(alpha = 0.7f),
+                                            tint = colors.accent.copy(alpha = 0.7f),
                                             modifier = Modifier.size(11.dp),
                                         )
                                     }
                                 }
 
-                                ReDropdownMenu(
+                                RevoDropdownMenu(
                                     expanded = showSensorDropdown,
                                     onDismissRequest = { showSensorDropdown = false },
                                 ) {
                                     BrushSensor.entries.forEach { sensor ->
-                                        ReDropdownMenuItem(
+                                        RevoDropdownMenuItem(
                                             text = stringResource(sensor.titleRes),
-                                            icon = sensor.iconRes,
+                                            leadingIcon = { PaintingMenuIcon(sensor.iconRes) },
                                             selected = sensor == currentSensor,
                                             onClick = {
                                                 showSensorDropdown = false
@@ -385,7 +389,13 @@ internal fun BrushDynamicCurveDialog(
                             }
 
                             // 关闭按钮
-                            ReIconButton(R.drawable.ic_x, stringResource(R.string.common_close), onDismiss, size = 30.dp, tint = textSub)
+                            PaintingIconButton(
+                                R.drawable.ic_x,
+                                stringResource(R.string.common_close),
+                                onDismiss,
+                                size = 30.dp,
+                                tint = textSub,
+                            )
                         }
                     }
 
@@ -400,8 +410,8 @@ internal fun BrushDynamicCurveDialog(
                         CurvePreset.entries.forEach { preset ->
                             Box(
                                 modifier = Modifier
-                                    .clip(Theme.cornerShape(8.dp))
-                                    .background(Morandi.panelHi.copy(alpha = 0.8f))
+                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                    .background(colors.panelHi.copy(alpha = 0.8f))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onConfigChange(config.copy(points = preset.createPoints()))
@@ -419,8 +429,8 @@ internal fun BrushDynamicCurveDialog(
                         // 水平反转
                         Box(
                             modifier = Modifier
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.panelHi.copy(alpha = 0.8f))
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .background(colors.panelHi.copy(alpha = 0.8f))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val inverted = config.points.map { CurvePoint.of(1f - it.x, it.y) }.sortedBy { it.x }
@@ -434,8 +444,8 @@ internal fun BrushDynamicCurveDialog(
                         // 垂直反转
                         Box(
                             modifier = Modifier
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.panelHi.copy(alpha = 0.8f))
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .background(colors.panelHi.copy(alpha = 0.8f))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val inverted = config.points.map { CurvePoint.of(it.x, 1f - it.y) }
@@ -452,8 +462,8 @@ internal fun BrushDynamicCurveDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .clip(Theme.cornerShape(12.dp))
-                            .background(Morandi.panelHi),
+                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                            .background(colors.panelHi),
                     ) {
                         DynamicCurveEditorCanvas(
                             config = config,
@@ -484,10 +494,10 @@ internal fun BrushDynamicCurveDialog(
                             fontSize = 11.sp,
                             modifier = Modifier.width(76.dp),
                         )
-                        ReSlider(
+                        RevoSlider(
                             value = config.strength,
-                            onValue = { onConfigChange(config.copy(strength = it.coerceIn(0.05f, 1f))) },
-                            modifier = Modifier.weight(1f),
+                            onValueChange = { onConfigChange(config.copy(strength = it.coerceIn(0.05f, 1f))) },
+                            modifier = Modifier.weight(1f).height(20.dp),
                         )
                         Text(
                             text = "${(config.strength * 100).toInt()}%",
@@ -503,198 +513,11 @@ internal fun BrushDynamicCurveDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        ReTextButton(
-                            stringResource(R.string.common_confirm),
-                            onClick = onDismiss,
-                            textColor = Morandi.accent,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 曲线网格编辑器交互画布 (单手势 awaitEachGesture 内核，坐标系严格统一)
- */
-@Composable
-private fun DynamicCurveEditorCanvas(
-    config: DynamicOptionConfig,
-    onPointsChanged: (List<CurvePoint>) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = LocalHapticFeedback.current
-    val currentPoints by rememberUpdatedState(config.points)
-    val currentOnPointsChanged by rememberUpdatedState(onPointsChanged)
-    var selectedIdx by remember { mutableIntStateOf(-1) }
-    var lastTapTime by remember { mutableStateOf(0L) }
-    var lastTapIndex by remember { mutableIntStateOf(-1) }
-
-    Box(
-        modifier = modifier.pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
-                val density = this.density
-                val pad = 20f * density
-                val w = size.width.toFloat() - pad * 2f
-                val h = size.height.toFloat() - pad * 2f
-                if (w <= 0f || h <= 0f) return@awaitEachGesture
-
-                val touchOffset = down.position
-                val pts = currentPoints
-                val touchRadiusPx = 36f * density
-
-                // 1. 命中测试
-                var foundIdx = -1
-                for (i in pts.indices) {
-                    val pt = pts[i]
-                    val screenX = pad + pt.x * w
-                    val screenY = pad + (1f - pt.y) * h
-                    val dx = touchOffset.x - screenX
-                    val dy = touchOffset.y - screenY
-                    if (dx * dx + dy * dy <= touchRadiusPx * touchRadiusPx) {
-                        foundIdx = i
-                        break
-                    }
-                }
-
-                // 双击内部控制点直接删除
-                val now = System.currentTimeMillis()
-                if (foundIdx > 0 && foundIdx < pts.size - 1) {
-                    if (foundIdx == lastTapIndex && now - lastTapTime < 350L) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val curList = pts.toMutableList()
-                        curList.removeAt(foundIdx)
-                        currentOnPointsChanged(curList)
-                        lastTapTime = 0L
-                        lastTapIndex = -1
-                        selectedIdx = -1
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed) break
-                            ch.consume()
+                        RevoTextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
                         }
-                        return@awaitEachGesture
-                    }
-                    lastTapTime = now
-                    lastTapIndex = foundIdx
-                } else {
-                    lastTapTime = 0L
-                    lastTapIndex = -1
-                }
-
-                var activeIdx = foundIdx
-                if (activeIdx == -1) {
-                    // 空白处添加新点 (上限 6 个)
-                    if (pts.size < 6) {
-                        val newPt = CurvePoint.of(
-                            ((touchOffset.x - pad) / w).coerceIn(0.02f, 0.98f),
-                            (1f - (touchOffset.y - pad) / h).coerceIn(0f, 1f),
-                        )
-                        val updated = (pts + newPt).sortedBy { it.x }
-                        activeIdx = updated.indexOf(newPt)
-                        selectedIdx = activeIdx
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        currentOnPointsChanged(updated)
-                    } else {
-                        selectedIdx = -1
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed) break
-                            ch.consume()
-                        }
-                        return@awaitEachGesture
-                    }
-                } else {
-                    selectedIdx = activeIdx
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-
-                var isDraggedOutOfCanvas = false
-
-                // 拖拽跟踪
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    change.consume()
-
-                    val curList = currentPoints.toMutableList()
-                    if (activeIdx in curList.indices) {
-                        val isInterior = activeIdx > 0 && activeIdx < curList.size - 1
-                        if (isInterior) {
-                            val outThresh = 30f * density
-                            val p = change.position
-                            isDraggedOutOfCanvas = p.y < -outThresh || p.y > size.height + outThresh ||
-                                    p.x < -outThresh || p.x > size.width + outThresh
-                        }
-
-                        // X 轴按邻点约束，杜绝交叉
-                        val minX = if (activeIdx == 0) 0f else (curList[activeIdx - 1].x + 0.02f).coerceAtMost(1f)
-                        val maxX = if (activeIdx == curList.size - 1) 1f else (curList[activeIdx + 1].x - 0.02f).coerceAtLeast(0f)
-                        val curX = if (activeIdx == 0) 0f else if (activeIdx == curList.size - 1) 1f else ((change.position.x - pad) / w).coerceIn(minX, maxX)
-                        val curY = (1f - (change.position.y - pad) / h).coerceIn(0f, 1f)
-                        curList[activeIdx] = CurvePoint.of(curX, curY)
-                        currentOnPointsChanged(curList)
                     }
                 }
-
-                // 拖出边界释放删除内部点
-                if (isDraggedOutOfCanvas && activeIdx > 0 && activeIdx < currentPoints.size - 1) {
-                    val curList = currentPoints.toMutableList()
-                    if (activeIdx in curList.indices) {
-                        curList.removeAt(activeIdx)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        currentOnPointsChanged(curList)
-                    }
-                }
-            }
-        }
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val pad = 20.dp.toPx()
-            val w = size.width - pad * 2f
-            val h = size.height - pad * 2f
-            if (w <= 0f || h <= 0f) return@Canvas
-
-            // 1. 4x4 网格辅助线
-            val gridSteps = 4
-            val gridCol = Morandi.text.copy(alpha = 0.10f)
-            for (i in 0..gridSteps) {
-                val gx = pad + (w / gridSteps) * i
-                val gy = pad + (h / gridSteps) * i
-                drawLine(gridCol, Offset(gx, pad), Offset(gx, pad + h), 1f)
-                drawLine(gridCol, Offset(pad, gy), Offset(pad + w, gy), 1f)
-            }
-
-            // 2. 绘制连续光滑响应曲线
-            val path = Path()
-            val step = 100
-            for (s in 0..step) {
-                val xVal = s / step.toFloat()
-                val yVal = config.evaluate(xVal)
-                val sx = pad + xVal * w
-                val sy = pad + (1f - yVal) * h
-                if (s == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
-            }
-            drawPath(path, Morandi.accent, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
-
-            // 3. 绘制控制点
-            config.points.forEachIndexed { idx, pt ->
-                val cx = pad + pt.x * w
-                val cy = pad + (1f - pt.y) * h
-                val isSel = idx == selectedIdx
-
-                if (isSel) {
-                    drawCircle(Morandi.accent.copy(alpha = 0.3f), 10.dp.toPx(), Offset(cx, cy))
-                }
-                drawCircle(Morandi.panel, 5.5.dp.toPx(), Offset(cx, cy))
-                drawCircle(Morandi.accent, 4.dp.toPx(), Offset(cx, cy))
             }
         }
     }
@@ -710,13 +533,14 @@ private fun DynamicTestStrokeCanvas(
     config: DynamicOptionConfig,
     modifier: Modifier = Modifier,
 ) {
+    val colors = RevoTheme.colors
     var strokes by remember { mutableStateOf(listOf<List<TestStrokePoint>>()) }
     var activeStroke by remember { mutableStateOf<List<TestStrokePoint>?>(null) }
 
     Box(
         modifier = modifier
             .clip(Theme.cornerShape(10.dp))
-            .background(Morandi.panelHi),
+            .background(colors.panelHi),
     ) {
         Canvas(
             modifier = Modifier
@@ -751,7 +575,7 @@ private fun DynamicTestStrokeCanvas(
                     val p = stroke[0]
                     val mappedP = config.evaluate(p.pressure)
                     val r = 2.dp.toPx() + mappedP * 8.dp.toPx()
-                    drawCircle(Morandi.text, radius = r, center = Offset(p.x, p.y))
+                    drawCircle(colors.text, radius = r, center = Offset(p.x, p.y))
                 } else {
                     for (i in 0 until stroke.size - 1) {
                         val p0 = stroke[i]
@@ -759,7 +583,7 @@ private fun DynamicTestStrokeCanvas(
                         val mappedP = config.evaluate((p0.pressure + p1.pressure) * 0.5f)
                         val strokeW = 1.5.dp.toPx() + mappedP * 14.dp.toPx()
                         drawLine(
-                            color = Morandi.text,
+                            color = colors.text,
                             start = Offset(p0.x, p0.y),
                             end = Offset(p1.x, p1.y),
                             strokeWidth = strokeW,
@@ -775,7 +599,7 @@ private fun DynamicTestStrokeCanvas(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = stringResource(R.string.brush_studio_curve_test_hint),
-                    color = Morandi.subText.copy(alpha = 0.45f),
+                    color = colors.subText.copy(alpha = 0.45f),
                     fontSize = 11.sp,
                 )
             }
@@ -786,14 +610,14 @@ private fun DynamicTestStrokeCanvas(
                     .padding(6.dp)
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(Morandi.panel.copy(alpha = 0.8f))
+                    .background(colors.panel.copy(alpha = 0.8f))
                     .clickable { strokes = emptyList() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_trash),
                     contentDescription = null,
-                    tint = Morandi.subText,
+                    tint = colors.subText,
                     modifier = Modifier.size(12.dp),
                 )
             }

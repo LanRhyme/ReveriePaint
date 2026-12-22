@@ -181,9 +181,6 @@
     <string name="create_from_image">從圖片新建</string>
     <string name="create_tab_system_presets">系統預設</string>
     <string name="create_tab_my_presets">我的預設</string>
-    <string name="create_tab_common_presets">常用預設</string>
-    <string name="create_tab_custom_size">自定義尺寸</string>
-    <string name="create_mode_preset_size">尺寸預設</string>
     <string name="create_mode_templates">模板工程</string>
     <string name="template_category_all">全部</string>
     <string name="template_category_uncategorized">未分類</string>
@@ -260,7 +257,6 @@
     <string name="create_preset_name_hint">為此預設命名：</string>
     <string name="create_preset_delete_title">刪除預設</string>
     <string name="create_preset_delete_confirm">確定要刪除自定義預設「%s」嗎？</string>
-    <string name="create_anim_canvas">動畫畫布 (時間軸模式)</string>
     <string name="create_anim_canvas_desc">建立後自動開啟底部時間軸，可繪製逐幀手繪動畫</string>
     <string name="create_fps_label">預設幀率</string>
     <string name="create_toast_image_failed">無法載入該圖片</string>
@@ -290,8 +286,6 @@
     <string name="create_swap_dimensions">對調</string>
     <string name="create_size_and_res">尺寸與解析度</string>
     <string name="create_adjust">微調</string>
-    <string name="create_static_canvas">靜態</string>
-    <string name="create_anim_tag">動畫</string>
     <plurals name="create_max_layers_desc">
         <item quantity="other">最多 %d 層</item>
     </plurals>
@@ -2607,11 +2601,9 @@
     <string name="filter_param_scanline_intensity">光柵濃度</string>
 
     <!-- Create Page Additional Strings -->
-    <string name="create_expected_max_layers">預計最大圖層</string>
     <string name="create_preset_default_title_format">預設 %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">自定義預設 · %s</string>
     <string name="create_pigment_mixing_hint">疊色和塗抹時模擬顏料混合</string>
-    <string name="create_anim_canvas_title">動畫畫布</string>
     <string name="create_anim_timeline_active">含時間軸</string>
     <string name="create_anim_single_frame">靜態單幀</string>
     <string name="create_save_preset_btn">儲存預設</string>

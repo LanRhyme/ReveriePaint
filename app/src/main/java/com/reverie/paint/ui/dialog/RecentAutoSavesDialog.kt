@@ -29,11 +29,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,15 +44,15 @@ import com.reverie.paint.core.AutoSaveHistoryManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
-import com.reverie.paint.ui.components.ReChevronIcon
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoChevronIcon
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
@@ -64,6 +62,8 @@ import java.util.Locale
 import com.reverie.paint.core.hasUnsavedChanges
 import com.reverie.paint.core.updateAutoSaveMaxSnapshots
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 fun RecentAutoSavesDialog(
@@ -91,7 +91,7 @@ fun RecentAutoSavesDialog(
                 .widthIn(max = 600.dp)
                 .heightIn(max = 650.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 ),
@@ -323,7 +323,11 @@ fun RecentAutoSavesDialog(
                                 )
                             }
                         }
-                        ReTopRightScrollIndicator(listState = historyListState, topPadding = 6.dp, endPadding = 4.dp)
+                        PaintRevoTheme {
+                            RevoTopRightScrollIndicator(
+                                listState = historyListState, topPadding = 6.dp, endPadding = 4.dp,
+                            )
+                        }
                     }
                 }
             }
@@ -332,7 +336,7 @@ fun RecentAutoSavesDialog(
 
     // 清空全部二次确认对话框
     if (showClearConfirm) {
-        ReConfirmDialog(
+        RevoConfirmDialog(
             title = stringResource(R.string.auto_save_clear_confirm_title),
             message = stringResource(R.string.auto_save_clear_confirm_desc),
             confirmText = stringResource(R.string.auto_save_clear_all),
@@ -343,7 +347,8 @@ fun RecentAutoSavesDialog(
                 snapshots = emptyList()
                 showClearConfirm = false
             },
-            onDismiss = { showClearConfirm = false },
+            onDismissRequest = { showClearConfirm = false },
+            icon = { PaintingMenuIcon(R.drawable.ic_alert_triangle) },
         )
     }
 
@@ -528,7 +533,7 @@ private fun RestoreConfirmDialog(
     onRestoreAsCopy: () -> Unit,
 ) {
     val colors = Theme.current
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(Theme.corners.dialog),
         containerColor = colors.panel,
@@ -577,28 +582,19 @@ private fun RestoreConfirmDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // 方式 1: 载入画布
-            ReTextButton(
-                text = stringResource(R.string.auto_save_restore_replace),
-                onClick = onRestoreReplace,
-                primary = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            RevoTextButton(onClick = onRestoreReplace, primary = true, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.auto_save_restore_replace))
+            }
 
             // 方式 2: 新建为画廊副本
-            ReTextButton(
-                text = stringResource(R.string.auto_save_restore_as_copy),
-                onClick = onRestoreAsCopy,
-                primary = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            RevoTextButton(onClick = onRestoreAsCopy, primary = false, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.auto_save_restore_as_copy))
+            }
 
             // 取消
-            ReTextButton(
-                text = stringResource(R.string.cancel),
-                onClick = onDismiss,
-                primary = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            RevoTextButton(onClick = onDismiss, primary = false, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.cancel))
+            }
         }
     }
 }
@@ -641,19 +637,19 @@ private fun AutoSaveCapacityDropdown(
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.width(4.dp))
-            ReChevronIcon(
+            RevoChevronIcon(
                 expanded = showCapacityMenu,
                 tint = colors.accent,
                 size = 11.dp,
             )
         }
-        ReDropdownMenu(
+        RevoDropdownMenu(
             expanded = showCapacityMenu,
             onDismissRequest = { showCapacityMenu = false },
         ) {
             listOf(3, 5, 8, 12, 16, 24).forEach { count ->
                 val isSelected = count == maxSnapshots
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = if (count == 8) {
                         stringResource(R.string.settings_snapshot_count_default, count)
                     } else {

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.animation
 
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.canvas.activeTouchView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,14 +39,13 @@ import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationSetCameraKey
 import com.reverie.paint.core.animationUpdateCameraKeyAtCurrent
 import com.reverie.paint.core.cameraAtFrame
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSectionTitle
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoSectionTitle
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 /**
  * 摄影机关键帧内容 (设置卡「摄影机」tab 内嵌, 不再单独浮卡)。
@@ -71,14 +71,14 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
     val rowShape = Theme.cornerShape(8.dp)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        ReSectionTitle(
+        RevoSectionTitle(
             text = stringResource(R.string.anim_camera_title),
             modifier = Modifier.padding(start = 12.dp),
         )
         CompactSettingRow(label = stringResource(R.string.anim_camera_enable)) {
-            ReSwitch(
+            RevoSwitch(
                 checked = vm.anim.cameraEnabled,
-                onChecked = {
+                onCheckedChange = {
                     vm.anim.cameraEnabled = it
                     vm.activeTouchView?.invalidate()
                 },
@@ -120,23 +120,23 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(
-                text = stringResource(R.string.anim_camera_set_key, vm.anim.currentTime + 1),
+            RevoTextButton(
                 primary = true,
-                fontSize = 12.sp,
                 onClick = { vm.animationSetCameraKey(tx, ty, scale, rot) },
                 modifier = Modifier.weight(1f),
-            )
-            ReTextButton(
-                text = stringResource(R.string.anim_camera_clear),
-                textColor = Morandi.subText,
-                fontSize = 12.sp,
+            ) {
+                Text(stringResource(R.string.anim_camera_set_key, vm.anim.currentTime + 1), fontSize = 12.sp)
+            }
+            RevoTextButton(
+                contentColor = Morandi.subText,
                 enabled = vm.anim.cameraKeys.isNotEmpty(),
                 onClick = { vm.animationClearCamera() },
-            )
+            ) {
+                Text(stringResource(R.string.anim_camera_clear), fontSize = 12.sp)
+            }
         }
         if (vm.anim.cameraKeys.isNotEmpty()) {
-            ReSectionTitle(
+            RevoSectionTitle(
                 text = stringResource(R.string.anim_camera_keys),
                 modifier = Modifier.padding(start = 12.dp),
             )
@@ -168,10 +168,10 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
                             color = Morandi.text,
                             fontSize = 12.sp,
                         )
-                        ReIconButton(
+                        PaintingIconButton(
                             icon = R.drawable.ic_trash,
-                            desc = stringResource(R.string.anim_camera_remove),
-                            onTap = { vm.animationRemoveCameraKey(key.time) },
+                            description = stringResource(R.string.anim_camera_remove),
+                            onClick = { vm.animationRemoveCameraKey(key.time) },
                             tint = Morandi.subText,
                             size = 26.dp,
                             iconSize = 14.dp,
@@ -201,12 +201,11 @@ private fun CameraSliderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = label, color = Morandi.subText, fontSize = 12.sp, modifier = Modifier.width(52.dp))
-        ReSlider(
+        RevoSlider(
             value = (value - min) / (max - min),
-            onValue = { onValue(min + it * (max - min)) },
-            onRelease = onRelease,
-            modifier = Modifier.weight(1f),
-            height = 18,
+            onValueChange = { onValue(min + it * (max - min)) },
+            onValueChangeFinished = onRelease,
+            modifier = Modifier.weight(1f).height(18.dp),
         )
         Text(
             text = if (max > 10f) "${value.toInt()}" else "%.2f".format(value),

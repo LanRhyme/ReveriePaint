@@ -35,15 +35,16 @@ import com.reverie.paint.model.Interaction3DMode
 import com.reverie.paint.model.RenderMode3D
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.clampFloatingDragOffset
 import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.glassBorder
 
 /**
  * 手机与平板自适应 3D 参考图层专属视口悬浮微型控制条
@@ -289,32 +290,32 @@ fun Floating3DToolbar(
                         onClick = { showStyleMenu = true },
                     )
 
-                    ReDropdownMenu(
+                    RevoDropdownMenu(
                         expanded = showStyleMenu,
                         onDismissRequest = { showStyleMenu = false },
                         minWidth = 150.dp,
                     ) {
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_3d_style_clay),
-                            icon = R.drawable.ic_circle,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_circle) },
                             selected = state.renderMode == RenderMode3D.CLAY,
                             onClick = {
                                 showStyleMenu = false
                                 vm.set3DRenderMode(RenderMode3D.CLAY)
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_3d_style_shading),
-                            icon = R.drawable.ic_contrast,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_contrast) },
                             selected = state.renderMode == RenderMode3D.SHADING,
                             onClick = {
                                 showStyleMenu = false
                                 vm.set3DRenderMode(RenderMode3D.SHADING)
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_3d_style_wireframe),
-                            icon = R.drawable.ic_grid,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_grid) },
                             selected = state.renderMode == RenderMode3D.WIREFRAME,
                             onClick = {
                                 showStyleMenu = false
@@ -343,30 +344,30 @@ fun Floating3DToolbar(
                         onClick = { showMoreMenu = true },
                     )
 
-                    ReDropdownMenu(
+                    RevoDropdownMenu(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false },
                         modifier = Modifier.width(160.dp),
                     ) {
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_3d_mode_reset),
-                            icon = R.drawable.ic_refresh,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_refresh) },
                             onClick = {
                                 showMoreMenu = false
                                 vm.reset3DView()
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_3d_extract_outline),
-                            icon = R.drawable.ic_magicwand,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_magicwand) },
                             onClick = {
                                 showMoreMenu = false
                                 vm.extract3DOutlines(state.layerId)
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.layer_3d_rasterize),
-                            icon = R.drawable.ic_layers,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_layers) },
                             onClick = {
                                 showMoreMenu = false
                                 vm.rasterize3DLayer(state.layerId)

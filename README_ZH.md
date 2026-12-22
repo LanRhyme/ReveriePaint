@@ -50,6 +50,19 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 
 Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 libz.so，刷新原生库后请运行 `./scripts/check_native_symbols.sh`。
 
+### 使用 RevoUI 构建
+
+应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI)，版本固定在 `app/build.gradle.kts`，无需另行克隆组件库
+
+```bash
+./gradlew :app:assembleDebug                            # Maven Central 发布版
+./gradlew -PrevoUiPath=../RevoUI :app:assembleDebug     # 本地源码联调
+```
+
+`revoUiPath` 指向 RevoUI 仓库根目录，支持绝对路径和相对本仓库根目录的路径，移除该参数即可切回发布版
+
+本地联调请使用 `v0.1.0-alpha02` 标签或兼容的源码版本，两种模式共用相同的曲线编辑器、工具栏滑块和面板过渡
+
 ---
 
 ## 核心能力

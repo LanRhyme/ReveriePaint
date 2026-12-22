@@ -22,7 +22,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -112,26 +110,29 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.clampPlacedWindowOrigin
 import com.reverie.paint.model.isFloatingWindowPositioned
-import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.externalPillTouchWidthDp
 import com.reverie.paint.ui.painting.floatingGripGestures
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 /** 挂载所有已注册插件面板 (按 openPluginPanelKeys 做开关过渡动效, 最多同时打开两个) */
 @Composable
@@ -682,18 +683,11 @@ private fun PluginPanelWindow(
                                     horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    ReTextButton(
-                                        text = stringResource(R.string.reset),
-                                        onClick = { vm.resetPluginPanelValues(entry.key) },
-                                        fontSize = 12.sp,
-                                    )
+                                    RevoTextButton(onClick = { vm.resetPluginPanelValues(entry.key) }) {
+                                        Text(stringResource(R.string.reset), fontSize = 12.sp)
+                                    }
                                     Spacer(Modifier.width(6.dp))
-                                    ReTextButton(
-                                        text = if (vm.pluginScriptBusy) {
-                                            stringResource(R.string.plugin_script_running)
-                                        } else {
-                                            stringResource(R.string.plugin_script_run)
-                                        },
+                                    RevoTextButton(
                                         onClick = {
                                             if (!vm.pluginScriptBusy) {
                                                 vm.executePluginScript(entry.pluginId, entry.entry, params.values)
@@ -701,8 +695,16 @@ private fun PluginPanelWindow(
                                         },
                                         enabled = !vm.pluginScriptBusy,
                                         primary = true,
-                                        fontSize = 12.sp,
-                                    )
+                                    ) {
+                                        Text(
+                                            if (vm.pluginScriptBusy) {
+                                                stringResource(R.string.plugin_script_running)
+                                            } else {
+                                                stringResource(R.string.plugin_script_run)
+                                            },
+                                            fontSize = 12.sp,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -742,14 +744,14 @@ private fun PluginPanelCloseMenu(
     onDismiss: () -> Unit,
     onClosePanel: () -> Unit,
 ) {
-    ReDropdownMenu(
+    RevoDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         minWidth = 120.dp,
     ) {
-        ReDropdownMenuItem(
+        RevoDropdownMenuItem(
             text = stringResource(R.string.common_close),
-            icon = R.drawable.ic_x,
+            leadingIcon = { PaintingMenuIcon(R.drawable.ic_x) },
             isDestructive = true,
             onClick = onClosePanel,
         )
@@ -770,8 +772,8 @@ internal fun PluginSurfaceLoadingState(
     fontSize: TextUnit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val colors = Theme.current
+) = PaintRevoTheme {
+    val colors = RevoTheme.colors
     var retryTick by remember { mutableIntStateOf(0) }
     var timedOut by remember { mutableStateOf(false) }
     LaunchedEffect(retryTick) {
@@ -789,14 +791,14 @@ internal fun PluginSurfaceLoadingState(
         )
         if (timedOut) {
             Spacer(Modifier.height(6.dp))
-            ReTextButton(
-                text = stringResource(R.string.plugin_surface_retry),
+            RevoTextButton(
                 onClick = {
                     retryTick++
                     onRetry()
                 },
-                fontSize = fontSize,
-            )
+            ) {
+                Text(stringResource(R.string.plugin_surface_retry), fontSize = fontSize)
+            }
         }
     }
 }
@@ -808,8 +810,8 @@ internal fun PluginSurfaceErrorState(
     fontSize: TextUnit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val colors = Theme.current
+) = PaintRevoTheme {
+    val colors = RevoTheme.colors
     Column(modifier = modifier) {
         Text(
             text = error,
@@ -817,10 +819,8 @@ internal fun PluginSurfaceErrorState(
             fontSize = fontSize,
         )
         Spacer(Modifier.height(6.dp))
-        ReTextButton(
-            text = stringResource(R.string.plugin_surface_retry),
-            onClick = onRetry,
-            fontSize = fontSize,
-        )
+        RevoTextButton(onClick = onRetry) {
+            Text(stringResource(R.string.plugin_surface_retry), fontSize = fontSize)
+        }
     }
 }

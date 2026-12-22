@@ -43,18 +43,18 @@ import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.painting.ToolbarCustomizeDialog
 import com.reverie.paint.core.BrushGroupIds
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.pressScale
 
 private sealed interface AllToolItem {
     data class Regular(val tool: Tool) : AllToolItem

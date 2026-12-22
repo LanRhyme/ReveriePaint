@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -53,20 +54,20 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.calibrateStylusTipFromTap
 import com.reverie.paint.core.nudgeStylusTipOffset
 import com.reverie.paint.core.resetStylusTipOffset
 import com.reverie.paint.core.stylusTipOffsetForDisplay
 import com.reverie.paint.model.StylusTipOffset
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoDialogSurface
 
 /**
  * 笔尖落点校准弹窗 (对标 CLIP STUDIO 的"触摸位置调整")。
@@ -83,7 +84,7 @@ internal fun StylusTipCalibrationDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     // 以 configuration 为 key: 横竖屏切换后重算朝向, 避免用旧朝向换算修正量
     val hostView = LocalView.current
     val configuration = LocalConfiguration.current
@@ -101,8 +102,8 @@ internal fun StylusTipCalibrationDialog(
     val dialogScroll = rememberScrollState()
     var padSize by remember { mutableStateOf(IntSize.Zero) }
     var hasTap by remember { mutableStateOf(false) }
-    var lastTapX by remember { mutableStateOf(0f) }
-    var lastTapY by remember { mutableStateOf(0f) }
+    var lastTapX by remember { mutableFloatStateOf(0f) }
+    var lastTapY by remember { mutableFloatStateOf(0f) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -112,8 +113,8 @@ internal fun StylusTipCalibrationDialog(
             modifier = Modifier
                 .widthIn(max = 720.dp)
                 .fillMaxWidth(0.92f)
-                .reDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
+                .revoDialogSurface(
+                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(20.dp),
@@ -219,7 +220,7 @@ internal fun StylusTipCalibrationDialog(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Theme.corners.sm))
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panel)
                                 .clickable(enabled = !offset.isZero) { vm.resetStylusTipOffset() }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -292,11 +293,11 @@ private fun CalibrationPad(
     onSizeChanged: (IntSize) -> Unit,
     onTap: (Float, Float) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val tapSlopPx = with(LocalDensity.current) { 20.dp.toPx() }
     // 落点记录: 只在"轻点"时取点 —— 用户顺手在校准板上划一笔不该改写已调好的校准值
     val tapAnchor = remember { FloatArray(2) { Float.NaN } }
-    val padShape = Theme.cornerShape(14.dp)
+    val padShape = RevoTheme.corners.shape(14.dp)
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -375,7 +376,7 @@ private fun TipArrowPad(
     onNudge: (Int, Int) -> Unit,
     step: Int,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
 
     @Composable
     fun arrow(
@@ -452,7 +453,7 @@ private fun CalibrationTestPad(
     onStrokeActive: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var padView by remember { mutableStateOf<TipTestPadView?>(null) }
 
     val accentArgb = colors.accent.toArgb()
@@ -476,7 +477,7 @@ private fun CalibrationTestPad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(170.dp)
-                .clip(Theme.cornerShape(14.dp)),
+                .clip(RevoTheme.corners.shape(14.dp)),
             update = { view ->
                 view.onStrokeActiveChanged = onStrokeActive
                 view.accentColor = accentArgb
@@ -491,7 +492,7 @@ private fun CalibrationTestPad(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
-                .clip(RoundedCornerShape(Theme.corners.sm))
+                .clip(RoundedCornerShape(RevoTheme.corners.sm))
                 .background(colors.panel.copy(alpha = 0.9f))
                 .clickable { padView?.resetTestPad() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -516,7 +517,7 @@ private fun CalibrationPadSection(
     onSizeChanged: (IntSize) -> Unit,
     onTap: (Float, Float) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
         StylusDialogSectionTitle(stringResource(R.string.stylus_tip_offset_pad_section))
         CalibrationPad(
@@ -543,7 +544,7 @@ private fun TestPadSection(
     offset: StylusTipOffset,
     onStrokeActive: (Boolean) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
         StylusDialogSectionTitle(stringResource(R.string.stylus_tip_offset_test_section))
         CalibrationTestPad(offset = offset, onStrokeActive = onStrokeActive)

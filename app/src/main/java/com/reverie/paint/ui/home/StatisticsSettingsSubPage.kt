@@ -11,10 +11,6 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.reverie.paint.ui.widget.CreationStatsCompactWidgetReceiver
-import com.reverie.paint.ui.widget.CreationStatsDashboardWidgetReceiver
-import com.reverie.paint.ui.widget.RecentProjectCompactWidgetReceiver
-import com.reverie.paint.ui.widget.RecentProjectDashboardWidgetReceiver
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,13 +19,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -50,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,18 +55,23 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.CreationStatsManager
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.resetCreationStats
 import com.reverie.paint.model.CreationStatsSummary
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.reverie.paint.model.DailyActivity
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.widget.CreationStatsCompactWidgetReceiver
+import com.reverie.paint.ui.widget.CreationStatsDashboardWidgetReceiver
+import com.reverie.paint.ui.widget.RecentProjectCompactWidgetReceiver
+import com.reverie.paint.ui.widget.RecentProjectDashboardWidgetReceiver
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import com.reverie.paint.core.resetCreationStats
-import androidx.compose.ui.res.pluralStringResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoSettingCard
+import top.reverienook.revo.ui.RevoSettingItem
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 fun StatisticsSettingsSubPage(
@@ -77,10 +80,9 @@ fun StatisticsSettingsSubPage(
     compact: Boolean = false,
     onBack: () -> Unit = {},
 ) {
-    val colors = Theme.current
     val context = LocalContext.current
     // 清空统计后要立刻重算一次汇总; 读取与聚合统一放到 IO 线程, 首帧复用上次汇总
-    var statsEpoch by remember { mutableStateOf(0) }
+    var statsEpoch by remember { mutableIntStateOf(0) }
     val stats by produceState(
         initialValue = CreationStatsManager.peekCachedSummary() ?: CreationStatsSummary(),
         key1 = vm.projects,
@@ -92,59 +94,46 @@ fun StatisticsSettingsSubPage(
         }
     }
 
-    SettingsScrollContainer(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    PaintSettingsPage(
+        title = R.string.stats_title,
+        subtitle = R.string.stats_subtitle,
+        showBackButton = showBackButton,
+        compact = compact,
+        onBack = onBack,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = LocalSettingsContentMaxWidth.current + 40.dp)
-                .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
-        ) {
-            SettingSubPageHeader(
-                title = stringResource(R.string.stats_title),
-                subtitle = stringResource(R.string.stats_subtitle),
-                showBackButton = showBackButton,
-                compact = compact,
-                onBack = onBack,
-            )
+        Spacer(Modifier.height(8.dp))
 
-            Spacer(Modifier.height(8.dp))
+        // Section 1: Overview Metrics
+        SettingCategoryTitle(stringResource(R.string.stats_category_overview))
+        OverviewMetricsCards(stats)
 
-            // Section 1: Overview Metrics
-            SettingCategoryTitle(stringResource(R.string.stats_category_overview))
-            OverviewMetricsCards(stats)
+        Spacer(Modifier.height(16.dp))
 
-            Spacer(Modifier.height(16.dp))
+        // Section 2: GitHub-style Activity Heatmap
+        SettingCategoryTitle(stringResource(R.string.stats_heatmap_title))
+        ActivityHeatmapCard(stats)
 
-            // Section 2: GitHub-style Activity Heatmap
-            SettingCategoryTitle(stringResource(R.string.stats_heatmap_title))
-            ActivityHeatmapCard(stats)
+        Spacer(Modifier.height(16.dp))
 
-            Spacer(Modifier.height(16.dp))
+        // Section 3: Creation Preferences (Canvas Aspect Ratios & Brushes)
+        SettingCategoryTitle(stringResource(R.string.stats_category_preferences))
+        CreationPreferencesCards(stats)
 
-            // Section 3: Creation Preferences (Canvas Aspect Ratios & Brushes)
-            SettingCategoryTitle(stringResource(R.string.stats_category_preferences))
-            CreationPreferencesCards(stats)
+        Spacer(Modifier.height(16.dp))
 
-            Spacer(Modifier.height(16.dp))
+        // Section 4: Desktop Widgets (Pin Widget to Home Screen)
+        SettingCategoryTitle(stringResource(R.string.stats_pin_widget_title))
+        PinWidgetsCard()
 
-            // Section 4: Desktop Widgets (Pin Widget to Home Screen)
-            SettingCategoryTitle(stringResource(R.string.stats_pin_widget_title))
-            PinWidgetsCard()
+        Spacer(Modifier.height(16.dp))
 
-            Spacer(Modifier.height(16.dp))
-
-            // Section 5: 清空统计 (数据可能因为旧版本的重复累计而偏大)
-            StatsResetCard(
-                onReset = {
-                    vm.resetCreationStats()
-                    statsEpoch++
-                },
-            )
-
-            Spacer(Modifier.height(32.dp))
-        }
+        // Section 5: 清空统计 (数据可能因为旧版本的重复累计而偏大)
+        StatsResetCard(
+            onReset = {
+                vm.resetCreationStats()
+                statsEpoch++
+            },
+        )
     }
 }
 
@@ -162,7 +151,7 @@ private fun uiLocale(): Locale =
 
 @Composable
 private fun OverviewMetricsCards(stats: CreationStatsSummary) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
 
     val hours = stats.totalDurationSeconds / 3600
     val mins = (stats.totalDurationSeconds % 3600) / 60
@@ -201,18 +190,9 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         maxItemsInEachRow = 3,
     ) {
-        val cardShape = RoundedCornerShape(Theme.corners.lg)
         for (item in items) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .widthIn(min = 150.dp)
-                    .clip(cardShape)
-                    .background(colors.panel)
-                    .border(1.dp, colors.hairline, cardShape)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-            ) {
-                Column {
+            RevoSettingCard(Modifier.weight(1f).widthIn(min = 150.dp)) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -254,9 +234,10 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
 /**
  * 过去 52 周的 GitHub 风格活跃热力图卡片
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val visibleBorder = colors.hairline
     val todayStr = remember { CreationStatsManager.getTodayString() }
     var selectedDate by remember { mutableStateOf(todayStr) }
@@ -293,7 +274,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
     }
 
     // 计算月份标记 (哪些周属于新月份首周)
-    val monthHeaders = remember(gridWeeks) {
+    val monthHeaders = remember(gridWeeks, monthSdf) {
         val headers = mutableListOf<Pair<Int, String>>()
         var lastMonth = -1
         val cal = Calendar.getInstance()
@@ -307,7 +288,8 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                 headers.add(idx to monthSdf.format(date))
             }
         }
-        headers
+        // 首月可能只剩一周，给下个月的完整标签留位
+        if (headers.size > 1 && headers[1].first == 1) headers.drop(1) else headers
     }
 
     val scrollState = rememberScrollState()
@@ -315,24 +297,17 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
         scrollState.scrollTo(scrollState.maxValue)
     }
 
-    val cardShape = RoundedCornerShape(Theme.corners.panel)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(colors.panel)
-            .border(1.dp, visibleBorder, cardShape)
-            .padding(18.dp),
-    ) {
-        Column {
-            // Header: subtitle & streak badge
-            Row(
+    RevoSettingCard {
+        Column(Modifier.padding(18.dp)) {
+            // 窄屏或长译文下让连续天数标签整体换行
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = stringResource(R.string.stats_heatmap_sub),
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     color = colors.subText,
                     fontSize = 12.sp,
                 )
@@ -340,7 +315,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                 // Streak tag
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Theme.corners.sm))
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
                         .background(colors.accent.copy(alpha = 0.12f))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -352,8 +327,13 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                         tint = colors.accent,
                         modifier = Modifier.size(12.dp),
                     )
+                    val streak = pluralStringResource(
+                        R.plurals.stats_days_unit,
+                        stats.longestStreakDays,
+                        stats.longestStreakDays,
+                    )
                     Text(
-                        text = "${stringResource(R.string.stats_longest_streak)}: ${pluralStringResource(R.plurals.stats_days_unit, stats.longestStreakDays, stats.longestStreakDays)}",
+                        text = "${stringResource(R.string.stats_longest_streak)}: $streak",
                         color = colors.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -386,7 +366,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                     )
                     for (name in days) {
                         Box(
-                            modifier = Modifier.size(width = 14.dp, height = 12.dp),
+                            modifier = Modifier.size(width = 24.dp, height = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (name.isNotEmpty()) {
@@ -417,6 +397,10 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                                 if (header != null) {
                                     Text(
                                         text = header.second,
+                                        modifier = Modifier.wrapContentWidth(
+                                            align = if (w >= gridWeeks.size - 2) Alignment.End else Alignment.Start,
+                                            unbounded = true,
+                                        ),
                                         color = colors.subText,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -450,7 +434,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                                     else -> colors.accent
                                 }
 
-                                val cellShape = Theme.cornerShape(2.5.dp)
+                                val cellShape = RevoTheme.corners.shape(2.5.dp)
                                 Box(
                                     modifier = Modifier
                                         .size(12.dp)
@@ -477,13 +461,11 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
 
             Spacer(Modifier.height(14.dp))
 
-            // Footer: Selected day info on left + Legend on right
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // 日期和图例分别测量，避免把图例压缩成单字列
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Selected Date Detail Banner
                 val selectedActivity = stats.dailyActivities[selectedDate]
@@ -535,7 +517,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                         colors.accent.copy(alpha = 0.78f),
                         colors.accent,
                     )
-                    val legendShape = Theme.cornerShape(2.dp)
+                    val legendShape = RevoTheme.corners.shape(2.dp)
                     for (c in legendLevels) {
                         Box(
                             modifier = Modifier
@@ -562,24 +544,15 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
  */
 @Composable
 private fun CreationPreferencesCards(stats: CreationStatsSummary) {
-    val colors = Theme.current
-    val visibleBorder = colors.hairline
+    val colors = RevoTheme.colors
 
-    val cardShape = RoundedCornerShape(Theme.corners.card)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Left Card: Aspect Ratios
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(cardShape)
-                .background(colors.panel)
-                .border(1.dp, visibleBorder, cardShape)
-                .padding(16.dp),
-        ) {
-            Column {
+        RevoSettingCard(Modifier.weight(1f)) {
+            Column(Modifier.padding(16.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -627,7 +600,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                val barShape = Theme.cornerShape(2.dp)
+                                val barShape = RevoTheme.corners.shape(2.dp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -651,15 +624,8 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
         }
 
         // Right Card: Top Brushes
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(cardShape)
-                .background(colors.panel)
-                .border(1.dp, visibleBorder, cardShape)
-                .padding(16.dp),
-        ) {
-            Column {
+        RevoSettingCard(Modifier.weight(1f)) {
+            Column(Modifier.padding(16.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -691,7 +657,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(Theme.corners.sm))
+                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                                     .background(colors.bg.copy(alpha = 0.5f))
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -722,50 +688,22 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
 
 @Composable
 private fun StatsResetCard(onReset: () -> Unit) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var confirm by remember { mutableStateOf(false) }
-    val visibleBorder = colors.hairline
-
-    val cardShape = RoundedCornerShape(Theme.corners.panel)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(colors.panel)
-            .border(1.dp, visibleBorder, cardShape)
-            .padding(18.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = stringResource(R.string.stats_reset_summary),
-                color = colors.subText,
-                fontSize = 12.sp,
-            )
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.md))
-                    .clickable { confirm = true }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.stats_reset_title),
-                    color = colors.accent,
-                    fontSize = 13.sp,
-                )
+    PaintSettingCard(R.string.stats_reset_title, first = true, last = true) { title ->
+        RevoSettingItem(
+            title = title,
+            summary = stringResource(R.string.stats_reset_summary),
+            icon = { Icon(Icons.Rounded.DeleteOutline, null, tint = colors.error) },
+        ) {
+            RevoTextButton(onClick = { confirm = true }, contentColor = colors.error) {
+                Text(stringResource(R.string.clear))
             }
         }
     }
 
     if (confirm) {
-        ReConfirmDialog(
+        RevoConfirmDialog(
             title = stringResource(R.string.stats_reset_title),
             message = stringResource(R.string.stats_reset_confirm),
             confirmText = stringResource(R.string.clear),
@@ -775,27 +713,18 @@ private fun StatsResetCard(onReset: () -> Unit) {
                 confirm = false
                 onReset()
             },
-            onDismiss = { confirm = false },
+            onDismissRequest = { confirm = false },
         )
     }
 }
 
 @Composable
 private fun PinWidgetsCard() {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val context = LocalContext.current
-    val visibleBorder = colors.hairline
 
-    val cardShape = RoundedCornerShape(Theme.corners.panel)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(colors.panel)
-            .border(1.dp, visibleBorder, cardShape)
-            .padding(18.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    RevoSettingCard {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = stringResource(R.string.stats_pin_widget_desc),
                 color = colors.subText,
@@ -811,14 +740,12 @@ private fun PinWidgetsCard() {
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_chart_bar,
                     label = stringResource(R.string.stats_pin_dashboard),
-                    colors = colors,
                     onClick = { requestPinWidget(context, PinWidgetType.STATS_DASHBOARD) },
                 )
                 PinWidgetButton(
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_star_filled,
                     label = stringResource(R.string.stats_pin_compact),
-                    colors = colors,
                     onClick = { requestPinWidget(context, PinWidgetType.STATS_COMPACT) },
                 )
             }
@@ -832,14 +759,12 @@ private fun PinWidgetsCard() {
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_palette,
                     label = stringResource(R.string.stats_pin_recent_dashboard),
-                    colors = colors,
                     onClick = { requestPinWidget(context, PinWidgetType.RECENT_DASHBOARD) },
                 )
                 PinWidgetButton(
                     modifier = Modifier.weight(1f),
                     iconRes = R.drawable.ic_brush,
                     label = stringResource(R.string.stats_pin_recent_compact),
-                    colors = colors,
                     onClick = { requestPinWidget(context, PinWidgetType.RECENT_COMPACT) },
                 )
             }
@@ -852,34 +777,11 @@ private fun PinWidgetButton(
     modifier: Modifier,
     iconRes: Int,
     label: String,
-    colors: com.reverie.paint.ui.theme.AppColors,
     onClick: () -> Unit,
 ) {
-    val btnShape = RoundedCornerShape(Theme.corners.md)
-    Row(
-        modifier = modifier
-            .clip(btnShape)
-            .background(colors.accent.copy(alpha = 0.12f))
-            .border(1.dp, colors.accent.copy(alpha = 0.35f), btnShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            color = colors.text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+    RevoTextButton(modifier = modifier, onClick = onClick) {
+        Icon(painterResource(iconRes), null, Modifier.size(15.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
     }
 }
 

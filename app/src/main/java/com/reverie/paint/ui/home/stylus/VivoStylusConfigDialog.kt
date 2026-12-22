@@ -7,11 +7,16 @@ package com.reverie.paint.ui.home.stylus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,30 +26,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.core.detectedVivoPencilModel
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateStylusStrokePredictionEnabled
 import com.reverie.paint.core.updateVivoDoubleTapAction
 import com.reverie.paint.core.updateVivoPencilModelMode
 import com.reverie.paint.core.updateVivoPrimaryClickAction
 import com.reverie.paint.core.updateVivoSecondaryClickAction
-import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateVivoWritingVibrateEnabled
-import com.reverie.paint.core.detectedVivoPencilModel
 import com.reverie.paint.core.vivoPencilModel
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun VivoStylusConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
 
     val detectedEditionName = stringResource(vm.detectedVivoPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -83,7 +83,7 @@ internal fun VivoStylusConfigDialog(
                     if (!vm.vivoPencilModel.hasWritingVibrate) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Theme.corners.sm))
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panel)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
@@ -167,7 +167,7 @@ internal fun VivoStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

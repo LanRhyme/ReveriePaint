@@ -6,36 +6,16 @@ package com.reverie.paint.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,25 +26,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.core.telemetry.TelemetryReporter
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSearchBar
+import top.reverienook.revo.ui.RevoSettingCard
+import top.reverienook.revo.ui.RevoSettingNavigation
+import top.reverienook.revo.ui.RevoTheme
 
 internal data class SettingsSearchRow(
     val entry: SettingsSearchEntry,
@@ -121,12 +97,12 @@ private fun pinyinForms(text: String): List<String> {
     }
 }
 
-private fun rowEnterTransition(index: Int): EnterTransition =
-    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+private fun rowEnterTransition(index: Int, motion: RevoMotion): EnterTransition =
+    if (motion == RevoMotion.Off) {
         EnterTransition.None
     } else {
         fadeIn(tween(durationMillis = 160, delayMillis = (index * 22).coerceAtMost(220))) +
-            slideInVertically(Motion.enterSpring()) { it / 6 }
+            slideInVertically(motion.enterSpring()) { it / 6 }
     }
 
 /** 点搜索框以外的区域时让出焦点, 否则胶囊会一直停在聚焦态并挡住画布快捷键 */
@@ -142,87 +118,16 @@ internal fun Modifier.clearFocusOnTap(focusManager: FocusManager): Modifier =
 internal fun SettingsSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
-    vm: PaintViewModel?,
+    vm: PaintViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
-    val focusManager = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
-    // 设置页可内嵌在绘画页同一焦点树里, 输入聚焦期间必须屏蔽画布快捷键
-    if (focused && vm != null) {
-        TextInputGuard(vm)
-    }
-
-    val borderColor by animateColorAsState(
-        targetValue = if (focused) colors.accent else colors.hairline,
-        animationSpec = Motion.colorSpec(),
-        label = "SettingsSearchBorder",
+    RevoSearchBar(
+        query = query,
+        onQueryChange = onQueryChange,
+        placeholder = stringResource(R.string.settings_search_hint),
+        clearDescription = stringResource(R.string.clear),
+        modifier = modifier.settingsInputGuard(vm),
     )
-    val containerColor by animateColorAsState(
-        targetValue = if (focused) colors.panelHi else colors.panel,
-        animationSpec = Motion.colorSpec(),
-        label = "SettingsSearchContainer",
-    )
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(containerColor)
-            .border(1.dp, borderColor, CircleShape)
-            .padding(start = 14.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = if (focused) colors.accent else colors.subText,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (query.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.settings_search_hint),
-                    color = colors.subText.copy(alpha = 0.72f),
-                    fontSize = 14.sp,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(color = colors.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { focused = it.isFocused },
-            )
-        }
-        AnimatedVisibility(
-            visible = query.isNotEmpty(),
-            enter = fadeIn(Motion.exitTween(120)) + scaleIn(Motion.enterSpring(), initialScale = 0.6f),
-            exit = fadeOut(Motion.exitTween(90)) + scaleOut(Motion.exitTween(90), targetScale = 0.6f),
-        ) {
-            IconButton(
-                onClick = { onQueryChange("") },
-                modifier = Modifier.size(28.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.clear),
-                    tint = colors.subText,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -231,9 +136,10 @@ internal fun SettingsSearchResults(
     onPick: (SettingsSearchRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
+    val motion = RevoTheme.motion
     val focusManager = LocalFocusManager.current
-    val entries = remember { settingsSearchIndex() }
+    val entries = remember { settingsSearchIndex(TelemetryReporter.isConfigured) }
     val pageTitles = settingsSubPageTitles()
     val rows = entries.map { entry ->
         SettingsSearchRow(
@@ -278,7 +184,7 @@ internal fun SettingsSearchResults(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         matches.forEachIndexed { index, row ->
-            key(row.title) {
+            key(row.entry.titleRes, row.entry.subPage) {
                 var shown by remember { mutableStateOf(false) }
                 LaunchedEffect(generation) {
                     shown = false
@@ -287,19 +193,20 @@ internal fun SettingsSearchResults(
                 }
                 AnimatedVisibility(
                     visible = shown,
-                    enter = rowEnterTransition(index),
-                    exit = fadeOut(Motion.exitTween(90)),
+                    enter = rowEnterTransition(index, motion),
+                    exit = if (motion == RevoMotion.Off) ExitTransition.None else fadeOut(motion.exitTween(90)),
                 ) {
-                    SettingNavGroupItem(
-                        title = row.title,
-                        summary = row.summary.ifBlank { row.section },
-                        badge = row.pageTitle,
-                        shape = settingGroupShape(index, matches.size),
-                        onClick = {
-                            focusManager.clearFocus()
-                            onPick(row)
-                        },
-                    )
+                    RevoSettingCard(first = index == 0, last = index == matches.lastIndex) {
+                        RevoSettingNavigation(
+                            title = row.title,
+                            summary = row.summary.ifBlank { row.section },
+                            badge = row.pageTitle,
+                            onClick = {
+                                focusManager.clearFocus()
+                                onPick(row)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -313,6 +220,7 @@ private fun settingsSubPageTitles(): Map<SettingsSubPage, String> = mapOf(
     SettingsSubPage.THEME to stringResource(R.string.settings_theme),
     SettingsSubPage.LAYOUT to stringResource(R.string.settings_layout),
     SettingsSubPage.STYLUS to stringResource(R.string.settings_stylus),
+    SettingsSubPage.PLUGINS to stringResource(R.string.plugin_manager_entry),
     SettingsSubPage.PRIVACY to stringResource(R.string.settings_privacy_advanced),
     SettingsSubPage.AUTHOR to stringResource(R.string.settings_author_profile),
     SettingsSubPage.STATISTICS to stringResource(R.string.settings_creation_stats),

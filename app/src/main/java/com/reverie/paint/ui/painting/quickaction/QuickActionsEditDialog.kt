@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.painting.quickaction
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,8 +12,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -25,14 +26,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -45,14 +49,20 @@ import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.QuickActionLayoutMode
 import com.reverie.paint.model.QuickActionScrollSpec
 import com.reverie.paint.model.ShortcutCategory
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.painting.CustomIconEditorDialog
+import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
-import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSearchBar
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.revoHover
 
 /**
  * 快捷操作自定义配置弹窗：
@@ -65,9 +75,37 @@ internal fun QuickActionsEditDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
+    var editingIconActionId by remember { mutableStateOf<String?>(null) }
+    PaintingRevoTheme(vm) {
+        QuickActionsEditor(vm, onDismiss, onEditIcon = { editingIconActionId = it })
+    }
+
+    val targetEditId = editingIconActionId
+    if (targetEditId != null) {
+        val titleRes = QuickActionCatalog.resolveTitleRes(targetEditId)
+        val label = titleRes?.let { stringResource(it) }
+            ?: QuickActionCatalog.dynamicAction(targetEditId)?.title ?: targetEditId
+        CustomIconEditorDialog(
+            targetKey = QuickActionCatalog.customIconKey(targetEditId),
+            targetLabel = label,
+            defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(targetEditId),
+            vm = vm,
+            onDismiss = { editingIconActionId = null },
+        )
+    }
+}
+
+@Composable
+private fun QuickActionsEditor(
+    vm: PaintViewModel,
+    onDismiss: () -> Unit,
+    onEditIcon: (String) -> Unit,
+) {
+    val colors = RevoTheme.colors
     val haptic = LocalHapticFeedback.current
     val config = LocalConfiguration.current
     val isWideScreen = config.screenWidthDp >= 640
+    val animateItems = RevoTheme.motion != RevoMotion.Off
 
     var currentActionIds by remember { mutableStateOf(vm.quickActionsConfig.actionIds) }
     var layoutMode by remember { mutableStateOf(vm.quickActionsConfig.layoutMode) }
@@ -78,7 +116,6 @@ internal fun QuickActionsEditDialog(
     }
     var selectedTab by remember { mutableIntStateOf(0) }
     var wideActionPoolTab by remember { mutableIntStateOf(0) } // 0 = 基础快捷, 1 = 高级动作
-    var editingIconActionId by remember { mutableStateOf<String?>(null) }
 
     val availableBasicActions = remember(currentActionIds) {
         QuickAction.entries.filter { it.id !in currentActionIds }
@@ -146,18 +183,18 @@ internal fun QuickActionsEditDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.52f))
+                .background(colors.scrim.copy(alpha = 0.52f))
                 .clickable { saveAndDismiss() },
             contentAlignment = Alignment.Center,
         ) {
-            val dialogShape = Theme.cornerShape(20.dp)
+            val dialogShape = RoundedCornerShape(RevoTheme.corners.panel)
             Column(
                 modifier = Modifier
                     .widthIn(max = if (isWideScreen) 660.dp else 460.dp)
                     .fillMaxWidth(0.92f)
                     .heightIn(max = if (isWideScreen) 560.dp else 620.dp)
                     .clip(dialogShape)
-                    .background(Morandi.panel)
+                    .background(colors.panel)
                     .glassBorder(dialogShape)
                     .clickable(enabled = false) {}
                     .padding(20.dp),
@@ -175,48 +212,42 @@ internal fun QuickActionsEditDialog(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(Morandi.accent.copy(alpha = 0.16f)),
+                                .clip(RevoTheme.corners.shape(10.dp))
+                                .background(colors.accent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_shortcut),
                                 contentDescription = null,
-                                tint = Morandi.accent,
+                                tint = colors.accent,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                         Column {
                             Text(
                                 text = stringResource(R.string.quick_action_edit),
-                                color = Morandi.text,
+                                color = colors.text,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = stringResource(R.string.quick_action_edit_desc),
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 12.sp,
                             )
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.panelHi)
-                            .clickable { saveAndDismiss() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_x),
-                            contentDescription = "Close",
-                            tint = Morandi.text,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    PaintingIconButton(
+                        R.drawable.ic_x,
+                        stringResource(R.string.common_close),
+                        onClick = ::saveAndDismiss,
+                        modifier = Modifier.background(colors.panelHi, CircleShape),
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        tint = colors.text,
+                    )
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -252,7 +283,7 @@ internal fun QuickActionsEditDialog(
 
                             Text(
                                 text = stringResource(R.string.quick_action_preview),
-                                color = Morandi.text,
+                                color = colors.text,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -280,33 +311,15 @@ internal fun QuickActionsEditDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(Theme.cornerShape(8.dp))
-                                        .background(Morandi.panelHi)
-                                        .padding(2.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    listOf(
+                                ActionTabs(
+                                    labels = listOf(
                                         "${stringResource(R.string.quick_action_active_list)} (${currentActionIds.size})",
                                         stringResource(R.string.quick_action_tab_advanced),
-                                    ).forEachIndexed { tabIdx, label ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(Theme.cornerShape(6.dp))
-                                                .background(if (wideActionPoolTab == tabIdx) Morandi.accent else Color.Transparent)
-                                                .clickable { wideActionPoolTab = tabIdx }
-                                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                color = if (wideActionPoolTab == tabIdx) Morandi.onAccent else Morandi.subText,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = if (wideActionPoolTab == tabIdx) FontWeight.SemiBold else FontWeight.Normal,
-                                            )
-                                        }
-                                    }
-                                }
+                                    ),
+                                    selected = wideActionPoolTab,
+                                    onSelect = { wideActionPoolTab = it },
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp).height(28.dp),
+                                )
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -314,11 +327,11 @@ internal fun QuickActionsEditDialog(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.quick_action_reset_default),
-                                        color = Morandi.subText,
+                                        color = colors.subText,
                                         fontSize = 11.sp,
                                         modifier = Modifier
-                                            .clip(Theme.cornerShape(6.dp))
-                                            .background(Morandi.panelHi)
+                                            .clip(RevoTheme.corners.shape(6.dp))
+                                            .background(colors.panelHi)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 resetDefaults()
@@ -329,12 +342,12 @@ internal fun QuickActionsEditDialog(
                                     if (wideActionPoolTab == 0 && availableBasicActions.isNotEmpty()) {
                                         Text(
                                             text = stringResource(R.string.quick_action_add_all),
-                                            color = Morandi.accent,
+                                            color = colors.accent,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier
-                                                .clip(Theme.cornerShape(6.dp))
-                                                .background(Morandi.accent.copy(alpha = 0.12f))
+                                                .clip(RevoTheme.corners.shape(6.dp))
+                                                .background(colors.accent.copy(alpha = 0.12f))
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     addAllBasicActions()
@@ -362,9 +375,9 @@ internal fun QuickActionsEditDialog(
                                             canRemove = currentActionIds.size > 1,
                                             onMoveUp = { moveUp(index) },
                                             onMoveDown = { moveDown(index) },
-                                            onEditIcon = { editingIconActionId = actionId },
+                                            onEditIcon = { onEditIcon(actionId) },
                                             onRemove = { removeAction(actionId) },
-                                            modifier = Modifier.animateItem(),
+                                            modifier = if (animateItems) Modifier.animateItem() else Modifier,
                                         )
                                     }
 
@@ -373,7 +386,7 @@ internal fun QuickActionsEditDialog(
                                             Spacer(Modifier.height(4.dp))
                                             Text(
                                                 text = "${stringResource(R.string.quick_action_available_list)} (${availableBasicActions.size})",
-                                                color = Morandi.subText,
+                                                color = colors.subText,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 modifier = Modifier.padding(vertical = 4.dp),
@@ -416,39 +429,16 @@ internal fun QuickActionsEditDialog(
                         }
                     }
                 } else {
-                    // ---- 手机/窄屏分段 Tab 布局 ----
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .clip(Theme.cornerShape(9.dp))
-                            .background(Morandi.panelHi)
-                            .padding(2.dp),
-                    ) {
-                        listOf(
+                    ActionTabs(
+                        labels = listOf(
                             "${stringResource(R.string.quick_action_tab_actions)} (${currentActionIds.size})",
                             stringResource(R.string.quick_action_tab_advanced),
                             stringResource(R.string.quick_action_tab_style),
-                        ).forEachIndexed { tabIdx, label ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(Theme.cornerShape(7.dp))
-                                    .background(if (selectedTab == tabIdx) Morandi.accent else Color.Transparent)
-                                    .clickable { selectedTab = tabIdx },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (selectedTab == tabIdx) Morandi.onAccent else Morandi.subText,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (selectedTab == tabIdx) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
+                        ),
+                        selected = selectedTab,
+                        onSelect = { selectedTab = it },
+                        modifier = Modifier.fillMaxWidth().height(34.dp),
+                    )
 
                     Spacer(Modifier.height(12.dp))
 
@@ -462,18 +452,18 @@ internal fun QuickActionsEditDialog(
                                 ) {
                                     Text(
                                         text = "${stringResource(R.string.quick_action_active_list)} (${currentActionIds.size})",
-                                        color = Morandi.text,
+                                        color = colors.text,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
 
                                     Text(
                                         text = stringResource(R.string.quick_action_reset_default),
-                                        color = Morandi.subText,
+                                        color = colors.subText,
                                         fontSize = 11.sp,
                                         modifier = Modifier
-                                            .clip(Theme.cornerShape(6.dp))
-                                            .background(Morandi.panelHi)
+                                            .clip(RevoTheme.corners.shape(6.dp))
+                                            .background(colors.panelHi)
                                             .clickable { resetDefaults() }
                                             .padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
@@ -497,9 +487,9 @@ internal fun QuickActionsEditDialog(
                                             canRemove = currentActionIds.size > 1,
                                             onMoveUp = { moveUp(index) },
                                             onMoveDown = { moveDown(index) },
-                                            onEditIcon = { editingIconActionId = actionId },
+                                            onEditIcon = { onEditIcon(actionId) },
                                             onRemove = { removeAction(actionId) },
-                                            modifier = Modifier.animateItem(),
+                                            modifier = if (animateItems) Modifier.animateItem() else Modifier,
                                         )
                                     }
 
@@ -508,7 +498,7 @@ internal fun QuickActionsEditDialog(
                                             Spacer(Modifier.height(4.dp))
                                             Text(
                                                 text = "${stringResource(R.string.quick_action_available_list)} (${availableBasicActions.size})",
-                                                color = Morandi.subText,
+                                                color = colors.subText,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 modifier = Modifier.padding(vertical = 4.dp),
@@ -573,7 +563,7 @@ internal fun QuickActionsEditDialog(
 
                                 Text(
                                     text = stringResource(R.string.quick_action_preview),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -602,40 +592,47 @@ internal fun QuickActionsEditDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.quick_action_enabled_count, currentActionIds.size),
-                        color = Morandi.subText,
+                        color = colors.subText,
                         fontSize = 12.sp,
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(Morandi.accent)
-                            .clickable { saveAndDismiss() }
-                            .padding(horizontal = 24.dp, vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    RevoTextButton(onClick = ::saveAndDismiss, primary = true) {
                         Text(
                             text = stringResource(R.string.quick_action_done),
-                            color = Morandi.onAccent,
+                            modifier = Modifier.padding(horizontal = 8.dp),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
             }
         }
     }
+}
 
-    val targetEditId = editingIconActionId
-    if (targetEditId != null) {
-        val titleRes = QuickActionCatalog.resolveTitleRes(targetEditId)
-        val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(targetEditId)?.title ?: targetEditId)
-        CustomIconEditorDialog(
-            targetKey = QuickActionCatalog.customIconKey(targetEditId),
-            targetLabel = label,
-            defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(targetEditId),
-            vm = vm,
-            onDismiss = { editingIconActionId = null },
+@Composable
+private fun ActionTabs(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RevoTheme.colors
+    RevoSegmentedBar(
+        count = labels.size,
+        selectedIndex = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+        trackCornerRadius = RevoTheme.corners.sm,
+        pillCornerRadius = 6.dp * RevoTheme.corners.scale,
+        trackPadding = 2.dp,
+    ) { index, active ->
+        Text(
+            text = labels[index],
+            color = if (active) colors.onAccent else colors.subText,
+            fontSize = 11.5.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -647,6 +644,7 @@ internal fun AdvancedActionsBrowser(
     modifier: Modifier = Modifier,
     additionalActionIds: List<String> = emptyList(),
 ) {
+    val colors = RevoTheme.colors
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<ShortcutCategory?>(null) }
     val query = searchQuery.trim().lowercase()
@@ -655,32 +653,13 @@ internal fun AdvancedActionsBrowser(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .clip(Theme.cornerShape(9.dp))
-                .background(Morandi.panelHi)
-                .border(1.dp, Morandi.hairline, Theme.cornerShape(9.dp))
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (searchQuery.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.quick_action_search_hint),
-                    color = Morandi.subText,
-                    fontSize = 12.sp,
-                )
-            }
-            BasicTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Morandi.text, fontSize = 12.5.sp),
-                cursorBrush = SolidColor(Morandi.accent),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        RevoSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = stringResource(R.string.quick_action_search_hint),
+            clearDescription = stringResource(R.string.clear),
+            modifier = Modifier.height(34.dp),
+        )
 
         Row(
             modifier = Modifier
@@ -688,37 +667,17 @@ internal fun AdvancedActionsBrowser(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val allSelected = selectedCategory == null
-            Box(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(8.dp))
-                    .background(if (allSelected) Morandi.accent else Morandi.panelHi)
-                    .clickable { selectedCategory = null }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.quick_action_all_categories),
-                    color = if (allSelected) Morandi.onAccent else Morandi.subText,
-                    fontSize = 11.sp,
-                    fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Normal,
+            ActionCategory(
+                title = stringResource(R.string.quick_action_all_categories),
+                selected = selectedCategory == null,
+                onClick = { selectedCategory = null },
+            )
+            QuickActionCatalog.advancedCategories.forEach { category ->
+                ActionCategory(
+                    title = stringResource(category.titleRes),
+                    selected = selectedCategory == category,
+                    onClick = { selectedCategory = category },
                 )
-            }
-            QuickActionCatalog.advancedCategories.forEach { cat ->
-                val catSelected = selectedCategory == cat
-                Box(
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(if (catSelected) Morandi.accent else Morandi.panelHi)
-                        .clickable { selectedCategory = cat }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        text = stringResource(cat.titleRes),
-                        color = if (catSelected) Morandi.onAccent else Morandi.subText,
-                        fontSize = 11.sp,
-                        fontWeight = if (catSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
             }
         }
 
@@ -742,7 +701,7 @@ internal fun AdvancedActionsBrowser(
         ) {
             if (available.isEmpty()) {
                 item {
-                    Text(stringResource(R.string.shortcut_search_empty), color = Morandi.subText, fontSize = 12.sp)
+                    Text(stringResource(R.string.shortcut_search_empty), color = colors.subText, fontSize = 12.sp)
                 }
             }
             items(available.size, key = { idx -> available[idx].first }) { idx ->
@@ -751,9 +710,10 @@ internal fun AdvancedActionsBrowser(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
-                        .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                        .clip(RevoTheme.corners.shape(10.dp))
+                        .background(colors.panelHi)
+                        .glassBorder(RevoTheme.corners.shape(10.dp))
+                        .revoHover()
                         .clickable { onAddActionId(id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -762,7 +722,7 @@ internal fun AdvancedActionsBrowser(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -774,20 +734,38 @@ internal fun AdvancedActionsBrowser(
                                     stringResource(R.string.shortcut_cat_plugins)
                                 else -> stringResource(R.string.quick_action_available_list)
                             },
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 10.5.sp,
                         )
                     }
                     Icon(
                         painter = painterResource(R.drawable.ic_plus),
                         contentDescription = null,
-                        tint = Morandi.accent,
+                        tint = colors.accent,
                         modifier = Modifier.size(16.dp),
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ActionCategory(title: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = RevoTheme.colors
+    val shape = RoundedCornerShape(RevoTheme.corners.sm)
+    Text(
+        text = title,
+        color = if (selected) colors.onAccent else colors.subText,
+        fontSize = 11.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) colors.accent else colors.panelHi)
+            .revoHover(enabled = !selected)
+            .selectable(selected = selected, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
 
 /**
@@ -803,7 +781,8 @@ private fun QuickActionsPreviewCard(
     maxVisibleCount: Int = QuickActionScrollSpec.DEFAULT_MAX_VISIBLE,
     modifier: Modifier = Modifier,
 ) {
-    val corners = Theme.corners
+    val colors = RevoTheme.colors
+    val corners = RevoTheme.corners
     val windowShape = remember(layoutMode, corners) {
         when (layoutMode) {
             QuickActionLayoutMode.ROW, QuickActionLayoutMode.COLUMN -> corners.shape(16.dp)
@@ -814,15 +793,15 @@ private fun QuickActionsPreviewCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(14.dp))
-            .background(Morandi.panelHi)
+            .clip(RevoTheme.corners.shape(14.dp))
+            .background(colors.panelHi)
             .padding(12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .clip(windowShape)
-                .background(Morandi.panel)
+                .background(colors.panel)
                 .padding((4f * uiScale).dp),
         ) {
             val previewGap = (3f * uiScale).dp
@@ -842,7 +821,7 @@ private fun QuickActionsPreviewCard(
                         if (actionIds.size > cap) {
                             Text(
                                 text = "+${actionIds.size - cap}",
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = (9f * uiScale).sp,
                                 modifier = Modifier.padding(horizontal = 4.dp),
                             )
@@ -864,7 +843,7 @@ private fun QuickActionsPreviewCard(
                         if (actionIds.size > cap) {
                             Text(
                                 text = "+${actionIds.size - cap}",
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = (9f * uiScale).sp,
                                 modifier = Modifier.padding(vertical = 2.dp),
                             )
@@ -907,15 +886,17 @@ private fun MiniActionItem(
     showLabel: Boolean,
     uiScale: Float = 1.0f,
 ) {
+    val colors = RevoTheme.colors
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
+    val label = titleRes?.let { stringResource(it) }
+        ?: QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId
     val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
     val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
     if (showLabel) {
         Row(
             modifier = Modifier
-                .clip(Theme.cornerShape((5f * uiScale).dp))
-                .background(Morandi.panelHi)
+                .clip(RevoTheme.corners.shape((5f * uiScale).dp))
+                .background(colors.panelHi)
                 .padding(horizontal = (4f * uiScale).dp, vertical = (2f * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy((3f * uiScale).dp),
@@ -924,14 +905,14 @@ private fun MiniActionItem(
                 defaultIconRes = defaultIconRes,
                 fallbackLabel = label,
                 customIcon = customIcon,
-                tint = Morandi.text,
+                tint = colors.text,
                 size = (11f * uiScale).dp,
                 contentDescription = label,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
             Text(
                 text = label,
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = (8f * uiScale).sp,
                 maxLines = 1,
             )
@@ -940,15 +921,15 @@ private fun MiniActionItem(
         Box(
             modifier = Modifier
                 .size((24f * uiScale).dp)
-                .clip(Theme.cornerShape((6f * uiScale).dp))
-                .background(Morandi.panelHi),
+                .clip(RevoTheme.corners.shape((6f * uiScale).dp))
+                .background(colors.panelHi),
             contentAlignment = Alignment.Center,
         ) {
             CustomIconGlyph(
                 defaultIconRes = defaultIconRes,
                 fallbackLabel = label,
                 customIcon = customIcon,
-                tint = Morandi.text,
+                tint = colors.text,
                 size = (13f * uiScale).dp,
                 contentDescription = label,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
@@ -972,13 +953,14 @@ private fun QuickActionsStyleSection(
     onMaxVisibleCountChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = RevoTheme.colors
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = stringResource(R.string.quick_action_layout_title),
-            color = Morandi.text,
+            color = colors.text,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -997,19 +979,16 @@ private fun QuickActionsStyleSection(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(32.dp)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(if (isSelected) Morandi.accent else Morandi.panelHi)
-                                .border(
-                                    1.dp,
-                                    if (isSelected) Morandi.accent else Morandi.hairline,
-                                    Theme.cornerShape(8.dp),
-                                )
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .background(if (isSelected) colors.accent else colors.panelHi)
+                                .glassBorder(RoundedCornerShape(RevoTheme.corners.sm))
+                                .revoHover(enabled = !isSelected)
                                 .clickable { onLayoutModeChange(mode) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = stringResource(mode.labelRes),
-                                color = if (isSelected) Morandi.onAccent else Morandi.subText,
+                                color = if (isSelected) colors.onAccent else colors.subText,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             )
@@ -1024,15 +1003,15 @@ private fun QuickActionsStyleSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(Theme.cornerShape(10.dp))
-                    .background(Morandi.bg.copy(alpha = 0.45f))
-                    .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                    .clip(RevoTheme.corners.shape(10.dp))
+                    .background(colors.bg.copy(alpha = 0.45f))
+                    .glassBorder(RevoTheme.corners.shape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = stringResource(R.string.quick_action_max_length),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -1043,7 +1022,7 @@ private fun QuickActionsStyleSection(
                 ) {
                     Text(
                         text = stringResource(R.string.quick_action_max_length_desc),
-                        color = Morandi.subText,
+                        color = colors.subText,
                         fontSize = 10.5.sp,
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
@@ -1052,58 +1031,38 @@ private fun QuickActionsStyleSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panelHi)
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .background(colors.panelHi)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .clickable(enabled = maxVisibleCount > QuickActionScrollSpec.MIN_VISIBLE) {
-                                    onMaxVisibleCountChange(maxVisibleCount - 1)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Remove,
-                                contentDescription = "Decrease",
-                                tint = if (maxVisibleCount > QuickActionScrollSpec.MIN_VISIBLE) {
-                                    Morandi.text
-                                } else {
-                                    Morandi.subText.copy(alpha = 0.35f)
-                                },
-                                modifier = Modifier.size(14.dp),
-                            )
+                        RevoIconButton(
+                            description = stringResource(R.string.common_decrease),
+                            onClick = { onMaxVisibleCountChange(maxVisibleCount - 1) },
+                            enabled = maxVisibleCount > QuickActionScrollSpec.MIN_VISIBLE,
+                            size = 24.dp,
+                            iconSize = 14.dp,
+                            tint = colors.text,
+                        ) { tint, size ->
+                            Icon(Icons.Rounded.Remove, null, Modifier.size(size), tint = tint)
                         }
 
                         Text(
                             text = pluralStringResource(R.plurals.quick_action_count_format, maxVisibleCount, maxVisibleCount),
-                            color = Morandi.accent,
+                            color = colors.accent,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
 
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .clickable(enabled = maxVisibleCount < QuickActionScrollSpec.MAX_VISIBLE) {
-                                    onMaxVisibleCountChange(maxVisibleCount + 1)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Increase",
-                                tint = if (maxVisibleCount < QuickActionScrollSpec.MAX_VISIBLE) {
-                                    Morandi.text
-                                } else {
-                                    Morandi.subText.copy(alpha = 0.35f)
-                                },
-                                modifier = Modifier.size(14.dp),
-                            )
+                        RevoIconButton(
+                            description = stringResource(R.string.common_increase),
+                            onClick = { onMaxVisibleCountChange(maxVisibleCount + 1) },
+                            enabled = maxVisibleCount < QuickActionScrollSpec.MAX_VISIBLE,
+                            size = 24.dp,
+                            iconSize = 14.dp,
+                            tint = colors.text,
+                        ) { tint, size ->
+                            Icon(Icons.Rounded.Add, null, Modifier.size(size), tint = tint)
                         }
                     }
                 }
@@ -1117,15 +1076,15 @@ private fun QuickActionsStyleSection(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(Theme.cornerShape(7.dp))
-                                .background(if (isSel) Morandi.accent else Morandi.panelHi)
+                                .clip(RevoTheme.corners.shape(7.dp))
+                                .background(if (isSel) colors.accent else colors.panelHi)
                                 .clickable { onMaxVisibleCountChange(limit) }
                                 .padding(vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "$limit",
-                                color = if (isSel) Morandi.onAccent else Morandi.subText,
+                                color = if (isSel) colors.onAccent else colors.subText,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                             )
@@ -1139,22 +1098,24 @@ private fun QuickActionsStyleSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Theme.cornerShape(10.dp))
-                .background(Morandi.bg.copy(alpha = 0.45f))
-                .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
-                .clickable { onShowLabelsChange(!showLabels) }
+                .clip(RevoTheme.corners.shape(10.dp))
+                .background(colors.bg.copy(alpha = 0.45f))
+                .glassBorder(RevoTheme.corners.shape(10.dp))
+                .toggleable(showLabels, role = Role.Switch, onValueChange = onShowLabelsChange)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.quick_action_show_labels),
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
             )
-            ReSwitch(
+            RevoSwitch(
                 checked = showLabels,
-                onChecked = onShowLabelsChange,
+                onCheckedChange = onShowLabelsChange,
+                modifier = Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {},
             )
         }
 
@@ -1162,9 +1123,9 @@ private fun QuickActionsStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Theme.cornerShape(10.dp))
-                .background(Morandi.bg.copy(alpha = 0.45f))
-                .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                .clip(RevoTheme.corners.shape(10.dp))
+                .background(colors.bg.copy(alpha = 0.45f))
+                .glassBorder(RevoTheme.corners.shape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1175,21 +1136,21 @@ private fun QuickActionsStyleSection(
             ) {
                 Text(
                     text = stringResource(R.string.quick_action_ui_scale),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 12.sp,
                 )
                 Text(
                     text = "${(uiScale * 100).toInt()}%",
-                    color = Morandi.accent,
+                    color = colors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            ReSlider(
+            RevoSlider(
                 value = uiScale,
-                onValue = { onUiScaleChange(it.coerceIn(0.7f, 1.35f)) },
+                onValueChange = onUiScaleChange,
                 valueRange = 0.7f..1.35f,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(20.dp),
             )
         }
     }
@@ -1209,18 +1170,20 @@ private fun ActiveActionRow(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = RevoTheme.colors
     val haptic = LocalHapticFeedback.current
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
+    val label = titleRes?.let { stringResource(it) }
+        ?: QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId
     val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
     val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(10.dp))
-            .background(Morandi.panelHi)
-            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+            .clip(RevoTheme.corners.shape(10.dp))
+            .background(colors.panelHi)
+            .glassBorder(RevoTheme.corners.shape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1235,12 +1198,12 @@ private fun ActiveActionRow(
                 modifier = Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(Morandi.panel),
+                    .background(colors.panel),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "${index + 1}",
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -1249,8 +1212,8 @@ private fun ActiveActionRow(
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(Theme.cornerShape(7.dp))
-                    .background(Morandi.panel)
+                    .clip(RevoTheme.corners.shape(7.dp))
+                    .background(colors.panel)
                     .clickable { onEditIcon() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1258,7 +1221,7 @@ private fun ActiveActionRow(
                     defaultIconRes = defaultIconRes,
                     fallbackLabel = label,
                     customIcon = customIcon,
-                    tint = Morandi.accent,
+                    tint = colors.accent,
                     size = 16.dp,
                     contentDescription = label,
                     resolveFile = { vm.resolveCustomToolIconFile(it) },
@@ -1267,7 +1230,7 @@ private fun ActiveActionRow(
 
             Text(
                 text = label,
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -1279,79 +1242,56 @@ private fun ActiveActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(Theme.cornerShape(6.dp))
-                    .background(Morandi.panel)
-                    .clickable { onEditIcon() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_palette),
-                    contentDescription = stringResource(R.string.quick_action_edit_icon),
-                    tint = Morandi.subText,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(Theme.cornerShape(6.dp))
-                    .background(if (!isFirst) Morandi.panel else Color.Transparent)
-                    .clickable(enabled = !isFirst) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onMoveUp()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_up),
-                    contentDescription = "Move Up",
-                    tint = if (!isFirst) Morandi.text else Morandi.subText.copy(alpha = 0.25f),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(Theme.cornerShape(6.dp))
-                    .background(if (!isLast) Morandi.panel else Color.Transparent)
-                    .clickable(enabled = !isLast) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onMoveDown()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_down),
-                    contentDescription = "Move Down",
-                    tint = if (!isLast) Morandi.text else Morandi.subText.copy(alpha = 0.25f),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-
+            val face = Modifier.background(colors.panel, RevoTheme.corners.shape(6.dp))
+            PaintingIconButton(
+                R.drawable.ic_palette,
+                stringResource(R.string.quick_action_edit_icon),
+                onClick = onEditIcon,
+                modifier = face,
+                size = 26.dp,
+                iconSize = 13.dp,
+                tint = colors.subText,
+            )
+            PaintingIconButton(
+                R.drawable.ic_arrow_up,
+                stringResource(R.string.canvas_edit_move_up, label),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onMoveUp()
+                },
+                enabled = !isFirst,
+                modifier = if (isFirst) Modifier else face,
+                size = 26.dp,
+                iconSize = 14.dp,
+                tint = if (isFirst) colors.subText else colors.text,
+            )
+            PaintingIconButton(
+                R.drawable.ic_arrow_down,
+                stringResource(R.string.canvas_edit_move_down, label),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onMoveDown()
+                },
+                enabled = !isLast,
+                modifier = if (isLast) Modifier else face,
+                size = 26.dp,
+                iconSize = 14.dp,
+                tint = if (isLast) colors.subText else colors.text,
+            )
             Spacer(Modifier.width(3.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(Theme.cornerShape(6.dp))
-                    .background(if (canRemove) Morandi.panel else Color.Transparent)
-                    .clickable(enabled = canRemove) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onRemove()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_trash),
-                    contentDescription = "Remove",
-                    tint = if (canRemove) Color(0xFFE57373) else Morandi.subText.copy(alpha = 0.25f),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+            PaintingIconButton(
+                R.drawable.ic_trash,
+                stringResource(R.string.canvas_edit_remove, label),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onRemove()
+                },
+                enabled = canRemove,
+                modifier = if (canRemove) face else Modifier,
+                size = 26.dp,
+                iconSize = 14.dp,
+                tint = if (canRemove) colors.error else colors.subText,
+            )
         }
     }
 }
@@ -1362,16 +1302,19 @@ internal fun AvailableActionChip(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = RevoTheme.colors
     val haptic = LocalHapticFeedback.current
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
+    val label = titleRes?.let { stringResource(it) }
+        ?: QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId
     val iconRes = QuickActionCatalog.resolveDefaultIconRes(actionId) ?: R.drawable.ic_shortcut
 
     Row(
         modifier = modifier
-            .clip(Theme.cornerShape(8.dp))
-            .background(Morandi.panelHi)
-            .border(1.dp, Morandi.hairline, Theme.cornerShape(8.dp))
+            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+            .background(colors.panelHi)
+            .glassBorder(RoundedCornerShape(RevoTheme.corners.sm))
+            .revoHover()
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onAdd()
@@ -1383,18 +1326,18 @@ internal fun AvailableActionChip(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            tint = Morandi.subText,
+            tint = colors.subText,
             modifier = Modifier.size(14.dp),
         )
         Text(
             text = label,
-            color = Morandi.text,
+            color = colors.text,
             fontSize = 11.sp,
         )
         Icon(
             painter = painterResource(R.drawable.ic_plus),
-            contentDescription = "Add",
-            tint = Morandi.accent,
+            contentDescription = null,
+            tint = colors.accent,
             modifier = Modifier.size(12.dp),
         )
     }

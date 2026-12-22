@@ -20,9 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,13 +48,14 @@ import com.reverie.paint.core.MAX_REFERENCE_IMAGES
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.ReferenceAlbumManager
 import com.reverie.paint.core.projectReferenceBitmap
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
 @Composable
 fun ReferenceAlbumPickerSheet(
@@ -204,15 +203,15 @@ fun ReferenceAlbumPickerSheet(
                     }
 
                     // Right: Done Button
-                    ReTextButton(
-                        text = stringResource(R.string.common_confirm),
+                    RevoTextButton(
                         onClick = {
                             onConfirm(selectedUris.toList())
                         },
                         primary = selectedUris.isNotEmpty(),
-                        textColor = Morandi.subText,
-                        fontSize = 13.sp
-                    )
+                        contentColor = if (selectedUris.isNotEmpty()) RevoTheme.colors.onAccent else Morandi.subText,
+                    ) {
+                        Text(stringResource(R.string.common_confirm), fontSize = 13.sp)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -309,16 +308,15 @@ fun ReferenceAlbumPickerSheet(
                                 color = Morandi.subText,
                                 fontSize = 13.sp
                             )
-                            ReTextButton(
-                                text = stringResource(R.string.reference_album_grant_permission),
-                                onClick = { permissionLauncher.launch(permissionName) },
-                                primary = true
-                            )
-                            ReTextButton(
-                                text = stringResource(R.string.reference_album_system_picker),
+                            RevoTextButton(onClick = { permissionLauncher.launch(permissionName) }, primary = true) {
+                                Text(stringResource(R.string.reference_album_grant_permission))
+                            }
+                            RevoTextButton(
                                 onClick = { systemPickerLauncher.launch("image/*") },
-                                textColor = Morandi.accent
-                            )
+                                contentColor = Morandi.accent,
+                            ) {
+                                Text(stringResource(R.string.reference_album_system_picker))
+                            }
                         }
                     }
                 } else if (isLoadingPhotos) {

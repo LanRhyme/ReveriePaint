@@ -44,8 +44,8 @@ import com.reverie.paint.model.QuickMenuSlotOffset
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.glassBorder
 
 /** Floating capsules around the editor entry with smooth burst-in physics animation. */
 @Composable

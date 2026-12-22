@@ -5,6 +5,9 @@
 package com.reverie.paint.ui.home
 
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -12,35 +15,18 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import android.graphics.BitmapFactory
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import com.reverie.paint.ui.components.ReButton
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -48,7 +34,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.ColorLens
-import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Speed
@@ -58,55 +43,50 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.*
 import com.reverie.paint.model.HomeShaderPreset
+import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.labelRes
-import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.theme.PresetAccentSwatches
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.ui.theme.monetPrimary
-import com.reverie.paint.core.isCurrentlyDark
-import com.reverie.paint.ui.theme.optimalTextColor
 import com.reverie.paint.ui.theme.parseColor
-import com.reverie.paint.core.updateUiAnimationSpeed
-import com.reverie.paint.core.clearHomeBackground
-import com.reverie.paint.core.getHomeCustomBgFile
-import com.reverie.paint.core.updateAccentColor
-import com.reverie.paint.core.updateBlurBackground
-import com.reverie.paint.core.updateCanvasBgColor
-import com.reverie.paint.core.updateCanvasOpenWaveEnabled
-import com.reverie.paint.core.updateHomeBgBlurDp
-import com.reverie.paint.core.updateHomeBgMaskAlpha
-import com.reverie.paint.core.updateHomeBgOpacity
-import com.reverie.paint.core.updateHomeBgScaleMode
-import com.reverie.paint.core.updateHomeShaderEnabled
-import com.reverie.paint.core.updateHomeShaderFollowArtwork
-import com.reverie.paint.core.updateHomeShaderPreset
-import com.reverie.paint.core.updateMonetEnabled
-import com.reverie.paint.core.updateThemeContrast
-import com.reverie.paint.core.updateThemeMode
-import com.reverie.paint.core.updateThemeStyle
-import com.reverie.paint.core.importHomeBackground
+import java.io.File
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.RevoButton
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSettingColorSwatch
+import top.reverienook.revo.ui.RevoSettingGroup
+import top.reverienook.revo.ui.RevoSettingItem
+import top.reverienook.revo.ui.RevoSettingSlider
+import top.reverienook.revo.ui.RevoSettingSwitch
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun ThemeSettingsSubPage(
@@ -115,644 +95,436 @@ internal fun ThemeSettingsSubPage(
     compact: Boolean = false,
     onBack: () -> Unit,
 ) {
-    val colors = Theme.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val ok = vm.importHomeBackground(uri, context)
-                if (ok) {
-                    Toast.makeText(context, R.string.theme_home_bg_import_success, Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, R.string.theme_home_bg_import_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-    var showCustomColorDialog by remember { mutableStateOf(false) }
-    var customColorAnchorBounds by remember { mutableStateOf<Rect?>(null) }
-    var showCustomCanvasBgDialog by remember { mutableStateOf(false) }
-    var customCanvasBgAnchorBounds by remember { mutableStateOf<Rect?>(null) }
-    val presetSwatches = PresetAccentSwatches
-    val isDark = vm.isCurrentlyDark()
-
-    val canvasPresetSwatches = listOf(
-        "DEFAULT",
-        "#121316",
-        "#1E2024",
-        "#2F3136",
-        "#35383F",
-        "#4E5159",
-        "#7A7E85",
-        "#B0B5BD",
-        "#D8DCE2",
-        "#F0F2F5",
-        "#000000",
-        "#FFFFFF",
-    )
-
-    SettingsScrollContainer(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    PaintSettingsPage(
+        title = R.string.theme_settings_title,
+        subtitle = R.string.theme_settings_subtitle,
+        showBackButton = showBackButton,
+        compact = compact,
+        onBack = onBack,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = LocalSettingsContentMaxWidth.current)
-                .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
-        ) {
-            SettingSubPageHeader(
-                title = stringResource(R.string.theme_settings_title),
-                subtitle = stringResource(R.string.theme_settings_subtitle),
-                showBackButton = showBackButton,
-                compact = compact,
-                onBack = onBack,
+        SettingCategoryTitle(stringResource(R.string.theme_category_color_appearance))
+        AppearanceSettings(vm)
+        Spacer(Modifier.height(8.dp))
+        ThemeColorSettings(vm)
+        Spacer(Modifier.height(8.dp))
+        SettingCategoryTitle(stringResource(R.string.theme_home_bg_category))
+        HomeBackgroundSettings(vm)
+        Spacer(Modifier.height(8.dp))
+        SettingCategoryTitle(stringResource(R.string.theme_category_effects))
+        EffectSettings(vm)
+    }
+}
+
+@Composable
+private fun AppearanceSettings(vm: PaintViewModel) {
+    val mode = stringResource(R.string.theme_color_mode_title)
+    val contrast = stringResource(R.string.theme_contrast_title)
+    val style = stringResource(R.string.theme_style_title)
+    val monet = stringResource(R.string.theme_monet_title)
+    RevoSettingGroup {
+        searchItem(mode) { title ->
+            PaintSettingSegment(
+                title = title,
+                icon = Icons.Rounded.Brightness4,
+                summary = stringResource(R.string.theme_color_mode_summary),
+                options = listOf(
+                    "DARK" to stringResource(R.string.theme_mode_dark),
+                    "LIGHT" to stringResource(R.string.theme_mode_light),
+                    "SYSTEM" to stringResource(R.string.theme_mode_system),
+                ),
+                selected = vm.themeMode,
+                onSelect = vm::updateThemeMode,
             )
-
-            // Section 1: 色彩与主题
-            SettingCategoryTitle(stringResource(R.string.theme_category_color_appearance))
-            SettingGroup {
-                SettingSegmentGroupItem(
-                    icon = Icons.Rounded.Brightness4,
-                    title = stringResource(R.string.theme_color_mode_title),
-                    summary = stringResource(R.string.theme_color_mode_summary),
-                    options = listOf(
-                        "DARK" to stringResource(R.string.theme_mode_dark),
-                        "LIGHT" to stringResource(R.string.theme_mode_light),
-                        "SYSTEM" to stringResource(R.string.theme_mode_system),
-                    ),
-                    selected = vm.themeMode,
-                    shape = settingGroupShape(0, 4),
-                    onSelect = { vm.updateThemeMode(it) },
-                )
-
-                SettingSegmentGroupItem(
-                    icon = R.drawable.ic_contrast,
-                    title = stringResource(R.string.theme_contrast_title),
-                    summary = stringResource(R.string.theme_contrast_summary),
-                    options = listOf(
-                        "SOFT" to stringResource(R.string.theme_contrast_soft),
-                        "STANDARD" to stringResource(R.string.theme_contrast_standard),
-                        "HIGH" to stringResource(R.string.theme_contrast_high),
-                    ),
-                    selected = vm.themeContrast,
-                    shape = settingGroupShape(1, 4),
-                    onSelect = { vm.updateThemeContrast(it) },
-                )
-
-                SettingSegmentGroupItem(
-                    icon = Icons.Rounded.Palette,
-                    title = stringResource(R.string.theme_style_title),
-                    summary = when (vm.themeStyle) {
-                        ThemeStyle.MORANDI_TINTED -> stringResource(R.string.theme_style_morandi_tinted_desc)
-                        ThemeStyle.NEUTRAL_STUDIO -> stringResource(R.string.theme_style_neutral_studio_desc)
-                        ThemeStyle.WARM_EARTHY -> stringResource(R.string.theme_style_warm_earthy_desc)
-                        ThemeStyle.VIBRANT_GLOW -> stringResource(R.string.theme_style_vibrant_glow_desc)
-                        else -> stringResource(R.string.theme_style_summary)
-                    },
-                    options = listOf(
-                        ThemeStyle.MORANDI_TINTED to stringResource(R.string.theme_style_morandi_tinted),
-                        ThemeStyle.NEUTRAL_STUDIO to stringResource(R.string.theme_style_neutral_studio),
-                        ThemeStyle.WARM_EARTHY to stringResource(R.string.theme_style_warm_earthy),
-                        ThemeStyle.VIBRANT_GLOW to stringResource(R.string.theme_style_vibrant_glow),
-                    ),
-                    selected = vm.themeStyle,
-                    shape = settingGroupShape(2, 4),
-                    onSelect = { vm.updateThemeStyle(it) },
-                )
-
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.ColorLens,
-                    title = stringResource(R.string.theme_monet_title),
-                    summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        stringResource(R.string.theme_monet_summary)
-                    } else {
-                        stringResource(R.string.theme_monet_unsupported)
-                    },
-                    checked = vm.monetEnabled,
-                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                    shape = settingGroupShape(3, 4),
-                    onCheckedChange = { vm.updateMonetEnabled(it) },
-                )
+        }
+        searchItem(contrast) { title ->
+            PaintSettingSegment(
+                title = title,
+                icon = R.drawable.ic_contrast,
+                summary = stringResource(R.string.theme_contrast_summary),
+                options = listOf(
+                    "SOFT" to stringResource(R.string.theme_contrast_soft),
+                    "STANDARD" to stringResource(R.string.theme_contrast_standard),
+                    "HIGH" to stringResource(R.string.theme_contrast_high),
+                ),
+                selected = vm.themeContrast,
+                onSelect = vm::updateThemeContrast,
+            )
+        }
+        searchItem(style) { title ->
+            val description = when (vm.themeStyle) {
+                ThemeStyle.MORANDI_TINTED -> R.string.theme_style_morandi_tinted_desc
+                ThemeStyle.NEUTRAL_STUDIO -> R.string.theme_style_neutral_studio_desc
+                ThemeStyle.WARM_EARTHY -> R.string.theme_style_warm_earthy_desc
+                ThemeStyle.VIBRANT_GLOW -> R.string.theme_style_vibrant_glow_desc
+                else -> R.string.theme_style_summary
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            // 主色调强调色
-            SettingGroup {
-                SettingCardBox(shape = settingGroupShape(0, 1)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            SettingIcon(icon = Icons.Rounded.Palette, tint = colors.icon)
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = if (vm.monetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) stringResource(R.string.theme_accent_palette_monet) else stringResource(R.string.theme_accent_palette),
-                                    color = colors.text,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = if (vm.monetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        stringResource(R.string.theme_monet_override_hint)
-                                    } else {
-                                        stringResource(R.string.theme_accent_desc)
-                                    },
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            items(presetSwatches) { hex ->
-                                val swatchColor = remember(hex, isDark) {
-                                    monetPrimary(parseColor(hex), isDark)
-                                }
-                                val isSelected = !vm.monetEnabled && vm.accentColorHex.equals(hex, ignoreCase = true)
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(swatchColor)
-                                        .then(
-                                            if (isSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
-                                        )
-                                        .clickable {
-                                            vm.updateAccentColor(hex)
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            tint = swatchColor.optimalTextColor(),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Custom color button
-                            item {
-                                val isCustomSelected = !vm.monetEnabled && presetSwatches.none { it.equals(vm.accentColorHex, ignoreCase = true) }
-                                val currentCustomColor = if (isCustomSelected) colors.accent else colors.panelHi
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .onGloballyPositioned { coordinates ->
-                                            customColorAnchorBounds = coordinates.boundsInRoot()
-                                        }
-                                        .clip(CircleShape)
-                                        .background(currentCustomColor)
-                                        .then(
-                                            if (isCustomSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
-                                        )
-                                        .clickable {
-                                            showCustomColorDialog = true
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(if (isCustomSelected) R.drawable.ic_check else R.drawable.ic_plus),
-                                        contentDescription = stringResource(R.string.color_custom),
-                                        tint = if (isCustomSelected) currentCustomColor.optimalTextColor() else colors.icon,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // 画布工作区背景底色
-            SettingGroup {
-                SettingCardBox(shape = settingGroupShape(0, 1)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            SettingIcon(icon = Icons.Rounded.Wallpaper, tint = colors.icon)
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.theme_canvas_bg_title),
-                                    color = colors.text,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.theme_canvas_bg_desc),
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            items(canvasPresetSwatches) { hex ->
-                                if (hex == "DEFAULT") {
-                                    val isDefaultSelected = vm.canvasBgColorHex == "DEFAULT" || vm.canvasBgColorHex.isBlank()
-                                    val defaultSwatchShape = Theme.cornerShape(19.dp)
-                                    Box(
-                                        modifier = Modifier
-                                            .height(38.dp)
-                                            .clip(defaultSwatchShape)
-                                            .background(colors.panelHi)
-                                            .then(
-                                                if (isDefaultSelected) Modifier.border(2.dp, colors.accent, defaultSwatchShape) else Modifier
-                                            )
-                                            .clickable { vm.updateCanvasBgColor("DEFAULT") }
-                                            .padding(horizontal = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (isDefaultSelected) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_check),
-                                                    contentDescription = null,
-                                                    tint = colors.accent,
-                                                    modifier = Modifier.size(15.dp),
-                                                )
-                                                Spacer(Modifier.width(4.dp))
-                                            }
-                                            Text(
-                                                text = stringResource(R.string.theme_canvas_bg_follow),
-                                                color = if (isDefaultSelected) colors.accent else colors.text,
-                                                fontSize = 12.sp,
-                                                fontWeight = if (isDefaultSelected) FontWeight.Bold else FontWeight.Normal,
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    val swatchColor = parseColor(hex)
-                                    val isSelected = vm.canvasBgColorHex.equals(hex, ignoreCase = true)
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchColor)
-                                            .then(
-                                                if (isSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
-                                            )
-                                            .clickable { vm.updateCanvasBgColor(hex) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_check),
-                                                contentDescription = null,
-                                                tint = swatchColor.optimalTextColor(),
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Custom canvas background button
-                            item {
-                                val isCustomSelected = vm.canvasBgColorHex != "DEFAULT" && vm.canvasBgColorHex.isNotBlank() && canvasPresetSwatches.none { it.equals(vm.canvasBgColorHex, ignoreCase = true) }
-                                val currentCustomColor = if (isCustomSelected) parseColor(vm.canvasBgColorHex) else colors.panelHi
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .onGloballyPositioned { coordinates ->
-                                            customCanvasBgAnchorBounds = coordinates.boundsInRoot()
-                                        }
-                                        .clip(CircleShape)
-                                        .background(currentCustomColor)
-                                        .then(
-                                            if (isCustomSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
-                                        )
-                                        .clickable { showCustomCanvasBgDialog = true },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val iconTint = if (isCustomSelected) currentCustomColor.optimalTextColor() else colors.icon
-                                    Icon(
-                                        painter = painterResource(if (isCustomSelected) R.drawable.ic_check else R.drawable.ic_plus),
-                                        contentDescription = stringResource(R.string.theme_custom_canvas_bg),
-                                        tint = iconTint,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // 主页背景图片
-            SettingCategoryTitle(stringResource(R.string.theme_home_bg_category))
-            SettingGroup {
-                val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null
-                val totalItems = if (hasCustomBg) 5 else 1
-
-                // 1. 壁纸预览卡片与导入/清除操作
-                SettingCardBox(shape = settingGroupShape(0, totalItems)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            SettingIcon(icon = Icons.Rounded.Wallpaper, tint = colors.icon)
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.theme_home_bg_title),
-                                    color = colors.text,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.theme_home_bg_desc),
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        // 预览容器
-                        val bgFile = remember(vm.homeCustomBgVersion) { vm.getHomeCustomBgFile() }
-                        val bgBitmap = remember(vm.homeCustomBgVersion, bgFile?.lastModified()) {
-                            bgFile?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
-                        }
-
-                        val previewShape = RoundedCornerShape(Theme.corners.md)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(130.dp)
-                                .clip(previewShape)
-                                .background(colors.panelHi)
-                                .border(1.dp, colors.hairline, previewShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (bgBitmap != null && vm.homeCustomBgEnabled) {
-                                val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
-                                val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
-                                Image(
-                                    bitmap = bgBitmap,
-                                    contentDescription = null,
-                                    contentScale = scale,
-                                    alpha = vm.homeCustomBgOpacity,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(blurModifier),
-                                )
-                                if (vm.homeCustomBgMaskAlpha > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)),
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.theme_home_bg_empty),
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-
-                        // 操作按钮
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            ReButton(
-                                text = if (hasCustomBg) stringResource(R.string.theme_home_bg_change) else stringResource(R.string.theme_home_bg_import),
-                                onClick = { imagePickerLauncher.launch("image/*") },
-                                primary = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            AnimatedVisibility(
-                                visible = hasCustomBg,
-                                enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                    EnterTransition.None
-                                } else {
-                                    fadeIn(Motion.exitTween(180)) + expandHorizontally(Motion.enterSpring())
-                                },
-                                exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                    ExitTransition.None
-                                } else {
-                                    fadeOut(Motion.exitTween(140)) + shrinkHorizontally(Motion.exitTween(160))
-                                },
-                            ) {
-                                ReButton(
-                                    text = stringResource(R.string.theme_home_bg_clear),
-                                    onClick = {
-                                        vm.clearHomeBackground()
-                                        Toast.makeText(context, R.string.theme_home_bg_cleared, Toast.LENGTH_SHORT).show()
-                                    },
-                                    primary = false,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = hasCustomBg,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        // 2. 不透明度滑块
-                        SettingSliderGroupItem(
-                            icon = Icons.Rounded.Opacity,
-                            title = stringResource(R.string.theme_home_bg_opacity),
-                            summary = stringResource(R.string.theme_home_bg_opacity_desc),
-                            valueText = "${(vm.homeCustomBgOpacity * 100).roundToInt()}%",
-                            sliderFraction = (vm.homeCustomBgOpacity - 0.1f) / 0.9f,
-                            shape = settingGroupShape(1, totalItems),
-                            onValueChange = { fraction ->
-                                vm.updateHomeBgOpacity(0.1f + fraction * 0.9f)
-                            },
-                        )
-
-                        // 3. 高斯模糊滑块
-                        SettingSliderGroupItem(
-                            icon = Icons.Rounded.BlurOn,
-                            title = stringResource(R.string.theme_home_bg_blur),
-                            summary = stringResource(R.string.theme_home_bg_blur_desc),
-                            valueText = "${vm.homeCustomBgBlurDp.roundToInt()} dp",
-                            sliderFraction = vm.homeCustomBgBlurDp / 30f,
-                            shape = settingGroupShape(2, totalItems),
-                            onValueChange = { fraction ->
-                                vm.updateHomeBgBlurDp(fraction * 30f)
-                            },
-                        )
-
-                        // 4. 填充裁剪模式
-                        SettingSegmentGroupItem(
-                            icon = Icons.Rounded.AspectRatio,
-                            title = stringResource(R.string.theme_home_bg_scale_mode),
-                            options = listOf(
-                                "CROP" to stringResource(R.string.theme_home_bg_scale_crop),
-                                "FIT" to stringResource(R.string.theme_home_bg_scale_fit),
-                            ),
-                            selected = vm.homeCustomBgScaleMode,
-                            shape = settingGroupShape(3, totalItems),
-                            onSelect = { vm.updateHomeBgScaleMode(it) },
-                        )
-
-                        // 5. 蒙版遮罩
-                        SettingSliderGroupItem(
-                            icon = Icons.Rounded.Brightness4,
-                            title = stringResource(R.string.theme_home_bg_mask),
-                            summary = stringResource(R.string.theme_home_bg_mask_desc),
-                            valueText = "${(vm.homeCustomBgMaskAlpha * 100).roundToInt()}%",
-                            sliderFraction = vm.homeCustomBgMaskAlpha / 0.8f,
-                            shape = settingGroupShape(4, totalItems),
-                            onValueChange = { fraction ->
-                                vm.updateHomeBgMaskAlpha(fraction * 0.8f)
-                            },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Section 2: 视觉与效果
-            SettingCategoryTitle(stringResource(R.string.theme_category_effects))
-            SettingGroup {
-                val effectSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                val effectsCount = if (vm.homeShaderEnabled) 6 else 4
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.BlurOn,
-                    title = stringResource(R.string.theme_blur_title),
-                    summary = if (effectSupported) stringResource(R.string.theme_blur_desc) else stringResource(R.string.theme_blur_unsupported),
-                    checked = vm.blurBackground,
-                    enabled = effectSupported,
-                    shape = settingGroupShape(0, effectsCount),
-                    onCheckedChange = { vm.updateBlurBackground(it) },
-                )
-
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = stringResource(R.string.theme_canvas_wave_title),
-                    summary = if (effectSupported) stringResource(R.string.theme_canvas_wave_desc) else stringResource(R.string.theme_canvas_wave_unsupported),
-                    checked = vm.canvasOpenWaveEnabled && effectSupported,
-                    enabled = effectSupported,
-                    shape = settingGroupShape(1, effectsCount),
-                    onCheckedChange = { vm.updateCanvasOpenWaveEnabled(it) },
-                )
-
-                SettingSegmentGroupItem(
-                    icon = Icons.Rounded.Speed,
-                    title = stringResource(R.string.settings_anim_speed_title),
-                    summary = stringResource(R.string.settings_anim_speed_desc),
-                    options = UiAnimationSpeed.entries.map {
-                        it to stringResource(it.labelRes())
-                    },
-                    selected = vm.uiAnimationSpeed,
-                    shape = settingGroupShape(2, effectsCount),
-                    onSelect = { vm.updateUiAnimationSpeed(it) },
-                )
-
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = stringResource(R.string.theme_home_shader_title),
-                    summary = stringResource(R.string.theme_home_shader_desc),
-                    checked = vm.homeShaderEnabled,
-                    shape = settingGroupShape(3, effectsCount),
-                    onCheckedChange = { vm.updateHomeShaderEnabled(it, fromUserSettings = true) },
-                )
-
-                AnimatedVisibility(
-                    visible = vm.homeShaderEnabled,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        SettingSegmentGroupItem(
-                            icon = Icons.Rounded.Palette,
-                            title = stringResource(R.string.theme_home_shader_preset_title),
-                            options = listOf(
-                                HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
-                                HomeShaderPreset.SILK_VEIL to stringResource(R.string.theme_home_shader_silk),
-                                HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
-                            ),
-                            selected = vm.homeShaderPreset,
-                            shape = settingGroupShape(4, effectsCount),
-                            onSelect = { vm.updateHomeShaderPreset(it) },
-                        )
-
-                        SettingSwitchGroupItem(
-                            icon = Icons.Rounded.ColorLens,
-                            title = stringResource(R.string.theme_home_shader_follow_artwork_title),
-                            summary = stringResource(R.string.theme_home_shader_follow_artwork_desc),
-                            checked = vm.homeShaderFollowArtwork,
-                            shape = settingGroupShape(5, effectsCount),
-                            onCheckedChange = { vm.updateHomeShaderFollowArtwork(it) },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(80.dp))
+            PaintSettingSegment(
+                title = title,
+                icon = Icons.Rounded.Palette,
+                summary = stringResource(description),
+                options = listOf(
+                    ThemeStyle.MORANDI_TINTED to stringResource(R.string.theme_style_morandi_tinted),
+                    ThemeStyle.NEUTRAL_STUDIO to stringResource(R.string.theme_style_neutral_studio),
+                    ThemeStyle.WARM_EARTHY to stringResource(R.string.theme_style_warm_earthy),
+                    ThemeStyle.VIBRANT_GLOW to stringResource(R.string.theme_style_vibrant_glow),
+                ),
+                selected = vm.themeStyle,
+                onSelect = vm::updateThemeStyle,
+            )
+        }
+        searchItem(monet) { title ->
+            val supported = RevoTheme.supportsWallpaper
+            RevoSettingSwitch(
+                title = title,
+                icon = { Icon(Icons.Rounded.ColorLens, null) },
+                summary = stringResource(
+                    if (supported) R.string.theme_monet_summary else R.string.theme_monet_unsupported,
+                ),
+                checked = vm.monetEnabled && supported,
+                enabled = supported,
+                onCheckedChange = vm::updateMonetEnabled,
+            )
         }
     }
+}
 
-    if (showCustomColorDialog) {
-        CompactColorPickerPopup(
-            title = stringResource(R.string.color_custom),
-            initialHex = vm.accentColorHex,
-            anchorBounds = customColorAnchorBounds,
-            onColorConfirmed = { hex ->
-                vm.updateAccentColor(hex)
-                showCustomColorDialog = false
+private val CanvasSwatches = listOf(
+    "#121316", "#1E2024", "#2F3136", "#35383F", "#4E5159", "#7A7E85",
+    "#B0B5BD", "#D8DCE2", "#F0F2F5", "#000000", "#FFFFFF",
+)
+
+@Composable
+private fun ThemeColorSettings(vm: PaintViewModel) {
+    val wallpaper = vm.monetEnabled && RevoTheme.supportsWallpaper
+    PaintSettingCard(R.string.theme_accent_palette, first = true, last = true) { title ->
+        RevoSettingItem(
+            title = if (wallpaper) stringResource(R.string.theme_accent_palette_monet) else title,
+            summary = stringResource(if (wallpaper) R.string.theme_monet_override_hint else R.string.theme_accent_desc),
+            icon = { Icon(Icons.Rounded.Palette, null) },
+            below = {
+                ThemeSwatches(
+                    vm = vm,
+                    presets = PresetAccentSwatches,
+                    selected = vm.accentColorHex.takeUnless { wallpaper },
+                    initialHex = vm.accentColorHex,
+                    customTitle = stringResource(R.string.color_custom),
+                    onSelect = vm::updateAccentColor,
+                )
             },
-            onDismiss = { showCustomColorDialog = false },
-            vm = vm,
         )
     }
-
-    if (showCustomCanvasBgDialog) {
-        CompactColorPickerPopup(
-            title = stringResource(R.string.theme_custom_canvas_bg),
-            initialHex = if (vm.canvasBgColorHex == "DEFAULT" || vm.canvasBgColorHex.isBlank()) "#2F3136" else vm.canvasBgColorHex,
-            anchorBounds = customCanvasBgAnchorBounds,
-            onColorConfirmed = { hex ->
-                vm.updateCanvasBgColor(hex)
-                showCustomCanvasBgDialog = false
+    Spacer(Modifier.height(8.dp))
+    PaintSettingCard(R.string.theme_canvas_bg_title, first = true, last = true) { title ->
+        RevoSettingItem(
+            title = title,
+            summary = stringResource(R.string.theme_canvas_bg_desc),
+            icon = { Icon(Icons.Rounded.Wallpaper, null) },
+            below = {
+                val canvas = vm.canvasBgColorHex.takeUnless { it == "DEFAULT" || it.isBlank() }
+                ThemeSwatches(
+                    vm = vm,
+                    presets = CanvasSwatches,
+                    selected = canvas,
+                    initialHex = canvas ?: "#2F3136",
+                    customTitle = stringResource(R.string.theme_custom_canvas_bg),
+                    canvas = true,
+                    onSelect = vm::updateCanvasBgColor,
+                )
             },
-            onDismiss = { showCustomCanvasBgDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun ThemeSwatches(
+    vm: PaintViewModel,
+    presets: List<String>,
+    selected: String?,
+    initialHex: String,
+    customTitle: String,
+    canvas: Boolean = false,
+    onSelect: (String) -> Unit,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf<Rect?>(null) }
+    val colors = RevoTheme.colors
+    val dark = RevoTheme.current.dark
+    Spacer(Modifier.height(4.dp))
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+    ) {
+        if (canvas) {
+            item {
+                RevoChip(
+                    text = stringResource(R.string.theme_canvas_bg_follow),
+                    selected = selected == null,
+                    onClick = { onSelect("DEFAULT") },
+                )
+            }
+        }
+        items(presets, key = { it }) { hex ->
+            val color = remember(hex, canvas, dark) {
+                if (canvas) parseColor(hex) else monetPrimary(parseColor(hex), dark)
+            }
+            RevoSettingColorSwatch(
+                color = color,
+                description = hex,
+                onClick = { onSelect(hex) },
+                selected = hex.equals(selected, ignoreCase = true),
+            )
+        }
+        item {
+            val custom = selected != null && presets.none { it.equals(selected, ignoreCase = true) }
+            val color = if (canvas && custom) parseColorHexOrDefault(initialHex, colors.panelHi) else colors.accent
+            RevoSettingColorSwatch(
+                color = color,
+                description = customTitle,
+                onClick = { showPicker = true },
+                modifier = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() },
+                selected = custom,
+                custom = true,
+            )
+        }
+    }
+    if (showPicker) {
+        CompactColorPickerPopup(
+            title = customTitle,
+            initialHex = initialHex,
+            anchorBounds = anchor,
+            onColorConfirmed = {
+                onSelect(it)
+                showPicker = false
+            },
+            onDismiss = { showPicker = false },
             vm = vm,
         )
     }
 }
 
+@Composable
+private fun HomeBackgroundSettings(vm: PaintViewModel) {
+    val enabled = vm.homeCustomBgEnabled
+    val file = remember(vm, enabled, vm.homeCustomBgVersion) { if (enabled) vm.getHomeCustomBgFile() else null }
+    val motion = RevoTheme.motion
+    SettingGroup {
+        PaintSettingCard(R.string.theme_home_bg_title, first = true, last = file == null) { title ->
+            RevoSettingItem(
+                title = title,
+                summary = stringResource(R.string.theme_home_bg_desc),
+                icon = { Icon(Icons.Rounded.Wallpaper, null) },
+                below = {
+                    BackgroundPreview(vm, file)
+                    Spacer(Modifier.height(12.dp))
+                    BackgroundActions(vm, hasImage = file != null)
+                },
+            )
+        }
+        AnimatedVisibility(visible = file != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            BackgroundAdjustments(vm)
+        }
+    }
+}
+
+@Composable
+private fun BackgroundPreview(vm: PaintViewModel, file: File?) {
+    // 更换背景时路径相同，只有版本变化才需要重新解码，拖动滑块时复用预览
+    val bitmap by produceState<ImageBitmap?>(null, file, vm.homeCustomBgVersion) {
+        value = file?.let {
+            withContext(Dispatchers.IO) { ImageImportHelper.decodeFileSafely(it, maxDimension = 1280)?.asImageBitmap() }
+        }
+    }
+    val colors = RevoTheme.colors
+    Box(
+        Modifier.fillMaxWidth().height(130.dp)
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .background(colors.panelHi),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = bitmap
+        if (file == null || image == null) {
+            Text(stringResource(R.string.theme_home_bg_empty), color = colors.subText, fontSize = 12.sp)
+        } else {
+            val blur = vm.homeCustomBgBlurDp
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop,
+                alpha = vm.homeCustomBgOpacity,
+                modifier = Modifier.fillMaxSize().then(if (blur > 0f) Modifier.blur(blur.dp) else Modifier),
+            )
+            if (vm.homeCustomBgMaskAlpha > 0f) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundActions(vm: PaintViewModel, hasImage: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = vm.importHomeBackground(uri, context)
+                val message = if (ok) R.string.theme_home_bg_import_success else R.string.theme_home_bg_import_failed
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val motion = RevoTheme.motion
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RevoButton(onClick = { picker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+            Text(stringResource(if (hasImage) R.string.theme_home_bg_change else R.string.theme_home_bg_import))
+        }
+        AnimatedVisibility(
+            visible = hasImage,
+            enter = if (motion == RevoMotion.Off) EnterTransition.None else {
+                fadeIn(motion.exitTween(180)) + expandHorizontally(motion.enterSpring())
+            },
+            exit = if (motion == RevoMotion.Off) ExitTransition.None else {
+                fadeOut(motion.exitTween(140)) + shrinkHorizontally(motion.exitTween(160))
+            },
+        ) {
+            RevoButton(
+                onClick = {
+                    vm.clearHomeBackground()
+                    Toast.makeText(context, R.string.theme_home_bg_cleared, Toast.LENGTH_SHORT).show()
+                },
+                primary = false,
+            ) { Text(stringResource(R.string.theme_home_bg_clear)) }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundAdjustments(vm: PaintViewModel) {
+    SettingGroup {
+        PaintSettingCard(R.string.theme_home_bg_opacity) { title ->
+            val opacity = vm.homeCustomBgOpacity
+            RevoSettingSlider(
+                title = title,
+                icon = { Icon(Icons.Rounded.Opacity, null) },
+                summary = stringResource(R.string.theme_home_bg_opacity_desc),
+                value = opacity,
+                valueText = stringResource(R.string.theme_value_percent, (opacity * 100).roundToInt()),
+                valueRange = 0.1f..1f,
+                onValueChange = vm::updateHomeBgOpacity,
+            )
+        }
+        PaintSettingCard(R.string.theme_home_bg_blur) { title ->
+            val blur = vm.homeCustomBgBlurDp
+            RevoSettingSlider(
+                title = title,
+                icon = { Icon(Icons.Rounded.BlurOn, null) },
+                summary = stringResource(R.string.theme_home_bg_blur_desc),
+                value = blur,
+                valueText = stringResource(R.string.theme_value_dp, blur.roundToInt()),
+                valueRange = 0f..30f,
+                onValueChange = vm::updateHomeBgBlurDp,
+            )
+        }
+        PaintSettingCard(R.string.theme_home_bg_scale_mode) { title ->
+            PaintSettingSegment(
+                title = title,
+                icon = Icons.Rounded.AspectRatio,
+                options = listOf(
+                    "CROP" to stringResource(R.string.theme_home_bg_scale_crop),
+                    "FIT" to stringResource(R.string.theme_home_bg_scale_fit),
+                ),
+                selected = vm.homeCustomBgScaleMode,
+                onSelect = vm::updateHomeBgScaleMode,
+            )
+        }
+        PaintSettingCard(R.string.theme_home_bg_mask, last = true) { title ->
+            val mask = vm.homeCustomBgMaskAlpha
+            RevoSettingSlider(
+                title = title,
+                icon = { Icon(Icons.Rounded.Brightness4, null) },
+                summary = stringResource(R.string.theme_home_bg_mask_desc),
+                value = mask,
+                valueText = stringResource(R.string.theme_value_percent, (mask * 100).roundToInt()),
+                valueRange = 0f..0.8f,
+                onValueChange = vm::updateHomeBgMaskAlpha,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EffectSettings(vm: PaintViewModel) {
+    val blurSupported = RevoTheme.supportsBlur
+    val waveSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val shader = vm.homeShaderEnabled
+    SettingGroup {
+        PaintSettingCard(R.string.theme_blur_title, first = true) { title ->
+            RevoSettingSwitch(
+                title = title,
+                icon = { Icon(Icons.Rounded.BlurOn, null) },
+                summary = stringResource(
+                    if (blurSupported) R.string.theme_blur_desc else R.string.theme_blur_unsupported,
+                ),
+                checked = vm.blurBackground && blurSupported,
+                enabled = blurSupported,
+                onCheckedChange = vm::updateBlurBackground,
+            )
+        }
+        PaintSettingCard(R.string.theme_canvas_wave_title) { title ->
+            RevoSettingSwitch(
+                title = title,
+                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                summary = stringResource(
+                    if (waveSupported) R.string.theme_canvas_wave_desc else R.string.theme_canvas_wave_unsupported,
+                ),
+                checked = vm.canvasOpenWaveEnabled && waveSupported,
+                enabled = waveSupported,
+                onCheckedChange = vm::updateCanvasOpenWaveEnabled,
+            )
+        }
+        PaintSettingCard(R.string.settings_anim_speed_title) { title ->
+            PaintSettingSegment(
+                title = title,
+                icon = Icons.Rounded.Speed,
+                summary = stringResource(R.string.settings_anim_speed_desc),
+                options = UiAnimationSpeed.entries.map { it to stringResource(it.labelRes()) },
+                selected = vm.uiAnimationSpeed,
+                onSelect = vm::updateUiAnimationSpeed,
+            )
+        }
+        PaintSettingCard(R.string.theme_home_shader_title, last = !shader) { title ->
+            RevoSettingSwitch(
+                title = title,
+                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                summary = stringResource(R.string.theme_home_shader_desc),
+                checked = shader,
+                onCheckedChange = { vm.updateHomeShaderEnabled(it, fromUserSettings = true) },
+            )
+        }
+        PaintSettingDetails(shader) {
+            PaintSettingCard(R.string.theme_home_shader_preset_title) { title ->
+                PaintSettingSegment(
+                    title = title,
+                    icon = Icons.Rounded.Palette,
+                    options = listOf(
+                        HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
+                        HomeShaderPreset.SILK_VEIL to stringResource(R.string.theme_home_shader_silk),
+                        HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
+                    ),
+                    selected = vm.homeShaderPreset,
+                    onSelect = vm::updateHomeShaderPreset,
+                )
+            }
+            PaintSettingCard(R.string.theme_home_shader_follow_artwork_title, last = true) { title ->
+                RevoSettingSwitch(
+                    title = title,
+                    icon = { Icon(Icons.Rounded.ColorLens, null) },
+                    summary = stringResource(R.string.theme_home_shader_follow_artwork_desc),
+                    checked = vm.homeShaderFollowArtwork,
+                    onCheckedChange = vm::updateHomeShaderFollowArtwork,
+                )
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.plugin
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +18,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,9 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -97,17 +97,17 @@ import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginType
-import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.components.MarkdownView
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.home.settingGroupShape
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
-import com.reverie.paint.ui.theme.Theme
-import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 
 private enum class PluginDetailTab(@param:StringRes val labelRes: Int) {
     OVERVIEW(R.string.plugin_detail_tab_overview),
@@ -131,7 +131,7 @@ private fun hasAnyDetailActions(manifest: PluginManifest): Boolean = when (manif
  */
 @Composable
 internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val localized = vm.pluginTexts[plugin.id]
     val manifest = plugin.manifest
 
@@ -148,11 +148,11 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
     var selectedTab by remember(plugin.id) { mutableStateOf(PluginDetailTab.OVERVIEW) }
     val activeTabIndex = tabs.indexOf(selectedTab).let { if (it >= 0) it else 0 }
     val activeTab = tabs[activeTabIndex]
-    val pillShape = RoundedCornerShape(Theme.corners.card)
-    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.82f).coerceAtMost(560.dp)
+    val pillShape = RoundedCornerShape(RevoTheme.corners.card)
+    val dialogHeight = (LocalWindowInfo.current.containerDpSize.height * 0.82f).coerceAtMost(560.dp)
     val bodyScroll = remember(plugin.id, activeTab) { ScrollState(0) }
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = { vm.closePluginDetail() },
         maxWidth = 560.dp,
         containerColor = colors.panel,
@@ -213,38 +213,32 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
                 )
             }
             Spacer(Modifier.width(10.dp))
-            ReSwitch(
+            RevoSwitch(
                 checked = plugin.enabled,
-                onChecked = { vm.setPluginEnabled(plugin.id, it) },
+                onCheckedChange = { vm.setPluginEnabled(plugin.id, it) },
                 enabled = !plugin.isBroken,
             )
             Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(pillShape)
-                    .background(colors.panelHi)
-                    .clickable { vm.closePluginDetail() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.common_close),
-                    tint = colors.icon,
-                    modifier = Modifier.size(16.dp),
-                )
+            RevoIconButton(
+                description = stringResource(R.string.common_close),
+                onClick = { vm.closePluginDetail() },
+                modifier = Modifier.background(colors.panelHi, pillShape),
+                size = 32.dp,
+                iconSize = 16.dp,
+            ) { tint, size ->
+                Icon(Icons.Rounded.Close, null, Modifier.size(size), tint)
             }
         }
 
         if (tabs.size > 1) {
             Spacer(Modifier.height(14.dp))
-            LiquidSegmentedBar(
+            RevoSegmentedBar(
                 count = tabs.size,
                 selectedIndex = activeTabIndex,
                 onSelect = { selectedTab = tabs[it] },
                 trackColor = colors.panelHi,
-                trackCornerRadius = Theme.corners.card,
-                pillCornerRadius = Theme.corners.md,
+                trackCornerRadius = RevoTheme.corners.card,
+                pillCornerRadius = RevoTheme.corners.md,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(38.dp),
@@ -281,7 +275,7 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
                     PluginDetailTab.PERMISSIONS -> if (manifest != null) PermissionsTabContent(vm, plugin, manifest)
                 }
             }
-            ReTopRightScrollIndicator(scrollState = bodyScroll, topPadding = 4.dp, endPadding = 2.dp)
+            RevoTopRightScrollIndicator(scrollState = bodyScroll, topPadding = 4.dp, endPadding = 2.dp)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -292,20 +286,17 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(
-                text = stringResource(R.string.plugin_uninstall),
+            RevoTextButton(
                 onClick = { vm.requestUninstallPlugin(plugin.id) },
-                icon = R.drawable.ic_trash,
-                textColor = colors.error,
                 containerColor = colors.error.copy(alpha = 0.12f),
-                fontSize = 13.sp,
-            )
-            ReTextButton(
-                text = stringResource(R.string.close),
-                onClick = { vm.closePluginDetail() },
-                primary = true,
-                fontSize = 14.sp,
-            )
+                contentColor = colors.error,
+            ) {
+                Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(16.dp))
+                Text(stringResource(R.string.plugin_uninstall), fontSize = 13.sp)
+            }
+            RevoTextButton(onClick = { vm.closePluginDetail() }, primary = true) {
+                Text(stringResource(R.string.close))
+            }
         }
     }
 }
@@ -318,12 +309,12 @@ private fun OverviewTabContent(
     manifest: PluginManifest?,
     localized: PluginLocalizedText?,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     if (plugin.isBroken || manifest == null) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.error.copy(alpha = 0.12f))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -351,7 +342,7 @@ private fun OverviewTabContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
@@ -369,7 +360,7 @@ private fun OverviewTabContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(16.dp),
         ) {
@@ -391,7 +382,7 @@ private fun OverviewTabContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .clip(RoundedCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
@@ -413,7 +404,7 @@ private fun OverviewTabContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -463,7 +454,7 @@ private fun OverviewTabContent(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(Theme.corners.xs))
+                        .clip(RoundedCornerShape(RevoTheme.corners.xs))
                         .noRippleClickable {
                             runCatching { uriHandler.openUri(manifest.homepage) }
                         }
@@ -504,7 +495,7 @@ private fun OverviewTabContent(
                     manifest.tags.forEach { tag ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Theme.corners.xs))
+                                .clip(RoundedCornerShape(RevoTheme.corners.xs))
                                 .background(colors.panel)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
@@ -527,7 +518,7 @@ private fun DetailMetaRow(
     value: String,
     monospace: Boolean = false,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -567,13 +558,13 @@ private fun ActionsTabContent(
     manifest: PluginManifest,
     localized: PluginLocalizedText?,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
 
     if (plugin.needsPermissionConfirm) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.warning.copy(alpha = 0.14f))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -586,18 +577,18 @@ private fun ActionsTabContent(
                 lineHeight = 16.sp,
                 modifier = Modifier.weight(1f),
             )
-            ReTextButton(
-                text = stringResource(R.string.plugin_permission_allow),
+            RevoTextButton(
                 onClick = { vm.confirmPluginPermissions(plugin.id) },
                 primary = true,
-                fontSize = 12.sp,
-            )
+            ) {
+                Text(stringResource(R.string.plugin_permission_allow), fontSize = 12.sp)
+            }
         }
     } else if (!plugin.enabled) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -610,12 +601,12 @@ private fun ActionsTabContent(
                 lineHeight = 16.sp,
                 modifier = Modifier.weight(1f),
             )
-            ReTextButton(
-                text = stringResource(R.string.plugin_detail_enable_now),
+            RevoTextButton(
                 onClick = { vm.setPluginEnabled(plugin.id, true) },
                 primary = true,
-                fontSize = 12.sp,
-            )
+            ) {
+                Text(stringResource(R.string.plugin_detail_enable_now), fontSize = 12.sp)
+            }
         }
     }
 
@@ -837,7 +828,7 @@ private fun ActionsTabContent(
 
 @Composable
 private fun DetailActionGroup(rows: List<DetailActionRowSpec>) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -846,8 +837,8 @@ private fun DetailActionGroup(rows: List<DetailActionRowSpec>) {
             val rowShape = settingGroupShape(
                 index = index,
                 total = rows.size,
-                radius = Theme.corners.md,
-                smallRadius = Theme.corners.xs,
+                radius = RevoTheme.corners.md,
+                smallRadius = RevoTheme.corners.xs,
             )
             Row(
                 modifier = Modifier
@@ -876,7 +867,7 @@ private fun DetailActionGroup(rows: List<DetailActionRowSpec>) {
                         if (!spec.shortcut.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(Theme.corners.xs))
+                                    .clip(RoundedCornerShape(RevoTheme.corners.xs))
                                     .background(colors.panel)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
@@ -900,15 +891,15 @@ private fun DetailActionGroup(rows: List<DetailActionRowSpec>) {
                         )
                     }
                 }
-                ReTextButton(
-                    text = spec.buttonText,
+                RevoTextButton(
                     onClick = spec.onClick,
                     primary = spec.primary,
                     enabled = spec.enabled,
-                    containerColor = if (spec.primary) null else colors.panel,
-                    textColor = if (spec.primary) colors.onAccent else colors.accent,
-                    fontSize = 12.sp,
-                )
+                    containerColor = if (spec.primary) Color.Unspecified else colors.panel,
+                    contentColor = if (spec.primary) colors.onAccent else colors.accent,
+                ) {
+                    Text(spec.buttonText, fontSize = 12.sp)
+                }
             }
         }
     }
@@ -920,7 +911,7 @@ private fun PermissionsTabContent(
     plugin: InstalledPlugin,
     manifest: PluginManifest,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val highRiskCount = manifest.highRiskPermissions.size
 
     Row(
@@ -948,7 +939,7 @@ private fun PermissionsTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.warning.copy(alpha = 0.14f))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -961,19 +952,19 @@ private fun PermissionsTabContent(
                 lineHeight = 16.sp,
                 modifier = Modifier.weight(1f),
             )
-            ReTextButton(
-                text = stringResource(R.string.plugin_permission_allow),
+            RevoTextButton(
                 onClick = { vm.confirmPluginPermissions(plugin.id) },
                 primary = true,
-                fontSize = 12.sp,
-            )
+            ) {
+                Text(stringResource(R.string.plugin_permission_allow), fontSize = 12.sp)
+            }
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -991,14 +982,14 @@ private fun SettingsTabContent(
     manifest: PluginManifest,
     localized: PluginLocalizedText?,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val settingsDef = manifest.settings ?: return
 
     if (!plugin.enabled) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1010,12 +1001,12 @@ private fun SettingsTabContent(
                 fontSize = 12.5.sp,
                 modifier = Modifier.weight(1f),
             )
-            ReTextButton(
-                text = stringResource(R.string.plugin_detail_enable_now),
+            RevoTextButton(
                 onClick = { vm.setPluginEnabled(plugin.id, true) },
                 primary = true,
-                fontSize = 12.sp,
-            )
+            ) {
+                Text(stringResource(R.string.plugin_detail_enable_now), fontSize = 12.sp)
+            }
         }
         return
     }
@@ -1024,7 +1015,7 @@ private fun SettingsTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.warning.copy(alpha = 0.14f))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1036,12 +1027,12 @@ private fun SettingsTabContent(
                 fontSize = 12.sp,
                 modifier = Modifier.weight(1f),
             )
-            ReTextButton(
-                text = stringResource(R.string.plugin_permission_allow),
+            RevoTextButton(
                 onClick = { vm.confirmPluginPermissions(plugin.id) },
                 primary = true,
-                fontSize = 12.sp,
-            )
+            ) {
+                Text(stringResource(R.string.plugin_permission_allow), fontSize = 12.sp)
+            }
         }
         return
     }
@@ -1053,7 +1044,7 @@ private fun SettingsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(h.dp)
-                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .clip(RoundedCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi),
             ) {
                 PluginWebViewHost(
@@ -1090,14 +1081,11 @@ private fun SettingsTabContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.plugin_settings_reset),
-                        onClick = { vm.resetPluginSettingsParams(plugin.id) },
-                        fontSize = 12.sp,
-                    )
+                    RevoTextButton(onClick = { vm.resetPluginSettingsParams(plugin.id) }) {
+                        Text(stringResource(R.string.plugin_settings_reset), fontSize = 12.sp)
+                    }
                 }
                 PluginParamControlList(
-                    vm = vm,
                     schema = state.schema,
                     values = state.values,
                     paramLabels = localized?.paramLabels,
@@ -1140,7 +1128,7 @@ private fun SettingsTabContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .clip(RoundedCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi)
                     .padding(12.dp),
             ) {

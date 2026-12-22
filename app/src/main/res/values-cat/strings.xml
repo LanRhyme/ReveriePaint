@@ -192,9 +192,6 @@
     <string name="create_from_image">照图片揉一张</string>
     <string name="create_tab_system_presets">系统预设</string>
     <string name="create_tab_my_presets">我的预设</string>
-    <string name="create_tab_common_presets">常用预设</string>
-    <string name="create_tab_custom_size">自定义尺寸</string>
-    <string name="create_mode_preset_size">尺寸预设</string>
     <string name="create_mode_templates">模板工程</string>
     <string name="template_category_all">全部</string>
     <string name="template_category_uncategorized">没分类</string>
@@ -271,7 +268,6 @@
     <string name="create_preset_name_hint">给这个预设起个名：</string>
     <string name="create_preset_delete_title">拍飞预设</string>
     <string name="create_preset_delete_confirm">真的要拍飞自定义预设「%s」吗 喵？</string>
-    <string name="create_anim_canvas">动画画布 (时间轴模式)</string>
     <string name="create_anim_canvas_desc">揉好后自动打开底部时间轴，可以一帧一帧手绘动画喵</string>
     <string name="create_fps_label">预设帧率</string>
     <string name="create_toast_image_failed">这张图叼不进来了喵 (｡•́︿•̀｡)</string>
@@ -301,8 +297,6 @@
     <string name="create_swap_dimensions">横竖对调</string>
     <string name="create_size_and_res">尺寸与分辨率</string>
     <string name="create_adjust">微调</string>
-    <string name="create_static_canvas">静态</string>
-    <string name="create_anim_tag">动画</string>
     <plurals name="create_max_layers_desc">
         <item quantity="other">最多 %d 层喵</item>
     </plurals>
@@ -2693,11 +2687,9 @@
     <string name="filter_param_scanline_intensity">光栅浓度</string>
 
     <!-- Create Page Additional Strings -->
-    <string name="create_expected_max_layers">预计最大图层</string>
     <string name="create_preset_default_title_format">预设 %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">自定义预设 · %s</string>
     <string name="create_pigment_mixing_hint">叠色和涂抹时让颜料自然混合喵</string>
-    <string name="create_anim_canvas_title">动画画布</string>
     <string name="create_anim_timeline_active">含时间轴</string>
     <string name="create_anim_single_frame">静态单帧</string>
     <string name="create_save_preset_btn">藏好预设</string>

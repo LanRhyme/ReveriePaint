@@ -41,13 +41,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
 
 /**
  * Krita 风格专业文本工具对话框 (多行排版 / 字号 / 样式 / 对齐 / 实时预览)
@@ -68,11 +68,7 @@ fun KritaTextToolDialog(
 
     val textColor = remember(brushColorHex) { parseColor(brushColorHex) }
 
-    ReDialogSurface(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Theme.corners.dialog),
-        containerColor = Morandi.panelHi,
-    ) {
+    PaintInputDialog(onDismissRequest = onDismiss, containerColor = Morandi.panelHi, scrollable = true) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -150,10 +146,10 @@ fun KritaTextToolDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(androidx.compose.ui.res.stringResource(R.string.typography_font_size), color = Morandi.text, fontSize = 12.sp, modifier = Modifier.width(36.dp))
-                ReSlider(
+                RevoSlider(
                     value = ((fontSize - 12f) / 188f).coerceIn(0f, 1f),
-                    onValue = { frac -> fontSize = 12f + frac * 188f },
-                    modifier = Modifier.weight(1f),
+                    onValueChange = { frac -> fontSize = 12f + frac * 188f },
+                    modifier = Modifier.weight(1f).height(20.dp),
                 )
                 Text(
                     "${fontSize.roundToInt()}pt",
@@ -197,14 +193,11 @@ fun KritaTextToolDialog(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(
-                text = androidx.compose.ui.res.stringResource(R.string.cancel),
-                onClick = onDismiss,
-                textColor = Morandi.subText,
-            )
+            RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                Text(androidx.compose.ui.res.stringResource(R.string.cancel))
+            }
             Spacer(Modifier.width(8.dp))
-            ReTextButton(
-                text = androidx.compose.ui.res.stringResource(R.string.krita_text_place),
+            RevoTextButton(
                 onClick = {
                     if (text.isNotBlank()) {
                         onConfirm(text, fontSize.toDouble())
@@ -212,7 +205,9 @@ fun KritaTextToolDialog(
                     onDismiss()
                 },
                 primary = true,
-            )
+            ) {
+                Text(androidx.compose.ui.res.stringResource(R.string.krita_text_place))
+            }
         }
     }
 }

@@ -15,7 +15,7 @@ internal data class SettingsSearchEntry(
 )
 
 // 设置搜索索引: 新增设置项时在这里补一条, 否则搜不到
-internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
+internal fun settingsSearchIndex(telemetryConfigured: Boolean): List<SettingsSearchEntry> = listOf(
     // 通用
     e(R.string.settings_language, R.string.settings_language_sub, R.string.settings_category_basic, SettingsSubPage.GENERAL),
     e(R.string.layout_home_default_tab_title, R.string.layout_home_default_tab_desc, R.string.settings_category_basic, SettingsSubPage.GENERAL),
@@ -32,9 +32,6 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.settings_timelapse_max_frames, R.string.settings_timelapse_max_frames_sub, R.string.settings_category_timelapse, SettingsSubPage.GENERAL),
     e(R.string.settings_render_schedule_mode, null, R.string.settings_category_storage_perf, SettingsSubPage.GENERAL),
     e(R.string.settings_max_undo_steps, R.string.settings_max_undo_steps_sub, R.string.settings_category_storage_perf, SettingsSubPage.GENERAL),
-    e(R.string.reference_cache_title, null, R.string.reference_cache_title, SettingsSubPage.PRIVACY),
-    e(R.string.settings_telemetry_title, R.string.settings_telemetry_sub, R.string.settings_category_privacy, SettingsSubPage.PRIVACY),
-    e(R.string.settings_developer_options, R.string.settings_developer_options_sub, R.string.settings_category_advanced, SettingsSubPage.PRIVACY),
 
     // 主题
     e(R.string.theme_color_mode_title, R.string.theme_color_mode_summary, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
@@ -99,6 +96,30 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.stylus_curve_title, null, R.string.stylus_curve_title, SettingsSubPage.STYLUS),
     e(R.string.stylus_brand_devices, null, R.string.stylus_brand_devices, SettingsSubPage.STYLUS),
 
+    // 插件管理
+    e(
+        R.string.plugin_manager_entry,
+        R.string.plugin_manager_entry_desc,
+        R.string.plugin_manager_entry,
+        SettingsSubPage.PLUGINS,
+    ),
+
+    // 隐私与高级
+    e(R.string.reference_cache_title, null, R.string.reference_cache_title, SettingsSubPage.PRIVACY),
+    e(
+        R.string.settings_telemetry_title,
+        R.string.settings_telemetry_sub,
+        R.string.settings_category_privacy,
+        SettingsSubPage.PRIVACY,
+    ),
+    e(R.string.reference_cache_clear, null, R.string.reference_cache_title, SettingsSubPage.PRIVACY),
+    e(
+        R.string.settings_developer_options,
+        R.string.settings_developer_options_sub,
+        R.string.settings_category_advanced,
+        SettingsSubPage.PRIVACY,
+    ),
+
     // 作者
     e(R.string.author_switch_title, R.string.author_switch_summary, R.string.author_category_enable, SettingsSubPage.AUTHOR),
     e(R.string.author_category_info, null, R.string.author_category_info, SettingsSubPage.AUTHOR),
@@ -138,7 +159,7 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.settings_licenses, R.string.settings_licenses_sub, R.string.settings_group_app_system, SettingsSubPage.ABOUT),
     e(R.string.settings_disclaimer, R.string.settings_disclaimer_sub, R.string.settings_group_app_system, SettingsSubPage.ABOUT),
     e(R.string.settings_export_log, R.string.settings_export_log_sub, R.string.settings_group_app_system, SettingsSubPage.ABOUT),
-)
+).filter { telemetryConfigured || it.titleRes != R.string.settings_telemetry_title }
 
 private fun e(
     @StringRes titleRes: Int,

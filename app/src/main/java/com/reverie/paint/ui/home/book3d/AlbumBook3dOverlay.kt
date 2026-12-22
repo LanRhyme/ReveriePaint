@@ -11,7 +11,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -63,7 +62,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -90,11 +88,9 @@ import com.reverie.paint.model.Book3dSlotKind
 import com.reverie.paint.model.Book3dTurnTransition
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.bookSlots
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.home.homeLiquidGlassSurface
 import com.reverie.paint.ui.home.rememberThumbnail
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.CoroutineScope
@@ -109,6 +105,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
 
 /**
  * 画集 3D 翻页浏览: 把画集里的作品当成一本实体画册, 单指拖拽翻页, 双指转视角, 捏合缩放, 点页面直接打开作品。
@@ -370,11 +368,7 @@ private fun Book3dToolbar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            ReIconButton(
-                icon = R.drawable.ic_x,
-                desc = closeDesc,
-                onTap = onClose,
-            )
+            PaintingIconButton(icon = R.drawable.ic_x, description = closeDesc, onClick = onClose)
 
             Text(
                 text = albumName,
@@ -388,10 +382,10 @@ private fun Book3dToolbar(
                     .padding(horizontal = 6.dp),
             )
 
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_arrow_left,
-                desc = prevDesc,
-                onTap = onPrev,
+                description = prevDesc,
+                onClick = onPrev,
                 enabled = !isTurning && !loading && canTurn(opening - 1),
             )
 
@@ -433,10 +427,10 @@ private fun Book3dToolbar(
                 modifier = Modifier.padding(end = 2.dp),
             )
 
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_chevron,
-                desc = nextDesc,
-                onTap = onNext,
+                description = nextDesc,
+                onClick = onNext,
                 enabled = !isTurning && !loading && canTurn(opening + 1),
             )
 
@@ -454,11 +448,11 @@ private fun Book3dToolbar(
                     fontSize = 11.sp,
                     modifier = Modifier.padding(start = 6.dp),
                 )
-                ReSlider(
+                RevoSlider(
                     value = gutter,
-                    onValue = onGutter,
+                    onValueChange = onGutter,
                     valueRange = 0f..MAX_GUTTER,
-                    modifier = Modifier.width(88.dp),
+                    modifier = Modifier.width(88.dp).height(20.dp),
                 )
                 Text(
                     text = grainLabel,
@@ -466,32 +460,28 @@ private fun Book3dToolbar(
                     fontSize = 11.sp,
                     modifier = Modifier.padding(start = 6.dp),
                 )
-                ReSlider(
+                RevoSlider(
                     value = grain,
-                    onValue = onGrain,
+                    onValueChange = onGrain,
                     valueRange = 0f..1f,
-                    modifier = Modifier.width(88.dp),
+                    modifier = Modifier.width(88.dp).height(20.dp),
                 )
             }
 
-            ReIconButton(
+            PaintingIconButton(
                 icon = if (autoPlay) R.drawable.ic_pause else R.drawable.ic_play,
-                desc = autoPlayDesc,
-                onTap = onToggleAutoPlay,
+                description = autoPlayDesc,
+                onClick = onToggleAutoPlay,
                 selected = autoPlay,
                 enabled = openingCount > 1,
             )
 
-            ReIconButton(
-                icon = R.drawable.ic_rotate_ccw,
-                desc = resetDesc,
-                onTap = onResetView,
-            )
+            PaintingIconButton(icon = R.drawable.ic_rotate_ccw, description = resetDesc, onClick = onResetView)
 
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_move,
-                desc = arrangeDesc,
-                onTap = onArrange,
+                description = arrangeDesc,
+                onClick = onArrange,
                 enabled = openingCount > 1,
             )
         }
@@ -547,11 +537,7 @@ private fun Book3dStatus(
             fontSize = 12.sp,
         )
         if (errorText != null) {
-            ReTextButton(
-                text = stringResource(R.string.book3d_retry),
-                onClick = onRetry,
-                fontSize = 12.sp,
-            )
+            RevoTextButton(onClick = onRetry) { Text(stringResource(R.string.book3d_retry), fontSize = 12.sp) }
         }
     }
 }
@@ -575,11 +561,7 @@ private fun Book3dEmptyState(onClose: () -> Unit) {
                 color = colors.subText,
                 fontSize = 13.sp,
             )
-            ReTextButton(
-                text = stringResource(R.string.common_close),
-                onClick = onClose,
-                fontSize = 13.sp,
-            )
+            RevoTextButton(onClick = onClose) { Text(stringResource(R.string.common_close), fontSize = 13.sp) }
         }
     }
 }
@@ -665,11 +647,7 @@ private fun Book3dArrangePanel(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                ReTextButton(
-                    text = stringResource(R.string.common_done),
-                    onClick = onDone,
-                    primary = true,
-                )
+                RevoTextButton(onClick = onDone, primary = true) { Text(stringResource(R.string.common_done)) }
             }
 
             Text(

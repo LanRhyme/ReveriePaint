@@ -20,12 +20,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.MotionBezier
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
 
 @Composable
 internal fun MotionCurveDialog(initial: MotionBezier, dismiss: () -> Unit, apply: (MotionBezier) -> Unit) {
@@ -35,11 +35,13 @@ internal fun MotionCurveDialog(initial: MotionBezier, dismiss: () -> Unit, apply
     val progress = curve.map(time.toDouble())
     val colors = Theme.current
     val path = remember { Path() }
-    ReDialogSurface(onDismissRequest = dismiss, maxWidth = 400.dp) {
+    RevoDialogSurface(onDismissRequest = dismiss, maxWidth = 400.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.anim_motion_curve_title), Modifier.weight(1f), color = colors.text,
                 fontSize = 16.sp)
-            ReTextButton(stringResource(R.string.common_reset), { curve = MotionBezier.Default }, fontSize = 12.sp)
+            RevoTextButton(onClick = { curve = MotionBezier.Default }) {
+                Text(stringResource(R.string.common_reset), fontSize = 12.sp)
+            }
         }
         Text(stringResource(R.string.anim_motion_curve_hint), color = colors.subText, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
@@ -120,8 +122,8 @@ internal fun MotionCurveDialog(initial: MotionBezier, dismiss: () -> Unit, apply
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ReChip(stringResource(R.string.anim_motion_curve_start), { first = true }, selected = first)
-            ReChip(stringResource(R.string.anim_motion_curve_end), { first = false }, selected = !first)
+            RevoChip(stringResource(R.string.anim_motion_curve_start), { first = true }, selected = first)
+            RevoChip(stringResource(R.string.anim_motion_curve_end), { first = false }, selected = !first)
             Spacer(Modifier.weight(1f))
             Text(stringResource(R.string.anim_motion_curve_coords,
                 if (first) curve.x1 else curve.x2, if (first) curve.y1 else curve.y2),
@@ -130,11 +132,11 @@ internal fun MotionCurveDialog(initial: MotionBezier, dismiss: () -> Unit, apply
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.anim_motion_curve_sample, (time * 100).roundToInt(), (progress * 100).roundToInt()),
             color = colors.text, fontSize = 12.sp)
-        ReSlider(time, { time = it }, Modifier.fillMaxWidth())
+        RevoSlider(time, { time = it }, modifier = Modifier.fillMaxWidth().height(20.dp))
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            ReTextButton(stringResource(R.string.common_cancel), dismiss)
-            ReTextButton(stringResource(R.string.common_apply), { apply(curve) }, primary = true)
+            RevoTextButton(onClick = dismiss) { Text(stringResource(R.string.common_cancel)) }
+            RevoTextButton(onClick = { apply(curve) }, primary = true) { Text(stringResource(R.string.common_apply)) }
         }
     }
 }

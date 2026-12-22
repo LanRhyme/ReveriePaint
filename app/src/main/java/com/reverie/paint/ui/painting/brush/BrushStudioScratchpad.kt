@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInteropFilter
@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -43,11 +42,9 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BarrelRotationPolicy
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.painting.PaintingIconButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 data class ScratchPoint(
     val x: Float,
@@ -608,6 +605,7 @@ internal fun BrushStudioScratchpadPanel(
     onClose: () -> Unit = {},
     onImportThumbnail: () -> Unit = {},
 ) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var renderBuffers by remember { mutableStateOf<ScratchpadRenderBuffers?>(null) }
@@ -765,8 +763,8 @@ internal fun BrushStudioScratchpadPanel(
 
     Column(
         modifier = modifier
-            .clip(Theme.cornerShape(16.dp))
-            .background(Morandi.panel)
+            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .background(colors.panel)
             .padding(12.dp),
     ) {
         // ---- 顶部控制栏 ----
@@ -779,22 +777,22 @@ internal fun BrushStudioScratchpadPanel(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     stringResource(R.string.brush_studio_scratchpad_title),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     stringResource(R.string.brush_studio_scratchpad_sub),
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 10.sp,
                 )
             }
 
             // 撤销动作
-            ReIconButton(
+            PaintingIconButton(
                 R.drawable.ic_undo,
                 stringResource(R.string.brush_studio_scratchpad_undo),
-                onTap = {
+                onClick = {
                     if (session.strokes.isNotEmpty()) {
                         session.strokes.removeAt(session.strokes.lastIndex)
                         val bufs = renderBuffers
@@ -803,23 +801,23 @@ internal fun BrushStudioScratchpadPanel(
                         }
                     }
                 },
-                tint = if (session.strokes.isNotEmpty()) Morandi.text else Morandi.subText.copy(alpha = 0.35f),
+                tint = if (session.strokes.isNotEmpty()) colors.text else colors.subText.copy(alpha = 0.35f),
                 iconSize = 15.dp,
                 size = 30.dp,
             )
 
             // 清空动作
-            ReIconButton(
+            PaintingIconButton(
                 R.drawable.ic_trash,
                 stringResource(R.string.brush_studio_scratchpad_clear),
-                onTap = { clearScratchpad(force = true) },
-                tint = if (session.strokes.isNotEmpty()) Morandi.text else Morandi.subText.copy(alpha = 0.35f),
+                onClick = { clearScratchpad(force = true) },
+                tint = if (session.strokes.isNotEmpty()) colors.text else colors.subText.copy(alpha = 0.35f),
                 iconSize = 15.dp,
                 size = 30.dp,
             )
 
             // 背景 3 态切换：棋盘格 / 白色 / 深色 (#24262B)
-            ReIconButton(
+            PaintingIconButton(
                 when (session.bgMode) {
                     0 -> R.drawable.ic_grid
                     1 -> R.drawable.ic_sun
@@ -832,17 +830,17 @@ internal fun BrushStudioScratchpadPanel(
                         else -> R.string.scratchpad_bg_checker
                     },
                 ),
-                onTap = { session.bgMode = (session.bgMode + 1) % 3 },
-                tint = Morandi.subText,
+                onClick = { session.bgMode = (session.bgMode + 1) % 3 },
+                tint = colors.subText,
                 iconSize = 15.dp,
                 size = 30.dp,
             )
 
             // 设为预设图标（紧凑图标按钮）
-            ReIconButton(
+            PaintingIconButton(
                 R.drawable.ic_stamp,
                 stringResource(R.string.brush_studio_scratchpad_set_icon),
-                onTap = {
+                onClick = {
                     val strokeSnapshot = session.strokes.map { it.points.toList() }
                     val bufs = renderBuffers
                     val directToken = renderCoalescer.newDirectRenderToken()
@@ -866,35 +864,35 @@ internal fun BrushStudioScratchpadPanel(
                         }
                     }
                 },
-                tint = Morandi.accent,
+                tint = colors.accent,
                 iconSize = 15.dp,
                 size = 30.dp,
             )
 
             // 导入自定义图标（紧凑图标按钮）
-            ReIconButton(
+            PaintingIconButton(
                 R.drawable.ic_image,
                 stringResource(R.string.brush_studio_import_thumbnail),
-                onTap = onImportThumbnail,
-                tint = Morandi.text,
+                onClick = onImportThumbnail,
+                tint = colors.text,
                 iconSize = 15.dp,
                 size = 30.dp,
             )
 
             if (isCollapsible) {
-                ReIconButton(
+                PaintingIconButton(
                     if (isExpanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down,
                     stringResource(if (isExpanded) R.string.scratchpad_collapse else R.string.scratchpad_expand),
-                    onTap = onToggleExpanded,
-                    tint = Morandi.subText,
+                    onClick = onToggleExpanded,
+                    tint = colors.subText,
                     iconSize = 14.dp,
                     size = 30.dp,
                 )
-                ReIconButton(
+                PaintingIconButton(
                     R.drawable.ic_x,
                     stringResource(R.string.common_close),
-                    onTap = onClose,
-                    tint = Morandi.subText,
+                    onClick = onClose,
+                    tint = colors.subText,
                     iconSize = 15.dp,
                     size = 30.dp,
                 )
@@ -908,7 +906,7 @@ internal fun BrushStudioScratchpadPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(Theme.cornerShape(12.dp))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(if (session.bgMode == 2) Color(0xFF24262B) else Color.White)
                 .onSizeChanged { size ->
                     if (size.width > 0 && size.height > 0 &&
@@ -1098,7 +1096,7 @@ internal fun BrushStudioScratchpadPanel(
                             .background(swatchCol)
                             .border(
                                 width = if (isSel) 2.dp else 0.8.dp,
-                                color = if (isSel) Morandi.accent else Morandi.text.copy(alpha = 0.18f),
+                                color = if (isSel) colors.accent else colors.text.copy(alpha = 0.18f),
                                 shape = CircleShape,
                             )
                             .clickable(interactionSource = swatchInteraction, indication = null) {
@@ -1117,22 +1115,22 @@ internal fun BrushStudioScratchpadPanel(
             ) {
                 Text(
                     text = "${vm.brushSize.toInt()}px",
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.panelHi)
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(colors.panelHi)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 Text(
                     text = "${(vm.brushOpacity * 100).toInt()}%",
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.panelHi)
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(colors.panelHi)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
@@ -1140,112 +1138,13 @@ internal fun BrushStudioScratchpadPanel(
     }
 }
 
-// ==========================================
-// Dialogs
-// ==========================================
-
-@Composable
-internal fun StudioNewBrushDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String, String) -> Unit,
-    cardBg: Color,
-    textMain: Color,
-    textSub: Color,
-    borderCol: Color,
-) {
-    val defaultGroup = stringResource(R.string.brush_preset_custom_tag)
-    var name by remember { mutableStateOf("") }
-    var group by remember(defaultGroup) { mutableStateOf(defaultGroup) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.brush_studio_new_dialog_title), color = textMain, fontSize = 15.sp) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.brush_studio_new_dialog_hint), color = textSub, fontSize = 12.sp)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = textMain, fontSize = 14.sp),
-                    cursorBrush = SolidColor(Morandi.accent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
-                        .padding(10.dp),
-                )
-            }
-        },
-        confirmButton = {
-            ReTextButton(
-                stringResource(R.string.common_create),
-                onClick = { onCreate(name.trim(), group) },
-                enabled = name.isNotBlank(),
-                textColor = if (name.isNotBlank()) textMain else textSub,
-            )
-        },
-        dismissButton = {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = textSub)
-        },
-        containerColor = Morandi.panel,
-    )
-}
-
-@Composable
-internal fun StudioRenameDialog(
-    initialName: String,
-    onDismiss: () -> Unit,
-    onRename: (String) -> Unit,
-    cardBg: Color,
-    textMain: Color,
-    textSub: Color,
-    borderCol: Color,
-) {
-    var name by remember { mutableStateOf(initialName) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.brush_studio_rename_dialog_title), color = textMain, fontSize = 15.sp) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.brush_studio_rename_dialog_hint), color = textSub, fontSize = 12.sp)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = textMain, fontSize = 14.sp),
-                    cursorBrush = SolidColor(Morandi.accent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
-                        .padding(10.dp),
-                )
-            }
-        },
-        confirmButton = {
-            ReTextButton(
-                stringResource(R.string.common_save),
-                onClick = { onRename(name.trim()) },
-                enabled = name.isNotBlank(),
-                textColor = if (name.isNotBlank()) textMain else textSub,
-            )
-        },
-        dismissButton = {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = textSub)
-        },
-        containerColor = Morandi.panel,
-    )
-}
-
 internal const val TIP_THUMB_MAX = 192
 
 @Composable
 internal fun CheckerboardBackground(
     modifier: Modifier = Modifier,
-    color1: Color = Morandi.panel,
-    color2: Color = Morandi.panelHi,
+    color1: Color = RevoTheme.colors.panel,
+    color2: Color = RevoTheme.colors.panelHi,
     gridSize: androidx.compose.ui.unit.Dp = 12.dp,
 ) {
     Canvas(modifier = modifier) {

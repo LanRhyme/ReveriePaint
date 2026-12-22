@@ -55,6 +55,9 @@ import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
 
 @Composable
 internal fun MixingPaletteWindow(vm: PaintViewModel, haze: HazeState, modifier: Modifier = Modifier) {
@@ -245,21 +248,35 @@ private fun PaletteHeader(vm: PaintViewModel, pad: Pad, drag: (Offset) -> Unit) 
             fontSize = 13.sp,
             maxLines = 1,
         )
-        ReIconButton(
-            R.drawable.ic_undo, stringResource(R.string.common_undo),
-            onTap = { pad.send(Pad.UNDO) }, enabled = pad.flags and 1 != 0, size = 30.dp, iconSize = 17.dp,
+        PaintingIconButton(
+            R.drawable.ic_undo,
+            stringResource(R.string.common_undo),
+            onClick = { pad.send(Pad.UNDO) },
+            enabled = pad.flags and 1 != 0,
+            size = 30.dp,
+            iconSize = 17.dp,
         )
-        ReIconButton(
-            R.drawable.ic_redo, stringResource(R.string.common_redo),
-            onTap = { pad.send(Pad.REDO) }, enabled = pad.flags and 2 != 0, size = 30.dp, iconSize = 17.dp,
+        PaintingIconButton(
+            R.drawable.ic_redo,
+            stringResource(R.string.common_redo),
+            onClick = { pad.send(Pad.REDO) },
+            enabled = pad.flags and 2 != 0,
+            size = 30.dp,
+            iconSize = 17.dp,
         )
-        ReIconButton(
-            R.drawable.ic_trash, stringResource(R.string.common_clear),
-            onTap = { pad.send(Pad.CLEAR) }, size = 30.dp, iconSize = 17.dp,
+        PaintingIconButton(
+            R.drawable.ic_trash,
+            stringResource(R.string.common_clear),
+            onClick = { pad.send(Pad.CLEAR) },
+            size = 30.dp,
+            iconSize = 17.dp,
         )
-        ReIconButton(
-            R.drawable.ic_x, stringResource(R.string.common_close),
-            onTap = { vm.mixingPaletteOpen = false }, size = 30.dp, iconSize = 17.dp,
+        PaintingIconButton(
+            R.drawable.ic_x,
+            stringResource(R.string.common_close),
+            onClick = { vm.mixingPaletteOpen = false },
+            size = 30.dp,
+            iconSize = 17.dp,
         )
     }
 }
@@ -267,7 +284,7 @@ private fun PaletteHeader(vm: PaintViewModel, pad: Pad, drag: (Offset) -> Unit) 
 @Composable
 private fun PaletteMode(pad: Pad) {
     val colors = Theme.current
-    LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = 2,
         selectedIndex = if (pad.pigment) 1 else 0,
         onSelect = { pad.chooseMode(it == 1) },
@@ -292,31 +309,41 @@ private fun PaletteTools(
 ) {
     val colors = Theme.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        ReIconButton(
-            desc = stringResource(R.string.shortcut_def_panel_color),
-            onTap = onOpenColor,
+        RevoIconButton(
+            description = stringResource(R.string.shortcut_def_panel_color),
+            onClick = onOpenColor,
+            size = 32.dp,
         ) { _, _ ->
             Box(Modifier.size(22.dp).background(current, CircleShape).border(1.dp, colors.border, CircleShape))
         }
-        ReIconButton(
-            R.drawable.ic_brush, stringResource(R.string.tool_brush),
-            onTap = { pad.tool = Pad.PAINT }, selected = pad.tool == Pad.PAINT,
+        PaintingIconButton(
+            R.drawable.ic_brush,
+            stringResource(R.string.tool_brush),
+            onClick = { pad.tool = Pad.PAINT },
+            selected = pad.tool == Pad.PAINT,
         )
-        ReIconButton(
-            R.drawable.ic_finger_smudge, stringResource(R.string.tool_smudge),
-            onTap = { pad.tool = Pad.BLEND }, selected = pad.tool == Pad.BLEND,
+        PaintingIconButton(
+            R.drawable.ic_finger_smudge,
+            stringResource(R.string.tool_smudge),
+            onClick = { pad.tool = Pad.BLEND },
+            selected = pad.tool == Pad.BLEND,
         )
-        ReIconButton(
-            R.drawable.ic_picker, stringResource(R.string.tool_picker),
-            onTap = { pad.tool = Pad.PICK }, selected = pad.tool == Pad.PICK,
+        PaintingIconButton(
+            R.drawable.ic_picker,
+            stringResource(R.string.tool_picker),
+            onClick = { pad.tool = Pad.PICK },
+            selected = pad.tool == Pad.PICK,
         )
         val sizeLabel = stringResource(R.string.tool_rail_brush_size)
-        ReSlider(
+        RevoSlider(
             value = pad.radius,
-            onValue = { pad.radius = it },
-            modifier = Modifier.weight(1f).padding(horizontal = 6.dp).semantics { contentDescription = sizeLabel },
+            onValueChange = { pad.radius = it },
+            modifier =
+                Modifier.weight(1f).padding(horizontal = 6.dp)
+                    .semantics { contentDescription = sizeLabel }
+                    .height(20.dp),
             valueRange = 3f..56f,
-            onRelease = pad::saveLayout,
+            onValueChangeFinished = pad::saveLayout,
         )
         FloatingResizeHandle(
             modifier = Modifier.offset(x = 6.dp, y = 2.dp).size(32.dp),

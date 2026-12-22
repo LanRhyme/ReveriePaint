@@ -17,9 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,13 +34,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.DiagnosticsManager
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.revoDialogSurface
 
 /**
  * 全景系统运行诊断与混合日志对话框。
@@ -77,7 +75,7 @@ fun DiagnosticsDialog(
                 .widthIn(max = 580.dp)
                 .heightIn(max = 700.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = Morandi.panel,
                 )
@@ -236,7 +234,11 @@ fun DiagnosticsDialog(
                                     lineHeight = 15.sp,
                                 )
                             }
-                            ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
+                            PaintRevoTheme {
+                                RevoTopRightScrollIndicator(
+                                    scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp,
+                                )
+                            }
                         }
                     }
 
@@ -247,8 +249,7 @@ fun DiagnosticsDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // 保存到下载
-                        ReTextButton(
-                            text = stringResource(R.string.diagnostics_save_downloads_btn),
+                        RevoTextButton(
                             onClick = {
                                 val savedPath = DiagnosticsManager.exportReportToDownloads(context, content)
                                 if (savedPath != null) {
@@ -266,21 +267,25 @@ fun DiagnosticsDialog(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            textColor = Morandi.text,
-                            fontSize = 13.sp,
-                        )
+                            contentColor = Morandi.text,
+                        ) {
+                            Text(stringResource(R.string.diagnostics_save_downloads_btn), fontSize = 13.sp)
+                        }
 
                         // 分享文件
-                        ReTextButton(
-                            text = stringResource(R.string.diagnostics_share_btn),
+                        RevoTextButton(
                             onClick = {
                                 DiagnosticsManager.shareReport(context, content)
                             },
                             modifier = Modifier.weight(1f),
-                            textColor = Morandi.accent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                        )
+                            contentColor = Morandi.accent,
+                        ) {
+                            Text(
+                                stringResource(R.string.diagnostics_share_btn),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }

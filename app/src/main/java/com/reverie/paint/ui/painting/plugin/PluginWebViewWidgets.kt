@@ -3,7 +3,7 @@
  * PluginWebViewWidgets.kt - 插件 WebView 表单控件原生替换层与莫兰迪样式注入
  *
  * 将 HTML 插件中的浏览器原生弹窗/焦点残留控件自动统一为软件原生体验：
- * - <select>（含 <optgroup> 与 multiple）→ 原生 ReDropdownMenu（精确定位锚点、分组头、自动滚动选中项）
+ * - <select>（含 <optgroup> 与 multiple）→ 原生 RevoDropdownMenu（精确定位锚点、分组头、自动滚动选中项）
  * - <input type="color"> → 原生 FullColorPickerDialog
  * - <input type="range|checkbox|radio"> / <button> → 零优先级 :where(...) 莫兰迪样式 + 指针释放自动 blur 防焦点残留
  */
@@ -42,14 +42,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Theme
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
 
 private const val MAX_SELECT_ITEMS = 512
 private const val MAX_LABEL_LEN = 200
@@ -273,15 +273,15 @@ internal fun PluginWebSelectOverlay(
                             )
                             if (req.multiple) {
                                 Spacer(Modifier.width(8.dp))
-                                ReTextButton(
-                                    text = stringResource(R.string.common_done),
+                                RevoTextButton(
                                     onClick = {
-                                        if (!expanded) return@ReTextButton
+                                        if (!expanded) return@RevoTextButton
                                         onSelectMultiple(req.requestId, multiSelected.toList())
                                     },
                                     primary = true,
-                                    fontSize = 12.sp,
-                                )
+                                ) {
+                                    Text(stringResource(R.string.common_done), fontSize = 12.sp)
+                                }
                             }
                         }
                     }
@@ -289,7 +289,7 @@ internal fun PluginWebSelectOverlay(
                     null
                 }
 
-            ReDropdownMenu(
+            RevoDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { onDismiss(req.requestId) },
                 minWidth = menuMinWidth,
@@ -325,14 +325,14 @@ internal fun PluginWebSelectOverlay(
                             } else {
                                 item.selected
                             }
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = item.label,
                                 selected = isSelected,
                                 enabled = !item.disabled,
                                 fontSize = 13.sp,
                                 modifier = if (item.inGroup) Modifier.padding(start = 6.dp) else Modifier,
                                 onClick = {
-                                    if (!expanded || item.disabled) return@ReDropdownMenuItem
+                                    if (!expanded || item.disabled) return@RevoDropdownMenuItem
                                     if (req.multiple) {
                                         if (item.index in multiSelected) {
                                             multiSelected.remove(item.index)

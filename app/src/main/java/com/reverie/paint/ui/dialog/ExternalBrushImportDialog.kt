@@ -8,8 +8,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,13 +51,13 @@ import com.reverie.paint.core.brushstore.BrushFileFormat
 import com.reverie.paint.core.canonicalBrushGroupId
 import com.reverie.paint.core.importBrushesFromUris
 import com.reverie.paint.core.queryFileName
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoConfirmDialog
+import com.reverie.paint.ui.components.PaintInputDialog
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun BrushCompatibilityDialog(request: BrushImportConfirmation) {
@@ -77,14 +73,16 @@ internal fun BrushCompatibilityDialog(request: BrushImportConfirmation) {
             },
         )
     }
-    ReConfirmDialog(
+    RevoConfirmDialog(
+        icon = {
+            Icon(painterResource(R.drawable.ic_alert_triangle), null, Modifier.size(20.dp))
+        },
         title = stringResource(R.string.brush_compatibility_title),
         message = stringResource(R.string.brush_compatibility_message, labels.joinToString("\n")),
+        cancelText = stringResource(R.string.common_cancel),
         confirmText = stringResource(R.string.brush_compatibility_continue),
-        iconRes = R.drawable.ic_alert_triangle,
-        modifier = Modifier.verticalScroll(rememberScrollState()),
         onConfirm = { request.decision.complete(true) },
-        onDismiss = { request.decision.complete(false) },
+        onDismissRequest = { request.decision.complete(false) },
     )
 }
 
@@ -95,6 +93,7 @@ fun ExternalBrushImportDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     if (uris.isEmpty()) {
         onDismiss()
         return
@@ -159,256 +158,192 @@ fun ExternalBrushImportDialog(
     )
     val multipleSuccess = stringResource(R.string.toast_brush_import_success_multiple)
     val failureMessage = stringResource(R.string.brush_studio_toast_import_failed)
-    ReDialogSurface(
+    PaintInputDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Theme.corners.dialog),
-        containerColor = Morandi.panel,
-        modifier = Modifier.width(360.dp),
+        containerColor = colors.panel,
+        maxWidth = 360.dp,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-                // Header
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+            // Header
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.accent.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_brush),
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = if (isSingle) {
+                        stringResource(R.string.brush_import_dialog_title_single)
+                    } else {
+                        stringResource(R.string.brush_import_dialog_title_multiple, uris.size)
+                    },
+                    color = colors.text,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = if (isSingle) {
+                    stringResource(R.string.brush_import_dialog_desc_single)
+                } else {
+                    stringResource(R.string.brush_import_dialog_desc_multiple, uris.size)
+                },
+                color = colors.subText,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // File list preview
+            val previewListShape = RoundedCornerShape(RevoTheme.corners.md)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(previewListShape)
+                    .background(colors.panelHi)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .heightIn(max = 120.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                fileNames.forEach { name ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_brush),
                             contentDescription = null,
-                            tint = Morandi.accent,
-                            modifier = Modifier.size(20.dp),
+                            tint = colors.subText,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = name,
+                            color = colors.text,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = if (isSingle) {
-                            stringResource(R.string.brush_import_dialog_title_single)
-                        } else {
-                            stringResource(R.string.brush_import_dialog_title_multiple, uris.size)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Target Group Header
+            Text(
+                text = stringResource(R.string.brush_import_dialog_target_group),
+                color = colors.text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            // Group Chips
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                existingGroups.take(6).forEach { group ->
+                    RevoChip(
+                        text = brushCategoryDisplayName(group),
+                        selected = !isCustomGroupMode && selectedGroup == group,
+                        onClick = {
+                            isCustomGroupMode = false
+                            selectedGroup = group
                         },
-                        color = Morandi.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
                     )
                 }
+                RevoChip(
+                    text = stringResource(R.string.brush_import_dialog_new_group),
+                    selected = isCustomGroupMode,
+                    onClick = { isCustomGroupMode = true },
+                )
+            }
 
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = if (isSingle) {
-                        stringResource(R.string.brush_import_dialog_desc_single)
+            // Custom Group Input Field
+            AnimatedVisibility(
+                visible = isCustomGroupMode,
+                enter = RevoTheme.motion.expandEnter(),
+                exit = RevoTheme.motion.collapseExit(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(10.dp))
+                    RevoTextInput(
+                        value = customGroupName,
+                        onValueChange = { customGroupName = it },
+                        placeholder = stringResource(R.string.brush_import_dialog_new_group_hint),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Action Buttons
+            RevoTextButton(
+                onClick = {
+                    val targetGroup = if (isCustomGroupMode && customGroupName.isNotBlank()) {
+                        customGroupName.trim()
                     } else {
-                        stringResource(R.string.brush_import_dialog_desc_multiple, uris.size)
-                    },
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(14.dp))
-
-                // File list preview
-                val previewListShape = RoundedCornerShape(Theme.corners.md)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(previewListShape)
-                        .background(Morandi.panelHi.copy(alpha = 0.5f))
-                        .border(1.dp, Morandi.hairline, previewListShape)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .heightIn(max = 120.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    fileNames.forEach { name ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_brush),
-                                contentDescription = null,
-                                tint = Morandi.subText,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = name,
-                                color = Morandi.text,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        selectedGroup.trim().ifBlank { defaultImportGroup }
                     }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                // Target Group Header
+                    onDismiss()
+                    vm.importBrushesFromUris(uris, targetGroup = targetGroup) { success, count ->
+                        val message = when {
+                            !success -> failureMessage
+                            isSingle -> singleSuccess
+                            else -> multipleSuccess.format(count)
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = colors.accent,
+                contentColor = colors.onAccent,
+            ) {
+                Icon(painterResource(R.drawable.ic_import), null, Modifier.size(16.dp))
                 Text(
-                    text = stringResource(R.string.brush_import_dialog_target_group),
-                    color = Morandi.text,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                // Group Chips
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val groupChipShape = Theme.cornerShape(14.dp)
-                    existingGroups.take(6).forEach { group ->
-                        val isSelected = !isCustomGroupMode && selectedGroup == group
-                        Box(
-                            modifier = Modifier
-                                .clip(groupChipShape)
-                                .background(
-                                    if (isSelected) Morandi.accent
-                                    else Morandi.panelHi.copy(alpha = 0.8f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (isSelected) Morandi.accent else Morandi.hairline,
-                                    groupChipShape
-                                )
-                                .clickable {
-                                    isCustomGroupMode = false
-                                    selectedGroup = group
-                                }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = brushCategoryDisplayName(group),
-                                color = if (isSelected) Morandi.onAccent else Morandi.text,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            )
-                        }
-                    }
-
-                    // "+ 新建分组" chip
-                    val isNewSelected = isCustomGroupMode
-                    Box(
-                        modifier = Modifier
-                            .clip(groupChipShape)
-                            .background(
-                                if (isNewSelected) Morandi.accent
-                                else Morandi.panelHi.copy(alpha = 0.8f)
-                            )
-                            .border(
-                                1.dp,
-                                if (isNewSelected) Morandi.accent else Morandi.hairline,
-                                groupChipShape
-                            )
-                            .clickable {
-                                isCustomGroupMode = true
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.brush_import_dialog_new_group),
-                            color = if (isNewSelected) Morandi.onAccent else Morandi.text,
-                            fontSize = 12.sp,
-                            fontWeight = if (isNewSelected) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    }
-                }
-
-                // Custom Group Input Field
-                AnimatedVisibility(
-                    visible = isCustomGroupMode,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(10.dp))
-                        val inputShape = Theme.cornerShape(10.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(inputShape)
-                                .background(Morandi.panelHi.copy(alpha = 0.6f))
-                                .border(1.dp, Morandi.hairline, inputShape)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            if (customGroupName.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.brush_import_dialog_new_group_hint),
-                                    color = Morandi.subText,
-                                    fontSize = 13.sp,
-                                )
-                            }
-                            BasicTextField(
-                                value = customGroupName,
-                                onValueChange = { customGroupName = it },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = Morandi.text,
-                                    fontSize = 13.sp,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                // Action Buttons
-                ReTextButton(
-                    text = stringResource(R.string.brush_import_dialog_btn_import),
-                    onClick = {
-                        val targetGroup = if (isCustomGroupMode && customGroupName.isNotBlank()) {
-                            customGroupName.trim()
-                        } else {
-                            selectedGroup.trim().ifBlank { defaultImportGroup }
-                        }
-                        onDismiss()
-                        vm.importBrushesFromUris(uris, targetGroup = targetGroup) { success, count ->
-                            val message = when {
-                                !success -> failureMessage
-                                isSingle -> singleSuccess
-                                else -> multipleSuccess.format(count)
-                            }
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = R.drawable.ic_import,
-                    containerColor = Morandi.accent,
-                    contentColor = Morandi.onAccent,
+                    stringResource(R.string.brush_import_dialog_btn_import),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
+            }
 
-                Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
 
-                ReTextButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = Color.Transparent,
-                    contentColor = Morandi.subText,
-                    fontSize = 13.sp,
-                )
+            RevoTextButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = Color.Transparent,
+                contentColor = colors.subText,
+            ) {
+                Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
+            }
         }
     }
 }

@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.liquidSheen
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -66,6 +65,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.liquidSheen
 
 // In-Memory LRU Cache for high-performance thumbnail rendering without disk jank
 internal object ThumbnailCache {

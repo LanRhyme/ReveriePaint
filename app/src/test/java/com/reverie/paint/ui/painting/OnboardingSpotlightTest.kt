@@ -4,11 +4,63 @@
 
 package com.reverie.paint.ui.painting
 
+import androidx.compose.runtime.MonotonicFrameClock
+import com.reverie.paint.model.UiPanelOcclusionTracker
+import com.reverie.paint.model.UiPanelSlot
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnboardingSpotlightTest {
+
+    private fun onboardingStartTime(update: (UiPanelOcclusionTracker, Long) -> Unit): Long {
+        val panels = UiPanelOcclusionTracker()
+        var timeMs = -20L
+        val clock = object : MonotonicFrameClock {
+            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+                timeMs += 20L
+                check(timeMs <= 1000L) { "Onboarding never started" }
+                update(panels, timeMs)
+                return onFrame(timeMs * 1_000_000L)
+            }
+        }
+        runBlocking(clock) { awaitOnboardingToolRail(panels) }
+        return timeMs
+    }
+
+    @Test
+    fun `spotlight waits for the last system bar shift and ignores unrelated panels`() {
+        val start = onboardingStartTime { panels, time ->
+            val top = if (time < 120L) 112f else 156f
+            panels.update(UiPanelSlot.TOOL_RAIL, 1, 1680f, top, 1728f, top + 264f)
+            panels.update(UiPanelSlot.TOP_HUD_TOAST, 2, time.toFloat(), 0f, time + 80f, 32f)
+        }
+        assertEquals(240L, start)
+    }
+
+    @Test
+    fun `spotlight waits for a late first measurement and falls back when the rail is absent`() {
+        val measured = onboardingStartTime { panels, time ->
+            if (time >= 300L) panels.update(UiPanelSlot.TOOL_RAIL, 1, 18f, 18f, 73f, 320f)
+        }
+        assertEquals(420L, measured)
+        val missing = onboardingStartTime { _, _ -> }
+        assertTrue(missing in 750L..770L)
+    }
+
+    @Test
+    fun `a detached rail must settle again even at the same position`() {
+        val start = onboardingStartTime { panels, time ->
+            if (time in 80L..160L) {
+                panels.clear(UiPanelSlot.TOOL_RAIL, 1)
+            } else {
+                panels.update(UiPanelSlot.TOOL_RAIL, 1, 10f, 20f, 70f, 300f)
+            }
+        }
+        assertEquals(300L, start)
+    }
 
     @Test
     fun `computeCardPosition handles narrow screen where margin exceeds remaining space without crashing`() {

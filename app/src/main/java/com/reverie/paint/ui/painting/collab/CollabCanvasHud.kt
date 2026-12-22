@@ -16,10 +16,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -53,12 +57,12 @@ import com.reverie.paint.core.setCollabForceRelayEnabled
 import com.reverie.paint.model.CollabConnectionPhase
 import com.reverie.paint.model.CollabPublicRoom
 import com.reverie.paint.model.CollabRole
-import com.reverie.paint.ui.components.Dimens
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
 private val HUD_STATUS_GREEN = Color(0xFF5F9E6E)
 private val HUD_STATUS_AMBER = Color(0xFFC99E52)
@@ -78,7 +82,7 @@ internal fun CollabCanvasHud(
     val collab = vm.collab
     if (!collab.isActive) return
     val colors = Theme.current
-    val pillShape = Theme.cornerShape(Dimens.radius)
+    val pillShape = RoundedCornerShape(RevoTheme.corners.md)
 
     Column(
         modifier = modifier
@@ -134,19 +138,16 @@ internal fun CollabCanvasHud(
                             )
                         }
                     }
-                    ReTextButton(
-                        text = stringResource(R.string.collab_approve),
+                    RevoTextButton(
                         onClick = { vm.approveCollabPeer(pendingReq.peerId) },
                         containerColor = HUD_STATUS_GREEN,
                         contentColor = Color.White,
-                        fontSize = 11.sp,
-                    )
-                    ReTextButton(
-                        text = stringResource(R.string.collab_reject),
-                        onClick = { vm.rejectCollabPeer(pendingReq.peerId) },
-                        textColor = colors.error,
-                        fontSize = 11.sp,
-                    )
+                    ) {
+                        Text(stringResource(R.string.collab_approve), fontSize = 11.sp)
+                    }
+                    RevoTextButton(onClick = { vm.rejectCollabPeer(pendingReq.peerId) }, contentColor = colors.error) {
+                        Text(stringResource(R.string.collab_reject), fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -214,17 +215,13 @@ internal fun CollabCanvasHud(
                     modifier = Modifier.weight(1f),
                 )
                 if (!collab.forceRelayEnabled && !collab.networkDiag.forceRelayMode) {
-                    ReTextButton(
-                        text = stringResource(R.string.collab_switch_relay_btn),
-                        onClick = { vm.setCollabForceRelayEnabled(true) },
-                        fontSize = 11.sp,
-                    )
+                    RevoTextButton(onClick = { vm.setCollabForceRelayEnabled(true) }) {
+                        Text(stringResource(R.string.collab_switch_relay_btn), fontSize = 11.sp)
+                    }
                 }
-                ReTextButton(
-                    text = stringResource(R.string.collab_reconnect_now),
-                    onClick = { vm.reconnectCollabNow() },
-                    fontSize = 11.sp,
-                )
+                RevoTextButton(onClick = { vm.reconnectCollabNow() }) {
+                    Text(stringResource(R.string.collab_reconnect_now), fontSize = 11.sp)
+                }
             }
         }
 
@@ -261,11 +258,9 @@ internal fun CollabCanvasHud(
                     modifier = Modifier.weight(1f),
                 )
                 if (collab.roomCode.isNotEmpty()) {
-                    ReTextButton(
-                        text = stringResource(R.string.collab_reconnect_now),
-                        onClick = { vm.reconnectCollabNow() },
-                        fontSize = 11.sp,
-                    )
+                    RevoTextButton(onClick = { vm.reconnectCollabNow() }) {
+                        Text(stringResource(R.string.collab_reconnect_now), fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -317,7 +312,7 @@ internal fun CollabConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val dialogShape = Theme.cornerShape(Dimens.radius * 1.4f)
+    val dialogShape = RoundedCornerShape(RevoTheme.corners.lg)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -348,21 +343,17 @@ internal fun CollabConfirmDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onDismiss,
-                    textColor = colors.subText,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                ReTextButton(
-                    text = confirmText,
+                RevoTextButton(onClick = onDismiss, contentColor = colors.subText, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.common_cancel), fontSize = 12.5.sp)
+                }
+                RevoTextButton(
                     onClick = onConfirm,
                     containerColor = if (isDestructive) colors.error else colors.accent,
                     contentColor = if (isDestructive) Color.White else colors.onAccent,
-                    fontSize = 12.5.sp,
                     modifier = Modifier.weight(1f),
-                )
+                ) {
+                    Text(confirmText, fontSize = 12.5.sp)
+                }
             }
         }
     }
@@ -377,7 +368,7 @@ internal fun CollabLockedRoomPasswordDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val dialogShape = Theme.cornerShape(Dimens.radius * 1.4f)
+    val dialogShape = RoundedCornerShape(RevoTheme.corners.lg)
     var pw by remember(room.roomCode) { mutableStateOf("") }
     var pwVisible by remember { mutableStateOf(false) }
 
@@ -387,12 +378,14 @@ internal fun CollabLockedRoomPasswordDialog(
     ) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .widthIn(min = 290.dp, max = 380.dp)
                 .fillMaxWidth(0.86f)
                 .clip(dialogShape)
                 .background(colors.panel)
                 .glassBorder(dialogShape)
-                .padding(18.dp),
+                .padding(18.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -451,21 +444,17 @@ internal fun CollabLockedRoomPasswordDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onDismiss,
-                    textColor = colors.subText,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                ReTextButton(
-                    text = stringResource(R.string.collab_join_now),
+                RevoTextButton(onClick = onDismiss, contentColor = colors.subText, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.common_cancel), fontSize = 12.5.sp)
+                }
+                RevoTextButton(
                     onClick = { onJoin(pw) },
                     primary = true,
                     enabled = !busy && pw.isNotBlank(),
-                    fontSize = 12.5.sp,
                     modifier = Modifier.weight(1f),
-                )
+                ) {
+                    Text(stringResource(R.string.collab_join_now), fontSize = 12.5.sp)
+                }
             }
         }
     }
@@ -524,17 +513,11 @@ internal fun CollabSessionRecoveryBanner(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        ReTextButton(
-            text = stringResource(R.string.collab_recovery_dismiss_btn),
-            onClick = { vm.dismissRecoverableCollabSession() },
-            textColor = colors.subText,
-            fontSize = 11.5.sp,
-        )
-        ReTextButton(
-            text = stringResource(R.string.collab_recovery_resume_btn),
-            onClick = { vm.recoverLastCollabSession() },
-            primary = true,
-            fontSize = 11.5.sp,
-        )
+        RevoTextButton(onClick = { vm.dismissRecoverableCollabSession() }, contentColor = colors.subText) {
+            Text(stringResource(R.string.collab_recovery_dismiss_btn), fontSize = 11.5.sp)
+        }
+        RevoTextButton(onClick = { vm.recoverLastCollabSession() }, primary = true) {
+            Text(stringResource(R.string.collab_recovery_resume_btn), fontSize = 11.5.sp)
+        }
     }
 }

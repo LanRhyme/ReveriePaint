@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,14 +60,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.systemHoverIcon
 import java.util.Locale
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 /**
  * Full 5-tab color picker dialog reusing ColorPanel's pages (Wheel, Square, Harmony/3D Sphere,
@@ -360,10 +360,12 @@ internal fun FullColorPickerDialog(
                 }
 
                 // Bottom 5 Navigation Tabs
-                ColorPanelBottomTabs(
-                    selectedTab = activeTab,
-                    onTabSelect = { activeTab = it },
-                )
+                PaintingRevoTheme(vm) {
+                    ColorPanelBottomTabs(
+                        selectedTab = activeTab,
+                        onTabSelect = { activeTab = it },
+                    )
+                }
 
                 // Footer Action Row: Optional Reset + Cancel / Confirm
                 Row(
@@ -372,15 +374,15 @@ internal fun FullColorPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onResetToAuto != null) {
-                        ReTextButton(
-                            text = resetToAutoText,
+                        RevoTextButton(
                             onClick = {
                                 onResetToAuto()
                                 onDismiss()
                             },
-                            textColor = Morandi.subText,
-                            fontSize = 12.sp,
-                        )
+                            contentColor = Morandi.subText,
+                        ) {
+                            Text(resetToAutoText, fontSize = 12.sp)
+                        }
                     } else {
                         Spacer(Modifier.width(1.dp))
                     }
@@ -389,21 +391,18 @@ internal fun FullColorPickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
-                            onClick = onDismiss,
-                            textColor = Morandi.subText,
-                            fontSize = 12.sp,
-                        )
-                        ReTextButton(
-                            text = stringResource(R.string.common_confirm),
+                        RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                            Text(stringResource(R.string.common_cancel), fontSize = 12.sp)
+                        }
+                        RevoTextButton(
                             onClick = {
                                 onColorSelected(currentColor)
                                 onDismiss()
                             },
                             primary = true,
-                            fontSize = 12.sp,
-                        )
+                        ) {
+                            Text(stringResource(R.string.common_confirm), fontSize = 12.sp)
+                        }
                     }
                 }
             }

@@ -5,13 +5,10 @@
 package com.reverie.paint.ui.painting.panels
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.asImageBitmap
+import com.reverie.paint.ui.components.PaintQuickSlider
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +56,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.onSizeChanged
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.Theme
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
@@ -73,12 +69,6 @@ import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import androidx.compose.foundation.horizontalScroll
 import com.reverie.paint.model.GuideMode
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.liquidLean
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReVerticalSlider
-import com.reverie.paint.ui.components.ReHorizontalSlider
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
@@ -89,6 +79,11 @@ import com.reverie.paint.core.*
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.liquidLean
+import top.reverienook.revo.ui.pressScale
 
 @Composable
 fun ToolRail(
@@ -319,10 +314,10 @@ fun ToolButtonsContent(
                     val toolName = t.annotatedName(vm)
                     val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight()) {
-                        ReIconButton(
-                            desc = toolName,
+                        RevoIconButton(
+                            description = toolName,
                             modifier = Modifier.fillMaxHeight().width(32.dp),
-                            onTap = {
+                            onClick = {
                                 if (t.isWindowOrGuideToggle) {
                                     tooltipTool = null
                                     onTool(t)
@@ -357,6 +352,7 @@ fun ToolButtonsContent(
                                 else -> tool == t
                             },
                             emphasizeColorIconOnSelect = customIcon.usesColorSelectEmphasis(),
+                            size = 32.dp,
                         ) { tintColor, iconSize ->
                             ToolIconGlyph(
                                 tool = t,
@@ -419,10 +415,10 @@ fun ToolButtonsContent(
                     val toolName = t.annotatedName(vm)
                     val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
-                        ReIconButton(
-                            desc = toolName,
+                        RevoIconButton(
+                            description = toolName,
                             modifier = Modifier.fillMaxWidth().height(32.dp),
-                            onTap = {
+                            onClick = {
                                 if (t.isWindowOrGuideToggle) {
                                     tooltipTool = null
                                     onTool(t)
@@ -457,6 +453,7 @@ fun ToolButtonsContent(
                                 else -> tool == t
                             },
                             emphasizeColorIconOnSelect = customIcon.usesColorSelectEmphasis(),
+                            size = 32.dp,
                         ) { tintColor, iconSize ->
                             ToolIconGlyph(
                                 tool = t,
@@ -971,15 +968,16 @@ private fun PinnedPluginRailButtons(
             key in vm.openPluginPanelKeys
         }
         Box(contentAlignment = Alignment.Center, modifier = boxModifier) {
-            ReIconButton(
-                desc = label,
+            RevoIconButton(
+                description = label,
                 modifier = buttonModifier,
                 selected = isSelected,
                 emphasizeColorIconOnSelect = iconBitmap != null && !isMono,
-                onTap = {
+                onClick = {
                     onClearTooltip()
                     if (pluginTool != null) vm.selectPluginToolKey(key) else vm.togglePluginPanel(key)
                 },
+                size = 32.dp,
             ) { tintColor, iconSize ->
                 if (iconBitmap != null) {
                     com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
@@ -1033,95 +1031,46 @@ private fun BrushSizeGroup(
 
     val currentScreenRadiusPx = (brushSize * canvasScale() * 0.5).toFloat()
 
-    if (isHorizontal) {
-        ReHorizontalSlider(
-            label = "S",
-            title = stringResource(R.string.tool_rail_brush_size),
-            iconRes = R.drawable.ic_brush,
-            fraction = frac,
-            onFraction = { f ->
-                val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
-                onBrushSize(raw, false)
-            },
-            onRelease = { f ->
-                val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
-                onBrushSize(raw, true)
-            },
-            trackWidth = vm.quickSliderHeightDp,
-            trackHeight = 26,
-            valueText = formattedValue,
-            previewCircleRadiusPx = currentScreenRadiusPx,
-            onStep = { increase ->
-                val step = when {
-                    brushSize < 5.0 -> 0.1
-                    brushSize < 20.0 -> 0.5
-                    brushSize < 100.0 -> 1.0
-                    else -> 5.0
-                }
-                val newSize = if (increase) (brushSize + step).coerceAtMost(maxL) else (brushSize - step).coerceAtLeast(minL)
-                onBrushSize(newSize, true)
-            },
-            quickChips = listOf(2.0, 10.0, 40.0, 120.0, 300.0)
-                .filter { it in minL..maxL }
-                .map { s ->
-                    val label = if (s < 10.0) "${s.toInt()}px" else "${s.toInt()}px"
-                    label to { onBrushSize(s, true) }
-                },
-            presets = vm.brushSizePresets,
-            onSelectPreset = { onBrushSize(it, true) },
-            onSavePreset = { idx -> vm.saveSizePreset(brushSize, idx) },
-            onDeletePreset = { idx -> vm.removeSizePreset(idx) },
-            formatPreset = { p ->
-                if (p < 10.0) String.format(java.util.Locale.US, "%.1f", p) else "${p.toInt()}"
-            },
-            vm = vm,
-            hazeState = hazeState,
-        )
-    } else {
-        ReVerticalSlider(
-            label = "S",
-            title = stringResource(R.string.tool_rail_brush_size),
-            iconRes = R.drawable.ic_brush,
-            fraction = frac,
-            onFraction = { f ->
-                val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
-                onBrushSize(raw, false)
-            },
-            onRelease = { f ->
-                val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
-                onBrushSize(raw, true)
-            },
-            trackWidth = 26,
-            trackHeight = vm.quickSliderHeightDp,
-            valueText = formattedValue,
-            previewCircleRadiusPx = currentScreenRadiusPx,
-            onStep = { increase ->
-                val step = when {
-                    brushSize < 5.0 -> 0.1
-                    brushSize < 20.0 -> 0.5
-                    brushSize < 100.0 -> 1.0
-                    else -> 5.0
-                }
-                val newSize = if (increase) (brushSize + step).coerceAtMost(maxL) else (brushSize - step).coerceAtLeast(minL)
-                onBrushSize(newSize, true)
-            },
-            quickChips = listOf(2.0, 10.0, 40.0, 120.0, 300.0)
-                .filter { it in minL..maxL }
-                .map { s ->
-                    val label = if (s < 10.0) "${s.toInt()}px" else "${s.toInt()}px"
-                    label to { onBrushSize(s, true) }
-                },
-            presets = vm.brushSizePresets,
-            onSelectPreset = { onBrushSize(it, true) },
-            onSavePreset = { idx -> vm.saveSizePreset(brushSize, idx) },
-            onDeletePreset = { idx -> vm.removeSizePreset(idx) },
-            formatPreset = { p ->
-                if (p < 10.0) String.format(java.util.Locale.US, "%.1f", p) else "${p.toInt()}"
-            },
-            vm = vm,
-            hazeState = hazeState,
-        )
-    }
+    PaintQuickSlider(
+        vm = vm,
+        isHorizontal = isHorizontal,
+        label = "S",
+        title = stringResource(R.string.tool_rail_brush_size),
+        iconRes = R.drawable.ic_brush,
+        fraction = frac,
+        onFraction = { f ->
+            val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
+            onBrushSize(raw, false)
+        },
+        onRelease = { f ->
+            val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
+            onBrushSize(raw, true)
+        },
+        valueText = formattedValue,
+        previewCircleRadiusPx = currentScreenRadiusPx,
+        onStep = { increase ->
+            val step = when {
+                brushSize < 5.0 -> 0.1
+                brushSize < 20.0 -> 0.5
+                brushSize < 100.0 -> 1.0
+                else -> 5.0
+            }
+            val newSize = if (increase) {
+                (brushSize + step).coerceAtMost(maxL)
+            } else {
+                (brushSize - step).coerceAtLeast(minL)
+            }
+            onBrushSize(newSize, true)
+        },
+        presets = vm.brushSizePresets,
+        onSelectPreset = { onBrushSize(it, true) },
+        onSavePreset = { idx -> vm.saveSizePreset(brushSize, idx) },
+        onDeletePreset = { idx -> vm.removeSizePreset(idx) },
+        formatPreset = { p ->
+            if (p < 10.0) String.format(java.util.Locale.US, "%.1f", p) else "${p.toInt()}"
+        },
+        hazeState = hazeState,
+    )
 }
 
 /** Vertical / Horizontal opacity control: value + slider, 0..1 linear. */
@@ -1140,67 +1089,28 @@ private fun OpacityGroup(
         "${pct.roundToInt()}%"
     }
 
-    if (isHorizontal) {
-        ReHorizontalSlider(
-            label = "O",
-            title = stringResource(R.string.tool_rail_opacity),
-            iconRes = R.drawable.ic_opacity,
-            fraction = opacity.toFloat(),
-            onFraction = { frac -> onOpacity(frac.toDouble(), false) },
-            onRelease = { frac -> onOpacity(frac.toDouble(), true) },
-            trackWidth = vm.quickSliderHeightDp,
-            trackHeight = 26,
-            valueText = formattedValue,
-            onStep = { increase ->
-                val step = 0.01
-                val newOpacity = if (increase) (opacity + step).coerceAtMost(1.0) else (opacity - step).coerceAtLeast(0.01)
-                onOpacity(newOpacity, true)
-            },
-            quickChips = listOf(
-                "25%" to { onOpacity(0.25, true) },
-                "50%" to { onOpacity(0.50, true) },
-                "75%" to { onOpacity(0.75, true) },
-                "100%" to { onOpacity(1.00, true) },
-            ),
-            presets = vm.brushOpacityPresets,
-            onSelectPreset = { onOpacity(it, true) },
-            onSavePreset = { idx -> vm.saveOpacityPreset(opacity, idx) },
-            onDeletePreset = { idx -> vm.removeOpacityPreset(idx) },
-            formatPreset = { p -> "${(p * 100).roundToInt()}%" },
-            vm = vm,
-            hazeState = hazeState,
-        )
-    } else {
-        ReVerticalSlider(
-            label = "O",
-            title = stringResource(R.string.tool_rail_opacity),
-            iconRes = R.drawable.ic_opacity,
-            fraction = opacity.toFloat(),
-            onFraction = { frac -> onOpacity(frac.toDouble(), false) },
-            onRelease = { frac -> onOpacity(frac.toDouble(), true) },
-            trackWidth = 26,
-            trackHeight = vm.quickSliderHeightDp,
-            valueText = formattedValue,
-            onStep = { increase ->
-                val step = 0.01
-                val newOpacity = if (increase) (opacity + step).coerceAtMost(1.0) else (opacity - step).coerceAtLeast(0.01)
-                onOpacity(newOpacity, true)
-            },
-            quickChips = listOf(
-                "25%" to { onOpacity(0.25, true) },
-                "50%" to { onOpacity(0.50, true) },
-                "75%" to { onOpacity(0.75, true) },
-                "100%" to { onOpacity(1.00, true) },
-            ),
-            presets = vm.brushOpacityPresets,
-            onSelectPreset = { onOpacity(it, true) },
-            onSavePreset = { idx -> vm.saveOpacityPreset(opacity, idx) },
-            onDeletePreset = { idx -> vm.removeOpacityPreset(idx) },
-            formatPreset = { p -> "${(p * 100).roundToInt()}%" },
-            vm = vm,
-            hazeState = hazeState,
-        )
-    }
+    PaintQuickSlider(
+        vm = vm,
+        isHorizontal = isHorizontal,
+        label = "O",
+        title = stringResource(R.string.tool_rail_opacity),
+        iconRes = R.drawable.ic_opacity,
+        fraction = opacity.toFloat(),
+        onFraction = { frac -> onOpacity(frac.toDouble(), false) },
+        onRelease = { frac -> onOpacity(frac.toDouble(), true) },
+        valueText = formattedValue,
+        onStep = { increase ->
+            val step = 0.01
+            val newOpacity = if (increase) (opacity + step).coerceAtMost(1.0) else (opacity - step).coerceAtLeast(0.01)
+            onOpacity(newOpacity, true)
+        },
+        presets = vm.brushOpacityPresets,
+        onSelectPreset = { onOpacity(it, true) },
+        onSavePreset = { idx -> vm.saveOpacityPreset(opacity, idx) },
+        onDeletePreset = { idx -> vm.removeOpacityPreset(idx) },
+        formatPreset = { p -> "${(p * 100).roundToInt()}%" },
+        hazeState = hazeState,
+    )
 }
 
 /** Vertical / Horizontal flow control: value + slider, 0..1 linear. */
@@ -1219,65 +1129,26 @@ private fun FlowGroup(
         "${pct.roundToInt()}%"
     }
 
-    if (isHorizontal) {
-        ReHorizontalSlider(
-            label = "F",
-            title = stringResource(R.string.tool_rail_flow),
-            iconRes = R.drawable.ic_flow,
-            fraction = flow.toFloat(),
-            onFraction = { frac -> onFlow(frac.toDouble(), false) },
-            onRelease = { frac -> onFlow(frac.toDouble(), true) },
-            trackWidth = vm.quickSliderHeightDp,
-            trackHeight = 26,
-            valueText = formattedValue,
-            onStep = { increase ->
-                val step = 0.01
-                val newFlow = if (increase) (flow + step).coerceAtMost(1.0) else (flow - step).coerceAtLeast(0.01)
-                onFlow(newFlow, true)
-            },
-            quickChips = listOf(
-                "25%" to { onFlow(0.25, true) },
-                "50%" to { onFlow(0.50, true) },
-                "75%" to { onFlow(0.75, true) },
-                "100%" to { onFlow(1.00, true) },
-            ),
-            presets = vm.brushFlowPresets,
-            onSelectPreset = { onFlow(it, true) },
-            onSavePreset = { idx -> vm.saveFlowPreset(flow, idx) },
-            onDeletePreset = { idx -> vm.removeFlowPreset(idx) },
-            formatPreset = { p -> "${(p * 100).roundToInt()}%" },
-            vm = vm,
-            hazeState = hazeState,
-        )
-    } else {
-        ReVerticalSlider(
-            label = "F",
-            title = stringResource(R.string.tool_rail_flow),
-            iconRes = R.drawable.ic_flow,
-            fraction = flow.toFloat(),
-            onFraction = { frac -> onFlow(frac.toDouble(), false) },
-            onRelease = { frac -> onFlow(frac.toDouble(), true) },
-            trackWidth = 26,
-            trackHeight = vm.quickSliderHeightDp,
-            valueText = formattedValue,
-            onStep = { increase ->
-                val step = 0.01
-                val newFlow = if (increase) (flow + step).coerceAtMost(1.0) else (flow - step).coerceAtLeast(0.01)
-                onFlow(newFlow, true)
-            },
-            quickChips = listOf(
-                "25%" to { onFlow(0.25, true) },
-                "50%" to { onFlow(0.50, true) },
-                "75%" to { onFlow(0.75, true) },
-                "100%" to { onFlow(1.00, true) },
-            ),
-            presets = vm.brushFlowPresets,
-            onSelectPreset = { onFlow(it, true) },
-            onSavePreset = { idx -> vm.saveFlowPreset(flow, idx) },
-            onDeletePreset = { idx -> vm.removeFlowPreset(idx) },
-            formatPreset = { p -> "${(p * 100).roundToInt()}%" },
-            vm = vm,
-            hazeState = hazeState,
-        )
-    }
+    PaintQuickSlider(
+        vm = vm,
+        isHorizontal = isHorizontal,
+        label = "F",
+        title = stringResource(R.string.tool_rail_flow),
+        iconRes = R.drawable.ic_flow,
+        fraction = flow.toFloat(),
+        onFraction = { frac -> onFlow(frac.toDouble(), false) },
+        onRelease = { frac -> onFlow(frac.toDouble(), true) },
+        valueText = formattedValue,
+        onStep = { increase ->
+            val step = 0.01
+            val newFlow = if (increase) (flow + step).coerceAtMost(1.0) else (flow - step).coerceAtLeast(0.01)
+            onFlow(newFlow, true)
+        },
+        presets = vm.brushFlowPresets,
+        onSelectPreset = { onFlow(it, true) },
+        onSavePreset = { idx -> vm.saveFlowPreset(flow, idx) },
+        onDeletePreset = { idx -> vm.removeFlowPreset(idx) },
+        formatPreset = { p -> "${(p * 100).roundToInt()}%" },
+        hazeState = hazeState,
+    )
 }

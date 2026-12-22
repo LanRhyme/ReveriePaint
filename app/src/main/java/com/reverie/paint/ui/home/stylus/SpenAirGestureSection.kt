@@ -34,7 +34,7 @@ import com.reverie.paint.core.resetSpenAirBindings
 import com.reverie.paint.core.spenAirBindingFor
 import com.reverie.paint.core.updateSpenAirBinding
 import com.reverie.paint.model.SpenAirGesture
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoTheme
 
 /** 隔空挥动手势标签 (仅 6 个 motion 手势, 笔键类 CLICK/DOUBLE_CLICK 不在此区展示) */
 private fun gestureLabelRes(gesture: SpenAirGesture): Int = when (gesture) {
@@ -50,7 +50,7 @@ private fun gestureLabelRes(gesture: SpenAirGesture): Int = when (gesture) {
 /** 三星弹窗内的隔空挥动手势映射区 (系统设置入口 + 提示 + 6 个手势下拉 + 恢复默认) */
 @Composable
 internal fun SpenAirGestureSection(vm: PaintViewModel) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val gestures = listOf(
         SpenAirGesture.SWIPE_LEFT,
@@ -78,7 +78,7 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(colors.accent.copy(alpha = 0.08f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
@@ -120,7 +120,7 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .clickable { vm.resetSpenAirBindings() }
             .padding(vertical = 11.dp),

@@ -181,9 +181,6 @@
     <string name="create_from_image">画像から新規作成</string>
     <string name="create_tab_system_presets">プリセット</string>
     <string name="create_tab_my_presets">マイプリセット</string>
-    <string name="create_tab_common_presets">プリセット</string>
-    <string name="create_tab_custom_size">カスタム</string>
-    <string name="create_mode_preset_size">サイズプリセット</string>
     <string name="create_mode_templates">テンプレート</string>
     <string name="template_category_all">すべて</string>
     <string name="template_category_uncategorized">未分類</string>
@@ -260,7 +257,6 @@
     <string name="create_preset_name_hint">プリセット名を入力:</string>
     <string name="create_preset_delete_title">プリセットを削除</string>
     <string name="create_preset_delete_confirm">カスタムプリセット「%s」を削除してもよろしいですか？</string>
-    <string name="create_anim_canvas">アニメーションキャンバス (タイムラインモード)</string>
     <string name="create_anim_canvas_desc">作成後に下部タイムラインが自動で開き、コマ送り手描きアニメーションを制作できます</string>
     <string name="create_fps_label">FPS</string>
     <string name="create_toast_image_failed">画像を読み込めませんでした</string>
@@ -290,8 +286,6 @@
     <string name="create_swap_dimensions">縦横を入れ替え</string>
     <string name="create_size_and_res">サイズと解像度</string>
     <string name="create_adjust">調整</string>
-    <string name="create_static_canvas">静的</string>
-    <string name="create_anim_tag">アニメーション</string>
     <plurals name="create_max_layers_desc">
         <item quantity="other">最大 %d レイヤー</item>
     </plurals>
@@ -2612,11 +2606,9 @@
     <string name="filter_param_scanline_intensity">ラスター強度</string>
 
     <!-- Create Page Additional Strings -->
-    <string name="create_expected_max_layers">推定最大レイヤー数</string>
     <string name="create_preset_default_title_format">プリセット %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">カスタムプリセット · %s</string>
     <string name="create_pigment_mixing_hint">重ね塗りやぼかしで絵の具の混ざり方を再現します</string>
-    <string name="create_anim_canvas_title">アニメーションキャンバス</string>
     <string name="create_anim_timeline_active">タイムラインを含む</string>
     <string name="create_anim_single_frame">静止画（単一フレーム）</string>
     <string name="create_save_preset_btn">プリセットを保存</string>

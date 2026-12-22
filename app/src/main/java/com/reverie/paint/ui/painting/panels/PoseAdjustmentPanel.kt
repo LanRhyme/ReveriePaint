@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,11 +28,11 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Model3DState
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoSlider
 
 private enum class JointCategory(val titleRes: Int) {
     ALL(R.string.layer_3d_part_all),
@@ -610,9 +609,9 @@ private fun PoseAngleRow(
             }
         }
 
-        ReSlider(
+        RevoSlider(
             value = angleFrac,
-            onValue = { frac ->
+            onValueChange = { frac ->
                 var newAngle = min + frac * (max - min)
                 // 零位吸附：在 [-2.5°, +2.5°] 范围内自动吸附回 0°
                 if (abs(newAngle) <= 2.5f) {
@@ -620,8 +619,8 @@ private fun PoseAngleRow(
                 }
                 onValue(newAngle)
             },
-            onRelease = onRelease,
-            height = 16,
+            onValueChangeFinished = onRelease,
+            modifier = Modifier.height(16.dp),
         )
     }
 }

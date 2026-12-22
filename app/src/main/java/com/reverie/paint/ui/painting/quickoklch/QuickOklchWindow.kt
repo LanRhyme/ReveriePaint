@@ -19,8 +19,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +39,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -93,20 +90,16 @@ import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
-import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -118,6 +111,9 @@ import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.persistQuickOklchState
 import com.reverie.paint.core.reapplyQuickOklchAnchor
 import com.reverie.paint.core.swapColors
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 调色视角模式:
@@ -590,7 +586,7 @@ private fun OklchModeSegmentedTabs(
         Triple(OklchPickerMode.SLIDERS, R.string.oklch_view_sliders, R.string.oklch_view_sliders_desc),
     )
     val selectedIdx = modes.indexOfFirst { it.first == currentMode }.coerceAtLeast(0)
-    com.reverie.paint.ui.components.LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = modes.size,
         selectedIndex = selectedIdx,
         onSelect = { idx -> modes.getOrNull(idx)?.let { onModeSelected(it.first) } },

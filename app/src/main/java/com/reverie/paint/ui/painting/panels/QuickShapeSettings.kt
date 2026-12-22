@@ -13,11 +13,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,8 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
@@ -51,6 +48,8 @@ import com.reverie.paint.core.updateQuickShapeHoldDelayMs
 import com.reverie.paint.core.updateQuickShapePerPointPressureEnabled
 import com.reverie.paint.core.updateQuickShapeQuadrilateralEnabled
 import com.reverie.paint.core.updateQuickShapeRelaxedEnabled
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
 
 /**
  * 速创形状 Tab 内容 (作为绘图辅助中心的二级独立分栏，平铺一级呈现并支持内部卡片独立折叠)
@@ -261,7 +260,7 @@ private fun QuickShapeOption(
             Text(stringResource(title), color = Morandi.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
             Text(stringResource(hint), color = Morandi.subText, fontSize = 10.5.sp, lineHeight = 13.sp)
         }
-        ReSwitch(checked = enabled, onChecked = onChanged)
+        RevoSwitch(checked = enabled, onCheckedChange = onChanged)
     }
 }
 
@@ -296,15 +295,14 @@ private fun QuickShapeHoldDelaySlider(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        ReSlider(
+        RevoSlider(
             value = delayMs.toFloat(),
-            onValue = { raw ->
+            onValueChange = { raw ->
                 val stepped = ((raw / 50f).roundToInt() * 50).coerceIn(150, 1200)
                 onDelayChange(stepped)
             },
             valueRange = 150f..1200f,
-            height = 18,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(18.dp),
         )
         Text(
             text = stringResource(R.string.quick_shape_hold_delay_hint),

@@ -79,12 +79,11 @@ import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.layers.DrawerAction
 import com.reverie.paint.ui.painting.layers.LayerDragTarget
 import com.reverie.paint.ui.painting.layers.LayerDropPlacement
@@ -98,7 +97,6 @@ import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
@@ -106,6 +104,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 悬浮快捷图层面板 (QuickLayerWindow - 参考画世界设计)
@@ -133,7 +134,7 @@ fun QuickLayerWindow(
     onClose: () -> Unit,
     onOpenFullLayerPanel: () -> Unit,
     onOpenLayerDetails: (Long) -> Unit = { onOpenFullLayerPanel() },
-) {
+) = PaintingRevoTheme(vm) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val configuration = LocalConfiguration.current
@@ -462,15 +463,15 @@ fun QuickLayerWindow(
                                 val canChangeClipping = selectedLayer != null && !selectedLayer.isBackground &&
                                     selectedLayer.index > 0 && selectedLayer.nodeType !in 10..13
 
-                                ReDropdownMenu(
+                                RevoDropdownMenu(
                                     expanded = showQuickMenu,
                                     onDismissRequest = { showQuickMenu = false },
                                     modifier = Modifier.width(180.dp),
                                 ) {
                                     // 1. 新建组
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.layer_add_group),
-                                        icon = R.drawable.ic_folder_plus,
+                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_folder_plus) },
                                         onClick = {
                                             showQuickMenu = false
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -489,9 +490,9 @@ fun QuickLayerWindow(
 
                                     // 2. 剪贴蒙版开关
                                     val isClipped = selectedLayer?.clipped == true
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.layer_op_clip),
-                                        icon = R.drawable.ic_clip,
+                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_clip) },
                                         selected = isClipped,
                                         onClick = {
                                             showQuickMenu = false
@@ -508,9 +509,9 @@ fun QuickLayerWindow(
 
                                     // 3. 锁定透明度 / 继承透明度开关
                                     val isAlphaInherited = selectedLayer?.alphaInherited == true
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.layer_op_alpha_inherit),
-                                        icon = R.drawable.ic_alpha_inherit,
+                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_alpha_inherit) },
                                         selected = isAlphaInherited,
                                         onClick = {
                                             showQuickMenu = false
@@ -535,9 +536,9 @@ fun QuickLayerWindow(
                                                 .background(Morandi.hairline)
                                         )
 
-                                        ReDropdownMenuItem(
+                                        RevoDropdownMenuItem(
                                             text = stringResource(R.string.layer_settings_title),
-                                            icon = R.drawable.ic_sliders,
+                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_sliders) },
                                             onClick = {
                                                 showQuickMenu = false
                                                 vm.layers.firstOrNull { it.index == vm.currentLayerIndex }?.let {

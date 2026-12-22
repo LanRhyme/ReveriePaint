@@ -23,21 +23,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.model.BUTTON_DOUBLE_MS
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateSamsungDoubleClickAction
 import com.reverie.paint.core.updateSamsungLongPressAction
-import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateSamsungSingleClickAction
+import com.reverie.paint.model.BUTTON_DOUBLE_MS
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun SamsungStylusConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     StylusConfigDialog(
         iconRes = R.drawable.ic_pen_samsung,
         title = stringResource(R.string.stylus_samsung_title),
@@ -83,7 +83,7 @@ internal fun SamsungStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

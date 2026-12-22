@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,13 +54,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.brushstore.BrushCompositeIds
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.painting.PaintingIconButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.pressScale
 
 internal fun brushBlendModeIconRes(id: String): Int {
     return when (BrushCompositeIds.canonical(id)) {
@@ -106,11 +107,12 @@ internal fun BrushBlendModeSelectorRow(
     eraserModeActive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    textMain: Color = Morandi.text,
-    textSub: Color = Morandi.subText,
-    pillBg: Color = Morandi.panelHi,
+    textMain: Color = RevoTheme.colors.text,
+    textSub: Color = RevoTheme.colors.subText,
+    pillBg: Color = RevoTheme.colors.panelHi,
     labelFontSize: TextUnit = 13.sp,
 ) {
+    val colors = RevoTheme.colors
     val entry = remember(currentId) { findBrushBlendEntry(currentId) }
     val displayName = entry?.labelRes?.let { stringResource(it) } ?: currentId
     val subtitle = when {
@@ -147,14 +149,14 @@ internal fun BrushBlendModeSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .clip(Theme.cornerShape(8.dp))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Icon(
                     painter = painterResource(brushBlendModeIconRes(currentId)),
                     contentDescription = null,
-                    tint = if (eraserModeActive) textSub else Morandi.accent,
+                    tint = if (eraserModeActive) textSub else colors.accent,
                     modifier = Modifier.size(14.dp),
                 )
                 when {
@@ -164,12 +166,12 @@ internal fun BrushBlendModeSelectorRow(
                     )
                     entry?.isBrushSpecial == true -> BlendBadge(
                         text = stringResource(R.string.blend_badge_brush_special),
-                        tint = Morandi.accent,
+                        tint = colors.accent,
                     )
                 }
                 Text(
                     text = displayName,
-                    color = if (eraserModeActive) textSub else Morandi.accent,
+                    color = if (eraserModeActive) textSub else colors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -187,7 +189,7 @@ internal fun BrushBlendModeSelectorRow(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = subtitle,
-                color = if (eraserModeActive) Morandi.accent.copy(alpha = 0.9f) else textSub,
+                color = if (eraserModeActive) colors.accent.copy(alpha = 0.9f) else textSub,
                 fontSize = 11.sp,
                 lineHeight = 14.sp,
                 maxLines = 2,
@@ -209,6 +211,7 @@ internal fun BrushBlendModePickerDialog(
     onDismiss: () -> Unit,
     vm: PaintViewModel? = null,
 ) {
+    val colors = RevoTheme.colors
     val canonicalCurrent = remember(currentId) { BrushCompositeIds.canonical(currentId) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
@@ -280,7 +283,7 @@ internal fun BrushBlendModePickerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Morandi.scrim)
+                .background(colors.scrim)
                 .noRippleClickable(onDismiss),
             contentAlignment = Alignment.Center,
         ) {
@@ -291,8 +294,8 @@ internal fun BrushBlendModePickerDialog(
                     .fillMaxWidth()
                     .heightIn(max = 680.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(Theme.cornerShape(20.dp))
-                    .background(Morandi.panel)
+                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .background(colors.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
             ) {
@@ -305,16 +308,16 @@ internal fun BrushBlendModePickerDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.blend_picker_title),
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        ReIconButton(
+                        PaintingIconButton(
                             icon = R.drawable.ic_x,
-                            desc = stringResource(R.string.common_close),
-                            onTap = onDismiss,
+                            description = stringResource(R.string.common_close),
+                            onClick = onDismiss,
                             size = 30.dp,
-                            tint = Morandi.subText,
+                            tint = colors.subText,
                             iconSize = 16.dp,
                         )
                     }
@@ -326,15 +329,15 @@ internal fun BrushBlendModePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp)
-                            .clip(Theme.cornerShape(12.dp))
-                            .background(Morandi.panelHi)
+                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                            .background(colors.panelHi)
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_search),
                             contentDescription = null,
-                            tint = Morandi.subText,
+                            tint = colors.subText,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -345,7 +348,7 @@ internal fun BrushBlendModePickerDialog(
                             if (searchQuery.isEmpty()) {
                                 Text(
                                     text = stringResource(R.string.blend_picker_search_hint),
-                                    color = Morandi.subText.copy(alpha = 0.65f),
+                                    color = colors.subText.copy(alpha = 0.65f),
                                     fontSize = 12.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -355,8 +358,8 @@ internal fun BrushBlendModePickerDialog(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
-                                textStyle = TextStyle(color = Morandi.text, fontSize = 13.sp),
-                                cursorBrush = SolidColor(Morandi.accent),
+                                textStyle = TextStyle(color = colors.text, fontSize = 13.sp),
+                                cursorBrush = SolidColor(colors.accent),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -364,7 +367,7 @@ internal fun BrushBlendModePickerDialog(
                             Icon(
                                 painter = painterResource(R.drawable.ic_x),
                                 contentDescription = null,
-                                tint = Morandi.subText,
+                                tint = colors.subText,
                                 modifier = Modifier
                                     .size(16.dp)
                                     .noRippleClickable { searchQuery = "" },
@@ -378,7 +381,7 @@ internal fun BrushBlendModePickerDialog(
                         // Quick Picks
                         Text(
                             text = stringResource(R.string.blend_picker_quick_label),
-                            color = Morandi.accent,
+                            color = colors.accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.4.sp,
@@ -397,7 +400,7 @@ internal fun BrushBlendModePickerDialog(
                                     modifier = Modifier
                                         .pressScale(chipInteraction, pressedScale = 0.94f)
                                         .clip(Theme.cornerShape(10.dp))
-                                        .background(if (isSelected) Morandi.accent else Morandi.panelHi)
+                                        .background(if (isSelected) colors.accent else colors.panelHi)
                                         .clickable(interactionSource = chipInteraction, indication = null) {
                                             onSelect(quickId)
                                             onDismiss()
@@ -406,7 +409,7 @@ internal fun BrushBlendModePickerDialog(
                                 ) {
                                     Text(
                                         text = qLabel,
-                                        color = if (isSelected) Morandi.onAccent else Morandi.text,
+                                        color = if (isSelected) colors.onAccent else colors.text,
                                         fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     )
@@ -445,7 +448,7 @@ internal fun BrushBlendModePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(0.8.dp)
-                            .background(Morandi.text.copy(alpha = 0.06f)),
+                            .background(colors.text.copy(alpha = 0.06f)),
                     )
 
                     // Blend Mode List
@@ -458,7 +461,7 @@ internal fun BrushBlendModePickerDialog(
                         ) {
                             Text(
                                 text = stringResource(R.string.blend_picker_empty),
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 13.sp,
                             )
                         }
@@ -487,7 +490,7 @@ internal fun BrushBlendModePickerDialog(
                                     is BlendPickerRow.CategoryHeader -> {
                                         Text(
                                             text = row.label,
-                                            color = Morandi.subText.copy(alpha = 0.72f),
+                                            color = colors.subText.copy(alpha = 0.72f),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.4.sp,
@@ -505,7 +508,8 @@ internal fun BrushBlendModePickerDialog(
                                                 .pressScale(rowInteraction, pressedScale = 0.98f)
                                                 .clip(Theme.cornerShape(10.dp))
                                                 .background(
-                                                    if (isSelected) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent,
+                                                    if (isSelected) colors.accent.copy(alpha = 0.14f)
+                                                    else Color.Transparent,
                                                 )
                                                 .clickable(interactionSource = rowInteraction, indication = null) {
                                                     onSelect(entry.id)
@@ -517,7 +521,7 @@ internal fun BrushBlendModePickerDialog(
                                             Icon(
                                                 painter = painterResource(brushBlendModeIconRes(entry.id)),
                                                 contentDescription = null,
-                                                tint = if (isSelected) Morandi.accent else Morandi.icon,
+                                                tint = if (isSelected) colors.accent else colors.icon,
                                                 modifier = Modifier.size(16.dp),
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
@@ -528,18 +532,18 @@ internal fun BrushBlendModePickerDialog(
                                                 ) {
                                                     Text(
                                                         text = row.localizedLabel,
-                                                        color = if (isSelected) Morandi.accent else Morandi.text,
+                                                        color = if (isSelected) colors.accent else colors.text,
                                                         fontSize = 13.sp,
                                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                                     )
                                                     when {
                                                         entry.isBrushUnsupported -> BlendBadge(
                                                             text = stringResource(R.string.blend_badge_brush_unsupported),
-                                                            tint = Morandi.subText,
+                                                            tint = colors.subText,
                                                         )
                                                         entry.isBrushSpecial -> BlendBadge(
                                                             text = stringResource(R.string.blend_badge_brush_special),
-                                                            tint = Morandi.accent,
+                                                            tint = colors.accent,
                                                         )
                                                     }
                                                 }
@@ -550,7 +554,7 @@ internal fun BrushBlendModePickerDialog(
                                                 }
                                                 Text(
                                                     text = if (hintText != null) "$meta · $hintText" else meta,
-                                                    color = Morandi.subText,
+                                                    color = colors.subText,
                                                     fontSize = 10.5.sp,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
@@ -561,7 +565,7 @@ internal fun BrushBlendModePickerDialog(
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_check),
                                                     contentDescription = null,
-                                                    tint = Morandi.accent,
+                                                    tint = colors.accent,
                                                     modifier = Modifier.size(16.dp),
                                                 )
                                             }
@@ -570,7 +574,7 @@ internal fun BrushBlendModePickerDialog(
                                 }
                             }
                             }
-                            ReTopRightScrollIndicator(
+                            RevoTopRightScrollIndicator(
                                 listState = listState,
                                 topPadding = 6.dp,
                                 endPadding = 2.dp,
@@ -591,18 +595,19 @@ private fun BlendCategoryChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .pressScale(interaction, pressedScale = 0.94f)
             .clip(Theme.cornerShape(10.dp))
-            .background(if (selected) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
+            .background(if (selected) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
     ) {
         Text(
             text = label,
-            color = if (selected) Morandi.accent else Morandi.subText,
+            color = if (selected) colors.accent else colors.subText,
             fontSize = 11.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
@@ -618,7 +623,7 @@ private fun BlendBadge(text: String, tint: Color) {
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(Theme.cornerShape(4.dp))
+            .clip(RoundedCornerShape(RevoTheme.corners.xs))
             .background(tint.copy(alpha = 0.16f))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )

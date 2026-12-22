@@ -15,12 +15,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,15 +36,22 @@ import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.Project
 import com.reverie.paint.ui.components.*
 import com.reverie.paint.ui.home.book3d.AlbumBook3dOverlay
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.painting.PaintingIconButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import top.reverienook.revo.ui.RevoConfirmDialog
+import com.reverie.paint.ui.components.PaintInputDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onApplied: () -> Unit) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val comps = vm.layerComps
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -96,7 +105,7 @@ internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onAppli
     fun dismiss() {
         if (task == null) onDismiss() else if (progress > 0) task?.cancel()
     }
-    ReDialogSurface(onDismissRequest = ::dismiss, modifier = Modifier.padding(vertical = 16.dp)) {
+    RevoDialogSurface(onDismissRequest = ::dismiss, modifier = Modifier.padding(vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.layer_comps),
@@ -105,11 +114,13 @@ internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onAppli
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            ReIconButton(R.drawable.ic_x, stringResource(R.string.common_close), onTap = ::dismiss)
+            PaintingIconButton(R.drawable.ic_x, stringResource(R.string.common_close), onClick = ::dismiss)
         }
         if (progress > 0) {
             Text(stringResource(R.string.comp_rendering, progress, total), color = colors.subText)
-            ReTextButton(stringResource(R.string.common_cancel), { task?.cancel() })
+            RevoTextButton(onClick = { task?.cancel() }) {
+                Text(stringResource(R.string.common_cancel))
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f, fill = false),
@@ -126,14 +137,15 @@ internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onAppli
                     Text(stringResource(hint), color = colors.subText, fontSize = 12.sp)
                 }
                 item {
-                    ReTextButton(
-                        text = stringResource(R.string.comp_new),
+                    RevoTextButton(
                         onClick = { editIndex = -1 },
                         modifier = Modifier.fillMaxWidth(),
                         primary = true,
-                        icon = R.drawable.ic_plus,
                         enabled = enabled && task == null,
-                    )
+                    ) {
+                        Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(16.dp))
+                        Text(stringResource(R.string.comp_new))
+                    }
                 }
                 itemsIndexed(comps.items) { index, comp ->
                     CompRow(
@@ -162,7 +174,7 @@ internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onAppli
                             color = colors.text,
                             fontSize = 13.sp,
                         )
-                        ReSwitch(comps.includeNew, { include ->
+                        RevoSwitch(comps.includeNew, { include ->
                             runTask { check(vm.editLayerComps { it.copy(includeNew = include) }) }
                         }, enabled = enabled && task == null)
                     }
@@ -171,8 +183,7 @@ internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onAppli
             }
             if (comps.items.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReTextButton(
-                        stringResource(R.string.book3d_open),
+                    RevoTextButton(
                         onClick = {
                             runTask(comps.items.size) {
                                 vm.previewLayerComps({ progress = it }) { rendered ->
@@ -193,18 +204,19 @@ internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onAppli
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        icon = R.drawable.ic_book_3d,
                         enabled = canRender && task == null,
-                        fontSize = 12.sp,
-                    )
-                    ReTextButton(
-                        stringResource(R.string.comp_export_all),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_book_3d), null, Modifier.size(16.dp))
+                        Text(stringResource(R.string.book3d_open), fontSize = 12.sp)
+                    }
+                    RevoTextButton(
                         onClick = { zip.launch("${vm.docName}.zip") },
                         modifier = Modifier.weight(1f),
-                        icon = R.drawable.ic_export,
                         enabled = canRender && task == null,
-                        fontSize = 12.sp,
-                    )
+                    ) {
+                        Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
+                        Text(stringResource(R.string.comp_export_all), fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -223,10 +235,14 @@ internal fun LayerCompsDialog(vm: PaintViewModel, onDismiss: () -> Unit, onAppli
         )
     }
     deleteTarget?.let { target ->
-        ReConfirmDialog(
+        RevoConfirmDialog(
+            icon = {
+                Icon(painterResource(R.drawable.ic_alert_triangle), null, Modifier.size(20.dp))
+            },
             title = stringResource(R.string.common_delete),
             message = stringResource(R.string.comp_delete, target.name),
-            onDismiss = { deleteTarget = null },
+            onDismissRequest = { deleteTarget = null },
+            cancelText = stringResource(R.string.common_cancel),
             confirmText = stringResource(R.string.common_delete),
             isDestructive = true,
             onConfirm = {
@@ -264,14 +280,14 @@ private fun CompRow(
     delete: () -> Unit,
     export: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.corners.card)).background(colors.panel)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(RevoTheme.corners.card)).background(colors.panel)
             .clickable(enabled = enabled, onClickLabel = stringResource(R.string.common_apply), onClick = apply)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ReIconButton(R.drawable.ic_eye, stringResource(R.string.common_apply), apply, enabled = enabled)
+        PaintingIconButton(R.drawable.ic_eye, stringResource(R.string.common_apply), apply, enabled = enabled)
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(comp.name, color = colors.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -280,9 +296,9 @@ private fun CompRow(
                 fontSize = 11.sp,
             )
         }
-        ReIconButton(R.drawable.ic_refresh, stringResource(R.string.comp_replace), replace, enabled = enabled)
-        ReIconButton(R.drawable.ic_export, stringResource(R.string.comp_png), export, enabled = canRender)
-        ReIconButton(R.drawable.ic_trash, stringResource(R.string.common_delete), delete, enabled = enabled)
+        PaintingIconButton(R.drawable.ic_refresh, stringResource(R.string.comp_replace), replace, enabled = enabled)
+        PaintingIconButton(R.drawable.ic_export, stringResource(R.string.comp_png), export, enabled = canRender)
+        PaintingIconButton(R.drawable.ic_trash, stringResource(R.string.common_delete), delete, enabled = enabled)
     }
 }
 
@@ -293,10 +309,10 @@ private fun CompEditor(
     onDismiss: () -> Unit,
     onSave: (String, Boolean) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var name by remember { mutableStateOf(existing?.name ?: defaultName) }
     var style by remember { mutableStateOf(existing?.recordsStyle == true) }
-    ReDialogSurface(onDismissRequest = onDismiss) {
+    PaintInputDialog(onDismissRequest = onDismiss, containerColor = colors.panel) {
         Column(
             Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -314,7 +330,7 @@ private fun CompEditor(
                     fontSize = 13.sp,
                 )
             }
-            ReTextInput(name, { name = it.take(60) }, stringResource(R.string.comp_name))
+            RevoTextInput(name, { name = it.take(60) }, stringResource(R.string.comp_name))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.comp_record_style),
@@ -322,16 +338,19 @@ private fun CompEditor(
                     color = colors.text,
                     fontSize = 13.sp,
                 )
-                ReSwitch(style, { style = it })
+                RevoSwitch(style, { style = it })
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                ReTextButton(stringResource(R.string.common_cancel), onDismiss)
-                ReTextButton(
-                    stringResource(R.string.common_save),
+                RevoTextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+                RevoTextButton(
                     onClick = { onSave(name.trim(), style) },
                     enabled = name.isNotBlank(),
                     primary = true,
-                )
+                ) {
+                    Text(stringResource(R.string.common_save))
+                }
             }
         }
     }

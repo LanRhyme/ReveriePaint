@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -45,7 +44,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -55,22 +53,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.DeviceUtils
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.AppScaleConfig
 import com.reverie.paint.model.HomeShaderPerfPolicy
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.verticalFeatherEdge
+import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.verticalFeatherEdge
 
 /**
  * 首次进入工作区配置弹窗（涵盖全新安装及尚未完成该配置的升级用户）：
@@ -126,18 +123,7 @@ fun WorkspaceSetupDialog(
 
     val scrollState = rememberScrollState()
 
-    ReDialogSurface(
-        onDismissRequest = {},
-        dismissOnBackdropTap = false,
-        modifier = Modifier.safeDrawingPadding(),
-        maxWidth = 460.dp,
-        containerColor = colors.panel,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = false,
-        ),
-    ) {
+    PaintInputDialog(onDismissRequest = {}, maxWidth = 460.dp, containerColor = colors.panel, dismissible = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -172,7 +158,7 @@ fun WorkspaceSetupDialog(
                     else R.string.workspace_setup_home_desc_off,
                 ),
             ) {
-                LiquidSegmentedBar(
+                RevoSegmentedBar(
                     count = 2,
                     selectedIndex = if (enableStudioHome) 0 else 1,
                     onSelect = { idx -> enableStudioHome = (idx == 0) },
@@ -205,9 +191,9 @@ fun WorkspaceSetupDialog(
                     else R.string.workspace_setup_shader_desc,
                 ),
                 trailing = {
-                    ReSwitch(
+                    RevoSwitch(
                         checked = enableShader,
-                        onChecked = { checked ->
+                        onCheckedChange = { checked ->
                             userTouchedShader = true
                             enableShader = checked
                         },
@@ -233,11 +219,11 @@ fun WorkspaceSetupDialog(
                     )
                 },
             ) {
-                ReSlider(
+                RevoSlider(
                     value = draftUiScale,
-                    onValue = { raw -> draftUiScale = AppScaleConfig.sanitizeUiScale(raw) },
+                    onValueChange = { raw -> draftUiScale = AppScaleConfig.sanitizeUiScale(raw) },
                     valueRange = uiMin..uiMax,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(20.dp),
                 )
             }
 
@@ -253,11 +239,11 @@ fun WorkspaceSetupDialog(
                     )
                 },
             ) {
-                ReSlider(
+                RevoSlider(
                     value = draftFontScale,
-                    onValue = { raw -> draftFontScale = AppScaleConfig.sanitizeFontScale(raw) },
+                    onValueChange = { raw -> draftFontScale = AppScaleConfig.sanitizeFontScale(raw) },
                     valueRange = fontMin..fontMax,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(20.dp),
                 )
             }
 
@@ -343,16 +329,17 @@ fun WorkspaceSetupDialog(
             )
         }
         Spacer(Modifier.height(12.dp))
-        ReTextButton(
-            text = stringResource(R.string.workspace_setup_confirm),
+        RevoTextButton(
             onClick = {
                 onComplete(enableStudioHome, enableShader, draftUiScale, draftFontScale)
             },
             primary = true,
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        )
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(R.string.workspace_setup_confirm))
+        }
     }
 }
 

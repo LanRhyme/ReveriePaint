@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,24 +42,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import top.reverienook.revo.ui.pressScale
 
 enum class StudioTab(val titleRes: Int, val iconRes: Int) {
     GENERAL(R.string.brush_studio_tab_general, R.drawable.ic_sliders),
@@ -77,7 +78,8 @@ fun BrushStudioPage(
     presetIndex: Int,
     onBack: () -> Unit,
     hazeState: HazeState? = null,
-) {
+) = PaintingRevoTheme(vm) {
+    val motion = RevoTheme.motion
     val handleClose = {
         vm.flushBrushStudioChanges()
         onBack()
@@ -190,12 +192,13 @@ fun BrushStudioPage(
 
 
 
-    val pageBg = Morandi.bg
-    val panelBg = Morandi.panel
-    val cardBg = Morandi.panelHi
-    val borderCol = Morandi.text.copy(alpha = 0.08f)
-    val textMain = Morandi.text
-    val textSub = Morandi.subText
+    val colors = RevoTheme.colors
+    val pageBg = colors.bg
+    val panelBg = colors.panel
+    val cardBg = colors.panelHi
+    val borderCol = colors.text.copy(alpha = 0.08f)
+    val textMain = colors.text
+    val textSub = colors.subText
 
     Box(
         modifier = Modifier
@@ -215,7 +218,13 @@ fun BrushStudioPage(
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReIconButton(R.drawable.ic_arrow_left, stringResource(R.string.brush_studio_back_canvas), handleClose, size = 34.dp, tint = textMain)
+                    PaintingIconButton(
+                        R.drawable.ic_arrow_left,
+                        stringResource(R.string.brush_studio_back_canvas),
+                        handleClose,
+                        size = 34.dp,
+                        tint = textMain,
+                    )
 
                     Text(
                         stringResource(R.string.brush_studio_workbench),
@@ -228,8 +237,8 @@ fun BrushStudioPage(
 
                     Box(
                         modifier = Modifier
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panelHi)
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .background(colors.panelHi)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
@@ -245,94 +254,112 @@ fun BrushStudioPage(
 
                     // 还原修改动作
                     val hasChanges = vm.hasBrushStudioChanges()
-                    ReIconButton(
+                    PaintingIconButton(
                         R.drawable.ic_refresh,
                         stringResource(R.string.brush_studio_revert_changes),
-                        onTap = {
+                        onClick = {
                             if (hasChanges) {
                                 showRevertConfirmDialog = true
                             }
                         },
-                        tint = if (hasChanges) Morandi.accent else textSub.copy(alpha = 0.45f),
+                        tint = if (hasChanges) colors.accent else textSub.copy(alpha = 0.45f),
                         iconSize = 17.dp,
                     )
 
                     // 试画台折叠切换 (仅窄屏/手机端显示)
                     if (!isWideScreen) {
-                        ReIconButton(
+                        PaintingIconButton(
                             R.drawable.ic_pencil,
                             stringResource(if (scratchpadVisible) R.string.scratchpad_collapse else R.string.scratchpad_expand),
-                            onTap = { scratchpadVisible = !scratchpadVisible },
-                            tint = if (scratchpadVisible) Morandi.accent else textSub,
+                            onClick = { scratchpadVisible = !scratchpadVisible },
+                            tint = if (scratchpadVisible) colors.accent else textSub,
                             iconSize = 17.dp,
                         )
                     }
 
                 // 新建笔刷
-                ReIconButton(R.drawable.ic_plus, stringResource(R.string.brush_studio_new_brush), { showNewBrushDialog = true }, tint = textSub, iconSize = 17.dp)
+                PaintingIconButton(
+                    R.drawable.ic_plus,
+                    stringResource(R.string.brush_studio_new_brush),
+                    { showNewBrushDialog = true },
+                    tint = textSub,
+                    iconSize = 17.dp,
+                )
 
                 // 复制笔刷
-                ReIconButton(R.drawable.ic_copy, stringResource(R.string.brush_studio_duplicate_brush), {
+                PaintingIconButton(R.drawable.ic_copy, stringResource(R.string.brush_studio_duplicate_brush), {
                     if (vm.brushPresets.any { it.index == presetIndex }) {
                         vm.duplicateBrushPreset(presetIndex)
                     }
                 }, tint = textSub, iconSize = 17.dp)
 
                 // 导入笔刷
-                ReIconButton(R.drawable.ic_export_tab, stringResource(R.string.brush_studio_import_brush), { importBrushLauncher.launch(arrayOf("*/*")) }, tint = textSub, iconSize = 17.dp)
+                PaintingIconButton(
+                    R.drawable.ic_export_tab,
+                    stringResource(R.string.brush_studio_import_brush),
+                    { importBrushLauncher.launch(arrayOf("*/*")) },
+                    tint = textSub,
+                    iconSize = 17.dp,
+                )
 
                 // 溢出菜单
                 Box {
-                    ReIconButton(R.drawable.ic_dots_vertical, stringResource(R.string.brush_studio_more_ops), { showMenu = true }, tint = textSub, iconSize = 17.dp)
+                    PaintingIconButton(
+                        R.drawable.ic_dots_vertical,
+                        stringResource(R.string.brush_studio_more_ops),
+                        { showMenu = true },
+                        tint = textSub,
+                        iconSize = 17.dp,
+                    )
 
-                    ReDropdownMenu(
+                    RevoDropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                     ) {
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.brush_studio_rename_brush),
-                            icon = R.drawable.ic_rename,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_rename) },
                             onClick = {
                                 showMenu = false
                                 showRenameDialog = true
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.brush_studio_import_thumbnail),
-                            icon = R.drawable.ic_image,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_image) },
                             onClick = {
                                 showMenu = false
                                 importThumbnailLauncher.launch("image/*")
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.brush_share_action),
-                            icon = R.drawable.ic_share,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_share) },
                             onClick = {
                                 showMenu = false
                                 preset?.let { vm.shareBrushPreset(context, it.id) }
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.brush_export_group_action),
-                            icon = R.drawable.ic_export,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_export) },
                             onClick = {
                                 showMenu = false
                                 preset?.let { exportSelection = vm.brushExportSelection(it.group) }
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.brush_studio_reset_params),
-                            icon = R.drawable.ic_refresh,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_refresh) },
                             onClick = {
                                 showMenu = false
                                 requestReset()
                             },
                         )
                         if (preset?.isBuiltIn == false) {
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.brush_studio_delete_brush),
-                                icon = R.drawable.ic_trash,
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_trash) },
                                 isDestructive = true,
                                 onClick = {
                                     showMenu = false
@@ -344,7 +371,7 @@ fun BrushStudioPage(
                 }
             }
 
-            Box(Modifier.fillMaxWidth().height(0.8.dp).background(Morandi.text.copy(alpha = 0.06f)))
+            Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
 
             // ---- 参数面板卡片内容 ----
             @Composable
@@ -362,7 +389,7 @@ fun BrushStudioPage(
                     if (possiblyModified) {
                         Text(
                             stringResource(R.string.brush_possibly_modified_hint),
-                            color = Morandi.accent,
+                            color = colors.accent,
                             fontSize = 11.sp,
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         )
@@ -370,14 +397,14 @@ fun BrushStudioPage(
                     AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
-                            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                            if (motion == RevoMotion.Off) {
                                 EnterTransition.None togetherWith ExitTransition.None
                             } else {
                                 val forward = targetState.ordinal >= initialState.ordinal
-                                (fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) {
+                                (fadeIn(motion.enterSpring()) + slideInHorizontally(motion.enterSpring()) {
                                     if (forward) it / 8 else -it / 8
                                 }).togetherWith(
-                                    fadeOut(Motion.exitTween(100)) + slideOutHorizontally(Motion.exitTween(110)) {
+                                    fadeOut(motion.exitTween(100)) + slideOutHorizontally(motion.exitTween(110)) {
                                         if (forward) -it / 8 else it / 8
                                     },
                                 )
@@ -462,7 +489,7 @@ fun BrushStudioPage(
                         }
                     }
                     }
-                    ReTopRightScrollIndicator(
+                    RevoTopRightScrollIndicator(
                         scrollState = paramScroll,
                         topPadding = 8.dp,
                         endPadding = 4.dp,
@@ -482,7 +509,7 @@ fun BrushStudioPage(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .pressScale(barInteraction)
                         .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panel)
+                        .background(colors.panel)
                         .clickable(interactionSource = barInteraction, indication = null) { scratchpadVisible = true }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -492,7 +519,7 @@ fun BrushStudioPage(
                         Icon(painterResource(R.drawable.ic_pencil), contentDescription = null, tint = textSub, modifier = Modifier.size(13.dp))
                         Text(stringResource(R.string.brush_studio_scratchpad_toggle), color = textSub, fontSize = 11.sp)
                     }
-                    Text(stringResource(R.string.scratchpad_expand), color = Morandi.accent, fontSize = 11.sp)
+                    Text(stringResource(R.string.scratchpad_expand), color = colors.accent, fontSize = 11.sp)
                 }
             }
 
@@ -519,8 +546,10 @@ fun BrushStudioPage(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .pressScale(navInteraction)
-                                            .clip(Theme.cornerShape(12.dp))
-                                            .background(if (sel) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent)
+                                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                                            .background(
+                                                if (sel) colors.accent.copy(alpha = 0.14f) else Color.Transparent,
+                                            )
                                             .clickable(interactionSource = navInteraction, indication = null) { selectedTab = tab }
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -528,13 +557,13 @@ fun BrushStudioPage(
                                         Icon(
                                             painterResource(tab.iconRes),
                                             contentDescription = null,
-                                            tint = if (sel) Morandi.accent else textSub,
+                                            tint = if (sel) colors.accent else textSub,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Text(
                                             text = stringResource(tab.titleRes),
-                                            color = if (sel) Morandi.accent else textMain,
+                                            color = if (sel) colors.accent else textMain,
                                             fontSize = 13.5.sp,
                                             fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1,
@@ -543,12 +572,18 @@ fun BrushStudioPage(
                                 }
                             }
 
-                            Box(modifier = Modifier.width(0.8.dp).fillMaxHeight().background(Morandi.text.copy(alpha = 0.06f)))
+                            Box(
+                                modifier = Modifier
+                                    .width(0.8.dp).fillMaxHeight().background(colors.text.copy(alpha = 0.06f)),
+                            )
 
                             ParameterCards(modifier = Modifier.weight(1f).fillMaxHeight().background(pageBg))
                         }
 
-                        Box(modifier = Modifier.width(0.8.dp).fillMaxHeight().background(Morandi.text.copy(alpha = 0.06f)))
+                        Box(
+                            modifier = Modifier
+                                .width(0.8.dp).fillMaxHeight().background(colors.text.copy(alpha = 0.06f)),
+                        )
 
                         // 右侧独立全高试画板
                         BrushStudioScratchpadPanel(
@@ -585,7 +620,7 @@ fun BrushStudioPage(
                                     modifier = Modifier
                                         .pressScale(tabInteraction)
                                         .clip(Theme.cornerShape(10.dp))
-                                        .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
+                                        .background(if (sel) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
                                         .clickable(interactionSource = tabInteraction, indication = null) { selectedTab = tab }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
                                 ) {
@@ -596,12 +631,12 @@ fun BrushStudioPage(
                                         Icon(
                                             painterResource(tab.iconRes),
                                             contentDescription = null,
-                                            tint = if (sel) Morandi.accent else textSub,
+                                            tint = if (sel) colors.accent else textSub,
                                             modifier = Modifier.size(13.dp),
                                         )
                                         Text(
                                             stringResource(tab.titleRes),
-                                            color = if (sel) Morandi.accent else textMain,
+                                            color = if (sel) colors.accent else textMain,
                                             fontSize = 11.5.sp,
                                             fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                         )
@@ -610,7 +645,7 @@ fun BrushStudioPage(
                             }
                         }
 
-                        Box(Modifier.fillMaxWidth().height(0.8.dp).background(Morandi.text.copy(alpha = 0.06f)))
+                        Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
 
                         if (scratchpadVisible) {
                             // 固定档位切换高度，避免 animateDpAsState 每帧触发 onSizeChanged 导致试画板重建/闪烁风暴
@@ -632,7 +667,7 @@ fun BrushStudioPage(
                             CollapsedScratchpadBar()
                         }
 
-                        Box(Modifier.fillMaxWidth().height(0.8.dp).background(Morandi.text.copy(alpha = 0.06f)))
+                        Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
                         ParameterCards(modifier = Modifier.fillMaxWidth().weight(1f))
                     }
                 }
@@ -709,37 +744,30 @@ fun BrushStudioPage(
                     showNewBrushDialog = false
                     Toast.makeText(context, brushCreatedToast, Toast.LENGTH_SHORT).show()
                 },
-                cardBg = cardBg,
-                textMain = textMain,
-                textSub = textSub,
-                borderCol = borderCol,
             )
         }
 
         if (showRenameDialog && preset != null) {
             TextInputGuard(vm)
-            StudioRenameDialog(
+            RenameBrushPresetDialog(
                 initialName = preset.name,
                 onDismiss = { showRenameDialog = false },
                 onRename = { newName ->
                     vm.renameBrushPreset(presetIndex, newName)
                     showRenameDialog = false
                 },
-                cardBg = cardBg,
-                textMain = textMain,
-                textSub = textSub,
-                borderCol = borderCol,
             )
         }
 
         // 还原修改确认弹窗
         if (showRevertConfirmDialog) {
-            ReConfirmDialog(
+            RevoConfirmDialog(
                 title = stringResource(R.string.brush_studio_revert_changes),
                 message = stringResource(R.string.brush_studio_revert_confirm),
+                cancelText = stringResource(R.string.common_cancel),
                 confirmText = stringResource(R.string.common_confirm),
                 onConfirm = {
-                    if (reverting) return@ReConfirmDialog
+                    if (reverting) return@RevoConfirmDialog
                     reverting = true
                     vm.revertBrushStudioSnapshot { ok ->
                         reverting = false
@@ -747,7 +775,7 @@ fun BrushStudioPage(
                         Toast.makeText(context, if (ok) revertToast else revertFailed, Toast.LENGTH_SHORT).show()
                     }
                 },
-                onDismiss = { if (!reverting) showRevertConfirmDialog = false },
+                onDismissRequest = { if (!reverting) showRevertConfirmDialog = false },
             )
         }
 

@@ -63,16 +63,15 @@ import com.reverie.paint.ui.painting.panels.toolIcon
 import com.reverie.paint.model.CustomToolIcon
 import com.reverie.paint.model.CustomToolIconCodec
 import com.reverie.paint.model.Tool
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.BUILTIN_TOOL_ICON_CATALOG
-import com.reverie.paint.ui.painting.panels.ToolIconGlyph
 import com.reverie.paint.ui.painting.panels.displayName
 import com.reverie.paint.ui.painting.panels.usesColorSelectEmphasis
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlinx.coroutines.launch
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 private val QUICK_TEXT_SYMBOLS = listOf(
     "🖌️", "✏️", "🖍️", "✒️", "🧽", "🎨",
@@ -302,20 +301,19 @@ fun CustomIconEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.tool_icon_restore_default),
+                    RevoTextButton(
                         onClick = {
                             vm.setCustomIconForKey(targetKey, null)
                             onDismiss()
                         },
-                        textColor = Morandi.subText,
-                    )
+                        contentColor = Morandi.subText,
+                    ) {
+                        Text(stringResource(R.string.tool_icon_restore_default))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
-                            onClick = onDismiss,
-                            textColor = Morandi.subText,
-                        )
+                        RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                            Text(stringResource(R.string.common_cancel))
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(Theme.cornerShape(8.dp))
@@ -575,9 +573,9 @@ private fun ImageIconTabContent(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            ReSwitch(
+            RevoSwitch(
                 checked = tintWithTheme,
-                onChecked = onToggleTint,
+                onCheckedChange = onToggleTint,
             )
         }
 

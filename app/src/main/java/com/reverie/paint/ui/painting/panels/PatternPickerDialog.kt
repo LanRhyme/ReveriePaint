@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -30,15 +29,16 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.FillPattern
 import com.reverie.paint.core.PatternLibrary
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.Morandi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoTextButton
 
 @Composable
 internal fun PatternPickerDialog(
@@ -78,7 +78,7 @@ internal fun PatternPickerDialog(
         if (uri != null) load { PatternLibrary.import(context, uri) }
     }
     fileToDelete?.let { target ->
-        ReConfirmDialog(
+        RevoConfirmDialog(
             title = stringResource(R.string.pattern_delete_title),
             message = stringResource(R.string.pattern_delete_confirm),
             confirmText = stringResource(R.string.common_delete),
@@ -92,7 +92,8 @@ internal fun PatternPickerDialog(
                     files = withContext(Dispatchers.IO) { PatternLibrary.list(context) }
                 }
             },
-            onDismiss = { fileToDelete = null },
+            onDismissRequest = { fileToDelete = null },
+            icon = { PaintingMenuIcon(R.drawable.ic_alert_triangle) },
         )
     }
     selected?.let { pattern ->
@@ -119,7 +120,7 @@ internal fun PatternPickerDialog(
             })
         return
     }
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = { if (!busy) onDismiss() },
         dismissOnBackdropTap = !busy,
         maxWidth = 480.dp,
@@ -139,13 +140,14 @@ internal fun PatternPickerDialog(
                 color = Morandi.subText,
                 fontSize = 13.sp,
             )
-            ReTextButton(
-                text = stringResource(R.string.pattern_import),
+            RevoTextButton(
                 onClick = { importer.launch("image/*") },
                 primary = true,
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                Text(stringResource(R.string.pattern_import))
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Morandi.accent)
             if (failed) Text(stringResource(R.string.pattern_import_failed), color = Morandi.error, fontSize = 13.sp)
             if (files.isEmpty() && !busy) {
@@ -178,19 +180,17 @@ internal fun PatternPickerDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onUseColor != null) {
-                    ReTextButton(
-                        text = stringResource(R.string.pattern_use_color),
+                    RevoTextButton(
                         onClick = { onUseColor(); onDismiss() },
                         enabled = !busy,
-                        textColor = Morandi.accent,
-                    )
+                        contentColor = Morandi.accent,
+                    ) {
+                        Text(stringResource(R.string.pattern_use_color))
+                    }
                 }
-                ReTextButton(
-                    text = stringResource(R.string.common_close),
-                    onClick = onDismiss,
-                    enabled = !busy,
-                    textColor = Morandi.subText,
-                )
+                RevoTextButton(onClick = onDismiss, enabled = !busy, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.common_close))
+                }
             }
         }
     }

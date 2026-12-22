@@ -61,13 +61,14 @@ import com.reverie.paint.core.animationTrimAudioClipRight
 import com.reverie.paint.core.scrubAudioAtFrame
 import com.reverie.paint.model.AnimationAudioClips
 import com.reverie.paint.model.AudioClip
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReSlider
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoSlider
 
 private val AUDIO_ROW_H = 36.dp
 private val AUDIO_CONTAINER_MAX_H = 96.dp
@@ -474,7 +475,7 @@ private fun AudioTrackRow(
     }
 
     if (showRemoveConfirm) {
-        ReConfirmDialog(
+        RevoConfirmDialog(
             title = stringResource(R.string.anim_audio_remove_title),
             message = stringResource(R.string.anim_audio_remove_message, shortName),
             confirmText = stringResource(R.string.anim_audio_remove_confirm),
@@ -484,7 +485,8 @@ private fun AudioTrackRow(
                 showRemoveConfirm = false
                 vm.animationRemoveAudio(clip.name)
             },
-            onDismiss = { showRemoveConfirm = false },
+            onDismissRequest = { showRemoveConfirm = false },
+            icon = { PaintingMenuIcon(R.drawable.ic_alert_triangle) },
         )
     }
 }
@@ -501,7 +503,7 @@ private fun AudioTrackOptionsPopup(
 ) {
     var localVol by remember(clip.name, clip.volume) { mutableFloatStateOf(clip.volume) }
 
-    ReDropdownMenu(
+    RevoDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         minWidth = 204.dp,
@@ -541,12 +543,11 @@ private fun AudioTrackOptionsPopup(
                     fontWeight = FontWeight.Medium,
                 )
             }
-            ReSlider(
+            RevoSlider(
                 value = localVol,
-                onValue = { localVol = it.coerceIn(0f, 1f) },
-                onRelease = { onVolumeChange(localVol) },
-                modifier = Modifier.fillMaxWidth(),
-                height = 18,
+                onValueChange = { localVol = it.coerceIn(0f, 1f) },
+                onValueChangeFinished = { onVolumeChange(localVol) },
+                modifier = Modifier.fillMaxWidth().height(18.dp),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

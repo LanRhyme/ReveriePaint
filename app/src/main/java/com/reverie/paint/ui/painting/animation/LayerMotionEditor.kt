@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -30,10 +32,15 @@ import com.reverie.paint.model.LayerPose
 import com.reverie.paint.model.MotionEase
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.ui.components.*
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 @Composable
 internal fun MotionTrackButton(vm: PaintViewModel) {
@@ -172,24 +179,47 @@ private fun MotionKeyEditor(
                 if (editable) {
                     val prev = keys.lastOrNull { it.frame < frame }
                     val next = keys.firstOrNull { it.frame > frame }
-                    ReIconButton(R.drawable.ic_arrow_left, stringResource(R.string.anim_motion_prev),
-                        { prev?.let { vm.animationSeek(it.frame) } }, enabled = prev != null)
-                    ReTextButton(
-                        stringResource(if (keyed) R.string.anim_motion_delete else R.string.anim_motion_add, frame + 1),
-                        onClick = { edit(if (keyed) null else pose) },
-                        icon = if (keyed) R.drawable.ic_trash else R.drawable.ic_plus, fontSize = 12.sp,
+                    PaintingIconButton(
+                        R.drawable.ic_arrow_left,
+                        stringResource(R.string.anim_motion_prev),
+                        { prev?.let { vm.animationSeek(it.frame) } },
+                        enabled = prev != null,
                     )
-                    ReIconButton(R.drawable.ic_arrow_left, stringResource(R.string.anim_motion_next),
-                        { next?.let { vm.animationSeek(it.frame) } }, Modifier.rotate(180f), enabled = next != null)
+                    RevoTextButton(onClick = { edit(if (keyed) null else pose) }) {
+                        Icon(
+                            painterResource(if (keyed) R.drawable.ic_trash else R.drawable.ic_plus),
+                            null,
+                            Modifier.size(16.dp),
+                        )
+                        Text(
+                            stringResource(
+                                if (keyed) R.string.anim_motion_delete else R.string.anim_motion_add,
+                                frame + 1,
+                            ),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    PaintingIconButton(
+                        R.drawable.ic_arrow_left,
+                        stringResource(R.string.anim_motion_next),
+                        { next?.let { vm.animationSeek(it.frame) } },
+                        Modifier.rotate(180f),
+                        enabled = next != null,
+                    )
                 }
-                ReIconButton(R.drawable.ic_x, stringResource(R.string.common_close), close)
+                PaintingIconButton(R.drawable.ic_x, stringResource(R.string.common_close), close)
             }
             if (editable) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.anim_motion_pose, pose.tx.roundToInt(), pose.ty.roundToInt()),
                         Modifier.weight(1f), color = Morandi.subText, fontSize = 11.sp)
-                    ReIconButton(R.drawable.ic_rotate_ccw, stringResource(R.string.anim_motion_reset),
-                        { edit(pose.copy(tx = 0f, ty = 0f)) }, size = 26.dp, iconSize = 15.dp)
+                    PaintingIconButton(
+                        R.drawable.ic_rotate_ccw,
+                        stringResource(R.string.anim_motion_reset),
+                        { edit(pose.copy(tx = 0f, ty = 0f)) },
+                        size = 26.dp,
+                        iconSize = 15.dp,
+                    )
                     MotionCurveMenu(pose) { edit(it) }
                 }
                 MotionSlider(stringResource(R.string.anim_motion_scale, (pose.scale * 100).roundToInt()),
@@ -208,9 +238,14 @@ private fun MotionSlider(label: String, value: Float, range: ClosedFloatingPoint
                          reset: Float, change: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(96.dp), color = Morandi.text, fontSize = 12.sp)
-        ReSlider(value, change, Modifier.weight(1f), valueRange = range)
-        ReIconButton(R.drawable.ic_rotate_ccw, stringResource(R.string.common_reset),
-            { change(reset) }, size = 26.dp, iconSize = 15.dp)
+        RevoSlider(value, change, modifier = Modifier.weight(1f).height(20.dp), valueRange = range)
+        PaintingIconButton(
+            R.drawable.ic_rotate_ccw,
+            stringResource(R.string.common_reset),
+            { change(reset) },
+            size = 26.dp,
+            iconSize = 15.dp,
+        )
     }
 }
 
@@ -228,11 +263,13 @@ private fun MotionCurveMenu(pose: LayerPose, onSelect: (LayerPose) -> Unit) {
     val labels = listOf(R.string.anim_motion_linear, R.string.anim_motion_in, R.string.anim_motion_out,
         R.string.anim_motion_smooth, R.string.anim_motion_hold, R.string.anim_motion_custom)
     Box {
-        ReTextButton(stringResource(labels[ease.ordinal]), { open = true }, icon = R.drawable.ic_chevron_down,
-            fontSize = 12.sp)
-        ReDropdownMenu(open, { open = false }) {
+        RevoTextButton(onClick = { open = true }) {
+            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(16.dp))
+            Text(stringResource(labels[ease.ordinal]), fontSize = 12.sp)
+        }
+        RevoDropdownMenu(open, { open = false }) {
             for (item in MotionEase.entries) {
-                ReDropdownMenuItem(stringResource(labels[item.ordinal]), {
+                RevoDropdownMenuItem(stringResource(labels[item.ordinal]), {
                     open = false
                     if (item == MotionEase.CUSTOM) editing = true else onSelect(pose.copy(ease = item))
                 },

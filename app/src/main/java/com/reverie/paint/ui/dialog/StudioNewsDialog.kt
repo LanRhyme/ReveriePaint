@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,12 +60,13 @@ import com.reverie.paint.model.StudioNewsActionType
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.StudioNewsTone
 import com.reverie.paint.ui.components.MarkdownView
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 internal fun StudioNewsDialog(
@@ -110,7 +110,7 @@ internal fun StudioNewsDialog(
                 .widthIn(max = 560.dp)
                 .heightIn(max = 660.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -167,13 +167,13 @@ internal fun StudioNewsDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ReChip(
+                        RevoChip(
                             text = stringResource(R.string.home_news_changelog_btn),
-                            onTap = onOpenChangelog,
+                            onClick = onOpenChangelog,
                         )
-                        ReIconButton(
-                            desc = refreshDesc,
-                            onTap = { if (!isRefreshing) onRefresh() },
+                        RevoIconButton(
+                            description = refreshDesc,
+                            onClick = { if (!isRefreshing) onRefresh() },
                             enabled = !isRefreshing,
                             size = 34.dp,
                         ) { tint, iconSize ->
@@ -192,11 +192,7 @@ internal fun StudioNewsDialog(
                                 )
                             }
                         }
-                        ReIconButton(
-                            desc = closeDesc,
-                            onTap = onDismiss,
-                            size = 34.dp,
-                        ) { tint, iconSize ->
+                        RevoIconButton(description = closeDesc, onClick = onDismiss, size = 34.dp) { tint, iconSize ->
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = closeDesc,
@@ -228,10 +224,10 @@ internal fun StudioNewsDialog(
                         contentPadding = PaddingValues(end = 4.dp),
                     ) {
                         items(safeItems, key = { it.id }) { entry ->
-                            ReChip(
+                            RevoChip(
                                 text = entry.title,
                                 selected = entry.id == activeItem?.id,
-                                onTap = { selectedId = entry.id },
+                                onClick = { selectedId = entry.id },
                             )
                         }
                     }
@@ -364,11 +360,13 @@ internal fun StudioNewsDialog(
                             }
                         }
 
-                        ReTopRightScrollIndicator(
-                            scrollState = detailScroll,
-                            topPadding = 6.dp,
-                            endPadding = 6.dp,
-                        )
+                        PaintRevoTheme {
+                            RevoTopRightScrollIndicator(
+                                scrollState = detailScroll,
+                                topPadding = 6.dp,
+                                endPadding = 6.dp,
+                            )
+                        }
                     }
 
                     val action = activeItem.action
@@ -387,11 +385,7 @@ internal fun StudioNewsDialog(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ReTextButton(
-                                text = actionLabel,
-                                primary = true,
-                                onClick = { onTriggerAction(action) },
-                            )
+                            RevoTextButton(primary = true, onClick = { onTriggerAction(action) }) { Text(actionLabel) }
                         }
                     }
                 }

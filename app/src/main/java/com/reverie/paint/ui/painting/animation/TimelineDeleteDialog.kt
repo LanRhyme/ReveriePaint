@@ -23,10 +23,10 @@ import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationConfirmDeleteTrack
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 @Composable
 internal fun TimelineDeleteDialog(vm: PaintViewModel) {
@@ -58,18 +58,17 @@ internal fun TimelineDeleteDialog(vm: PaintViewModel) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = { vm.anim.deleteTrackRequest = null },
-                    textColor = Morandi.subText,
-                )
+                RevoTextButton(onClick = { vm.anim.deleteTrackRequest = null }, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.cancel))
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = stringResource(R.string.anim_delete_track_confirm),
+                RevoTextButton(
                     onClick = { vm.animationConfirmDeleteTrack(request) },
                     containerColor = Morandi.error,
                     contentColor = Color.White,
-                )
+                ) {
+                    Text(stringResource(R.string.anim_delete_track_confirm))
+                }
             }
         }
     }

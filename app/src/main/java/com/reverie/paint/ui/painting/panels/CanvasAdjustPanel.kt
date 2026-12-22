@@ -87,14 +87,12 @@ import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
 import com.reverie.paint.model.resolveEdgeAnchor
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.abs
@@ -102,6 +100,8 @@ import kotlin.math.roundToInt
 import com.reverie.paint.core.applyCanvasAdjustment
 import com.reverie.paint.core.exitCanvasAdjustMode
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 /** 面板拖拽时与屏幕边缘/顶栏保持的最小安全间距 */
 private val PANEL_EDGE_MARGIN = 12.dp
@@ -460,8 +460,7 @@ fun CanvasAdjustPanel(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ReTextButton(
-                                text = stringResource(R.string.common_cancel),
+                            RevoTextButton(
                                 onClick = {
                                     focusManager.clearFocus()
                                     vm.exitCanvasAdjustMode()
@@ -469,10 +468,10 @@ fun CanvasAdjustPanel(
                                 modifier = Modifier.weight(1f),
                                 containerColor = Morandi.panelHi,
                                 contentColor = Morandi.text,
-                                fontSize = 13.sp,
-                            )
-                            ReTextButton(
-                                text = stringResource(R.string.canvas_adjust_apply),
+                            ) {
+                                Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
+                            }
+                            RevoTextButton(
                                 onClick = {
                                     focusManager.clearFocus()
                                     vm.applyCanvasAdjustment()
@@ -480,9 +479,13 @@ fun CanvasAdjustPanel(
                                 modifier = Modifier.weight(1f),
                                 containerColor = Morandi.accent,
                                 contentColor = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            ) {
+                                Text(
+                                    stringResource(R.string.canvas_adjust_apply),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
@@ -551,10 +554,11 @@ private fun AdjustPanelHeader(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        ReIconButton(
+        PaintingIconButton(
             icon = if (collapsed) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down,
-            desc = stringResource(if (collapsed) R.string.canvas_adjust_expand else R.string.canvas_adjust_collapse),
-            onTap = {
+            description =
+                stringResource(if (collapsed) R.string.canvas_adjust_expand else R.string.canvas_adjust_collapse),
+            onClick = {
                 onClearFocus()
                 vm.isCanvasAdjustPanelCollapsed = !collapsed
             },

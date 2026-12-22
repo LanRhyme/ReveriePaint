@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.core.brushstore.ResourceDirs
 import android.content.Context
 import android.graphics.Bitmap
@@ -25,14 +26,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,16 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
@@ -82,6 +75,9 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 data class BrushTipItem(val filename: String, val name: String, val isCustom: Boolean, val bitmap: Bitmap?)
 
@@ -423,7 +419,7 @@ internal fun buildPatternItems(context: Context): List<PatternItem> {
 internal fun PatternThumb(filename: String, contentDescription: String?) {
     val context = LocalContext.current
     if (filename.isBlank()) {
-        Box(Modifier.size(24.dp).clip(Theme.cornerShape(4.dp)).background(Morandi.panel))
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
         return
     }
     val cached = remember(filename) { BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX) }
@@ -440,7 +436,7 @@ internal fun PatternThumb(filename: String, contentDescription: String?) {
             modifier = Modifier.fillMaxSize().padding(2.dp),
         )
     } else {
-        Box(Modifier.size(24.dp).clip(Theme.cornerShape(4.dp)).background(Morandi.panel))
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
     }
 }
 
@@ -456,6 +452,7 @@ internal fun BrushPatternPickerModal(
     textMain: Color,
     textSub: Color,
 ) {
+    val colors = RevoTheme.colors
     var filterCategoryIndex by remember { mutableIntStateOf(0) }
     val categories = listOf(
         R.string.brush_studio_tip_filter_all,
@@ -478,7 +475,7 @@ internal fun BrushPatternPickerModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Morandi.scrim)
+                .background(colors.scrim)
                 .noRippleClickable(onDismiss),
             contentAlignment = Alignment.Center,
         ) {
@@ -487,8 +484,8 @@ internal fun BrushPatternPickerModal(
                     .widthIn(min = 320.dp, max = 560.dp)
                     .fillMaxWidth(0.88f)
                     .fillMaxHeight(0.78f)
-                    .clip(Theme.cornerShape(20.dp))
-                    .background(Morandi.panel)
+                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .background(colors.panel)
                     .noRippleClickable {},
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
@@ -510,8 +507,8 @@ internal fun BrushPatternPickerModal(
                         Row(
                             modifier = Modifier
                                 .pressScale(importInteraction)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.panelHi)
+                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .background(colors.panelHi)
                                 .clickable(interactionSource = importInteraction, indication = null) { onImportPattern() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -523,23 +520,30 @@ internal fun BrushPatternPickerModal(
 
                         Spacer(Modifier.width(8.dp))
 
-                        ReIconButton(R.drawable.ic_x, stringResource(R.string.common_close), onDismiss, size = 28.dp, tint = textSub, iconSize = 16.dp)
+                        PaintingIconButton(
+                            R.drawable.ic_x,
+                            stringResource(R.string.common_close),
+                            onDismiss,
+                            size = 28.dp,
+                            tint = textSub,
+                            iconSize = 16.dp,
+                        )
                     }
 
                     Spacer(Modifier.height(10.dp))
 
                     // Category Filter Bar
-                    LiquidSegmentedBar(
+                    RevoSegmentedBar(
                         count = categories.size,
                         selectedIndex = filterCategoryIndex,
                         onSelect = { filterCategoryIndex = it },
                         modifier = Modifier.fillMaxWidth().height(32.dp),
-                        trackColor = Morandi.panelHi,
-                        pillColor = Morandi.accent,
+                        trackColor = colors.panelHi,
+                        pillColor = colors.accent,
                     ) { idx, isActive ->
                         Text(
                             text = stringResource(categories[idx]),
-                            color = if (isActive) Morandi.onAccent else textSub,
+                            color = if (isActive) colors.onAccent else textSub,
                             fontSize = 11.5.sp,
                             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
@@ -548,7 +552,7 @@ internal fun BrushPatternPickerModal(
                     }
 
                     Spacer(Modifier.height(12.dp))
-                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(Morandi.text.copy(alpha = 0.06f)))
+                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
                     Spacer(Modifier.height(12.dp))
 
                     LazyVerticalGrid(
@@ -566,7 +570,7 @@ internal fun BrushPatternPickerModal(
                                 modifier = Modifier
                                     .pressScale(itemInteraction)
                                     .clip(Theme.cornerShape(10.dp))
-                                    .background(if (isSelected) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
+                                    .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.panelHi)
                                     .clickable(interactionSource = itemInteraction, indication = null) {
                                         onSelectPattern(item.filename)
                                     }
@@ -576,7 +580,7 @@ internal fun BrushPatternPickerModal(
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(Theme.cornerShape(6.dp))
-                                        .background(Morandi.panel),
+                                        .background(colors.panel),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(6.dp)))
@@ -584,7 +588,7 @@ internal fun BrushPatternPickerModal(
                                 }
                                 Text(
                                     text = item.name,
-                                    color = if (isSelected) Morandi.accent else textMain,
+                                    color = if (isSelected) colors.accent else textMain,
                                     fontSize = 10.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

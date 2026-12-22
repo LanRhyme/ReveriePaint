@@ -18,6 +18,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import dev.chrisbanes.haze.HazeStyle
@@ -25,6 +27,8 @@ import dev.chrisbanes.haze.HazeTint
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -38,13 +42,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Surface
-import androidx.compose.ui.window.Dialog
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.Theme
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,13 +63,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,7 +89,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -118,15 +115,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.mutableStateListOf
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSectionTitle
-import com.reverie.paint.ui.components.ReTextInput
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GradientGgrCodec
@@ -144,6 +135,11 @@ import androidx.compose.ui.platform.LocalContext
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.reverie.paint.ui.components.PaintInputDialog
+import top.reverienook.revo.ui.RevoSectionTitle
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
 
 class CustomGradStop(
     val id: Long,
@@ -305,7 +301,7 @@ internal fun CustomGradientEditor(
     onReverseToggle: () -> Unit,
     onGradientChanged: () -> Unit,
     vm: com.reverie.paint.core.PaintViewModel? = null,
-) {
+) = PaintRevoTheme {
     var selectedStopId by remember { mutableLongStateOf(stops.firstOrNull()?.id ?: 0L) }
     var showColorPicker by remember { mutableStateOf(false) }
     val currentOnGradientChanged by rememberUpdatedState(onGradientChanged)
@@ -700,36 +696,30 @@ internal fun CustomGradientEditor(
         }
 
         // ---- 我的色卡: 保存当前渐变 / 导入 .ggr / 导出 .ggr ----
-        ReSectionTitle(stringResource(R.string.gradient_map_swatches))
+        RevoSectionTitle(stringResource(R.string.gradient_map_swatches))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ReTextButton(
-                text = stringResource(R.string.gradient_map_swatch_save),
-                onClick = { showSaveSwatchDialog = true },
-                icon = R.drawable.ic_save,
-                fontSize = 11.sp,
-                modifier = Modifier.weight(1f),
-            )
-            ReTextButton(
-                text = stringResource(R.string.gradient_map_swatch_import),
-                onClick = { importSwatchLauncher.launch("*/*") },
-                icon = R.drawable.ic_import,
-                fontSize = 11.sp,
-                modifier = Modifier.weight(1f),
-            )
-            ReTextButton(
-                text = stringResource(R.string.gradient_map_swatch_export),
+            RevoTextButton(onClick = { showSaveSwatchDialog = true }, modifier = Modifier.weight(1f)) {
+                Icon(painterResource(R.drawable.ic_save), null, Modifier.size(16.dp))
+                Text(stringResource(R.string.gradient_map_swatch_save), fontSize = 11.sp)
+            }
+            RevoTextButton(onClick = { importSwatchLauncher.launch("*/*") }, modifier = Modifier.weight(1f)) {
+                Icon(painterResource(R.drawable.ic_import), null, Modifier.size(16.dp))
+                Text(stringResource(R.string.gradient_map_swatch_import), fontSize = 11.sp)
+            }
+            RevoTextButton(
                 onClick = {
                     val name = lastAppliedSwatchName ?: exportDefaultName
                     exportSwatchLauncher.launch(ImageImportHelper.sanitizeFileName(name, "gradient") + ".ggr")
                 },
-                icon = R.drawable.ic_export,
-                fontSize = 11.sp,
                 modifier = Modifier.weight(1f),
-            )
+            ) {
+                Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
+                Text(stringResource(R.string.gradient_map_swatch_export), fontSize = 11.sp)
+            }
         }
 
         if (swatches.isEmpty()) {
@@ -772,13 +762,13 @@ internal fun CustomGradientEditor(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
-                                ReIconButton(
+                                PaintingIconButton(
                                     icon = R.drawable.ic_trash,
-                                    desc = stringResource(R.string.gradient_map_swatch_delete),
-                                    onTap = { persistSwatches(swatches.filterNot { it.id == swatch.id }) },
+                                    description = stringResource(R.string.gradient_map_swatch_delete),
+                                    onClick = { persistSwatches(swatches.filterNot { it.id == swatch.id }) },
                                     size = 26.dp,
                                     iconSize = 13.dp,
-                                    tint = Morandi.subText,
+                                    tint = RevoTheme.colors.subText,
                                 )
                             }
                         }
@@ -790,56 +780,59 @@ internal fun CustomGradientEditor(
 
         if (showSaveSwatchDialog) {
             vm?.let { TextInputGuard(it) }
-            ReDialogSurface(
+            PaintInputDialog(
                 onDismissRequest = { showSaveSwatchDialog = false },
-                containerColor = Morandi.panel,
+                containerColor = RevoTheme.colors.panel,
                 maxWidth = 360.dp,
             ) {
-                Text(
-                    text = stringResource(R.string.gradient_map_swatch_name_title),
-                    color = Morandi.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(12.dp))
-                ReTextInput(
-                    value = newSwatchName,
-                    onValueChange = { newSwatchName = it },
-                    placeholder = stringResource(R.string.gradient_preset_name_hint),
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ReTextButton(
-                        stringResource(R.string.common_cancel),
-                        { showSaveSwatchDialog = false },
-                        textColor = Morandi.subText,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.gradient_map_swatch_save),
-                        onClick = {
-                            val payload = currentStops()
-                            if (payload.size >= 2) {
-                                val name = newSwatchName.trim().ifEmpty { defaultSwatchName }
-                                persistSwatches(
-                                    swatches + GradientPreset(
-                                        id = "swatch_${System.currentTimeMillis()}",
-                                        nameStr = name,
-                                        stops = payload,
-                                    ),
-                                )
-                                lastAppliedSwatchName = name
-                            }
-                            newSwatchName = ""
-                            showSaveSwatchDialog = false
-                        },
-                        primary = true,
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = stringResource(R.string.gradient_map_swatch_name_title),
+                        color = Morandi.text,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                    Spacer(Modifier.height(12.dp))
+                    RevoTextInput(
+                        value = newSwatchName,
+                        onValueChange = { newSwatchName = it },
+                        placeholder = stringResource(R.string.gradient_preset_name_hint),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RevoTextButton(
+                            onClick = { showSaveSwatchDialog = false },
+                            contentColor = RevoTheme.colors.subText,
+                        ) {
+                            Text(stringResource(R.string.common_cancel))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        RevoTextButton(
+                            onClick = {
+                                val payload = currentStops()
+                                if (payload.size >= 2) {
+                                    val name = newSwatchName.trim().ifEmpty { defaultSwatchName }
+                                    persistSwatches(
+                                        swatches + GradientPreset(
+                                            id = "swatch_${System.currentTimeMillis()}",
+                                            nameStr = name,
+                                            stops = payload,
+                                        ),
+                                    )
+                                    lastAppliedSwatchName = name
+                                }
+                                newSwatchName = ""
+                                showSaveSwatchDialog = false
+                            },
+                            primary = true,
+                        ) {
+                            Text(stringResource(R.string.gradient_map_swatch_save), fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }

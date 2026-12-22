@@ -6,8 +6,6 @@ package com.reverie.paint.ui.painting.plugin
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -63,7 +60,6 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.plugin.PluginRepository
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.plugin.PluginWidgetAngle
 import com.reverie.paint.model.plugin.PluginWidgetCallout
 import com.reverie.paint.model.plugin.PluginWidgetChips
@@ -78,24 +74,23 @@ import com.reverie.paint.model.plugin.PluginWidgetStat
 import com.reverie.paint.model.plugin.PluginWidgetStepper
 import com.reverie.paint.model.plugin.PluginWidgetTextarea
 import com.reverie.paint.model.plugin.PluginWidgetTreeParser
-import com.reverie.paint.ui.components.ReChevronIcon
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.round
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import top.reverienook.revo.ui.RevoChevronIcon
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 private val BUILTIN_WIDGET_ICONS: Map<String, Int> = mapOf(
     "brush" to R.drawable.ic_brush,
@@ -172,7 +167,7 @@ internal fun PluginWidgetStepperView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val unitSuffix = node.unit?.let { " $it" }.orEmpty()
     val decEnabled = enabled && node.value - 1e-9 > node.min
     val incEnabled = enabled && node.value + 1e-9 < node.max
@@ -193,7 +188,7 @@ internal fun PluginWidgetStepperView(
         Spacer(Modifier.width(8.dp))
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(Theme.corners.sm))
+                .clip(RoundedCornerShape(RevoTheme.corners.sm))
                 .background(colors.panelHi)
                 .padding(horizontal = 4.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -255,7 +250,7 @@ internal fun PluginWidgetRangeSliderView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var dragLow by remember(node.id, node.low, node.high) { mutableDoubleStateOf(node.low) }
     var dragHigh by remember(node.id, node.low, node.high) { mutableDoubleStateOf(node.high) }
     var activeThumb by remember(node.id) { mutableStateOf<Int?>(null) }
@@ -361,7 +356,7 @@ internal fun PluginWidgetChipsView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val selSet = remember(node.selected) { node.selected.toSet() }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         node.label?.let { label ->
@@ -373,11 +368,11 @@ internal fun PluginWidgetChipsView(
         ) {
             node.options.forEachIndexed { idx, option ->
                 val isSel = idx in selSet
-                ReChip(
+                RevoChip(
                     text = option,
                     selected = isSel,
-                    onTap = {
-                        if (!enabled) return@ReChip
+                    enabled = enabled,
+                    onClick = {
                         val nextList = if (node.multi) {
                             val next = if (isSel) node.selected - idx else (node.selected + idx).distinct().sorted()
                             next
@@ -401,7 +396,7 @@ internal fun PluginWidgetDropdownView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var expanded by remember(node.id) { mutableStateOf(false) }
     val selectedText = node.options.getOrNull(node.value).orEmpty()
 
@@ -422,7 +417,7 @@ internal fun PluginWidgetDropdownView(
         Box {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(colors.panelHi)
                     .then(if (enabled) Modifier.clickable { expanded = true } else Modifier)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -436,14 +431,14 @@ internal fun PluginWidgetDropdownView(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ReChevronIcon(expanded = expanded, size = 12.dp)
+                RevoChevronIcon(expanded = expanded, size = 12.dp)
             }
-            ReDropdownMenu(
+            RevoDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
             ) {
                 node.options.forEachIndexed { idx, opt ->
-                    ReDropdownMenuItem(
+                    RevoDropdownMenuItem(
                         text = opt,
                         selected = idx == node.value,
                         onClick = {
@@ -467,13 +462,13 @@ internal fun PluginWidgetCollapsibleView(
     pluginId: String?,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var localExpanded by remember(node.id ?: node.title, node.expanded) { mutableStateOf(node.expanded) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.45f)),
     ) {
         Row(
@@ -500,12 +495,12 @@ internal fun PluginWidgetCollapsibleView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ReChevronIcon(expanded = localExpanded, size = 13.dp)
+            RevoChevronIcon(expanded = localExpanded, size = 13.dp)
         }
         AnimatedVisibility(
             visible = localExpanded,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) EnterTransition.None else Motion.expandEnter(),
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) ExitTransition.None else Motion.collapseExit(),
+            enter = RevoTheme.motion.expandEnter(),
+            exit = RevoTheme.motion.collapseExit(),
         ) {
             Column(
                 modifier = Modifier
@@ -533,7 +528,7 @@ internal fun PluginWidgetCalloutView(
     node: PluginWidgetCallout,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val (tint, iconRes) = when (node.tone) {
         "success" -> Color(0xFF4CAF50) to R.drawable.ic_circle_check
         "warning" -> colors.warning to R.drawable.ic_alert_triangle
@@ -543,7 +538,7 @@ internal fun PluginWidgetCalloutView(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(tint.copy(alpha = 0.12f))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -579,7 +574,7 @@ internal fun PluginWidgetStatView(
     node: PluginWidgetStat,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val valueTint = when (node.tone) {
         "accent" -> colors.accent
         "success" -> Color(0xFF4CAF50)
@@ -590,7 +585,7 @@ internal fun PluginWidgetStatView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.55f))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -632,11 +627,11 @@ internal fun PluginWidgetKvView(
     node: PluginWidgetKv,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(RoundedCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.4f))
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -677,7 +672,7 @@ internal fun PluginWidgetTextareaView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var draft by remember(node.id, node.value) { mutableStateOf(node.value) }
     var focused by remember(node.id) { mutableStateOf(false) }
     if (focused && vm != null) TextInputGuard(vm)
@@ -690,12 +685,9 @@ internal fun PluginWidgetTextareaView(
         ) {
             Text(text = node.label, color = colors.text, fontSize = 12.sp)
             if (draft != node.value && enabled) {
-                ReTextButton(
-                    text = stringResource(R.string.confirm),
-                    onClick = { onAction(node.id, draft) },
-                    primary = true,
-                    fontSize = 11.sp,
-                )
+                RevoTextButton(onClick = { onAction(node.id, draft) }, primary = true) {
+                    Text(stringResource(R.string.confirm), fontSize = 11.sp)
+                }
             }
         }
         OutlinedTextField(
@@ -709,7 +701,7 @@ internal fun PluginWidgetTextareaView(
                 { Text(node.placeholder, color = colors.subText, fontSize = 12.sp) }
             } else null,
             textStyle = TextStyle(color = colors.text, fontSize = 12.sp),
-            shape = RoundedCornerShape(Theme.corners.sm),
+            shape = RoundedCornerShape(RevoTheme.corners.sm),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.accent,
                 unfocusedBorderColor = colors.hairline,
@@ -738,7 +730,7 @@ internal fun PluginWidgetIconButtonView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val pkgRelPath = remember(node.icon) {
         if (node.icon.startsWith("pkg:")) node.icon.removePrefix("pkg:") else null
     }
@@ -764,7 +756,7 @@ internal fun PluginWidgetIconButtonView(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(Theme.corners.sm))
+            .clip(RoundedCornerShape(RevoTheme.corners.sm))
             .background(bg)
             .then(if (enabled) Modifier.clickable { onAction(node.id, null) } else Modifier)
             .padding(horizontal = if (node.label != null) 10.dp else 8.dp, vertical = 7.dp),
@@ -808,7 +800,7 @@ internal fun PluginWidgetCurveView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var dragPoints by remember(node.id, node.points) { mutableStateOf(node.points) }
     var activeIndex by remember(node.id) { mutableStateOf<Int?>(null) }
     val shownPoints = if (activeIndex != null) dragPoints else node.points
@@ -832,9 +824,9 @@ internal fun PluginWidgetCurveView(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(node.height.dp)
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi.copy(alpha = 0.65f))
-                .border(0.75.dp, colors.hairline, RoundedCornerShape(Theme.corners.md))
+                .border(0.75.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md))
                 .then(
                     if (enabled) {
                         Modifier
@@ -960,7 +952,7 @@ internal fun PluginWidgetAngleView(
     onAction: PluginWidgetAction,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var dragAngle by remember(node.id, node.value) { mutableDoubleStateOf(node.value) }
     var isDragging by remember(node.id) { mutableStateOf(false) }
     val shown = if (isDragging) dragAngle else node.value

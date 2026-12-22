@@ -21,8 +21,7 @@ import kotlin.math.roundToInt
  * 而不是逐帧累加, 所以手指来回抖动不会漂移; 超出两端 clamp 住,
  * 手指退回时数值立即跟回 (和拖动滑杆的手感一致)。
  *
- * 方向取"横向调节"是沿用 [com.reverie.paint.ui.components.ReSlider] 在可滚动
- * 容器里的既有约定: 纵向位移让给列表滚动, 横向位移才认领手势。
+ * 沿用可滚动容器中滑块的手势约定，纵向位移让给列表滚动，横向位移才调节不透明度。
  */
 fun layerOpacityScrubPercent(
     startPercent: Int,

@@ -22,15 +22,15 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.FillPattern
 import com.reverie.paint.model.PatternScale
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
 
 @Composable
 internal fun PatternScaleDialog(
@@ -46,7 +46,7 @@ internal fun PatternScaleDialog(
         }
     }
     val (width, height) = PatternScale.size(pattern.width, pattern.height, percent)
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = { if (!busy) onCancel() },
         dismissOnBackdropTap = !busy,
         modifier = Modifier.widthIn(max = 400.dp),
@@ -78,20 +78,21 @@ internal fun PatternScaleDialog(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
             )
-            ReSlider(
+            RevoSlider(
                 value = percent,
-                onValue = { percent = it },
+                onValueChange = { percent = it },
                 enabled = !busy,
                 valueRange = PatternScale.MIN_PERCENT..PatternScale.maxPercent(pattern.width, pattern.height),
+                modifier = Modifier.height(20.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(false, true).forEach { filtered ->
-                    ReChip(
+                    RevoChip(
                         text = stringResource(
                             if (filtered) R.string.pattern_scale_smooth else R.string.pattern_scale_crisp,
                         ),
                         selected = smooth == filtered,
-                        onTap = { if (!busy) smooth = filtered },
+                        onClick = { if (!busy) smooth = filtered },
                     )
                 }
             }
@@ -112,28 +113,19 @@ internal fun PatternScaleDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.common_reset),
-                    onClick = { percent = 100f },
-                    enabled = !busy,
-                    textColor = Morandi.accent,
-                )
+                RevoTextButton(onClick = { percent = 100f }, enabled = !busy, contentColor = Morandi.accent) {
+                    Text(stringResource(R.string.common_reset))
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.common_cancel),
-                        onClick = onCancel,
-                        enabled = !busy,
-                        textColor = Morandi.subText,
-                    )
-                    ReTextButton(
-                        text = stringResource(R.string.common_apply),
-                        onClick = { onApply(percent, smooth) },
-                        primary = true,
-                        enabled = !busy,
-                    )
+                    RevoTextButton(onClick = onCancel, enabled = !busy, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                    RevoTextButton(onClick = { onApply(percent, smooth) }, primary = true, enabled = !busy) {
+                        Text(stringResource(R.string.common_apply))
+                    }
                 }
             }
         }

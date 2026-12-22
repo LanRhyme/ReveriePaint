@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,21 +20,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.VolumeKeyController
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.model.BUTTON_DOUBLE_MS
 import com.reverie.paint.model.ButtonMapping
 import com.reverie.paint.model.GenericButtonKind
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 private fun ButtonDiagram(selected: Int, volume: Boolean) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Canvas(Modifier.fillMaxWidth().height(74.dp).padding(horizontal = 12.dp)) {
         val ink = colors.subText.copy(alpha = .78f)
         val fill = colors.accent.copy(alpha = .19f)
@@ -173,7 +175,7 @@ internal fun VolumeButtonPanel(vm: PaintViewModel) {
     if (shortcut != null && (binding.click != "inherit" || shortcut.holdAction)) {
         Text(
             stringResource(R.string.button_override, shortcut.dynamicLabel ?: stringResource(shortcut.nameRes)),
-            Modifier.padding(top = 12.dp), color = Theme.current.subText, fontSize = 12.sp, lineHeight = 17.sp,
+            Modifier.padding(top = 12.dp), color = RevoTheme.colors.subText, fontSize = 12.sp, lineHeight = 17.sp,
         )
     }
 }
