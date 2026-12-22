@@ -4,10 +4,59 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.model.DrawingGuideConfig
+import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.SymmetryType
 import org.junit.Assert.*
 import org.junit.Test
 
 class TransformSessionStateTest {
+    @Test
+    fun `cancel restores the original axis across preview resets without reverting other guide settings`() {
+        val session = TransformSessionState()
+        val original = DrawingGuideConfig(
+            mode = GuideMode.SYMMETRY,
+            symmetryCenterX = 0.25f,
+            symmetryCenterY = 0.65f,
+            symmetryRotationDeg = 38f,
+            symmetryType = SymmetryType.KALEIDOSCOPE,
+            symmetryRayCount = 6,
+        )
+        session.captureSymmetryAxis(original)
+        val edited = DrawingGuideConfig(mode = GuideMode.SYMMETRY, opacity = 0.8f, assistedDrawing = true)
+        val reset = session.beginCancellation()
+        assertTrue(session.finishPreview(reset, resetCopyOnly = false))
+        session.captureSymmetryAxis(edited)
+        val restored = session.cancelSymmetryAxis(edited)
+        assertEquals(original.copy(opacity = 0.8f, assistedDrawing = true), restored)
+        assertSame(edited, session.cancelSymmetryAxis(edited))
+    }
+
+    @Test
+    fun `commit keeps guide edits even if the pixel preview is cancelled because nothing moved`() {
+        val session = TransformSessionState()
+        session.captureSymmetryAxis(DrawingGuideConfig())
+        val edited = DrawingGuideConfig(mode = GuideMode.SYMMETRY, symmetryCenterX = 0.6f, symmetryRotationDeg = 90f)
+        session.commitSymmetryAxis()
+        assertTrue(session.finishPreview(session.beginCancellation()))
+        assertSame(edited, session.cancelSymmetryAxis(edited))
+        session.captureSymmetryAxis(edited)
+        assertEquals(edited, session.cancelSymmetryAxis(edited.copy(symmetryRotationDeg = 45f)))
+    }
+
+    @Test
+    fun `enabling symmetry mid transform restores its prior geometry and document reset drops the snapshot`() {
+        val session = TransformSessionState()
+        val initial = DrawingGuideConfig(symmetryCenterY = 0.75f)
+        val enabled = initial.copy(mode = GuideMode.SYMMETRY)
+        session.captureSymmetryAxis(initial)
+        assertEquals(enabled, session.cancelSymmetryAxis(enabled.copy(symmetryCenterY = 0.2f)))
+        session.captureSymmetryAxis(enabled)
+        session.resetForDocument()
+        val next = DrawingGuideConfig()
+        assertSame(next, session.cancelSymmetryAxis(next))
+    }
+
     @Test
     fun `cut and copy forbid merging before the canvas obtains its preview and until confirmation finishes`() {
         for (copy in listOf(false, true)) {

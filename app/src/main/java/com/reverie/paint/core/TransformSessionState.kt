@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.PuppetPin
 
 /** 一次绘画会话的变换预览与选区历史。手势参数仍由画布的 [TransformState] 持有。 */
@@ -29,6 +30,31 @@ internal class TransformSessionState {
     // While previewing, the layer's pixels can live only in the temporary transform device.
     val blocksLayerMerge get() = selectionPending || importPending || blocksHistory
 
+    // The axis belongs to the document. Resetting the preview or switching transform modes
+    // must not replace the original axis with edits made in the guide panel.
+    private var guideAtStart: DrawingGuideConfig? = null
+
+    fun captureSymmetryAxis(guide: DrawingGuideConfig) {
+        if (guideAtStart == null) guideAtStart = guide
+    }
+
+    fun commitSymmetryAxis() {
+        guideAtStart = null
+    }
+
+    fun cancelSymmetryAxis(current: DrawingGuideConfig): DrawingGuideConfig {
+        val original = guideAtStart ?: return current
+        guideAtStart = null
+        if (original === current) return current
+        return current.copy(
+            symmetryCenterX = original.symmetryCenterX,
+            symmetryCenterY = original.symmetryCenterY,
+            symmetryRotationDeg = original.symmetryRotationDeg,
+            symmetryType = original.symmetryType,
+            symmetryRayCount = original.symmetryRayCount,
+        )
+    }
+
     var transientSelectionPending by mutableStateOf(false)
     var canUndoSelection by mutableStateOf(false)
     var canRedoSelection by mutableStateOf(false)
@@ -49,6 +75,7 @@ internal class TransformSessionState {
     fun resetForDocument() {
         // 先停用 UI 手势，避免离开变换工具时将旧画布上的移动自动提交到新文档。
         documentResetHook?.invoke()
+        guideAtStart = null
         begin(copyOnly = false, selectionPending = false)
         clearPendingSolve()
         discardSelectionHistory()

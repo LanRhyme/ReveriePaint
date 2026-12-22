@@ -680,6 +680,8 @@ fun PaintingPage(
 
     val commitTransform: () -> Unit = {
         if (tfState.active) {
+            // Done keeps guide edits even when unchanged pixels only need preview cancellation.
+            vm.transformSession.commitSymmetryAxis()
             val isCopyOnly = vm.transformSession.copyOnly
             val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
             when (effectiveMode) {
@@ -748,6 +750,7 @@ fun PaintingPage(
 
     val cancelTransform: () -> Unit = {
         if (tfState.active) {
+            vm.drawingGuide = vm.transformSession.cancelSymmetryAxis(vm.drawingGuide)
             vm.cancelTransformPreview()
             tfState.active = false
             if (vm.transformSession.importPending) {
@@ -936,6 +939,7 @@ fun PaintingPage(
             vm.startTransformPreview()
         } else {
             if (tfState.active) {
+                vm.transformSession.commitSymmetryAxis()
                 val isCopyOnly = vm.transformSession.copyOnly
                 val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
                 // Real-time auto-commit on tool switch
@@ -1038,6 +1042,7 @@ fun PaintingPage(
         onDispose {
             vm.flushPendingTimelapseCapture()
             if (tfState.active || vm.transformSession.previewBitmap != null) {
+                vm.drawingGuide = vm.transformSession.cancelSymmetryAxis(vm.drawingGuide)
                 vm.cancelTransformPreview()
                 tfState.active = false
                 vm.transformSession.importPending = false

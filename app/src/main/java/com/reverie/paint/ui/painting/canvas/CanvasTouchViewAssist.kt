@@ -741,11 +741,10 @@ internal fun CanvasTouchView.applyAssistedDrawing(firstPt: Offset, currentPt: Of
 
 internal fun CanvasTouchView.checkHitGuideHandle(screenPos: Offset): Boolean {
     val v = vm ?: return false
+    // A fresh down must not inherit a handle from an interrupted or multi-touch drag.
+    draggingGuideHandleIndex = -1
     if (!drawingGuidePanelOpen && !v.drawingGuidePanelOpen) return false
-    if (!v.drawingGuideLinesVisible) {
-        draggingGuideHandleIndex = -1
-        return false
-    }
+    if (!v.drawingGuideLinesVisible) return false
     val guide = v.drawingGuide
     if (guide.mode == GuideMode.PERSPECTIVE) {
         if (guide.perspectiveFisheye) {
@@ -813,6 +812,8 @@ internal fun CanvasTouchView.checkHitGuideHandle(screenPos: Offset): Boolean {
             return true
         }
     } else if (guide.mode == GuideMode.SYMMETRY) {
+        // The transform owns both in-frame translation and out-of-frame rotation.
+        if (tool == Tool.TRANSFORM) return false
         val centerDoc = com.reverie.paint.model.DrawingGuideHandleGeometry
             .symmetryCenterDocPos(v.docWidth, v.docHeight, guide)
         val symScreen = docToScreen(Offset(centerDoc.x, centerDoc.y))
@@ -891,6 +892,11 @@ internal fun CanvasTouchView.checkHitGuideHandle(screenPos: Offset): Boolean {
 internal fun CanvasTouchView.handleGuideHandleDrag(docPos: Offset): Boolean {
     val v = vm ?: return false
     val g = v.drawingGuide
+    // A shortcut can activate Transform while a pen is already dragging the axis.
+    // Consume the remaining contact without moving the axis or starting a transform mid-drag.
+    if (draggingGuideHandleIndex in 100..101 && (tool == Tool.TRANSFORM || g.mode != GuideMode.SYMMETRY)) {
+        return true
+    }
     return when (draggingGuideHandleIndex) {
         102 -> {
             val newX = (docPos.x / maxOf(1, v.docWidth)).coerceIn(0.02f, 0.98f)

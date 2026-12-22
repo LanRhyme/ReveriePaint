@@ -277,6 +277,7 @@ internal val PaintViewModel.isHistoryBlockedByTransform: Boolean
     get() = transformSession.blocksHistory
 
 internal fun PaintViewModel.startTransformPreview() {
+    transformSession.captureSymmetryAxis(drawingGuide)
     if (transformSession.clipboardBounds != null && transformSession.previewBitmap != null) return
     if (renderHandler == null || docWidth <= 0 || docHeight <= 0) return
     val targets = editTargetLayers().toIntArray()
