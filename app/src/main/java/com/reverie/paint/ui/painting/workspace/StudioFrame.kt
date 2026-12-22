@@ -36,6 +36,7 @@ internal class StudioFrame(
     val scale: Float,
     val inset: Offset,
     val root: Offset,
+    temporaryColor: PaletteAnchor?,
 ) {
     val layout = geometry.workspace
     var moving by mutableStateOf<DockNode?>(null)
@@ -46,6 +47,8 @@ internal class StudioFrame(
     val body = viewport.bounds.run {
         copy(y = y + HANDLE_HEIGHT, h = (h - HANDLE_HEIGHT).coerceAtLeast(1f))
     }
+
+    val paletteBounds = temporaryColor?.bounds(body, geometry.floatingArea, scale)
 
     fun level(window: DockWindow?): Float =
         if (window == null) 0f else (layout.windows.indexOf(window) + 1).toFloat()
@@ -63,6 +66,7 @@ internal class StudioFrame(
     fun acceptsDrop(p: Offset): Boolean {
         val local = toCanvas(p)
         if (!canvasVisible || local.x !in 0f..(body.w * scale) || local.y !in 0f..(body.h * scale)) return false
+        if (paletteBounds?.contains(local.x / scale + body.x, local.y / scale + body.y) == true) return false
         return geometry.floating.none {
             level(it.window) > canvasLevel && it.bounds.contains(local.x / scale + body.x, local.y / scale + body.y)
         }
@@ -80,6 +84,7 @@ internal class StudioFrame(
         }
         // Docked siblings and our own title bar are outside the viewport, including when floated.
         geometry.floating.forEach { if (level(it.window) > canvasLevel) add(it.bounds, 8f) }
+        paletteBounds?.let { add(it, 8f) }
         return UiClipSnapshot.copyOf(clips, i / 4, MAX_WORKSPACE_CLIPS)
     }
 }
@@ -110,6 +115,7 @@ internal fun studioFrame(vm: PaintViewModel, host: StudioHost, density: Density)
     val height = (host.size.height - inset.y - insets.getBottom(d)) / density.density
     if (width <= 0 || height <= 0) return null
     val layout = vm.studioLayout
+    val palette = vm.workspaceWindows.temporaryColor
     val root = host.root
     // Immersive mode can report zero navigation bar height while the taskbar still intercepts swipes.
     // Reserve space only for floating grips. Docked content continues to fill the painting surface.
@@ -120,9 +126,9 @@ internal fun studioFrame(vm: PaintViewModel, host: StudioHost, density: Density)
     val bottom = ((maxOf(gestures.getBottom(d).toFloat(), 24f * d.density) - insets.getBottom(d)) / density.density)
         .coerceIn(0f, height / 4)
     val rails = RailMetrics(vm.pinnedTools.size + vm.pinnedPluginEntries.size + 1, vm.quickSliderHeightDp)
-    val frame = remember(layout, width, height, density, inset, root, left, right, bottom, rails) {
+    val frame = remember(layout, width, height, density, inset, root, left, right, bottom, rails, palette) {
         val area = DockRect(left, 0f, width - left - right, height - bottom)
-        StudioFrame(DockGeometry(layout, width, height, area, rails), density.density, inset, root)
+        StudioFrame(DockGeometry(layout, width, height, area, rails), density.density, inset, root, palette)
     }
     val tracker = vm.panelOcclusion
     val owner = remember(tracker) { tracker.nextToken() }

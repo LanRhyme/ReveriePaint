@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.model.*
+import com.reverie.paint.model.workspace.PaletteAnchor
 import com.reverie.paint.core.PaintViewModel.FloatingGrip
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
@@ -157,13 +158,18 @@ internal fun PaintViewModel.persistQuickColorState(updateAnchor: Boolean = false
  */
 internal fun PaintViewModel.toggleQuickColor(atPointer: Boolean = false, ephemeral: Boolean = false) {
     if (studioQuickActive) {
-        quickColorWindowOpen = !quickColorWindowOpen
+        if (ephemeral) {
+            val pointer = lastPointerScreenPosition?.takeIf { atPointer && quickColorFollowsStylus }
+            workspaceWindows = workspaceWindows.toggleTemporaryColor(PaletteAnchor(pointer?.x, pointer?.y))
+        } else {
+            quickColorWindowOpen = !quickColorWindowOpen
+        }
         return
     }
     var anchoredToPointer = false
     if (quickColorWindowOpen) {
         quickColorWindowOpen = false
-        quickColorEphemeral = false
+        legacyColorEphemeral = false
     } else {
         // 随笔尖弹出(默认) → 每次唤出都定位到笔尖附近，便于就近取色；
         // 固定模式 → 沿用上次拖动位置；从未定位过时仍按笔尖兜底，避免落在屏幕角落。
@@ -191,7 +197,7 @@ internal fun PaintViewModel.toggleQuickColor(atPointer: Boolean = false, ephemer
                 quickColorWindowY = ny
             } ?: run { anchoredToPointer = false }
         }
-        quickColorEphemeral = ephemeral
+        legacyColorEphemeral = ephemeral
         quickColorWindowOpen = true
     }
     persistQuickColorState(updateAnchor = anchoredToPointer && !ephemeral)

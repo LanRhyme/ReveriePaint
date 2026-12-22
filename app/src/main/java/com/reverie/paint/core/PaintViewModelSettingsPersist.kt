@@ -8,6 +8,7 @@ import com.reverie.paint.R
 import android.os.Build
 import com.reverie.paint.core.stylus.StylusAudioType
 import com.reverie.paint.model.*
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.perf.PerfHud
 import org.json.JSONArray
 import org.json.JSONObject
@@ -640,8 +641,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         referenceWindowCollapsed = prefs.getBoolean("ref_window_collapsed", false)
 
         // 快捷操作浮窗持久化恢复
-        quickActionWindowOpen = prefs.getBoolean("quick_action_open", false)
-        quickActionWindowWasOpen = quickActionWindowOpen
+        quickActionWindowWasOpen = restoreLegacyWindow(
+            DockItem.QUICK_ACTION, prefs.getBoolean("quick_action_open", false),
+        )
         var qaLegacyX = prefs.getFloat("quick_action_x", -1f)
         var qaLegacyY = prefs.getFloat("quick_action_y", -1f)
         if (qaLegacyX == 60f && qaLegacyY == 200f) {
@@ -688,8 +690,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         )
 
         // 快捷笔刷浮窗持久化恢复
-        quickBrushWindowOpen = prefs.getBoolean("quick_brush_open", false)
-        quickBrushWindowWasOpen = quickBrushWindowOpen
+        quickBrushWindowWasOpen = restoreLegacyWindow(DockItem.QUICK_BRUSH, prefs.getBoolean("quick_brush_open", false))
         var qbLegacyX = prefs.getFloat("quick_brush_x", -1f)
         var qbLegacyY = prefs.getFloat("quick_brush_y", -1f)
         if (qbLegacyX == 60f && qbLegacyY == 280f) {
@@ -719,11 +720,10 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickBrushUiScale = prefs.getFloat("quick_brush_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)
 
         // 快捷颜色浮窗持久化恢复
-        quickColorWindowOpen = prefs.getBoolean("quick_color_open", false)
+        quickColorWindowWasOpen = restoreLegacyWindow(DockItem.QUICK_COLOR, prefs.getBoolean("quick_color_open", false))
         // 默认值与上游原行为一致: 随笔尖弹出=开, 落笔自动收起=关
         quickColorFollowsStylus = prefs.getBoolean("quick_color_follows_stylus", true)
         quickColorAutoHideOnStroke = prefs.getBoolean("quick_color_auto_hide_on_stroke", false)
-        quickColorWindowWasOpen = quickColorWindowOpen
         val qcLegacyX = prefs.getFloat("quick_color_x", -1f)
         val qcLegacyY = prefs.getFloat("quick_color_y", -1f)
         quickColorWindowX_land = prefs.getFloat("quick_color_x_land", qcLegacyX)
@@ -744,8 +744,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickColorTab = prefs.getInt("quick_color_tab", 0)
 
         // OKLCH 浮窗持久化恢复
-        quickOklchWindowOpen = prefs.getBoolean("quick_oklch_open", false)
-        quickOklchWindowWasOpen = quickOklchWindowOpen
+        quickOklchWindowWasOpen = restoreLegacyWindow(DockItem.QUICK_OKLCH, prefs.getBoolean("quick_oklch_open", false))
         val qoLegacyX = prefs.getFloat("quick_oklch_x", -1f)
         val qoLegacyY = prefs.getFloat("quick_oklch_y", -1f)
         quickOklchWindowX_land = prefs.getFloat("quick_oklch_x_land", qoLegacyX)
@@ -765,8 +764,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickOklchCollapsed = prefs.getBoolean("quick_oklch_collapsed", false)
 
         // 快捷图层浮窗持久化恢复
-        quickLayerWindowOpen = prefs.getBoolean("quick_layer_open", false)
-        quickLayerWindowWasOpen = quickLayerWindowOpen
+        quickLayerWindowWasOpen = restoreLegacyWindow(DockItem.QUICK_LAYER, prefs.getBoolean("quick_layer_open", false))
         val qlLegacyX = prefs.getFloat("quick_layer_x", -1f)
         val qlLegacyY = prefs.getFloat("quick_layer_y", -1f)
         quickLayerWindowX_land = prefs.getFloat("quick_layer_x_land", qlLegacyX)

@@ -7,6 +7,7 @@ package com.reverie.paint.ui.painting
 import com.reverie.paint.ui.painting.canvas.activeTouchView
 import com.reverie.paint.ui.painting.canvas.abortAndClearRealInk
 import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.LayerPanelRoute
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.ui.painting.workspace.*
 import androidx.compose.animation.AnimatedContent
@@ -364,24 +365,24 @@ fun PaintingPage(
     val studioHost = remember { StudioHost() }
     androidx.compose.runtime.DisposableEffect(vm, studioMode) {
         vm.studioQuickActive = studioMode
-        onDispose { vm.studioQuickActive = false }
+        onDispose {
+            if (studioMode) vm.workspaceWindows = vm.workspaceWindows.dismissTemporaryColor()
+            vm.studioQuickActive = false
+        }
     }
     var brushPanelOpen by remember { mutableStateOf(false) }
-    var layerPanelOpen by remember { mutableStateOf(false) }
+    var layerRoute by remember { mutableStateOf<LayerPanelRoute>(LayerPanelRoute.Closed) }
+    val layerPanelOpen = layerRoute.showsPopup(studioMode)
+    val detailId = (layerRoute as? LayerPanelRoute.Detail)?.pendingId
+    val filters = layerRoute as? LayerPanelRoute.Filters
     // 同画布会话保留图层列表滚动位置 (切换图层设置/混合模式/滤镜子页及开关面板后不回顶)
     val layerListState = rememberLazyListState()
     // 图层面板未钉住且在滤镜调节页 (无遮罩, 画布可落笔) 时由 LayerPanel 回报。
     var layerPanelPassThrough by remember { mutableStateOf(false) }
-    var targetFilterLayers by remember { mutableStateOf<List<Int>?>(null) }
-    var targetLayerDetailId by remember { mutableStateOf<Long?>(null) }
     val studioLayers = studioMode && vm.studioLayout.visible(DockItem.LAYERS) && !isZenMode
     LaunchedEffect(layerPanelOpen, studioLayers) {
         vm.layerPanelOpen = layerPanelOpen || studioLayers
         if (vm.layerPanelOpen) vm.refreshLayerThumbs(force = true)
-        if (!layerPanelOpen) {
-            targetFilterLayers = null
-            targetLayerDetailId = null
-        }
     }
     // 快捷图层小窗 (常驻浮窗) 打开时也要立即取一遍缩略图, 否则小窗会停在空白格子上
     LaunchedEffect(vm.quickLayerWindowOpen) {
@@ -395,11 +396,10 @@ fun PaintingPage(
     LaunchedEffect(drawingGuidePanelOpen) {
         vm.drawingGuidePanelOpen = drawingGuidePanelOpen
     }
-    // 快捷键打开滤镜页时预选的滤镜分类 id (LayerPanel → FiltersPage)
     // Routes from quick windows, plugins and commands focus existing tabs. Deep links to
     // layer details/filters retain their temporary modal host and its back-stack behavior.
     if (studioMode) {
-        LaunchedEffect(brushPanelOpen, layerPanelOpen, colorPanelOpen) {
+        LaunchedEffect(brushPanelOpen, layerRoute, colorPanelOpen) {
             if (brushPanelOpen) {
                 vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.BRUSH))
                 brushPanelOpen = false
@@ -408,13 +408,12 @@ fun PaintingPage(
                 vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.COLOR))
                 colorPanelOpen = false
             }
-            if (layerPanelOpen && targetFilterLayers == null && targetLayerDetailId == null) {
+            if (layerRoute == LayerPanelRoute.Layers) {
                 vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.LAYERS))
-                layerPanelOpen = false
+                layerRoute = LayerPanelRoute.Closed
             }
         }
     }
-    var filterCategoryHint by remember { mutableStateOf<String?>(null) }
     val recentFilter = remember(vm.documentTasks) { RecentFilter() }
     var reuseFilter by remember(vm.documentTasks) { mutableStateOf(false) }
     var activeFilterSession by remember(vm.documentTasks) { mutableStateOf<FilterSession?>(null) }
@@ -469,7 +468,12 @@ fun PaintingPage(
             }
             if (panel != null) {
                 val layout = vm.studioLayout
-                vm.setStudioWorkspace(if (layout.visible(panel)) layout.hide(panel) else layout.focus(panel))
+                if (panel == DockItem.LAYERS && layerPanelOpen) {
+                    layerRoute = LayerPanelRoute.Closed
+                } else {
+                    vm.setStudioWorkspace(if (layout.visible(panel)) layout.hide(panel) else layout.focus(panel))
+                }
+                vm.consumeUiCommand()
                 return@LaunchedEffect
             }
         }
@@ -518,7 +522,7 @@ fun PaintingPage(
                 if (brushPanelOpen) {
                     brushPanelOpen = false
                 } else {
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerPanelOpen = false
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerRoute = LayerPanelRoute.Closed
                     if (!vm.isColorPanelPinned) colorPanelOpen = false
                     settingsPanelOpen = false
                     brushPanelOpen = true
@@ -526,13 +530,12 @@ fun PaintingPage(
             }
             "toggle_layer_panel" -> {
                 if (layerPanelOpen) {
-                    layerPanelOpen = false
+                    layerRoute = LayerPanelRoute.Closed
                 } else {
                     if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) brushPanelOpen = false
                     if (!vm.isColorPanelPinned) colorPanelOpen = false
                     settingsPanelOpen = false
-                    targetFilterLayers = null
-                    layerPanelOpen = true
+                    layerRoute = LayerPanelRoute.Layers
                 }
             }
             "toggle_color_panel" -> {
@@ -540,7 +543,7 @@ fun PaintingPage(
                     colorPanelOpen = false
                 } else {
                     if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) brushPanelOpen = false
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerPanelOpen = false
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerRoute = LayerPanelRoute.Closed
                     settingsPanelOpen = false
                     colorPanelOpen = true
                 }
@@ -551,7 +554,7 @@ fun PaintingPage(
                 } else {
                     if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) brushPanelOpen = false
                     if (!vm.isColorPanelPinned) colorPanelOpen = false
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerPanelOpen = false
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) layerRoute = LayerPanelRoute.Closed
                     settingsPanelOpen = true
                 }
             }
@@ -627,8 +630,7 @@ fun PaintingPage(
                             controller.commit()
                         } else {
                             settingsPanelOpen = false
-                            layerPanelOpen = false
-                            targetFilterLayers = null
+                            layerRoute = LayerPanelRoute.Closed
                             vm.isLayerPanelPinned = false
                             vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             reuseFilter = reuse
@@ -636,9 +638,7 @@ fun PaintingPage(
                         }
                     } else if (category) {
                         settingsPanelOpen = false
-                        targetFilterLayers = targets
-                        filterCategoryHint = cmd.removePrefix("open_filter:")
-                        layerPanelOpen = true
+                        layerRoute = LayerPanelRoute.Filters(targets, cmd.removePrefix("open_filter:"))
                         if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                             vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                         }
@@ -1300,7 +1300,7 @@ fun PaintingPage(
                     vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
                 layerPanelOpen && !(vm.panelPinningEnabled && vm.isLayerPanelPinned) -> {
-                    layerPanelOpen = false
+                    layerRoute = LayerPanelRoute.Closed
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
                 colorPanelOpen && !vm.isColorPanelPinned -> colorPanelOpen = false
@@ -1310,7 +1310,7 @@ fun PaintingPage(
                     vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
                 layerPanelOpen -> {
-                    layerPanelOpen = false
+                    layerRoute = LayerPanelRoute.Closed
                     vm.isLayerPanelPinned = false
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
@@ -1398,10 +1398,7 @@ fun PaintingPage(
                                 layerList = layerListState,
                                 haze = hazeState,
                                 layerDetails = { id ->
-                                    targetFilterLayers = null
-                                    filterCategoryHint = null
-                                    targetLayerDetailId = id
-                                    layerPanelOpen = true
+                                    layerRoute = LayerPanelRoute.Detail(id)
                                     moreToolsOpen = false
                                     settingsPanelOpen = false
                                 },
@@ -1621,7 +1618,7 @@ fun PaintingPage(
                             flashIndicator()
                         },
                         onLayers = {
-                            layerPanelOpen = true
+                            layerRoute = LayerPanelRoute.Layers
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
@@ -1636,7 +1633,7 @@ fun PaintingPage(
                         onSettings = {
                             settingsPanelOpen = true
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -1749,7 +1746,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1762,7 +1759,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1800,7 +1797,7 @@ fun PaintingPage(
                                 vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1856,7 +1853,7 @@ fun PaintingPage(
                             flashIndicator()
                         },
                         onLayers = {
-                            layerPanelOpen = true
+                            layerRoute = LayerPanelRoute.Layers
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
@@ -1871,7 +1868,7 @@ fun PaintingPage(
                         onSettings = {
                             settingsPanelOpen = true
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -1915,7 +1912,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1942,7 +1939,7 @@ fun PaintingPage(
                             }
                             if (!vm.isColorPanelPinned) colorPanelOpen = false
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -1955,7 +1952,7 @@ fun PaintingPage(
                                 vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                                layerPanelOpen = false
+                                layerRoute = LayerPanelRoute.Closed
                                 vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                             }
                             settingsPanelOpen = false
@@ -2971,7 +2968,7 @@ fun PaintingPage(
         }
 
         AnimatedVisibility(
-            visible = layerPanelOpen && (!studioMode || targetFilterLayers != null || targetLayerDetailId != null),
+            visible = layerPanelOpen,
             enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
             exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
@@ -2979,22 +2976,20 @@ fun PaintingPage(
             LayerPanel(
                 vm = vm,
                 onClose = {
-                    layerPanelOpen = false
-                    targetFilterLayers = null
+                    layerRoute = LayerPanelRoute.Closed
                     vm.isLayerPanelPinned = false
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 },
                 opacity = vm.popupPanelOpacity,
                 hazeState = hazeState,
-                initialTargetFilters = targetFilterLayers,
-                initialDetailLayerId = targetLayerDetailId,
-                onInitialDetailConsumed = { targetLayerDetailId = null },
+                initialTargetFilters = filters?.indices,
+                initialDetailLayerId = detailId,
+                onInitialDetailConsumed = { if (detailId != null) layerRoute = layerRoute.consumeDetail(detailId) },
                 onCanvasPassThroughChanged = { layerPanelPassThrough = it },
-                initialFilterCategoryId = filterCategoryHint,
+                initialFilterCategoryId = filters?.category,
                 listState = layerListState,
                 onStartFilterSession = { session ->
-                    layerPanelOpen = false
-                    targetFilterLayers = null
+                    layerRoute = LayerPanelRoute.Closed
                     vm.isLayerPanelPinned = false
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                     activeFilterSession = session
@@ -3014,8 +3009,7 @@ fun PaintingPage(
                 hazeState = hazeState,
                 onOpenFilters = { targetIndices ->
                     settingsPanelOpen = false
-                    targetFilterLayers = targetIndices
-                    layerPanelOpen = true
+                    layerRoute = LayerPanelRoute.Filters(targetIndices)
                     if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                         vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                     }
@@ -3067,8 +3061,7 @@ fun PaintingPage(
                 tool = tool,
                 onOpenFilters = { targetIndices ->
                     moreToolsOpen = false
-                    targetFilterLayers = targetIndices
-                    layerPanelOpen = true
+                    layerRoute = LayerPanelRoute.Filters(targetIndices)
                     if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                         vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                     }
@@ -3140,12 +3133,9 @@ fun PaintingPage(
             studio = studioMode,
             hazeState = hazeState,
             chromeRevealed = chromeEntered,
-            onOpenFullLayerPanel = { layerPanelOpen = true },
+            onOpenFullLayerPanel = { layerRoute = LayerPanelRoute.Layers },
             onOpenLayerDetails = { layerId ->
-                targetFilterLayers = null
-                filterCategoryHint = null
-                targetLayerDetailId = layerId
-                layerPanelOpen = true
+                layerRoute = LayerPanelRoute.Detail(layerId)
                 if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
                     vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                 }
@@ -3457,7 +3447,9 @@ fun PaintingPage(
         ) {
             OnboardingSpotlight(
                 vm = vm,
-                onSetLayerPanelOpen = { layerPanelOpen = it },
+                onSetLayerPanelOpen = {
+                    layerRoute = if (it) LayerPanelRoute.Layers else LayerPanelRoute.Closed
+                },
                 onSetMoreToolsOpen = { moreToolsOpen = it },
             )
         }

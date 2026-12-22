@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.WorkspaceWindows
 
 import com.reverie.paint.core.brushstore.toCurveXml
 
@@ -464,8 +465,7 @@ class PaintViewModel : ViewModel() {
     internal val mixingPalette by lazy { MixingPaletteState(this) }
 
     // Reference Tool Window State (常态固定显示参考窗口)
-    internal val referenceFlag = StudioWindowFlag(DockItem.REFERENCE)
-    var referenceWindowOpen by referenceFlag
+    var referenceWindowOpen by StudioWindowFlag(DockItem.REFERENCE)
     // 置中只发生在 referenceWindowOpen 的 false->true 边沿: 面板保持打开时
     // 进入工程/重新组合不重置位置。VM 级字段跨工程保留。
     var referenceWindowWasOpen = false
@@ -632,7 +632,9 @@ class PaintViewModel : ViewModel() {
      * 把面板留在画布上随时取色，所以不能默认收起。临时态不写盘，避免下次启动复活
      * 一个只该存在几秒的面板。
      */
-    var quickColorEphemeral by mutableStateOf(false)
+    val quickColorEphemeral: Boolean
+        get() = if (studioQuickActive) workspaceWindows.temporaryColor != null else legacyColorEphemeral
+    internal var legacyColorEphemeral by mutableStateOf(false)
 
     /**
      * 快捷调色盘：是否**随身/笔尖弹出**。
@@ -763,7 +765,8 @@ class PaintViewModel : ViewModel() {
     /** 自由悬浮布局配置 (平板专属) */
     var floatingUiConfig by mutableStateOf(com.reverie.paint.model.FloatingUiConfig())
     internal var workspaceMode by mutableStateOf(com.reverie.paint.model.workspace.WorkspaceMode.ATTACHED)
-    internal var studioLayout by mutableStateOf(com.reverie.paint.model.workspace.Workspace.default())
+    internal var workspaceWindows by mutableStateOf(WorkspaceWindows())
+    internal val studioLayout get() = workspaceWindows.layout
 
     // Custom Home Background Image & Shader Art Backdrop settings (persisted)
     var homeCustomBgEnabled by mutableStateOf(false)

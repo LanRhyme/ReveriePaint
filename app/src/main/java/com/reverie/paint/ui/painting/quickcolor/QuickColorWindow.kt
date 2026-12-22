@@ -574,7 +574,7 @@ fun QuickColorWindow(
                                     }
                                 }
 
-                                if (!embedded) PanelCloseButton(onClose = onClose)
+                                if (!embedded || vm.quickColorEphemeral) PanelCloseButton(onClose = onClose)
                             }
                         }
 

@@ -32,6 +32,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.setStudioWorkspace
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.ui.painting.PaintingRevoTheme
+import com.reverie.paint.ui.painting.quickcolor.QuickColorWindow
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -201,6 +202,20 @@ internal fun StudioWorkspace(
                     Modifier.size(12.dp), tint = colors.subText.copy(alpha = .65f),
                 )
             }
+        }
+    }
+    // Shortcut palettes never enter the dock tree, even when a layout is saved while the key is down.
+    frame.paletteBounds?.let { bounds ->
+        val shape = RoundedCornerShape(RevoTheme.corners.panel)
+        Box(
+            Modifier.studioAt(frame, bounds, 25f).shadow(5.dp, shape, clip = true)
+                .background(colors.panel).panelInput(vm, null),
+        ) {
+            QuickColorWindow(
+                vm = vm,
+                embedded = true,
+                onClose = { vm.workspaceWindows = vm.workspaceWindows.dismissTemporaryColor() },
+            )
         }
     }
     drag.Overlay()
