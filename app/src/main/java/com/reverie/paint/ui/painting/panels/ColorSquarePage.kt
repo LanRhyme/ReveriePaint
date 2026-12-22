@@ -49,6 +49,7 @@ fun SquareHsbColorPage(
     currentColorHex: String = vm.brushColor,
     compareBaselineHex: String = vm.colorCompareBaseline,
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
+    embedded: Boolean = false,
 ) {
     // Reusable buffers for non-HSV color models to eliminate GC churn
     val res = 80
@@ -80,7 +81,7 @@ fun SquareHsbColorPage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(175.dp)
+                .then(if (embedded) Modifier.weight(1f) else Modifier.height(175.dp))
         ) {
             val currentOnSatVal by rememberUpdatedState(onSatVal)
             val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)

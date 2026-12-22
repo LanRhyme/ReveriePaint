@@ -110,10 +110,12 @@ internal fun CanvasTouchView.evaluateUiEvasion50(
     if (!v.autoHidePanelsOnStroke) return
     val enterRadiusPx = EVADE_ENTER_DP * density + brushRadiusPx
     val exitRadiusPx = EVADE_EXIT_DP * density + brushRadiusPx
+    val ox = v.panelOcclusion.canvasX
+    val oy = v.panelOcclusion.canvasY
     for (i in UiPanelSlot.EVADABLE_ARRAY.indices) {
         val slot = UiPanelSlot.EVADABLE_ARRAY[i]
         val shouldEvade = v.panelOcclusion.evaluateSlotEvasion(
-            slot, left, top, right, bottom, enterRadiusPx, exitRadiusPx,
+            slot, left + ox, top + oy, right + ox, bottom + oy, enterRadiusPx, exitRadiusPx,
         )
         v.setSlotEvading(slot, shouldEvade)
     }
@@ -252,7 +254,7 @@ internal fun CanvasTouchView.isHoverOverUi(x: Float, y: Float): Boolean {
     // panel booleans into this field via CanvasView's update block.
     if (overlayPanelsOpen) return true
 
-    return v.panelOcclusion.hitTest(x, y)
+    return v.panelOcclusion.hitTest(x + v.panelOcclusion.canvasX, y + v.panelOcclusion.canvasY)
 }
 
 internal fun CanvasTouchView.showsOwnBrushCursorAtWindowPos(winX: Float, winY: Float): Boolean {

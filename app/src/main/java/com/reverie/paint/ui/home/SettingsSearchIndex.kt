@@ -69,6 +69,8 @@ internal fun settingsSearchIndex(telemetryConfigured: Boolean): List<SettingsSea
     e(R.string.theme_corner_scale_title, R.string.theme_corner_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_docked, R.string.theme_layout_docked_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_floating, R.string.theme_layout_floating_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
+    e(R.string.theme_layout_studio, R.string.theme_layout_studio_desc, R.string.theme_category_workspace_layout,
+        SettingsSubPage.LAYOUT),
     e(R.string.panel_dock_dialog_title, R.string.panel_dock_dialog_tip, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.panel_dock_scale_title, R.string.panel_dock_scale_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.panel_dock_reset, null, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),

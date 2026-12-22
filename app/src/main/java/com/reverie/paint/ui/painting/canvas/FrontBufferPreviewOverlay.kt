@@ -45,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val MAX_STAMPS = 64
 
 /** 真墨/预览包最多携带的 UI 裁剪矩形 (每个槽位各一项, 另留 3 项冗余)。 */
-private val MAX_UI_CLIPS = UiPanelSlot.COUNT + 3
+private val MAX_UI_CLIPS = UiPanelSlot.COUNT + 3 + com.reverie.paint.model.MAX_WORKSPACE_CLIPS
 
 /**
  * 前缓冲载荷 (传递给 CanvasFrontBufferedRenderer 渲染线程)。两种:

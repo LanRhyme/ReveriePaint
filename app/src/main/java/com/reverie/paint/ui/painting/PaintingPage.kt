@@ -5,6 +5,10 @@
 package com.reverie.paint.ui.painting
 
 import com.reverie.paint.ui.painting.canvas.activeTouchView
+import com.reverie.paint.ui.painting.canvas.abortAndClearRealInk
+import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.ui.painting.workspace.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -356,6 +360,12 @@ fun PaintingPage(
         vm.collab.pendingPingAtViewportCenter = false
     }
 
+    val studioMode = vm.workspaceMode == WorkspaceMode.STUDIO && !vm.onboardingActive
+    val studioHost = remember { StudioHost() }
+    androidx.compose.runtime.DisposableEffect(vm, studioMode) {
+        vm.studioQuickActive = studioMode
+        onDispose { vm.studioQuickActive = false }
+    }
     var brushPanelOpen by remember { mutableStateOf(false) }
     var layerPanelOpen by remember { mutableStateOf(false) }
     // 同画布会话保留图层列表滚动位置 (切换图层设置/混合模式/滤镜子页及开关面板后不回顶)
@@ -364,11 +374,11 @@ fun PaintingPage(
     var layerPanelPassThrough by remember { mutableStateOf(false) }
     var targetFilterLayers by remember { mutableStateOf<List<Int>?>(null) }
     var targetLayerDetailId by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(layerPanelOpen) {
-        vm.layerPanelOpen = layerPanelOpen
-        if (layerPanelOpen) {
-            vm.refreshLayerThumbs(force = true)
-        } else {
+    val studioLayers = studioMode && vm.studioLayout.visible(DockItem.LAYERS) && !isZenMode
+    LaunchedEffect(layerPanelOpen, studioLayers) {
+        vm.layerPanelOpen = layerPanelOpen || studioLayers
+        if (vm.layerPanelOpen) vm.refreshLayerThumbs(force = true)
+        if (!layerPanelOpen) {
             targetFilterLayers = null
             targetLayerDetailId = null
         }
@@ -386,6 +396,24 @@ fun PaintingPage(
         vm.drawingGuidePanelOpen = drawingGuidePanelOpen
     }
     // 快捷键打开滤镜页时预选的滤镜分类 id (LayerPanel → FiltersPage)
+    // Routes from quick windows, plugins and commands focus existing tabs. Deep links to
+    // layer details/filters retain their temporary modal host and its back-stack behavior.
+    if (studioMode) {
+        LaunchedEffect(brushPanelOpen, layerPanelOpen, colorPanelOpen) {
+            if (brushPanelOpen) {
+                vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.BRUSH))
+                brushPanelOpen = false
+            }
+            if (colorPanelOpen) {
+                vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.COLOR))
+                colorPanelOpen = false
+            }
+            if (layerPanelOpen && targetFilterLayers == null && targetLayerDetailId == null) {
+                vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.LAYERS))
+                layerPanelOpen = false
+            }
+        }
+    }
     var filterCategoryHint by remember { mutableStateOf<String?>(null) }
     val recentFilter = remember(vm.documentTasks) { RecentFilter() }
     var reuseFilter by remember(vm.documentTasks) { mutableStateOf(false) }
@@ -432,6 +460,19 @@ fun PaintingPage(
     // 快捷键触发的视口/面板命令 (VM 不持有视口状态, 只发一次性命令 token)
     LaunchedEffect(vm.uiCommandTick) {
         val cmd = vm.pendingUiCommand ?: return@LaunchedEffect
+        if (studioMode) {
+            val panel = when (cmd) {
+                "toggle_brush_panel" -> DockItem.BRUSH
+                "toggle_layer_panel" -> DockItem.LAYERS
+                "toggle_color_panel" -> DockItem.COLOR
+                else -> null
+            }
+            if (panel != null) {
+                val layout = vm.studioLayout
+                vm.setStudioWorkspace(if (layout.visible(panel)) layout.hide(panel) else layout.focus(panel))
+                return@LaunchedEffect
+            }
+        }
         val viewportStep = com.reverie.paint.model.CanvasViewportStep.fromCommand(cmd)
         if (viewportStep != null) {
             val view = canvasTouchView
@@ -792,7 +833,31 @@ fun PaintingPage(
         }
     }
 
-    val handleColorDrop: (Offset) -> Unit = { dropScreenPos ->
+    val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+    val scaledDensity = remember(currentDensity, vm.paintingUiScale) {
+        androidx.compose.ui.unit.Density(
+            density = currentDensity.density * vm.paintingUiScale,
+            fontScale = currentDensity.fontScale * vm.paintingUiScale
+        )
+    }
+
+    val studio = if (studioMode && !isZenMode && filterController == null && !vm.isCanvasAdjustActive) {
+        studioFrame(vm, studioHost, scaledDensity)
+    } else null
+    val canvasBounds = Modifier.studioCanvas(studio)
+    val hideStudioCanvas = studio?.canvasVisible == false
+    LaunchedEffect(hideStudioCanvas) {
+        if (hideStudioCanvas) {
+            canvasTouchView?.abortAndClearRealInk()
+            canvasTouchView?.frontBufferOverlay?.clearPreview()
+        }
+    }
+    val handleColorDrop: (Offset) -> Unit = drop@{ rootPos ->
+        if (studio != null && !studio.acceptsDrop(rootPos)) {
+            isColorDropping = false
+            return@drop
+        }
+        val dropScreenPos = studio?.toCanvas(rootPos) ?: rootPos
         val activeLayer = vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
         when {
             activeLayer?.isGroup == true ->
@@ -986,6 +1051,7 @@ fun PaintingPage(
         Modifier
             .fillMaxSize()
             .background(Morandi.canvasBg)
+            .then(if (studioMode) Modifier.measureStudio(studioHost) else Modifier)
             .focusRequester(focusRequester)
             .focusable()
             .onKeyEvent {
@@ -1001,11 +1067,10 @@ fun PaintingPage(
         // ---- Canvas workspace
         Box(
             modifier =
-                Modifier
-                    .fillMaxSize()
+                canvasBounds
                     // Keep the canvas touch target above tool/layer controls while the brush
                     // transaction is open. The edit bar remains above it at zIndex 2000.
-                    .zIndex(if (vm.isQuickShapeEditing) 1900f else 0f)
+                    .zIndex(if (vm.isQuickShapeEditing) 1900f else studio?.canvasLevel ?: 0f)
                     .background(Color.Transparent)
                     .then(
                         if (vm.blurBackground) Modifier.haze(hazeState) else Modifier,
@@ -1058,7 +1123,8 @@ fun PaintingPage(
                 liquifyHardness = vm.liquifyHardness,
                 liquifyMode = vm.liquifyMode,
                 liquifyBrushSize = effectiveLiquifyBrushSize,
-                overlayPanelsOpen = com.reverie.paint.model.RealInkHoldPolicy.overlayPanelsBlockHold(
+                overlayPanelsOpen = hideStudioCanvas || studioHost.dragging ||
+                    com.reverie.paint.model.RealInkHoldPolicy.overlayPanelsBlockHold(
                     brushPanelBlocking = com.reverie.paint.model.RealInkHoldPolicy.brushPanelBlocksHold(
                         open = brushPanelOpen, pinned = vm.panelPinningEnabled && vm.isBrushPanelPinned,
                     ),
@@ -1267,20 +1333,91 @@ fun PaintingPage(
             }
         }
 
-        val currentDensity = androidx.compose.ui.platform.LocalDensity.current
-        val scaledDensity = remember(currentDensity, vm.paintingUiScale) {
-            androidx.compose.ui.unit.Density(
-                density = currentDensity.density * vm.paintingUiScale,
-                fontScale = currentDensity.fontScale * vm.paintingUiScale
-            )
-        }
-
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides scaledDensity
         ) {
             if (!isZenMode && filterController == null && !vm.isCanvasAdjustActive) {
-                val floatingUi = vm.floatingUiConfig.enabled
-                if (floatingUi) {
+                val selectRailTool: (Tool) -> Unit = {
+                    when (it) {
+                        Tool.MIXING_PALETTE -> {
+                            vm.mixingPaletteOpen = !vm.mixingPaletteOpen
+                            moreToolsOpen = false
+                        }
+                        Tool.REFERENCE -> {
+                            vm.referenceWindowOpen = !vm.referenceWindowOpen
+                            vm.persistReferenceState()
+                            moreToolsOpen = false
+                        }
+                        Tool.SHORTCUT -> {
+                            vm.quickActionWindowOpen = !vm.quickActionWindowOpen
+                            vm.persistQuickActionsState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_BRUSH -> {
+                            vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
+                            vm.persistQuickBrushState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_COLOR -> {
+                            vm.quickColorWindowOpen = !vm.quickColorWindowOpen
+                            vm.persistQuickColorState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_OKLCH -> {
+                            vm.quickOklchWindowOpen = !vm.quickOklchWindowOpen
+                            vm.persistQuickOklchState()
+                            moreToolsOpen = false
+                        }
+                        Tool.QUICK_LAYER -> {
+                            vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
+                            vm.persistQuickLayerState()
+                            moreToolsOpen = false
+                        }
+                        Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
+                            drawingGuidePanelOpen = !drawingGuidePanelOpen
+                            moreToolsOpen = false
+                        }
+                        else -> {
+                            vm.applyTool(it.id)
+                            if (it in selectionTools && vm.currentToolId == it.id) {
+                                selectionPanelOpen = true
+                            }
+                            moreToolsOpen = false
+                        }
+                    }
+                }
+                if (studioMode) {
+                    if (studio != null) {
+                        StudioWorkspace(vm, studio, studioHost) { item, vertical, lanes ->
+                            StudioContent(
+                                vm, item, vertical, lanes, tool, selectRailTool, moreToolsOpen,
+                                toggleMore = { moreToolsOpen = !moreToolsOpen },
+                                canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(.001f) },
+                                settings = { settingsPanelOpen = true },
+                                exit = requestExit,
+                                layerList = layerListState,
+                                haze = hazeState,
+                                layerDetails = { id ->
+                                    targetFilterLayers = null
+                                    filterCategoryHint = null
+                                    targetLayerDetailId = id
+                                    layerPanelOpen = true
+                                    moreToolsOpen = false
+                                    settingsPanelOpen = false
+                                },
+                                startFilter = { activeFilterSession = it },
+                                startColor = {
+                                    colorDropHex = vm.brushColor
+                                    colorDropPos = it
+                                    isColorDropping = true
+                                },
+                                moveColor = { colorDropPos = it },
+                                endColor = handleColorDrop,
+                                cancelColor = { isColorDropping = false },
+                            )
+                        }
+                    }
+                } else if (vm.floatingUiConfig.enabled) {
                     val config = vm.floatingUiConfig
                     val margin = config.marginDp.dp
                     val topPos = config.topBarPosition
@@ -1603,55 +1740,7 @@ fun PaintingPage(
                         opacity = vm.uiOpacity.toDouble(),
                         maxDimension = adaptiveToolRailMaxDimension.coerceAtLeast(72.dp),
                         tool = tool,
-                        onTool = {
-                            when (it) {
-                                Tool.MIXING_PALETTE -> {
-                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
-                                    moreToolsOpen = false
-                                }
-                                Tool.REFERENCE -> {
-                                    vm.referenceWindowOpen = !vm.referenceWindowOpen
-                                    vm.persistReferenceState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.SHORTCUT -> {
-                                    vm.quickActionWindowOpen = !vm.quickActionWindowOpen
-                                    vm.persistQuickActionsState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_BRUSH -> {
-                                    vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
-                                    vm.persistQuickBrushState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_COLOR -> {
-                                    vm.quickColorWindowOpen = !vm.quickColorWindowOpen
-                                    vm.persistQuickColorState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_OKLCH -> {
-                                    vm.quickOklchWindowOpen = !vm.quickOklchWindowOpen
-                                    vm.persistQuickOklchState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_LAYER -> {
-                                    vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
-                                    vm.persistQuickLayerState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
-                                    drawingGuidePanelOpen = !drawingGuidePanelOpen
-                                    moreToolsOpen = false
-                                }
-                                else -> {
-                                    vm.applyTool(it.id)
-                                    if (it in selectionTools && vm.currentToolId == it.id) {
-                                        selectionPanelOpen = true
-                                    }
-                                    moreToolsOpen = false
-                                }
-                            }
-                        },
+                        onTool = selectRailTool,
                         moreToolsOpen = moreToolsOpen,
                         onToggleMoreTools = {
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -1817,55 +1906,7 @@ fun PaintingPage(
                         hazeState = hazeState,
                         opacity = vm.uiOpacity.toDouble(),
                         tool = tool,
-                        onTool = {
-                            when (it) {
-                                Tool.MIXING_PALETTE -> {
-                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
-                                    moreToolsOpen = false
-                                }
-                                Tool.REFERENCE -> {
-                                    vm.referenceWindowOpen = !vm.referenceWindowOpen
-                                    vm.persistReferenceState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.SHORTCUT -> {
-                                    vm.quickActionWindowOpen = !vm.quickActionWindowOpen
-                                    vm.persistQuickActionsState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_BRUSH -> {
-                                    vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
-                                    vm.persistQuickBrushState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_COLOR -> {
-                                    vm.quickColorWindowOpen = !vm.quickColorWindowOpen
-                                    vm.persistQuickColorState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_OKLCH -> {
-                                    vm.quickOklchWindowOpen = !vm.quickOklchWindowOpen
-                                    vm.persistQuickOklchState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.QUICK_LAYER -> {
-                                    vm.quickLayerWindowOpen = !vm.quickLayerWindowOpen
-                                    vm.persistQuickLayerState()
-                                    moreToolsOpen = false
-                                }
-                                Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
-                                    drawingGuidePanelOpen = !drawingGuidePanelOpen
-                                    moreToolsOpen = false
-                                }
-                                else -> {
-                                    vm.applyTool(it.id)
-                                    if (it in selectionTools && vm.currentToolId == it.id) {
-                                        selectionPanelOpen = true
-                                    }
-                                    moreToolsOpen = false
-                                }
-                            }
-                        },
+                        onTool = selectRailTool,
                         moreToolsOpen = moreToolsOpen,
                         onToggleMoreTools = {
                             if (!(vm.panelPinningEnabled && vm.isBrushPanelPinned)) {
@@ -2646,7 +2687,7 @@ fun PaintingPage(
             com.reverie.paint.ui.painting.animation.LayerMotionEditor(
                 vm, zoomState, rotationState, panXState, panYState, fitScale,
                 top = (topDockPadding - 8.dp).coerceAtLeast(16.dp),
-                modifier = Modifier.fillMaxSize().zIndex(19f),
+                modifier = canvasBounds.zIndex(19f),
             )
         }
         AnimatedVisibility(
@@ -2796,11 +2837,17 @@ fun PaintingPage(
         com.reverie.paint.ui.painting.canvas.CanvasCirclePreviewOverlay(
             vm = vm,
             canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
-            suppressed = !chromeEntered,
-            modifier =
-                Modifier
-                    .align(Alignment.Center)
-                    .zIndex(24f),
+            suppressed = !chromeEntered || hideStudioCanvas,
+            modifier = Modifier.align(Alignment.Center)
+                .offset {
+                    studio?.let {
+                        IntOffset(
+                            it.canvasOrigin.x + canvasW / 2 - studioHost.size.width / 2,
+                            it.canvasOrigin.y + canvasH / 2 - studioHost.size.height / 2,
+                        )
+                    } ?: IntOffset.Zero
+                }
+                .zIndex(24f),
         )
 
         // ---- Live Tolerance HUD (tap-and-drag tolerance adjustment for Fill / Magic Wand / Similar) ----
@@ -2906,7 +2953,7 @@ fun PaintingPage(
 
         // ---- Popup panels (topmost, must stay above timeline panel zIndex 20f) ----
         AnimatedVisibility(
-            visible = brushPanelOpen,
+            visible = brushPanelOpen && !studioMode,
             enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
             exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
@@ -2924,7 +2971,7 @@ fun PaintingPage(
         }
 
         AnimatedVisibility(
-            visible = layerPanelOpen,
+            visible = layerPanelOpen && (!studioMode || targetFilterLayers != null || targetLayerDetailId != null),
             enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
             exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
@@ -2977,7 +3024,7 @@ fun PaintingPage(
         }
 
         AnimatedVisibility(
-            visible = colorPanelOpen,
+            visible = colorPanelOpen && !studioMode,
             enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
             exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
@@ -3090,6 +3137,7 @@ fun PaintingPage(
 
         PaintingQuickWindows(
             vm = vm,
+            studio = studioMode,
             hazeState = hazeState,
             chromeRevealed = chromeEntered,
             onOpenFullLayerPanel = { layerPanelOpen = true },
@@ -3390,7 +3438,7 @@ fun PaintingPage(
             visible = vm.isQuickShapeEditing,
             enter = fadeIn(Motion.enterSpring()),
             exit = fadeOut(Motion.exitTween(150)),
-            modifier = Modifier.fillMaxSize().zIndex(2000f),
+            modifier = canvasBounds.zIndex(2000f),
         ) {
             com.reverie.paint.ui.painting.canvas.QuickShapeEditor(
                 vm, zoomState, rotationState, panXState, panYState, fitScale,

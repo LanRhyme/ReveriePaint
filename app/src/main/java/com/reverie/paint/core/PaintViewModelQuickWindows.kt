@@ -28,7 +28,7 @@ internal fun PaintViewModel.persistQuickActionsState(updateAnchor: Boolean = fal
             )
         }
         val p = prefs.edit()
-        p.putBoolean("quick_action_open", quickActionWindowOpen)
+        if (!studioQuickActive) p.putBoolean("quick_action_open", quickActionWindowOpen)
         p.putFloat("quick_action_x_land", quickActionWindowX_land)
         p.putFloat("quick_action_y_land", quickActionWindowY_land)
         p.putFloat("quick_action_x_port", quickActionWindowX_port)
@@ -77,7 +77,7 @@ internal fun PaintViewModel.persistQuickBrushState(updateAnchor: Boolean = false
             quickBrushOrientation_port = quickBrushOrientation
         }
         val p = prefs.edit()
-        p.putBoolean("quick_brush_open", quickBrushWindowOpen)
+        if (!studioQuickActive) p.putBoolean("quick_brush_open", quickBrushWindowOpen)
         p.putFloat("quick_brush_x_land", quickBrushWindowX_land)
         p.putFloat("quick_brush_y_land", quickBrushWindowY_land)
         p.putString("quick_brush_orientation_land", quickBrushOrientation_land)
@@ -130,7 +130,7 @@ internal fun PaintViewModel.persistQuickColorState(updateAnchor: Boolean = false
             )
         }
         val p = prefs.edit()
-        p.putBoolean("quick_color_open", quickColorWindowOpen && !quickColorEphemeral)
+        if (!studioQuickActive) p.putBoolean("quick_color_open", quickColorWindowOpen && !quickColorEphemeral)
         p.putBoolean("quick_color_follows_stylus", quickColorFollowsStylus)
         p.putBoolean("quick_color_auto_hide_on_stroke", quickColorAutoHideOnStroke)
         p.putFloat("quick_color_x_land", quickColorWindowX_land)
@@ -156,6 +156,10 @@ internal fun PaintViewModel.persistQuickColorState(updateAnchor: Boolean = false
  * @param ephemeral 是否为笔手势唤起的临时态（是否落笔收起再由用户偏好决定）
  */
 internal fun PaintViewModel.toggleQuickColor(atPointer: Boolean = false, ephemeral: Boolean = false) {
+    if (studioQuickActive) {
+        quickColorWindowOpen = !quickColorWindowOpen
+        return
+    }
     var anchoredToPointer = false
     if (quickColorWindowOpen) {
         quickColorWindowOpen = false
@@ -232,7 +236,7 @@ internal fun PaintViewModel.persistQuickOklchState(updateAnchor: Boolean = false
             )
         }
         val p = prefs.edit()
-        p.putBoolean("quick_oklch_open", quickOklchWindowOpen)
+        if (!studioQuickActive) p.putBoolean("quick_oklch_open", quickOklchWindowOpen)
         p.putFloat("quick_oklch_x_land", quickOklchWindowX_land)
         p.putFloat("quick_oklch_y_land", quickOklchWindowY_land)
         p.putFloat("quick_oklch_x_port", quickOklchWindowX_port)
@@ -249,6 +253,10 @@ internal fun PaintViewModel.persistQuickOklchState(updateAnchor: Boolean = false
 }
 
 internal fun PaintViewModel.toggleQuickOklch(atPointer: Boolean = false) {
+    if (studioQuickActive) {
+        quickOklchWindowOpen = !quickOklchWindowOpen
+        return
+    }
     var anchoredToPointer = false
     if (quickOklchWindowOpen) {
         quickOklchWindowOpen = false
@@ -293,7 +301,7 @@ internal fun PaintViewModel.persistQuickLayerState(updateAnchor: Boolean = false
             )
         }
         val p = prefs.edit()
-        p.putBoolean("quick_layer_open", quickLayerWindowOpen)
+        if (!studioQuickActive) p.putBoolean("quick_layer_open", quickLayerWindowOpen)
         p.putFloat("quick_layer_x_land", quickLayerWindowX_land)
         p.putFloat("quick_layer_y_land", quickLayerWindowY_land)
         p.putFloat("quick_layer_x_port", quickLayerWindowX_port)

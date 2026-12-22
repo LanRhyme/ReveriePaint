@@ -38,6 +38,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.AppScaleConfig
 import com.reverie.paint.model.QuickSliderStyle
+import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.ui.painting.FloatingLayoutConfigDialog
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoConfirmDialog
@@ -257,23 +258,31 @@ private fun PanelScaleSettings(vm: PaintViewModel) {
 
 @Composable
 private fun WorkspaceSettings(vm: PaintViewModel, onEnableFloating: () -> Unit, onConfigure: () -> Unit) {
-    val floating = vm.floatingUiConfig.enabled
+    val floating = vm.workspaceMode == WorkspaceMode.FLOATING
     SettingGroup {
         SettingGroup(Modifier.selectableGroup()) {
             PaintSettingCard(R.string.theme_layout_docked, first = true) { title ->
                 RevoRadioRow(
                     title = title,
                     summary = stringResource(R.string.theme_layout_docked_desc),
-                    selected = !floating,
+                    selected = vm.workspaceMode == WorkspaceMode.ATTACHED,
                     onClick = { vm.updateFloatingUiEnabled(false) },
                 )
             }
-            PaintSettingCard(R.string.theme_layout_floating, last = !floating) { title ->
+            PaintSettingCard(R.string.theme_layout_floating) { title ->
                 RevoRadioRow(
                     title = title,
                     summary = stringResource(R.string.theme_layout_floating_desc),
                     selected = floating,
                     onClick = { if (!floating) onEnableFloating() },
+                )
+            }
+            PaintSettingCard(R.string.theme_layout_studio, last = !floating) { title ->
+                RevoRadioRow(
+                    title = title,
+                    summary = stringResource(R.string.theme_layout_studio_desc),
+                    selected = vm.workspaceMode == WorkspaceMode.STUDIO,
+                    onClick = vm::selectStudioWorkspace,
                 )
             }
         }

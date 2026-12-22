@@ -58,10 +58,13 @@ fun TopBar(
     onGuides: () -> Unit = {},
     onUndo: () -> Unit = { vm.undoFromPanel() },
     onRedo: () -> Unit = { vm.redoFromPanel() },
+    embedded: Boolean = false,
 ) = PaintingRevoTheme(vm) {
     val context = LocalContext.current
     val corners = RevoTheme.corners
-    val shape = if (isFloating) {
+    val shape = if (embedded) {
+        androidx.compose.ui.graphics.RectangleShape
+    } else if (isFloating) {
         RoundedCornerShape(corners.card)
     } else if (vm.leftHandMode) {
         RoundedCornerShape(bottomEnd = corners.lg)
@@ -78,7 +81,7 @@ fun TopBar(
     val contentModifier = modifier
         .then(sizeModifier)
         // 顶栏真实屏幕边界 (root 坐标) 回写 ViewModel, 供 CanvasTouchView 做前缓冲的 UI 避让
-        .reportUiSlot(vm, UiPanelSlot.TOP_BAR)
+        .then(if (embedded) Modifier else Modifier.reportUiSlot(vm, UiPanelSlot.TOP_BAR))
         .pointerHoverIcon(
             if (vm.tabletSystemPointerHidden) {
                 com.reverie.paint.ui.theme.systemNullPointerIcon(context)
@@ -101,13 +104,17 @@ fun TopBar(
         .glassBorder(shape)
         .padding(horizontal = if (isVertical) 2.dp else 4.dp, vertical = if (isVertical) 4.dp else 2.dp)
 
-    val actions = if (isFloating) vm.floatingUiConfig.topBarActionIds else emptyList()
+    val actions = when {
+        embedded -> vm.floatingUiConfig.topBarActionIds.ifEmpty { studioActions }
+        isFloating -> vm.floatingUiConfig.topBarActionIds
+        else -> emptyList()
+    }
     val spacing = Arrangement.spacedBy(2.dp)
     if (isVertical) {
         Column(contentModifier, spacing, Alignment.CenterHorizontally) {
             HistoryButtons(vm, onUndo, onRedo)
             if (actions.isNotEmpty()) {
-                LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = spacing) {
+                LazyColumn(Modifier.weight(1f, fill = embedded), verticalArrangement = spacing) {
                     items(actions, key = { it }) { id -> TopBarActionButton(vm, id) }
                 }
             }
@@ -117,7 +124,7 @@ fun TopBar(
         Row(contentModifier, spacing, Alignment.CenterVertically) {
             HistoryButtons(vm, onUndo, onRedo)
             if (actions.isNotEmpty()) {
-                LazyRow(Modifier.weight(1f, fill = false), horizontalArrangement = spacing) {
+                LazyRow(Modifier.weight(1f, fill = embedded), horizontalArrangement = spacing) {
                     items(actions, key = { it }) { id -> TopBarActionButton(vm, id) }
                 }
             }
@@ -125,6 +132,12 @@ fun TopBar(
         }
     }
 }
+
+private val studioActions = listOf(
+    QuickAction.RESET_VIEW, QuickAction.ZOOM_OUT, QuickAction.ZOOM_IN, QuickAction.ROTATE_CCW,
+    QuickAction.ROTATE_CW, QuickAction.FLIP_H, QuickAction.FLIP_V, QuickAction.LOCK_VIEW,
+    QuickAction.PICK_COLOR, QuickAction.SWAP_COLOR, QuickAction.NEW_LAYER,
+).map { it.id }
 
 @Composable
 private fun HistoryButtons(vm: PaintViewModel, onUndo: () -> Unit, onRedo: () -> Unit) {

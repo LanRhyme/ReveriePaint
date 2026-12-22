@@ -24,7 +24,7 @@ internal fun PaintViewModel.persistPluginWindowState() {
             pluginWindowY_port = pluginWindowY
         }
         val p = prefs.edit()
-        p.putBoolean("plugin_window_open", pluginWindowOpen)
+        if (!studioQuickActive) p.putBoolean("plugin_window_open", pluginWindowOpen)
         p.putFloat("plugin_window_x_land", pluginWindowX_land)
         p.putFloat("plugin_window_y_land", pluginWindowY_land)
         p.putFloat("plugin_window_x_port", pluginWindowX_port)

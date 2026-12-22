@@ -48,7 +48,8 @@ fun SlidersNumericPage(
     valB: Float,
     onHsvChange: (Float, Float, Float) -> Unit,
     onInteractionStart: () -> Unit,
-    onInteractionEnd: () -> Unit
+    onInteractionEnd: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -91,7 +92,7 @@ fun SlidersNumericPage(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 340.dp)
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.heightIn(max = 340.dp))
             .verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

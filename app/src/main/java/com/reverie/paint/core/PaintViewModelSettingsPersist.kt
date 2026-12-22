@@ -223,6 +223,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         brushSlideAdjustEnabled = prefs.getBoolean("brush_slide_adjust_enabled", true)
         val isTabletDevice = DeviceUtils.isTablet(appContext)
         val floatingSavedEnabled = prefs.getBoolean("floatingUi_enabled", isTabletDevice)
+        restoreWorkspace(floatingSavedEnabled)
         val topBarEdgeName = prefs.getString("floatingUi_topBarEdge", "TOP") ?: "TOP"
         val topBarAlignName = prefs.getString("floatingUi_topBarAlign", "END") ?: "END"
         val toolRailEdgeName = prefs.getString("floatingUi_toolRailEdge", "LEFT") ?: "LEFT"

@@ -127,6 +127,7 @@ import top.reverienook.revo.ui.pressScale
 fun QuickColorWindow(
     vm: PaintViewModel,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
     hazeState: HazeState? = null,
     opacity: Float = 0.94f,
     onClose: () -> Unit,
@@ -136,7 +137,7 @@ fun QuickColorWindow(
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
 
-    val isCollapsed = vm.quickColorCollapsed
+    val isCollapsed = !embedded && vm.quickColorCollapsed
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDragging by remember { mutableStateOf(false) }
@@ -277,7 +278,7 @@ fun QuickColorWindow(
     }
 
     Column(
-        modifier = modifier
+        modifier = if (embedded) modifier else modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)
                 val x = if (!unpositioned) {
@@ -340,10 +341,10 @@ fun QuickColorWindow(
 
         if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
             // AnimatedVisibility retains the outgoing grip for one layout even with ExitTransition.None.
-            if (!isCollapsed) handle()
+            if (!embedded && !isCollapsed) handle()
         } else {
             AnimatedVisibility(
-                visible = !isCollapsed,
+                visible = !embedded && !isCollapsed,
                 enter = fadeIn(Motion.enterSpring()) + expandIn(Motion.enterSpring(), expandFrom = Alignment.TopCenter),
                 exit = fadeOut(Motion.exitTween(120)) +
                     shrinkOut(Motion.exitTween(120), shrinkTowards = Alignment.TopCenter),
@@ -353,7 +354,7 @@ fun QuickColorWindow(
         // Keep one glass surface and one canvas exclusion area for the entire transition.
         RevoPanelTransition(
             collapsed = isCollapsed,
-            modifier = Modifier
+            modifier = if (embedded) Modifier else Modifier
                 .reportUiSlot(vm, UiPanelSlot.QUICK_COLOR)
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -403,7 +404,7 @@ fun QuickColorWindow(
                 // ---- 展开态：紧凑致密 ReveriePaint 颜色面板 ----
                 Column(
                     modifier = Modifier
-                        .width(212.dp)
+                        .then(if (embedded) Modifier.fillMaxSize() else Modifier.width(212.dp))
                         .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -573,7 +574,7 @@ fun QuickColorWindow(
                                     }
                                 }
 
-                                PanelCloseButton(onClose = onClose)
+                                if (!embedded) PanelCloseButton(onClose = onClose)
                             }
                         }
 
@@ -583,7 +584,7 @@ fun QuickColorWindow(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(182.dp),
+                            .then(if (embedded) Modifier.weight(1f) else Modifier.height(182.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         AnimatedContent(
@@ -601,8 +602,8 @@ fun QuickColorWindow(
                                     val isHsvFixed = vm.colorWheelInnerShape != "SQUARE"
                                     val effectiveColorModel = if (isHsvFixed) "hsv" else vm.colorModel
                                     Box(
-                                        modifier = Modifier
-                                            .size(180.dp),
+                                        modifier = if (embedded) Modifier.aspectRatio(1f)
+                                        else Modifier.size(180.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         WheelPickerCanvas(
@@ -632,6 +633,7 @@ fun QuickColorWindow(
                                 // Tab 1: 经典色方 (支持全部非线性颜色模型的二维色域与彩虹色相滑块)
                                 1 -> {
                                     QuickColorSquareTab(
+                                        embedded = embedded,
                                         vm = vm,
                                         hue = hue,
                                         sat = sat,
@@ -653,6 +655,7 @@ fun QuickColorWindow(
                                 // Tab 2: 色板 (调色板矩阵 + 一键插槽保存)
                                 2 -> {
                                     QuickColorPalettesTab(
+                                        embedded = embedded,
                                         vm = vm,
                                         onColorSelected = { hex ->
                                             vm.updateBrushColor(hex)
@@ -663,6 +666,7 @@ fun QuickColorWindow(
                                 // Tab 3: 精密滑块 (自适应当前模型标签与 RGB 滑块)
                                 else -> {
                                     QuickColorSlidersTab(
+                                        embedded = embedded,
                                         vm = vm,
                                         hue = hue,
                                         sat = sat,
@@ -702,6 +706,7 @@ fun QuickColorWindow(
  */
 @Composable
 private fun QuickColorSquareTab(
+    embedded: Boolean,
     vm: PaintViewModel,
     hue: Float,
     sat: Float,
@@ -737,7 +742,7 @@ private fun QuickColorSquareTab(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(142.dp),
+                .then(if (embedded) Modifier.weight(1f) else Modifier.height(142.dp)),
         ) {
             val currentOnSatVal by rememberUpdatedState(onSatVal)
             val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
@@ -875,6 +880,7 @@ private fun QuickColorSquareTab(
  */
 @Composable
 private fun QuickColorPalettesTab(
+    embedded: Boolean,
     vm: PaintViewModel,
     onColorSelected: (String) -> Unit,
 ) {
@@ -886,7 +892,7 @@ private fun QuickColorPalettesTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(182.dp)
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp))
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -999,6 +1005,7 @@ private fun QuickColorPalettesTab(
  */
 @Composable
 private fun QuickColorSlidersTab(
+    embedded: Boolean,
     vm: PaintViewModel,
     hue: Float,
     sat: Float,
@@ -1016,7 +1023,7 @@ private fun QuickColorSlidersTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(182.dp),
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp)),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // 色相滑块

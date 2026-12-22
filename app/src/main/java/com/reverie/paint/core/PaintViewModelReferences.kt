@@ -23,7 +23,7 @@ import java.io.File
 import java.util.UUID
 
 private fun PaintViewModel.referenceState() = ReferenceViewState(
-    open = referenceWindowOpen,
+    open = referenceFlag.legacy,
     grayscale = referenceIsGrayscale,
     flipped = referenceIsFlipped,
     tab = referenceActiveTab,
@@ -43,7 +43,7 @@ internal fun PaintViewModel.projectReferenceBitmap(uri: Uri): Bitmap? =
 
 private fun PaintViewModel.applyReferenceState(state: ReferenceViewState) {
     val wasOpen = referenceWindowOpen
-    referenceWindowOpen = state.open
+    referenceFlag.legacy = state.open
     // 参考窗口的画布页/吸色读整图 displayBitmap, 而瓦片路径下它只在面板开着时才拼出来:
     // 开面板时先排一帧, 免得开面板后到下一次渲染之间看到空白或旧画面。
     if (state.open && !wasOpen && displayTiles.published != null) {

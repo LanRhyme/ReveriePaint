@@ -129,6 +129,7 @@ import top.reverienook.revo.ui.pressScale
 fun QuickLayerWindow(
     vm: PaintViewModel,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
     hazeState: HazeState? = null,
     opacity: Float = 0.94f,
     onClose: () -> Unit,
@@ -141,7 +142,7 @@ fun QuickLayerWindow(
     val density = LocalDensity.current
     val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
 
-    val isCollapsed = vm.quickLayerCollapsed
+    val isCollapsed = !embedded && vm.quickLayerCollapsed
     val selectedLayer = vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -218,7 +219,7 @@ fun QuickLayerWindow(
     }
 
     Box(
-        modifier = modifier
+        modifier = if (embedded) modifier else modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.quickLayerWindowX, vm.quickLayerWindowY)
                 val x = if (!unpositioned) {
@@ -237,7 +238,7 @@ fun QuickLayerWindow(
             }
     ) {
         Box(
-            modifier = Modifier
+            modifier = if (embedded) Modifier else Modifier
                 .reportUiSlot(vm, UiPanelSlot.QUICK_LAYER)
                 .onSizeChanged { size ->
                     windowSize = size
@@ -356,8 +357,8 @@ fun QuickLayerWindow(
                     var showQuickMenu by remember { mutableStateOf(false) }
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
+                        modifier = if (embedded) Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 8.dp)
+                        else Modifier.fillMaxWidth()
                             .height(DragGripSpec.QUICK_LAYER_TOP_BAR_HEIGHT_DP.dp)
                             .onGloballyPositioned { coords ->
                                 val root = windowCoords ?: return@onGloballyPositioned
@@ -552,7 +553,7 @@ fun QuickLayerWindow(
                         }
 
                         // 居中极简拖动微指示胶囊
-                        Box(
+                        if (!embedded) Box(
                             modifier = Modifier
                                 .width(20.dp)
                                 .height(3.dp)
@@ -561,7 +562,7 @@ fun QuickLayerWindow(
                         )
 
                         // 右侧：优雅关闭按钮
-                        PanelCloseButton(onClose = onClose)
+                        if (!embedded) PanelCloseButton(onClose = onClose)
                     }
 
                     // 顶部分割线

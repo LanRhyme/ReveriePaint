@@ -219,6 +219,8 @@ fun ToolButtonsContent(
     onToggleMoreTools: () -> Unit = {},
     onOpenBrush: () -> Unit,
     isHorizontal: Boolean = false,
+    embedded: Boolean = false,
+    lanes: Int = 1,
 ) {
     val mainTools = vm.pinnedTools
     val moreTools = Tool.entries.filter {
@@ -287,7 +289,7 @@ fun ToolButtonsContent(
     Box(
         modifier = modifier
             // 工具栏按钮真实屏幕边界回写 ViewModel (CanvasTouchView 前缓冲 UI 避让用)
-            .reportUiSlot(vm, UiPanelSlot.TOOL_RAIL)
+            .then(if (embedded) Modifier else Modifier.reportUiSlot(vm, UiPanelSlot.TOOL_RAIL))
             .clip(shape)
             .then(
                 if (vm.blurBackground && hazeState != null) {
@@ -302,12 +304,12 @@ fun ToolButtonsContent(
             .glassBorder(shape),
     ) {
         if (isHorizontal) {
-            Row(
+            ToolButtonStrip(
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(horizontal = 4.dp)
                     .horizontalScroll(scrollState),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontal = true, lanes = lanes,
             ) {
                 mainTools.forEach { t ->
                     val customIcon = vm.customToolIcons[t.id]
@@ -403,12 +405,12 @@ fun ToolButtonsContent(
                 }
             }
         } else {
-            Column(
+            ToolButtonStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
                     .verticalScroll(scrollState),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontal = false, lanes = lanes,
             ) {
                 mainTools.forEach { t ->
                     val customIcon = vm.customToolIcons[t.id]
@@ -656,10 +658,12 @@ fun SlidersPanelContent(
     onColorDropEnd: ((Offset) -> Unit)? = null,
     onColorDropCancel: (() -> Unit)? = null,
     isHorizontal: Boolean = false,
+    embedded: Boolean = false,
+    lanes: Int = 1,
 ) {
     val contentModifier = modifier
         // 滑块栏真实屏幕边界回写 ViewModel (CanvasTouchView 前缓冲 UI 避让用)
-        .reportUiSlot(vm, UiPanelSlot.SLIDER_RAIL)
+        .then(if (embedded) Modifier else Modifier.reportUiSlot(vm, UiPanelSlot.SLIDER_RAIL))
         .clip(shape)
         .then(
             if (vm.blurBackground && hazeState != null) {
@@ -673,7 +677,65 @@ fun SlidersPanelContent(
         )
         .glassBorder(shape)
 
-    if (isHorizontal) {
+    if (embedded) {
+        val color: @Composable () -> Unit = {
+            SliderPanelColorButton(
+                brushColor, Modifier.size(32.dp), onOpenColor,
+                onColorDropStart, onColorDropMove, onColorDropEnd, onColorDropCancel,
+            )
+        }
+        val sizeSlider: @Composable () -> Unit = {
+            BrushSizeGroup(
+                vm = vm, hazeState = hazeState, brushSize = brushSize,
+                canvasScale = canvasScale, isHorizontal = isHorizontal, onBrushSize = onBrushSize,
+            )
+        }
+        val secondary: @Composable () -> Unit = {
+            if (lanes == 3 || vm.quickSliderMode != 1) {
+                OpacityGroup(
+                    vm = vm, hazeState = hazeState, opacity = brushOpacity,
+                    isHorizontal = isHorizontal, onOpacity = onOpacity,
+                )
+            }
+            if (lanes == 3 || vm.quickSliderMode == 1) {
+                FlowGroup(
+                    vm = vm, hazeState = hazeState, flow = vm.brushFlow,
+                    isHorizontal = isHorizontal, onFlow = { flow, commit -> vm.updateBrushFlow(flow, commit) },
+                )
+            }
+        }
+        if (isHorizontal) {
+            Row(contentModifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                color()
+                Spacer(Modifier.width(6.dp))
+                if (lanes == 1) {
+                    Box(Modifier.weight(1f, fill = false)) { sizeSlider() }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f, fill = false)) { secondary() }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        sizeSlider()
+                        secondary()
+                    }
+                }
+            }
+        } else {
+            Column(contentModifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                color()
+                Spacer(Modifier.height(6.dp))
+                if (lanes == 1) {
+                    Box(Modifier.weight(1f, fill = false)) { sizeSlider() }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.weight(1f, fill = false)) { secondary() }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        sizeSlider()
+                        secondary()
+                    }
+                }
+            }
+        }
+    } else if (isHorizontal) {
         Row(
             modifier = contentModifier
                 .onSizeChanged { vm.railSliderPanelWidthPx = it.width.toFloat() }
