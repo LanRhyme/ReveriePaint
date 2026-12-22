@@ -2,6 +2,31 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.16.0] - 2026-12-22
+
+### Features
+- **Studio workspace for tablets** — Dock or float the canvas, panels and toolbars, group panels into tabs and save layouts to use again (by @LanRhyme in #353)
+- **Layout picker** — Preview layouts and adjust floating bars on first launch or after upgrading, with a one-time option to keep your current settings
+- **Vector layers** — Keep brush texture while trimming lines to intersections, joining endpoints, adjusting line width or moving selected strokes, then reopen the project to keep editing (by @LanRhyme in #350)
+- **Reference layers** — Set a paint or vector layer as the source for fills and use it when picking colors or selecting areas with the magic wand or similar color tool
+- **Scheduled backups** — Choose a local folder for daily or weekly backups that keep older copies and include all categories except time-lapse
+- **WebDAV folders** — Choose a sync folder on your server and create missing subfolders on connection without moving existing files
+
+### Bug Fixes
+- **Cut to new layer** — Merging now waits for you to confirm or cancel the transform so the cut pixels stay intact
+- **Symmetry axis** — Transforming artwork leaves the axis in place, confirming keeps manual axis adjustments and canceling restores the original position and angle
+- **Keyboard shortcuts** — Releasing one modifier or interrupting a drag now respects the keys still held down, preventing accidental strokes
+- **Collaborative drawing** — Undo and redo now restore layer order, groups and the contents of layers before a merge
+- **Reference panel** — The background follows the canvas setting and the top-left corner stays fixed when resizing from the bottom right (by @LanRhyme in #352)
+- **Tutorial** — Highlights now wait for the toolbar to settle before pointing out controls (by @LanRhyme in #352)
+
+### Improvements
+- **Docking controls** — Preview split and tab positions while dragging, hold Shift to pause snapping and let tools and sliders rearrange to fit available space (by @LanRhyme in #353)
+- **Canvas setup** — Presets and size controls adapt to the available width and keep your edits when you rotate the device (by @LanRhyme in #352)
+- **Drawing controls** — Settings, brush and layer panels share a consistent look, and the Quick Color bar supports dragging and animated collapse again (by @LanRhyme in #352)
+- **Brush imports** — Check the source format and possible differences in pressure, texture and blending before importing brushes from other apps
+- **Plugin files** — Plugins can open files beyond the previous size limit and retain the source file until Save As finishes
+
 ## [v1.15.1] - 2026-12-20
 
 **v1.15.1 Hotfix** — This update addresses unexpected exits during long drawing sessions and freezes while adjusting brushes
