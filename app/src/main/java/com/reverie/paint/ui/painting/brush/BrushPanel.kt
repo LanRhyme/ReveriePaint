@@ -20,13 +20,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.activity.compose.BackHandler
@@ -56,8 +51,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
@@ -101,8 +94,13 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -149,7 +147,8 @@ fun BrushPanel(
     modifier: Modifier = Modifier,
     opacity: Float = 0.95f,
     hazeState: HazeState? = null,
-) {
+) = PaintingRevoTheme(vm) {
+    val motion = RevoTheme.motion
     val context = LocalContext.current
     val rawCategories = remember(vm.brushPresets, vm.customBrushGroups) {
         val groupsFromPresets = vm.brushPresets.map { it.group }.filter { it.isNotBlank() && it !in BrushGroupIds.PINNED }.distinct()
@@ -641,16 +640,21 @@ fun BrushPanel(
                 AnimatedContent(
                     targetState = view,
                 transitionSpec = {
-                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    if (motion == RevoMotion.Off) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else if (targetState is BrushView.Detail && initialState is BrushView.List) {
-                        (slideInHorizontally(Motion.enterSpring()) { it } + fadeIn(Motion.enterSpring()))
-                            .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { -it / 3 } + fadeOut(Motion.exitTween(120)))
+                        (slideInHorizontally(motion.enterSpring()) { it } + fadeIn(motion.enterSpring()))
+                            .togetherWith(
+                                slideOutHorizontally(motion.exitTween(150)) { -it / 3 } +
+                                    fadeOut(motion.exitTween(120)),
+                            )
                     } else if (targetState is BrushView.List && initialState is BrushView.Detail) {
-                        (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.enterSpring()))
-                            .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { it } + fadeOut(Motion.exitTween(120)))
+                        (slideInHorizontally(motion.enterSpring()) { -it / 3 } + fadeIn(motion.enterSpring()))
+                            .togetherWith(
+                                slideOutHorizontally(motion.exitTween(150)) { it } + fadeOut(motion.exitTween(120)),
+                            )
                     } else {
-                        fadeIn(Motion.enterSpring()) togetherWith fadeOut(Motion.exitTween(120))
+                        fadeIn(motion.enterSpring()) togetherWith fadeOut(motion.exitTween(120))
                     }
                 },
                 label = "brushPages"
@@ -868,15 +872,13 @@ fun BrushPanel(
                                         )
                                     }
 
-                                    PaintRevoTheme {
-                                        RevoTopRightScrollIndicator(
-                                            listState = categoryScrollState,
-                                            topPadding = 4.dp,
-                                            endPadding = 2.dp,
-                                            minOverflowRatio = 0.75f,
-                                            minOverflowDp = 180.dp,
-                                        )
-                                    }
+                                    RevoTopRightScrollIndicator(
+                                        listState = categoryScrollState,
+                                        topPadding = 4.dp,
+                                        endPadding = 2.dp,
+                                        minOverflowRatio = 0.75f,
+                                        minOverflowDp = 180.dp,
+                                    )
                                 }
 
                                 // Right preset list
@@ -1054,50 +1056,54 @@ fun BrushPanel(
                                                         highlighted = showViewModeMenu,
                                                         onClick = { showViewModeMenu = true },
                                                     )
-                                                    ReDropdownMenu(
+                                                    RevoDropdownMenu(
                                                         expanded = showViewModeMenu,
                                                         onDismissRequest = { showViewModeMenu = false },
                                                         modifier = Modifier.width(196.dp),
                                                     ) {
-                                                        ReDropdownMenuItem(
+                                                        RevoDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_stroke_icon),
-                                                            icon = R.drawable.ic_brush_quick,
+                                                            leadingIcon = {
+                                                                PaintingMenuIcon(R.drawable.ic_brush_quick)
+                                                            },
                                                             selected = vm.brushPanelViewMode == BrushPanelViewMode.STROKE_ICON_NAME,
                                                             onClick = {
                                                                 showViewModeMenu = false
                                                                 vm.updateBrushPanelViewMode(BrushPanelViewMode.STROKE_ICON_NAME)
                                                             },
                                                         )
-                                                        ReDropdownMenuItem(
+                                                        RevoDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_stroke_only),
-                                                            icon = R.drawable.ic_shape_stroke,
+                                                            leadingIcon = {
+                                                                PaintingMenuIcon(R.drawable.ic_shape_stroke)
+                                                            },
                                                             selected = vm.brushPanelViewMode == BrushPanelViewMode.STROKE_NAME,
                                                             onClick = {
                                                                 showViewModeMenu = false
                                                                 vm.updateBrushPanelViewMode(BrushPanelViewMode.STROKE_NAME)
                                                             },
                                                         )
-                                                        ReDropdownMenuItem(
+                                                        RevoDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_two_col),
-                                                            icon = R.drawable.ic_columns_2,
+                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_columns_2) },
                                                             selected = vm.brushPanelViewMode == BrushPanelViewMode.TWO_COLUMN,
                                                             onClick = {
                                                                 showViewModeMenu = false
                                                                 vm.updateBrushPanelViewMode(BrushPanelViewMode.TWO_COLUMN)
                                                             },
                                                         )
-                                                        ReDropdownMenuItem(
+                                                        RevoDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_list),
-                                                            icon = R.drawable.ic_menu,
+                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_menu) },
                                                             selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
                                                             onClick = {
                                                                 showViewModeMenu = false
                                                                 vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
                                                             },
                                                         )
-                                                        ReDropdownMenuItem(
+                                                        RevoDropdownMenuItem(
                                                             text = stringResource(R.string.brush_view_mode_grid),
-                                                            icon = R.drawable.ic_grid,
+                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_grid) },
                                                             selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
                                                             onClick = {
                                                                 showViewModeMenu = false
@@ -1300,11 +1306,15 @@ fun BrushPanel(
                                         AnimatedContent(
                                             targetState = vm.brushPanelViewMode.isGrid to vm.brushPanelViewMode.gridColumns,
                                             transitionSpec = {
-                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                                if (motion == RevoMotion.Off) {
                                                     EnterTransition.None togetherWith ExitTransition.None
                                                 } else {
-                                                    (fadeIn(Motion.enterSpring()) + scaleIn(initialScale = 0.96f, animationSpec = Motion.enterSpring()))
-                                                        .togetherWith(fadeOut(Motion.exitTween(140)))
+                                                    val scale = scaleIn(
+                                                        initialScale = 0.96f,
+                                                        animationSpec = motion.enterSpring(),
+                                                    )
+                                                    (fadeIn(motion.enterSpring()) + scale)
+                                                        .togetherWith(fadeOut(motion.exitTween(140)))
                                                 }
                                             },
                                             label = "gridListToggleAnim",
@@ -1514,15 +1524,13 @@ fun BrushPanel(
                                                         }
                                                     }
 
-                                                    PaintRevoTheme {
-                                                        RevoTopRightScrollIndicator(
-                                                            gridState = presetGridScrollState,
-                                                            topPadding = 6.dp,
-                                                            endPadding = 4.dp,
-                                                            minOverflowRatio = 0.75f,
-                                                            minOverflowDp = 180.dp,
-                                                        )
-                                                    }
+                                                    RevoTopRightScrollIndicator(
+                                                        gridState = presetGridScrollState,
+                                                        topPadding = 6.dp,
+                                                        endPadding = 4.dp,
+                                                        minOverflowRatio = 0.75f,
+                                                        minOverflowDp = 180.dp,
+                                                    )
                                                 }
                                             } else {
                                                 Box(
@@ -1680,15 +1688,13 @@ fun BrushPanel(
                                                         }
                                                     }
 
-                                                    PaintRevoTheme {
-                                                        RevoTopRightScrollIndicator(
-                                                            listState = presetScrollState,
-                                                            topPadding = 6.dp,
-                                                            endPadding = 4.dp,
-                                                            minOverflowRatio = 0.75f,
-                                                            minOverflowDp = 180.dp,
-                                                        )
-                                                    }
+                                                    RevoTopRightScrollIndicator(
+                                                        listState = presetScrollState,
+                                                        topPadding = 6.dp,
+                                                        endPadding = 4.dp,
+                                                        minOverflowRatio = 0.75f,
+                                                        minOverflowDp = 180.dp,
+                                                    )
                                                 }
                                             }
                                         }
@@ -1731,18 +1737,18 @@ fun BrushPanel(
                                     }
 
                                     Spacer(Modifier.weight(1f))
-                                    ReTextButton(
-                                        text = stringResource(R.string.common_export),
-                                        icon = R.drawable.ic_export,
+                                    RevoTextButton(
                                         enabled = hasSelection,
-                                        fontSize = 11.sp,
                                         onClick = {
                                             exportSelection = BrushExportSelection(
                                                 selectedCategory,
                                                 vm.brushPresets.filter { it.name in selectedPresets },
                                             )
                                         },
-                                    )
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
+                                        Text(stringResource(R.string.common_export), fontSize = 11.sp)
+                                    }
                                     Spacer(Modifier.weight(1f))
 
                                     Row(
@@ -2058,9 +2064,9 @@ fun BrushPanel(
         val customCount = presetsInGrp.count { !it.isBuiltIn }
         val builtInCount = presetsInGrp.count { it.isBuiltIn }
 
-        ReDialogSurface(
+        RevoDialogSurface(
             onDismissRequest = { groupPendingDelete = null },
-            modifier = Modifier.widthIn(max = 360.dp),
+            maxWidth = 360.dp,
         ) {
             Text(
                 stringResource(R.string.brush_delete_group_title),
@@ -2112,14 +2118,11 @@ fun BrushPanel(
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ReTextButton(
-                    stringResource(R.string.common_cancel),
-                    onClick = { groupPendingDelete = null },
-                    textColor = Morandi.subText,
-                )
+                RevoTextButton(onClick = { groupPendingDelete = null }, contentColor = RevoTheme.colors.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    stringResource(R.string.common_delete),
+                RevoTextButton(
                     onClick = {
                         vm.deleteBrushGroup(grp, deletePresets = customCount > 0 && deleteGroupWithPresets) { ok ->
                             if (ok && selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
@@ -2129,10 +2132,11 @@ fun BrushPanel(
                         }
                         groupPendingDelete = null
                     },
-                    containerColor = Morandi.error,
+                    containerColor = RevoTheme.colors.error,
                     contentColor = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
+                ) {
+                    Text(stringResource(R.string.common_delete), fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -2152,9 +2156,13 @@ fun BrushPanel(
             stringResource(R.string.brush_batch_delete_dialog_msg, customCount)
         }
 
-        ReConfirmDialog(
+        RevoConfirmDialog(
+            icon = {
+                Icon(painterResource(R.drawable.ic_alert_triangle), null, Modifier.size(20.dp))
+            },
             title = stringResource(R.string.brush_batch_delete_dialog_title),
             message = msg,
+            cancelText = stringResource(R.string.common_cancel),
             confirmText = stringResource(R.string.common_delete),
             isDestructive = true,
             onConfirm = {
@@ -2169,7 +2177,7 @@ fun BrushPanel(
                 isBatchMode = false
                 selectedPresets = emptySet()
             },
-            onDismiss = { showBatchDeleteConfirm = false },
+            onDismissRequest = { showBatchDeleteConfirm = false },
         )
     }
     if (showBatchMoveDialog) {

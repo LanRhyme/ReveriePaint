@@ -52,7 +52,7 @@ Android builds use the system zlib for project archives. Keep libz.so out of the
 
 ### Building with RevoUI
 
-The settings pages use [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central by default, with the version pinned in `app/build.gradle.kts`
+The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central by default, with the version pinned in `app/build.gradle.kts`
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central
@@ -61,7 +61,7 @@ The settings pages use [RevoUI](https://github.com/ReverieNook/RevoUI) from Mave
 
 Point `revoUiPath` at the RevoUI repository root using an absolute path or a path relative to this repository, then omit the property to return to the published version
 
-Local builds need a RevoUI checkout containing `RevoSettingColorSwatch`, `RevoIconSegmentedBar` and `RevoPanelTransition`, while Maven builds with `0.1.0-alpha01` use bundled adapters
+Local builds need a RevoUI checkout containing `RevoSettingColorSwatch`, `RevoIconSegmentedBar`, `RevoPanelTransition` and `RevoCurveEditor`, while Maven builds with `0.1.0-alpha01` use bundled adapters
 
 ---
 

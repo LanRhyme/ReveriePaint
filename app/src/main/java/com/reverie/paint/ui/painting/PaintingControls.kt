@@ -54,3 +54,9 @@ internal fun PaintingIconButton(
         Icon(painterResource(icon), null, Modifier.size(glyphSize), tint = glyphTint)
     }
 }
+
+/** 菜单项通过 LocalContentColor 提供选中、禁用和危险操作的图标色。 */
+@Composable
+internal fun PaintingMenuIcon(@DrawableRes icon: Int) {
+    Icon(painterResource(icon), null, Modifier.size(18.dp))
+}

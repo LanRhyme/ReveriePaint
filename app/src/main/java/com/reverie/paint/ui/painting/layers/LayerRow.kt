@@ -21,6 +21,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.DisposableEffect
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -29,7 +30,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -48,17 +48,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -112,19 +109,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.CollabTopologyPolicy
 import com.reverie.paint.model.LayerCollabPermission
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.optimalTextColor
 import dev.chrisbanes.haze.HazeState
@@ -135,6 +127,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
 
 /**
  * 图层树每级缩进 (dp)。拖拽时的"保持原层级"判定与这里画的引导线必须用同一个值,
@@ -1475,21 +1469,21 @@ private fun CollabLayerOwnerBadge(
             )
         }
         if (interactive) {
-            ReDropdownMenu(
+            RevoDropdownMenu(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false },
             ) {
                 if (!isExclusive) {
-                    ReDropdownMenuItem(
+                    RevoDropdownMenuItem(
                         text = stringResource(R.string.collab_layer_claim_mine),
-                        icon = R.drawable.ic_cloud,
+                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_cloud) },
                         onClick = {
                             showMenu = false
                             vm.setCollabLayerOwner(layer.index, vm.collab.selfPeerId)
                         },
                     )
                 } else {
-                    ReDropdownMenuItem(
+                    RevoDropdownMenuItem(
                         text = stringResource(R.string.collab_layer_release_shared),
                         onClick = {
                             showMenu = false
@@ -1497,9 +1491,9 @@ private fun CollabLayerOwnerBadge(
                         },
                     )
                     if (layer.ownerPeerId != vm.collab.selfPeerId) {
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.collab_layer_claim_mine),
-                            icon = R.drawable.ic_cloud,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_cloud) },
                             onClick = {
                                 showMenu = false
                                 vm.setCollabLayerOwner(layer.index, vm.collab.selfPeerId)
@@ -1508,7 +1502,7 @@ private fun CollabLayerOwnerBadge(
                     }
                     val otherPeers = vm.collab.peers.filter { it.peerId != layer.ownerPeerId }
                     otherPeers.forEach { target ->
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.collab_layer_transfer_to, target.name),
                             onClick = {
                                 showMenu = false

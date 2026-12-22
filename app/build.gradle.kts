@@ -352,10 +352,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // 升级到包含圆形设置色块、图标分段栏和面板过渡的发布版后移除 alpha01 兼容源集
-    if (!providers.gradleProperty("revoUiPath").isPresent) {
-        sourceSets.getByName("main").kotlin.srcDir("src/revoAlpha01/kotlin")
-    }
+    // 发布版包含 RevoCurveEditor 后，将源码适配移到 main 并移除 alpha01 兼容源集
+    val revoSources = if (providers.gradleProperty("revoUiPath").isPresent) "revoSource" else "revoAlpha01"
+    sourceSets.getByName("main").kotlin.srcDir("src/$revoSources/kotlin")
 
     kotlin {
         compilerOptions {

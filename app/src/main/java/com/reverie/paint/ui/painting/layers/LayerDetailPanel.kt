@@ -53,7 +53,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -98,7 +97,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -127,15 +125,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
@@ -472,11 +469,12 @@ internal fun LayerDetailPage(
 
         if (isFillLayer) {
             var showPatterns by remember { mutableStateOf(false) }
-            ReTextButton(
-                text = stringResource(R.string.pattern_layer_choose),
+            RevoTextButton(
                 onClick = { showPatterns = true },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-            )
+            ) {
+                Text(stringResource(R.string.pattern_layer_choose))
+            }
             if (showPatterns) com.reverie.paint.ui.painting.panels.PatternPickerDialog(
                 onSelect = { vm.setFillLayerPattern(index, it) },
                 onDismiss = { showPatterns = false },
@@ -668,9 +666,9 @@ internal fun LayerDetailPage(
                             fontWeight = FontWeight.Medium,
                         )
                     }
-                    ReSlider(
+                    RevoSlider(
                         value = localStrokeSizeFraction,
-                        onValue = {
+                        onValueChange = {
                             localStrokeSizeFraction = it
                             val now = System.nanoTime()
                             if (now - lastStrokeSizeNs > 50_000_000L) {
@@ -686,7 +684,7 @@ internal fun LayerDetailPage(
                                 )
                             }
                         },
-                        onRelease = {
+                        onValueChangeFinished = {
                             val sz = (1 + localStrokeSizeFraction * 99f).roundToInt().coerceIn(1, 100)
                             vm.updateLayerStrokeParams(
                                 index,
@@ -697,7 +695,7 @@ internal fun LayerDetailPage(
                                 preview = false,
                             )
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(20.dp),
                     )
                 }
 
@@ -847,9 +845,9 @@ internal fun LayerDetailPage(
                             fontWeight = FontWeight.Medium,
                         )
                     }
-                    ReSlider(
+                    RevoSlider(
                         value = localStrokeOpacityFraction,
-                        onValue = {
+                        onValueChange = {
                             localStrokeOpacityFraction = it
                             val now = System.nanoTime()
                             if (now - lastStrokeOpacityNs > 50_000_000L) {
@@ -865,7 +863,7 @@ internal fun LayerDetailPage(
                                 )
                             }
                         },
-                        onRelease = {
+                        onValueChangeFinished = {
                             val op = (localStrokeOpacityFraction * 100f).roundToInt().coerceIn(0, 100)
                             vm.updateLayerStrokeParams(
                                 index,
@@ -876,7 +874,7 @@ internal fun LayerDetailPage(
                                 preview = false,
                             )
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(20.dp),
                     )
                 }
 
@@ -900,7 +898,7 @@ internal fun LayerDetailPage(
                 }
 
                 if (showRasterizeConfirm) {
-                    ReConfirmDialog(
+                    RevoConfirmDialog(
                         title = stringResource(R.string.layer_stroke_rasterize),
                         message = stringResource(R.string.layer_stroke_rasterize_desc),
                         confirmText = stringResource(R.string.layer_rasterize_confirm),
@@ -909,7 +907,7 @@ internal fun LayerDetailPage(
                             showRasterizeConfirm = false
                             vm.rasterizeCurrentLayerStroke(index)
                         },
-                        onDismiss = { showRasterizeConfirm = false },
+                        onDismissRequest = { showRasterizeConfirm = false },
                     )
                 }
             }
@@ -1019,10 +1017,10 @@ internal fun LayerDetailPage(
             Spacer(Modifier.weight(1f))
             Text("${(localOpacity * 100).roundToInt()}%", color = Morandi.subText, fontSize = 13.sp)
         }
-        ReSlider(
+        RevoSlider(
             value = localOpacity,
-            onValue = {
-                if (!canModifyProps) return@ReSlider
+            onValueChange = {
+                if (!canModifyProps) return@RevoSlider
                 if (!isDraggingOpacity) {
                     isDraggingOpacity = true
                     startOpacity = localOpacity
@@ -1036,15 +1034,15 @@ internal fun LayerDetailPage(
                     vm.setLayerOpacity(index, it.toDouble(), preview = true)
                 }
             },
-            onRelease = {
+            onValueChangeFinished = {
                 if (!canModifyProps) {
                     vm.ensureCollabLayerPropsEditable(index)
-                    return@ReSlider
+                    return@RevoSlider
                 }
                 isDraggingOpacity = false
                 vm.commitLayerOpacityScrub(index, from = startOpacity.toDouble(), to = localOpacity.toDouble())
             },
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp).height(20.dp),
         )
 
         Box(
@@ -1119,7 +1117,7 @@ internal fun LayerDetailPage(
             }
 
         if (showRasterizeConfirm) {
-            ReConfirmDialog(
+            RevoConfirmDialog(
                 title = stringResource(R.string.layer_rasterize_dialog_title),
                 message = stringResource(R.string.layer_rasterize_dialog_desc),
                 confirmText = stringResource(R.string.layer_rasterize_confirm),
@@ -1129,7 +1127,7 @@ internal fun LayerDetailPage(
                     vm.rasterizeLayer(index)
                     onBack()
                 },
-                onDismiss = { showRasterizeConfirm = false },
+                onDismissRequest = { showRasterizeConfirm = false },
             )
         }
 
@@ -1145,9 +1143,9 @@ internal fun LayerDetailPage(
         }
 
         if (showSelectionModeDialog) {
-            ReDialogSurface(
+            RevoDialogSurface(
                 onDismissRequest = { showSelectionModeDialog = false },
-                modifier = Modifier.widthIn(max = 360.dp),
+                maxWidth = 360.dp,
             ) {
                 Text(
                     stringResource(if (layer?.isGroup == true) R.string.layer_op_select_from_group else R.string.layer_op_select_from_layer),
@@ -1208,11 +1206,12 @@ internal fun LayerDetailPage(
 
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    ReTextButton(
-                        text = stringResource(R.string.common_cancel),
+                    RevoTextButton(
                         onClick = { showSelectionModeDialog = false },
-                        textColor = Morandi.subText,
-                    )
+                        contentColor = RevoTheme.colors.subText,
+                    ) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
                 }
             }
         }
@@ -1455,15 +1454,13 @@ internal fun LayerDetailPage(
             }
         }
         }
-        PaintRevoTheme {
-            RevoTopRightScrollIndicator(
-                scrollState = detailScroll,
-                topPadding = 8.dp,
-                endPadding = 4.dp,
-                minOverflowRatio = 0.75f,
-                minOverflowDp = 180.dp,
-            )
-        }
+        RevoTopRightScrollIndicator(
+            scrollState = detailScroll,
+            topPadding = 8.dp,
+            endPadding = 4.dp,
+            minOverflowRatio = 0.75f,
+            minOverflowDp = 180.dp,
+        )
     }
 }
 
@@ -1765,15 +1762,13 @@ internal fun BlendModesPage(
                 }
             }
 
-            PaintRevoTheme {
-                RevoTopRightScrollIndicator(
-                    listState = listState,
-                    topPadding = 6.dp,
-                    endPadding = 2.dp,
-                    minOverflowRatio = 0.75f,
-                    minOverflowDp = 180.dp,
-                )
-            }
+            RevoTopRightScrollIndicator(
+                listState = listState,
+                topPadding = 6.dp,
+                endPadding = 2.dp,
+                minOverflowRatio = 0.75f,
+                minOverflowDp = 180.dp,
+            )
         }
     }
 }
@@ -1958,9 +1953,9 @@ private fun Layer3DDetailPage(
             Spacer(Modifier.weight(1f))
             Text("${(localOpacity * 100).roundToInt()}%", color = Morandi.subText, fontSize = 13.sp)
         }
-        ReSlider(
+        RevoSlider(
             value = localOpacity,
-            onValue = {
+            onValueChange = {
                 if (!isDraggingOpacity) {
                     isDraggingOpacity = true
                     startOpacity = localOpacity
@@ -1972,11 +1967,11 @@ private fun Layer3DDetailPage(
                     vm.setLayerOpacity(index, it.toDouble(), preview = true)
                 }
             },
-            onRelease = {
+            onValueChangeFinished = {
                 isDraggingOpacity = false
                 vm.commitLayerOpacityScrub(index, from = startOpacity.toDouble(), to = localOpacity.toDouble())
             },
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp).height(20.dp),
         )
 
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.hairline))
@@ -2051,7 +2046,7 @@ private fun Layer3DDetailPage(
         }
 
         if (showRasterizeConfirm) {
-            ReConfirmDialog(
+            RevoConfirmDialog(
                 title = stringResource(R.string.layer_3d_rasterize),
                 message = stringResource(R.string.layer_3d_rasterize_dialog_desc),
                 confirmText = stringResource(R.string.layer_rasterize_confirm),
@@ -2061,7 +2056,7 @@ private fun Layer3DDetailPage(
                     vm.rasterize3DLayer(layer.id)
                     onBack()
                 },
-                onDismiss = { showRasterizeConfirm = false },
+                onDismissRequest = { showRasterizeConfirm = false },
             )
         }
 
@@ -2084,9 +2079,9 @@ private fun MoveToGroupDialog(
     onSelectGroup: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 360.dp),
+        maxWidth = 360.dp,
     ) {
         Text(
             stringResource(R.string.layer_move_into_group_title),
@@ -2131,11 +2126,9 @@ private fun MoveToGroupDialog(
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            ReTextButton(
-                text = stringResource(R.string.common_cancel),
-                onClick = onDismiss,
-                textColor = Morandi.subText,
-            )
+            RevoTextButton(onClick = onDismiss, contentColor = RevoTheme.colors.subText) {
+                Text(stringResource(R.string.common_cancel))
+            }
         }
     }
 }

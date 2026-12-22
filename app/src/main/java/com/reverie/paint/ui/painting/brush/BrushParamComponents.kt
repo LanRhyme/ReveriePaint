@@ -7,11 +7,12 @@ package com.reverie.paint.ui.painting.brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,12 +31,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
+import com.reverie.paint.ui.components.PaintInputDialog
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 enum class ParamUnit(val suffix: String, val isPercent: Boolean = false) {
     PERCENT("%", isPercent = true),
@@ -54,11 +56,12 @@ fun BrushSectionCard(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(Theme.cornerShape(10.dp))
-            .background(Morandi.panelHi)
+            .background(colors.panelHi)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -75,11 +78,11 @@ fun BrushSectionCard(
                     modifier = Modifier
                         .size(width = 3.dp, height = 12.dp)
                         .clip(Theme.cornerShape(1.5.dp))
-                        .background(Morandi.accent),
+                        .background(colors.accent),
                 )
                 Text(
                     text = title,
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -93,7 +96,7 @@ fun BrushSectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(0.8.dp)
-                .background(Morandi.text.copy(alpha = 0.06f)),
+                .background(colors.text.copy(alpha = 0.06f)),
         )
 
         content()
@@ -113,6 +116,7 @@ fun BrushParamInputDialog(
     onDismiss: () -> Unit,
     onConfirm: (Double) -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val initialDisplayVal = if (unit.isPercent) {
         (currentValue * 100.0).roundToInt().toString()
     } else if (unit == ParamUnit.DEGREE || unit == ParamUnit.PIXEL) {
@@ -158,149 +162,141 @@ fun BrushParamInputDialog(
         onDismiss()
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
+    val fieldColor = if (RevoTheme.current.dark) colors.panel else colors.panelHi
+    PaintInputDialog(onDismissRequest = onDismiss, maxWidth = 360.dp) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Text(
                 text = "${stringResource(R.string.param_input_title)} · $title",
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-        },
-        text = {
-            Column(
+            // Number input with minus / plus buttons
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Number input with minus / plus buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(fieldColor)
+                        .clickable {
+                            val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
+                            updateValue(-step)
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panel)
-                            .clickable {
-                                val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
-                                updateValue(-step)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("-", color = Morandi.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text("-", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
 
-                    Row(
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(fieldColor)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    BasicTextField(
+                        value = textInput,
+                        onValueChange = { textInput = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = colors.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        ),
+                        cursorBrush = SolidColor(colors.accent),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (unit.suffix.isNotEmpty()) {
+                        Text(
+                            text = unit.suffix,
+                            color = colors.subText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .background(fieldColor)
+                        .clickable {
+                            val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
+                            updateValue(step)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("+", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Fast Presets Row
+            val presets: List<Double> = when (unit) {
+                ParamUnit.PERCENT -> listOf(0.0, 25.0, 50.0, 75.0, 100.0)
+                ParamUnit.DEGREE -> listOf(0.0, 45.0, 90.0, 180.0, 270.0, 360.0)
+                ParamUnit.PIXEL -> {
+                    val pList = listOf(5.0, 15.0, 30.0, 60.0, 120.0, 250.0)
+                    pList.filter { it in min..max }
+                }
+                ParamUnit.RAW -> listOf(0.0, 0.25, 0.5, 0.75, 1.0)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                presets.forEach { p ->
+                    val label = when {
+                        unit.isPercent -> p.toInt().toString() + "%"
+                        unit == ParamUnit.DEGREE -> p.toInt().toString() + "°"
+                        else -> p.toInt().toString()
+                    }
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panel)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        BasicTextField(
-                            value = textInput,
-                            onValueChange = { textInput = it },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = Morandi.text,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                            ),
-                            cursorBrush = SolidColor(Morandi.accent),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done,
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { submit() }),
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (unit.suffix.isNotEmpty()) {
-                            Text(
-                                text = unit.suffix,
-                                color = Morandi.subText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panel)
-                            .clickable {
-                                val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
-                                updateValue(step)
-                            },
+                            .height(28.dp)
+                            .clip(Theme.cornerShape(6.dp))
+                            .background(fieldColor)
+                            .clickable { applyPreset(p) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("+", color = Morandi.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // Fast Presets Row
-                val presets: List<Double> = when (unit) {
-                    ParamUnit.PERCENT -> listOf(0.0, 25.0, 50.0, 75.0, 100.0)
-                    ParamUnit.DEGREE -> listOf(0.0, 45.0, 90.0, 180.0, 270.0, 360.0)
-                    ParamUnit.PIXEL -> {
-                        val pList = listOf(5.0, 15.0, 30.0, 60.0, 120.0, 250.0)
-                        pList.filter { it in min..max }
-                    }
-                    ParamUnit.RAW -> listOf(0.0, 0.25, 0.5, 0.75, 1.0)
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    presets.forEach { p ->
-                        val label = if (unit.isPercent) "${p.toInt()}%" else if (unit == ParamUnit.DEGREE) "${p.toInt()}°" else "${p.toInt()}"
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(28.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(Morandi.panel)
-                                .clickable { applyPreset(p) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                color = Morandi.subText,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
+                        Text(
+                            text = label,
+                            color = colors.subText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            ReTextButton(
-                text = stringResource(R.string.common_confirm),
-                onClick = { submit() },
-                primary = true,
-                textColor = Morandi.accent,
-            )
-        },
-        dismissButton = {
-            ReTextButton(
-                text = stringResource(R.string.common_cancel),
-                onClick = onDismiss,
-                textColor = Morandi.subText,
-            )
-        },
-        containerColor = Morandi.panelHi,
-    )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+                RevoTextButton(onClick = { submit() }, primary = true) {
+                    Text(stringResource(R.string.common_confirm))
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -316,10 +312,11 @@ fun ModernParamSlider(
     modifier: Modifier = Modifier,
     /** false = 置灰并禁用交互 (参数当前不参与生效, 例如尺寸随画布缩放时的上限) */
     enabled: Boolean = true,
-    valuePillBg: Color = Morandi.panel,
+    valuePillBg: Color = RevoTheme.colors.panel,
     labelFontSize: androidx.compose.ui.unit.TextUnit = 12.sp,
     onChange: (Double) -> Unit,
 ) {
+    val colors = RevoTheme.colors
     var showDialog by remember { mutableStateOf(false) }
 
     val formattedValue = when (unit) {
@@ -346,7 +343,7 @@ fun ModernParamSlider(
         ) {
             Text(
                 text = label,
-                color = if (enabled) Morandi.text else Morandi.text.copy(alpha = 0.45f),
+                color = if (enabled) colors.text else colors.text.copy(alpha = 0.45f),
                 fontSize = labelFontSize,
                 fontWeight = FontWeight.Normal,
             )
@@ -354,7 +351,7 @@ fun ModernParamSlider(
             // Value pill, clickable to open fine-tuning dialog
             Row(
                 modifier = Modifier
-                    .clip(Theme.cornerShape(8.dp))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(valuePillBg)
                     .then(if (enabled) Modifier.noRippleClickable { showDialog = true } else Modifier)
                     .padding(horizontal = 9.dp, vertical = 3.dp),
@@ -363,24 +360,23 @@ fun ModernParamSlider(
             ) {
                 Text(
                     text = formattedValue,
-                    color = if (enabled) Morandi.accent else Morandi.accent.copy(alpha = 0.45f),
+                    color = if (enabled) colors.accent else colors.accent.copy(alpha = 0.45f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         }
 
-        ReSlider(
+        RevoSlider(
             value = fraction,
-            onValue = { f ->
+            onValueChange = { f ->
                 if (enabled) {
                     val next = f.toDouble() * (max - min) + min
                     onChange(next)
                 }
             },
             enabled = enabled,
-            height = 14,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(14.dp),
         )
     }
 

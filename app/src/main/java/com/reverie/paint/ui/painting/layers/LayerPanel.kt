@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.model.UiAnimationSpeed
@@ -42,8 +43,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -107,7 +106,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -128,7 +126,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,7 +144,6 @@ import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
@@ -156,6 +152,9 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.systemHoverIcon
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.reverie.paint.ui.components.PaintInputDialog
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 
 private fun Boolean?.orFalse() = this ?: false
@@ -233,7 +232,7 @@ fun LayerPanel(
     /** 未钉住时是否处于无遮罩 (画布可落笔) 的滤镜调节页; 宿主据此决定是否挡真墨按住。 */
     onCanvasPassThroughChanged: (Boolean) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-) {
+) = PaintingRevoTheme(vm) {
     var view by remember(initialTargetFilters) {
         mutableStateOf<LayerView>(
             if (initialTargetFilters != null && initialTargetFilters.isNotEmpty()) {
@@ -794,166 +793,121 @@ private fun RenameDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(Morandi.scrim)
-                    .noRippleClickable(onDismiss),
-            contentAlignment = Alignment.Center,
+    val colors = RevoTheme.colors
+    PaintInputDialog(onDismissRequest = onDismiss, maxWidth = 320.dp, containerColor = colors.panel) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.layer_rename_dialog_title),
+                    color = colors.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "${textFieldValue.text.length}/40",
+                    color = if (textFieldValue.text.length >= 40) colors.accent else colors.subText,
+                    fontSize = 12.sp,
+                )
+            }
+
+            // 保留 TextFieldValue，以便打开时全选原名并支持键盘确认。
+            OutlinedTextField(
+                value = textFieldValue,
+                onValueChange = { newValue ->
+                    if (newValue.text.length <= 40) {
+                        textFieldValue = newValue
+                    }
+                },
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        stringResource(R.string.layer_rename_dialog_hint),
+                        color = colors.subText,
+                        fontSize = 14.sp,
+                    )
+                },
+                textStyle = TextStyle(fontSize = 14.sp, color = colors.text),
+                colors =
+                    OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = colors.text,
+                        unfocusedTextColor = colors.text,
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairline,
+                        focusedContainerColor = colors.panelHi,
+                        unfocusedContainerColor = colors.panelHi,
+                        cursorColor = colors.accent,
+                    ),
+                trailingIcon = {
+                    if (textFieldValue.text.isNotEmpty()) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.subText.copy(alpha = 0.15f))
+                                    .clickable {
+                                        textFieldValue = TextFieldValue("", TextRange.Zero)
+                                    },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_x),
+                                contentDescription = stringResource(R.string.common_cancel),
+                                tint = colors.text,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    }
+                },
+                keyboardOptions =
+                    KeyboardOptions(
+                        imeAction = ImeAction.Done,
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                    ),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier =
                     Modifier
-                        .width(320.dp)
-                        .clip(Theme.cornerShape(16.dp))
-                        .background(Morandi.panel)
-                        .border(0.75.dp, Morandi.hairline, Theme.cornerShape(16.dp))
-                        .noRippleClickable { /* block click pass-through */ }
-                        .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.layer_rename_dialog_title),
-                        color = Morandi.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "${textFieldValue.text.length}/40",
-                        color = if (textFieldValue.text.length >= 40) Morandi.accent else Morandi.subText,
-                        fontSize = 12.sp,
-                    )
-                }
-
-                OutlinedTextField(
-                    value = textFieldValue,
-                    onValueChange = { newValue ->
-                        if (newValue.text.length <= 40) {
-                            textFieldValue = newValue
-                        }
-                    },
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.layer_rename_dialog_hint),
-                            color = Morandi.subText,
-                            fontSize = 14.sp,
-                        )
-                    },
-                    textStyle = TextStyle(fontSize = 14.sp, color = Morandi.text),
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Morandi.text,
-                            unfocusedTextColor = Morandi.text,
-                            focusedBorderColor = Morandi.accent,
-                            unfocusedBorderColor = Morandi.hairline,
-                            focusedContainerColor = Morandi.panelHi,
-                            unfocusedContainerColor = Morandi.panelHi,
-                            cursorColor = Morandi.accent,
-                        ),
-                    trailingIcon = {
-                        if (textFieldValue.text.isNotEmpty()) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(Morandi.subText.copy(alpha = 0.15f))
-                                        .clickable {
-                                            textFieldValue = TextFieldValue("", TextRange.Zero)
-                                        },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_x),
-                                    contentDescription = stringResource(R.string.common_cancel),
-                                    tint = Morandi.text,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                            }
-                        }
-                    },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            imeAction = ImeAction.Done,
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
-                        ),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown) {
-                                    when (event.key) {
-                                        Key.Enter, Key.NumPadEnter -> {
-                                            if (isValid) {
-                                                submit()
-                                                true
-                                            } else {
-                                                false
-                                            }
-                                        }
-                                        Key.Escape -> {
-                                            onDismiss()
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.Enter, Key.NumPadEnter -> {
+                                        if (isValid) {
+                                            submit()
                                             true
+                                        } else {
+                                            false
                                         }
-                                        else -> false
                                     }
-                                } else {
-                                    false
+                                    Key.Escape -> {
+                                        onDismiss()
+                                        true
+                                    }
+                                    else -> false
                                 }
-                            },
-                )
+                            } else {
+                                false
+                            }
+                        },
+            )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(Morandi.panelHi)
-                                .noRippleClickable(onDismiss)
-                                .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.common_cancel),
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(if (isValid) Morandi.accent else Morandi.accent.copy(alpha = 0.35f))
-                                .then(if (isValid) Modifier.noRippleClickable(submit) else Modifier)
-                                .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.common_confirm),
-                            color = if (isValid) Morandi.onAccent else Morandi.onAccent.copy(alpha = 0.5f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                RevoTextButton(onClick = onDismiss, modifier = Modifier.weight(1f), contentColor = colors.subText) {
+                    Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
+                }
+                RevoTextButton(onClick = submit, modifier = Modifier.weight(1f), primary = true, enabled = isValid) {
+                    Text(stringResource(R.string.common_confirm), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

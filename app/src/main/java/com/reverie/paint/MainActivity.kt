@@ -1051,14 +1051,16 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
 
     val brushImportUris = vm.pendingExternalBrushUris
     if (!brushImportUris.isNullOrEmpty()) {
-        com.reverie.paint.ui.dialog.ExternalBrushImportDialog(
-            uris = brushImportUris,
-            vm = vm,
-            onDismiss = { vm.pendingExternalBrushUris = null },
-        )
+        PaintRevoTheme(vm) {
+            com.reverie.paint.ui.dialog.ExternalBrushImportDialog(
+                uris = brushImportUris,
+                vm = vm,
+                onDismiss = { vm.pendingExternalBrushUris = null },
+            )
+        }
     }
     vm.brushImportConfirmation?.let {
-        com.reverie.paint.ui.dialog.BrushCompatibilityDialog(it)
+        PaintRevoTheme(vm) { com.reverie.paint.ui.dialog.BrushCompatibilityDialog(it) }
     }
 
     // 崩溃诊断弹窗：检测上次未提示的崩溃日志
