@@ -156,6 +156,7 @@ fun ReferenceWindow(
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDragging by remember { mutableStateOf(false) }
+    var isResizing by remember { mutableStateOf(false) }
     var collapseTransition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
     val transitionScratch = remember { WindowOrigin() }
 
@@ -187,6 +188,30 @@ fun ReferenceWindow(
         )
         vm.referenceWindowCollapsed = nextCollapsed
         vm.persistReferenceState(updateAnchor = false)
+    }
+
+    fun beginExpandedGesture() {
+        collapseTransition = null
+        if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
+            val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
+            val panelHPx = with(density) { (vm.referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx() }
+            vm.referenceWindowX = ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f)
+            vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
+        }
+    }
+
+    fun resizeWindow(dx: Float, dy: Float) {
+        if (!isResizing) {
+            beginExpandedGesture()
+            isResizing = true
+        }
+        vm.referenceWindowWidth = (vm.referenceWindowWidth + dx / density.density).coerceIn(160f, 600f)
+        vm.referenceWindowHeight = (vm.referenceWindowHeight + dy / density.density).coerceIn(160f, 700f)
+    }
+
+    fun finishResize() {
+        vm.persistReferenceState(updateAnchor = true)
+        isResizing = false
     }
 
     val haptic = LocalHapticFeedback.current
@@ -232,7 +257,8 @@ fun ReferenceWindow(
             }
             .onSizeChanged { size ->
                 windowSize = size
-                if (!isDragging) {
+                // 右下角拖动时固定左上角，松手后才按新尺寸记住离屏幕边缘的距离。
+                if (!isDragging && !isResizing) {
                     val transition = collapseTransition
                     if (transition != null) {
                         val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
@@ -265,15 +291,7 @@ fun ReferenceWindow(
                 panelWidthDp = vm.referenceWindowWidth,
                 onDragStart = {
                     isDragging = true
-                    collapseTransition = null
-                    if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
-                        val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
-                        val panelHPx = with(density) {
-                            (vm.referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
-                        }
-                        vm.referenceWindowX = ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f)
-                        vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
-                    }
+                    beginExpandedGesture()
                 },
                 onDrag = { dragAmount ->
                     vm.referenceWindowX += dragAmount.x
@@ -398,7 +416,7 @@ fun ReferenceWindow(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF101114))
+                .background(Morandi.canvasBg)
                 .onSizeChanged { viewportSize = it }
                 .pointerInput(vm.referenceAllowRotation, vm.longPressEyedropperEnabled, vm.eyedropperSensitivity) {
                     awaitEachGesture {
@@ -738,16 +756,11 @@ fun ReferenceWindow(
                     vm.persistReferenceState()
                 },
                 onOpenAlbum = { showAlbumPicker = true },
-                onDragStart = { isDragging = true },
+                onDragStart = {
+                    isDragging = true
+                    beginExpandedGesture()
+                },
                 onDrag = { dx, dy ->
-                    if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
-                        val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
-                        val panelHPx = with(density) {
-                            (vm.referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
-                        }
-                        vm.referenceWindowX = ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f)
-                        vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
-                    }
                     vm.referenceWindowX += dx
                     vm.referenceWindowY += dy
                     vm.clampQuickWindowsToSafeArea(
@@ -790,13 +803,8 @@ fun ReferenceWindow(
                         showAlbumPicker = true
                     }
                 },
-                onResizeDrag = { dx, dy ->
-                    val newW = (vm.referenceWindowWidth + dx / density.density).coerceIn(160f, 600f)
-                    val newH = (vm.referenceWindowHeight + dy / density.density).coerceIn(160f, 700f)
-                    vm.referenceWindowWidth = newW
-                    vm.referenceWindowHeight = newH
-                },
-                onResizeEnd = { vm.persistReferenceState(updateAnchor = true) },
+                onResizeDrag = ::resizeWindow,
+                onResizeEnd = ::finishResize,
             )
         }
 
@@ -804,11 +812,8 @@ fun ReferenceWindow(
         if (vm.referenceBarsCollapsed) {
             FloatingResizeHandle(
                 modifier = Modifier.align(Alignment.BottomEnd).size(28.dp),
-                onResizeDrag = { dx, dy ->
-                    vm.referenceWindowWidth = (vm.referenceWindowWidth + dx / density.density).coerceIn(160f, 600f)
-                    vm.referenceWindowHeight = (vm.referenceWindowHeight + dy / density.density).coerceIn(160f, 700f)
-                },
-                onResizeEnd = { vm.persistReferenceState(updateAnchor = true) },
+                onResizeDrag = ::resizeWindow,
+                onResizeEnd = ::finishResize,
             )
         }
 

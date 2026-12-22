@@ -102,7 +102,8 @@ internal fun PaintViewModel.persistProjectReferenceState(updateAnchor: Boolean =
         val hostW = floatingHostWidthPx
         val hostH = floatingHostHeightPx
         if (hostW > 0f && hostH > 0f) {
-            val density = appContext.resources.displayMetrics.density
+            // 参考窗使用全局界面缩放，保存边距时要与布局恢复时的 LocalDensity 一致。
+            val density = appContext.resources.displayMetrics.density * appUiScale
             val anchorW = if (referenceWindowCollapsed) {
                 46f * density
             } else {
