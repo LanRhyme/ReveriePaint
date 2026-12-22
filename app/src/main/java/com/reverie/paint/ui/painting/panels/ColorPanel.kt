@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.painting.panels
 
 import android.widget.Toast
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -48,6 +50,7 @@ import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
 import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.clampFloatingDragOffset
 import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.painting.topCenteredPillGrip
@@ -63,6 +66,7 @@ import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoIconSegmentedBar
 import kotlin.math.roundToInt
 
 /**
@@ -328,15 +332,17 @@ fun ColorPanel(
             Spacer(Modifier.height(10.dp))
 
             // 3. Bottom 5 Navigation Tabs (Wheel, Square, Harmony, Palettes, Sliders)
-            ColorPanelBottomTabs(
-                selectedTab = vm.colorPanelTab,
-                onTabSelect = { newTab ->
-                    if (newTab == 2 && vm.colorPanelTab != 2) {
-                        vm.updateColorSphereBaseHex(vm.brushColor)
+            PaintingRevoTheme(vm) {
+                ColorPanelBottomTabs(
+                    selectedTab = vm.colorPanelTab,
+                    onTabSelect = { newTab ->
+                        if (newTab == 2 && vm.colorPanelTab != 2) {
+                            vm.updateColorSphereBaseHex(vm.brushColor)
+                        }
+                        vm.updateColorPanelTab(newTab)
                     }
-                    vm.updateColorPanelTab(newTab)
-                }
-            )
+                )
+            }
             }
         }
     }
@@ -508,74 +514,61 @@ private fun ColorPanelHeader(
     }
 }
 
-/**
- * Bottom 5 Navigation Tabs (0: Wheel, 1: Square, 2: Harmony, 3: Palettes, 4: Sliders)
- */
+private enum class ColorTab(@StringRes val label: Int, @DrawableRes val drawable: Int? = null) {
+    Wheel(R.string.color_tab_wheel, R.drawable.ic_tabler_color_wheel),
+    Square(R.string.color_tab_square, R.drawable.ic_tabler_color_square),
+    Harmony(R.string.color_tab_harmony),
+    Palettes(R.string.color_tab_palette, R.drawable.ic_grid),
+    Sliders(R.string.color_tab_slider, R.drawable.ic_sliders),
+}
+
+// The quick window stores its own four indices, without the harmony page.
+private val quickColorTabs = ColorTab.entries.filterNot { it == ColorTab.Harmony }
+
 @Composable
 internal fun ColorPanelBottomTabs(
     selectedTab: Int,
-    onTabSelect: (Int) -> Unit
+    onTabSelect: (Int) -> Unit,
+    compact: Boolean = false,
 ) {
-    com.reverie.paint.ui.components.LiquidSegmentedBar(
-        count = 5,
+    val tabs = if (compact) quickColorTabs else ColorTab.entries
+    RevoIconSegmentedBar(
+        labels = tabs.map { stringResource(it.label) },
         selectedIndex = selectedTab,
         onSelect = onTabSelect,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(36.dp),
-        trackColor = Morandi.panelHi,
-        pillColor = Morandi.accent.copy(alpha = 0.25f),
-        trackCornerRadius = Theme.corners.md,
-        pillCornerRadius = Theme.corners.sm,
-        trackPadding = 3.dp,
-    ) { index, isActive ->
-        val tint = if (isActive) Morandi.accent else Morandi.icon
-        when (index) {
-            0 -> Icon(
-                painter = painterResource(R.drawable.ic_tabler_color_wheel),
-                contentDescription = stringResource(R.string.color_tab_wheel),
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
-            1 -> Icon(
-                painter = painterResource(R.drawable.ic_tabler_color_square),
-                contentDescription = stringResource(R.string.color_tab_square),
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
-            2 -> Canvas(modifier = Modifier.size(17.dp)) {
-                val r = size.minDimension / 2f
-                drawCircle(tint, radius = r, style = Stroke(1.8.dp.toPx()))
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val innerR = r * 0.52f
-                val p1 = Offset(cx, cy - innerR)
-                val p2 = Offset(cx + innerR * 0.866f, cy + innerR * 0.5f)
-                val p3 = Offset(cx - innerR * 0.866f, cy + innerR * 0.5f)
-                val path = Path().apply {
-                    moveTo(p1.x, p1.y)
-                    lineTo(p2.x, p2.y)
-                    lineTo(p3.x, p3.y)
-                    close()
-                }
-                drawPath(path, color = tint.copy(alpha = 0.35f))
-                drawPath(path, color = tint, style = Stroke(1.2.dp.toPx()))
-                drawCircle(tint, radius = 1.8.dp.toPx(), center = p1)
-                drawCircle(tint, radius = 1.8.dp.toPx(), center = p2)
-                drawCircle(tint, radius = 1.8.dp.toPx(), center = p3)
-            }
-            3 -> Icon(
-                painter = painterResource(R.drawable.ic_grid),
-                contentDescription = stringResource(R.string.color_tab_palette),
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
-            else -> Icon(
-                painter = painterResource(R.drawable.ic_sliders),
-                contentDescription = stringResource(R.string.color_tab_slider),
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
+        modifier = Modifier.fillMaxWidth().height(if (compact) 32.dp else 36.dp),
+        iconSize = if (compact) 17.dp else 18.dp,
+    ) { index, tint ->
+        val drawable = tabs[index].drawable
+        if (drawable != null) {
+            Icon(painterResource(drawable), contentDescription = null, tint = tint)
+        } else {
+            HarmonyTabIcon(tint)
         }
+    }
+}
+
+@Composable
+private fun HarmonyTabIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(17.dp)) {
+        val r = size.minDimension / 2f
+        drawCircle(tint, radius = r, style = Stroke(1.8.dp.toPx()))
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val innerR = r * 0.52f
+        val p1 = Offset(cx, cy - innerR)
+        val p2 = Offset(cx + innerR * 0.866f, cy + innerR * 0.5f)
+        val p3 = Offset(cx - innerR * 0.866f, cy + innerR * 0.5f)
+        val path = Path().apply {
+            moveTo(p1.x, p1.y)
+            lineTo(p2.x, p2.y)
+            lineTo(p3.x, p3.y)
+            close()
+        }
+        drawPath(path, color = tint.copy(alpha = 0.35f))
+        drawPath(path, color = tint, style = Stroke(1.2.dp.toPx()))
+        drawCircle(tint, radius = 1.8.dp.toPx(), center = p1)
+        drawCircle(tint, radius = 1.8.dp.toPx(), center = p2)
+        drawCircle(tint, radius = 1.8.dp.toPx(), center = p3)
     }
 }

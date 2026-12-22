@@ -61,7 +61,7 @@ The settings pages use [RevoUI](https://github.com/ReverieNook/RevoUI) from Mave
 
 Point `revoUiPath` at the RevoUI repository root using an absolute path or a path relative to this repository, then omit the property to return to the published version
 
-Local builds need a RevoUI checkout containing `RevoSettingColorSwatch`, while the published `0.1.0-alpha01` build uses the bundled palette fallback
+Local builds need a RevoUI checkout containing `RevoSettingColorSwatch`, `RevoIconSegmentedBar` and `RevoPanelTransition`, while Maven builds with `0.1.0-alpha01` use bundled adapters
 
 ---
 

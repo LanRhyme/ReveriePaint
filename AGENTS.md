@@ -41,7 +41,7 @@ Kotlin/Compose UI ──JNI── C++ ReverieCore ── Krita libs (KisImage/Ki
 - 用 `./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency io.github.reverienook` 核对来源，联调时加同一参数，发布版应解析到 `revo-ui-android`，只有公共 JAR 时检查 Maven Central 的 `.module` 元数据
 - 根目录统一指定 Kotlin 和 Compose 编译器版本，应用继续使用 AGP 内置 Kotlin，升级组件库时检查元数据兼容性
 
-`0.1.0-alpha01` 的 Maven 构建通过 `app/src/revoAlpha01/kotlin` 保留圆形调色板，源码模式直接使用组件库的 `RevoSettingColorSwatch`，升级到包含该组件的发布版后同步移除兼容源集及其注册
+`0.1.0-alpha01` 的 Maven 构建通过 `app/src/revoAlpha01/kotlin` 适配圆形设置色块、图标分段栏和面板过渡，源码模式直接使用组件库的 `RevoSettingColorSwatch`、`RevoIconSegmentedBar` 和 `RevoPanelTransition`，升级到包含三者的发布版后同步移除兼容源集及其注册
 
 ### 常用命令
 
@@ -193,6 +193,8 @@ art/        # 图标素材
 设置目录和子页在 `SettingsPageContent` 统一接入 `PaintRevoTheme(vm)`，子页复用 `ui/home/PaintSettings.kt` 的页面骨架、分组与输入保护
 
 绘画页齿轮面板的画布、导出和设置标签在 `SettingsPanel` 共用一次主题适配，保留绘画页的文字行高。内部容器使用 `settingsPanelContainerColor()`，浅色跟随设置分组，深色可通过 `darkAlpha` 保留原透明度
+
+绘画顶栏、快捷操作编辑器和绘画提示弹窗在各自入口使用 `PaintingRevoTheme(vm)` 保留紧凑行高，悬浮布局设置沿用设置页主题。顶栏资源图标用 `PaintingIconButton`，文字图标通过 `CustomIconGlyph` 按图标框适配，避免放大悬浮栏后重复缩放
 
 | 范围 | 组件与职责 |
 |---|---|

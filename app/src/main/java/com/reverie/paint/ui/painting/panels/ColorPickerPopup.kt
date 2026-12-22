@@ -62,6 +62,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -360,10 +361,12 @@ internal fun FullColorPickerDialog(
                 }
 
                 // Bottom 5 Navigation Tabs
-                ColorPanelBottomTabs(
-                    selectedTab = activeTab,
-                    onTabSelect = { activeTab = it },
-                )
+                PaintingRevoTheme(vm) {
+                    ColorPanelBottomTabs(
+                        selectedTab = activeTab,
+                        onTabSelect = { activeTab = it },
+                    )
+                }
 
                 // Footer Action Row: Optional Reset + Cancel / Confirm
                 Row(

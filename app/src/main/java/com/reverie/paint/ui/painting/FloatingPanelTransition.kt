@@ -34,7 +34,9 @@ internal fun OnFloatingPanelSettled(
 }
 
 /** Scale towards the top grip, including when reversing a collapse mid-flight. */
-internal fun AnimatedContentTransitionScope<Boolean>.floatingPanelTransition(): ContentTransform {
+internal fun AnimatedContentTransitionScope<Boolean>.floatingPanelTransition(
+    sizeTransform: SizeTransform = SizeTransform(clip = false),
+): ContentTransform {
     if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
         return (EnterTransition.None togetherWith ExitTransition.None).using(null)
     }
@@ -43,5 +45,5 @@ internal fun AnimatedContentTransitionScope<Boolean>.floatingPanelTransition(): 
         scaleIn(Motion.enterSpring(), initialScale = .86f, transformOrigin = pivot)
     val exit = fadeOut(Motion.exitTween(120)) +
         scaleOut(Motion.exitTween(120), targetScale = .86f, transformOrigin = pivot)
-    return (enter togetherWith exit).using(SizeTransform(clip = false))
+    return (enter togetherWith exit).using(sizeTransform)
 }

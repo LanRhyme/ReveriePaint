@@ -352,7 +352,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // alpha01 仍缺少圆形设置色块，升级到含该 API 的发布版时移除兼容源集
+    // 升级到包含圆形设置色块、图标分段栏和面板过渡的发布版后移除 alpha01 兼容源集
     if (!providers.gradleProperty("revoUiPath").isPresent) {
         sourceSets.getByName("main").kotlin.srcDir("src/revoAlpha01/kotlin")
     }
