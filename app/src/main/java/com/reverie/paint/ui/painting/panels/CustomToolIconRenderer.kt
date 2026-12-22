@@ -9,11 +9,13 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,12 +23,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.CustomToolIconBitmapCache
 import com.reverie.paint.model.CustomToolIcon
@@ -156,9 +159,7 @@ fun CustomIconGlyph(
     resolveFile: (String) -> File?,
 ) {
     val effectiveIcon = customIcon ?: if (defaultIconRes == null) {
-        CustomToolIcon.Text(
-            CustomToolIconCodec.normalizeGlyph(fallbackLabel, maxClusters = 2).ifEmpty { "•" },
-        )
+        remember(fallbackLabel) { CustomToolIcon.Text(fallbackGlyph(fallbackLabel)) }
     } else {
         null
     }
@@ -181,35 +182,10 @@ fun CustomIconGlyph(
                     modifier = Modifier.size(size),
                 )
             } else {
-                Text(
-                    text = CustomToolIconCodec.normalizeGlyph(fallbackLabel, maxClusters = 2).ifEmpty { "•" },
-                    color = tint,
-                    fontSize = (size.value * 0.50f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+                TextGlyph(fallbackGlyph(fallbackLabel), tint, size)
             }
         }
-        is CustomToolIcon.Text -> {
-            val clusters = CustomToolIconCodec.countGraphemeClusters(effectiveIcon.glyph)
-            val fontSize = if (clusters <= 1) (size.value * 0.74f).sp else (size.value * 0.50f).sp
-            Box(
-                modifier = Modifier.size(size),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = effectiveIcon.glyph,
-                    color = tint,
-                    fontSize = fontSize,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
+        is CustomToolIcon.Text -> TextGlyph(effectiveIcon.glyph, tint, size)
         is CustomToolIcon.Image -> {
             val cached = CustomToolIconBitmapCache.get(effectiveIcon.fileName)
             val decodedBitmap by produceState<Bitmap?>(initialValue = cached, key1 = effectiveIcon.fileName) {
@@ -247,16 +223,29 @@ fun CustomIconGlyph(
                     modifier = Modifier.size(size),
                 )
             } else {
-                Text(
-                    text = CustomToolIconCodec.normalizeGlyph(fallbackLabel, maxClusters = 2).ifEmpty { "•" },
-                    color = tint,
-                    fontSize = (size.value * 0.50f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+                TextGlyph(fallbackGlyph(fallbackLabel), tint, size)
             }
         }
+    }
+}
+
+private fun fallbackGlyph(label: String) =
+    CustomToolIconCodec.normalizeGlyph(label, maxClusters = 2).ifEmpty { "•" }
+
+@Composable
+private fun TextGlyph(glyph: String, tint: Color, size: Dp) {
+    if (!size.value.isFinite() || size <= 0.dp) return
+    // 悬浮栏同时调整 density 和 fontScale。字形是固定尺寸的图标，只随图标框缩放一次。
+    val ratio = remember(glyph) {
+        if (CustomToolIconCodec.countGraphemeClusters(glyph) <= 1) 0.74f else 0.50f
+    }
+    val maxSize = with(LocalDensity.current) { (size * ratio).toSp() }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        BasicText(
+            text = glyph,
+            style = TextStyle(color = tint, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = maxSize * 0.5f, maxFontSize = maxSize),
+        )
     }
 }

@@ -4,101 +4,124 @@
 
 package com.reverie.paint.ui.painting
 
-import androidx.compose.ui.unit.sp
-
-import androidx.compose.foundation.Image
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.launch
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReHoldToConfirmButton
-import com.reverie.paint.ui.components.ReSlider
-import androidx.compose.ui.res.stringResource
-import com.reverie.paint.R
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import com.reverie.paint.ui.components.noRippleClickable
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import com.reverie.paint.ui.theme.glassBorder
-import com.reverie.paint.ui.theme.Theme
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.painterResource
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import com.reverie.paint.core.*
-import com.reverie.paint.model.Tool
-import com.reverie.paint.model.ToolGroup
+import androidx.compose.ui.window.Dialog
+import com.reverie.paint.R
+import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.dismissToolbarSqueezedWarning
+import com.reverie.paint.core.importDocuments
+import com.reverie.paint.core.importImageUriToNewLayer
+import com.reverie.paint.core.importReferenceImageFromUri
+import com.reverie.paint.core.updatePaintingUiScale
+import com.reverie.paint.core.updateQuickSliderHeight
+import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReSlider
+import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
-import kotlin.math.min
+import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoHoldToConfirmButton
+import top.reverienook.revo.ui.RevoLinearProgressIndicator
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
-/**
- * Painting page: full-bleed canvas with touch painting + gestures,
- * overlaid by the top bar, left tool rail and popup panels.
- *
- * 画世界 Pro style: left tool rail with vertical sliders, top operation
- * bar, dark grid workspace with a centered white canvas.
- */
+/** 保留绘画页 320dp 的紧凑对话框，长文案和大字号时按钮可换行 */
+@Composable
+private fun PaintingNotice(
+    title: String,
+    message: String,
+    onDismiss: () -> Unit,
+    discardSubtitle: String? = null,
+    actionSpacing: Dp = 8.dp,
+    actions: @Composable FlowRowScope.() -> Unit,
+) {
+    val colors = RevoTheme.colors
+    val shape = RoundedCornerShape(RevoTheme.corners.lg)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(320.dp)
+                .clip(shape)
+                .background(colors.panel)
+                .glassBorder(shape)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        ) {
+            if (discardSubtitle == null) {
+                Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(colors.error.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = colors.error)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(discardSubtitle, color = colors.subText, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            Text(message, color = colors.subText, fontSize = 13.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(20.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(actionSpacing, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                content = actions,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun ExitSaveDialog(
     vm: PaintViewModel,
@@ -106,45 +129,22 @@ internal fun ExitSaveDialog(
     onSaveAndExit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-        val context = androidx.compose.ui.platform.LocalContext.current
-        androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-            Box(
-                modifier = Modifier
-                    .width(320.dp)
-                    .clip(Theme.cornerShape(16.dp))
-                    .background(Morandi.panel)
-                    .glassBorder(Theme.cornerShape(16.dp))
-                    .padding(20.dp)
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.painting_dialog_save_project_title),
-                        color = Morandi.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.painting_dialog_save_project_msg, vm.docName),
-                        color = Morandi.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText, fontSize = 13.sp)
-                        Spacer(Modifier.width(4.dp))
-                        ReTextButton(stringResource(R.string.painting_dialog_dont_save), onDiscard, textColor = Morandi.error, fontSize = 13.sp)
-                        Spacer(Modifier.width(4.dp))
-                        ReTextButton(stringResource(R.string.painting_dialog_save_and_exit), onSaveAndExit, textColor = Morandi.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-            }
+    PaintingNotice(
+        title = stringResource(R.string.painting_dialog_save_project_title),
+        message = stringResource(R.string.painting_dialog_save_project_msg, vm.docName),
+        onDismiss = onDismiss,
+        actionSpacing = 4.dp,
+    ) {
+        RevoTextButton(onDismiss, contentColor = RevoTheme.colors.subText) {
+            Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
         }
+        RevoTextButton(onDiscard, contentColor = RevoTheme.colors.error) {
+            Text(stringResource(R.string.painting_dialog_dont_save), fontSize = 13.sp)
+        }
+        RevoTextButton(onSaveAndExit) {
+            Text(stringResource(R.string.painting_dialog_save_and_exit), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
 }
 
 @Composable
@@ -152,104 +152,114 @@ internal fun DiscardConfirmDialog(
     onDiscard: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val errorColor = Morandi.error
-
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-        ),
+    PaintingNotice(
+        title = stringResource(R.string.painting_dialog_discard_title),
+        discardSubtitle = stringResource(R.string.painting_dialog_discard_subtitle),
+        message = stringResource(R.string.painting_dialog_discard_desc),
+        onDismiss = onDismiss,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
+        RevoHoldToConfirmButton(
+            text = stringResource(R.string.painting_dialog_hold_to_discard),
+            onConfirm = onDiscard,
+            holdMillis = 600,
+        )
+        RevoTextButton(onDismiss) {
+            Text(
+                stringResource(R.string.painting_dialog_continue_editing),
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LowStorageDialog(message: String, onDismiss: () -> Unit) {
+    PaintingNotice(
+        title = stringResource(R.string.dialog_storage_insufficient_title),
+        message = message.ifEmpty { stringResource(R.string.dialog_storage_insufficient_desc) },
+        onDismiss = onDismiss,
+    ) {
+        RevoTextButton(onDismiss) {
+            Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+internal fun LowMemoryDialog(
+    message: String,
+    onReleaseAndSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    PaintingNotice(
+        title = stringResource(R.string.dialog_low_memory_title),
+        message = message.ifEmpty { stringResource(R.string.dialog_low_memory_desc) },
+        onDismiss = onDismiss,
+    ) {
+        RevoTextButton(onDismiss, contentColor = RevoTheme.colors.subText) {
+            Text(stringResource(R.string.telemetry_notice_ok), fontSize = 13.sp)
+        }
+        RevoTextButton(onReleaseAndSave) {
+            Text(stringResource(R.string.dialog_low_memory_save_action), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun PaintingOptionsDialog(
+    @DrawableRes icon: Int,
+    title: String,
+    description: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    RevoDialogSurface(
+        onDismissRequest = onDismiss,
+        maxWidth = 360.dp,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(320.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .clip(Theme.cornerShape(16.dp))
-                    .background(Morandi.panel)
-                    .glassBorder(Theme.cornerShape(16.dp))
-                    .padding(20.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(errorColor.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_trash),
-                                contentDescription = null,
-                                tint = errorColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.painting_dialog_discard_title),
-                                color = Morandi.text,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.painting_dialog_discard_subtitle),
-                                color = Morandi.subText,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.painting_dialog_discard_desc),
-                        color = Morandi.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(RevoTheme.colors.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(icon),
+                        contentDescription = null,
+                        tint = RevoTheme.colors.accent,
+                        modifier = Modifier.size(20.dp),
                     )
-
-                    Spacer(Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // 左侧：与 ReTextButton 一致的胶囊样式，长按 0.6s 填充触发
-                        ReHoldToConfirmButton(
-                            text = stringResource(R.string.painting_dialog_hold_to_discard),
-                            onConfirm = onDiscard,
-                        )
-
-                        Spacer(Modifier.width(8.dp))
-
-                        // 右侧：继续编辑（与第一个弹窗主按钮同款 ReTextButton）
-                        ReTextButton(
-                            text = stringResource(R.string.painting_dialog_continue_editing),
-                            onClick = onDismiss,
-                            textColor = Morandi.accent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                        )
-                    }
                 }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = title,
+                    color = RevoTheme.colors.text,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = description,
+                color = RevoTheme.colors.subText,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(20.dp))
+            content()
         }
     }
 }
@@ -260,109 +270,52 @@ fun ExternalImageImportDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    ReDialogSurface(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 360.dp),
+    val context = LocalContext.current
+    val colors = RevoTheme.colors
+    PaintingOptionsDialog(
+        icon = R.drawable.ic_image,
+        title = stringResource(R.string.painting_dialog_import_image_title),
+        description = stringResource(R.string.painting_dialog_import_image_desc),
+        onDismiss = onDismiss,
     ) {
-        Column(
+        RevoTextButton(
+            onClick = {
+                onDismiss()
+                vm.importImageUriToNewLayer(uri, context)
+            },
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            primary = true,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Morandi.accent.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_image),
-                        contentDescription = null,
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.painting_dialog_import_image_title),
-                    color = Morandi.text,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.painting_dialog_import_image_desc),
-                color = Morandi.subText,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            // 选项一：插入为新图层
-            ReTextButton(
-                text = stringResource(R.string.painting_dialog_import_as_layer),
-                onClick = {
-                    onDismiss()
-                    vm.importImageUriToNewLayer(uri, context)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                icon = R.drawable.ic_layers,
-                primary = true,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            // 选项二：载入为参考图
-            ReTextButton(
-                text = stringResource(R.string.painting_dialog_import_as_reference),
-                onClick = {
-                    onDismiss()
-                    vm.importReferenceImageFromUri(uri)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                icon = R.drawable.ic_eye,
-                containerColor = Morandi.panel,
-                contentColor = Morandi.text,
-                fontSize = 14.sp,
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            // 选项三：导入为新工程
-            ReTextButton(
-                text = stringResource(R.string.painting_dialog_import_as_project),
-                onClick = {
-                    onDismiss()
-                    vm.importDocuments(listOf(uri), context)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                icon = R.drawable.ic_import,
-                containerColor = Morandi.panel,
-                contentColor = Morandi.text,
-                fontSize = 14.sp,
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            // 取消
-            ReTextButton(
-                text = stringResource(R.string.common_cancel),
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                textColor = Morandi.subText,
-                fontSize = 13.sp,
-            )
+            Icon(painterResource(R.drawable.ic_layers), null, Modifier.size(16.dp))
+            Text(stringResource(R.string.painting_dialog_import_as_layer), fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(10.dp))
+        RevoTextButton(
+            onClick = {
+                onDismiss()
+                vm.importReferenceImageFromUri(uri)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            contentColor = colors.text,
+        ) {
+            Icon(painterResource(R.drawable.ic_eye), null, Modifier.size(16.dp))
+            Text(stringResource(R.string.painting_dialog_import_as_reference))
+        }
+        Spacer(Modifier.height(10.dp))
+        RevoTextButton(
+            onClick = {
+                onDismiss()
+                vm.importDocuments(listOf(uri), context)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            contentColor = colors.text,
+        ) {
+            Icon(painterResource(R.drawable.ic_import), null, Modifier.size(16.dp))
+            Text(stringResource(R.string.painting_dialog_import_as_project))
+        }
+        Spacer(Modifier.height(12.dp))
+        RevoTextButton(onDismiss, Modifier.fillMaxWidth(), contentColor = colors.subText) {
+            Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
         }
     }
 }
@@ -372,140 +325,60 @@ internal fun ToolbarSqueezedDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    ReDialogSurface(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 360.dp),
+    PaintingOptionsDialog(
+        icon = R.drawable.ic_help_circle,
+        title = stringResource(R.string.toolbar_squeezed_title),
+        description = stringResource(R.string.toolbar_squeezed_desc),
+        onDismiss = onDismiss,
     ) {
-        Column(
+        ToolbarSizeSlider(
+            label = stringResource(R.string.toolbar_squeezed_ui_scale),
+            valueText = "${(vm.paintingUiScale * 100).toInt()}%",
+            value = vm.paintingUiScale,
+            range = 0.70f..1.30f,
+            onValueChange = { vm.updatePaintingUiScale(it) },
+        )
+        Spacer(Modifier.height(16.dp))
+        ToolbarSizeSlider(
+            label = stringResource(R.string.toolbar_squeezed_slider_length),
+            valueText = "${vm.quickSliderHeightDp} dp",
+            value = vm.quickSliderHeightDp.toFloat(),
+            range = 100f..260f,
+            onValueChange = { vm.updateQuickSliderHeight(it.roundToInt()) },
+        )
+        Spacer(Modifier.height(24.dp))
+        RevoTextButton(onDismiss, Modifier.fillMaxWidth(), primary = true) {
+            Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        RevoTextButton(
+            onClick = { vm.dismissToolbarSqueezedWarning(forever = true) },
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            contentColor = RevoTheme.colors.subText,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Morandi.accent.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_help_circle),
-                        contentDescription = null,
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.toolbar_squeezed_title),
-                    color = Morandi.text,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.toolbar_squeezed_desc),
-                color = Morandi.subText,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            // Slider 1: UI Scale (0.70x ~ 1.30x)
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.toolbar_squeezed_ui_scale),
-                        color = Morandi.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = "${(vm.paintingUiScale * 100).toInt()}%",
-                        color = Morandi.subText,
-                        fontSize = 13.sp,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                ReSlider(
-                    value = ((vm.paintingUiScale - 0.70f) / 0.60f).coerceIn(0f, 1f),
-                    onValue = { fraction ->
-                        val newScale = 0.70f + fraction * 0.60f
-                        vm.updatePaintingUiScale(newScale)
-                    },
-                    height = 24,
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Slider 2: Quick Slider Height (100dp ~ 260dp)
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.toolbar_squeezed_slider_length),
-                        color = Morandi.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = "${vm.quickSliderHeightDp} dp",
-                        color = Morandi.subText,
-                        fontSize = 13.sp,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                ReSlider(
-                    value = ((vm.quickSliderHeightDp - 100f) / 160f).coerceIn(0f, 1f),
-                    onValue = { fraction ->
-                        val newHeight = (100f + fraction * 160f).roundToInt()
-                        vm.updateQuickSliderHeight(newHeight)
-                    },
-                    height = 24,
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            // Confirm button
-            ReTextButton(
-                text = stringResource(R.string.common_confirm),
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                primary = true,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            // Don't show again button
-            ReTextButton(
-                text = stringResource(R.string.toolbar_squeezed_dismiss_forever),
-                onClick = {
-                    vm.dismissToolbarSqueezedWarning(forever = true)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                textColor = Morandi.subText,
-                fontSize = 13.sp,
-            )
+            Text(stringResource(R.string.toolbar_squeezed_dismiss_forever), fontSize = 13.sp)
         }
     }
+}
+
+@Composable
+private fun ToolbarSizeSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = RevoTheme.colors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(valueText, color = RevoTheme.colors.subText, fontSize = 13.sp)
+    }
+    Spacer(Modifier.height(6.dp))
+    RevoSlider(value, onValueChange, Modifier.height(24.dp), valueRange = range)
 }
 
 /**
@@ -518,21 +391,21 @@ internal fun BrushImportProgressDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(RevoTheme.colors.scrim.copy(alpha = 0.5f))
             .noRippleClickable { /* block clicks */ },
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .width(280.dp)
-                .clip(Theme.cornerShape(16.dp))
-                .background(Morandi.panel)
+                .clip(RoundedCornerShape(RevoTheme.corners.lg))
+                .background(RevoTheme.colors.panel)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = stringResource(R.string.brush_importing_title),
-                color = Morandi.text,
+                color = RevoTheme.colors.text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -540,130 +413,20 @@ internal fun BrushImportProgressDialog(
             val current = progress.first
             val total = maxOf(1, progress.second)
             val fraction = (current.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(Theme.cornerShape(3.dp)),
-                color = Morandi.accent,
-                trackColor = Morandi.panelHi,
+            RevoLinearProgressIndicator(
+                progress = fraction,
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                trackColor = RevoTheme.colors.panelHi,
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.brush_importing_progress, current, total),
-                color = Morandi.subText,
+                color = RevoTheme.colors.subText,
                 fontSize = 13.sp,
             )
         }
     }
 }
-
-@Composable
-internal fun LowStorageDialog(
-    message: String,
-    onDismiss: () -> Unit,
-) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(320.dp)
-                .clip(Theme.cornerShape(16.dp))
-                .background(Morandi.panel)
-                .glassBorder(Theme.cornerShape(16.dp))
-                .padding(20.dp),
-        ) {
-            Column {
-                Text(
-                    text = stringResource(R.string.dialog_storage_insufficient_title),
-                    color = Morandi.text,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = message.ifEmpty { stringResource(R.string.dialog_storage_insufficient_desc) },
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ReTextButton(
-                        text = stringResource(R.string.common_confirm),
-                        onClick = onDismiss,
-                        textColor = Morandi.accent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LowMemoryDialog(
-    message: String,
-    onReleaseAndSave: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(320.dp)
-                .clip(Theme.cornerShape(16.dp))
-                .background(Morandi.panel)
-                .glassBorder(Theme.cornerShape(16.dp))
-                .padding(20.dp),
-        ) {
-            Column {
-                Text(
-                    text = stringResource(R.string.dialog_low_memory_title),
-                    color = Morandi.text,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = message.ifEmpty { stringResource(R.string.dialog_low_memory_desc) },
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ReTextButton(
-                        text = stringResource(R.string.telemetry_notice_ok),
-                        onClick = onDismiss,
-                        textColor = Morandi.subText,
-                        fontSize = 13.sp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.dialog_low_memory_save_action),
-                        onClick = onReleaseAndSave,
-                        textColor = Morandi.accent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-        }
-    }
-}
-
-
-
-
 
 /** Text input dialog for the text tool (MVP). */
 @Composable
