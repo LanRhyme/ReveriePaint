@@ -29,6 +29,13 @@ internal enum class DragKey(val key: String, val default: DragAction) {
     fun resolve(overrides: Map<String, DragAction>, tool: String): DragAction =
         overrides[slot(tool)] ?: overrides[slot("global")] ?: default
 
+    /** A regular binding owns the whole key event, even when its drag action is disabled. */
+    fun availableAction(
+        bindings: Map<String, List<String>>,
+        overrides: Map<String, DragAction>,
+        tool: String,
+    ): DragAction? = if (findShortcutDefinitionForKey(bindings, key) == null) resolve(overrides, tool) else null
+
     companion object {
         fun forKey(key: String): DragKey? {
             val normalized = normalizeShortcut(key)

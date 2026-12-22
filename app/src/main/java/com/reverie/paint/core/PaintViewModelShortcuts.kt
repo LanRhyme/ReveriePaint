@@ -597,7 +597,6 @@ internal fun PaintViewModel.clearTemporaryToolHold() {
     input.pluginKeys.clear()
     documentTasks.shortcutZoom.reset()
     endTemporaryToolHold(force = true)
-    endShortcutDrag()
     releaseAllPluginHoldShortcuts()
     // 按键丢失 / 切后台 / 离开绘画页: 保持态的所有来源一并复位, 且**必须通知视图侧**收尾
     // (只清 VM 标志会让视图卡在 gestureRotateHoldActive + isInteracting, 之后每个手势都被判成"视图忙")
@@ -665,6 +664,8 @@ internal fun panHoldSources(): Int = ViewHoldBits.pan
 
 /** 视图卸载 / 切后台 / 离开绘画页: 所有来源的保持态一并复位 (B2) */
 internal fun PaintViewModel.resetViewHolds() {
+    shortcutInput.drag.reset()
+    syncShortcutDrag()
     volumeKeys.reset()
     ViewHoldBits.clearAll()
     if (isRotateHolding) isRotateHolding = false
@@ -678,22 +679,7 @@ private fun PaintViewModel.findShortcutDefinitionForKey(keyStr: String): Shortcu
  * Global Hardware Keyboard Event Dispatcher
  */
 internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
-    // 0. 画布调整模式下截获 Esc (取消) 与 Enter (应用) 并屏蔽其余画板快捷键 (防止 Backspace 误删图层等)
-    if (isCanvasAdjustActive) {
-        if (event.type == KeyEventType.KeyDown) {
-            if (event.key == Key.Escape) {
-                exitCanvasAdjustMode()
-                return true
-            } else if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
-                applyCanvasAdjustment()
-                return true
-            }
-        }
-        // 处于画布调整模式时，未被 Esc/Enter 消费的按键直接拦截（不进入画板工具/图层删除/撤销等全局快捷键）
-        // 允许文本框等输入组件自行消费按键事件（如 Backspace/数字键）
-        return false
-    }
-
+    // A modal mode may have opened after key-down. Always release existing captures.
     val native = event.nativeKeyEvent
     val code = native.keyCode
     if (event.type == KeyEventType.KeyUp) {
@@ -702,12 +688,26 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
         return holdTemporaryKey == code && endTemporaryToolHold(force = native.isCanceled)
     }
     if (event.type != KeyEventType.KeyDown) return false
+    // 0. 画布调整模式下截获 Esc (取消) 与 Enter (应用) 并屏蔽其余画板快捷键 (防止 Backspace 误删图层等)
+    if (isCanvasAdjustActive) {
+        if (event.key == Key.Escape) {
+            exitCanvasAdjustMode()
+            return true
+        } else if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+            applyCanvasAdjustment()
+            return true
+        }
+        // 处于画布调整模式时，未被 Esc/Enter 消费的按键直接拦截（不进入画板工具/图层删除/撤销等全局快捷键）
+        // 允许文本框等输入组件自行消费按键事件（如 Backspace/数字键）
+        return false
+    }
+
     if (event.key == Key.Escape && shortcutInput.pickLayer) {
         shortcutInput.pickLayer = false
         return true
     }
+    if (beginShortcutDrag(native)) return true
     val keyStr = keyEventToString(event)
-    if (beginShortcutDrag(native, keyStr)) return true
     if (keyStr.isBlank()) return false
 
     val targetDef = findShortcutDefinitionForKey(keyStr)

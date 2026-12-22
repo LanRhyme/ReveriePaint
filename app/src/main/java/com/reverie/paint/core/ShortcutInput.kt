@@ -11,14 +11,13 @@ internal class ShortcutInput {
     var undo by mutableStateOf<Map<String, List<String>>?>(null)
     var compare: ((Boolean) -> Unit)? = null
     var compareCode = -1
-    var key: DragKey? = null
-    var code = -1
+    val drag = ShortcutDragState()
+    // Last action applied to the view hold sources and the ephemeral palette.
     var action = DragAction.OFF
     var paletteOpened = false
-    var down = false
+    var down by drag::inContact
     var usedTool = false
     var releaseAfterUp = false
-    var endDragAfterUp = false
     val pluginKeys = mutableMapOf<Int, String>()
     var pickLayer = false
     var consumingPick = false
@@ -52,12 +51,28 @@ internal fun PaintViewModel.commitBindings(next: Map<String, List<String>>) {
     saveShortcuts()
 }
 
-internal fun PaintViewModel.endShortcutDrag() {
+private fun KeyEvent.dragButton(): DragButton? = when (keyCode) {
+    KeyEvent.KEYCODE_CTRL_LEFT -> DragButton.CTRL_LEFT
+    KeyEvent.KEYCODE_CTRL_RIGHT -> DragButton.CTRL_RIGHT
+    KeyEvent.KEYCODE_META_LEFT -> DragButton.META_LEFT
+    KeyEvent.KEYCODE_META_RIGHT -> DragButton.META_RIGHT
+    KeyEvent.KEYCODE_ALT_LEFT -> DragButton.ALT_LEFT
+    KeyEvent.KEYCODE_ALT_RIGHT -> DragButton.ALT_RIGHT
+    KeyEvent.KEYCODE_SPACE -> DragButton.SPACE
+    KeyEvent.KEYCODE_R -> DragButton.R
+    KeyEvent.KEYCODE_Q -> DragButton.Q
+    else -> null
+}
+
+private fun PaintViewModel.resolveDragAction(key: DragKey): DragAction? {
+    if (shortcutInput.compare != null || isCanvasAdjustActive) return null
+    return key.availableAction(shortcutBindings, shortcutInput.overrides, currentToolId)
+}
+
+internal fun PaintViewModel.syncShortcutDrag() {
     val input = shortcutInput
-    if (input.down) {
-        input.endDragAfterUp = true
-        return
-    }
+    val action = input.drag.action
+    if (action == input.action) return
     when (input.action) {
         DragAction.PAN -> setPanHoldSource(ViewHoldSource.KEYBOARD, false)
         DragAction.ROTATE -> setRotateHoldSource(ViewHoldSource.KEYBOARD, false)
@@ -65,50 +80,8 @@ internal fun PaintViewModel.endShortcutDrag() {
         else -> Unit
     }
     input.paletteOpened = false
-    input.key = null
-    input.code = -1
-    input.action = DragAction.OFF
-    input.endDragAfterUp = false
-}
-
-internal fun PaintViewModel.releaseShortcutInput(event: KeyEvent): Boolean {
-    val input = shortcutInput
-    val code = event.keyCode
-    if (input.compareCode == code) {
-        input.compareCode = -1
-        input.compare?.invoke(false)
-        return true
-    }
-    val key = input.key ?: return false
-    val part = when (code) {
-        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT,
-        KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT -> "CTRL"
-        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> "ALT"
-        else -> null
-    }
-    if (code != input.code && (part == null || !key.normalized.contains(part))) return false
-    endShortcutDrag()
-    return true
-}
-
-internal fun PaintViewModel.beginShortcutDrag(event: KeyEvent, keyStr: String): Boolean {
-    val input = shortcutInput
-    val key = when (event.keyCode) {
-        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT ->
-            if (event.isCtrlPressed || event.isMetaPressed) DragKey.SIZE else DragKey.ALT
-        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT,
-        KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT -> if (event.isAltPressed) DragKey.SIZE else null
-        else -> DragKey.forKey(keyStr)
-    }
-    if (input.key == DragKey.ALT && key != DragKey.ALT && !input.down) endShortcutDrag()
-    if (key == null || event.isShiftPressed) return false
-    if (input.key == key) return true
-    if (input.down || input.key != null || event.repeatCount > 0 || shortcutInput.compare != null) return false
-    // Explicit bindings (including imported schemes) take precedence over suggested gestures.
-    if (findShortcutDefinitionForKey(shortcutBindings, key.key) != null) return false
-    val action = key.resolve(input.overrides, currentToolId)
+    input.action = action
     when (action) {
-        DragAction.OFF -> return false
         DragAction.PAN -> setPanHoldSource(ViewHoldSource.KEYBOARD, true)
         DragAction.ROTATE -> setRotateHoldSource(ViewHoldSource.KEYBOARD, true)
         DragAction.PALETTE -> if (!quickColorWindowOpen) {
@@ -117,8 +90,28 @@ internal fun PaintViewModel.beginShortcutDrag(event: KeyEvent, keyStr: String): 
         }
         else -> Unit
     }
-    input.action = action
-    input.key = key
-    input.code = event.keyCode
-    return true
+}
+
+internal fun PaintViewModel.releaseShortcutInput(event: KeyEvent): Boolean {
+    val input = shortcutInput
+    if (input.compareCode == event.keyCode) {
+        input.compareCode = -1
+        input.compare?.invoke(false)
+        return true
+    }
+    val button = event.dragButton() ?: return false
+    val handled = input.drag.release(button, alt = event.isAltPressed, resolve = ::resolveDragAction)
+    syncShortcutDrag()
+    return handled
+}
+
+internal fun PaintViewModel.beginShortcutDrag(event: KeyEvent): Boolean {
+    val button = event.dragButton() ?: return false
+    if (shortcutInput.compare != null) return false
+    val handled = shortcutInput.drag.press(
+        button, ctrl = event.isCtrlPressed || event.isMetaPressed, alt = event.isAltPressed,
+        shift = event.isShiftPressed, repeat = event.repeatCount > 0, resolve = ::resolveDragAction,
+    )
+    syncShortcutDrag()
+    return handled
 }
