@@ -20,7 +20,7 @@ enum class WorkspaceMode {
 
 enum class DockItem(val toolbar: Boolean = false) {
     TOP(true), TOOLS(true), SLIDERS(true), CANVAS, BRUSH, COLOR, LAYERS,
-    REFERENCE, QUICK_ACTION, QUICK_BRUSH, QUICK_COLOR, QUICK_OKLCH, QUICK_LAYER, MIXING, PLUGINS;
+    REFERENCE, QUICK_ACTION, QUICK_BRUSH, QUICK_COLOR, QUICK_OKLCH, QUICK_LAYER, MIXING, PLUGINS, TIMELINE;
 
     val maxLanes get() = when (this) {
         TOOLS -> 4
@@ -122,7 +122,11 @@ private fun DockNode.graft(moving: DockNode, target: DockTarget): DockNode? {
     // Dropping at the end of an existing strip extends it instead of turning the new strip across it.
     val stack = this is Rail && vertical != across
     val part = if (moving is Rail) moving.copy(vertical = if (stack) !across else across) else moving
-    val fraction = if (DockItem.CANVAS in items) 0.25f else 0.5f
+    val fraction = when {
+        DockItem.CANVAS !in items -> .5f
+        !across && part is Tabs && part.active == DockItem.TIMELINE -> .32f
+        else -> .25f
+    }
     val adaptive = part is Rail || this is Rail
     return if (start) Split(across, part, this, fraction, adaptive)
     else Split(across, this, part, 1f - fraction, adaptive)
@@ -244,6 +248,12 @@ data class Workspace(
             val slot = hidden.find { it.item == item }
             val base = if (slot == null) this else copy(hidden = hidden - slot)
             if (slot != null) base.restore(slot)?.let { return it }
+            if (item == DockItem.TIMELINE && slot?.bounds == null) {
+                // Split the canvas group only, leaving the tool rails and side editors at full height.
+                val canvas = checkNotNull(base.find(DockItem.CANVAS))
+                val split = checkNotNull(canvas.graft(item.single(), DockTarget(canvas, Side.BELOW)))
+                return base.replace(canvas, split)
+            }
             val offset = 64f + (windows.size % 8) * 28f
             val bounds = slot?.bounds ?: when (item) {
                 DockItem.TOP -> DockRect(offset, offset, 440f, BAR_SIZE)

@@ -55,3 +55,11 @@ internal data class WorkspaceWindows(
 
     fun dismissTemporaryColor(): WorkspaceWindows = if (temporaryColor == null) this else copy(temporaryColor = null)
 }
+
+/** Document changes can add/remove the timeline even when manual layout editing is locked. */
+internal fun Workspace.forAnimationDocument(animated: Boolean): Workspace {
+    if (animated == (DockItem.TIMELINE in items)) return this
+    val editable = if (locked) copy(locked = false) else this
+    val next = if (animated) editable.focus(DockItem.TIMELINE) else editable.hide(DockItem.TIMELINE)
+    return if (locked) next.copy(locked = true) else next
+}

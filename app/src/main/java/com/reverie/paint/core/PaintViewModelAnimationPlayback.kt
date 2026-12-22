@@ -594,10 +594,10 @@ private fun PaintViewModel.renderPlaybackProxyFrame(): Bitmap? {
  * 起播第一圈即命中。250ms 防抖, 代际令牌作废旧批次; 笔画/引擎忙时整批让路。
  */
 internal fun PaintViewModel.schedulePlaybackPrefetch() {
-    if (!anim.enabled || anim.isPlaying || !anim.panelOpen) return
+    if (!anim.enabled || anim.isPlaying || !timelineVisible) return
     val gen = anim.prefetchGen.incrementAndGet()
     mainHandler.postDelayed({
-        if (gen != anim.prefetchGen.get() || anim.isPlaying || !anim.panelOpen) return@postDelayed
+        if (gen != anim.prefetchGen.get() || anim.isPlaying || !timelineVisible) return@postDelayed
         renderHandler?.post { runPlaybackPrefetch(gen) }
     }, 250L)
 }

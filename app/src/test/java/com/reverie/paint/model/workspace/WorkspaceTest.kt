@@ -9,6 +9,65 @@ class WorkspaceTest {
     private val start = Workspace.default()
     private val box = DockRect(100f, 70f, 400f, 380f)
 
+    @Test fun `opening animation docks below the canvas and leaves the sidebars alone`() {
+        val animated = start.forAnimationDocument(true)
+        fun Workspace.area(item: DockItem) = DockGeometry(this, 1280f, 840f).cells
+            .single { item in it.node.items }.bounds
+        for (item in listOf(TOP, TOOLS, SLIDERS, COLOR, LAYERS)) {
+            assertEquals(start.area(item), animated.area(item))
+        }
+        val canvas = animated.area(CANVAS)
+        val timeline = animated.area(TIMELINE)
+        assertEquals(canvas.w, timeline.w, .01f)
+        assertEquals(canvas.x, timeline.x, .01f)
+        assertEquals(canvas.y + canvas.h + GUTTER, timeline.y, .01f)
+        assertSame(animated, animated.forAnimationDocument(true))
+        assertTrue(animated.windows.isEmpty())
+        assertEquals(start.main, animated.forAnimationDocument(false).main)
+    }
+
+    @Test fun `detaching the timeline keeps its working width and docking restores the default split`() {
+        val animated = start.forAnimationDocument(true)
+        val geometry = DockGeometry(animated, 1280f, 840f)
+        val track = geometry.cells.single { TIMELINE in it.node.items }
+        val drag = DockDrag.Move(geometry, track.node, track.bounds, track.bounds.x, track.bounds.y, DockPointer.TOUCH)
+        val floating = drag.drop(100f, 150f, floatOnly = true)
+        assertEquals(track.bounds.w, floating.windows.single().bounds.w, .01f)
+        val target = DockTarget(CANVAS.single(), Side.BELOW)
+        assertEquals(animated, floating.move(track.node, target, box))
+    }
+
+    @Test fun `timeline restores resized split floating window and grouped tab after static documents`() {
+        val animated = start.forAnimationDocument(true)
+        val split = DockGeometry(animated, 1280f, 840f).dividers.single { it.split.second == TIMELINE.single() }
+        val resized = animated.divide(split.split, .57f)
+        val floating = animated.move(TIMELINE.single(), null, box)
+        val tabbed = animated.move(TIMELINE.single(), DockTarget(COLOR.single(), Side.TAB, COLOR), box)
+        for (layout in listOf(resized, floating, tabbed)) {
+            val static = layout.forAnimationDocument(false)
+            assertFalse(TIMELINE in static.items)
+            assertSame(static, static.forAnimationDocument(false))
+            val restored = WorkspaceCodec.decode(WorkspaceCodec.encode(static))!!
+            assertEquals(layout, restored.forAnimationDocument(true))
+            assertEquals(layout, layout.hide(TIMELINE).focus(TIMELINE))
+        }
+        val inactive = tabbed.focus(COLOR)
+        assertSame(inactive, inactive.forAnimationDocument(true))
+        assertTrue(inactive.focus(TIMELINE).visible(TIMELINE))
+    }
+
+    @Test fun `document timeline follows a floating canvas without disabling layout lock`() {
+        val locked = start.move(CANVAS.single(), null, box).copy(locked = true)
+        val animated = locked.forAnimationDocument(true)
+        assertEquals(listOf(CANVAS, TIMELINE), animated.windows.single().root.items)
+        assertTrue(animated.locked)
+        assertSame(animated, animated.hide(TIMELINE))
+        val static = animated.forAnimationDocument(false)
+        assertTrue(static.locked)
+        assertEquals(locked.windows, static.windows)
+        assertEquals(animated, static.forAnimationDocument(true))
+    }
+
     @Test fun legacyPreferenceIsPreserved() {
         assertEquals(WorkspaceMode.FLOATING, WorkspaceMode.restore(null, true))
         assertEquals(WorkspaceMode.ATTACHED, WorkspaceMode.restore("unknown", false))

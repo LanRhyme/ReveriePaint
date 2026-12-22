@@ -33,7 +33,8 @@ sealed class DockDrag(protected val geometry: DockGeometry) {
         private val pointer: DockPointer,
     ) : DockDrag(geometry) {
         private val floating = geometry.floating.any { it.node == source }
-        private val editor = source is Tabs && DockItem.CANVAS !in source.items
+        // The timeline needs horizontal space for frames when detached from the canvas.
+        private val editor = source is Tabs && DockItem.CANVAS !in source.items && DockItem.TIMELINE !in source.items
         private val initial = if (floating) original else original.copy(
             w = minOf(original.w, if (editor) 355f else geometry.width * .8f),
             h = minOf(original.h, if (editor) 490f else geometry.height * .85f),

@@ -448,8 +448,7 @@ private fun PaintViewModel.executeAnimationShortcutAction(id: String): Boolean {
         }
 
         "anim_timeline" -> {
-            if (!anim.enabled) return true
-            anim.panelOpen = !anim.panelOpen
+            toggleTimeline()
         }
 
         else -> return false

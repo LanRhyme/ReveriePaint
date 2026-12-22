@@ -7,6 +7,7 @@ import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.model.workspace.WorkspaceWindows
+import com.reverie.paint.model.workspace.forAnimationDocument
 import kotlin.reflect.KProperty
 
 internal const val WORKSPACE_MODE_KEY = "workspace_layout_mode"
@@ -42,6 +43,25 @@ internal fun PaintViewModel.selectStudioWorkspace() {
 internal fun PaintViewModel.selectLegacyWorkspace(enabled: Boolean) {
     workspaceMode = if (enabled) WorkspaceMode.FLOATING else WorkspaceMode.ATTACHED
     if (isAppContextReady()) prefs.edit { putString(WORKSPACE_MODE_KEY, workspaceMode.name) }
+}
+
+/** The legacy panel switch is independent of studio tabs and their saved positions. */
+internal val PaintViewModel.timelineVisible: Boolean
+    get() = if (studioQuickActive) studioLayout.visible(DockItem.TIMELINE) else anim.panelOpen
+
+internal fun PaintViewModel.toggleTimeline() {
+    if (!anim.enabled) return
+    if (studioQuickActive) {
+        val layout = studioLayout
+        setStudioWorkspace(if (timelineVisible) layout.hide(DockItem.TIMELINE) else layout.focus(DockItem.TIMELINE))
+    } else {
+        anim.panelOpen = !anim.panelOpen
+    }
+}
+
+/** Apply only on document/host changes or layout replacement, never during a manual hide or drag. */
+internal fun PaintViewModel.applyDocumentWorkspace(layout: Workspace = studioLayout) {
+    setStudioWorkspace(layout.forAnimationDocument(anim.enabled))
 }
 
 internal fun PaintViewModel.setStudioWorkspace(layout: Workspace) {

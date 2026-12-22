@@ -363,6 +363,9 @@ fun PaintingPage(
 
     val studioMode = vm.workspaceMode == WorkspaceMode.STUDIO && !vm.onboardingActive
     val studioHost = remember { StudioHost() }
+    LaunchedEffect(vm, studioMode, vm.anim.enabled) {
+        if (studioMode) vm.applyDocumentWorkspace()
+    }
     androidx.compose.runtime.DisposableEffect(vm, studioMode) {
         vm.studioQuickActive = studioMode
         onDispose {
@@ -2001,17 +2004,18 @@ fun PaintingPage(
                 24.dp
             }
         }
+        val legacyTimeline = !studioMode && vm.anim.enabled
         var animTimelineHeightPx by remember { mutableIntStateOf(0) }
         var animCollapsedPillHeightPx by remember { mutableIntStateOf(0) }
         val timelineAvoidanceDp = with(androidx.compose.ui.platform.LocalDensity.current) {
             when {
-                !vm.anim.enabled || !chromeEntered -> 0.dp
+                !legacyTimeline || !chromeEntered -> 0.dp
                 vm.anim.panelOpen -> animTimelineHeightPx.toDp() + 10.dp
                 else -> animCollapsedPillHeightPx.toDp() + 8.dp
             }
         }
         val maxBottomAvoidance = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
-        val targetBottomDockPadding = if (vm.anim.enabled && chromeEntered) {
+        val targetBottomDockPadding = if (legacyTimeline && chromeEntered) {
             val anchorBase = if (vm.floatingUiConfig.enabled) {
                 val hasBottomBar = listOf(
                     vm.floatingUiConfig.topBarPosition,
@@ -2685,7 +2689,7 @@ fun PaintingPage(
                 .zIndex(20f)
         }
 
-        if (vm.anim.enabled && vm.anim.panelOpen && vm.anim.motionEditor && !vm.anim.isPlaying && chromeEntered) {
+        if (vm.anim.enabled && vm.timelineVisible && vm.anim.motionEditor && !vm.anim.isPlaying && chromeEntered) {
             com.reverie.paint.ui.painting.animation.LayerMotionEditor(
                 vm, zoomState, rotationState, panXState, panYState, fitScale,
                 top = (topDockPadding - 8.dp).coerceAtLeast(16.dp),
@@ -2693,7 +2697,7 @@ fun PaintingPage(
             )
         }
         AnimatedVisibility(
-            visible = vm.anim.enabled && vm.anim.panelOpen && chromeEntered,
+            visible = legacyTimeline && vm.anim.panelOpen && chromeEntered,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },
             exit = fadeOut(Motion.exitTween(200)) + slideOutVertically(Motion.exitTween(200)) { it },
             modifier = animTimelineModifier,
@@ -2710,7 +2714,7 @@ fun PaintingPage(
         // 时间轴被完全关闭时保留一个可见入口: 之前只能靠顶栏同一个小图标重新打开,
         // 关闭后底部什么都不剩, 很容易以为时间轴坏了
         AnimatedVisibility(
-            visible = vm.anim.enabled && !vm.anim.panelOpen,
+            visible = legacyTimeline && !vm.anim.panelOpen,
             enter = fadeIn(Motion.enterSpring()),
             exit = fadeOut(Motion.exitTween(150)),
             modifier = Modifier

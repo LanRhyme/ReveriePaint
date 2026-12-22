@@ -27,12 +27,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,12 +56,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.refreshFrameThumbs
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.TimelineViewMode
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
@@ -94,6 +100,7 @@ internal fun AnimationTimelinePanel(
     vm: PaintViewModel,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
 ) {
     val density = LocalDensity.current
     val d = density.density
@@ -113,7 +120,10 @@ internal fun AnimationTimelinePanel(
     //   FLIPBOOK —— 翻书视图 (紧凑单轨卡片条 + 操作栏)
     //   TIMELINE —— 完整多轨时间轴 (刻度尺 + 轨道区 + 内嵌音频轨 + 操作栏)
     //   XSHEET   —— X-sheet 摄影表 (纵向曝光表 + 操作栏)
-    val viewMode = vm.anim.timelineViewMode
+    // The dock header replaces the legacy collapse handle, including when switching from a collapsed bar.
+    val viewMode = if (embedded && vm.anim.timelineViewMode == TimelineViewMode.BAR) {
+        TimelineViewMode.TIMELINE
+    } else vm.anim.timelineViewMode
     var panelHeightPx by remember { mutableFloatStateOf(240f * d) }
     var scrollY by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -157,6 +167,50 @@ internal fun AnimationTimelinePanel(
     LaunchedEffect(vpScroll, vpFrameW, vpWidth) {
         kotlinx.coroutines.delay(180L)
         vm.refreshFrameThumbs()
+    }
+
+    val views: @Composable ColumnScope.(Dp, Boolean, Dp) -> Unit = { header, singleRow, audioHeight ->
+        TimelineViews(
+            vm = vm,
+            viewMode = viewMode,
+            controlH = if (singleRow) 42.dp else 68.dp,
+            compact = singleRow,
+            rowPx = rowPx,
+            scrollY = scrollY,
+            maxScrollY = maxScrollY,
+            onScrollYChange = { scrollY = it },
+            onTrackViewportChange = { trackViewportPx = it },
+            onToggleSettings = { vm.anim.toolbarExpanded = !vm.anim.toolbarExpanded },
+            trackHeaderW = header,
+            timelineTracks = timelineTracks,
+            onTrackHeaderWChange = { vm.anim.trackHeaderWidthDp = it.value },
+            audioHeight = audioHeight,
+        )
+    }
+    if (embedded) {
+        // Docking owns size, clipping, movement and occlusion. Never create a second panel surface or grip.
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            // Leave space for the localized layer name between the eye, onion and menu buttons.
+            val preferredHeader = vm.anim.trackHeaderWidthDp.takeIf { it > 0f }?.dp ?: 152.dp
+            val header = preferredHeader.coerceAtMost(maxWidth * .48f)
+            val singleRow = maxWidth >= 760.dp
+            val audioHeight = (maxHeight * .25f).coerceAtLeast(36.dp)
+            Column(Modifier.fillMaxSize()) {
+                StoryboardReferenceBar(vm)
+                views(header, singleRow, audioHeight)
+            }
+            if (vm.anim.toolbarExpanded) {
+                val close = { vm.anim.toolbarExpanded = false }
+                Popup(
+                    alignment = Alignment.BottomEnd,
+                    onDismissRequest = close,
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    AnimationSettingsCard(vm, hazeState = null, onClose = close)
+                }
+            }
+        }
+        return
     }
 
     val panelAlpha = if (vm.uiOpacity >= 0.99f) 0.90f else vm.uiOpacity
@@ -232,19 +286,11 @@ internal fun AnimationTimelinePanel(
                 }
 
                 TimelinePanelSurface(
-                    vm = vm,
                     hazeState = hazeState,
                     panelHeight = panelHeight,
                     useHaze = useHaze,
                     panelAlpha = panelAlpha,
-                    rowPx = rowPx,
-                    maxScrollY = maxScrollY,
-                    scrollY = scrollY,
-                    onScrollYChange = { scrollY = it },
-                    onTrackViewportChange = { trackViewportPx = it },
-                    onToggleSettings = { vm.anim.toolbarExpanded = !vm.anim.toolbarExpanded },
                     controlH = controlH,
-                    compact = !twoRows,
                     viewMode = viewMode,
                     onViewModeChange = { vm.anim.timelineViewMode = it },
                     panelHeightPx = panelHeightPx,
@@ -254,11 +300,10 @@ internal fun AnimationTimelinePanel(
                     minPx = minPx,
                     maxPx = maxPx,
                     mediumHeightDp = mediumHeightDp,
-                    trackHeaderW = trackHeaderW,
                     isFloating = isFloating,
-                    timelineTracks = timelineTracks,
-                    onTrackHeaderWChange = { vm.anim.trackHeaderWidthDp = it.value },
-                )
+                ) {
+                    views(trackHeaderW, !twoRows, Dp.Infinity)
+                }
             }
         }
     }
@@ -269,19 +314,11 @@ internal fun AnimationTimelinePanel(
  */
 @Composable
 private fun TimelinePanelSurface(
-    vm: PaintViewModel,
     hazeState: HazeState?,
     panelHeight: Dp,
     useHaze: Boolean,
     panelAlpha: Float,
-    rowPx: Float,
-    maxScrollY: Float,
-    scrollY: Float,
-    onScrollYChange: (Float) -> Unit,
-    onTrackViewportChange: (Float) -> Unit = {},
-    onToggleSettings: () -> Unit,
     controlH: Dp,
-    compact: Boolean,
     viewMode: TimelineViewMode,
     onViewModeChange: (TimelineViewMode) -> Unit,
     panelHeightPx: Float,
@@ -291,10 +328,8 @@ private fun TimelinePanelSurface(
     minPx: Float,
     maxPx: Float,
     mediumHeightDp: Dp,
-    trackHeaderW: Dp = TRACK_HEADER_W,
-    isFloating: Boolean = false,
-    timelineTracks: List<PaintViewModel.LayerUiState>,
-    onTrackHeaderWChange: ((Dp) -> Unit)? = null,
+    isFloating: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = if (isFloating) Theme.cornerShape(18.dp) else RoundedCornerShape(0.dp)
 
@@ -372,88 +407,109 @@ private fun TimelinePanelSurface(
             modifier = Modifier.fillMaxWidth().height(if (isFloating && viewMode == TimelineViewMode.BAR) 28.dp else HANDLE_H),
         )
 
-        AnimatedContent(
-            targetState = viewMode,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = {
-                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                    (fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.96f))
-                        .togetherWith(fadeOut(Motion.exitTween(120)))
-                        .using(SizeTransform(clip = true))
-                }
-            },
-            label = "timelineViewModeTransition",
-        ) { mode ->
-            when (mode) {
-                TimelineViewMode.BAR -> Box(Modifier.fillMaxSize())
+        content()
+    }
+}
 
-                TimelineViewMode.FLIPBOOK -> Column(Modifier.fillMaxSize()) {
-                    TimelineFlipbookBar(
-                        vm = vm,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
-                    TimelineModeBottomControls(
-                        vm = vm,
-                        controlH = controlH,
-                        compact = compact,
-                        onToggleSettings = onToggleSettings,
-                    )
-                    FramesToLayersProgressOverlay(vm = vm)
-                }
+@Composable
+private fun ColumnScope.TimelineViews(
+    vm: PaintViewModel,
+    viewMode: TimelineViewMode,
+    rowPx: Float,
+    maxScrollY: Float,
+    scrollY: Float,
+    onScrollYChange: (Float) -> Unit,
+    onTrackViewportChange: (Float) -> Unit,
+    onToggleSettings: () -> Unit,
+    controlH: Dp,
+    compact: Boolean,
+    trackHeaderW: Dp,
+    timelineTracks: List<PaintViewModel.LayerUiState>,
+    onTrackHeaderWChange: (Dp) -> Unit,
+    audioHeight: Dp,
+) {
+    AnimatedContent(
+        targetState = viewMode,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        transitionSpec = {
+            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                (fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.96f))
+                    .togetherWith(fadeOut(Motion.exitTween(120)))
+                    .using(SizeTransform(clip = true))
+            }
+        },
+        label = "timelineViewModeTransition",
+    ) { mode ->
+        when (mode) {
+            TimelineViewMode.BAR -> Box(Modifier.fillMaxSize())
 
-                TimelineViewMode.TIMELINE -> Column(Modifier.fillMaxSize()) {
-                    Row(modifier = Modifier.fillMaxWidth().height(RULER_H)) {
-                        Spacer(modifier = Modifier.width(trackHeaderW))
-                        TimelineRuler(vm = vm, modifier = Modifier.weight(1f).fillMaxSize())
-                    }
+            TimelineViewMode.FLIPBOOK -> Column(Modifier.fillMaxSize()) {
+                TimelineFlipbookBar(
+                    vm = vm,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                TimelineModeBottomControls(
+                    vm = vm,
+                    controlH = controlH,
+                    compact = compact,
+                    onToggleSettings = onToggleSettings,
+                )
+                FramesToLayersProgressOverlay(vm = vm)
+            }
 
-                    TimelineTrackArea(
-                        vm = vm,
-                        rowPx = rowPx,
-                        scrollY = scrollY,
-                        onScrollYChange = onScrollYChange,
-                        maxScrollY = maxScrollY,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .onSizeChanged { onTrackViewportChange(it.height.toFloat()) },
-                        trackHeaderW = trackHeaderW,
-                        timelineTracks = timelineTracks,
-                        onTrackHeaderWChange = onTrackHeaderWChange,
-                    )
-
-                    TimelineAudioTracks(
-                        vm = vm,
-                        trackHeaderW = trackHeaderW,
-                    )
-
-                    TimelineModeBottomControls(
-                        vm = vm,
-                        controlH = controlH,
-                        compact = compact,
-                        onToggleSettings = onToggleSettings,
-                    )
-
-                    FramesToLayersProgressOverlay(vm = vm)
+            TimelineViewMode.TIMELINE -> Column(Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxWidth().height(RULER_H)) {
+                    Spacer(modifier = Modifier.width(trackHeaderW))
+                    TimelineRuler(vm = vm, modifier = Modifier.weight(1f).fillMaxSize())
                 }
 
-                TimelineViewMode.XSHEET -> Column(Modifier.fillMaxSize()) {
-                    TimelineXSheet(
-                        vm = vm,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
+                TimelineTrackArea(
+                    vm = vm,
+                    rowPx = rowPx,
+                    scrollY = scrollY,
+                    onScrollYChange = onScrollYChange,
+                    maxScrollY = maxScrollY,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onSizeChanged { onTrackViewportChange(it.height.toFloat()) },
+                    trackHeaderW = trackHeaderW,
+                    timelineTracks = timelineTracks,
+                    onTrackHeaderWChange = onTrackHeaderWChange,
+                )
 
-                    TimelineModeBottomControls(
-                        vm = vm,
-                        controlH = controlH,
-                        compact = compact,
-                        onToggleSettings = onToggleSettings,
-                    )
+                TimelineAudioTracks(
+                    vm = vm,
+                    trackHeaderW = trackHeaderW,
+                    modifier = Modifier.heightIn(max = audioHeight),
+                )
 
-                    FramesToLayersProgressOverlay(vm = vm)
-                }
+                TimelineModeBottomControls(
+                    vm = vm,
+                    controlH = controlH,
+                    compact = compact,
+                    onToggleSettings = onToggleSettings,
+                )
+
+                FramesToLayersProgressOverlay(vm = vm)
+            }
+
+            TimelineViewMode.XSHEET -> Column(Modifier.fillMaxSize()) {
+                TimelineXSheet(
+                    vm = vm,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+
+                TimelineModeBottomControls(
+                    vm = vm,
+                    controlH = controlH,
+                    compact = compact,
+                    onToggleSettings = onToggleSettings,
+                )
+
+                FramesToLayersProgressOverlay(vm = vm)
             }
         }
     }
@@ -466,7 +522,11 @@ private fun TimelineModeBottomControls(
     compact: Boolean,
     onToggleSettings: () -> Unit,
 ) {
+    // Leave the bottom-right resize grip accessible without covering settings or frame status.
+    val resizeGrip = vm.studioQuickActive && !vm.studioLayout.locked &&
+        vm.studioLayout.windows.any { DockItem.TIMELINE in it.root.items }
     AnimatedContent(
+        modifier = if (resizeGrip) Modifier.padding(end = 26.dp) else Modifier,
         targetState = vm.anim.isMultiSelectMode,
         transitionSpec = {
             if (Motion.currentSpeed == UiAnimationSpeed.OFF) {

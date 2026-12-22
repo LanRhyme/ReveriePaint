@@ -161,11 +161,11 @@ private fun PanelButtons(
     compact: Boolean,
 ) {
     if (vm.anim.enabled) {
-        val open = vm.anim.panelOpen
+        val open = vm.timelineVisible
         PaintingIconButton(
             R.drawable.ic_clock,
             stringResource(if (open) R.string.anim_collapse_timeline else R.string.anim_expand_timeline),
-            onClick = { vm.anim.panelOpen = !vm.anim.panelOpen },
+            onClick = vm::toggleTimeline,
             selected = open,
         )
     }

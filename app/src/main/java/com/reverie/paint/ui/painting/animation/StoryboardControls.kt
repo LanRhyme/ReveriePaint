@@ -314,7 +314,7 @@ internal fun StoryboardReferenceBar(
     val frames = state.frames
     val mappingMissing = state.singleFrameMode && frames.size != cues.size
     val active = SrtStoryboard.findActiveFrameIndex(frames, vm.anim.currentTime)
-    val isFloating = vm.floatingUiConfig.enabled
+    val isFloating = !vm.studioQuickActive && vm.floatingUiConfig.enabled
     val shape = if (isFloating) Theme.cornerShape(14.dp) else RoundedCornerShape(0.dp)
     LaunchedEffect(cues.size, state.adding, pendingFocusIndex, pendingFocusCueCount) {
         if (pendingFocusIndex in cues.indices && cues.size >= pendingFocusCueCount && !state.adding) {

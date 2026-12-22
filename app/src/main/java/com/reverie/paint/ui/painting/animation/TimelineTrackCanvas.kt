@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.ui.painting.layers.layerDisplayName
 import com.reverie.paint.core.FRAME_THUMB_H
 import com.reverie.paint.core.FRAME_THUMB_W
 import com.reverie.paint.core.PaintViewModel
@@ -196,7 +198,11 @@ internal fun TimelineTrackArea(
     val rightControlsReservePx = moreZonePx + headPadPx
     val bgMarkerIdx = vm.anim.backgroundLayerIndex
     val fgMarkerIdx = vm.anim.foregroundLayerIndex
-    val nameLayouts = remember(layers, textMeasurer, density, headerW, bgMarkerIdx, fgMarkerIdx) {
+    // Localize only display text. Group folding and editing still use the document name.
+    val configuration = LocalConfiguration.current
+    val nameLayouts = remember(
+        layers, textMeasurer, density, headerW, bgMarkerIdx, fgMarkerIdx, context, configuration,
+    ) {
         layers.associate { layer ->
             val hasOnionBtn = !layer.isGroup && layer.index != bgMarkerIdx && layer.index != fgMarkerIdx
             val leftIconsEnd = headPadPx + eyeZonePx + if (hasOnionBtn) onionZonePx else 0f
@@ -209,7 +215,7 @@ internal fun TimelineTrackArea(
             }
             val availW = (headerW - curTextX - rightControlsReservePx).coerceAtLeast(1f)
             layer.index to textMeasurer.measure(
-                text = layer.name,
+                text = layerDisplayName(context, layer.name),
                 style = TextStyle(
                     fontSize = 11.sp,
                     fontWeight = if (layer.isGroup) FontWeight.SemiBold else FontWeight.Normal,
@@ -222,7 +228,7 @@ internal fun TimelineTrackArea(
     }
 
     // 前景/背景帧角标文字 (first = 背景, second = 前景), 只 measure 一次
-    val markerBadgeLayouts = remember(textMeasurer, density, context) {
+    val markerBadgeLayouts = remember(textMeasurer, density, context, configuration) {
         val style = TextStyle(color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
         textMeasurer.measure(
             text = context.getString(R.string.anim_marker_badge_background),

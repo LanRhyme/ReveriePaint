@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.ui.painting.layers.layerDisplayName
 import com.reverie.paint.core.FRAME_THUMB_H
 import com.reverie.paint.core.FRAME_THUMB_W
 import com.reverie.paint.core.PaintViewModel
@@ -212,7 +213,7 @@ internal fun TimelineXSheet(
                 ) {
                     tracks.forEach { track ->
                         XSheetTrackHeader(
-                            name = track.name,
+                            name = layerDisplayName(track.name),
                             selected = track.index == selectedTrack,
                             dimmed = !track.visible,
                             onClick = {

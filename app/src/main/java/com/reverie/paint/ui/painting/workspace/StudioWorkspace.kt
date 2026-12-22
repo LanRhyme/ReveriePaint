@@ -145,6 +145,7 @@ internal fun StudioWorkspace(
                         val density = LocalDensity.current
                         // The existing editors have minimum working widths and a fixed wheel diameter.
                         val minWidth = when (node.active) {
+                            DockItem.TIMELINE -> 420f
                             DockItem.BRUSH -> 320f
                             DockItem.QUICK_LAYER -> 160f
                             DockItem.QUICK_COLOR -> 220f
@@ -153,6 +154,7 @@ internal fun StudioWorkspace(
                             else -> 300f
                         }
                         val minHeight = when (node.active) {
+                            DockItem.TIMELINE -> 200f
                             DockItem.COLOR -> 480f
                             DockItem.QUICK_COLOR -> 300f
                             DockItem.QUICK_OKLCH, DockItem.MIXING -> 355f

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.ui.painting.layers.layerDisplayName
 import com.reverie.paint.core.*
 import com.reverie.paint.model.AnimationMotionModel
 import com.reverie.paint.model.CanvasViewTransform
@@ -175,7 +176,10 @@ private fun MotionKeyEditor(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(layer.name, Modifier.weight(1f), color = Morandi.text, maxLines = 1, fontSize = 12.sp)
+                Text(
+                    layerDisplayName(layer.name), Modifier.weight(1f),
+                    color = Morandi.text, maxLines = 1, fontSize = 12.sp,
+                )
                 if (editable) {
                     val prev = keys.lastOrNull { it.frame < frame }
                     val next = keys.firstOrNull { it.frame > frame }

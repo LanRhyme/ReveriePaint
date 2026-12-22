@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
+import com.reverie.paint.ui.painting.layers.layerDisplayName
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationConfirmDeleteTrack
 import com.reverie.paint.ui.theme.Morandi
@@ -49,7 +50,7 @@ internal fun TimelineDeleteDialog(vm: PaintViewModel) {
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = stringResource(R.string.anim_delete_track_message, request.name),
+                text = stringResource(R.string.anim_delete_track_message, layerDisplayName(request.name)),
                 color = Morandi.subText,
                 fontSize = 13.sp,
             )

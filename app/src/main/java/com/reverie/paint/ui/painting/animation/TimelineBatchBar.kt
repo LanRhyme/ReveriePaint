@@ -64,7 +64,7 @@ internal fun TimelineBatchBar(
     val track = vm.selectedTrackIndex()
     val scrollState = rememberScrollState()
 
-    val isFloating = vm.floatingUiConfig.enabled
+    val isFloating = !vm.studioQuickActive && vm.floatingUiConfig.enabled
 
     Row(
         modifier = modifier

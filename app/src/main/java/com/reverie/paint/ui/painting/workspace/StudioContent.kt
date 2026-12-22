@@ -20,6 +20,7 @@ import com.reverie.paint.ui.painting.quicklayer.QuickLayerWindow
 import com.reverie.paint.ui.painting.quickoklch.QuickOklchWindow
 import dev.chrisbanes.haze.HazeState
 import com.reverie.paint.ui.painting.TopBar
+import com.reverie.paint.ui.painting.animation.AnimationTimelinePanel
 import com.reverie.paint.ui.painting.brush.BrushPanel
 import com.reverie.paint.ui.painting.layers.FilterSession
 import com.reverie.paint.ui.painting.layers.LayerPanel
@@ -96,6 +97,7 @@ internal fun StudioContent(
             onColorDropEnd = endColor, onColorDropCancel = cancelColor,
             isHorizontal = !vertical,
         )
+        DockItem.TIMELINE -> if (vm.anim.enabled) AnimationTimelinePanel(vm, embedded = true)
         DockItem.BRUSH -> BrushPanel(vm, onClose = {}, embedded = true)
         DockItem.LAYERS -> LayerPanel(
             vm, onClose = {}, embedded = true, listState = layerList, onStartFilterSession = startFilter,

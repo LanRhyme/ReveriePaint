@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.applyDocumentWorkspace
 import com.reverie.paint.core.setStudioWorkspace
 import com.reverie.paint.model.workspace.*
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,7 @@ internal fun studioTitle(item: DockItem) = stringResource(
         DockItem.TOOLS -> R.string.studio_tools
         DockItem.SLIDERS -> R.string.studio_sliders
         DockItem.CANVAS -> R.string.panel_tab_canvas
+        DockItem.TIMELINE -> R.string.anim_timeline
         DockItem.BRUSH -> R.string.studio_brushes
         DockItem.LAYERS -> R.string.layer_title
         DockItem.COLOR -> R.string.color_window_title
@@ -81,7 +83,7 @@ internal fun rememberLayoutFiles(vm: PaintViewModel): LayoutFiles {
                 }.getOrNull()
             }
             if (layout == null) Toast.makeText(context, readError, Toast.LENGTH_SHORT).show()
-            else vm.setStudioWorkspace(layout)
+            else vm.applyDocumentWorkspace(layout)
         }
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -165,7 +167,7 @@ private fun StudioLayoutDialog(vm: PaintViewModel, files: LayoutFiles, dismiss: 
     val layout = vm.studioLayout
     fun apply(next: Workspace) {
         dismiss()
-        vm.setStudioWorkspace(next)
+        vm.applyDocumentWorkspace(next)
     }
     RevoDialogSurface(onDismissRequest = dismiss, maxWidth = 364.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -205,8 +207,17 @@ private fun StudioLayoutDialog(vm: PaintViewModel, files: LayoutFiles, dismiss: 
                     files.save()
                 }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_export)) }
             }
-            for (item in DockItem.entries.filter { it.toolbar && it !in layout.items }) {
-                RevoTextButton(onClick = { apply(layout.focus(item)) }, modifier = Modifier.fillMaxWidth()) {
+            val hiddenItems = DockItem.entries.filter {
+                (it.toolbar || (vm.anim.enabled && it == DockItem.TIMELINE)) && it !in layout.items
+            }
+            for (item in hiddenItems) {
+                RevoTextButton(
+                    onClick = {
+                        dismiss()
+                        vm.setStudioWorkspace(layout.focus(item))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(stringResource(R.string.studio_show_bar, studioTitle(item)))
                 }
             }
