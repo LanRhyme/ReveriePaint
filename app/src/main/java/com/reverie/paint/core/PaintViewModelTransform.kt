@@ -331,16 +331,18 @@ internal fun PaintViewModel.copyOrCutSelection(cut: Boolean, toNewLayer: Boolean
     }
 
     if (toNewLayer) {
+        // Keep structural operations out until the new layer and its pending transform are both visible.
+        if (isLayerBackendBusy() || transformSession.blocksLayerMerge) return
         // 新层插在源层上方, 插入之后索引会整体错位: 缩略图重取按图层 id 走,
         // 先把源层 id 记下来 (索引到那时已经指向别人了)
         val session = documentTasks
         val srcLayerId = layers.getOrNull(currentLayerIndex)?.id
         var success = false
-        runCore(render = true, after = {
-            if (session !== documentTasks) return@runCore
+        runLayerCore(render = true, after = {
+            if (session !== documentTasks) return@runLayerCore
             if (!success) {
                 showActionToast(R.string.toast_selection_empty_pixels, R.drawable.ic_lasso)
-                return@runCore
+                return@runLayerCore
             }
             syncLayersFromNative()
             // 这一步动了两层的像素: 源层被抠掉一块、新层多了内容。缩略图必须跟着重取,

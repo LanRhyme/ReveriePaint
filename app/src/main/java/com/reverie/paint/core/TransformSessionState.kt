@@ -14,7 +14,7 @@ import com.reverie.paint.model.PuppetPin
 internal class TransformSessionState {
     var previewBitmap by mutableStateOf<ImageBitmap?>(null)
     var previewPending by mutableStateOf(false)
-    var previewGeneration = 0
+    @Volatile var previewGeneration = 0
         private set
     var lastBlockToastAtMs = 0L
     val blocksHistory get() = previewPending || previewBitmap != null
@@ -24,6 +24,10 @@ internal class TransformSessionState {
     var copyOnly by mutableStateOf(false)
     var selectionPending by mutableStateOf(false)
     var importPending by mutableStateOf(false)
+
+    // Selection/import handoff precedes the canvas effect that starts the native preview.
+    // While previewing, the layer's pixels can live only in the temporary transform device.
+    val blocksLayerMerge get() = selectionPending || importPending || blocksHistory
 
     var transientSelectionPending by mutableStateOf(false)
     var canUndoSelection by mutableStateOf(false)

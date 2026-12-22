@@ -1000,11 +1000,15 @@ internal fun LayerListView(
                                         } else if (curLayer.nodeType == 3) {
                                             vm.showActionToast(R.string.layer_toast_filter_cannot_merge, com.reverie.paint.R.drawable.ic_image_adjust)
                                         } else if (curLayer.isGroup) {
-                                            if (vm.ensureCollabLayerDeletable(curIdx) && vm.ensureCollabLayerTypeSupported(curIdx)) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                vm.flattenGroup(curIdx)
-                                                vm.clearLayerSelection()
-                                                vm.showActionToast(R.string.layer_toast_group_flattened, com.reverie.paint.R.drawable.ic_merge_down)
+                                            vm.flattenGroup(curIdx) { ok ->
+                                                if (ok) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    vm.clearLayerSelection()
+                                                    vm.showActionToast(
+                                                        R.string.layer_toast_group_flattened,
+                                                        R.drawable.ic_merge_down,
+                                                    )
+                                                }
                                             }
                                         } else {
                                             var ti = curIdx - 1
@@ -1019,9 +1023,9 @@ internal fun LayerListView(
                                             } else if (lowerLayer.nodeType == 3) {
                                                 vm.showActionToast(R.string.layer_toast_filter_cannot_merge, com.reverie.paint.R.drawable.ic_image_adjust)
                                             } else {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 vm.mergeDown(curIdx) { ok ->
                                                     if (ok) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         vm.clearLayerSelection()
                                                         vm.showActionToast(R.string.layer_toast_pinch_merged, com.reverie.paint.R.drawable.ic_merge_down)
                                                     }

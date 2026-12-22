@@ -1345,16 +1345,39 @@ internal fun PaintViewModel.rasterizeLayer(i: Int) {
     }
 }
 
-internal fun PaintViewModel.flattenGroup(i: Int) {
-    if (!ensureCollabLayerDeletable(i) || !ensureCollabLayerTypeSupported(i)) return
-    val parentGrp = collabEnclosingGroupIndex(i)
-    if (parentGrp >= 0 && !ensureCollabInsertIntoGroup(parentGrp)) return
-    val groupLayer = layers.getOrNull(i)
-    if (groupLayer != null && groupLayer.isGroup) {
-        setGroupCollapsed(groupLayer.id, collapsed = false)
+private fun PaintViewModel.canMergeLayers(): Boolean {
+    if (transformSession.blocksLayerMerge) {
+        showActionToast(R.string.toast_transform_blocks_undo, R.drawable.ic_tf_standard)
+        return false
     }
-    runLayerCore(after = ::notifyLayerChanged) {
-        ReverieCoreBridge.flattenGroup(i)
+    return !isLayerBackendBusy()
+}
+
+internal fun PaintViewModel.flattenGroup(i: Int, onResult: ((Boolean) -> Unit)? = null) {
+    if (!canMergeLayers() || !ensureCollabLayerDeletable(i) || !ensureCollabLayerTypeSupported(i)) {
+        onResult?.invoke(false)
+        return
+    }
+    val parentGrp = collabEnclosingGroupIndex(i)
+    if (parentGrp >= 0 && !ensureCollabInsertIntoGroup(parentGrp)) {
+        onResult?.invoke(false)
+        return
+    }
+    val groupLayer = layers.getOrNull(i)
+    if (groupLayer?.isGroup != true) {
+        onResult?.invoke(false)
+        return
+    }
+    discardTransientTransformSelection()
+    var ok = false
+    runLayerCore(after = {
+        if (ok) {
+            setGroupCollapsed(groupLayer.id, collapsed = false)
+            notifyLayerChanged()
+        }
+        onResult?.invoke(ok)
+    }) {
+        ok = ReverieCoreBridge.flattenGroup(i)
     }
 }
 
@@ -1375,7 +1398,6 @@ internal fun PaintViewModel.setGroupPassThrough(
 }
 
 internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = null) {
-    discardTransientTransformSelection()
     val upper = layers.getOrNull(i)
     if (upper == null || upper.isBackground || upper.locked || upper.nodeType == LayerNodeType.ADJUSTMENT) {
         if (upper?.locked == true) {
@@ -1385,15 +1407,10 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
         return
     }
     if (upper.isGroup) {
-        if (!ensureCollabLayerDeletable(i) || !ensureCollabLayerTypeSupported(i)) {
-            onResult?.invoke(false)
-            return
-        }
-        flattenGroup(i)
-        onResult?.invoke(true)
+        flattenGroup(i, onResult)
         return
     }
-    if (!ensureCollabLayerDeletable(i)) {
+    if (!canMergeLayers() || !ensureCollabLayerDeletable(i)) {
         onResult?.invoke(false)
         return
     }
@@ -1405,6 +1422,7 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
         onResult?.invoke(false)
         return
     }
+    discardTransientTransformSelection()
     var ok = false
     runLayerCore(after = {
         if (ok) {

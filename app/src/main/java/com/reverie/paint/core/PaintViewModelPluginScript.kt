@@ -883,6 +883,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         }
         "layers.mergeDown" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val generation = snap.layerMergeGeneration
+                ?: return PluginHostBridge.error("layer merge blocked during transform or layer edit")
             val index = args.optInt("index", -1)
             if (!indexValid(index)) return badIndex()
             if (index < 1) {
@@ -892,8 +894,10 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             if (!layerEditable(index) || !layerEditable(index - 1)) {
                 return notEditable()
             }
-            val ok = engineSync(notify = true) {
-                var merged = false
+            var merged = false
+            val ok = engineSync(afterMain = { if (merged) notifyLayerChanged() }) {
+                // A preview may have started since the main-thread snapshot. Never merge its temporary empty layer.
+                if (transformSession.previewGeneration != generation || isLayerBackendBusy()) return@engineSync false
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
                     merged = ReverieCoreBridge.mergeDown(index)
@@ -1917,6 +1921,7 @@ internal class PluginDispatchSnapshot(
     val pluginFilterSessionActive: Boolean,
     val filterAdjustActive: Boolean,
     val transformPreviewActive: Boolean,
+    val layerMergeGeneration: Int?,
     val scriptOrConsoleBusy: Boolean = false,
 )
 
@@ -1935,6 +1940,9 @@ internal fun PaintViewModel.capturePluginDispatchSnapshot(): PluginDispatchSnaps
         pluginFilterSessionActive = pluginFilterSession != null,
         filterAdjustActive = isFilterAdjustActive,
         transformPreviewActive = isHistoryBlockedByTransform,
+        layerMergeGeneration = transformSession.previewGeneration.takeUnless {
+            transformSession.blocksLayerMerge || isLayerBackendBusy()
+        },
         scriptOrConsoleBusy = pluginScriptBusy || pluginConsoleBusy,
     )
 

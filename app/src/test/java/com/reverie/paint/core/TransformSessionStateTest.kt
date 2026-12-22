@@ -9,6 +9,54 @@ import org.junit.Test
 
 class TransformSessionStateTest {
     @Test
+    fun `cut and copy forbid merging before the canvas obtains its preview and until confirmation finishes`() {
+        for (copy in listOf(false, true)) {
+            val session = TransformSessionState()
+            val before = session.previewGeneration
+            assertFalse(session.blocksLayerMerge)
+            session.begin(copyOnly = copy, selectionPending = true)
+            assertNotEquals(before, session.previewGeneration)
+            assertFalse(session.blocksHistory)
+            assertTrue(session.blocksLayerMerge)
+            val preview = session.beginPreviewOperation()
+            assertTrue(session.blocksLayerMerge)
+            val commit = session.beginPreviewOperation()
+            assertFalse(session.finishPreview(preview))
+            assertTrue(session.blocksLayerMerge)
+            assertTrue(session.finishPreview(commit))
+            assertFalse(session.blocksLayerMerge)
+        }
+    }
+
+    @Test
+    fun `merge stays blocked through cancellation and preview restart but not after final cancellation`() {
+        val session = TransformSessionState()
+        session.begin(copyOnly = false, selectionPending = true)
+        val cancelling = session.beginCancellation()
+        assertTrue(session.blocksLayerMerge)
+        assertTrue(session.finishPreview(cancelling, resetCopyOnly = false))
+        assertTrue(session.blocksLayerMerge)
+        session.beginPreviewOperation()
+        val last = session.beginCancellation()
+        assertTrue(session.blocksLayerMerge)
+        assertTrue(session.finishPreview(last))
+        assertFalse(session.blocksLayerMerge)
+    }
+
+    @Test
+    fun `normal transforms block merge and a document reset drops pending import protection`() {
+        val session = TransformSessionState()
+        val preview = session.beginPreviewOperation()
+        assertTrue(session.blocksLayerMerge)
+        assertTrue(session.finishPreview(preview))
+        assertFalse(session.blocksLayerMerge)
+        session.importPending = true
+        assertTrue(session.blocksLayerMerge)
+        session.resetForDocument()
+        assertFalse(session.blocksLayerMerge)
+    }
+
+    @Test
     fun `late cancellation cannot clear a new paste or unblock its preview`() {
         val session = TransformSessionState()
         val old = session.beginCancellation()
