@@ -53,11 +53,11 @@ import com.reverie.paint.model.QuickShapeGeometry
 import com.reverie.paint.model.QuickShapeHold
 import com.reverie.paint.model.QuickShapeType
 import com.reverie.paint.model.quickShapeEditCapabilities
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,9 +109,11 @@ fun QuickShapeTopBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReIconButton(
-                icon = R.drawable.ic_undo, desc = stringResource(R.string.quick_shape_keep_freehand),
-                onTap = vm::cancelQuickShape, enabled = actionEnabled,
+            PaintingIconButton(
+                icon = R.drawable.ic_undo,
+                description = stringResource(R.string.quick_shape_keep_freehand),
+                onClick = vm::cancelQuickShape,
+                enabled = actionEnabled,
             )
             Text(
                 text = stringResource(nameRes), color = Morandi.text, fontSize = 12.sp,
@@ -126,24 +128,32 @@ fun QuickShapeTopBar(
                 else -> null
             }
             if (conversion != null) {
-                ReTextButton(
-                    text = stringResource(conversion), enabled = actionEnabled, fontSize = 11.sp,
+                RevoTextButton(
+                    enabled = actionEnabled,
                     onClick = {
-                        val shape = vm.activeQuickShape ?: return@ReTextButton
+                        val shape = vm.activeQuickShape ?: return@RevoTextButton
                         vm.activeQuickShape = if (shape.type == QuickShapeType.CIRCLE) {
                             shape.copy(type = QuickShapeType.ELLIPSE)
                         } else QuickShapeHold.regularize(shape)
                         vm.updateQuickShapePreview()
                     },
-                )
+                ) {
+                    Text(stringResource(conversion), fontSize = 11.sp)
+                }
             }
-            ReIconButton(
-                icon = R.drawable.ic_sliders, desc = stringResource(R.string.selection_props),
-                selected = expanded, enabled = actionEnabled, onTap = { expanded = !expanded },
+            PaintingIconButton(
+                icon = R.drawable.ic_sliders,
+                description = stringResource(R.string.selection_props),
+                selected = expanded,
+                enabled = actionEnabled,
+                onClick = { expanded = !expanded },
             )
-            ReIconButton(
-                icon = R.drawable.ic_check, desc = stringResource(R.string.common_done),
-                enabled = actionEnabled, onTap = { vm.commitQuickShape() }, tint = Morandi.accent,
+            PaintingIconButton(
+                icon = R.drawable.ic_check,
+                description = stringResource(R.string.common_done),
+                enabled = actionEnabled,
+                onClick = { vm.commitQuickShape() },
+                tint = Morandi.accent,
             )
         }
         if (!expanded) return@Column
@@ -285,7 +295,7 @@ private fun QuickShapeChip(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    ReTextButton(text = label, onClick = onClick, primary = selected, enabled = enabled, fontSize = 11.sp)
+    RevoTextButton(onClick = onClick, primary = selected, enabled = enabled) { Text(label, fontSize = 11.sp) }
 }
 
 @Composable

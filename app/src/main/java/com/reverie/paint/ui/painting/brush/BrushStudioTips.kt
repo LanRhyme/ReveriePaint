@@ -68,7 +68,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
@@ -78,6 +77,7 @@ import java.nio.ByteOrder
 import kotlin.math.*
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 data class BrushTipItem(val filename: String, val name: String, val isCustom: Boolean, val bitmap: Bitmap?)
 

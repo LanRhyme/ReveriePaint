@@ -68,12 +68,12 @@ import com.reverie.paint.core.toggleFavoriteBrush
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.brush.rememberPresetThumb
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 import androidx.compose.ui.res.pluralStringResource
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
 /**
  * 快捷笔刷设置与排序对话框 (QuickBrushManageDialog)

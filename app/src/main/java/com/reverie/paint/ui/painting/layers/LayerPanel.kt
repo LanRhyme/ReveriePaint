@@ -25,7 +25,6 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.Canvas

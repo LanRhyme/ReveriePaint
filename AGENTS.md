@@ -41,9 +41,7 @@ Kotlin/Compose UI ──JNI── C++ ReverieCore ── Krita libs (KisImage/Ki
 - 用 `./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency io.github.reverienook` 核对来源，联调时加同一参数，发布版应解析到 `revo-ui-android`，只有公共 JAR 时检查 Maven Central 的 `.module` 元数据
 - 根目录统一指定 Kotlin 和 Compose 编译器版本，应用继续使用 AGP 内置 Kotlin，升级组件库时检查元数据兼容性
 
-`0.1.0-alpha01` 的 Maven 构建通过 `app/src/revoAlpha01/kotlin` 适配圆形设置色块、图标分段栏和面板过渡，并保留原笔刷和图层曲线画布
-
-源码模式通过 `app/src/revoSource/kotlin` 将两处画布接入 `RevoCurveEditor`，插值、通道和预览仍由应用管理，升级到包含这些组件的发布版后将源码适配移入 `main`，移除兼容源集及其注册
+两种构建共用 `main` 源集，本地联调使用 `v0.1.0-alpha02` 或兼容版本。笔刷和图层曲线都由 `RevoCurveEditor` 绘制，插值、通道和预览由应用管理
 
 ### 常用命令
 
@@ -95,8 +93,7 @@ app/src/main/java/com/reverie/paint/     # 正式(与 debug 共用)代码
     ├── theme/               # Morandi 色板、语义色、圆角与 PaintRevoTheme.kt 适配
     ├── home/                # 主页: 最近项目/新建入口/设置子页 (含 stylus/ 各品牌校准页)
     ├── create/              # 创建画布页 (尺寸预设/背景色) + 模板工程
-    ├── components/          # 跨页面复用的通用组件: Re 系列 (ReComponents/ReDialogs/ReDropdown)
-    │                        #   + Liquid 交互 (Liquid.kt) + 液态分段栏 (LiquidSegmentedBar.kt) + transition/
+    ├── components/          # 应用专用控件与适配 (绘画按钮、快捷滑块预设、输入弹窗和转场)
     ├── dialog/              # 全局对话框 (更新/崩溃恢复/变更日志/诊断/外部笔刷导入等)
     ├── widget/              # Android 桌面 Glance 小组件 (创作统计/最近画作)
     ├── replay/              # 回放页
@@ -201,11 +198,11 @@ art/        # 图标素材
 | 范围 | 组件与职责 |
 |---|---|
 | RevoUI 通用控件 | 在 `ui/` 引用 `top.reverienook.revo.ui`，优先复用库内控件与动效，通用外观或交互变更在独立仓库实现 |
-| 应用主题适配 | 在已迁移子树入口调用一次 `PaintRevoTheme(vm)`，沿用现有主题偏好、系统取色和动态更新，避免影响相邻旧页面 |
+| 应用主题适配 | `MainActivity` 在窗口根节点提供 `PaintRevoTheme`，沿用主题偏好、系统取色和动态更新，保留绘画页行高 |
 | 应用页面 | 持有文案、路由、搜索、能力判断、文件选择和 ViewModel 回调，画布背景、网格及阴影保留在应用主题中 |
-| 未迁移区域 | 继续使用 `ui/components` 的 `ReTextButton`、`ReIconButton`、`ReChip`、`ReSectionTitle`、`ReTextInput`、`ReDialogSurface`、`ReConfirmDialog`、`ReMenuItem`、`ReDropdownMenu`、`ReSlider`、`ReSwitch` 与 `LiquidSegmentedBar` |
+| 工具栏滑块 | `PaintQuickSlider` 使用 `RevoQuickSlider`，大小映射、笔刷预览和常用预设由应用提供 |
 
-- **颜色和圆角** 在迁移区域使用 `RevoTheme.colors` 和 `RevoTheme.corners`，旧区域使用 `Theme.current` / `Morandi` 和 `Theme.corners`，禁止散落硬编码主题色
+- **颜色和圆角** 通用控件用 `RevoTheme.colors` 和 `RevoTheme.corners`，绘画专用色仍由应用主题提供，禁止散落硬编码主题色
 - **形状** 按语义选用 `xs/sm/md/lg/card/panel/dialog` 并直接传给 `RoundedCornerShape`，不要用 `Theme.cornerShape(6.dp)` 等字面量，胶囊保持全圆角
 - **避免二次计算** 将 `Theme.current.accent` 传给 `RevoStyle.primary`，将 `Theme.corners.card` 传给 `radius`，不要重复取色、缩放或给浅色控件底色叠加透明度
 - **设置页** 内嵌输入框用 `Modifier.settingsInputGuard(vm)`，保留 `SettingsScrollContainer`、分组标题、`settingsAnchor` 与 `SettingsFocus` 高亮，用搜索索引的标题定位，折叠行可回退到分组标题
@@ -214,7 +211,7 @@ art/        # 图标素材
 - **面板形态**: 绘画页新增面板是工具式开关 (不是常驻弹窗); 工具属性面板用内置胶囊且必须可关闭
 - **可达性**: 折叠/展开行里的动作要有可见指示; 关键动作 (保存/删除等) 在条目任何状态下都要可达, 不要只藏在长按或下拉里
 - **文本输入必须屏蔽画布快捷键**: 内嵌在画布同一焦点树里的输入框 (浮窗/面板内, 非 Dialog/Popup) 聚焦期间要挂 `TextInputGuard(vm)` —— 否则 `layer_delete` 默认绑定的 Backspace/Delete 会误触发 (曾导致误删图层)。用 `Modifier.onFocusChanged` 跟踪焦点 + `if (focused) TextInputGuard(vm)`; Dialog/Popup 窗口内的输入框不需要 (事件到不了画布根节点与 `MainActivity.dispatchKeyEvent`)
-- **动效** 迁移区域走 `RevoTheme.motion`，旧区域走 `Motion`，都要尊重 `UiAnimationSpeed.OFF`，关闭后用 `EnterTransition.None` / `snapTo`
+- **动效** 通用控件用 `RevoTheme.motion`，应用转场沿用 `Motion`，都要尊重 `UiAnimationSpeed.OFF`，关闭后用 `EnterTransition.None` / `snapTo`
 
 ## 7. C++ 与 Krita 引擎编码规范
 

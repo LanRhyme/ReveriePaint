@@ -66,8 +66,8 @@ import com.reverie.paint.core.nudgeStylusTipOffset
 import com.reverie.paint.core.resetStylusTipOffset
 import com.reverie.paint.core.stylusTipOffsetForDisplay
 import com.reverie.paint.model.StylusTipOffset
-import com.reverie.paint.ui.components.reDialogSurface
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoDialogSurface
 
 /**
  * 笔尖落点校准弹窗 (对标 CLIP STUDIO 的"触摸位置调整")。
@@ -113,7 +113,7 @@ internal fun StylusTipCalibrationDialog(
             modifier = Modifier
                 .widthIn(max = 720.dp)
                 .fillMaxWidth(0.92f)
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )

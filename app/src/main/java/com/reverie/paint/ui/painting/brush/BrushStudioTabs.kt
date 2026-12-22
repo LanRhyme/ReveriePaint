@@ -34,11 +34,11 @@ import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 // ==========================================
 // Tab 1: 通用混合 (General & Blend Mode)

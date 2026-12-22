@@ -11,8 +11,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,9 +30,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.ContentScale
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.luminance
@@ -68,7 +63,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,13 +84,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -108,7 +97,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import kotlinx.coroutines.isActive
@@ -117,21 +105,13 @@ import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.painting.animation.AnimationTimelinePanel
 import com.reverie.paint.ui.painting.animation.ShiftTraceCapsule
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.ui.theme.Motion
-import kotlin.math.min
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.painting.brush.BrushPanel
 import com.reverie.paint.ui.painting.brush.BrushStudioPage
@@ -174,6 +154,8 @@ import com.reverie.paint.ui.painting.panels.*
 import com.reverie.paint.ui.components.transition.paintingChromeEntrance
 import com.reverie.paint.ui.components.transition.rememberChromeEntranceProgress
 import com.reverie.paint.ui.painting.canvas.animateFitCanvas
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 private class FillDiffusionWave(
     val id: Long,
@@ -3205,7 +3187,12 @@ fun PaintingPage(
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReIconButton(R.drawable.ic_arrow_left, stringResource(R.string.nav_back_to_canvas), { vm.closeMoreSettings() }, tint = colors.text)
+                        PaintingIconButton(
+                            R.drawable.ic_arrow_left,
+                            stringResource(R.string.nav_back_to_canvas),
+                            { vm.closeMoreSettings() },
+                            tint = colors.text,
+                        )
                         Text(
                             stringResource(R.string.settings_more_title),
                             color = colors.text,
@@ -3636,18 +3623,12 @@ private fun TabletUsbPermissionBanner(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )
-            ReTextButton(
-                onClick = { mgr.requestUsbPermission() },
-                text = stringResource(R.string.tablet_usb_banner_grant),
-                textColor = Morandi.accent,
-                fontSize = 12.sp,
-            )
-            ReTextButton(
-                onClick = { vm.dismissTabletUsbBanner(deviceKey) },
-                text = stringResource(R.string.tablet_usb_banner_dismiss),
-                textColor = Morandi.subText,
-                fontSize = 12.sp,
-            )
+            RevoTextButton(onClick = { mgr.requestUsbPermission() }, contentColor = Morandi.accent) {
+                Text(stringResource(R.string.tablet_usb_banner_grant), fontSize = 12.sp)
+            }
+            RevoTextButton(onClick = { vm.dismissTabletUsbBanner(deviceKey) }, contentColor = Morandi.subText) {
+                Text(stringResource(R.string.tablet_usb_banner_dismiss), fontSize = 12.sp)
+            }
         }
     }
 }

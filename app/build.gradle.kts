@@ -352,10 +352,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // 发布版包含 RevoCurveEditor 后，将源码适配移到 main 并移除 alpha01 兼容源集
-    val revoSources = if (providers.gradleProperty("revoUiPath").isPresent) "revoSource" else "revoAlpha01"
-    sourceSets.getByName("main").kotlin.srcDir("src/$revoSources/kotlin")
-
     kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
@@ -418,7 +414,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("io.github.reverienook:revo-ui:0.1.0-alpha01")
+    implementation("io.github.reverienook:revo-ui:0.1.0-alpha02")
     implementation("com.materialkolor:material-color-utilities:4.1.1")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.12.4")

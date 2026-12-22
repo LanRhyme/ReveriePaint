@@ -69,12 +69,12 @@ import com.reverie.paint.ui.painting.panels.NumericValueInputDialog
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.glassBorder
 
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import java.util.Locale
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.glassBorder
 
 data class FilterSession(
     val indices: List<Int>,

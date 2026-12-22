@@ -58,9 +58,9 @@ import com.reverie.paint.ui.painting.PaintingIconButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.pressScale
 
 internal fun brushBlendModeIconRes(id: String): Int {
     return when (BrushCompositeIds.canonical(id)) {

@@ -77,7 +77,6 @@ import com.reverie.paint.core.pluginUpgradeRevision
 import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginPermission
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +92,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
 import java.util.Locale
+import top.reverienook.revo.ui.RevoTextButton
 
 private const val PLUGIN_WEB_HOST_SUFFIX = "plugin.reverie.local"
 private const val PLUGIN_WEB_LABEL_MAX = 63
@@ -656,15 +656,15 @@ internal fun PluginWebViewHost(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(4.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.plugin_surface_retry),
+                        RevoTextButton(
                             onClick = {
                                 loadError = null
                                 webViewRef?.loadUrl(entryUrl)
                             },
                             primary = true,
-                            fontSize = 12.sp,
-                        )
+                        ) {
+                            Text(stringResource(R.string.plugin_surface_retry), fontSize = 12.sp)
+                        }
                     }
                 }
             }

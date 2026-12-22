@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.painting.canvas
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
@@ -44,11 +43,9 @@ import com.reverie.paint.core.deletePanel
 import com.reverie.paint.core.duplicatePanel
 import com.reverie.paint.core.mergePanelGroup
 import com.reverie.paint.core.mergePanels
-import com.reverie.paint.core.movePanelZBy
 import com.reverie.paint.core.panelDefaults
 import com.reverie.paint.core.panelDivideMode
 import com.reverie.paint.core.panelMultiSelectedIds
-import com.reverie.paint.core.panelZMoveCapability
 import com.reverie.paint.core.panels
 import com.reverie.paint.core.selectedPanelId
 import com.reverie.paint.core.separatePanelToNewGroup
@@ -58,14 +55,15 @@ import com.reverie.paint.model.PanelDefaults
 import com.reverie.paint.model.PanelQuad
 import com.reverie.paint.model.PanelStyle
 import com.reverie.paint.model.Point2D
-import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.painting.FlClashPopupCard
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingPopupShadowPadH
 import com.reverie.paint.ui.painting.PaintingPopupShadowPadV
 import com.reverie.paint.ui.painting.computeAnchoredCardLayout
 import com.reverie.paint.ui.painting.rememberAnchorPopupState
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenuItem
 
 /** 一条拖动预览: 某 格 的预览四角 (doc 坐标), 覆盖层用它替代该格镜像轮廓。 */
 internal class PanelPreviewEntry(val panelId: Long, val quad: PanelQuad)
@@ -488,7 +486,7 @@ internal fun PanelLongPressMenu(
                     .padding(vertical = 4.dp),
             ) {
                     if (vm.panelMultiSelectedIds.isNotEmpty()) {
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.panel_cancel_multi),
                             onClick = {
                                 vm.panelMultiSelectedIds = emptySet()
@@ -496,9 +494,9 @@ internal fun PanelLongPressMenu(
                             },
                         )
                         if (vm.panelMultiSelectedIds.size >= 2) {
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.panel_menu_merge_frame),
-                                icon = R.drawable.ic_panel_frame,
+                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_panel_frame) },
                                 onClick = {
                                     val ids = vm.panelMultiSelectedIds
                                     vm.mergePanels(ids)
@@ -514,9 +512,9 @@ internal fun PanelLongPressMenu(
                             if (curMirror != null) {
                                 // 1. 拆分为独立组 (当前组拥有 ≥2 个格子时允许拆分)
                                 if (vm.canSeparatePanelGroup(panelId)) {
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.panel_menu_separate_group),
-                                        icon = R.drawable.ic_unlink,
+                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_unlink) },
                                         onClick = {
                                             vm.separatePanelToNewGroup(panelId)
                                             interaction.dismissMenu()
@@ -532,9 +530,9 @@ internal fun PanelLongPressMenu(
                                     } else {
                                         stringResource(R.string.panel_menu_merge_above)
                                     }
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = label,
-                                        icon = R.drawable.ic_link,
+                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_link) },
                                         onClick = {
                                             vm.mergePanelGroup(curMirror.groupId, prevGId)
                                             interaction.dismissMenu()
@@ -548,9 +546,9 @@ internal fun PanelLongPressMenu(
                                     } else {
                                         stringResource(R.string.panel_menu_merge_below)
                                     }
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = label,
-                                        icon = R.drawable.ic_link,
+                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_link) },
                                         onClick = {
                                             vm.mergePanelGroup(curMirror.groupId, nextGId)
                                             interaction.dismissMenu()
@@ -559,17 +557,17 @@ internal fun PanelLongPressMenu(
                                 }
                             }
                         }
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.panel_menu_duplicate),
-                            icon = R.drawable.ic_copy,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_copy) },
                             onClick = {
                                 vm.duplicatePanel(panelId)
                                 interaction.dismissMenu()
                             },
                         )
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(R.string.panel_menu_delete),
-                            icon = R.drawable.ic_trash,
+                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_trash) },
                             isDestructive = true,
                             onClick = {
                                 vm.deletePanel(panelId)
@@ -577,7 +575,7 @@ internal fun PanelLongPressMenu(
                             },
                         )
                         if (vm.panelMultiSelectedIds.isEmpty()) {
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.panel_reset_style),
                                 onClick = {
                                     vm.updatePanelStyle(panelId, PanelStyle())

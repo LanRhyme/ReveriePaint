@@ -71,17 +71,17 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.UiPanelOcclusionTracker
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReButton
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 import com.reverie.paint.core.updateQuickSliderHeight
 import com.reverie.paint.core.updateQuickSliderStyle
 import com.reverie.paint.core.dismissOnboarding
 import com.reverie.paint.core.openMoreSettings
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
+import top.reverienook.revo.ui.RevoButton
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.glassBorder
 
 private const val TOTAL_STEPS = 7
 private const val TOOL_RAIL_STABLE_MS = 120L
@@ -873,13 +873,13 @@ private fun OnboardingCard(
                         )
                     }
                     Spacer(Modifier.height(if (isCompact) 4.dp else 6.dp))
-                    ReSlider(
+                    RevoSlider(
                         value = ((vm.quickSliderHeightDp - 100f) / 160f).coerceIn(0f, 1f),
-                        onValue = { fraction ->
+                        onValueChange = { fraction ->
                             val newHeight = (100f + fraction * 160f).roundToInt()
                             vm.updateQuickSliderHeight(newHeight)
                         },
-                        height = if (isCompact) 18 else 24,
+                        modifier = Modifier.height((if (isCompact) 18 else 24).dp),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -971,12 +971,9 @@ private fun OnboardingCard(
                     FeatureTipRow(R.drawable.ic_settings, stringResource(R.string.onboarding_ws_tip_topbar), isCompact)
                 }
                 Spacer(Modifier.height(if (isCompact) 8.dp else 12.dp))
-                ReButton(
-                    text = stringResource(R.string.onboarding_open_theme_settings),
-                    onClick = onOpenThemeSettings,
-                    primary = false,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                RevoButton(onClick = onOpenThemeSettings, primary = false, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.onboarding_open_theme_settings))
+                }
             }
         }
 
@@ -1008,17 +1005,16 @@ private fun OnboardingCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (step > 0) {
-                    ReButton(
-                        text = stringResource(R.string.onboarding_prev),
-                        onClick = onPrev,
-                        primary = false,
-                    )
+                    RevoButton(onClick = onPrev, primary = false) { Text(stringResource(R.string.onboarding_prev)) }
                 }
 
-                ReButton(
-                    text = stringResource(if (step < totalSteps - 1) R.string.onboarding_next else R.string.onboarding_finish),
-                    onClick = onNext,
-                )
+                RevoButton(onClick = onNext) {
+                    Text(
+                        stringResource(
+                            if (step < totalSteps - 1) R.string.onboarding_next else R.string.onboarding_finish,
+                        ),
+                    )
+                }
             }
         }
     }

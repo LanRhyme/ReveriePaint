@@ -36,11 +36,11 @@ import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.PaintOpIds
 import com.reverie.paint.core.brushstore.TextureModes
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 private data class StudioPickerOption(
     val id: String,

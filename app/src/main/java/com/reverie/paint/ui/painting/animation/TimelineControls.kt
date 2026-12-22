@@ -58,10 +58,10 @@ import com.reverie.paint.core.animationToggleShiftTrace
 import com.reverie.paint.core.previousFrameReference
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.TimelineViewMode
-import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.withTimeoutOrNull
+import top.reverienook.revo.ui.RevoSegmentedBar
 
 /**
  * 时间轴底部常态控制条, 按宽度自适应两种形态:
@@ -318,7 +318,7 @@ private fun ViewSegment(vm: PaintViewModel) {
         TimelineViewMode.XSHEET to R.string.anim_view_xsheet,
     )
     val selectedIdx = modes.indexOfFirst { it.first == vm.anim.timelineViewMode }.coerceAtLeast(0)
-    LiquidSegmentedBar(
+    RevoSegmentedBar(
         count = modes.size,
         selectedIndex = selectedIdx,
         onSelect = { idx -> modes.getOrNull(idx)?.let { vm.anim.timelineViewMode = it.first } },

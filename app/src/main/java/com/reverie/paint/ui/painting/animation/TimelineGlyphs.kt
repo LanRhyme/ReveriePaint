@@ -34,13 +34,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.pressScale
 
 internal const val BUTTON_ALPHA = 0.70f
 

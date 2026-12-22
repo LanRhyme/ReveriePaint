@@ -75,9 +75,6 @@ import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
@@ -101,10 +98,12 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoPanelTransition
-import dev.chrisbanes.haze.hazeChild
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 悬浮快捷颜色面板 (QuickColorWindow - 紧凑高质感版)
@@ -553,18 +552,18 @@ fun QuickColorWindow(
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
-                                    ReDropdownMenu(
+                                    RevoDropdownMenu(
                                         expanded = quickColorSettingsOpen,
                                         onDismissRequest = { quickColorSettingsOpen = false },
                                     ) {
-                                        ReDropdownMenuItem(
+                                        RevoDropdownMenuItem(
                                             text = stringResource(R.string.quick_color_follow_stylus),
                                             selected = vm.quickColorFollowsStylus,
                                             onClick = {
                                                 vm.updateQuickColorFollowsStylus(!vm.quickColorFollowsStylus)
                                             },
                                         )
-                                        ReDropdownMenuItem(
+                                        RevoDropdownMenuItem(
                                             text = stringResource(R.string.quick_color_auto_hide_on_stroke),
                                             selected = vm.quickColorAutoHideOnStroke,
                                             onClick = {

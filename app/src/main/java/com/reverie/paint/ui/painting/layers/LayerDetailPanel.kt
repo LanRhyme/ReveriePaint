@@ -28,7 +28,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.Theme
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -135,7 +134,6 @@ import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -144,6 +142,8 @@ import dev.chrisbanes.haze.hazeChild
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.pressScale
 
 @Composable
 internal fun LayerDetailPage(

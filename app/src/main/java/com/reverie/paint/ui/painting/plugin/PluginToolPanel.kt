@@ -10,11 +10,9 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -32,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,13 +58,13 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.painting.panels.ToolActionButton
 import com.reverie.paint.ui.painting.panels.ToolFloatPanel
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.RevoTextButton
 
 @Composable
 internal fun PluginToolPanel(
@@ -201,12 +198,9 @@ internal fun PluginToolPanel(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        ReTextButton(
-                            text = stringResource(R.string.reset),
-                            onClick = { vm.resetPluginFormValues() },
-                            fontSize = 11.5.sp,
-                            textColor = colors.subText,
-                        )
+                        RevoTextButton(onClick = { vm.resetPluginFormValues() }, contentColor = colors.subText) {
+                            Text(stringResource(R.string.reset), fontSize = 11.5.sp)
+                        }
                     }
                 }
             }

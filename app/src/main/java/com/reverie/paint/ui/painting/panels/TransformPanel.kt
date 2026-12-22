@@ -29,10 +29,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.liquidLean
-import com.reverie.paint.ui.components.liquidSheen
-import com.reverie.paint.ui.components.pressScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +60,9 @@ import com.reverie.paint.model.TransformMode
 import com.reverie.paint.core.TransformState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.reverienook.revo.ui.liquidHighlight
+import top.reverienook.revo.ui.liquidLean
+import top.reverienook.revo.ui.pressScale
 
 /**
  * Professional Transform Tool Panel matching Krita & Huashijie Pro.

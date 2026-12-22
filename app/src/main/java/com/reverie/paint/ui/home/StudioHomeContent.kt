@@ -163,7 +163,6 @@ import com.reverie.paint.model.StudioNewsFeed
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.WaveRect
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.dialog.ChangelogDialog
 import com.reverie.paint.ui.dialog.StudioNewsDialog
 import com.reverie.paint.ui.theme.AppColors
@@ -186,6 +185,7 @@ import java.util.zip.ZipFile
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.pressScale
 
 private data class QuickCanvasPreset(
     val id: String,

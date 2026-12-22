@@ -51,9 +51,7 @@ import com.reverie.paint.core.importImageUriToNewLayer
 import com.reverie.paint.core.importReferenceImageFromUri
 import com.reverie.paint.core.updatePaintingUiScale
 import com.reverie.paint.core.updateQuickSliderHeight
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
@@ -436,10 +434,7 @@ fun TextInputDialog(
 ) {
     var text by remember { mutableStateOf("") }
     var fontSize by remember { mutableStateOf(48f) }
-    ReDialogSurface(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 380.dp),
-    ) {
+    PaintInputDialog(onDismissRequest = onDismiss, maxWidth = 380.dp, scrollable = true) {
         Text(
             text = stringResource(R.string.text_input_dialog_title),
             color = Morandi.text,
@@ -468,10 +463,10 @@ fun TextInputDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(stringResource(R.string.text_font_size), color = Morandi.text, fontSize = 12.sp, modifier = Modifier.widthIn(min = 40.dp))
-                ReSlider(
+                RevoSlider(
                     value = ((fontSize - 8f) / 192f).coerceIn(0f, 1f),
-                    onValue = { frac -> fontSize = 8f + frac * 192f },
-                    modifier = Modifier.weight(1f),
+                    onValueChange = { frac -> fontSize = 8f + frac * 192f },
+                    modifier = Modifier.weight(1f).height(20.dp),
                 )
                 Text("${fontSize.roundToInt()}", color = Morandi.text, fontSize = 12.sp, modifier = Modifier.widthIn(min = 36.dp))
             }
@@ -482,9 +477,13 @@ fun TextInputDialog(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
+            RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                Text(stringResource(R.string.common_cancel))
+            }
             Spacer(Modifier.size(8.dp))
-            ReTextButton(stringResource(R.string.common_confirm), { onConfirm(text, fontSize.toDouble()) }, primary = true)
+            RevoTextButton(onClick = { onConfirm(text, fontSize.toDouble()) }, primary = true) {
+                Text(stringResource(R.string.common_confirm))
+            }
         }
     }
 }

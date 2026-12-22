@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -105,19 +107,19 @@ import com.reverie.paint.model.CollabSavePolicy
 import com.reverie.paint.model.CollabTopologyPolicy
 import com.reverie.paint.model.Project
 import com.reverie.paint.ui.home.rememberThumbnail
-import com.reverie.paint.ui.components.Dimens
-import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.ReButton
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSectionTitle
-import com.reverie.paint.ui.components.ReSettingRow
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.verticalFeatherEdge
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoButton
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoSectionTitle
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSettingRow
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.verticalFeatherEdge
 
 private val STATUS_GREEN = Color(0xFF5F9E6E)
 private val STATUS_AMBER = Color(0xFFC99E52)
@@ -176,10 +178,10 @@ internal fun CollabStatusButton(
 
     if (compact) {
         Box(contentAlignment = Alignment.Center) {
-            ReIconButton(
+            PaintingIconButton(
                 icon = R.drawable.ic_cloud,
-                desc = stringResource(R.string.collab_open_lobby),
-                onTap = handleClick,
+                description = stringResource(R.string.collab_open_lobby),
+                onClick = handleClick,
                 tint = tint,
                 size = 32.dp,
                 iconSize = 18.dp,
@@ -522,6 +524,7 @@ internal fun CollabLobbyDialog(
     ) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .widthIn(min = 320.dp, max = 450.dp)
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 660.dp)
@@ -539,7 +542,7 @@ internal fun CollabLobbyDialog(
 
             CollabSessionRecoveryBanner(vm = vm)
 
-            LiquidSegmentedBar(
+            RevoSegmentedBar(
                 count = tabs.size,
                 selectedIndex = selectedTab,
                 onSelect = { selectedTab = it },
@@ -579,11 +582,9 @@ internal fun CollabLobbyDialog(
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
-                                ReTextButton(
-                                    text = stringResource(R.string.common_confirm),
-                                    onClick = { editingNicknameInline = false },
-                                    fontSize = 11.sp,
-                                )
+                                RevoTextButton(onClick = { editingNicknameInline = false }) {
+                                    Text(stringResource(R.string.common_confirm), fontSize = 11.sp)
+                                }
                             }
                             CollabTextField(
                                 value = nickname,
@@ -628,11 +629,9 @@ internal fun CollabLobbyDialog(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        ReTextButton(
-                            text = stringResource(R.string.collab_nickname_change_btn),
-                            onClick = { editingNicknameInline = true },
-                            fontSize = 11.sp,
-                        )
+                        RevoTextButton(onClick = { editingNicknameInline = true }) {
+                            Text(stringResource(R.string.collab_nickname_change_btn), fontSize = 11.sp)
+                        }
                     }
                 }
 
@@ -775,8 +774,7 @@ internal fun CollabLobbyDialog(
                 }
                 val suggestedName = vm.collab.duplicateSuggestedName
                 if (!suggestedName.isNullOrBlank() && vm.collab.lastDuplicateRoomCode.isNotBlank() && !busy) {
-                    ReTextButton(
-                        text = stringResource(R.string.collab_use_suggested_name, suggestedName),
+                    RevoTextButton(
                         onClick = {
                             nickname = suggestedName
                             vm.joinCollabRoom(
@@ -789,9 +787,10 @@ internal fun CollabLobbyDialog(
                         },
                         containerColor = colors.accent.copy(alpha = 0.16f),
                         contentColor = colors.accent,
-                        fontSize = 12.sp,
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        Text(stringResource(R.string.collab_use_suggested_name, suggestedName), fontSize = 12.sp)
+                    }
                 }
             }
 
@@ -804,8 +803,7 @@ internal fun CollabLobbyDialog(
                         CollabCanvasSource.EXISTING -> stringResource(R.string.collab_create_with_existing_canvas)
                         CollabCanvasSource.NEW -> stringResource(R.string.collab_go_create_canvas)
                     }
-                    ReButton(
-                        text = ctaText,
+                    RevoButton(
                         onClick = {
                             when (canvasSource) {
                                 CollabCanvasSource.CURRENT -> {
@@ -857,12 +855,13 @@ internal fun CollabLobbyDialog(
                         primary = true,
                         enabled = canCreate,
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        Text(ctaText)
+                    }
                 }
                 1 -> {
                     val canJoin = !busy && CollabTopologyPolicy.isValidRoomCode(roomCodeInput)
-                    ReButton(
-                        text = stringResource(R.string.collab_join_now),
+                    RevoButton(
                         onClick = {
                             vm.joinCollabRoom(
                                 rawRoomCode = roomCodeInput,
@@ -875,7 +874,9 @@ internal fun CollabLobbyDialog(
                         primary = true,
                         enabled = canJoin,
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        Text(stringResource(R.string.collab_join_now))
+                    }
                 }
                 else -> Unit
             }
@@ -923,8 +924,8 @@ private fun CollabCanvasSourceSection(
     val selectedIdx = options.indexOf(canvasSource).coerceAtLeast(0)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReSectionTitle(stringResource(R.string.collab_canvas_source_label))
-        LiquidSegmentedBar(
+        RevoSectionTitle(stringResource(R.string.collab_canvas_source_label))
+        RevoSegmentedBar(
             count = options.size,
             selectedIndex = selectedIdx,
             onSelect = { idx -> options.getOrNull(idx)?.let(onSourceChange) },
@@ -952,9 +953,9 @@ private fun CollabCanvasSourceSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(Theme.cornerShape(Dimens.radiusSm))
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
                         .background(colors.panelHi)
-                        .border(1.dp, colors.accent.copy(alpha = 0.45f), Theme.cornerShape(Dimens.radiusSm))
+                        .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(RevoTheme.corners.sm))
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1033,7 +1034,7 @@ private fun CollabExistingProjectRow(
 ) {
     val colors = Theme.current
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
-    val rowShape = Theme.cornerShape(Dimens.radiusSm)
+    val rowShape = RoundedCornerShape(RevoTheme.corners.sm)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1164,23 +1165,23 @@ private fun CollabCreateOptionsContent(
             },
         )
 
-        ReSettingRow(label = stringResource(R.string.collab_public_room_toggle)) {
-            ReSwitch(checked = isPublic, onChecked = onPublicChange)
+        RevoSettingRow(label = stringResource(R.string.collab_public_room_toggle)) {
+            RevoSwitch(checked = isPublic, onCheckedChange = onPublicChange)
         }
-        ReSettingRow(label = stringResource(R.string.collab_require_approval)) {
-            ReSwitch(checked = requireApproval, onChecked = onRequireApprovalChange)
+        RevoSettingRow(label = stringResource(R.string.collab_require_approval)) {
+            RevoSwitch(checked = requireApproval, onCheckedChange = onRequireApprovalChange)
         }
 
-        ReSectionTitle(stringResource(R.string.collab_max_peers))
+        RevoSectionTitle(stringResource(R.string.collab_max_peers))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             listOf(4, 8, 10, 16).forEach { count ->
-                ReChip(
+                RevoChip(
                     text = count.toString(),
                     selected = maxPeers == count,
-                    onTap = { onMaxPeersChange(count) },
+                    onClick = { onMaxPeersChange(count) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1191,7 +1192,7 @@ private fun CollabCreateOptionsContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            ReSectionTitle(stringResource(R.string.collab_save_policy_label))
+            RevoSectionTitle(stringResource(R.string.collab_save_policy_label))
             CollabRoomTagPill(
                 text = stringResource(R.string.collab_save_policy_immutable_hint),
                 tint = colors.subText,
@@ -1201,16 +1202,16 @@ private fun CollabCreateOptionsContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ReChip(
+            RevoChip(
                 text = stringResource(R.string.collab_save_policy_all),
                 selected = savePolicy == CollabSavePolicy.ALL,
-                onTap = { onSavePolicyChange(CollabSavePolicy.ALL) },
+                onClick = { onSavePolicyChange(CollabSavePolicy.ALL) },
                 modifier = Modifier.weight(1f),
             )
-            ReChip(
+            RevoChip(
                 text = stringResource(R.string.collab_save_policy_own_only),
                 selected = savePolicy == CollabSavePolicy.OWN_ONLY,
-                onTap = { onSavePolicyChange(CollabSavePolicy.OWN_ONLY) },
+                onClick = { onSavePolicyChange(CollabSavePolicy.OWN_ONLY) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1274,10 +1275,10 @@ private fun CollabAdvancedNetworkCard(
                 onValueChange = onTurnChange,
                 placeholder = stringResource(R.string.collab_turn_url_hint),
             )
-            ReSettingRow(label = stringResource(R.string.collab_kcp_proxy)) {
-                ReSwitch(
+            RevoSettingRow(label = stringResource(R.string.collab_kcp_proxy)) {
+                RevoSwitch(
                     checked = vm.collab.kcpProxyEnabled,
-                    onChecked = { vm.setCollabKcpProxyEnabled(it) },
+                    onCheckedChange = { vm.setCollabKcpProxyEnabled(it) },
                 )
             }
             Text(
@@ -1285,10 +1286,10 @@ private fun CollabAdvancedNetworkCard(
                 color = colors.subText,
                 fontSize = 11.sp,
             )
-            ReSettingRow(label = stringResource(R.string.collab_force_relay_label)) {
-                ReSwitch(
+            RevoSettingRow(label = stringResource(R.string.collab_force_relay_label)) {
+                RevoSwitch(
                     checked = vm.collab.forceRelayEnabled,
-                    onChecked = { vm.setCollabForceRelayEnabled(it) },
+                    onCheckedChange = { vm.setCollabForceRelayEnabled(it) },
                 )
             }
             Text(
@@ -1317,20 +1318,17 @@ private fun CollabOnlineRoomsSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            ReSectionTitle(
+            RevoSectionTitle(
                 if (rooms.isNotEmpty()) {
                     stringResource(R.string.collab_online_rooms_count, rooms.size)
                 } else {
                     stringResource(R.string.collab_online_rooms_title)
                 },
             )
-            ReTextButton(
-                text = stringResource(R.string.collab_online_rooms_refresh),
-                icon = R.drawable.ic_refresh,
-                onClick = onRefresh,
-                enabled = !isLoading,
-                fontSize = 11.5.sp,
-            )
+            RevoTextButton(onClick = onRefresh, enabled = !isLoading) {
+                Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(16.dp))
+                Text(stringResource(R.string.collab_online_rooms_refresh), fontSize = 11.5.sp)
+            }
         }
         when {
             isLoading && rooms.isEmpty() -> {
@@ -1582,6 +1580,7 @@ internal fun CollabRoomSheet(
     ) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .widthIn(min = 320.dp, max = 460.dp)
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 650.dp)
@@ -1599,7 +1598,7 @@ internal fun CollabRoomSheet(
                 onClose = onDismiss,
             )
 
-            LiquidSegmentedBar(
+            RevoSegmentedBar(
                 count = sheetTabs.size,
                 selectedIndex = activeTab,
                 onSelect = { activeTab = it },
@@ -1708,22 +1707,20 @@ internal fun CollabRoomSheet(
                                         )
                                     }
                                     if (showReconnectAction) {
-                                        ReTextButton(
-                                            text = stringResource(R.string.collab_reconnect_now),
+                                        RevoTextButton(
                                             onClick = { vm.reconnectCollabNow() },
                                             containerColor = colors.accent.copy(alpha = 0.14f),
                                             contentColor = colors.accent,
-                                            fontSize = 11.5.sp,
-                                        )
+                                        ) {
+                                            Text(stringResource(R.string.collab_reconnect_now), fontSize = 11.5.sp)
+                                        }
                                     }
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    ReTextButton(
-                                        text = stringResource(R.string.collab_copy_code),
-                                        icon = R.drawable.ic_copy,
+                                    RevoTextButton(
                                         onClick = {
                                             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                                 as? android.content.ClipboardManager
@@ -1735,9 +1732,11 @@ internal fun CollabRoomSheet(
                                                 iconRes = R.drawable.ic_copy,
                                             )
                                         },
-                                        fontSize = 11.sp,
                                         modifier = Modifier.weight(1f),
-                                    )
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(16.dp))
+                                        Text(stringResource(R.string.collab_copy_code), fontSize = 11.sp)
+                                    }
                                     val normalizedCode = CollabTopologyPolicy.normalizeRoomCode(collab.roomCode)
                                     val pwdSuffix = if (collab.roomHasPassword) {
                                         stringResource(R.string.collab_invite_password_suffix)
@@ -1748,9 +1747,7 @@ internal fun CollabRoomSheet(
                                     } else {
                                         stringResource(R.string.collab_invite_no_title, normalizedCode, pwdSuffix)
                                     }
-                                    ReTextButton(
-                                        text = stringResource(R.string.collab_copy_invite),
-                                        icon = R.drawable.ic_copy,
+                                    RevoTextButton(
                                         onClick = {
                                             val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                                 as? android.content.ClipboardManager
@@ -1759,12 +1756,12 @@ internal fun CollabRoomSheet(
                                             )
                                             vm.showActionToast(R.string.collab_invite_copied, R.drawable.ic_copy)
                                         },
-                                        fontSize = 11.sp,
                                         modifier = Modifier.weight(1f),
-                                    )
-                                    ReTextButton(
-                                        text = stringResource(R.string.collab_save_backup_btn),
-                                        icon = if (saveRestricted) R.drawable.ic_lock else R.drawable.ic_save,
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(16.dp))
+                                        Text(stringResource(R.string.collab_copy_invite), fontSize = 11.sp)
+                                    }
+                                    RevoTextButton(
                                         onClick = {
                                             if (saveRestricted) {
                                                 vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
@@ -1772,11 +1769,19 @@ internal fun CollabRoomSheet(
                                                 vm.saveCollabBackupInPlace()
                                             }
                                         },
-                                        fontSize = 11.sp,
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .alpha(if (saveRestricted) 0.48f else 1f),
-                                    )
+                                        .weight(1f)
+                                        .alpha(if (saveRestricted) 0.48f else 1f),
+                                    ) {
+                                        Icon(
+                                            painterResource(
+                                                if (saveRestricted) R.drawable.ic_lock else R.drawable.ic_save,
+                                            ),
+                                            null,
+                                            Modifier.size(16.dp),
+                                        )
+                                        Text(stringResource(R.string.collab_save_backup_btn), fontSize = 11.sp)
+                                    }
                                 }
                                 if (saveRestricted) {
                                     Text(
@@ -1789,7 +1794,9 @@ internal fun CollabRoomSheet(
                         }
 
                         if (collab.role == CollabRole.HOST && collab.pendingRequests.isNotEmpty()) {
-                            ReSectionTitle(stringResource(R.string.collab_pending_requests, collab.pendingRequests.size))
+                            RevoSectionTitle(
+                                stringResource(R.string.collab_pending_requests, collab.pendingRequests.size),
+                            )
                             collab.pendingRequests.forEach { req ->
                                 val itemShape = Theme.cornerShape(10.dp)
                                 Row(
@@ -1811,25 +1818,25 @@ internal fun CollabRoomSheet(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        ReTextButton(
-                                            text = stringResource(R.string.collab_approve),
+                                        RevoTextButton(
                                             onClick = { vm.approveCollabPeer(req.peerId) },
                                             containerColor = STATUS_GREEN,
                                             contentColor = Color.White,
-                                            fontSize = 11.sp,
-                                        )
-                                        ReTextButton(
-                                            text = stringResource(R.string.collab_reject),
+                                        ) {
+                                            Text(stringResource(R.string.collab_approve), fontSize = 11.sp)
+                                        }
+                                        RevoTextButton(
                                             onClick = { vm.rejectCollabPeer(req.peerId) },
-                                            textColor = colors.error,
-                                            fontSize = 11.sp,
-                                        )
+                                            contentColor = colors.error,
+                                        ) {
+                                            Text(stringResource(R.string.collab_reject), fontSize = 11.sp)
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        ReSectionTitle(stringResource(R.string.collab_peers_title))
+                        RevoSectionTitle(stringResource(R.string.collab_peers_title))
                         collab.peers.forEach { peer ->
                             val isSelf = peer.peerId == collab.selfPeerId
                             val isHost = peer.role == CollabRole.HOST
@@ -1934,25 +1941,21 @@ internal fun CollabRoomSheet(
                                     }
                                 }
                                 if (hasCursor) {
-                                    ReTextButton(
-                                        text = stringResource(R.string.collab_locate_peer),
-                                        onClick = { vm.focusViewportOnCollabPeer(peer.peerId) },
-                                        fontSize = 10.5.sp,
-                                    )
+                                    RevoTextButton(onClick = { vm.focusViewportOnCollabPeer(peer.peerId) }) {
+                                        Text(stringResource(R.string.collab_locate_peer), fontSize = 10.5.sp)
+                                    }
                                 }
                                 if (collab.role == CollabRole.HOST && !isSelf) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        ReTextButton(
-                                            text = stringResource(R.string.collab_handoff_short),
-                                            onClick = { pendingHandoffPeer = peer },
-                                            fontSize = 10.5.sp,
-                                        )
-                                        ReTextButton(
-                                            text = stringResource(R.string.collab_kick),
+                                        RevoTextButton(onClick = { pendingHandoffPeer = peer }) {
+                                            Text(stringResource(R.string.collab_handoff_short), fontSize = 10.5.sp)
+                                        }
+                                        RevoTextButton(
                                             onClick = { pendingKickPeer = peer },
-                                            textColor = colors.error,
-                                            fontSize = 10.5.sp,
-                                        )
+                                            contentColor = colors.error,
+                                        ) {
+                                            Text(stringResource(R.string.collab_kick), fontSize = 10.5.sp)
+                                        }
                                     }
                                 }
                             }
@@ -1960,7 +1963,7 @@ internal fun CollabRoomSheet(
                     }
 
                     1 -> {
-                        ReSectionTitle(stringResource(R.string.collab_chat_section))
+                        RevoSectionTitle(stringResource(R.string.collab_chat_section))
                         val quickPhrases = listOf(
                             stringResource(R.string.collab_quick_msg_done),
                             stringResource(R.string.collab_quick_msg_wait),
@@ -1972,10 +1975,10 @@ internal fun CollabRoomSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             quickPhrases.forEach { phrase ->
-                                ReChip(
+                                RevoChip(
                                     text = phrase,
                                     selected = false,
-                                    onTap = { vm.sendCollabChatMessage(phrase) },
+                                    onClick = { vm.sendCollabChatMessage(phrase) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -2025,8 +2028,7 @@ internal fun CollabRoomSheet(
                                 placeholder = stringResource(R.string.collab_chat_input_hint),
                                 modifier = Modifier.weight(1f),
                             )
-                            ReTextButton(
-                                text = stringResource(R.string.collab_chat_send),
+                            RevoTextButton(
                                 onClick = {
                                     if (chatDraft.isNotBlank()) {
                                         vm.sendCollabChatMessage(chatDraft)
@@ -2035,29 +2037,30 @@ internal fun CollabRoomSheet(
                                 },
                                 enabled = chatDraft.isNotBlank(),
                                 primary = true,
-                                fontSize = 11.sp,
-                            )
-                            ReTextButton(
-                                text = stringResource(R.string.collab_ping_here),
+                            ) {
+                                Text(stringResource(R.string.collab_chat_send), fontSize = 11.sp)
+                            }
+                            RevoTextButton(
                                 onClick = {
                                     vm.collab.showRoomSheet = false
                                     vm.collab.pendingPingAtViewportCenter = true
                                 },
                                 containerColor = colors.accent.copy(alpha = 0.16f),
                                 contentColor = colors.accent,
-                                fontSize = 11.sp,
-                            )
+                            ) {
+                                Text(stringResource(R.string.collab_ping_here), fontSize = 11.sp)
+                            }
                         }
                     }
 
                     else -> {
                         if (collab.role == CollabRole.HOST) {
                             CollabSectionCard {
-                                ReSectionTitle(stringResource(R.string.collab_edit_room_section))
-                                ReSettingRow(label = stringResource(R.string.collab_public_room_toggle)) {
-                                    ReSwitch(
+                                RevoSectionTitle(stringResource(R.string.collab_edit_room_section))
+                                RevoSettingRow(label = stringResource(R.string.collab_public_room_toggle)) {
+                                    RevoSwitch(
                                         checked = editIsPublic,
-                                        onChecked = { editIsPublic = it },
+                                        onCheckedChange = { editIsPublic = it },
                                     )
                                 }
                                 CollabTextField(
@@ -2078,49 +2081,49 @@ internal fun CollabRoomSheet(
                                         fontSize = 11.sp,
                                     )
                                 }
-                                ReSettingRow(label = stringResource(R.string.collab_require_approval)) {
-                                    ReSwitch(
+                                RevoSettingRow(label = stringResource(R.string.collab_require_approval)) {
+                                    RevoSwitch(
                                         checked = editRequireApproval,
-                                        onChecked = { editRequireApproval = it },
+                                        onCheckedChange = { editRequireApproval = it },
                                     )
                                 }
-                                ReSectionTitle(stringResource(R.string.collab_max_peers))
+                                RevoSectionTitle(stringResource(R.string.collab_max_peers))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     listOf(4, 8, 10, 16).forEach { count ->
-                                        ReChip(
+                                        RevoChip(
                                             text = count.toString(),
                                             selected = editMaxPeers == count,
-                                            onTap = { editMaxPeers = count },
+                                            onClick = { editMaxPeers = count },
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
                                 }
-                                ReSectionTitle(stringResource(R.string.collab_public_room_locked_tag))
+                                RevoSectionTitle(stringResource(R.string.collab_public_room_locked_tag))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    ReChip(
+                                    RevoChip(
                                         text = stringResource(R.string.collab_edit_password_keep),
                                         selected = editPwMode == 0,
-                                        onTap = { editPwMode = 0 },
+                                        onClick = { editPwMode = 0 },
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (collab.roomHasPassword) {
-                                        ReChip(
+                                        RevoChip(
                                             text = stringResource(R.string.collab_edit_password_clear),
                                             selected = editPwMode == 1,
-                                            onTap = { editPwMode = 1 },
+                                            onClick = { editPwMode = 1 },
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
-                                    ReChip(
+                                    RevoChip(
                                         text = stringResource(R.string.collab_edit_password_set),
                                         selected = editPwMode == 2,
-                                        onTap = { editPwMode = 2 },
+                                        onClick = { editPwMode = 2 },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -2145,7 +2148,7 @@ internal fun CollabRoomSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(Theme.cornerShape(Dimens.radiusSm))
+                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
                                         .background(colors.panel)
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2190,8 +2193,7 @@ internal fun CollabRoomSheet(
                                     editRequireApproval != collab.requireApproval ||
                                     editMaxPeers != collab.maxPeers ||
                                     pwUpdateArg != null
-                                ReButton(
-                                    text = stringResource(R.string.collab_apply_room_settings),
+                                RevoButton(
                                     onClick = {
                                         vm.updateCollabRoomSettings(
                                             isPublic = editIsPublic,
@@ -2206,14 +2208,16 @@ internal fun CollabRoomSheet(
                                     primary = true,
                                     enabled = titleValid && pwValid && hasChanges && !collab.isUpdatingRoomSettings,
                                     modifier = Modifier.fillMaxWidth(),
-                                )
+                                ) {
+                                    Text(stringResource(R.string.collab_apply_room_settings))
+                                }
                             }
                         }
 
                         val orphaned = vm.orphanedCollabLayers()
                         if (collab.role == CollabRole.HOST && orphaned.isNotEmpty()) {
                             CollabSectionCard {
-                                ReSectionTitle(stringResource(R.string.collab_layer_reclaim_section, orphaned.size))
+                                RevoSectionTitle(stringResource(R.string.collab_layer_reclaim_section, orphaned.size))
                                 Text(
                                     text = stringResource(R.string.collab_layer_reclaim_desc),
                                     color = colors.subText,
@@ -2223,26 +2227,32 @@ internal fun CollabRoomSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    ReTextButton(
-                                        text = stringResource(R.string.collab_layer_reclaim_share_all),
+                                    RevoTextButton(
                                         onClick = { vm.reclaimOrphanedLayers(makeShared = true) },
-                                        fontSize = 11.5.sp,
                                         modifier = Modifier.weight(1f),
-                                    )
-                                    ReTextButton(
-                                        text = stringResource(R.string.collab_layer_reclaim_claim_all),
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.collab_layer_reclaim_share_all),
+                                            fontSize = 11.5.sp,
+                                        )
+                                    }
+                                    RevoTextButton(
                                         onClick = { vm.reclaimOrphanedLayers(makeShared = false) },
                                         containerColor = colors.accent,
                                         contentColor = colors.onAccent,
-                                        fontSize = 11.5.sp,
                                         modifier = Modifier.weight(1f),
-                                    )
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.collab_layer_reclaim_claim_all),
+                                            fontSize = 11.5.sp,
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         CollabSectionCard {
-                            ReSectionTitle(stringResource(R.string.collab_cursor_mode_label))
+                            RevoSectionTitle(stringResource(R.string.collab_cursor_mode_label))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2252,10 +2262,10 @@ internal fun CollabRoomSheet(
                                     CollabCursorDisplayMode.DOT_ONLY to stringResource(R.string.collab_cursor_mode_dot),
                                     CollabCursorDisplayMode.HIDDEN to stringResource(R.string.collab_cursor_mode_hidden),
                                 ).forEach { (mode, label) ->
-                                    ReChip(
+                                    RevoChip(
                                         text = label,
                                         selected = collab.cursorDisplayMode == mode,
-                                        onTap = { vm.setCollabCursorDisplayMode(mode) },
+                                        onClick = { vm.setCollabCursorDisplayMode(mode) },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -2394,16 +2404,16 @@ internal fun CollabRoomSheet(
                                     }
                                 }
                             }
-                            ReSettingRow(label = stringResource(R.string.collab_force_relay_label)) {
-                                ReSwitch(
+                            RevoSettingRow(label = stringResource(R.string.collab_force_relay_label)) {
+                                RevoSwitch(
                                     checked = collab.forceRelayEnabled,
-                                    onChecked = { vm.setCollabForceRelayEnabled(it) },
+                                    onCheckedChange = { vm.setCollabForceRelayEnabled(it) },
                                 )
                             }
-                            ReSettingRow(label = stringResource(R.string.collab_kcp_proxy)) {
-                                ReSwitch(
+                            RevoSettingRow(label = stringResource(R.string.collab_kcp_proxy)) {
+                                RevoSwitch(
                                     checked = collab.kcpProxyEnabled,
-                                    onChecked = { vm.setCollabKcpProxyEnabled(it) },
+                                    onCheckedChange = { vm.setCollabKcpProxyEnabled(it) },
                                 )
                             }
                         }
@@ -2415,24 +2425,24 @@ internal fun CollabRoomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.collab_leave_room),
+                RevoTextButton(
                     onClick = {
                         vm.requestEndCollabAndPromptSave(closeRoomForAll = false)
                     },
-                    textColor = colors.text,
-                    fontSize = 12.5.sp,
+                    contentColor = colors.text,
                     modifier = Modifier.weight(1f),
-                )
+                ) {
+                    Text(stringResource(R.string.collab_leave_room), fontSize = 12.5.sp)
+                }
                 if (collab.role == CollabRole.HOST) {
-                    ReTextButton(
-                        text = stringResource(R.string.collab_close_room),
+                    RevoTextButton(
                         onClick = { showCloseRoomConfirm = true },
                         containerColor = colors.error,
                         contentColor = Color.White,
-                        fontSize = 12.5.sp,
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        Text(stringResource(R.string.collab_close_room), fontSize = 12.5.sp)
+                    }
                 }
             }
         }
@@ -2501,12 +2511,14 @@ internal fun CollabEndSaveDialog(
     ) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .widthIn(min = 310.dp, max = 410.dp)
                 .fillMaxWidth(0.9f)
                 .clip(dialogShape)
                 .background(colors.panel)
                 .glassBorder(dialogShape)
-                .padding(18.dp),
+                .padding(18.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CollabDialogHeader(
@@ -2538,31 +2550,32 @@ internal fun CollabEndSaveDialog(
                 placeholder = stringResource(R.string.collab_end_project_name),
             )
 
-            ReButton(
-                text = stringResource(R.string.collab_end_save_stay),
+            RevoButton(
                 onClick = { vm.saveCollabArtwork(projectName, exitToHome = false) },
                 primary = true,
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                Text(stringResource(R.string.collab_end_save_stay))
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.collab_end_discard_exit),
+                RevoTextButton(
                     onClick = { showDiscardConfirm = true },
-                    textColor = colors.error,
-                    fontSize = 12.sp,
+                    contentColor = colors.error,
                     modifier = Modifier.weight(1f),
-                )
-                ReTextButton(
-                    text = stringResource(R.string.collab_end_save_exit),
+                ) {
+                    Text(stringResource(R.string.collab_end_discard_exit), fontSize = 12.sp)
+                }
+                RevoTextButton(
                     onClick = { vm.saveCollabArtwork(projectName, exitToHome = true) },
-                    textColor = colors.accent,
-                    fontSize = 12.sp,
+                    contentColor = colors.accent,
                     modifier = Modifier.weight(1f),
-                )
+                ) {
+                    Text(stringResource(R.string.collab_end_save_exit), fontSize = 12.sp)
+                }
             }
         }
     }
@@ -2620,6 +2633,7 @@ internal fun CollabCreateConfigDialog(
     ) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .widthIn(min = 320.dp, max = 440.dp)
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 640.dp)
@@ -2683,8 +2697,7 @@ internal fun CollabCreateConfigDialog(
                 )
             }
 
-            ReButton(
-                text = stringResource(R.string.common_save),
+            RevoButton(
                 onClick = {
                     vm.openCreateCanvasForCollab(
                         nickname = nickname,
@@ -2702,7 +2715,9 @@ internal fun CollabCreateConfigDialog(
                 primary = true,
                 enabled = CollabTopologyPolicy.isValidPublicRoomTitle(isPublic, roomTitle),
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                Text(stringResource(R.string.common_save))
+            }
         }
     }
 }

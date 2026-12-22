@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +25,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -35,18 +38,18 @@ import com.reverie.paint.core.commitQuickShape
 import com.reverie.paint.core.finishQuickShapeDrag
 import com.reverie.paint.core.requestQuickShapePreview
 import com.reverie.paint.core.previewQuickShapeFrame
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.model.CanvasViewTransform
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.QuickShapeGeometry
 import com.reverie.paint.model.QuickShapeViewportGesture
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.QuickShapeTopBar
 import com.reverie.paint.ui.painting.panels.labelRes
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 /** Modal editor prevents document/tool changes under an unfinished brush stroke. */
 @Composable
@@ -84,18 +87,25 @@ internal fun QuickShapeEditor(
                     )
                 } else {
                     val enabled = !vm.quickShapeCommitting
-                    ReIconButton(
-                        icon = R.drawable.ic_undo, desc = stringResource(R.string.quick_shape_keep_freehand),
-                        onTap = { vm.cancelQuickShape() }, enabled = enabled,
+                    PaintingIconButton(
+                        icon = R.drawable.ic_undo,
+                        description = stringResource(R.string.quick_shape_keep_freehand),
+                        onClick = { vm.cancelQuickShape() },
+                        enabled = enabled,
                     )
-                    ReTextButton(
-                        text = stringResource(R.string.quick_shape_edit_action, stringResource(type.labelRes())),
-                        icon = R.drawable.ic_pencil, enabled = enabled, fontSize = 13.sp,
-                        onClick = { draft.stage = QuickShapeStage.EDITING },
-                    )
-                    ReIconButton(
-                        icon = R.drawable.ic_check, desc = stringResource(R.string.confirm),
-                        onTap = { vm.commitQuickShape() }, enabled = enabled, tint = Morandi.accent,
+                    RevoTextButton(enabled = enabled, onClick = { draft.stage = QuickShapeStage.EDITING }) {
+                        Icon(painterResource(R.drawable.ic_pencil), null, Modifier.size(16.dp))
+                        Text(
+                            stringResource(R.string.quick_shape_edit_action, stringResource(type.labelRes())),
+                            fontSize = 13.sp,
+                        )
+                    }
+                    PaintingIconButton(
+                        icon = R.drawable.ic_check,
+                        description = stringResource(R.string.confirm),
+                        onClick = { vm.commitQuickShape() },
+                        enabled = enabled,
+                        tint = Morandi.accent,
                     )
                 }
             }

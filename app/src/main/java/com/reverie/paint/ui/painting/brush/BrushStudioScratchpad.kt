@@ -42,9 +42,9 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BarrelRotationPolicy
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.PaintingIconButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 data class ScratchPoint(
     val x: Float,

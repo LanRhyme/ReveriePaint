@@ -20,13 +20,13 @@ import top.reverienook.revo.ui.RevoPalette
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
 
-/** 只包裹已迁移的子树，保留其余页面的 MaterialTheme 和触摸反馈 */
+/** 为使用 Material 正文字体的设置和表单提供应用色板。 */
 @Composable
 internal fun PaintRevoTheme(vm: PaintViewModel, content: @Composable () -> Unit) {
     RevoTheme(paintRevoStyle(vm), content)
 }
 
-// 仅提供样式，不改变旧页面的 MaterialTheme。滚动条和插件控件在各自的入口应用样式。
+// 页面和弹窗共用窗口解析的样式，根节点保留绘画界面行高，嵌套控件无需重复建主题。
 internal val LocalPaintRevoStyle = compositionLocalOf { RevoStyle() }
 
 @Composable

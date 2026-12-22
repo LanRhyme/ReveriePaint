@@ -61,7 +61,7 @@ Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 li
 
 `revoUiPath` 指向 RevoUI 仓库根目录，支持绝对路径和相对本仓库根目录的路径，移除该参数即可切回发布版
 
-本地联调需要包含 `RevoSettingColorSwatch`、`RevoIconSegmentedBar`、`RevoPanelTransition` 和 `RevoCurveEditor` 的 RevoUI 源码，Maven 版 `0.1.0-alpha01` 自动启用相应的兼容适配
+本地联调请使用 `v0.1.0-alpha02` 标签或兼容的源码版本，两种模式共用相同的曲线编辑器、工具栏滑块和面板过渡
 
 ---
 

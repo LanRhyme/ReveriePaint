@@ -7,17 +7,9 @@ package com.reverie.paint.ui.theme
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -32,7 +24,7 @@ val deviceSupportsBlur: Boolean
  *
  * 降级：调用方 gating `vm.blurBackground && hazeState != null` 之外，
  * 不支持设备已在 PaintViewModel 单点强制关闭（见 syncSettingsFromPrefs），
- * 走实色半透明 + [glassBorder] 的质感降级路径。
+ * 降级时使用半透明底色和 RevoUI 的 `glassBorder` 微光描边。
  */
 object Glass {
     val blurRadius = 24.dp
@@ -94,23 +86,4 @@ fun glassRimBrush(isDark: Boolean): Brush = if (isDark) {
             Color.Black.copy(alpha = 0.08f),
         ),
     )
-}
-
-/**
- * 方向性微光玻璃描边：复刻主页底栏/卡片的 0.75dp 极细渐变微光边缘。
- */
-@Composable
-fun Modifier.glassBorder(shape: Shape): Modifier {
-    val isDark = Morandi.panel.luminance() < 0.5f
-    val rimBrush = remember(isDark) { glassRimBrush(isDark) }
-    return this.drawWithContent {
-        drawContent()
-        val strokePx = 0.75.dp.toPx().coerceAtLeast(1f)
-        val outline = shape.createOutline(size, layoutDirection, this)
-        drawOutline(
-            outline = outline,
-            brush = rimBrush,
-            style = Stroke(width = strokePx),
-        )
-    }
 }

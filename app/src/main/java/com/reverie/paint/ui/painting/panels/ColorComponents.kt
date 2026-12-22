@@ -7,11 +7,11 @@ package com.reverie.paint.ui.painting.panels
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color as AColor
 import android.widget.Toast
+import com.reverie.paint.ui.components.PaintInputDialog
 import java.util.Locale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,11 +28,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
-import com.reverie.paint.ui.components.ReDialogSurface
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.material3.OutlinedTextField
@@ -58,19 +56,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.*
 import com.reverie.paint.core.addColorToPalette
 import com.reverie.paint.core.clearRecentColors
 import com.reverie.paint.core.defaultPalette
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
 /**
  * Calculates RGB integer from (hue, s, v) based on the given color model.
@@ -376,10 +375,11 @@ fun NumericValueInputDialog(
     }
     var text by remember { mutableStateOf(initialText) }
 
-    ReDialogSurface(
+    PaintInputDialog(
         onDismissRequest = onDismiss,
         containerColor = Morandi.panel,
         maxWidth = 360.dp,
+        scrollable = true,
     ) {
         Text(
             text = stringResource(R.string.color_num_dialog_title, label),
@@ -470,10 +470,11 @@ fun NumericValueInputDialog(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(text = stringResource(R.string.cancel), onClick = onDismiss, textColor = Morandi.subText)
+            RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                Text(stringResource(R.string.cancel))
+            }
             Spacer(Modifier.width(8.dp))
-            ReTextButton(
-                text = stringResource(R.string.confirm),
+            RevoTextButton(
                 onClick = {
                     val v = text.toFloatOrNull()
                     if (v != null) {
@@ -482,8 +483,9 @@ fun NumericValueInputDialog(
                     onDismiss()
                 },
                 primary = true,
-                fontWeight = FontWeight.Bold,
-            )
+            ) {
+                Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -510,10 +512,11 @@ fun HexInputDialog(
         }.getOrNull()
     }
 
-    ReDialogSurface(
+    PaintInputDialog(
         onDismissRequest = onDismiss,
         containerColor = Morandi.panel,
         maxWidth = 360.dp,
+        scrollable = true,
     ) {
         Text(
             text = stringResource(R.string.color_hex_dialog_title),
@@ -566,8 +569,7 @@ fun HexInputDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.color_hex_paste),
+                RevoTextButton(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
@@ -583,8 +585,10 @@ fun HexInputDialog(
                             Toast.makeText(context, context.getString(R.string.color_hex_empty), Toast.LENGTH_SHORT).show()
                         }
                     },
-                    textColor = Morandi.accent,
-                )
+                    contentColor = Morandi.accent,
+                ) {
+                    Text(stringResource(R.string.color_hex_paste))
+                }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -593,10 +597,11 @@ fun HexInputDialog(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(text = stringResource(R.string.cancel), onClick = onDismiss, textColor = Morandi.subText)
+            RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                Text(stringResource(R.string.cancel))
+            }
             Spacer(Modifier.width(8.dp))
-            ReTextButton(
-                text = stringResource(R.string.confirm),
+            RevoTextButton(
                 onClick = {
                     if (parsedColor != null) {
                         val finalHex = if (hexText.startsWith("#")) hexText else "#$hexText"
@@ -607,9 +612,13 @@ fun HexInputDialog(
                     }
                 },
                 primary = parsedColor != null,
-                textColor = if (parsedColor != null) Morandi.panel else Morandi.subText,
-                fontWeight = if (parsedColor != null) FontWeight.Bold else FontWeight.Normal,
-            )
+                contentColor = if (parsedColor != null) RevoTheme.colors.onAccent else Morandi.subText,
+            ) {
+                Text(
+                    stringResource(R.string.confirm),
+                    fontWeight = if (parsedColor != null) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
         }
     }
 }
@@ -1285,28 +1294,28 @@ fun CompactColorPickerPopup(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (onResetToAuto != null) {
-                            ReTextButton(
-                                text = resetToAutoText,
+                            RevoTextButton(
                                 onClick = {
                                     onResetToAuto()
                                     dismissWithAnimation()
                                 },
-                                textColor = Morandi.subText,
-                                fontSize = 12.sp
-                            )
+                                contentColor = Morandi.subText,
+                            ) {
+                                Text(resetToAutoText, fontSize = 12.sp)
+                            }
                         } else {
                             Spacer(Modifier.width(1.dp))
                         }
 
-                        ReTextButton(
-                            text = stringResource(R.string.common_confirm),
+                        RevoTextButton(
                             onClick = {
                                 onColorSelected(currentColor)
                                 dismissWithAnimation()
                             },
                             primary = true,
-                            fontSize = 12.sp,
-                        )
+                        ) {
+                            Text(stringResource(R.string.common_confirm), fontSize = 12.sp)
+                        }
                     }
                 }
             }

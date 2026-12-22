@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,10 +44,10 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.updateCanvasEditMenuActions
 import com.reverie.paint.model.CanvasEditAction
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoTextButton
 
 internal val CanvasEditAction.titleRes: Int
     @StringRes get() = when (this) {
@@ -82,7 +81,7 @@ internal fun CanvasEditMenuCustomizeDialog(vm: PaintViewModel, onDismiss: () -> 
         disabledContentColor = Morandi.subText.copy(alpha = 0.35f),
     )
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
         maxWidth = 560.dp,
         modifier = Modifier.heightIn(max = minOf(windowHeight * 0.9f, 640.dp)),
@@ -232,29 +231,28 @@ internal fun CanvasEditMenuCustomizeDialog(vm: PaintViewModel, onDismiss: () -> 
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.quick_action_reset_default),
+                RevoTextButton(
                     onClick = { draft = CanvasEditAction.encode(CanvasEditAction.defaults) },
-                    textColor = Morandi.subText,
-                )
+                    contentColor = Morandi.subText,
+                ) {
+                    Text(stringResource(R.string.quick_action_reset_default))
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.cancel),
-                        onClick = onDismiss,
-                        textColor = Morandi.subText,
-                    )
-                    ReTextButton(
-                        text = stringResource(R.string.canvas_edit_save),
+                    RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    RevoTextButton(
                         onClick = {
                             vm.updateCanvasEditMenuActions(actions)
                             onDismiss()
                         },
                         primary = true,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    ) {
+                        Text(stringResource(R.string.canvas_edit_save), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

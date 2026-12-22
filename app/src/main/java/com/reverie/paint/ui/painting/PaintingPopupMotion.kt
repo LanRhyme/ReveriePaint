@@ -38,9 +38,9 @@ import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
+import top.reverienook.revo.ui.glassBorder
 
 internal val PaintingPopupShadowPadH: Dp = 12.dp
 internal val PaintingPopupShadowPadV: Dp = 14.dp

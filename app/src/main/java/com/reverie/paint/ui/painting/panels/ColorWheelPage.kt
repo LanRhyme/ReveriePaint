@@ -14,13 +14,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import com.reverie.paint.ui.components.ReDropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,22 +29,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.*
+import top.reverienook.revo.ui.RevoDropdownMenu
 
 /**
  * Tab 0: Color Wheel View with:
@@ -133,7 +128,7 @@ fun WheelColorPage(
                     )
                 }
 
-                ReDropdownMenu(
+                RevoDropdownMenu(
                     expanded = showShapePopup,
                     onDismissRequest = { showShapePopup = false },
                     minWidth = 0.dp,
@@ -241,7 +236,7 @@ fun WheelColorPage(
                 }
 
                 if (!isHsvFixed) {
-                    ReDropdownMenu(
+                    RevoDropdownMenu(
                         expanded = showModelPopup,
                         onDismissRequest = { showModelPopup = false },
                         minWidth = 0.dp,

@@ -21,8 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,10 +42,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Motion
 import androidx.compose.ui.res.stringResource
-import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.R
@@ -64,6 +61,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.revoDialogSurface
 
 data class GitHubContributor(
     val login: String,
@@ -224,7 +222,7 @@ fun ContributorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .reDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panel)
+                .revoDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panel)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
@@ -318,7 +316,14 @@ fun ContributorsDialog(onDismiss: () -> Unit) {
                     }
                 }
 
-                ReIconButton(R.drawable.ic_x, stringResource(R.string.common_close), onDismiss, size = 36.dp, tint = Morandi.text, iconSize = 18.dp)
+                PaintingIconButton(
+                    R.drawable.ic_x,
+                    stringResource(R.string.common_close),
+                    onDismiss,
+                    size = 36.dp,
+                    tint = Morandi.text,
+                    iconSize = 18.dp,
+                )
             }
         }
     }

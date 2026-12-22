@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.dialog
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,13 +24,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 fun CrashRecoveryDialog(
@@ -60,7 +59,7 @@ fun CrashRecoveryDialog(
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -142,18 +141,12 @@ fun CrashRecoveryDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.crash_recovery_dismiss),
-                        onClick = onDismiss,
-                        primary = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ReTextButton(
-                        text = stringResource(R.string.crash_recovery_confirm),
-                        onClick = onRestore,
-                        primary = true,
-                        modifier = Modifier.weight(1f),
-                    )
+                    RevoTextButton(onClick = onDismiss, primary = false, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.crash_recovery_dismiss))
+                    }
+                    RevoTextButton(onClick = onRestore, primary = true, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.crash_recovery_confirm))
+                    }
                 }
             }
         }

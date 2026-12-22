@@ -4,9 +4,6 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,8 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -57,13 +52,14 @@ import com.reverie.paint.core.renameStoredSelectionAction
 import com.reverie.paint.core.saveCurrentSelectionAction
 import com.reverie.paint.core.updateStoredSelectionAction
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.glassBorder
 
 @Composable
 internal fun SavedSelectionsPopup(
@@ -258,11 +254,11 @@ internal fun SavedSelectionsPopup(
                                     )
                                 }
 
-                                ReDropdownMenu(
+                                RevoDropdownMenu(
                                     expanded = menuOpen,
                                     onDismissRequest = { menuOpen = false },
                                 ) {
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.selection_op_replace),
                                         fontSize = 12.sp,
                                         onClick = {
@@ -270,7 +266,7 @@ internal fun SavedSelectionsPopup(
                                             vm.loadStoredSelectionAction(index, 0)
                                         },
                                     )
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.selection_op_add),
                                         fontSize = 12.sp,
                                         onClick = {
@@ -278,7 +274,7 @@ internal fun SavedSelectionsPopup(
                                             vm.loadStoredSelectionAction(index, 1)
                                         },
                                     )
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.selection_op_subtract),
                                         fontSize = 12.sp,
                                         onClick = {
@@ -286,7 +282,7 @@ internal fun SavedSelectionsPopup(
                                             vm.loadStoredSelectionAction(index, 2)
                                         },
                                     )
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.selection_op_intersect),
                                         fontSize = 12.sp,
                                         onClick = {
@@ -294,7 +290,7 @@ internal fun SavedSelectionsPopup(
                                             vm.loadStoredSelectionAction(index, 3)
                                         },
                                     )
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.selection_op_overwrite),
                                         fontSize = 12.sp,
                                         onClick = {
@@ -302,7 +298,7 @@ internal fun SavedSelectionsPopup(
                                             vm.updateStoredSelectionAction(index)
                                         },
                                     )
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.selection_op_rename),
                                         fontSize = 12.sp,
                                         onClick = {
@@ -311,7 +307,7 @@ internal fun SavedSelectionsPopup(
                                             renameInitialName = item.name
                                         },
                                     )
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = stringResource(R.string.common_delete),
                                         fontSize = 12.sp,
                                         isDestructive = true,

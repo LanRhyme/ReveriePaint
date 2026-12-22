@@ -114,7 +114,6 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.CollabTopologyPolicy
 import com.reverie.paint.model.LayerCollabPermission
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -129,6 +128,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 图层树每级缩进 (dp)。拖拽时的"保持原层级"判定与这里画的引导线必须用同一个值,

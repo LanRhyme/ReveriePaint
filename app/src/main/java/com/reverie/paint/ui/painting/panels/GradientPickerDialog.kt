@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,12 +56,11 @@ import com.reverie.paint.core.GradientState
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GradientPreset
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import java.util.UUID
-import kotlin.math.hypot
+import top.reverienook.revo.ui.RevoTextButton
 
 private class EditableStop(
     initialPos: Float,
@@ -454,8 +452,7 @@ fun GradientPickerDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         // 保存当前渐变为预设按钮
-                        ReTextButton(
-                            text = stringResource(R.string.gradient_save_preset),
+                        RevoTextButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 val newPreset = GradientPreset(
@@ -470,7 +467,9 @@ fun GradientPickerDialog(
                                 customPresets = updated
                                 GradientPresetManager.saveUserPresets(context, updated)
                             },
-                        )
+                        ) {
+                            Text(stringResource(R.string.gradient_save_preset))
+                        }
 
                         if (customPresets.isEmpty()) {
                             Text(
@@ -537,15 +536,16 @@ fun GradientPickerDialog(
                 }
 
                 // 7. 底部确定按钮
-                ReTextButton(
-                    text = stringResource(R.string.confirm),
+                RevoTextButton(
                     primary = true,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         applyStopsToState()
                         onDismiss()
                     },
-                )
+                ) {
+                    Text(stringResource(R.string.confirm))
+                }
             }
 
             // 统一调用通用轻量级颜色选择器浮窗组件

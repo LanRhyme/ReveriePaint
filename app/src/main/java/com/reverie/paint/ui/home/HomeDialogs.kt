@@ -4,11 +4,9 @@
 
 package com.reverie.paint.ui.home
 
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,22 +44,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReHoldToConfirmButton
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.TimelapseStorage
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.optimalTextColor
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoHoldToConfirmButton
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 internal fun NewFolderDialog(
@@ -91,7 +89,7 @@ internal fun NewFolderDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -132,15 +130,13 @@ internal fun NewFolderDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = colors.subText)
+                    RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
                     Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.common_create),
-                        onClick = submit,
-                        primary = true,
-                        enabled = folderName.isNotBlank(),
-                        fontWeight = FontWeight.Bold,
-                    )
+                    RevoTextButton(onClick = submit, primary = true, enabled = folderName.isNotBlank()) {
+                        Text(stringResource(R.string.common_create), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -174,7 +170,7 @@ internal fun RenameProjectDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -226,15 +222,13 @@ internal fun RenameProjectDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = colors.subText)
+                    RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
                     Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.common_confirm),
-                        onClick = submit,
-                        primary = true,
-                        enabled = confirmEnabled,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    RevoTextButton(onClick = submit, primary = true, enabled = confirmEnabled) {
+                        Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -269,7 +263,7 @@ internal fun MoveProjectDialog(
         Box(
             modifier = Modifier
                 .width(328.dp)
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -390,7 +384,9 @@ internal fun MoveProjectDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = colors.subText)
+                    RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
                 }
             }
         }
@@ -405,8 +401,10 @@ internal fun DeleteProjectDialog(
     onDismiss: () -> Unit,
 ) {
     val isFolder = target.isFolder
-    ReConfirmDialog(
-        title = if (isFolder) stringResource(R.string.home_dialog_delete_folder_title) else stringResource(R.string.home_dialog_delete_project_title),
+    RevoConfirmDialog(
+        title = stringResource(
+            if (isFolder) R.string.home_dialog_delete_folder_title else R.string.home_dialog_delete_project_title,
+        ),
         message = if (isFolder) {
             stringResource(R.string.home_dialog_delete_folder_confirm, target.name)
         } else {
@@ -419,8 +417,9 @@ internal fun DeleteProjectDialog(
             onDismiss()
             onDelete()
         },
-        onDismiss = onDismiss,
+        onDismissRequest = onDismiss,
         modifier = Modifier.width(328.dp),
+        icon = { PaintingMenuIcon(R.drawable.ic_alert_triangle) },
     )
 }
 
@@ -431,7 +430,7 @@ internal fun BatchDeleteConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ReConfirmDialog(
+    RevoConfirmDialog(
         title = stringResource(R.string.home_dialog_batch_delete_title),
         message = pluralStringResource(R.plurals.home_dialog_batch_delete_confirm, count, count),
         confirmText = stringResource(R.string.home_dialog_confirm_delete),
@@ -441,8 +440,9 @@ internal fun BatchDeleteConfirmDialog(
             onDismiss()
             onConfirm()
         },
-        onDismiss = onDismiss,
+        onDismissRequest = onDismiss,
         modifier = Modifier.width(328.dp),
+        icon = { PaintingMenuIcon(R.drawable.ic_alert_triangle) },
     )
 }
 
@@ -457,7 +457,7 @@ internal fun DeleteHoldConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
         modifier = Modifier.width(328.dp),
         maxWidth = 360.dp,
@@ -502,18 +502,14 @@ internal fun DeleteHoldConfirmDialog(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReHoldToConfirmButton(
+            RevoHoldToConfirmButton(
                 text = stringResource(R.string.home_dialog_hold_to_delete),
                 onConfirm = onConfirm,
             )
             Spacer(Modifier.width(8.dp))
-            ReTextButton(
-                text = stringResource(R.string.common_cancel),
-                onClick = onDismiss,
-                textColor = colors.accent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-            )
+            RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
+                Text(stringResource(R.string.common_cancel), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -551,7 +547,7 @@ internal fun ChooseFolderCoverDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .reDialogSurface(
+                    .revoDialogSurface(
                         shape = RoundedCornerShape(Theme.corners.dialog),
                         containerColor = colors.panel,
                     )
@@ -688,22 +684,22 @@ internal fun ChooseFolderCoverDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReTextButton(
-                            stringResource(R.string.gallery_action_clear_cover),
+                        RevoTextButton(
                             onClick = {
                                 onResetCover()
                                 onDismiss()
                             },
-                            textColor = colors.subText,
-                            fontSize = 13.sp,
-                        )
-                        ReTextButton(
-                            stringResource(R.string.common_cancel),
-                            onDismiss,
-                            textColor = colors.accent,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                        )
+                            contentColor = colors.subText,
+                        ) {
+                            Text(stringResource(R.string.gallery_action_clear_cover), fontSize = 13.sp)
+                        }
+                        RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
+                            Text(
+                                stringResource(R.string.common_cancel),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
                 }
             }
@@ -795,7 +791,7 @@ internal fun ProjectDetailsDialog(
                 .widthIn(max = 440.dp)
                 .heightIn(max = 600.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
@@ -1034,13 +1030,9 @@ internal fun ProjectDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.close),
-                        onClick = onDismiss,
-                        textColor = colors.accent,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
+                        Text(stringResource(R.string.close), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

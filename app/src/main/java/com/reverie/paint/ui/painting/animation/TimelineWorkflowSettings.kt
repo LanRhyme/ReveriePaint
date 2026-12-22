@@ -16,20 +16,20 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationSetManualKeyframes
 import com.reverie.paint.core.animationSetPreviousFrameReference
 import com.reverie.paint.core.previousFrameReference
-import com.reverie.paint.ui.components.ReSectionTitle
-import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.theme.Morandi
+import top.reverienook.revo.ui.RevoSectionTitle
+import top.reverienook.revo.ui.RevoSwitch
 
 @Composable
 internal fun TimelineWorkflowSettings(vm: PaintViewModel) {
-    ReSectionTitle(
+    RevoSectionTitle(
         text = stringResource(R.string.anim_drawing_workflow),
         modifier = Modifier.padding(start = 12.dp),
     )
     CompactSettingRow(label = stringResource(R.string.anim_manual_keyframes)) {
-        ReSwitch(
+        RevoSwitch(
             checked = vm.anim.manualKeyframes,
-            onChecked = { vm.animationSetManualKeyframes(it) },
+            onCheckedChange = { vm.animationSetManualKeyframes(it) },
         )
     }
     Text(
@@ -43,9 +43,9 @@ internal fun TimelineWorkflowSettings(vm: PaintViewModel) {
     )
     if (vm.anim.manualKeyframes) {
         CompactSettingRow(label = stringResource(R.string.anim_previous_frame_reference)) {
-            ReSwitch(
+            RevoSwitch(
                 checked = vm.anim.previousFrameReference,
-                onChecked = { vm.animationSetPreviousFrameReference(it) },
+                onCheckedChange = { vm.animationSetPreviousFrameReference(it) },
             )
         }
         Text(

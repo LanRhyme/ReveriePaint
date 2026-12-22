@@ -52,11 +52,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoDialogSurface
 
 /**
  * 紧凑型压力曲线预览卡片 (用于设置主页，不拦截任何外层垂直滚动)
@@ -274,7 +274,7 @@ internal fun PressureCurveDetailDialog(
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 680.dp)
                 .fillMaxWidth()
-                .reDialogSurface(
+                .revoDialogSurface(
                     shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )

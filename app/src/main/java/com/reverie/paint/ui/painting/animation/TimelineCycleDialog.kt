@@ -36,11 +36,11 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationRemoveCycle
 import com.reverie.paint.core.animationSetCycle
 import com.reverie.paint.model.AnimationCycleModel
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
 
 /**
  * 曝光循环段对话框: 对请求区间 [start, end] 设置重复次数 (2..99),
@@ -86,10 +86,10 @@ internal fun TimelineCycleDialog(vm: PaintViewModel) {
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReIconButton(
+                    PaintingIconButton(
                         icon = R.drawable.ic_minus,
-                        desc = stringResource(R.string.common_decrease),
-                        onTap = { if (plays > 2) plays -= 1 },
+                        description = stringResource(R.string.common_decrease),
+                        onClick = { if (plays > 2) plays -= 1 },
                         size = 32.dp,
                         iconSize = 15.dp,
                     )
@@ -109,10 +109,10 @@ internal fun TimelineCycleDialog(vm: PaintViewModel) {
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    ReIconButton(
+                    PaintingIconButton(
                         icon = R.drawable.ic_plus,
-                        desc = stringResource(R.string.common_increase),
-                        onTap = { if (plays < AnimationCycleModel.MAX_PLAYS) plays += 1 },
+                        description = stringResource(R.string.common_increase),
+                        onClick = { if (plays < AnimationCycleModel.MAX_PLAYS) plays += 1 },
                         size = 32.dp,
                         iconSize = 15.dp,
                     )
@@ -146,10 +146,10 @@ internal fun TimelineCycleDialog(vm: PaintViewModel) {
                                     color = Morandi.text,
                                     fontSize = 13.sp,
                                 )
-                                ReIconButton(
+                                PaintingIconButton(
                                     icon = R.drawable.ic_trash,
-                                    desc = stringResource(R.string.anim_cycle_remove),
-                                    onTap = { vm.animationRemoveCycle(index) },
+                                    description = stringResource(R.string.anim_cycle_remove),
+                                    onClick = { vm.animationRemoveCycle(index) },
                                     tint = Morandi.error,
                                     size = 26.dp,
                                     iconSize = 14.dp,
@@ -164,20 +164,19 @@ internal fun TimelineCycleDialog(vm: PaintViewModel) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = { vm.anim.cycleDialogRange = null },
-                    textColor = Morandi.subText,
-                )
+                RevoTextButton(onClick = { vm.anim.cycleDialogRange = null }, contentColor = Morandi.subText) {
+                    Text(stringResource(R.string.cancel))
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = stringResource(R.string.confirm),
+                RevoTextButton(
                     onClick = {
                         vm.animationSetCycle(start, end, plays)
                         vm.anim.cycleDialogRange = null
                     },
                     primary = true,
-                )
+                ) {
+                    Text(stringResource(R.string.confirm))
+                }
             }
         }
     }

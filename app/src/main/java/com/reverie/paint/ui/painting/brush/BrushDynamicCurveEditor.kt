@@ -42,7 +42,6 @@ import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.CurvePreset
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingMenuIcon
@@ -53,6 +52,7 @@ import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 笔刷参数动力学曲线组件

@@ -8,18 +8,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -64,8 +61,9 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.core.*
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.glassBorder
 
 /**
  * Premium glassmorphism-style floating capsule with entry animations and drag support.
@@ -374,11 +372,11 @@ fun ToolFloatSlider(
             softWrap = false,
             modifier = if (labelWidth != null) Modifier.widthIn(min = labelWidth) else Modifier,
         )
-        com.reverie.paint.ui.components.ReSlider(
+        RevoSlider(
             value = fractionOf(value),
-            onValue = { frac -> onValue(valueOf(frac)) },
-            onRelease = onRelease,
-            modifier = Modifier.weight(1f),
+            onValueChange = { frac -> onValue(valueOf(frac)) },
+            onValueChangeFinished = onRelease,
+            modifier = Modifier.weight(1f).height(20.dp),
         )
         Box(
             modifier = Modifier

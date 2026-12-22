@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import com.reverie.paint.ui.components.ReSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +44,7 @@ import com.reverie.paint.model.EncloseFillRegionMode
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.RevoSwitch
 
 @Composable
 private fun getEncloseFillActionOptions(): List<ToolDropdownItemData<Int>> = listOf(
@@ -235,9 +234,9 @@ fun EncloseFillPanel(
                             color = Morandi.subText,
                             fontSize = 12.sp,
                         )
-                        ReSwitch(
+                        RevoSwitch(
                             checked = vm.encloseFillIncludeContour,
-                            onChecked = { vm.updateEncloseFillIncludeContour(it) },
+                            onCheckedChange = { vm.updateEncloseFillIncludeContour(it) },
                         )
                     }
                 }

@@ -15,10 +15,10 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.applyTool
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.VectorInkMode
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.RevoSegmentedBar
 
 @Composable
 internal fun VectorInkPanel(vm: PaintViewModel, erasing: Boolean, hazeState: HazeState?) {
@@ -38,7 +38,7 @@ internal fun VectorInkPanel(vm: PaintViewModel, erasing: Boolean, hazeState: Haz
     ToolFloatPanel(vm = vm, hazeState = hazeState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (expanded) {
-                LiquidSegmentedBar(
+                RevoSegmentedBar(
                     count = modes.size,
                     selectedIndex = modes.indexOf(mode),
                     onSelect = {
@@ -66,10 +66,10 @@ internal fun VectorInkPanel(vm: PaintViewModel, erasing: Boolean, hazeState: Haz
                     )
                 }
             }
-            ReIconButton(
+            PaintingIconButton(
                 icon = if (expanded) R.drawable.ic_chevron_down else R.drawable.ic_shape_bezier,
-                desc = stringResource(if (expanded) R.string.collapse else R.string.layer_type_vector),
-                onTap = { expanded = !expanded },
+                description = stringResource(if (expanded) R.string.collapse else R.string.layer_type_vector),
+                onClick = { expanded = !expanded },
             )
         }
     }

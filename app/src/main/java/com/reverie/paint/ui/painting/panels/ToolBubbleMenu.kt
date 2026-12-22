@@ -66,8 +66,8 @@ import com.reverie.paint.ui.painting.rememberAnchorPopupState
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.abs
+import top.reverienook.revo.ui.glassBorder
 
 enum class ArrowDirection {
     DOWN,

@@ -111,20 +111,10 @@ import com.reverie.paint.core.getTimelapseTotalBytes
 import com.reverie.paint.core.shareTimelapse
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.components.ReChevronIcon
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.optimalTextColor
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -138,6 +128,16 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoChevronIcon
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.pressScale
 
 /** 内存解码帧缓存，加速拖动条拖拽平滑度与回放连贯性 */
 private object ReplayBitmapCache {
@@ -795,10 +795,10 @@ fun ReplayPage(vm: PaintViewModel) {
                     Spacer(Modifier.width(4.dp))
 
                     // 从头播放
-                    ReIconButton(
+                    PaintingIconButton(
                         icon = R.drawable.ic_refresh,
-                        desc = stringResource(R.string.replay_restart),
-                        onTap = {
+                        description = stringResource(R.string.replay_restart),
+                        onClick = {
                             currentFrameIndex = 0
                             isPlaying = true
                         },
@@ -808,10 +808,10 @@ fun ReplayPage(vm: PaintViewModel) {
                     Spacer(Modifier.width(2.dp))
 
                     // 循环播放开关
-                    ReIconButton(
+                    PaintingIconButton(
                         icon = if (isLooping) R.drawable.ic_repeat_loop else R.drawable.ic_repeat_none,
-                        desc = stringResource(R.string.replay_loop),
-                        onTap = { isLooping = !isLooping },
+                        description = stringResource(R.string.replay_loop),
+                        onClick = { isLooping = !isLooping },
                         tint = if (isLooping) colors.accent else colors.subText,
                     )
 
@@ -837,24 +837,24 @@ fun ReplayPage(vm: PaintViewModel) {
                         modifier = Modifier.weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ReSlider(
+                        RevoSlider(
                             value = currentProgress.coerceIn(0f, 1f),
-                            onValue = { v ->
+                            onValueChange = { v ->
                                 isDragging = true
                                 dragProgress = v
                                 currentFrameIndex = ((totalFrames - 1) * v).toInt().coerceIn(0, totalFrames - 1)
                             },
-                            onRelease = {
+                            onValueChangeFinished = {
                                 isDragging = false
                                 dragProgress = -1f
                             },
-                            height = 20,
+                            modifier = Modifier.height(20.dp),
                         )
                     }
 
                     Spacer(Modifier.width(12.dp))
 
-                    // 倍速切换小胶囊 (统一 ReDropdownMenu 风格)
+                    // 倍速切换小胶囊 (统一 RevoDropdownMenu 风格)
                     Box {
                         val currentSpeedLabel = if (speed % 1f == 0f) "${speed.toInt()}x" else "${String.format(Locale.US, "%.1f", speed)}x"
                         val speedTriggerInteraction = remember { MutableInteractionSource() }
@@ -894,23 +894,22 @@ fun ReplayPage(vm: PaintViewModel) {
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            ReChevronIcon(
+                            RevoChevronIcon(
                                 expanded = showSpeedDropdown,
                                 tint = if (showSpeedDropdown) colors.accent else colors.subText,
                                 size = 12.dp,
                             )
                         }
 
-                        ReDropdownMenu(
+                        RevoDropdownMenu(
                             expanded = showSpeedDropdown,
                             onDismissRequest = { showSpeedDropdown = false },
-                            useHaze = vm.blurBackground,
-                            hazeState = hazeState,
+                            glass = vm.blurBackground,
                         ) {
                             presetSpeeds.forEach { sp ->
                                 val isSel = (speed == sp)
                                 val label = if (sp % 1f == 0f) "${sp.toInt()}x" else "${sp}x"
-                                ReDropdownMenuItem(
+                                RevoDropdownMenuItem(
                                     text = label,
                                     selected = isSel,
                                     onClick = {
@@ -930,7 +929,7 @@ fun ReplayPage(vm: PaintViewModel) {
                             } else {
                                 stringResource(R.string.replay_speed_custom)
                             }
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = customLabel,
                                 selected = isCustom,
                                 onClick = {
@@ -959,7 +958,7 @@ fun ReplayPage(vm: PaintViewModel) {
         // ---- 清理延时摄影二次确认弹窗 ----
         if (showClearConfirmDialog) {
             val totalBytes = remember(frameFiles) { vm.getTimelapseTotalBytes(project) }
-            ReDialogSurface(
+            RevoDialogSurface(
                 onDismissRequest = { showClearConfirmDialog = false },
                 shape = RoundedCornerShape(Theme.corners.dialog),
                 modifier = Modifier.widthIn(max = 420.dp),
@@ -1000,13 +999,10 @@ fun ReplayPage(vm: PaintViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReTextButton(
-                            text = stringResource(R.string.cancel),
-                            onClick = { showClearConfirmDialog = false },
-                            textColor = colors.subText,
-                        )
-                        ReTextButton(
-                            text = stringResource(R.string.timelapse_clear_confirm),
+                        RevoTextButton(onClick = { showClearConfirmDialog = false }, contentColor = colors.subText) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        RevoTextButton(
                             onClick = {
                                 showClearConfirmDialog = false
                                 vm.clearTimelapseData(project)
@@ -1020,9 +1016,13 @@ fun ReplayPage(vm: PaintViewModel) {
                             primary = true,
                             containerColor = colors.error,
                             contentColor = colors.error.optimalTextColor(),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        ) {
+                            Text(
+                                stringResource(R.string.timelapse_clear_confirm),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
@@ -1030,7 +1030,7 @@ fun ReplayPage(vm: PaintViewModel) {
 
         // ---- 延时摄影瘦身抽稀二次确认弹窗 ----
         if (showCompactConfirmDialog) {
-            ReDialogSurface(
+            RevoDialogSurface(
                 onDismissRequest = { if (!isCompacting) showCompactConfirmDialog = false },
                 dismissOnBackdropTap = !isCompacting,
                 shape = RoundedCornerShape(Theme.corners.dialog),
@@ -1079,12 +1079,13 @@ fun ReplayPage(vm: PaintViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReTextButton(
-                            text = stringResource(R.string.cancel),
+                        RevoTextButton(
                             onClick = { if (!isCompacting) showCompactConfirmDialog = false },
                             enabled = !isCompacting,
-                            textColor = colors.subText,
-                        )
+                            contentColor = colors.subText,
+                        ) {
+                            Text(stringResource(R.string.cancel))
+                        }
                         if (isCompacting) {
                             Box(
                                 modifier = Modifier
@@ -1100,10 +1101,9 @@ fun ReplayPage(vm: PaintViewModel) {
                                 )
                             }
                         } else {
-                            ReTextButton(
-                                text = stringResource(R.string.timelapse_compact_confirm),
+                            RevoTextButton(
                                 onClick = {
-                                    if (isCompacting) return@ReTextButton
+                                    if (isCompacting) return@RevoTextButton
                                     isCompacting = true
                                     coroutineScope.launch {
                                         withContext(Dispatchers.IO) {
@@ -1127,9 +1127,13 @@ fun ReplayPage(vm: PaintViewModel) {
                                     }
                                 },
                                 primary = true,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            ) {
+                                Text(
+                                    stringResource(R.string.timelapse_compact_confirm),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
                 }
@@ -1374,11 +1378,9 @@ private fun TimelapseExportSheet(
                         )
                     }
                     Spacer(Modifier.height(20.dp))
-                    ReTextButton(
-                        text = stringResource(R.string.cancel),
-                        onClick = { exportCancelled = true },
-                        textColor = colors.error,
-                    )
+                    RevoTextButton(onClick = { exportCancelled = true }, contentColor = colors.error) {
+                        Text(stringResource(R.string.cancel))
+                    }
                     Spacer(Modifier.height(12.dp))
                 }
             } else {
@@ -1403,10 +1405,10 @@ private fun TimelapseExportSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf("mp4" to "MP4", "gif" to "GIF", "zip" to "ZIP").forEach { (fmt, label) ->
-                                ReChip(
+                                RevoChip(
                                     text = label,
                                     selected = exportFormat == fmt,
-                                    onTap = { exportFormat = fmt },
+                                    onClick = { exportFormat = fmt },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -1432,10 +1434,10 @@ private fun TimelapseExportSheet(
                                     60 to "60s",
                                     0 to stringResource(R.string.replay_export_duration_original),
                                 ).forEach { (sec, label) ->
-                                    ReChip(
+                                    RevoChip(
                                         text = label,
                                         selected = selectedDurationSec == sec,
-                                        onTap = { selectedDurationSec = sec },
+                                        onClick = { selectedDurationSec = sec },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -1521,10 +1523,10 @@ private fun TimelapseExportSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(1.0f to "100%", 0.5f to "50%", 0.25f to "25%").forEach { (scale, label) ->
-                                ReChip(
+                                RevoChip(
                                     text = label,
                                     selected = selectedScale == scale,
-                                    onTap = { selectedScale = scale },
+                                    onClick = { selectedScale = scale },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -1544,9 +1546,9 @@ private fun TimelapseExportSheet(
                                     color = colors.text,
                                     fontSize = 13.sp,
                                 )
-                                ReSwitch(
+                                RevoSwitch(
                                     checked = holdEndFrames,
-                                    onChecked = { holdEndFrames = it },
+                                    onCheckedChange = { holdEndFrames = it },
                                 )
                             }
                         }
@@ -1560,9 +1562,9 @@ private fun TimelapseExportSheet(
                                 color = colors.text,
                                 fontSize = 13.sp,
                             )
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = showWatermark,
-                                onChecked = { showWatermark = it },
+                                onCheckedChange = { showWatermark = it },
                             )
                         }
                     }
@@ -1576,23 +1578,24 @@ private fun TimelapseExportSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (exportFormat == "zip") {
-                            ReTextButton(
-                                text = stringResource(R.string.replay_export_save_zip),
-                                icon = R.drawable.ic_export,
+                            RevoTextButton(
                                 primary = true,
                                 onClick = {
                                     createDocLauncher.launch("application/zip" to "${safeDocName}_timelapse.zip")
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                            )
+                                .weight(1f)
+                                .height(46.dp),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
+                                Text(
+                                    stringResource(R.string.replay_export_save_zip),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         } else {
-                            ReTextButton(
-                                text = stringResource(R.string.replay_export_save_gallery),
-                                icon = R.drawable.ic_export,
+                            RevoTextButton(
                                 primary = true,
                                 onClick = {
                                     isExporting = true
@@ -1625,19 +1628,22 @@ private fun TimelapseExportSheet(
                                     )
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                            )
+                                .weight(1f)
+                                .height(46.dp),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
+                                Text(
+                                    stringResource(R.string.replay_export_save_gallery),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
 
                         // 系统分享按钮
-                        ReTextButton(
-                            text = stringResource(R.string.common_share),
-                            icon = R.drawable.ic_share,
+                        RevoTextButton(
                             primary = false,
-                            textColor = colors.text,
+                            contentColor = colors.text,
                             onClick = {
                                 isExporting = true
                                 exportProgress = 0f
@@ -1684,11 +1690,16 @@ private fun TimelapseExportSheet(
                                 )
                             },
                             modifier = Modifier
-                                .weight(0.7f)
-                                .height(46.dp),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                        )
+                            .weight(0.7f)
+                            .height(46.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_share), null, Modifier.size(16.dp))
+                            Text(
+                                stringResource(R.string.common_share),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
 
                     // 7. 抽屉底部清理延时摄影入口
@@ -1735,7 +1746,7 @@ private fun CustomSpeedDialog(
     var currentVal by remember { mutableFloatStateOf(initialSpeed.coerceIn(0.25f, 128f)) }
     val quickPresets = remember { listOf(1.5f, 3f, 6f, 10f, 20f, 48f, 96f) }
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(Theme.corners.dialog),
         modifier = Modifier.widthIn(max = 400.dp),
@@ -1813,9 +1824,9 @@ private fun CustomSpeedDialog(
                     } else {
                         0.5f + ((currentVal - 16f) / (128f - 16f)) * 0.5f
                     }
-                    ReSlider(
+                    RevoSlider(
                         value = sliderFrac.coerceIn(0f, 1f),
-                        onValue = { f ->
+                        onValueChange = { f ->
                             val mapped = if (f <= 0.5f) {
                                 0.25f + (f / 0.5f) * (16f - 0.25f)
                             } else {
@@ -1827,7 +1838,7 @@ private fun CustomSpeedDialog(
                                 mapped.roundToInt().toFloat()
                             }
                         },
-                        height = 20,
+                        modifier = Modifier.height(20.dp),
                     )
                 }
 
@@ -1903,18 +1914,12 @@ private fun CustomSpeedDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    textColor = colors.subText,
-                )
-                ReTextButton(
-                    text = stringResource(R.string.confirm),
-                    onClick = { onConfirm(currentVal) },
-                    primary = true,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                    Text(stringResource(R.string.cancel))
+                }
+                RevoTextButton(onClick = { onConfirm(currentVal) }, primary = true) {
+                    Text(stringResource(R.string.confirm), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

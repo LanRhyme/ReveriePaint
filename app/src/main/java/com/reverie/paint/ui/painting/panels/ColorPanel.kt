@@ -65,7 +65,6 @@ import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
-import com.reverie.paint.ui.theme.glassBorder
 import top.reverienook.revo.ui.RevoIconSegmentedBar
 import kotlin.math.roundToInt
 

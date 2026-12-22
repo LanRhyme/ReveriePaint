@@ -15,7 +15,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +41,6 @@ import com.reverie.paint.core.Page
 import com.reverie.paint.core.stylus.PenPostureHandler
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.XiaomiStylusAdapter
-import com.reverie.paint.ui.components.LiquidIndication
 import com.reverie.paint.ui.create.CreatePage
 import com.reverie.paint.ui.dialog.UpdateDialog
 import com.reverie.paint.ui.home.HomePage
@@ -279,7 +277,7 @@ class MainActivity : ComponentActivity() {
                 vm.refreshStylusAudioGate()
             }
             CompositionLocalProvider(LocalPaintRevoStyle provides paintRevoStyle(vm)) {
-                ReverieApp(vm)
+                PaintRevoTheme { ReverieApp(vm) }
             }
             // 外部入口 (文件管理器/分享) 安装插件时的失败弹窗与权限确认:
             // 管理页未挂载时由这里渲染, 保证任何页面都有可见反馈
@@ -877,9 +875,6 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    // Global indication override: every clickable / M3 component that did not
-    // explicitly opt out renders a touch-point light glow (LiquidIndication)
-    // instead of the Material ripple. See docs spec 2026-08-25.
     val stageHoverModifier = if (vm.tabletSystemPointerHidden) {
         Modifier.pointerHoverIcon(
             com.reverie.paint.ui.theme.systemNullPointerIcon(context),
@@ -1003,23 +998,21 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
             },
             label = "AppPageTransition",
         ) { page ->
-            CompositionLocalProvider(LocalIndication provides LiquidIndication) {
-                when (page) {
-                    Page.HOME -> {
-                        HomePage(vm)
-                    }
+            when (page) {
+                Page.HOME -> {
+                    HomePage(vm)
+                }
 
-                    Page.CREATE -> {
-                        CreatePage(vm)
-                    }
+                Page.CREATE -> {
+                    CreatePage(vm)
+                }
 
-                    Page.PAINTING -> {
-                        PaintingPage(vm)
-                    }
+                Page.PAINTING -> {
+                    PaintingPage(vm)
+                }
 
-                    Page.REPLAY -> {
-                        ReplayPage(vm)
-                    }
+                Page.REPLAY -> {
+                    ReplayPage(vm)
                 }
             }
         }

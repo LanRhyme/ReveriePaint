@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -81,7 +80,6 @@ import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
-import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
@@ -108,6 +106,7 @@ import com.reverie.paint.core.persistReferenceState
 import com.reverie.paint.core.reapplyReferenceAnchor
 import com.reverie.paint.core.resetReferenceTransform
 import com.reverie.paint.core.updateReferenceAllowRotation
+import top.reverienook.revo.ui.RevoDropdownMenuItem
 
 private data class PlacedReferenceImage(
     val bitmap: Bitmap,
@@ -1472,24 +1471,24 @@ private fun ReferenceSettingsPopup(
                     .widthIn(min = 190.dp, max = 240.dp)
                     .padding(vertical = 4.dp)
             ) {
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = stringResource(R.string.reference_grayscale),
-                    icon = R.drawable.ic_contrast,
+                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_contrast) },
                     selected = vm.referenceIsGrayscale,
                     onClick = {
                         vm.referenceIsGrayscale = !vm.referenceIsGrayscale
                         vm.persistReferenceState()
                     },
                 )
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = stringResource(R.string.reference_allow_rotate),
-                    icon = R.drawable.ic_rotate_cw,
+                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_rotate_cw) },
                     selected = vm.referenceAllowRotation,
                     onClick = { vm.updateReferenceAllowRotation(!vm.referenceAllowRotation) },
                 )
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = stringResource(R.string.reference_flip_h),
-                    icon = R.drawable.ic_flip_horizontal,
+                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_flip_horizontal) },
                     selected = vm.referenceIsFlipped,
                     onClick = {
                         vm.referenceIsFlipped = !vm.referenceIsFlipped
@@ -1501,24 +1500,24 @@ private fun ReferenceSettingsPopup(
                     color = Morandi.hairline,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = stringResource(R.string.reference_add_image),
-                    icon = R.drawable.ic_image,
+                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_image) },
                     onClick = onAddImage,
                 )
                 if (vm.hasLegacyReferenceImages) {
-                    ReDropdownMenuItem(
+                    RevoDropdownMenuItem(
                         text = stringResource(R.string.reference_import_legacy),
-                        icon = R.drawable.ic_import,
+                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_import) },
                         onClick = {
                             vm.importLegacyProjectReferences()
                             onDismiss()
                         },
                     )
                 }
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = stringResource(R.string.reference_clear_image),
-                    icon = R.drawable.ic_trash,
+                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_trash) },
                     isDestructive = true,
                     onClick = onClearImage,
                 )

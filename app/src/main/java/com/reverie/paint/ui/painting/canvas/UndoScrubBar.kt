@@ -44,18 +44,18 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.glassBorder
 
 /** 空闲自动隐藏时长: 这段时间内无任何撤销/重做/拖动交互则淡出 */
 private const val UNDO_BAR_IDLE_HIDE_MS = 5000L
@@ -71,12 +71,12 @@ private const val UNDO_BAR_MAX_WIDTH = 260
 
 /**
  * 撤回条紧凑浮动滑杆 (Undo History scrub bar):
- * 紧凑毛玻璃胶囊, 使用统一 ReSlider 控件。
+ * 紧凑毛玻璃胶囊, 使用统一 RevoSlider 控件。
  * 满刻度 = 可撤销+可重做总深度, 拇指位置 = 还可撤销步数。
  *
  * 视觉与交互:
  * - 紧凑尺寸: 高度 34dp, 宽度 260dp, 居中贴合底部;
- * - 统一滑块: ReSlider 融入莫兰迪强调色与自适应弹簧动效;
+ * - 统一滑块: RevoSlider 融入莫兰迪强调色与自适应弹簧动效;
  * - 相对步数药丸气泡: 交互时在上方弹性浮现, 实时显示 "-X 步" / "+X 步" / "当前";
  * - 显隐联动与防误触: 5 秒空闲淡出, 报备 UiPanelSlot.UNDO_SCRUB_BAR 防落笔穿透。
  */
@@ -222,9 +222,9 @@ fun UndoScrubBar(
                 )
                 val maxVal = history.max.toFloat().coerceAtLeast(1f)
 
-                ReSlider(
+                RevoSlider(
                     value = currentVal.coerceIn(0f, maxVal),
-                    onValue = { newVal ->
+                    onValueChange = { newVal ->
                         if (dragStartPos < 0) {
                             dragStartPos = history.position
                         }
@@ -233,18 +233,17 @@ fun UndoScrubBar(
                         scrubTarget = t
                         vm.scrubTo(t)
                     },
-                    onRelease = {
+                    onValueChangeFinished = {
                         isScrubbing = false
                         scrubTarget = -1
                         dragStartPos = -1
                         vm.onUndoBarActivity()
                     },
                     valueRange = 0f..maxVal,
-                    height = UNDO_BAR_HEIGHT,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .semantics { contentDescription = positionA11y },
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .semantics { contentDescription = positionA11y }.height(UNDO_BAR_HEIGHT.dp),
                 )
             }
         }

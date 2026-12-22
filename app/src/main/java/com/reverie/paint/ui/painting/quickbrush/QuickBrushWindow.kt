@@ -64,7 +64,6 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
@@ -80,6 +79,7 @@ import com.reverie.paint.core.getOrderedFavoriteBrushes
 import com.reverie.paint.core.persistQuickBrushState
 import com.reverie.paint.core.reapplyQuickBrushAnchor
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
+import top.reverienook.revo.ui.pressScale
 
 private data class QuickBrushCollapseTransition(
     val originX: Float,

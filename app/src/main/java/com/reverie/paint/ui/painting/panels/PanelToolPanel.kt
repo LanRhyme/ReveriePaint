@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import com.reverie.paint.ui.components.ReSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +52,7 @@ import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoSwitch
 
 /**
  * 分格工具属性浮窗。建格/切分共用同一套控件:
@@ -218,9 +218,9 @@ private fun PanelPropertiesSection(vm: PaintViewModel, mirror: PanelMirror?) {
                 fontSize = 12.sp,
                 modifier = Modifier.weight(1f),
             )
-            ReSwitch(
+            RevoSwitch(
                 checked = if (divideMode) vm.panelSnapAxis else vm.panelSnapPageCenter,
-                onChecked = { on ->
+                onCheckedChange = { on ->
                     if (divideMode) vm.setPanelSnapAxis(on) else vm.setPanelSnapPageCenter(on)
                 },
             )
@@ -244,9 +244,9 @@ private fun PanelPropertiesSection(vm: PaintViewModel, mirror: PanelMirror?) {
                     vm = vm,
                     onPick = { argb -> commitStyle(style.copy(fillColor = argb)) },
                 )
-                ReSwitch(
+                RevoSwitch(
                     checked = style.fillEnabled ?: d.fillEnabled,
-                    onChecked = { on -> commitStyle(style.copy(fillEnabled = on)) },
+                    onCheckedChange = { on -> commitStyle(style.copy(fillEnabled = on)) },
                 )
             }
         }

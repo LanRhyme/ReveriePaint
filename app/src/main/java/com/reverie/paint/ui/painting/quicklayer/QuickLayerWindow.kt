@@ -79,7 +79,6 @@ import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
@@ -98,7 +97,6 @@ import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
@@ -108,6 +106,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 悬浮快捷图层面板 (QuickLayerWindow - 参考画世界设计)

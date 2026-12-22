@@ -61,7 +61,7 @@ The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central 
 
 Point `revoUiPath` at the RevoUI repository root using an absolute path or a path relative to this repository, then omit the property to return to the published version
 
-Local builds need a RevoUI checkout containing `RevoSettingColorSwatch`, `RevoIconSegmentedBar`, `RevoPanelTransition` and `RevoCurveEditor`, while Maven builds with `0.1.0-alpha01` use bundled adapters
+For local builds, use the `v0.1.0-alpha02` tag or a compatible checkout. Both modes use the same curve editors, toolbar sliders and panel transitions
 
 ---
 

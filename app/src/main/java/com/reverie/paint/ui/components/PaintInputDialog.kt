@@ -2,6 +2,8 @@
 package com.reverie.paint.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,14 +24,21 @@ internal fun PaintInputDialog(
     onDismissRequest: () -> Unit,
     maxWidth: Dp = 440.dp,
     containerColor: Color = if (RevoTheme.current.dark) RevoTheme.colors.panelHi else RevoTheme.colors.panel,
+    scrollable: Boolean = false,
+    dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = dismissible,
+            dismissOnClickOutside = dismissible,
+        ),
     ) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-            Box(Modifier.matchParentSize().noRippleClickable { onDismissRequest() })
+            if (dismissible) Box(Modifier.matchParentSize().noRippleClickable { onDismissRequest() })
             CompositionLocalProvider(LocalContentColor provides RevoTheme.colors.text) {
                 Column(
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
@@ -37,7 +46,8 @@ internal fun PaintInputDialog(
                         .revoDialogSurface(containerColor = containerColor)
                         // 卡片空白处命中窗口内容，不穿透到背板，也不抢占输入框的手势
                         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-                        .padding(22.dp),
+                        .padding(22.dp)
+                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     content = content,
                 )
             }

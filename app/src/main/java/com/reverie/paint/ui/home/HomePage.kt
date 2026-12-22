@@ -11,12 +11,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -59,10 +56,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.TelemetryNoticeBar
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.dialog.SponsorPromptDialog
@@ -78,6 +77,7 @@ import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.util.*
+import top.reverienook.revo.ui.revoDialogSurface
 
 
 
@@ -461,7 +461,7 @@ fun HomePage(vm: PaintViewModel) {
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         ) {
             Box(
-                modifier = Modifier.reDialogSurface(
+                modifier = Modifier.revoDialogSurface(
                     shape = RoundedCornerShape(Theme.corners.panel),
                     containerColor = colors.panel,
                 ),
@@ -1625,7 +1625,7 @@ private fun HomeDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    com.reverie.paint.ui.components.ReDropdownMenu(
+    RevoDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier,
@@ -1643,11 +1643,11 @@ private fun HomeDropdownMenuItem(
     textColor: Color? = null,
     iconColor: Color? = null,
 ) {
-    com.reverie.paint.ui.components.ReDropdownMenuItem(
+    RevoDropdownMenuItem(
         text = text,
         onClick = onClick,
         modifier = modifier,
-        icon = icon,
+        leadingIcon = { PaintingMenuIcon(icon) },
         isDestructive = isDestructive,
         textColor = textColor,
         iconColor = iconColor,

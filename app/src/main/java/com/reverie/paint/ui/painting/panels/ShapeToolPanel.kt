@@ -33,12 +33,12 @@ import com.reverie.paint.model.ShapeFillMode
 import com.reverie.paint.model.ShapeNode
 import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.ShapePivot
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
 
 @Composable
 private fun getShapeTypeOptions(): List<ToolDropdownItemData<ShapeType>> {
@@ -319,8 +319,8 @@ private fun ShapePivotMenu(vm: PaintViewModel) {
             active = state.effectivePivot != ShapePivot.AUTO,
             onClick = { open = !open },
         )
-        ReDropdownMenu(expanded = open, onDismissRequest = { open = false }, minWidth = 264.dp) {
-            ReDropdownMenuItem(
+        RevoDropdownMenu(expanded = open, onDismissRequest = { open = false }, minWidth = 264.dp) {
+            RevoDropdownMenuItem(
                 text = stringResource(R.string.shape_pivot_auto),
                 selected = state.pivot == ShapePivot.AUTO && !state.centeredCopy,
                 onClick = { select(ShapePivot.AUTO) },
@@ -329,13 +329,13 @@ private fun ShapePivotMenu(vm: PaintViewModel) {
                 ShapePivot.entries.drop(1).chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (pivot in row) {
-                            ReTextButton(
-                                text = stringResource(pivot.labelRes()),
+                            RevoTextButton(
                                 modifier = Modifier.weight(1f),
                                 primary = state.effectivePivot == pivot,
-                                fontSize = 12.sp,
                                 onClick = { select(pivot) },
-                            )
+                            ) {
+                                Text(stringResource(pivot.labelRes()), fontSize = 12.sp)
+                            }
                         }
                     }
                 }

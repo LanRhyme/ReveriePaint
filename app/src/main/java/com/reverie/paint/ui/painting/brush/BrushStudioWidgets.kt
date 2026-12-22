@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.pressScale
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.TextUnit
 import com.reverie.paint.ui.theme.Theme
@@ -77,6 +76,7 @@ import kotlin.math.*
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
 @Composable
 
 internal fun StudioGroupCard(

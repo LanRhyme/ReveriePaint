@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,16 +44,16 @@ import com.reverie.paint.model.CollabPermissionPolicy
 import com.reverie.paint.model.CollabRole
 import com.reverie.paint.model.CollabTopologyPolicy
 import com.reverie.paint.model.LayerCollabPermission
-import com.reverie.paint.ui.components.Dimens
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.glassBorder
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 
 /**
- * 图层详情页内的 Magma 式多人茶绘所有权控制卡片 (使用项目 ReComponents)。
+ * 图层详情页内的 Magma 式多人茶绘所有权控制卡片 (使用RevoUI)。
  */
 @Composable
 internal fun CollabLayerPermissionCard(
@@ -75,7 +76,7 @@ internal fun CollabLayerPermissionCard(
         stringResource(R.string.collab_layer_owner_label, vm.collabOwnerDisplayName(layer.ownerPeerId))
     }
     var showOwnerMenu by remember { mutableStateOf(false) }
-    val cardShape = Theme.cornerShape(Dimens.radius)
+    val cardShape = RoundedCornerShape(RevoTheme.corners.md)
 
     Spacer(Modifier.height(10.dp))
     Column(
@@ -149,7 +150,7 @@ internal fun CollabLayerPermissionCard(
                     isSharedMode,
                 ),
             ).forEach { (perm, label, selected) ->
-                val itemShape = Theme.cornerShape(Dimens.radiusSm)
+                val itemShape = RoundedCornerShape(RevoTheme.corners.sm)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -190,28 +191,28 @@ internal fun CollabLayerPermissionCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (needsClaim) {
-                        ReTextButton(
-                            text = stringResource(R.string.collab_layer_claim_mine),
+                        RevoTextButton(
                             onClick = { vm.setCollabLayerOwner(index, collab.selfPeerId) },
-                            fontSize = 11.sp,
                             modifier = Modifier.weight(1f),
-                        )
+                        ) {
+                            Text(stringResource(R.string.collab_layer_claim_mine), fontSize = 11.sp)
+                        }
                     }
 
                     if (otherPeers.isNotEmpty()) {
                         Box(modifier = Modifier.weight(1f)) {
-                            ReChip(
+                            RevoChip(
                                 text = stringResource(R.string.collab_layer_transfer_owner),
-                                onTap = { showOwnerMenu = true },
+                                onClick = { showOwnerMenu = true },
                                 selected = showOwnerMenu,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            ReDropdownMenu(
+                            RevoDropdownMenu(
                                 expanded = showOwnerMenu,
                                 onDismissRequest = { showOwnerMenu = false },
                             ) {
                                 otherPeers.forEach { target ->
-                                    ReDropdownMenuItem(
+                                    RevoDropdownMenuItem(
                                         text = target.name,
                                         onClick = {
                                             showOwnerMenu = false
