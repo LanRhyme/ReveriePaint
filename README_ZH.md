@@ -50,6 +50,16 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 
 Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 libz.so，刷新原生库后请运行 `./scripts/check_native_symbols.sh`。
 
+### 共享工作区
+
+Android 应用通过 Kotlin Multiplatform 模块 `:workspace-core` 处理面板布局、拖拽预览和停靠
+
+桌面 JVM 目标可运行相同的逻辑和测试，桌面应用尚未接入
+
+```bash
+./gradlew :workspace-core:desktopTest :workspace-core:testAndroidHostTest
+```
+
 ### 使用 RevoUI 构建
 
 应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI)，版本固定在 `app/build.gradle.kts`，无需另行克隆组件库

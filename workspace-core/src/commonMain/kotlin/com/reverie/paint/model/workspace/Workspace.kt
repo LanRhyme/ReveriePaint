@@ -5,6 +5,13 @@ package com.reverie.paint.model.workspace
 enum class WorkspaceMode {
     ATTACHED, FLOATING, STUDIO;
 
+    /** The studio has its own layout and must retain the last choice for the two legacy hosts. */
+    fun legacyFloating(previous: Boolean): Boolean = when (this) {
+        ATTACHED -> false
+        FLOATING -> true
+        STUDIO -> previous
+    }
+
     companion object {
         fun restore(value: String?, wasFloating: Boolean): WorkspaceMode =
             entries.find { it.name == value } ?: if (wasFloating) FLOATING else ATTACHED

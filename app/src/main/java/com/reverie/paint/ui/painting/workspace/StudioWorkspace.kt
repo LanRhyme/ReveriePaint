@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -65,7 +66,11 @@ internal fun StudioWorkspace(
     content: @Composable (DockItem, Boolean, Int) -> Unit,
 ) = PaintingRevoTheme(vm) {
     val colors = RevoTheme.colors
-    val drag = remember(frame) { StudioDrag(frame, host, vm::setStudioWorkspace) }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    DisposableEffect(host, focused) {
+        onDispose { host.clearModifiers() }
+    }
+    val drag = remember(frame, focused) { StudioDrag(frame, host, vm::setStudioWorkspace) }
     val files = rememberLayoutFiles(vm)
     val geometry = frame.geometry
     geometry.floating.forEach { (node, box, window) ->
@@ -239,7 +244,7 @@ private fun StudioTabs(
             .background(colors.panelHi).panelInput(vm, placement.window),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StudioGrip(vm, drag, tabs, rect, files, Modifier.size(27.dp))
+        StudioGrip(vm, drag, tabs, rect, files, Modifier.size(TAB_GRIP.dp))
         for (item in tabs.items) {
             val selected = item == tabs.active
             val title = studioTitle(item)
@@ -261,8 +266,8 @@ private fun StudioTabs(
             RevoIconButton(
                 description = stringResource(R.string.studio_hide),
                 onClick = { vm.setStudioWorkspace(frame.layout.hide(tabs.active)) },
-                size = 25.dp, iconSize = 14.dp,
+                size = TAB_CLOSE.dp, iconSize = 14.dp,
             ) { tint, size -> Icon(painterResource(R.drawable.ic_x), null, Modifier.size(size), tint) }
-        } else Spacer(Modifier.width(25.dp))
+        } else Spacer(Modifier.width(TAB_CLOSE.dp))
     }
 }

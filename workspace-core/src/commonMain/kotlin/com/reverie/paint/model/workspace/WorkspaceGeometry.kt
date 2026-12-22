@@ -6,6 +6,15 @@ import kotlin.math.min
 const val BAR_SIZE = 42f
 const val HANDLE_HEIGHT = 26f
 const val GUTTER = 6f
+const val TAB_GRIP = 27f
+const val TAB_CLOSE = 25f
+
+/** Input tolerances in workspace dp. The hit region and the release margin serve different purposes. */
+enum class DockPointer(val perimeter: Float, val dividerPadding: Float, val releaseMargin: Float) {
+    TOUCH(19f, 6f, 7f),
+    PEN(14f, 3f, 4f),
+    MOUSE(10f, 2f, 2f),
+}
 
 /** All sizes are in workspace dp, including floating windows. Fit only at display time. */
 data class DockRect(val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -172,11 +181,16 @@ class DockGeometry(
         place(node.second, rest, window)
     }
 
-    fun target(source: DockNode, x: Float, y: Float): DockTarget? {
-        if (x !in 0f..width || y !in 0f..height) return null
-        // The screen perimeter attaches to the entire workspace, even over a thin tool strip.
+    fun target(source: DockNode, x: Float, y: Float, pointer: DockPointer = DockPointer.PEN): DockTarget? {
+        if (width <= 0 || height <= 0 || x !in 0f..width || y !in 0f..height) return null
+        val window = floating.lastOrNull { it.node != source && it.bounds.contains(x, y) }?.window
+        val behind = cells.lastOrNull { it.window == window && it.bounds.contains(x, y) }
         val perimeter = min(min(x, width - x), min(y, height - y))
-        if (perimeter <= 14f && workspace.main.items.any { it !in source.items }) {
+        // Keep the middle of a flush title bar available for sorting tabs. The outermost strip
+        // still docks to the whole workspace, as do the edges over tools and the canvas body.
+        val overTitle = source is Tabs && behind?.node is Tabs && y - behind.bounds.y < HANDLE_HEIGHT
+        val edgeBand = if (overTitle && perimeter == y) 6f else pointer.perimeter
+        if (perimeter <= edgeBand && workspace.main.items.any { it !in source.items }) {
             val side = when (perimeter) {
                 x -> Side.LEFT
                 width - x -> Side.RIGHT
@@ -186,23 +200,31 @@ class DockGeometry(
             return DockTarget(workspace.main, side)
         }
         // A gutter is a real insertion target, including the space between two narrow strips.
-        val window = floating.lastOrNull { it.node != source && it.bounds.contains(x, y) }?.window
-        val divider = dividers.lastOrNull { it.window == window && it.grip.contains(x, y) }
+        val divider = dividers.lastOrNull {
+            if (it.window != window) return@lastOrNull false
+            val b = it.grip
+            val pad = pointer.dividerPadding
+            if (it.split.across) {
+                y >= b.y && y < b.y + b.h && x >= b.x - pad && x < b.x + b.w + pad
+            } else {
+                x >= b.x && x < b.x + b.w && y >= b.y - pad && y < b.y + b.h + pad
+            }
+        }
         if (divider != null) {
             val split = divider.split
             val first = split.first
             val second = split.second
-            if (first is Rail && first != source) {
+            // Insert next to the strip when possible, otherwise split the adjacent editor.
+            // A source can itself be one of these panes, or a single tab inside one.
+            val canUseFirst = first.items.any { it !in source.items }
+            val canUseSecond = second.items.any { it !in source.items }
+            val preferFirst = first is Rail || (second !is Rail && DockItem.CANVAS !in first.items)
+            if (canUseFirst && (preferFirst || !canUseSecond)) {
                 return DockTarget(first, if (split.across) Side.RIGHT else Side.BELOW)
             }
-            if (second is Rail && second != source) {
-                return DockTarget(second, if (split.across) Side.LEFT else Side.ABOVE)
-            }
+            if (canUseSecond) return DockTarget(second, if (split.across) Side.LEFT else Side.ABOVE)
         }
-        val behind = cells.lastOrNull { cell ->
-            cell.window == window && cell.bounds.contains(x, y)
-        } ?: return null
-        val node = behind.node
+        val node = behind?.node ?: return null
         val r = behind.bounds
         val dx = x - r.x
         val dy = y - r.y
@@ -225,8 +247,8 @@ class DockGeometry(
             }
         }
         if (node is Tabs && source is Tabs && dy < HANDLE_HEIGHT && r.w > 0) {
-            val tabWidth = ((r.w - 54f) / node.items.size).coerceAtLeast(1f)
-            val index = ((dx - 27f) / tabWidth + 0.5f).toInt().coerceIn(0, node.items.size)
+            val tabWidth = ((r.w - TAB_GRIP - TAB_CLOSE) / node.items.size).coerceAtLeast(1f)
+            val index = ((dx - TAB_GRIP) / tabWidth + 0.5f).toInt().coerceIn(0, node.items.size)
             val before = node.items.drop(index).firstOrNull { it !in source.items }
             return DockTarget(node, Side.TAB, before)
         }

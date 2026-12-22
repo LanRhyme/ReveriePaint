@@ -3422,6 +3422,8 @@
     <string name="studio_sliders">滑块栏</string>
     <string name="studio_actions">顶部栏</string>
     <string name="studio_brushes">笔刷</string>
+    <string name="studio_join_tabs">合并为标签</string>
+    <string name="studio_reorder">调整标签顺序</string>
     <string name="studio_float">浮动</string>
     <string name="studio_hide">隐藏</string>
     <string name="studio_reset">恢复默认布局</string>

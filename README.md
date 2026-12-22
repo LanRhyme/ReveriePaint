@@ -50,6 +50,16 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 
 Android builds use the system zlib for project archives. Keep libz.so out of the prebuilt directories and run `./scripts/check_native_symbols.sh` after refreshing native libraries.
 
+### Shared workspace
+
+The Android app uses the Kotlin Multiplatform module `:workspace-core` for panel layout, drag previews and docking
+
+The desktop JVM target runs the same workspace logic and tests, with the desktop app still to come
+
+```bash
+./gradlew :workspace-core:desktopTest :workspace-core:testAndroidHostTest
+```
+
 ### Building with RevoUI
 
 The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central by default, with the version pinned in `app/build.gradle.kts`

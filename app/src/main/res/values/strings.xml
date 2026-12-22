@@ -3476,6 +3476,8 @@
     <string name="studio_sliders">Sliders</string>
     <string name="studio_actions">Actions</string>
     <string name="studio_brushes">Brushes</string>
+    <string name="studio_join_tabs">Join tabs</string>
+    <string name="studio_reorder">Reorder tabs</string>
     <string name="studio_float">Float</string>
     <string name="studio_hide">Hide</string>
     <string name="studio_reset">Restore default layout</string>

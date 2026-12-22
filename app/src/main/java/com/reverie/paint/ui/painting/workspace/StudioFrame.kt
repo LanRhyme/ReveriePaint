@@ -14,6 +14,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -93,11 +98,34 @@ internal class StudioHost {
     var size by mutableStateOf(IntSize.Zero)
     var root by mutableStateOf(Offset.Zero)
     var dragging by mutableStateOf(false)
+    private var shiftMask = 0
+    val shiftHeld get() = shiftMask != 0
+    var onShiftChanged: ((Boolean) -> Unit)? = null
+
+    fun shift(key: Key, pressed: Boolean) {
+        val bit = when (key) {
+            Key.ShiftLeft -> 1
+            Key.ShiftRight -> 2
+            else -> return
+        }
+        val previous = shiftHeld
+        shiftMask = if (pressed) shiftMask or bit else shiftMask and bit.inv()
+        if (previous != shiftHeld) onShiftChanged?.invoke(shiftHeld)
+    }
+
+    fun clearModifiers() {
+        shiftMask = 0
+        onShiftChanged = null
+    }
 }
 
 internal fun Modifier.measureStudio(host: StudioHost) = onGloballyPositioned {
     host.size = it.size
     host.root = it.positionInRoot()
+}.onPreviewKeyEvent {
+    // Some keyboards report Shift separately from touch/pen events. Keep shortcuts available to children.
+    host.shift(it.key, it.type == KeyEventType.KeyDown)
+    false
 }
 
 internal fun Modifier.studioAt(frame: StudioFrame, rect: DockRect, z: Float): Modifier {
