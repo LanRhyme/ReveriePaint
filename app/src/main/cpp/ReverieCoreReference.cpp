@@ -67,7 +67,7 @@ KisPaintDeviceSP ReverieCore::samplingDevice(int sampleLayers, KisPaintDeviceSP 
 
 quint32 ReverieCore::pickLayerArgb(int x, int y, int sampleLayers) const
 {
-    if (!m_document || !m_document->bounds().contains(x, y)) return 0;
+    if (!m_document || !paintingBounds().contains(x, y)) return 0;
     const int index = sampleLayers == SampleReference ? referenceLayerIndex() :
                       sampleLayers == SampleCurrent ? m_currentLayer : -1;
     if (index < 0 || index >= m_layers.size()) return 0;

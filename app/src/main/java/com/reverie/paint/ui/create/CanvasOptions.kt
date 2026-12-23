@@ -59,7 +59,7 @@ internal fun CanvasOptions(
 }
 
 @Composable
-private fun CanvasOption(
+internal fun CanvasOption(
     title: String,
     hint: String,
     checked: Boolean,

@@ -1058,7 +1058,7 @@ internal fun PresetTabContent(
         ) { vm.updateBrushMinSizeLimit(it) }
         StudioSliderItem(
             label = stringResource(R.string.brush_studio_engine_max_size),
-            value = vm.brushMaxSizeLimit,
+            value = if (vm.isInfiniteCanvas) vm.effectiveBrushMaxSize else vm.brushMaxSizeLimit,
             min = 50.0,
             max = 1000.0,
             unit = "px",
@@ -1068,7 +1068,11 @@ internal fun PresetTabContent(
         ) { vm.updateBrushMaxSizeLimit(it) }
         if (vm.brushSizeScalesWithCanvas) {
             Text(
-                stringResource(R.string.brush_studio_engine_max_size_by_canvas),
+                if (vm.isInfiniteCanvas) {
+                    stringResource(R.string.infinite_brush_limit, vm.effectiveBrushMaxSize.toInt())
+                } else {
+                    stringResource(R.string.brush_studio_engine_max_size_by_canvas)
+                },
                 color = textSub.copy(alpha = 0.7f),
                 fontSize = 10.sp,
             )

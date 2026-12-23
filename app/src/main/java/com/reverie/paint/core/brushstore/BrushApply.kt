@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core.brushstore
 
+import com.reverie.paint.model.CanvasBrushLimits
 import com.reverie.paint.core.BrushParams
 import com.reverie.paint.core.BrushPresetInfo
 import com.reverie.paint.core.BrushStoreVm
@@ -445,7 +446,13 @@ object BrushApply {
             isAuthorLocked = if (preset.isBuiltIn) true else eff.isAuthorLocked,
         )
         // 唯一所有者 brushParams 在主线程立即同步换成目标预设值: 全程不调阻塞 JNI, 防止主线程 ANR。
-        vm.brushParams = optimisticParams
+        val infinite = vm.isInfiniteCanvas
+        val followCanvas = vm.brushSizeScalesWithCanvas
+        val displayed = CanvasBrushLimits.presetSize(
+            finalSize, infinite, followCanvas, eff.minSizeLimit, eff.maxSizeLimit,
+        )
+        vm.canvasBrushSizeMemory.bind(finalSize, displayed)
+        vm.brushParams = if (displayed == finalSize) optimisticParams else optimisticParams.copy(size = displayed)
         // 曲线 UI 只从有效 kpp 回读值灌入: 不清掉就会沿用上一支笔的曲线
         vm.applySensorXmlToDynamicOptions(eff.dynamicOptions)
 
@@ -456,8 +463,13 @@ object BrushApply {
                 try {
                     val resolved = resolvedParamsOnEngine
                     if (resolved != null && vm.brushPresetIndex == index) {
-                        val refined = mergeLiveBrushEdits(optimisticParams, vm.brushParams, resolved)
-                        if (refined != vm.brushParams) {
+                        // Compare requested sizes: a temporary canvas limit is not a user edit.
+                        val current = vm.brushParams
+                        val requested = vm.canvasBrushSizeMemory.requested(current.size)
+                        val live = if (current.size == requested) current else current.copy(size = requested)
+                        val refined = mergeLiveBrushEdits(optimisticParams, live, resolved)
+                        if (refined != live) {
+                            vm.canvasBrushSizeMemory.clear()
                             vm.brushParams = refined
                             vm.checkBrushSizeLimit()
                         }
@@ -528,7 +540,9 @@ object BrushApply {
                     color = vm.brushColor,
                     secondaryColor = vm.brushSecondaryColor,
                     compositeOverride = exactEffectiveComp,
-                    size = exactSize,
+                    size = CanvasBrushLimits.presetSize(
+                        exactSize, infinite, followCanvas, engineEff.minSizeLimit, engineEff.maxSizeLimit,
+                    ),
                     opacity = exactOpacity,
                     flow = exactFlow,
                     angleDeg = vm.tipAngleForBase(engineEff.angle, engineEff.rotationSensor),

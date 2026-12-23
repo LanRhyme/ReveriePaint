@@ -684,7 +684,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                             val rawDelta = dx + dy
                             val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
                             val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
-                            val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(0.02f, 128f)
+                            val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(minimumCanvasZoom, 128f)
                             val ratio = targetZoom / zoomToolStartCanvasZoom
                             val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
                             val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
@@ -774,7 +774,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         val dist = kotlin.math.hypot(screenPos.x - zoomToolStartPos.x, screenPos.y - zoomToolStartPos.y)
                         val slop = 8f * density
                         if (elapsed < 300L && dist < slop) {
-                            val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(0.02f, 128f)
+                            val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(minimumCanvasZoom, 128f)
                             val ratio = targetZoom / zoomToolStartCanvasZoom
                             val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
                             val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
@@ -1017,7 +1017,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                                 // 垂直滑动 -> 调节笔刷/液化大小 (Vertical slide -> Size only, 向上增大/向下减小)
                                 val factor = Math.pow(2.0, (-dy / (90f * density)).toDouble())
                                 if (effTool() == Tool.LIQUIFY) {
-                                    val maxL = (maxOf(v.docWidth, v.docHeight).toDouble() * 0.5).coerceAtLeast(16.0)
+                                    val maxL = if (v.isInfiniteCanvas) {
+                                        v.effectiveBrushMaxSize.coerceAtLeast(16.0)
+                                    } else {
+                                        (maxOf(v.docWidth, v.docHeight) * 0.5).coerceAtLeast(16.0)
+                                    }
                                     val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(8.0, maxL)
                                     v.updateLiquifyBrushSize(targetSize.toFloat())
                                     v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.LIQUIFY_SIZE, pinned = true)
@@ -1348,8 +1352,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val vx = prevCentroid.x - (viewW / 2f + canvasPanX)
                     val vy = prevCentroid.y - (viewH / 2f + canvasPanY)
 
-                    val targetZoom = if (isLocked) canvasZoom else (canvasZoom * k).coerceIn(0.02f, 128f)
-                    val actualK = if (canvasZoom > 0.0001f) targetZoom / canvasZoom else 1f
+                    val targetZoom = if (isLocked) canvasZoom else (canvasZoom * k).coerceIn(minimumCanvasZoom, 128f)
+                    val actualK = if (canvasZoom > 0f) targetZoom / canvasZoom else 1f
 
                     val vRotX = actualK * (vx * cosR - vy * sinR)
                     val vRotY = actualK * (vx * sinR + vy * cosR)
@@ -1822,7 +1826,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         val rawDelta = dx + dy
                         val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
                         val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
-                        val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(0.02f, 128f)
+                        val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(minimumCanvasZoom, 128f)
                         val ratio = targetZoom / zoomToolStartCanvasZoom
                         val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
                         val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
@@ -1894,7 +1898,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val dist = kotlin.math.hypot(screenPos.x - zoomToolStartPos.x, screenPos.y - zoomToolStartPos.y)
                     val slop = 8f * density
                     if (elapsed < 300L && dist < slop) {
-                        val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(0.02f, 128f)
+                        val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(minimumCanvasZoom, 128f)
                         val ratio = targetZoom / zoomToolStartCanvasZoom
                         val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
                         val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY

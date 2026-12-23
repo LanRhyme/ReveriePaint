@@ -104,7 +104,19 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     val importFailure = stringResource(R.string.create_toast_image_failed)
     // 解码期间忽略新的选择, 避免慢速 provider 上连点导入两次
     var importingImage by remember { mutableStateOf(false) }
+    var infinite by rememberSaveable { mutableStateOf(false) }
     var pigmentMixing by rememberSaveable { mutableStateOf(false) }
+    var animationCanvas by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable {
+        val initial = if (vm.createInitialMode == 1) CreateSection.Templates else CreateSection.System
+        vm.createInitialMode = 0
+        mutableStateOf(initial)
+    }
+    var lastPresetSection by rememberSaveable { mutableStateOf(CreateSection.System) }
+    val current = if (wide && section == CreateSection.Custom) lastPresetSection else section
+    val showInfiniteOption = current != CreateSection.Templates && !animationCanvas
+    val useInfiniteCanvas = showInfiniteOption && infinite
+
     val imagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri: android.net.Uri? ->
@@ -126,6 +138,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                         w = imported.first.width,
                         h = imported.first.height,
                         name = imported.second,
+                        infiniteCanvas = useInfiniteCanvas,
                         initialBitmap = imported.first,
                         initialPigmentMixing = pigmentMixing,
                     )
@@ -148,8 +161,6 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     var customW by rememberSaveable { mutableStateOf(deviceW.toString()) }
     var customH by rememberSaveable { mutableStateOf(deviceH.toString()) }
     var customPpi by rememberSaveable { mutableStateOf("300") }
-    // 动画画布: 勾选后新建的文档自带时间轴 (后端走 startPainting(animation = true))
-    var animationCanvas by rememberSaveable { mutableStateOf(false) }
 
     val ppiVal = customPpi.toIntOrNull()?.coerceIn(MIN_CANVAS_DPI, MAX_CANVAS_DPI) ?: 300
 
@@ -206,13 +217,6 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
         }
     }
 
-    var section by rememberSaveable {
-        val initial = if (vm.createInitialMode == 1) CreateSection.Templates else CreateSection.System
-        vm.createInitialMode = 0
-        mutableStateOf(initial)
-    }
-    var lastPresetSection by rememberSaveable { mutableStateOf(CreateSection.System) }
-    val current = if (wide && section == CreateSection.Custom) lastPresetSection else section
     val systemScroll = rememberLazyListState()
     val savedScroll = rememberLazyListState()
     val inspectorScroll = rememberScrollState()
@@ -373,6 +377,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                 h = finalH,
                 dpi = ppiVal,
                 animation = animationCanvas,
+                infiniteCanvas = useInfiniteCanvas,
                 animationFps = DEFAULT_ANIMATION_FPS,
                 initialPigmentMixing = pigmentMixing,
             )
@@ -649,6 +654,18 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             }
         }
 
+        if (showInfiniteOption) {
+            CanvasOption(
+                title = stringResource(R.string.infinite_canvas_title),
+                hint = stringResource(
+                    if (vm.collab.pendingCreateMode) R.string.collab_infinite_hint else R.string.create_infinite_hint,
+                ),
+                checked = infinite,
+                onChecked = { infinite = it },
+                compact = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (current == CreateSection.Templates) {
             TemplateStudioSection(vm, modifier = Modifier.weight(1f), isWide = wide)
         } else {

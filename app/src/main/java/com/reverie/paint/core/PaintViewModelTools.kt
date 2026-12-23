@@ -214,7 +214,9 @@ internal fun PaintViewModel.touchStart(
         // 笔画起手在主线程：工具记忆已有值就不读盘；没有才回读一次预设（避免每笔读文件 + 解析 XML）
         val savedEraserParam by lazy { eraserId.takeIf { it.isNotBlank() }?.let { BrushStoreVm.readback(it)?.first } }
 
-        effEraserSize = eraserMem?.getOrNull(0) ?: savedEraserParam?.size ?: brushSize
+        val cachedSize = if (isInfiniteCanvas) cachedToolPresetSizes[eraserId] else null
+        val requestedSize = eraserMem?.getOrNull(0) ?: cachedSize ?: savedEraserParam?.size ?: brushSize
+        effEraserSize = temporaryToolSize(eraserId, requestedSize)
         effEraserOpacity = eraserMem?.getOrNull(1) ?: savedEraserParam?.opacity ?: 1.0
         effEraserFlow = eraserMem?.getOrNull(2) ?: savedEraserParam?.flow ?: 1.0
         activeStrokePresetSwitched = (eraserPresetIdx >= 0 && eraserPresetIdx != brushPresetIndex)
@@ -1573,7 +1575,8 @@ internal fun PaintViewModel.updateLiquifyMode(value: Int) {
 }
 
 internal fun PaintViewModel.updateLiquifyBrushSize(value: Float, pinnedPreview: Boolean = false) {
-    liquifyBrushSize = value.coerceAtLeast(8f)
+    if (!value.isFinite()) return
+    preferredLiquifyBrushSize = CanvasBrushLimits.liquifySize(value, isInfiniteCanvas, effectiveBrushMaxSize.toFloat())
     saveToolOptions()
     setLiquifyBrushSize(liquifyBrushSize.toDouble())
     triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.LIQUIFY_SIZE, pinned = pinnedPreview)

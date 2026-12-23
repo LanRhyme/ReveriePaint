@@ -155,8 +155,8 @@ object RecentProjectWidgetHelper {
                     if (metaEntry != null) {
                         val text = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
                         val json = JSONObject(text)
-                        w = json.optInt("width", 1080)
-                        h = json.optInt("height", 1920)
+                        w = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasWidth" else "width", 1080)
+                        h = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasHeight" else "height", 1920)
                         dpi = json.optInt("dpi", 300)
                         strokes = json.optInt("strokeCount", 0)
                         elapsed = json.optLong("elapsedSeconds", 0L)

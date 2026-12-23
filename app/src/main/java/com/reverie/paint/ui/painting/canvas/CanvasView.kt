@@ -110,6 +110,7 @@ fun CanvasView(
 ) {
     var viewW by remember { mutableStateOf(1) }
     var viewH by remember { mutableStateOf(1) }
+    var touchViewRef by remember { mutableStateOf<CanvasTouchView?>(null) }
     val viewportReported by remember { mutableStateOf(false) }
 
     // Live selection preview path (updated while dragging a selection tool)
@@ -162,7 +163,13 @@ fun CanvasView(
         CanvasFit.scale(width, height, vm.docWidth, vm.docHeight, fitToEdges)?.let(onFitScale)
     }
 
-    LaunchedEffect(vm.docWidth, vm.docHeight, viewW, viewH, fitToEdges) {
+    fun deferFit(): Boolean = vm.isInfiniteCanvas &&
+        touchViewRef?.let { it.isInteracting || it.isTransformActive } == true
+
+    // 同尺寸固定占位文档切换到无限画布时，也需检查新的缩放下限。
+    LaunchedEffect(vm.docWidth, vm.docHeight, viewW, viewH, fitToEdges, vm.isInfiniteCanvas) {
+        // 手势中的原生 View 暂不接收 Compose 变换。等它交还控制权后，再一起更新覆盖层和视图。
+        while (deferFit()) androidx.compose.runtime.withFrameNanos { }
         reportFitScale(viewW, viewH)
     }
 
@@ -275,7 +282,7 @@ fun CanvasView(
                     viewH = it.height
                     // 首次布局时 fitScale 还是初值, 真正的值要等上面的 LaunchedEffect 下一帧才算出来:
                     // 中间这一帧 canvasPose 用错的缩放, 瓦片/前缓冲和主画布对不上。先按新视口算好。
-                    reportFitScale(it.width, it.height)
+                    if (!deferFit()) reportFitScale(it.width, it.height)
                     vm.setRenderViewport(it.width, it.height)
                 }
                 .drawBehind {
@@ -286,7 +293,6 @@ fun CanvasView(
                 },
     ) {
         // 原生硬件级触控与画布直出层 (完全隔离 onHover 与 onTouch，驱动 144Hz 画布位图渲染与手势)
-        var touchViewRef by remember { mutableStateOf<CanvasTouchView?>(null) }
         val layerRev = vm.layerRevision
         val displayRev = vm.displayRevision
         androidx.compose.ui.viewinterop.AndroidView(

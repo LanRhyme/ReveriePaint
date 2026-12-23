@@ -49,7 +49,7 @@ internal fun CanvasTouchView.animateFitCanvas() {
             // 令牌失效 = 新手势或新动画已接管, 本帧整帧丢弃
             if (!transformWriterGuard.isActive(writerToken)) return@addUpdateListener
             val f = anim.animatedFraction
-            canvasZoom = startZoom + (1f - startZoom) * f
+            canvasZoom = (startZoom + (1f - startZoom) * f).coerceAtLeast(minimumCanvasZoom)
             canvasRotation = startRot + dRot * f
             canvasPanX = startPanX + (0f - startPanX) * f
             canvasPanY = startPanY + (0f - startPanY) * f
@@ -257,4 +257,20 @@ internal fun CanvasTouchView.visibleBitmapBounds(out: IntArray) {
     out[1] = floor(minY).toInt()
     out[2] = ceil(maxX).toInt()
     out[3] = ceil(maxY).toInt()
+}
+
+/** 约束世界空间的视口中心。保留既有镜像、旋转和触摸锚点语义。 */
+internal fun CanvasTouchView.constrainInfiniteCenter() {
+    ensureViewTransform()
+    val cx = viewW / 2f
+    val cy = viewH / 2f
+    viewTransform.screenToBitmap(cx, cy, pointScratch)
+    val limit = InfiniteTileWindow.LIMIT.toFloat()
+    val x = pointScratch[0].coerceIn(-limit, limit)
+    val y = pointScratch[1].coerceIn(-limit, limit)
+    if (x == pointScratch[0] && y == pointScratch[1]) return
+    viewTransform.bitmapToScreen(x, y, pointScratch)
+    canvasPanX += cx - pointScratch[0]
+    canvasPanY += cy - pointScratch[1]
+    onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
 }

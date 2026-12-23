@@ -88,14 +88,19 @@ internal fun CanvasTouchView.sampleColorAtScreenPos(screenPos: Offset) {
     val docPos = screenToDoc(samplePos)
 
     if (v.pickerSampleLayers != LayerSampling.ALL) {
-        if (!docPos.x.isFinite() || !docPos.y.isFinite() ||
-            docPos.x < 0f || docPos.y < 0f || docPos.x >= v.docWidth || docPos.y >= v.docHeight) {
+        val limit = InfiniteTileWindow.LIMIT.toFloat()
+        val outside = if (v.isInfiniteCanvas) {
+            docPos.x < -limit || docPos.y < -limit || docPos.x >= limit || docPos.y >= limit
+        } else {
+            docPos.x < 0f || docPos.y < 0f || docPos.x >= v.docWidth || docPos.y >= v.docHeight
+        }
+        if (!docPos.x.isFinite() || !docPos.y.isFinite() || outside) {
             layerSampler = null
             pickerCurrentColor?.value = Color.Transparent
             return
         }
         val sampler = layerSampler ?: LayerColorSampler(this, v).also { layerSampler = it }
-        sampler.request(docPos.x.toInt(), docPos.y.toInt(), v.pickerSampleLayers)
+        sampler.request(floor(docPos.x).toInt(), floor(docPos.y).toInt(), v.pickerSampleLayers)
         return
     }
     layerSampler = null
@@ -103,13 +108,15 @@ internal fun CanvasTouchView.sampleColorAtScreenPos(screenPos: Offset) {
     val tiles = v.displayTiles.drawable()
     if (tiles != null) {
         // 瓦片路径下没有整图: 直接从覆盖该像素的瓦片取色 (瓦片坐标 = 文档坐标)
-        val ix = docPos.x.toInt()
-        val iy = docPos.y.toInt()
-        val idx = tiles.grid.tileIndexAt(ix, iy)
+        val grid = tiles.bufferGrid
+        val ix = tiles.window?.localX(floor(docPos.x).toInt()) ?: docPos.x.toInt()
+        val iy = tiles.window?.localY(floor(docPos.y).toInt()) ?: docPos.y.toInt()
+        val idx = grid.tileIndexAt(ix, iy)
         val tile = if (idx >= 0) tiles.tiles.get(idx) else null
+        if (tiles.window != null && (tile == null || tile.isRecycled)) pickerCurrentColor?.value = Color.Transparent
         if (tile != null && !tile.isRecycled) {
-            val lx = ix - tiles.grid.bufferLeft(idx % tiles.grid.cols)
-            val ly = iy - tiles.grid.bufferTop(idx / tiles.grid.cols)
+            val lx = ix - grid.bufferLeft(idx % grid.cols)
+            val ly = iy - grid.bufferTop(idx / grid.cols)
             if (lx in 0 until tile.width && ly in 0 until tile.height) {
                 tile.getPixels(pixelScratch, 0, 1, lx, ly, 1, 1)
                 pickerCurrentColor?.value = Color(pixelScratch[0])
@@ -195,7 +202,7 @@ internal fun CanvasTouchView.latchFrontBufferReady(v: PaintViewModel) {
 internal fun CanvasTouchView.armRealInkHold(v: PaintViewModel, hasSymmetry: Boolean, x: Float, y: Float, pressure: Float) {
     // 透光台对位模式: 前缓冲置顶会盖住 ShiftTraceOverlay, 统一不按住真墨,
     // 走 #81 前沿预览 + 主画布实时刷新。透明/不透明画布行为一致。
-    if (v.anim.shiftTraceActive) {
+    if (v.anim.shiftTraceActive || v.isInfiniteCanvas) {
         abortAndClearRealInk()
         clearAllEvasionState(v)
         frontBufferOverlay?.clearPreview()
@@ -206,8 +213,10 @@ internal fun CanvasTouchView.armRealInkHold(v: PaintViewModel, hasSymmetry: Bool
     latchFrontBufferReady(v)
     val has3DVisible = v.layers.any { it.visible && v.active3DLayers.containsKey(it.id) }
     val hasCheckerboard = checkerboardPaint != null
-    var allowed = v.frontBufferPredictionEnabled && (!hasSymmetry || v.mirrorGate.isQueueing) &&
-        v.displayTiles.drawable() != null && FrontBufferProbe.realInkHoldAllowed() &&
+    // 前缓冲烘焙按固定文档的 1:1 网格采样，视口瓦片走主画布。
+    var allowed = !v.isInfiniteCanvas && v.frontBufferPredictionEnabled &&
+        (!hasSymmetry || v.mirrorGate.isQueueing) &&
+        v.displayTiles.drawable()?.let { it.window == null } == true && FrontBufferProbe.realInkHoldAllowed() &&
         strokeFbReady && !v.anim.shiftTraceActive &&
         RealInkHoldPolicy.bakeSupported(hasCheckerboard, has3DVisible)
     // compose: 覆盖层 (像素网格/绘图辅助线/动态导引线/光标) 由前缓冲按窗口同一顺序画进去 ——
@@ -216,7 +225,7 @@ internal fun CanvasTouchView.armRealInkHold(v: PaintViewModel, hasSymmetry: Bool
     val composePose = realInk.pose
     val compose = allowed && composePose != null && composeApplies(v, composePose)
     if (compose) {
-        realInk.setStrokeCompose(true, composeDecorFor(v, composePose!!))
+        realInk.setStrokeCompose(true, composeDecorFor(v, composePose))
     } else {
         realInk.setStrokeCompose(false, null)
     }
@@ -255,6 +264,7 @@ internal fun CanvasTouchView.armRealInkHold(v: PaintViewModel, hasSymmetry: Bool
     val armReason = if (armed) {
         "armed"
     } else when {
+        v.isInfiniteCanvas -> "infinite_viewport"
         !v.frontBufferPredictionEnabled -> "fb_off"
         hasSymmetry && !v.mirrorGate.isQueueing -> "sym_not_queueing"
         v.displayTiles.drawable() == null -> "no_tiles"

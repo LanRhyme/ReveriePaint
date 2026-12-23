@@ -28,6 +28,7 @@ class QuickShapeViewportGesture {
         viewWidth: Int, viewHeight: Int,
         currentZoom: Float, currentPanX: Float, currentPanY: Float,
         locked: Boolean,
+        minimumZoom: Float = 0.02f,
     ): Boolean {
         if (firstPointerId == secondPointerId || viewWidth <= 0 || viewHeight <= 0 ||
             !firstX.isFinite() || !firstY.isFinite() || !secondX.isFinite() || !secondY.isFinite() ||
@@ -46,7 +47,7 @@ class QuickShapeViewportGesture {
         if (samePair) {
             // Match the canvas lock: zoom stays fixed while panning remains available.
             val nextZoom = if (locked) currentZoom
-                else (currentZoom * (distance / previousDistance)).coerceIn(0.02f, 128f)
+                else (currentZoom * (distance / previousDistance)).coerceIn(minimumZoom, 128f)
             val ratio = nextZoom / currentZoom
             // Uniform scaling in screen space preserves the anchor even on a rotated/flipped canvas.
             val nextPanX = centerX - (previousX - viewWidth * 0.5f - currentPanX) * ratio - viewWidth * 0.5f

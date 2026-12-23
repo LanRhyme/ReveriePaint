@@ -413,6 +413,12 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
                     val activeMatch = activeId?.let { id -> ordered.firstOrNull { it.id == id } }
                     if (activeMatch != null) {
                         brushPresetIndex = activeMatch.index
+                        if (isInfiniteCanvas) {
+                            // Priming loads only the native preset. Bind its remembered size without
+                            // recording a user selection, changing the tool slot or toggling eraser mode.
+                            if (isPresetLoading) queuedPresetIndex = activeMatch.index
+                            else dispatchPresetLoad(activeMatch.index)
+                        }
                     } else if (brushPresetIndex < 0) {
                         applyTool(savedToolId, force = true)
                     }

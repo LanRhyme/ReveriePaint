@@ -36,6 +36,7 @@ internal class ShortcutZoom {
     fun step(
         zoom: Float, rotation: Float, panX: Float, panY: Float,
         width: Int, height: Int, now: Long, increase: Boolean, repeat: Boolean,
+        minimumZoom: Float = 0.1f,
     ): CanvasViewportTransform? {
         if (width <= 0 || height <= 0 || !zoom.isFinite() || zoom <= 0 || !rotation.isFinite()) return null
         if (!repeat) {
@@ -46,7 +47,7 @@ internal class ShortcutZoom {
         } else if (!held) return null
         // A pinch may have taken the view outside the keyboard range. Never step backwards.
         val next = if (increase) minOf(zoom * 1.2f, maxOf(zoom, 16f))
-                   else maxOf(zoom / 1.2f, minOf(zoom, 0.1f))
+                   else maxOf(zoom / 1.2f, minOf(zoom, minimumZoom))
         if (next == zoom) return null
         val ratio = next.toDouble() / zoom
         val nx = (anchorX + (panX.toDouble() - anchorX) * ratio).toFloat()

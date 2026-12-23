@@ -569,8 +569,13 @@ object CollabTopologyPolicy {
     fun electNextHost(peers: List<CollabPeer>, deadHostPeerId: String): CollabPeer? =
         peers
             .asSequence()
-            .filter { it.peerId != deadHostPeerId }
+            .filter { it.peerId != deadHostPeerId && it.signalingOnline }
             .minWithOrNull(compareBy<CollabPeer> { it.joinedAt }.thenBy { it.peerId })
+
+    // Signaling can restore a host identity after process death, but it carries no document pixels.
+    // A peer may start with a placeholder. A host must already have a canvas before native startup.
+    fun canStartDocumentSession(self: String, host: String, hasCanvas: Boolean): Boolean =
+        self.isNotBlank() && host.isNotBlank() && (self != host || hasCanvas)
 
     fun assignBadgeColorArgb(peerId: String): Int {
         if (peerId.isEmpty()) return BADGE_PALETTE[0]

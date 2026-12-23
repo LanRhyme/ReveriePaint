@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.PresetReadback
 import com.reverie.paint.core.brushstore.toCurveXml
 import com.reverie.paint.model.*
 import org.json.JSONArray
@@ -152,10 +153,20 @@ internal fun PaintViewModel.updateBrushDynamicOption(
 }
 
 internal fun PaintViewModel.checkBrushSizeLimit() {
+    // While indexing presets on the home screen, docWidth/docHeight still describe a placeholder.
+    // Both document entry paths call us again with the actual dimensions.
+    if (currentPage != Page.PAINTING) return
+    val temporary = isInfiniteCanvas || (collab.isActive && !collab.hasReceivedInitialSnapshot)
     val maxL = effectiveBrushMaxSize
-    if (brushSize > maxL) {
-        updateBrushSize(maxL)
+    val requested = canvasBrushSizeMemory.requested(brushSize)
+    val effective = requested.coerceAtMost(maxL)
+    if (effective != brushSize) {
+        updateBrushSize(effective, commit = !temporary && requested > maxL)
     }
+    // A tool switch (including forced re-selection on document open) snapshots this size.
+    // Only an explicit edit or a normal fixed-canvas limit should replace the user's choice.
+    if (temporary) canvasBrushSizeMemory.bind(requested, effective)
+    else canvasBrushSizeMemory.clear()
 }
 
 internal fun PaintViewModel.toggleFavoriteBrush(id: String) {
@@ -214,6 +225,20 @@ internal fun PaintViewModel.saveCategoryPresetScroll(cat: String, index: Int, of
     }
 }
 
+/** A temporary eraser uses its own preset. Keep the cursor and the stroke on the same size,
+ * without reading the preset on each hover event or modifying either tool's memory. */
+internal fun PaintViewModel.temporaryToolSize(id: String, requested: Double): Double {
+    if (!isInfiniteCanvas) return requested
+    if (brushSizeScalesWithCanvas) return requested.coerceAtMost(CanvasBrushLimits.INFINITE_MAX)
+    if (id.isBlank()) return requested.coerceAtMost(effectiveBrushMaxSize)
+    return canvasBrushSizeMemory.limitTemporary(id, brushModifiedEpoch, requested) {
+        val params = PresetReadback.withAppControls(
+            PresetReadback.baseline(id), BrushStoreVm.exportOverrides(id).controls,
+        )
+        CanvasBrushLimits.maximum(0, 0, true, false, params.minSizeLimit, params.maxSizeLimit)
+    }
+}
+
 /**
  * 获取指定工具 (如 "eraser") 的当前有效笔尖尺寸
  */
@@ -221,10 +246,9 @@ internal fun PaintViewModel.getToolEffectiveSize(toolId: String): Double {
     val state = toolBrushStates[toolId]
     val curPreset = brushPresets.firstOrNull { it.index == state?.presetIndex }
     val pid = curPreset?.id ?: state?.presetId
-    val mem = pid?.takeIf { it.isNotBlank() }?.let { state?.paramMemory?.get(it) }
-    mem?.getOrNull(0)?.let { return it }
     if (!pid.isNullOrBlank()) {
-        cachedToolPresetSizes[pid]?.let { return it }
+        state?.paramMemory?.get(pid)?.getOrNull(0)?.let { return temporaryToolSize(pid, it) }
+        cachedToolPresetSizes[pid]?.let { return temporaryToolSize(pid, it) }
         val isKpp = BrushStoreVm.resolveEntry(pid)?.ext?.equals("kpp", ignoreCase = true) != false
         val read = if (isKpp) BrushStoreVm.readback(pid) else null
         if (read != null) {
@@ -234,12 +258,12 @@ internal fun PaintViewModel.getToolEffectiveSize(toolId: String): Double {
             }
             if (rawSize != null) {
                 cachedToolPresetSizes[pid] = eff.size
-                return eff.size
+                return temporaryToolSize(pid, eff.size)
             }
             val cachedNativeSize = com.reverie.paint.core.brushstore.BrushApply.cachedDefaultSize(pid)
             if (cachedNativeSize != null) {
                 cachedToolPresetSizes[pid] = cachedNativeSize
-                return cachedNativeSize
+                return temporaryToolSize(pid, cachedNativeSize)
             }
             val presetIdx = curPreset?.index ?: -1
             if (presetIdx >= 0 && warmingToolPresetSizeIds.add(pid)) {
@@ -252,7 +276,7 @@ internal fun PaintViewModel.getToolEffectiveSize(toolId: String): Double {
                         .resolveAndCacheNativeDefaultSizeOnEngineThread(pid, presetIdx)
                 }
             }
-            return eff.size
+            return temporaryToolSize(pid, eff.size)
         }
     }
     return brushSize

@@ -1626,7 +1626,7 @@ QVector<int> ReverieCore::findLayersAtPoint(int x, int y, int radius)
     KisImageSP image = m_document;
     if (!image) return result;
 
-    const QRect docRect(0, 0, image->width(), image->height());
+    const QRect docRect = paintingBounds();
     const int r = qMax(0, radius);
     const QRect sampleRect = QRect(x - r, y - r, 2 * r + 1, 2 * r + 1).intersected(docRect);
     if (sampleRect.isEmpty()) return result;

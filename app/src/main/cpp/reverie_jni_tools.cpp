@@ -311,6 +311,18 @@ Java_com_reverie_paint_core_ReverieCoreBridge_scaleImage(JNIEnv *, jobject, jint
 }
 
 JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setNextFillViewport(
+    JNIEnv *, jobject, jint x, jint y, jint width, jint height)
+{
+    if (width <= 0 || height <= 0 || width > 262144 || height > 262144 ||
+        x < -131072 || x >= 131072 || y < -131072 || y >= 131072) {
+        core()->setNextFillViewport({});
+        return;
+    }
+    core()->setNextFillViewport(QRect(x, y, width, height));
+}
+
+JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_floodFillAt(
     JNIEnv *, jobject, jint x, jint y, jint tolerance, jint sampleLayers,
     jint expand, jint feather, jint closeGap)

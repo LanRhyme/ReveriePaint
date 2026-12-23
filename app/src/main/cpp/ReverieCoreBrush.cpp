@@ -1290,7 +1290,7 @@ bool ReverieCore::endPresetOverrideSnapshot()
     const KisPaintOpPresetSP preset = m_overrideSnapshotPreset;
     const int index = m_overrideSnapshotIndex;
     const QString presetPath = m_overrideSnapshotPresetPath;
-    const qreal size = m_overrideSnapshotSize;
+    const qreal size = m_infiniteCanvas ? qMin(m_overrideSnapshotSize, infiniteBrushLimit) : m_overrideSnapshotSize;
     const qreal opacity = m_overrideSnapshotOpacity;
     const qreal flow = m_overrideSnapshotFlow;
     const qreal spacing = m_overrideSnapshotSpacing;
@@ -1666,6 +1666,8 @@ void ReverieCore::setMinDabStepEnabled(bool enabled)
 
 void ReverieCore::setBrushSize(qreal v)
 {
+    if (!std::isfinite(v)) return;
+    if (m_infiniteCanvas) v = qMin(v, infiniteBrushLimit);
     m_brushSize = v;
     if (m_brushPreset && m_brushPreset->settings()) {
         auto *bs = dynamic_cast<KisBrushBasedPaintOpSettings *>(m_brushPreset->settings().data());

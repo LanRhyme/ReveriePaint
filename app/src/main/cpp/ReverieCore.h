@@ -26,6 +26,7 @@
 #include <QMutex>
 #include <QSet>
 #include <QElapsedTimer>
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -97,8 +98,21 @@ public:
     // 缓存/预览事务)。幂等。g_core 是进程级单例, 回主页时必须调用, 否则旧
     // KisImage 一直驻留内存且下次打开时新旧文档共存推高峰值。
     void closeDocument();
+    // Logical guard only. Never allocate or iterate over the entire drawing domain.
+    QRect paintingBounds() const {
+        return m_infiniteCanvas ? QRect(-262144, -262144, 524288, 524288) : QRect(0, 0, m_docWidth, m_docHeight);
+    }
+    QColor infinitePaperColor() const;
+    bool renderInfiniteTileToBuffer(quint8 *dst, int w, int h, int x, int y, int sample);
+    bool renderInfiniteTileRegion(quint8 *dst, int w, int h, int x, int y, int sample, const QRect &local);
+    void collectRemotePreviewRegion(QRegion &occupied) const;
     bool isInfiniteCanvas() const { return m_infiniteCanvas; }
-    void setInfiniteCanvas(bool infinite) { m_infiniteCanvas = infinite; }
+    static constexpr qreal infiniteBrushLimit = 1000.0;
+    void setInfiniteCanvas(bool infinite) {
+        m_infiniteCanvas = infinite;
+        if (infinite && m_brushSize > infiniteBrushLimit) setBrushSize(infiniteBrushLimit);
+        if (infinite && m_liquifyBrushSize > infiniteBrushLimit) m_liquifyBrushSize = infiniteBrushLimit;
+    }
     void fillBackground(const QString &colorName);
     void clearCanvas();
 
@@ -626,6 +640,8 @@ public:
         int collabPermission = 0;     // 0=Shared, 1=OwnerOnly, 2=Locked
     };
 
+    // One-shot hint for unbounded bucket fills. Closed regions may extend beyond the viewport.
+    void setNextFillViewport(const QRect &viewport) { m_nextFillViewport = viewport; }
     // Fill the current layer's region (or whole layer) with the brush color
     void floodFillAt(int x, int y, int tolerance = 16, int sampleLayers = SampleAll, int expand = 0, int feather = 0, int closeGap = 0);
     // Live tolerance preview session for flood fill (solid color & pattern)
@@ -873,7 +889,9 @@ public:
      */
     void setLiquifyPreviewBaseRect(int x, int y, int w, int h);
 
-    void setLiquifyBrushSize(qreal size) { m_liquifyBrushSize = size; }
+    void setLiquifyBrushSize(qreal size) {
+        if (qIsFinite(size)) m_liquifyBrushSize = m_infiniteCanvas ? qMin(size, infiniteBrushLimit) : size;
+    }
     qreal liquifyBrushSize() const { return m_liquifyBrushSize; }
     void setLiquifyProfile(bool professional, qreal hardness) {
         if (m_liquifyTxnActive) return;
@@ -1215,6 +1233,10 @@ public:
     static bool loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image, KoStore *store, bool *bgVisible, bool *outHealed = nullptr);
     bool saveRevp(const QString &path, const QString &extraMetaJson = QString(),                  const QByteArray &recordingBlob = QByteArray());
     bool saveRevpAsync(const QString &path, const QString &extraMetaJson = QString(),                       const QByteArray &recordingBlob = QByteArray());
+    // With a snapshot completion callback, publish directly to the transport instead
+    // of replacing the user's save status or adding a transient file to the reuse cache.
+    bool saveRevpAsyncImpl(const QString &path, const QString &extraMetaJson,
+                           const QByteArray &recordingBlob, std::function<void(bool)> snapshotDone);
     QString lastSaveErrorJson() const;
 
     enum RevpStat {
@@ -2185,7 +2207,13 @@ private:
     QVector<quint8> m_filterOrigBuffer;
     void ensureFilterBuffers(int width, int height);
 
+    QRect m_nextFillViewport;
+    bool prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDeviceSP target);
+    void applyInfiniteFill(int tolerance, KisPaintDeviceSP target);
     struct FillPreviewSession {
+        QRect fillWindow;
+        QRect openLimit;
+        QRect affected;
         bool active = false;
         bool isPattern = false;
         int x = 0;

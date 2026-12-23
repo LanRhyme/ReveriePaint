@@ -551,6 +551,8 @@ object ReverieCoreBridge {
 
     external fun setBrushSecondaryColor(color: String)
 
+    external fun setNextFillViewport(x: Int, y: Int, width: Int, height: Int)
+
     external fun floodFillAt(
         x: Int,
         y: Int,
@@ -838,9 +840,15 @@ object ReverieCoreBridge {
     /**
      * 显示瓦片网格的帧准备: 合成脏区并把本帧脏区快照进 [outRects]
      * (`x,y,w,h` x N, 文档坐标), 返回块数 (最多 8)。0 表示这一帧没有新像素。
-     * 必须在同一帧的 [renderTileToBuffer] 之前调用。
+     * 无限画布传 33 项，最后一项接收该帧文档底色 ARGB，独显或隐藏背景时可透明。
+     * 必须在同一帧的 [renderTileToBuffer] 或 [renderInfiniteTileToBuffer] 之前调用。
      */
     external fun beginRenderTiles(outRects: IntArray): Int
+
+    external fun renderInfiniteTileToBuffer(dst: Bitmap, left: Int, top: Int, sample: Int): Boolean
+
+    /** 仅覆盖位图内 [local] 指定的 x、y、宽、高，left/top 仍是整张瓦片的文档坐标。 */
+    external fun renderInfiniteTileRegion(dst: Bitmap, left: Int, top: Int, sample: Int, local: IntArray): Boolean
 
     /**
      * 把文档坐标 `(docX, docY)` 起、尺寸 = [bitmap] 的一块写进瓦片位图 (原点 0,0 = 瓦片左上角,

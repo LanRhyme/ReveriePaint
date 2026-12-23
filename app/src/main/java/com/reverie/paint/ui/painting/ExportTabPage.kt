@@ -128,7 +128,7 @@ internal fun ExportTabPage(
     onClose: () -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val hasAnimation = vm.anim.enabled
+    val hasAnimation = vm.anim.enabled && !vm.isInfiniteCanvas
     val motion = RevoTheme.motion
 
     // 分类状态：若从时间轴快捷跳转，优先开启「动画导出」
@@ -214,13 +214,18 @@ private fun StaticExportSection(
 ) {
     val colors = RevoTheme.colors
     val context = LocalContext.current
-    var selectedFormat by remember { mutableStateOf("PNG") }
+    val infinite = vm.isInfiniteCanvas
+    var selectedFormat by remember(infinite) { mutableStateOf("PNG") }
+    var draft by remember(infinite) { mutableStateOf(if (infinite) vm.visibleExportRect() else null) }
+    val area = if (selectedFormat == "PNG") draft?.area() else null
+    val invalidArea = infinite && selectedFormat == "PNG" && area == null
+    val areaError = infiniteExportLimitMessage()
     var isExporting by remember { mutableStateOf(false) }
     var embedAuthor by remember { mutableStateOf(vm.authorProfile.enabled) }
     val saveRestricted = vm.isCollabFullSaveRestricted()
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
 
-    val exportFormats = remember {
+    val exportFormats = remember(infinite) {
         listOf(
             ExportFormatItem(
                 format = "PNG",
@@ -271,7 +276,7 @@ private fun StaticExportSection(
                 tagRes = R.string.export_format_tiff_tag,
                 isLayered = false,
             ),
-        )
+        ).filter { !infinite || it.format == "PNG" || it.format == "REVP" }
     }
 
     val createDocLauncher = rememberLauncherForActivityResult(
@@ -284,6 +289,7 @@ private fun StaticExportSection(
             vm.exportDocument(
                 format = ext,
                 targetFile = tempFile,
+                infiniteArea = area,
                 embedAuthor = embedAuthor,
                 onSuccess = { file ->
                     try {
@@ -376,6 +382,9 @@ private fun StaticExportSection(
 
             Spacer(Modifier.height(2.dp))
 
+            if (infinite && selectedFormat == "PNG") {
+                draft?.let { InfiniteExportControls(vm, it) { edited -> draft = edited } }
+            }
             // Row 2: 紧凑两栏设置项 (Specs + Optional Author Profile)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -383,10 +392,16 @@ private fun StaticExportSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.export_select_format), color = colors.subText, fontSize = 11.sp)
-                    Spacer(Modifier.height(2.dp))
+                    if (!infinite) {
+                        Text(stringResource(R.string.export_select_format), color = colors.subText, fontSize = 11.sp)
+                        Spacer(Modifier.height(2.dp))
+                    }
                     Text(
-                        stringResource(R.string.export_pixel_dimension, vm.coreW, vm.coreH),
+                        when {
+                            !infinite -> stringResource(R.string.export_pixel_dimension, vm.coreW, vm.coreH)
+                            area != null -> stringResource(R.string.export_pixel_dimension, area.width, area.height)
+                            else -> stringResource(R.string.infinite_canvas_title)
+                        },
                         color = colors.text,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -423,6 +438,10 @@ private fun StaticExportSection(
                 vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
                 return@ExportFileButton
             }
+            if (invalidArea) {
+                vm.showActionToast(areaError, R.drawable.ic_export)
+                return@ExportFileButton
+            }
             val ext = selectedFormat.lowercase()
             val mime = when (selectedFormat.uppercase()) {
                 "PNG" -> "image/png"
@@ -448,7 +467,7 @@ private fun StaticExportSection(
                     icon = R.drawable.ic_save_as,
                     label = stringResource(R.string.export_save_to_gallery),
                     modifier = Modifier.weight(1f),
-                    enabled = !isExporting,
+                    enabled = !isExporting && !invalidArea,
                     restricted = saveRestricted,
                     emphasize = true,
                 ) {
@@ -459,6 +478,7 @@ private fun StaticExportSection(
                     isExporting = true
                     vm.exportImageToGallery(
                         format = selectedFormat.lowercase(),
+                        infiniteArea = area,
                         embedAuthor = embedAuthor,
                         onSuccess = { _ ->
                             isExporting = false
@@ -481,7 +501,7 @@ private fun StaticExportSection(
                 icon = R.drawable.ic_share,
                 label = stringResource(R.string.export_share_artwork),
                 modifier = Modifier.weight(1f),
-                enabled = !isExporting,
+                enabled = !isExporting && !invalidArea,
                 restricted = saveRestricted,
             ) {
                 if (saveRestricted) {
@@ -496,6 +516,7 @@ private fun StaticExportSection(
                 vm.exportDocument(
                     format = ext,
                     targetFile = shareFile,
+                    infiniteArea = area,
                     embedAuthor = embedAuthor,
                     onSuccess = { file ->
                         isExporting = false

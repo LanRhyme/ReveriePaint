@@ -84,6 +84,8 @@ class PaintViewModel : ViewModel() {
     var currentPage by mutableStateOf(Page.HOME)
         internal set
 
+    var isInfiniteCanvas by mutableStateOf(false)
+        internal set
     var docWidth by mutableIntStateOf(1080)
     var docHeight by mutableIntStateOf(1920)
     var pigmentMixing by mutableStateOf(false)
@@ -240,6 +242,7 @@ class PaintViewModel : ViewModel() {
      * 没有第二份拷贝）。写只许 `brushParams = ...`；预设参数的乐观更新由 BrushStoreVm.stage 一处完成。
      */
     var brushParams by mutableStateOf(BrushParams(paintOpId = "paintbrush"))
+    internal val canvasBrushSizeMemory = CanvasBrushSizeMemory()
     var brushColor by mutableStateOf("#000000")
     var colorCompareBaseline by mutableStateOf("#000000")
     var brushSecondaryColor by mutableStateOf("#ffffff")
@@ -1200,7 +1203,11 @@ class PaintViewModel : ViewModel() {
     var liquifyStrength by mutableFloatStateOf(0.9f)
     var liquifyHardness by mutableFloatStateOf(0.5f)
     var liquifyMode by mutableIntStateOf(0)
-    var liquifyBrushSize by mutableFloatStateOf(60f)
+    internal var preferredLiquifyBrushSize by mutableFloatStateOf(60f)
+    val liquifyBrushSize: Float
+        get() = com.reverie.paint.model.CanvasBrushLimits.liquifySize(
+            preferredLiquifyBrushSize, isInfiniteCanvas, effectiveBrushMaxSize.toFloat(),
+        )
 
     var selectionMode by mutableIntStateOf(0) // 0: 替换, 1: 添加, 2: 减去, 3: 相交
     var lassoSubMode by mutableIntStateOf(LassoSubMode.FREEHAND) // 0: 自由描画, 1: 折线, 2: 自由+折线
@@ -1500,6 +1507,7 @@ class PaintViewModel : ViewModel() {
     // read there too; Compose-facing docWidth/docHeight are mirrored via
     // the main handler after document creation). setRenderViewport also
     // reads them on the main thread, hence @Volatile.
+    @Volatile internal var coreInfinite = false
     @Volatile internal var coreW = 1080
 
     @Volatile internal var coreH = 1920

@@ -1061,6 +1061,16 @@ private fun PaintViewModel.localizeCollabError(code: String, rawMessage: String)
     }
 }
 
+/** Disconnect without sending Leave, so the Worker retains the room and other members can take over. */
+private fun PaintViewModel.declineHostWithoutCanvas() {
+    teardownCollabLocalState(gracefulLeave = false, clearPersistedSession = false)
+    collab.recoverableSession = loadStoredRecoverableSession()
+    collab.showRecoveryBanner = collab.recoverableSession != null
+    collab.phase = CollabConnectionPhase.ERROR
+    collab.statusMessage = getString(R.string.collab_host_canvas_not_ready)
+    showActionToast(R.string.collab_host_canvas_not_ready, R.drawable.ic_cloud)
+}
+
 private fun PaintViewModel.handleCollabAdmittedOrWelcome(
     gen: Long,
     roomCode: String,
@@ -1074,6 +1084,12 @@ private fun PaintViewModel.handleCollabAdmittedOrWelcome(
     peerToken: String = "",
     roomSettings: CollabRoomSettingsSnapshot? = null,
 ) {
+    if (!collab.nativeStarted &&
+        !CollabTopologyPolicy.canStartDocumentSession(selfPeerId, hostPeerId, collab.hasReceivedInitialSnapshot)
+    ) {
+        declineHostWithoutCanvas()
+        return
+    }
     if (!collab.nativeStarted &&
         selfPeerId != hostPeerId &&
         peers.any { it.peerId != selfPeerId && CollabTopologyPolicy.isSameNickname(it.name, collab.selfName) }
@@ -1137,9 +1153,6 @@ private fun PaintViewModel.handleCollabAdmittedOrWelcome(
     collab.phase = CollabConnectionPhase.CONNECTED
     collab.statusMessage = null
     collab.showLobbyDialog = false
-    if (selfPeerId == hostPeerId) {
-        collab.hasReceivedInitialSnapshot = true
-    }
     persistActiveCollabSession()
     if (!collab.nativeStarted) {
         if (currentPage != Page.PAINTING) {
@@ -1414,6 +1427,13 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
                 if (collab.sessionGeneration != gen) return@post
                 collab.hostOfflineTimerJob?.cancel()
                 collab.hostOfflineTimerJob = null
+                if (!collab.nativeStarted && !CollabTopologyPolicy.canStartDocumentSession(
+                        collab.selfPeerId, newHostPeerId, collab.hasReceivedInitialSnapshot,
+                    )
+                ) {
+                    declineHostWithoutCanvas()
+                    return@post
+                }
                 collab.hostPeerId = newHostPeerId
                 collab.role = if (newHostPeerId == collab.selfPeerId) CollabRole.HOST else CollabRole.PEER
                 if (!hostToken.isNullOrBlank()) {
@@ -1450,7 +1470,7 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
                     delay(COLLAB_HOST_OFFLINE_CLAIM_MS)
                     if (collab.sessionGeneration != gen || !collab.isActive) return@launch
                     val elected = CollabTopologyPolicy.electNextHost(collab.peers, hostPeerId)
-                    if (elected?.peerId == collab.selfPeerId) {
+                    if (elected?.peerId == collab.selfPeerId && collab.hasReceivedInitialSnapshot) {
                         collab.signalingClient?.claimHost()
                     }
                 }
@@ -1511,7 +1531,9 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
                         collab.hostOfflineTimerJob?.cancel()
                         collab.hostOfflineTimerJob = viewModelScope.launch {
                             delay(2500L)
-                            if (collab.sessionGeneration == gen && collab.isActive) {
+                            if (collab.sessionGeneration == gen && collab.isActive &&
+                                collab.hasReceivedInitialSnapshot && collab.role == CollabRole.PEER
+                            ) {
                                 collab.signalingClient?.claimHost()
                             }
                         }
@@ -1673,10 +1695,9 @@ private fun PaintViewModel.startCollabPollingLoop(gen: Long) {
                     try {
                         if (collab.sessionGeneration == gen && collab.nativeStarted) {
                             val dirty = ReverieCoreBridge.collabDrainInbound()
-                            if (dirty) {
-                                scheduleRender()
-                            }
                             val eventsJson = ReverieCoreBridge.collabPollEventsJson()
+                            // A document replacement needs the new mode and viewport before its first frame.
+                            if (dirty && !eventsJson.contains("\"doc_reloaded\"")) scheduleRender()
                             val cursorsJson = ReverieCoreBridge.collabPollCursorsJson()
                             val nowMs = android.os.SystemClock.uptimeMillis()
                             val netStatusJson = if (nowMs - collab.lastNetDiagPollMs >= 1500L) {
@@ -1858,6 +1879,7 @@ private fun PaintViewModel.handleCollabPolledData(
                     "snapshot_progress" -> {
                         val received = obj.optInt("received", 0)
                         val total = obj.optInt("total", 0)
+                        if (received == 0 && total > 0) collab.hasReceivedInitialSnapshot = false
                         if (received >= total) {
                             collab.snapshotReceivedChunks = 0
                             collab.snapshotTotalChunks = 0
@@ -1866,8 +1888,18 @@ private fun PaintViewModel.handleCollabPolledData(
                             collab.snapshotTotalChunks = total
                         }
                     }
+                    "incompatible_canvas" -> {
+                        showActionToast(R.string.collab_infinite_upgrade, R.drawable.ic_cloud)
+                    }
                     "snapshot_error" -> {
                         val reason = obj.optString("reason", "snapshot")
+                        if (reason == "host_not_ready") {
+                            if (collab.role == CollabRole.HOST) {
+                                declineHostWithoutCanvas()
+                                return
+                            }
+                            continue
+                        }
                         showActionToast(getString(R.string.collab_status_error, reason), R.drawable.ic_cloud)
                     }
                     "doc_reloaded" -> {
@@ -1875,8 +1907,10 @@ private fun PaintViewModel.handleCollabPolledData(
                         val h = obj.optInt("height", 0)
                         collab.snapshotReceivedChunks = 0
                         collab.snapshotTotalChunks = 0
-                        collab.hasReceivedInitialSnapshot = true
-                        if (w > 0 && h > 0 && (docWidth != w || docHeight != h)) {
+                        val infinite = obj.optBoolean("infinite")
+                        coreInfinite = infinite
+                        if (w > 0 && h > 0 && (docWidth != w || docHeight != h || isInfiniteCanvas != infinite)) {
+                            isInfiniteCanvas = infinite
                             discardTileGridForDocumentSwitch()
                             docWidth = w
                             docHeight = h
@@ -1888,6 +1922,9 @@ private fun PaintViewModel.handleCollabPolledData(
                         var snapshotMixing = false
                         runCore(render = true, after = {
                             if (collab.sessionGeneration == gen) {
+                                collab.hasReceivedInitialSnapshot = true
+                                // The actual canvas can have the same dimensions as the placeholder.
+                                checkBrushSizeLimit()
                                 pigmentMixing = snapshotMixing
                                 syncLayersFromNative()
                                 layerRevision++
@@ -2171,7 +2208,7 @@ private fun PaintViewModel.teardownCollabLocalState(
 }
 
 internal fun PaintViewModel.canEditLayerInCollab(layer: PaintViewModel.LayerUiState?): Boolean {
-    if (layer == null) return false
+    if (layer == null || (collab.isActive && !collab.hasReceivedInitialSnapshot)) return false
     return CollabPermissionPolicy.canEditLayer(
         inCollab = collab.isActive,
         isLayerLocked = layer.locked,

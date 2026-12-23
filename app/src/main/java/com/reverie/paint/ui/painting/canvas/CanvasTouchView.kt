@@ -220,6 +220,9 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     override var canvasPanX: Float = 0f
     override var canvasPanY: Float = 0f
     override var canvasFitScale: Float = 1f
+    internal val minimumCanvasZoom: Float
+        get() = CanvasFit.minimumZoom(vm?.isInfiniteCanvas == true, canvasFitScale)
+
     /**
      * 视图翻转 (仅镜像显示, 不触碰像素)。与 canvasZoom/Rotation/Pan 同属视图状态:
      * 开启时位图绕画布中心镜像绘制, 坐标反算走 [CanvasViewTransform] 的 signX/signY,
@@ -876,7 +879,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     override fun applyViewTransform(zoom: Float, rotation: Float, panX: Float, panY: Float) {
         if (!zoom.isFinite() || !rotation.isFinite() || !panX.isFinite() || !panY.isFinite()) return
         cancelCanvasTransformAnimators()
-        canvasZoom = zoom.coerceIn(0.02f, 128f)
+        canvasZoom = zoom.coerceIn(minimumCanvasZoom, 128f)
         canvasRotation = rotation
         canvasPanX = panX
         canvasPanY = panY

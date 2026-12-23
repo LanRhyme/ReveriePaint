@@ -6,6 +6,8 @@ package com.reverie.paint.ui.painting
 
 import com.reverie.paint.ui.painting.canvas.activeTouchView
 import com.reverie.paint.ui.painting.canvas.abortAndClearRealInk
+import com.reverie.paint.model.CanvasFit
+import com.reverie.paint.model.InfiniteCanvasViewport
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.LayerPanelRoute
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -106,6 +108,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import kotlinx.coroutines.isActive
 import com.reverie.paint.model.CanvasOrientation
+import com.reverie.paint.model.InfiniteTileWindow
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.TopBarActions
@@ -159,6 +162,7 @@ import com.reverie.paint.ui.painting.panels.*
 import com.reverie.paint.ui.components.transition.paintingChromeEntrance
 import com.reverie.paint.ui.components.transition.rememberChromeEntranceProgress
 import com.reverie.paint.ui.painting.canvas.animateFitCanvas
+import com.reverie.paint.ui.painting.canvas.cancelCanvasTransformAnimators
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.glassBorder
 
@@ -203,6 +207,27 @@ fun PaintingPage(
     val panYState = remember { mutableFloatStateOf(0f) }
     var panY by panYState
     var fitScale by remember { mutableFloatStateOf(1f) }
+
+    fun setCenteredTransform(newZoom: Float = zoom, newRotation: Float = rotation, newFit: Float = fitScale) {
+        if (!vm.isInfiniteCanvas) {
+            zoom = newZoom
+            rotation = newRotation
+            return
+        }
+        val next = InfiniteCanvasViewport.centered(zoom, rotation, panX, panY, fitScale, newZoom, newRotation, newFit)
+        vm.activeTouchView?.cancelCanvasTransformAnimators()
+        panX = next.panX
+        panY = next.panY
+        zoom = next.zoom
+        rotation = next.rotation
+    }
+
+    fun stepZoom(increase: Boolean) {
+        val requested = if (increase) zoom * 1.2f else zoom / 1.2f
+        if (vm.isInfiniteCanvas) setCenteredTransform(newZoom = requested)
+        else zoom = if (increase) requested.coerceAtMost(16f) else requested.coerceAtLeast(0.1f)
+    }
+
     var canvasTouchView by remember { mutableStateOf<com.reverie.paint.ui.painting.canvas.CanvasTouchView?>(null) }
 
     var canvasW by remember { mutableStateOf(1) }
@@ -491,6 +516,7 @@ fun PaintingPage(
                 else -> viewportStep.apply(
                     view.canvasZoom, view.canvasRotation,
                     view.canvasPanX, view.canvasPanY, locked = false,
+                    minimumZoom = CanvasFit.minimumZoom(vm.isInfiniteCanvas, view.canvasFitScale),
                 )?.let { next ->
                     // 通过现有入口取消复位/吸附动画，避免下一帧又被旧动画覆盖。
                     // 它会经 onTransform 回写 zoom/rotation/panX/panY, 无需在此重复赋值。
@@ -504,20 +530,21 @@ fun PaintingPage(
         when (cmd) {
             "shortcut_zoom_changed" -> flashIndicator()
             "rotate_cw" -> {
-                rotation = (rotation + 90f) % 360f
+                setCenteredTransform(newRotation = (rotation + 90f) % 360f)
                 flashIndicator()
             }
             "rotate_ccw_90" -> {
-                rotation = (rotation - 90f + 360f) % 360f
+                setCenteredTransform(newRotation = (rotation - 90f + 360f) % 360f)
                 flashIndicator()
             }
             "rotate_reset" -> {
-                rotation = 0f
+                setCenteredTransform(newRotation = 0f)
                 flashIndicator()
             }
             // 100% 缩放：只改倍率，保留当前旋转与中心
             "zoom_100" -> {
-                zoom = 1f
+                val target = if (vm.isInfiniteCanvas) InfiniteCanvasViewport.pixelZoom(fitScale) else 1f
+                setCenteredTransform(newZoom = target)
                 flashIndicator()
             }
             // ---- 面板开关 (快捷键目录 PANELS) ----
@@ -897,7 +924,13 @@ fun PaintingPage(
                     vm.viewFlipX,
                     vm.viewFlipY,
                 )
-                if (docPos.x in 0f..vm.docWidth.toFloat() && docPos.y in 0f..vm.docHeight.toFloat()) {
+                val canFill = if (vm.isInfiniteCanvas) {
+                    val limit = InfiniteTileWindow.LIMIT.toFloat()
+                    docPos.x >= -limit && docPos.x < limit && docPos.y >= -limit && docPos.y < limit
+                } else {
+                    docPos.x in 0f..vm.docWidth.toFloat() && docPos.y in 0f..vm.docHeight.toFloat()
+                }
+                if (canFill) {
                     vm.floodFill(docPos.x, docPos.y)
                     triggerFillDiffusion(dropScreenPos, parseColor(colorDropHex))
                 } else {
@@ -1101,6 +1134,9 @@ fun PaintingPage(
                 flipY = vm.viewFlipY,
                 fitScale = fitScale,
                 onFitScale = {
+                    if (vm.isInfiniteCanvas && (it != fitScale || zoom < CanvasFit.minimumZoom(true, it))) {
+                        setCenteredTransform(newFit = it)
+                    }
                     fitScale = it
                 },
                 onTransform = { z, r, px, py ->
@@ -1610,19 +1646,19 @@ fun PaintingPage(
                         isVertical = topPos.edge.isVertical,
                         onBack = requestExit,
                         onRotateCw = {
-                            rotation = (rotation + 90) % 360
+                            setCenteredTransform(newRotation = (rotation + 90f) % 360f)
                             flashIndicator()
                         },
                         onRotateCcw = {
-                            rotation = (rotation - 90 + 360) % 360
+                            setCenteredTransform(newRotation = (rotation - 90f + 360f) % 360f)
                             flashIndicator()
                         },
                         onZoomIn = {
-                            zoom = (zoom * 1.2f).coerceAtMost(16f)
+                            stepZoom(increase = true)
                             flashIndicator()
                         },
                         onZoomOut = {
-                            zoom = (zoom / 1.2f).coerceAtLeast(0.1f)
+                            stepZoom(increase = false)
                             flashIndicator()
                         },
                         onLayers = {
@@ -1845,19 +1881,19 @@ fun PaintingPage(
                         hazeState = hazeState,
                         onBack = requestExit,
                         onRotateCw = {
-                            rotation = (rotation + 90) % 360
+                            setCenteredTransform(newRotation = (rotation + 90f) % 360f)
                             flashIndicator()
                         },
                         onRotateCcw = {
-                            rotation = (rotation - 90 + 360) % 360
+                            setCenteredTransform(newRotation = (rotation - 90f + 360f) % 360f)
                             flashIndicator()
                         },
                         onZoomIn = {
-                            zoom = (zoom * 1.2f).coerceAtMost(16f)
+                            stepZoom(increase = true)
                             flashIndicator()
                         },
                         onZoomOut = {
-                            zoom = (zoom / 1.2f).coerceAtLeast(0.1f)
+                            stepZoom(increase = false)
                             flashIndicator()
                         },
                         onLayers = {
@@ -3533,7 +3569,8 @@ private fun TransformIndicatorHud(
                 slideOutVertically(Motion.exitTween(250)) { -it },
         modifier = modifier,
     ) {
-        val zoomPct = (zoomState.value * fitScale * 100).toInt()
+        val percent = zoomState.value * fitScale * 100
+        val zoomPct = if (vm.isInfiniteCanvas) percent.roundToInt() else percent.toInt()
         val rotation = rotationState.value
         val rotDeg = ((rotation % 360 + 360) % 360).toInt()
         // 当前角度是否已磁性吸附在 90° 倍数附近 (0/90/180/270/360): 用强调色轻微提示

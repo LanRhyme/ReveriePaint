@@ -8,6 +8,8 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include <QScopeGuard>
+#include <KisRegion.h>
+#include <QRegion>
 #include "ReverieCoreInternal.h"
 #include "LayerMotion.h"
 #include "PixelAlpha.h"
@@ -53,7 +55,7 @@ void ReverieCore::addDirtyRegion(const QRect &r)
         return;
     }
     const QRect docRect(0, 0, docW, docH);
-    const QRect clipped = r.intersected(docRect);
+    const QRect clipped = r.intersected(m_infiniteCanvas ? paintingBounds() : docRect);
     if (clipped.isEmpty()) {
         return;
     }
@@ -255,11 +257,11 @@ KisPaintDeviceSP ReverieCore::mergedProjectionDevice(const QRect &region, bool r
         return KisPaintDeviceSP();
     }
     const QRect docRect(0, 0, image->width(), image->height());
-    const QRect rect = region.isEmpty() ? docRect : region.intersected(docRect);
+    const QRect rect = region.isEmpty() ? docRect : region.intersected(paintingBounds());
     if (rect.isEmpty()) {
         return KisPaintDeviceSP();
     }
-    if (hasSpecialCompositeLayer()) {
+    if (m_infiniteCanvas || hasSpecialCompositeLayer()) {
         KisPaintDeviceSP compDev(new KisPaintDevice(image->colorSpace()));
         const KoColor defaultBg = image->defaultProjectionColor();
         if (defaultBg.opacityU8() > 0) {
@@ -656,6 +658,23 @@ int ReverieCore::beginTileFrame(QRect *outRects, int cap)
     }
     perf.phase("waitMerger");
 
+    if (m_infiniteCanvas) {
+        const int count = dirtyRegionCount(m_dirtyRects, m_dirtyRect);
+        int n = 0;
+        for (int i = 0; i < count; ++i) {
+            const QRect r = dirtyRegionAt(m_dirtyRects, m_dirtyRect, i);
+            if (r.contains(QRect(0, 0, iw, ih))) {
+                outRects[0] = paintingBounds();
+                n = 1;
+                break;
+            }
+            if (n < cap) outRects[n++] = r;
+            else outRects[cap - 1] |= r;
+        }
+        clearDirtyRegions();
+        return n;
+    }
+
     KisPaintDeviceSP proj;
     // Attach only while composing a display frame. Saves and layer snapshots
     // must never see the in-flight vector stroke as committed layer pixels.
@@ -702,6 +721,94 @@ int ReverieCore::beginTileFrame(QRect *outRects, int cap)
     // 瓦片清了脏区而漏掉后面的。
     clearDirtyRegions();
     return n;
+}
+
+QColor ReverieCore::infinitePaperColor() const
+{
+    if (!m_document || m_soloedNode) return QColor(Qt::transparent);
+    return m_document->defaultProjectionColor().toQColor();
+}
+
+// Each output tile has a bounded working set even when zoomed far out. Composite only
+// populated 512px source blocks, never the bounding rectangle between distant islands.
+bool ReverieCore::renderInfiniteTileToBuffer(quint8 *dst, int w, int h, int x, int y, int sample)
+{
+    if (w <= 0 || h <= 0 || w > 1024 || h > 1024) return false;
+    return renderInfiniteTileRegion(dst, w, h, x, y, sample, QRect(0, 0, w, h));
+}
+
+bool ReverieCore::renderInfiniteTileRegion(quint8 *dst, int w, int h, int x, int y, int sample, const QRect &local)
+{
+    if (!m_document || !m_infiniteCanvas || !dst || w <= 0 || h <= 0 || w > 1024 || h > 1024 ||
+        sample < 1 || sample > 64 || (sample & (sample - 1)) || !paintingBounds().contains(x, y)) return false;
+    if (local.isEmpty() || !QRect(0, 0, w, h).contains(local)) return false;
+    QImage target(dst, w, h, w * 4, QImage::Format_RGBA8888_Premultiplied);
+    if (target.isNull()) return false;
+    const auto bg = m_document->defaultProjectionColor();
+    // Undo may remove the final occupied block. Restore paper before skipping empty blocks.
+    if (local == target.rect()) {
+        target.fill(infinitePaperColor());
+    } else {
+        QPainter painter(&target);
+        if (!painter.isActive()) return false;
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.fillRect(local, infinitePaperColor());
+    }
+    const QRect source(x + local.x() * sample, y + local.y() * sample,
+                       local.width() * sample, local.height() * sample);
+    QRegion occupied;
+    auto *inkLayer = attachVectorPreview();
+    const auto detachInk = qScopeGuard([this, inkLayer] {
+        m_vectorTrimDisplay.clear();
+        if (inkLayer) inkLayer->setTemporaryTarget(nullptr);
+    });
+    for (const auto &e : std::as_const(m_layers)) {
+        if (!e.visible || !e.node || e.background || e.isGroup) continue;
+        auto include = [&](KisPaintDeviceSP dev) {
+            if (!dev || !dev->extent().intersects(source)) return;
+            if (sample <= 2) occupied += dev->extent().intersected(source);
+            else occupied += dev->region().toQRegion().intersected(source);
+        };
+        include(displayLayerDeviceFor(e));
+        auto *paint = dynamic_cast<KisPaintLayer *>(e.node);
+        if (paint && paint->hasTemporaryTarget()) include(paint->temporaryTarget());
+    }
+    if (m_collabActive) collectRemotePreviewRegion(occupied);
+    if (occupied.isEmpty()) return true;
+
+    const int step = 512 / sample;
+    for (int row = local.top(); row <= local.bottom(); row += step) {
+        for (int col = local.left(); col <= local.right(); col += step) {
+            const int dw = qMin(step, local.right() + 1 - col), dh = qMin(step, local.bottom() + 1 - row);
+            const QRect r(x + col * sample, y + row * sample, dw * sample, dh * sample);
+            if (!occupied.intersects(r)) continue;
+            ScratchDeviceGuard guard(this, r);
+            auto dev = guard.device();
+            if (!dev) return false;
+            if (m_soloedNode) {
+                compositeSoloRange(dev, 0, m_layers.size(), r);
+            } else {
+                if (bg.opacityU8()) dev->fill(r, bg);
+                compositeLayersRange(dev, 0, m_layers.size(), r, 0);
+            }
+            const int bytes = r.width() * r.height() * 4;
+            if (m_subRegionBuffer.size() < bytes) m_subRegionBuffer.resize(bytes);
+            auto *pixels = reinterpret_cast<quint8 *>(m_subRegionBuffer.data());
+            dev->readBytes(pixels, r.left(), r.top(), r.width(), r.height());
+            dev->clear();
+            auto *out = target.scanLine(row) + col * 4;
+            if (sample == 1) {
+                PixelAlpha::toDisplayRows(pixels, dw * 4, out, w * 4, dw, dh);
+            } else {
+                PixelAlpha::toDisplay(pixels, pixels, size_t(r.width()) * r.height());
+                QImage block(pixels, r.width(), r.height(), QImage::Format_RGBA8888_Premultiplied);
+                const auto scaled = block.scaled(dw, dh, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                if (scaled.isNull()) return false;
+                for (int i = 0; i < dh; ++i) memcpy(out + i * w * 4, scaled.constScanLine(i), dw * 4);
+            }
+        }
+    }
+    return true;
 }
 
 bool ReverieCore::renderTileToBuffer(quint8 *buffer, int bufW, int bufH, int docX, int docY,
@@ -778,8 +885,145 @@ bool ReverieCore::renderTileToBuffer(quint8 *buffer, int bufW, int bufH, int doc
     return !writtenLocal.isNull();
 }
 
+// Krita's scanline fill is rooted at (0, 0). Translate a read-only snapshot and the
+// seed together, then translate just the mask back. Never move the actual layer.
+bool ReverieCore::prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDeviceSP target)
+{
+    constexpr int side = 4096;
+    const QRect domain(-131072, -131072, 262144, 262144);
+    const QRect viewport = m_nextFillViewport.intersected(domain);
+    m_nextFillViewport = {};
+    if (!domain.contains(x, y)) return false;
+
+    auto bounded = [&](QRect r) {
+        // Keep the seed inside even when zoomed out.
+        auto start = [](int low, int high, int seed) {
+            return qBound(low, seed - 2048, qMax(low, high - 4095));
+        };
+        return QRect(start(r.left(), r.right(), x), start(r.top(), r.bottom(), y),
+                     qMin(side, r.width()), qMin(side, r.height()));
+    };
+    auto &session = m_fillPreview;
+    session.affected = {};
+    session.openLimit = bounded(viewport.contains(x, y) ? viewport : QRect(x - 512, y - 512, 1024, 1024));
+    if (m_selection) {
+        const QRect selected = m_selection->selectedExactRect().intersected(domain);
+        if (selected.isEmpty()) return false;
+        if (selected.contains(x, y)) session.openLimit = bounded(selected);
+    }
+    const QRect nearby(x - side, y - side, 2 * side, 2 * side);
+    QRect ink;
+    auto consider = [&](KisPaintDeviceSP dev) {
+        if (!dev || !dev->extent().intersects(nearby)) return;
+        // extent() alone would include empty space between remote islands.
+        for (const QRect &r : dev->region().rects()) ink |= r.intersected(nearby);
+    };
+    KisPaintDeviceSP src;
+    if (sampleLayers == SampleAll) {
+        for (const auto &layer : std::as_const(m_layers)) {
+            if (layer.visible && !layer.background && !layer.isGroup && layer.node) {
+                consider(layerPaintDeviceFor(layer));
+            }
+        }
+    } else {
+        src = samplingDevice(sampleLayers, target);
+        if (!src) return false;
+        consider(src);
+    }
+
+    // Include off-screen outlines, but constrain open areas to the visible document footprint.
+    const QRect window = bounded((ink | session.openLimit).adjusted(-8, -8, 8, 8).intersected(domain));
+    session.fillWindow = window;
+    if (sampleLayers == SampleAll) {
+        src = new KisPaintDevice(m_document->colorSpace());
+        src->setDefaultPixel(m_document->defaultProjectionColor());
+        const QRect area = ink.intersected(window);
+        if (!area.isEmpty()) compositeLayersRange(src, 0, m_layers.size(), area);
+    } else {
+        src = new KisPaintDevice(*src);
+    }
+    src->moveTo(src->x() - window.x(), src->y() - window.y());
+    session.srcSnapshot = src;
+    return true;
+}
+
+static QRect limitInfiniteMask(QRect region, KisPixelSelectionSP mask, KisSelectionSP selection)
+{
+    if (selection) region &= selection->selectedExactRect();
+    if (region.isEmpty()) return {};
+
+    if (selection) {
+        // Krita's applySelection(INTERSECT) visits the union, potentially spanning distant islands.
+        auto current = selection->projection();
+        QVector<quint8> a(region.width()), b(region.width());
+        for (int y = region.top(); y <= region.bottom(); ++y) {
+            current->readBytes(a.data(), region.x(), y, region.width(), 1);
+            mask->readBytes(b.data(), region.x(), y, region.width(), 1);
+            for (int i = 0; i < region.width(); ++i) b[i] = qMin(a[i], b[i]);
+            mask->writeBytes(b.constData(), region.x(), y, region.width(), 1);
+        }
+    }
+
+    return region;
+}
+
+void ReverieCore::applyInfiniteFill(int tolerance, KisPaintDeviceSP target)
+{
+    auto &session = m_fillPreview;
+    const QRect bounds = session.fillWindow;
+    const QRect local(QPoint(), bounds.size());
+    KisFillPainter flood(target);
+    flood.setWidth(bounds.width());
+    flood.setHeight(bounds.height());
+    flood.setUseCompositing(true);
+    flood.setOpacitySpread(100);
+    flood.setAntiAlias(true);
+    flood.setFillThreshold(tolerance);
+    flood.setSizemod(qBound(-32, session.expand, 64));
+    flood.setFeather(qBound(0, session.feather, 32));
+    flood.setCloseGap(qBound(0, session.closeGap, 32));
+
+    KisSelectionSP selection = new KisSelection();
+    auto mask = selection->pixelSelection();
+    flood.createFloodSelection(mask, session.x - bounds.x(), session.y - bounds.y(), session.srcSnapshot, {});
+    const QRect extent = mask->selectedExactRect();
+    if (extent.isEmpty()) return;
+    mask->moveTo(bounds.topLeft());
+    QRect region = extent.translated(bounds.topLeft()).intersected(bounds);
+    if (!local.adjusted(1, 1, -1, -1).contains(extent)) region &= session.openLimit;
+    region = limitInfiniteMask(region, mask, m_selection);
+    if (region.isEmpty()) return;
+
+    auto filled = target->createCompositionSourceDevice();
+    KisPainter painter(target, selection);
+    auto *layer = dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node);
+    if (layer && layer->alphaLocked()) painter.setChannelFlags(layer->channelLockFlags());
+    if (session.isPattern) {
+        painter.setOpacityF(qBound(0.0, session.opacity, 1.0));
+        painter.setCompositeOpId(session.compositeOp == "normal" ? COMPOSITE_OVER :
+            session.compositeOp == "difference" ? COMPOSITE_DIFF : session.compositeOp);
+        KisFillPainter pattern(filled);
+        pattern.fillRectNoCompose(region, KoPatternSP(new KoPattern(session.patternImg, "Pattern", "pattern.png")),
+                                  QTransform());
+    } else {
+        painter.setCompositeOpId(COMPOSITE_OVER);
+        painter.setOpacityF(m_brushOpacity);
+        KoColor color(m_brushColor.isValid() ? m_brushColor : QColor(Qt::black), filled->colorSpace());
+        color.setOpacity(OPACITY_OPAQUE_U8);
+        filled->fill(region, color);
+    }
+    painter.bitBlt(region.topLeft(), filled, region);
+    session.affected = region;
+    target->setDirty(region);
+    markRegionDirty(region);
+}
+
 void ReverieCore::floodFillAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap)
 {
+    if (m_infiniteCanvas) {
+        if (beginFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap)) commitFillPreview();
+        return;
+    }
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document ? m_document : KisImageSP();
     if (!image) return;
@@ -863,14 +1107,16 @@ bool ReverieCore::beginFillPreview(int x, int y, int tolerance, int sampleLayers
     KisImageSP image = m_document ? m_document : KisImageSP();
     if (!image) return false;
     if (!collabCanEditLayerIndex(m_currentLayer)) return false;
-    if (x < 0 || y < 0 || x >= image->width() || y >= image->height()) return false;
+    if (!paintingBounds().contains(x, y)) return false;
     KisPaintDeviceSP targetDevice = currentPaintDevice();
     if (!targetDevice) return false;
-    KisPaintDeviceSP srcDevice = samplingDevice(sampleLayers, targetDevice);
-    if (!srcDevice) return false;
-
-    if (m_fillPreview.active) {
-        cancelFillPreview();
+    if (m_fillPreview.active) cancelFillPreview();
+    if (m_infiniteCanvas) {
+        if (!prepareInfiniteFill(x, y, sampleLayers, targetDevice)) return false;
+    } else {
+        KisPaintDeviceSP srcDevice = samplingDevice(sampleLayers, targetDevice);
+        if (!srcDevice) return false;
+        m_fillPreview.srcSnapshot = new KisPaintDevice(*srcDevice);
     }
 
     m_fillPreview.active = true;
@@ -880,7 +1126,6 @@ bool ReverieCore::beginFillPreview(int x, int y, int tolerance, int sampleLayers
     m_fillPreview.expand = expand;
     m_fillPreview.feather = feather;
     m_fillPreview.closeGap = closeGap;
-    m_fillPreview.srcSnapshot = new KisPaintDevice(*srcDevice);
     m_fillPreview.collabBefore = collabSnapshotLayerBefore(m_currentLayer);
 
     updateFillPreview(tolerance);
@@ -903,6 +1148,13 @@ void ReverieCore::updateFillPreview(int tolerance)
     m_fillPreview.txn = new KisTransaction(
         kundo2_i18n(m_fillPreview.isPattern ? "Pattern Fill" : "Fill"),
         targetDevice);
+
+    if (m_infiniteCanvas) {
+        if (!m_fillPreview.affected.isEmpty()) markRegionDirty(m_fillPreview.affected);
+        m_fillPreview.affected = {};
+        applyInfiniteFill(clampedTol, targetDevice);
+        return;
+    }
 
     KisFillPainter painter(targetDevice);
     painter.setWidth(m_document->width());
@@ -956,7 +1208,10 @@ void ReverieCore::commitFillPreview()
         finishPixelTransactionPtr(m_fillPreview.txn);
         m_fillPreview.txn = nullptr;
     }
-    collabRecordLayerPixelEdit(m_currentLayer, m_fillPreview.collabBefore, QRect());
+    if (!m_infiniteCanvas || !m_fillPreview.affected.isEmpty()) {
+        collabRecordLayerPixelEdit(m_currentLayer, m_fillPreview.collabBefore,
+                                   m_infiniteCanvas ? m_fillPreview.affected : QRect());
+    }
     m_fillPreview.active = false;
     m_fillPreview.isPattern = false;
     m_fillPreview.srcSnapshot.clear();
@@ -973,10 +1228,13 @@ void ReverieCore::cancelFillPreview()
         delete m_fillPreview.txn;
         m_fillPreview.txn = nullptr;
     }
-    if (targetDevice) {
-        targetDevice->setDirty();
-    }
-    if (m_document) {
+    if (m_infiniteCanvas) {
+        if (targetDevice && !m_fillPreview.affected.isEmpty()) {
+            targetDevice->setDirty(m_fillPreview.affected);
+            markRegionDirty(m_fillPreview.affected);
+        }
+    } else if (m_document) {
+        if (targetDevice) targetDevice->setDirty();
         recompositeProjection();
         markDirty();
     }
@@ -1016,9 +1274,10 @@ void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
 
     // 圈涂只在套索范围内工作: 参考图与遮罩都只按这个范围生成, 不再整幅合成/整幅栅格化,
     // 大画布上这一步是"松手到出结果"的主要耗时。拓展会让填充区越过套索, 所以外扩同样的量。
-    const int grow = qMax(0, expand) + 4;
-    const QRect workRect = polyBounds.adjusted(-grow, -grow, grow, grow).intersected(image->bounds());
+    const int grow = qBound(0, expand, 64) + qBound(0, feather, 32) + 4;
+    const QRect workRect = polyBounds.adjusted(-grow, -grow, grow, grow).intersected(paintingBounds());
     if (workRect.isEmpty()) return;
+    if (m_infiniteCanvas && (workRect.width() > 4096 || workRect.height() > 4096)) return;
 
     KisPaintDeviceSP srcDevice;
     if (sampleLayers == SampleAll) {
@@ -1046,9 +1305,10 @@ void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
 
     KisTransaction txn(kundo2_i18n("Enclose and Fill"), targetDevice);
 
-    KisEncloseAndFillPainter painter(targetDevice, m_selection, image->size());
-    painter.setWidth(image->width());
-    painter.setHeight(image->height());
+    const QSize fillSize = m_infiniteCanvas ? workRect.size() : image->size();
+    KisEncloseAndFillPainter painter(targetDevice, m_selection, fillSize);
+    painter.setWidth(fillSize.width());
+    painter.setHeight(fillSize.height());
     painter.setCareForSelection(true);
     painter.setUseCompositing(true);
     painter.setOpacitySpread(100);
@@ -1088,7 +1348,7 @@ void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
 
     // 遮罩只栅格化套索包围盒, 不再按整幅画布尺寸分配与写入
     KisPixelSelectionSP enclosingMask = new KisPixelSelection(new KisSelectionDefaultBounds(targetDevice));
-    const QRect maskRect = polyBounds.intersected(image->bounds());
+    const QRect maskRect = polyBounds.intersected(paintingBounds());
     if (maskRect.isEmpty()) return;
     {
         QImage maskImg(maskRect.width(), maskRect.height(), QImage::Format_Alpha8);
@@ -1115,6 +1375,30 @@ void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
         selectedRect.x(), selectedRect.y(), selectedRect.width(), selectedRect.height(),
         workRect.x(), workRect.y(), workRect.width(), workRect.height(), erase ? 1 : 0);
 
+    if (m_infiniteCanvas) {
+        KisPaintDeviceSP local = new KisPaintDevice(*srcDevice);
+        local->moveTo(local->x() - workRect.x(), local->y() - workRect.y());
+        enclosingMask->moveTo(-workRect.topLeft());
+        KisSelectionSP selection = new KisSelection();
+        auto mask = selection->pixelSelection();
+        painter.createEncloseAndFillSelection(mask, enclosingMask, local, {});
+        mask->moveTo(workRect.topLeft());
+        const QRect region = limitInfiniteMask(mask->selectedExactRect().intersected(workRect), mask, m_selection);
+        if (region.isEmpty()) {
+            txn.revert();
+            return;
+        }
+        painter.setSelection(selection);
+        auto filled = targetDevice->createCompositionSourceDevice();
+        KisFillPainter solid(filled);
+        solid.fillRect(region, koColor);
+        painter.bitBlt(region.topLeft(), filled, region);
+        targetDevice->setDirty(region);
+        markRegionDirty(region);
+        finishPixelTransaction(txn);
+        collabRecordLayerPixelEdit(m_currentLayer, collabBefore, region);
+        return;
+    }
     painter.encloseAndFillColor(enclosingMask, srcDevice);
 
     targetDevice->setDirty();
@@ -1136,7 +1420,7 @@ QString ReverieCore::pickColorAt(int x, int y, bool currentLayerOnly)
     if (!image) {
         return QString();
     }
-    if (x < 0 || y < 0 || x >= image->width() || y >= image->height()) {
+    if (!paintingBounds().contains(x, y)) {
         return QString();
     }
     KisPaintDeviceSP dev;
@@ -1224,7 +1508,7 @@ void ReverieCore::drawShape(int kind, int x1, int y1, int x2, int y2, bool fille
     // 求并: 零尺寸 QRect 恒为 null, united 对 null 操作数直接返回另一操作数, 直线主体会漏标脏。
     const int margin = qMax(int(m_brushSize * 2.0), 32) + 16 + strokeLayerMargin();
     const QRect dirty = rect.adjusted(-margin, -margin, margin, margin)
-        .intersected(QRect(0, 0, image->width(), image->height()));
+        .intersected(paintingBounds());
     if (!dirty.isEmpty()) {
         markRegionDirty(dirty);
     }
@@ -1294,7 +1578,7 @@ void ReverieCore::drawPolygon(const QVector<QPoint> &points, bool closed)
     // 区域化标脏: 同 drawShape, 只标多边形包围盒脏区, 不触发全画布重合成。
     const int margin = qMax(int(m_brushSize * 2.0), 32) + 16 + strokeLayerMargin();
     const QRect dirty = bounds.adjusted(-margin, -margin, margin, margin)
-        .intersected(QRect(0, 0, image->width(), image->height()));
+        .intersected(paintingBounds());
     if (!dirty.isEmpty()) {
         markRegionDirty(dirty);
     }
@@ -1975,7 +2259,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
             const QByteArray lut = hasLut ? v.toByteArray() : QByteArray();
 
             const int margin = reverieFilterMargin(type);
-            const QRect docRect(0, 0, image->width(), image->height());
+            const QRect docRect = paintingBounds();
             const QRect targetR = targetRect.intersected(docRect);
             const QRect work = targetR.adjusted(-margin, -margin, margin, margin).intersected(docRect);
 
@@ -2360,7 +2644,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                     painter.end();
                 }
             } else if (e.nodeType == NodeTypeAdjustment) {
-                const QRect docRect(0, 0, image->width(), image->height());
+                const QRect docRect = paintingBounds();
                 const QRect targetR = r.intersected(docRect);
                 const int adjM = adjustmentMargin(e);
                 const QRect workR = targetR.adjusted(-adjM, -adjM, adjM, adjM).intersected(docRect);
@@ -2409,7 +2693,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                 ++scanIdx;
             }
         }
-        const QRect docRect(0, 0, image->width(), image->height());
+        const QRect docRect = paintingBounds();
         const QRect chainR = (clipAdjMargin > 0)
             ? r.adjusted(-clipAdjMargin, -clipAdjMargin, clipAdjMargin, clipAdjMargin).intersected(docRect)
             : r;
@@ -3077,7 +3361,7 @@ void ReverieCore::compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e
     const quint32 col = e.strokeColor;
 
     const int pad = sz + 3;
-    const QRect docRect(0, 0, m_document->width(), m_document->height());
+    const QRect docRect = paintingBounds();
     const QRect strokeBounds = bounds.adjusted(-pad, -pad, pad, pad).intersected(docRect);
     const QRect targetRect = r.intersected(strokeBounds);
     if (targetRect.isEmpty()) return;

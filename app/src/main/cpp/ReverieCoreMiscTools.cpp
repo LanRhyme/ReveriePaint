@@ -116,11 +116,7 @@ void ReverieCore::stampBitmap(int x, int y, int bw, int bh, const void *rgbaPixe
         return;
     }
 
-    const int w = image->width();
-    const int h = image->height();
-    const QRect stampRect(x, y, bw, bh);
-    const QRect docRect(0, 0, w, h);
-    const QRect region = stampRect.intersected(docRect);
+    const QRect region = QRect(x, y, bw, bh).intersected(paintingBounds());
     if (region.isEmpty()) {
         return;
     }
@@ -169,7 +165,7 @@ void ReverieCore::stampBitmap(int x, int y, int bw, int bh, const void *rgbaPixe
     }
 
     device->writeBytes(dst.constData(), region.x(), region.y(), rw, rh);
-    device->setDirty();
+    device->setDirty(region);
     recompositeProjection();
     markDirty();
     finishPixelTransaction(txn);

@@ -7,6 +7,8 @@ package com.reverie.paint.core
 import android.graphics.Bitmap
 import android.os.SystemClock
 import com.reverie.paint.model.DisplayTileGrid
+import com.reverie.paint.model.InfiniteTileWindow
+import com.reverie.paint.model.partialDirtyRegion
 import com.reverie.paint.perf.TilePerfLog
 import java.util.concurrent.atomic.AtomicReferenceArray
 
@@ -33,7 +35,7 @@ private val EMPTY_DIRTY = IntArray(0)
  * 的循环里空转, 比整图路径还糟。
  */
 internal fun PaintViewModel.shouldRenderDisplayTiles(w: Int, h: Int): Boolean =
-    DisplayTileFlags.enabled &&
+    (coreInfinite && w > 0 && h > 0) || DisplayTileFlags.enabled &&
         !displayTilesUnavailableForDoc &&
         DisplayTileGrid.shouldUse(
             w,
@@ -48,7 +50,8 @@ internal fun PaintViewModel.shouldRenderDisplayTiles(w: Int, h: Int): Boolean =
 internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
     val st = displayTiles
     val target = ensureDisplayTileGrid(w, h) ?: return
-    val grid = target.grid
+    val grid = target.bufferGrid
+    val window = target.window
     val tiles = target.tiles
 
     pollLiquifyGpuPreview()
@@ -58,12 +61,13 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
     val tStartNs = SystemClock.elapsedRealtimeNanos()
 
     // 帧准备: 等异步合并 + 合成脏区, 并把本帧脏区**快照**取走 (最多 DIRTY_CAP 块)。
-    val dirtyRects = st.dirtyRects
+    val frame = target.windowFrame
+    val dirtyRects = if (frame == null) st.dirtyRects else st.windowDirtyRects
     val dirtyCount = ReverieCoreBridge.beginRenderTiles(dirtyRects)
     val tAfterCompositeNs = SystemClock.elapsedRealtimeNanos()
     // JNI 只写了前 dirtyCount*4 项, 尾巴清零 —— 否则上帧残留会被当成真脏区传回去。
     if (dirtyCount < DisplayTileState.DIRTY_CAP) {
-        java.util.Arrays.fill(dirtyRects, dirtyCount * 4, dirtyRects.size, 0)
+        java.util.Arrays.fill(dirtyRects, dirtyCount * 4, DisplayTileState.DIRTY_CAP * 4, 0)
     }
 
     st.promoteCooledSpares()
@@ -74,6 +78,10 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
     val hitList = st.hitList
     val hitScratch = st.hitScratch
     java.util.Arrays.fill(touched, false)
+    if (frame != null) {
+        val previousColor = st.published?.windowFrame?.background
+        if (previousColor != null && previousColor != dirtyRects.last()) needsFull.fill(true)
+    }
     var hits = 0
     for (i in 0 until grid.tileCount) {
         if (needsFull[i]) {
@@ -83,12 +91,16 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
     }
     for (d in 0 until dirtyCount) {
         val b = d * 4
+        val l = dirtyRects[b]
+        val t = dirtyRects[b + 1]
+        val r = l + dirtyRects[b + 2]
+        val bottom = t + dirtyRects[b + 3]
         val n =
             grid.buffersIntersecting(
-                dirtyRects[b],
-                dirtyRects[b + 1],
-                dirtyRects[b] + dirtyRects[b + 2],
-                dirtyRects[b + 1] + dirtyRects[b + 3],
+                window?.localX(l) ?: l,
+                window?.localY(t) ?: t,
+                window?.localRight(r) ?: r,
+                window?.localBottom(bottom) ?: bottom,
                 hitScratch,
             )
         for (k in 0 until n) {
@@ -112,11 +124,13 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
     var writtenRight = Int.MIN_VALUE
     var writtenBottom = Int.MIN_VALUE
     var wrotePixels = 0L
+    var uploadedPixels = 0L
     var anyFull = false
     // 就地写期间 onDraw 恰好画了这张瓦片: HWUI 可能上传了写到一半的像素, 本帧要补一次主画布失效。
     var tornInPlace = false
     var inPlaceCount = 0
     var retryNeeded = false
+    var allocationFailed = false
     val written = st.written
     val cols = grid.cols
     val drawn = target.drawnByView
@@ -135,25 +149,44 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
         // 交给过 HWUI 的瓦片位图不就地改写, 取后备位图写好再换进去 (COW)。自换入以来没被
         // onDraw 画过的位图不在任何 DisplayList 里, 占住 (CAS 到 WRITING) 之后就地写。
         val inPlace =
-            validOld && drawn.compareAndSet(idx, PublishedTiles.TILE_UNDRAWN, PublishedTiles.TILE_WRITING)
+            window == null && validOld &&
+                drawn.compareAndSet(idx, PublishedTiles.TILE_UNDRAWN, PublishedTiles.TILE_WRITING)
         if (inPlace) inPlaceCount++
-        val dst = if (inPlace) old!! else st.obtainSpare(tw, th)
+        val dst = if (inPlace) old else st.obtainSpare(tw, th)
         if (dst == null) {
             // OOM 获取后备位图失败: 标记整块重写并触发低优先级重试
+            allocationFailed = true
             needsFull[idx] = true
             retryNeeded = true
             continue
         }
         val ok =
             try {
-                if (full) {
+                if (window != null && !full &&
+                    window.partialDirtyRegion(tx, ty, dirtyRects, dirtyCount, written)
+                ) {
+                    // 旧瓦片可能仍在当前显示帧中，复制后只重算命中的采样区，整帧成功才一起换入。
+                    st.drawInto(dst) { drawBitmap(old, 0f, 0f, st.copyPaint) }
+                    ReverieCoreBridge.renderInfiniteTileRegion(
+                        dst, window.sourceLeft(tx), window.sourceTop(ty), window.sample, written,
+                    )
+                } else if (window != null) {
+                    val rendered = ReverieCoreBridge.renderInfiniteTileToBuffer(
+                        dst, window.sourceLeft(tx), window.sourceTop(ty), window.sample,
+                    )
+                    written[0] = 0
+                    written[1] = 0
+                    written[2] = tw
+                    written[3] = th
+                    rendered
+                } else if (full) {
                     ReverieCoreBridge.renderTileToBuffer(dst, left, top, EMPTY_DIRTY, written)
                 } else {
                     // 就地写时 dst 里就是最新的完整像素; 换片时若本帧有某块脏区已完全盖住
                     // 整张瓦片, 也不必先整块拷贝旧像素。
                     if (!inPlace && !isTileCoveredByDirty(dirtyRects, dirtyCount, left, top, tw, th)) {
                         displayTiles.drawInto(dst) {
-                            drawBitmap(old!!, 0f, 0f, displayTiles.copyPaint)
+                            drawBitmap(old, 0f, 0f, displayTiles.copyPaint)
                         }
                     }
                     ReverieCoreBridge.renderTileToBuffer(dst, left, top, dirtyRects, written)
@@ -175,11 +208,13 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
             retryNeeded = true
             continue
         }
-        if (!inPlace) {
+        if (frame != null) {
+            frame.pending[idx] = dst
+        } else if (!inPlace) {
             // 先清标记再换入: onDraw 是"先取位图再标记", 这样它拿到新位图之后的标记一定不会被这里覆盖。
             drawn.set(idx, PublishedTiles.TILE_UNDRAWN)
             tiles.set(idx, dst)
-            if (old != null) {
+            if (old != null && st.staging !== target) {
                 st.retireToCooling(old)
             }
         }
@@ -194,9 +229,28 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
         if (wr > writtenRight) writtenRight = wr
         if (wb > writtenBottom) writtenBottom = wb
         wrotePixels += written[2].toLong() * written[3].toLong()
+        if (traceOn) uploadedPixels += tw.toLong() * th
     }
     val tAfterTilesNs = SystemClock.elapsedRealtimeNanos()
 
+    if (window != null && retryNeeded) {
+        // 本次未提交任何新像素。脏区已从引擎取走，重试须包含同批次中已经写成功的瓦片。
+        frame?.pending?.fill(null)
+        for (i in 0 until hits) needsFull[hitList[i]] = true
+        // 视口网格不能退回整图模式。放弃未发布的网格，降采样后重建；最远景最多再试 3 次。
+        clearRenderWrittenRect()
+        if (allocationFailed && window.sample < InfiniteTileWindow.MAX_SAMPLE) {
+            st.minimumSample = window.sample * 2
+            st.dropStaging()
+            displayBufferInvalid = true
+            st.consecutiveRetryFailures = 0
+            releaseReclaimableCaches(aggressive = true)
+            scheduleRender()
+        } else if (++st.consecutiveRetryFailures <= 3) {
+            scheduleRender()
+        }
+        return
+    }
     if (writtenRight <= writtenLeft || writtenBottom <= writtenTop) {
         // 命中了但一块都没写成 (JNI 失败/OOM): 当作无操作。
         clearRenderWrittenRect()
@@ -218,15 +272,23 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
         }
         return
     }
-    publishRenderWrittenRect(writtenLeft, writtenTop, writtenRight, writtenBottom)
+    frame?.commit(target, st, dirtyRects.last())
+    if (window == null) {
+        publishRenderWrittenRect(writtenLeft, writtenTop, writtenRight, writtenBottom)
+    } else {
+        publishRenderWrittenRect(
+            window.left + writtenLeft * window.sample, window.top + writtenTop * window.sample,
+            window.left + writtenRight * window.sample, window.top + writtenBottom * window.sample,
+        )
+    }
     if (traceOn) {
         PerfTrace.renderPath(
             if (anyFull) PerfTrace.PATH_FULL else PerfTrace.PATH_INCR,
             SystemClock.elapsedRealtimeNanos() - tStartNs,
             wrotePixels,
         )
-        // 纹理重传代理量: 只算本帧真正重写的瓦片。
-        PerfTrace.renderFlip(wrotePixels * 4L, wrotePixels)
+        // 局部合成减少引擎写入量，但 HWUI 仍需上传整张命中的瓦片。
+        PerfTrace.renderFlip(uploadedPixels * 4L, uploadedPixels)
     }
 
     // 暂存网格到这里才全部写完, 现在才交给 UI 线程。
@@ -248,7 +310,7 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
     val sink = realInkSink
     val published = st.published
     val kept =
-        sink != null && published != null &&
+        window == null && sink != null && published != null &&
             sink.presentTileFrame(
                 published,
                 dirtyRects,
@@ -325,7 +387,7 @@ private fun PaintViewModel.onTileRenderNoWork() {
         renderHandler?.postDelayed({ doRender() }, 4L)
     } else if (liquifyPresentation.isPending(liquifyPresentationGesture)) {
         val p = displayTiles.published
-        val snap = if (p != null) composeTileSnapshot(p.grid, p.tiles) else displayBitmap
+        val snap = if (p != null) composeTileSnapshot(p.bufferGrid, p.tiles) else displayBitmap
         snap?.let { liquifyPresentation.publish(liquifyPresentationGesture, it) }
         invalidateCanvasFromRender()
     }
@@ -334,7 +396,7 @@ private fun PaintViewModel.onTileRenderNoWork() {
         val p = displayTiles.published
         val st = displayTiles
         if (p != null && (displayBitmap == null || displayBitmap?.isRecycled == true || st.lastSnapshotTileRevision != tileRevision)) {
-            publishTileSnapshotIfNeeded(p.grid, p.tiles, force = true)
+            publishTileSnapshotIfNeeded(p.bufferGrid, p.tiles, force = true)
         }
     }
 }
@@ -348,15 +410,25 @@ private fun PaintViewModel.onTileRenderNoWork() {
 private fun PaintViewModel.ensureDisplayTileGrid(w: Int, h: Int): PublishedTiles? {
     val st = displayTiles
     val existing = st.published
+    if (coreInfinite) {
+        val current = (st.staging ?: existing)?.window
+        val window = st.requestedWindow?.withMinimumSample(current, st.minimumSample)
+            ?: InfiniteTileWindow.fit(current, 0, 0, w, h, st.minimumSample, st.windowTileBudget) ?: return null
+        return prepareInfiniteGrid(w, h, window)
+    }
     // displayBufferInvalid 覆盖"尺寸没变但文档换了"的情况 (加载工程、新建画布、动画导出),
     // 那些路径只置标志不置尺寸 —— 不重建就会留着上一份文档的瓦片像素。
-    if (existing != null && existing.grid.width == w && existing.grid.height == h && !displayBufferInvalid) {
+    if (existing != null && existing.window == null && !displayBufferInvalid &&
+        existing.grid.width == w && existing.grid.height == h
+    ) {
         st.dropStaging()
         return existing
     }
     // 上一帧已经为同一尺寸开好暂存网格但还没写完: 接着写它, 不重复分配。
     val staged = st.staging
-    if (staged != null && staged.grid.width == w && staged.grid.height == h && !displayBufferInvalid) {
+    if (staged != null && staged.window == null && !displayBufferInvalid &&
+        staged.grid.width == w && staged.grid.height == h
+    ) {
         return staged
     }
     val grid = DisplayTileGrid(w, h)
@@ -412,7 +484,9 @@ private fun PaintViewModel.ensureDisplayTileGrid(w: Int, h: Int): PublishedTiles
 /** 切回整图路径 (缩放回退 / 动画播放 / 回放页) 或换文档时丢掉瓦片网格。只在渲染线程调用。 */
 internal fun PaintViewModel.clearDisplayTileGrid() {
     val st = displayTiles
-    if (!st.hasAnyGrid) return
+    // An allocation failure can drop the first staging grid before anything was published.
+    // In that case the fallback sampling level still belongs to the previous document.
+    if (!st.hasAnyGrid && st.minimumSample == 1) return
     st.clear()
     // 瓦片帧已经取走了引擎脏区, 整图缓冲 (若还留着) 里的像素不再可信: 下次整图渲染强制全量。
     displayBufferInvalid = true
@@ -437,6 +511,7 @@ internal fun PaintViewModel.discardTileGridForDocumentSwitch() {
     // 也即将被放掉, 中间任何一帧都不该再拿上一份文档的像素顶上 (见 documentSwitchPending)。
     documentSwitchPending = true
     val st = displayTiles
+    st.requestedWindow = null
     val gen = st.requestDiscard()
     val rh = renderHandler
     if (rh == null) {

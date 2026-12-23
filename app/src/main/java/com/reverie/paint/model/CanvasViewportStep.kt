@@ -19,11 +19,12 @@ enum class CanvasViewportStep(val command: String, private val factor: Float, pr
      */
     fun apply(
         zoom: Float, rotation: Float, panX: Float, panY: Float, locked: Boolean,
+        minimumZoom: Float = 0.02f,
     ): CanvasViewportTransform? {
         if (locked || !zoom.isFinite() || zoom <= 0f || !rotation.isFinite() ||
             !panX.isFinite() || !panY.isFinite()) return null
         // 与 CanvasTouchView 的手势范围一致，边界处必须用实际倍率补偿平移。
-        val nextZoom = if (factor == 1f) zoom else (zoom * factor).coerceIn(0.02f, 128f)
+        val nextZoom = if (factor == 1f) zoom else (zoom * factor).coerceIn(minimumZoom, 128f)
         val ratio = nextZoom / zoom
         val radians = Math.toRadians(degrees.toDouble())
         val c = cos(radians).toFloat()

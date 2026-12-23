@@ -40,6 +40,7 @@ import com.reverie.paint.core.requestQuickShapePreview
 import com.reverie.paint.core.previewQuickShapeFrame
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.CanvasViewTransform
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.QuickShapeGeometry
@@ -165,6 +166,7 @@ internal fun QuickShapeEditor(
                                 second.id.value, second.position.x, second.position.y,
                                 size.width, size.height, zoom.value, panX.value, panY.value,
                                 vm.isViewTransformLocked,
+                                minimumZoom = CanvasFit.minimumZoom(vm.isInfiniteCanvas, scale),
                             )) {
                             onViewTransform(
                                 viewportGesture.zoom, rotation.value, viewportGesture.panX, viewportGesture.panY,

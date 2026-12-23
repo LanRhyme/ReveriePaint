@@ -346,8 +346,8 @@ object TemplateManager {
                         if (metaEntry != null) {
                             val metaText = zf.getInputStream(metaEntry).bufferedReader().readText()
                             val json = JSONObject(metaText)
-                            w = json.optInt("width", 1080)
-                            h = json.optInt("height", 1920)
+                            w = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasWidth" else "width", 1080)
+                            h = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasHeight" else "height", 1920)
                             dpi = json.optInt("dpi", 300)
                             layerCount = json.optJSONArray("layers")?.length() ?: 1
                             isAnimation = json.optJSONArray("layers")?.let { arr ->

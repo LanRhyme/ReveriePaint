@@ -189,4 +189,58 @@ internal object PngChunks {
         write(out, "IEND", ByteArray(0))
         return out.toByteArray()
     }
+
+    /** 按条带写入 RGBA PNG，调用方只提供指定数量的 ARGB 像素行。 */
+    fun writeArgbStrips(
+        output: java.io.OutputStream,
+        width: Int,
+        height: Int,
+        stripRows: Int,
+        metadata: List<NewChunk>,
+        readArgb: (top: Int, rows: Int, pixels: IntArray) -> Unit,
+    ) {
+        require(width > 0 && height > 0 && stripRows > 0)
+        require(width <= (Int.MAX_VALUE - 1) / 4 && stripRows <= Int.MAX_VALUE / width)
+        val chunk = ByteArrayOutputStream()
+        fun emit(type: String, bytes: ByteArray) {
+            chunk.reset()
+            write(chunk, type, bytes)
+            chunk.writeTo(output)
+        }
+        output.write(SIGNATURE)
+        emit("IHDR", ByteBuffer.allocate(13).putInt(width).putInt(height).put(8).put(6).array())
+        metadata.forEach { emit(it.type, it.data) }
+        val pixels = IntArray(width * stripRows)
+        val line = ByteArray(1 + width * 4)
+        val compressed = ByteArray(65536)
+        val stream = Deflater(Deflater.BEST_SPEED)
+        fun drain() {
+            val size = stream.deflate(compressed)
+            if (size > 0) emit("IDAT", if (size == compressed.size) compressed else compressed.copyOf(size))
+        }
+        try {
+            for (top in 0 until height step stripRows) {
+                val rows = minOf(stripRows, height - top)
+                readArgb(top, rows, pixels)
+                var i = 0
+                repeat(rows) {
+                    var pos = 1 // line[0] = PNG filter None
+                    repeat(width) {
+                        val argb = pixels[i++]
+                        line[pos++] = (argb ushr 16).toByte()
+                        line[pos++] = (argb ushr 8).toByte()
+                        line[pos++] = argb.toByte()
+                        line[pos++] = (argb ushr 24).toByte()
+                    }
+                    stream.setInput(line)
+                    while (!stream.needsInput()) drain()
+                }
+            }
+            stream.finish()
+            while (!stream.finished()) drain()
+            emit("IEND", ByteArray(0))
+        } finally {
+            stream.end()
+        }
+    }
 }

@@ -6,6 +6,7 @@ package com.reverie.paint.core
 
 import android.graphics.Bitmap
 import com.reverie.paint.model.DisplayTileGrid
+import com.reverie.paint.model.InfiniteTileWindow
 import java.util.concurrent.atomic.AtomicIntegerArray
 import java.util.concurrent.atomic.AtomicReferenceArray
 
@@ -18,13 +19,18 @@ import java.util.concurrent.atomic.AtomicReferenceArray
 internal class PublishedTiles(
     val grid: DisplayTileGrid,
     val tiles: AtomicReferenceArray<Bitmap?>,
+    val window: InfiniteTileWindow? = null,
 ) {
+    // grid 保持初始文档的坐标系，bufferGrid 才是本帧实际分配的瓦片范围。
+    val bufferGrid = window?.grid ?: grid
+    val windowFrame = if (window != null) InfiniteTileFrame(bufferGrid.tileCount) else null
+
     /**
      * 每张瓦片当前位图自换入以来有没有交给过 HWUI: [TILE_UNDRAWN] / [TILE_DRAWN] /
      * [TILE_WRITING] (渲染线程正在就地写)。没交给过的位图不在任何 DisplayList 里,
      * 渲染线程可以就地增量写, 省掉后备位图与整块拷贝 (运笔按住前缓冲时主画布不重绘, 最常见)。
      */
-    val drawnByView = AtomicIntegerArray(grid.tileCount)
+    val drawnByView = AtomicIntegerArray(bufferGrid.tileCount)
 
     /** UI 线程: 这张瓦片要交给 HWUI 了 (onDraw 画它之前调用)。 */
     fun markDrawn(idx: Int) {
@@ -35,6 +41,37 @@ internal class PublishedTiles(
         const val TILE_UNDRAWN = 0
         const val TILE_DRAWN = 1
         const val TILE_WRITING = 2
+    }
+}
+
+/**
+ * 无限画布的 JNI 在合成前先恢复更新区域的底色。只写后备位图，全部成功后一次提交，
+ * 避免 onDraw 读到清空中的瓦片或混合撤销前后的两组像素。锁内只交换引用。
+ */
+internal class InfiniteTileFrame(count: Int) {
+    val pending = arrayOfNulls<Bitmap>(count)
+    val drawing = arrayOfNulls<Bitmap>(count)
+    var background = 0
+        private set
+
+    /** 渲染线程调用。 */
+    fun commit(target: PublishedTiles, state: DisplayTileState, color: Int) {
+        synchronized(this) {
+            for (i in pending.indices) {
+                val next = pending[i] ?: continue
+                val old = target.tiles.getAndSet(i, next)
+                target.drawnByView.set(i, PublishedTiles.TILE_UNDRAWN)
+                if (old != null && state.staging !== target) state.retireToCooling(old)
+                pending[i] = null
+            }
+            background = color
+        }
+    }
+
+    /** UI 线程调用，返回与本帧一致的底色。绘制完毕后释放 drawing 中的引用。 */
+    fun capture(target: PublishedTiles): Int = synchronized(this) {
+        for (i in drawing.indices) drawing[i] = target.tiles.get(i)
+        background
     }
 }
 
@@ -55,6 +92,14 @@ internal class PublishedTiles(
  *    允许通过 CAS 原子抢占为 TILE_WRITING 并原地增量写入。
  */
 internal class DisplayTileState {
+    val windowTileBudget = InfiniteTileWindow.tileBudget(Runtime.getRuntime().maxMemory())
+    @Volatile var requestedWindow: InfiniteTileWindow? = null
+    var minimumSample = 1
+
+    // 引擎可能在一次屏幕刷新间隔内提交多批次笔迹，不能把这些批次当作多个 HWUI 帧。
+    @Volatile var windowDrawCount = 0
+    private var lastCooledDraw = 0
+
     // 仅渲染线程访问，复用同一画布进行瓦片复制和快照拼接。
     val copyCanvas by lazy(LazyThreadSafetyMode.NONE) { android.graphics.Canvas() }
     val copyPaint by lazy(LazyThreadSafetyMode.NONE) {
@@ -97,6 +142,8 @@ internal class DisplayTileState {
 
     /** 退休一张位图进入冷却期 (从 stage0 开始)。 */
     fun retireToCooling(b: Bitmap) {
+        // 全视口重绘时仅保留有限数量的候选位图。其余交给 GC，不提前回收 HWUI 的引用。
+        if (published?.window != null && spareCoolingStage0.size >= 8) return
         if (!b.isRecycled) {
             spareCoolingStage0.add(b)
         }
@@ -115,6 +162,7 @@ internal class DisplayTileState {
     var hitScratch = IntArray(0)
         private set
     val dirtyRects = IntArray(DIRTY_CAP * 4)
+    val windowDirtyRects = IntArray(DIRTY_CAP * 4 + 1)
     val written = IntArray(4)
 
     // 参考窗口/液化需要"一张整图": 瓦片路径下按需拼进快照。
@@ -148,9 +196,13 @@ internal class DisplayTileState {
     }
 
     /** 渲染线程: 开一份新的暂存网格。 */
-    fun beginStaging(grid: DisplayTileGrid, tiles: AtomicReferenceArray<Bitmap?>) {
-        val count = grid.tileCount
-        staging = PublishedTiles(grid, tiles)
+    fun beginStaging(
+        grid: DisplayTileGrid,
+        tiles: AtomicReferenceArray<Bitmap?>,
+        window: InfiniteTileWindow? = null,
+    ) {
+        val count = tiles.length()
+        staging = PublishedTiles(grid, tiles, window)
         needsFullWrite = BooleanArray(count) { true }
         touched = BooleanArray(count)
         hitList = IntArray(count)
@@ -209,6 +261,7 @@ internal class DisplayTileState {
 
     /** 渲染线程: 丢掉全部网格与池 (切回整图路径 / 换文档)。 */
     fun clear() {
+        minimumSample = 1
         if (published != null || staging != null) generation++
         published = null
         staging = null
@@ -227,6 +280,11 @@ internal class DisplayTileState {
 
     /** 渲染线程: 每帧开头推移多帧冷却阶段，最老的 stage2 晋升进入 spareReady。 */
     fun promoteCooledSpares() {
+        if (published?.window != null) {
+            val draw = windowDrawCount
+            if (draw == lastCooledDraw) return
+            lastCooledDraw = draw
+        }
         if (!spareCoolingStage2.isEmpty()) {
             for (b in spareCoolingStage2) {
                 if (spareReady.size < SPARE_CAP && !b.isRecycled) {

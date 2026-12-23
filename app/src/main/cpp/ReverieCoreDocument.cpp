@@ -141,11 +141,10 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
         return false;
     }
 
-    m_infiniteCanvas = infiniteCanvas;
-
     // 插件 dab 会话的事务绑定旧图像, 先回滚再换文档
     cancelVectorPreview();
     pluginStrokeCancel();
+    setInfiniteCanvas(infiniteCanvas);
 
     // Release any previous document. KisImage destructor frees its owned undo store,
     // so m_undoStore must be reset to nullptr to prevent dangling pointer access.
@@ -237,7 +236,8 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     if (!bg) {
         return false;
     }
-    bg->original()->fill(QRect(0, 0, width, height), bgKoColor);
+    // Infinite documents use the projection color. No raster allocation for empty paper.
+    if (!infiniteCanvas) bg->original()->fill(QRect(0, 0, width, height), bgKoColor);
     bg->original()->setDirty();
     bg->setUserLocked(true);
     bg->setAlphaLocked(true);
@@ -533,25 +533,25 @@ void ReverieCore::setBackgroundColor(quint32 color, bool commit)
             m_backgroundColorDragStart = m_backgroundColor;
         }
         applyBackgroundColorInternal(qc);
-        dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
+        if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
         dev->setDirty();
     } else {
         QColor oldColor = m_backgroundColor;
         if (m_backgroundColorDragging) {
             m_backgroundColorDragging = false;
             oldColor = m_backgroundColorDragStart;
-            dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(oldColor, cs));
+            if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(oldColor, cs));
         }
         if (oldColor != qc) {
             beginUndoMacro(QStringLiteral("修改背景颜色"));
             KisTransaction txn(kundo2_i18n("Change Background Color"), dev);
-            dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
+            if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
             dev->setDirty();
             txn.commit(image->undoAdapter());
             pushUndoCommand(new SetBackgroundColorCommand(this, oldColor, qc));
             endUndoMacro();
         } else {
-            dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
+            if (!m_infiniteCanvas) dev->fill(QRect(0, 0, image->width(), image->height()), KoColor(qc, cs));
             dev->setDirty();
         }
         applyBackgroundColorInternal(qc);

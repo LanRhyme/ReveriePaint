@@ -8,6 +8,7 @@
  * group 无数据文件), 与 saveRevp/saveKra 的既有条目一一对应。
  */
 #include "ReverieCoreInternal.h"
+#include "RevpSparseDevice.h"
 #include "ReverieCoreLayerExtras.h"
 #include <functional>
 #include <QXmlStreamWriter>
@@ -119,7 +120,7 @@ void writeFilterAttrs(QXmlStreamWriter &w, const KisFilterConfigurationSP cfg)
 } // namespace
 
 // 写一个节点的开始标签 + 属性 (不含子节点)。i 是它在 m_layers 里的下标, 供 filename 使用。
-static void writeLayerElementAttributes(QXmlStreamWriter &w, const ReverieCore::LayerEntry &e, int i)
+static void writeLayerElementAttributes(QXmlStreamWriter &w, const ReverieCore::LayerEntry &e, int i, bool sparse)
 {
     // 预填色颜料层仍保存像素，不能按 generator 重建而丢失后续笔画
     const bool paintFill = e.node && reverie::layerProperty(&*e.node, "reverie_is_fill").toBool();
@@ -129,7 +130,8 @@ static void writeLayerElementAttributes(QXmlStreamWriter &w, const ReverieCore::
     writeCommonAttrs(w, e);
     if (!e.isGroup && e.nodeType != ReverieCore::NodeTypeAdjustment) {
         // 数据文件名与 saveRevp/saveKra 的逐层 PNG 循环一致(含跳组空洞)
-        w.writeAttribute("filename", QString("layer_%1.png").arg(i, 3, 10, QChar('0')));
+        const QString file = sparse ? QStringLiteral("layer_%1.tiles") : QStringLiteral("layer_%1.png");
+        w.writeAttribute("filename", file.arg(i, 3, 10, QChar('0')));
     }
     if (e.nodeType == ReverieCore::NodeTypeAdjustment) {
         if (KisAdjustmentLayer *al = dynamic_cast<KisAdjustmentLayer *>(e.node)) {
@@ -160,6 +162,7 @@ void ReverieCore::writeLayersXml(QString *out)
     w.setAutoFormattingIndent(1);
     w.writeStartDocument();
     w.writeStartElement("layers");
+    if (m_infiniteCanvas) w.writeAttribute("raster", "tiles-v1");
 
     // 嵌套关系**直接照节点树的父子关系写**, 不再用 LayerEntry::depth 反推。
     // 原因: depth 是给 UI 缩进用的显示深度, 与真实父子关系并不一致 —— 透明度蒙版在
@@ -182,7 +185,7 @@ void ReverieCore::writeLayersXml(QString *out)
             const auto it = indexOfNode.constFind(node.data());
             const bool known = (it != indexOfNode.constEnd());
             if (known) {
-                writeLayerElementAttributes(w, m_layers[it.value()], it.value());
+                writeLayerElementAttributes(w, m_layers[it.value()], it.value(), m_infiniteCanvas);
             }
             if (node->childCount() > 0) {
                 writeChildren(node);
@@ -255,6 +258,22 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
     bool bg = false;
     // PNG 解码延迟到解析完成后多核并行 (见 LayerPixelLoader, ReverieCoreInternal.h)
     LayerPixelLoader loader;
+    const bool sparse = r.attributes().value("raster") == QLatin1String("tiles-v1");
+    auto loadRaster = [&](KisPaintDeviceSP dev) {
+        const QString fn = r.attributes().value("filename").toString();
+        if (sparse) return reverie::sparse::readDevice(store, fn, dev);
+        if (fn.isEmpty() || !store->open(fn)) return true;
+        PendingLayerPixels job;
+        job.dev = dev;
+        job.pngBytes = readStoreEntryBytes(store);
+        store->close();
+        if (!job.pngBytes.isEmpty()) {
+            job.hasPng = true;
+            job.hasData = true;
+            loader.stage(job);
+        }
+        return true;
+    };
 
     auto isMaskElement = [](const QStringView &name) {
         return name == QLatin1String("transparencymask") || name == QLatin1String("filtermask") ||
@@ -385,20 +404,7 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                     }
                     store->close();
                 }
-                const QString fn = r.attributes().value("filename").toString();
-                QByteArray png;
-                if (!fn.isEmpty() && store->open(fn)) {
-                    png = readStoreEntryBytes(store);
-                    store->close();
-                }
-                if (!png.isEmpty()) {
-                    PendingLayerPixels job;
-                    job.dev = pl->original();
-                    job.pngBytes = png;
-                    job.hasPng = true;
-                    job.hasData = true;
-                    loader.stage(job);
-                }
+                if (!loadRaster(pl->original())) return false;
                 node = pl;
             } else if (name == QLatin1String("group")) {
                 node = new KisGroupLayer(image, nodeName.isEmpty() ? QStringLiteral("图层组") : nodeName, 255, cs);
@@ -439,46 +445,18 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                     // offset 必须先于像素写回 (见 paintlayer 分支说明)
                     applyCommonAttrs(fallback);
                     attrsApplied = true;
-                    const QString filename = a.value("filename").toString();
-                    if (!filename.isEmpty() && store->open(filename)) {
-                        PendingLayerPixels job;
-                        job.dev = fallback->original();
-                        job.pngBytes = readStoreEntryBytes(store);
-                        job.hasPng = !job.pngBytes.isEmpty();
-                        job.hasData = job.hasPng;
-                        store->close();
-                        loader.stage(job);
-                    }
+                    if (!loadRaster(fallback->original())) return false;
                     node = fallback;
                 }
             } else if (name == QLatin1String("clonelayer")) {
                 // v1 限制: 克隆层源关系未序列化, 回退为颜料层保结构
-                const QString fn = r.attributes().value("filename").toString();
-                QByteArray png;
-                if (!fn.isEmpty() && store->open(fn)) {
-                    png = readStoreEntryBytes(store);
-                    store->close();
-                }
                 KisPaintLayerSP pl = new KisPaintLayer(image, nodeName, 255, cs);
                 // offset 必须先于像素写回 (见 paintlayer 分支说明)
                 applyCommonAttrs(pl);
                 attrsApplied = true;
-                if (!png.isEmpty()) {
-                    PendingLayerPixels job;
-                    job.dev = pl->original();
-                    job.pngBytes = png;
-                    job.hasPng = true;
-                    job.hasData = true;
-                    loader.stage(job);
-                }
+                if (!loadRaster(pl->original())) return false;
                 node = pl;
             } else if (name == QLatin1String("transparencymask")) {
-                const QString fn = r.attributes().value("filename").toString();
-                QByteArray png;
-                if (!fn.isEmpty() && store->open(fn)) {
-                    png = readStoreEntryBytes(store);
-                    store->close();
-                }
                 // 原生 KisTransparencyMask (alpha8): 挂到宿主图层/组之下。空蒙版按
                 // defaultPixel(白) 全透光, 无需铺白底; 像素经 LayerPixelLoader 按 gray*alpha 写回。
                 nodeParent = maskParentNode();
@@ -488,14 +466,7 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                 }
                 applyCommonAttrs(tmask);
                 attrsApplied = true;
-                if (!png.isEmpty()) {
-                    PendingLayerPixels job;
-                    job.dev = tmask->paintDevice();
-                    job.pngBytes = png;
-                    job.hasPng = true;
-                    job.hasData = true;
-                    loader.stage(job);
-                }
+                if (!loadRaster(tmask->paintDevice())) return false;
                 node = tmask;
             } else if (name == QLatin1String("filtermask")) {
                 nodeParent = maskParentNode();

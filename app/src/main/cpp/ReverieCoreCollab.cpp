@@ -8,11 +8,14 @@
 #include "ReverieCoreCollab.h"
 #include "ReverieCoreCollabLayers.h"
 #include "CollabUndoWatermarks.h"
+#include "CollabSnapshot.h"
 #include "ReverieCoreLayerExtras.h"
 #include "StrokePaintInfo.h"
 #include "PaintOpTraits.h"
 
 #include <utility>
+#include <KisRegion.h>
+#include <QRegion>
 #include <arpa/inet.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -107,8 +110,9 @@ void resolveRelayIpMap(
     }
 }
 
-constexpr quint32 kCollabProtoVersion = 1;
-constexpr int kSnapshotChunkBytes = 16 * 1024;
+constexpr quint32 kCollabProtoVersion = 2; // signed tiles and sparse snapshots
+constexpr int kReceiveWindow = 1024 * 1024;
+constexpr int kQueuedEditLimit = 72 * 1024 * 1024; // allow one 64 MiB patch + framing
 constexpr int kBrushChunkBytes = 16 * 1024;
 constexpr int kCtrlLargeChunkBytes = 48 * 1024;
 constexpr int kStarMaxPeers = 10;
@@ -117,6 +121,7 @@ constexpr qint64 kLocalUndoMaxBytes = 48 * 1024 * 1024;
 constexpr int kHistoryCap = 512;
 constexpr qint64 kHistoryMaxBytes = 128 * 1024 * 1024;
 constexpr int kHostSeqHistoryLimit = 512;
+constexpr int kHostSeqHistoryBytes = 16 * 1024 * 1024;
 
 enum WireMsgType : quint8 {
     MsgCursor = 0x01,
@@ -143,6 +148,7 @@ struct InboundPacket {
     QString fromPeerId;
     QByteArray data;
     bool isLiveChannel = false;
+    bool disconnected = false;
 };
 
 struct CursorEntry {
@@ -268,12 +274,10 @@ struct PeerLink {
 
 struct IncomingSnapshotAssembly {
     quint64 docSeq = 0;
-    quint32 totalBytes = 0;
-    quint32 totalChunks = 0;
-    QByteArray expectedSha256;
-    QVector<QByteArray> chunks;
-    quint32 receivedChunks = 0;
-    bool active = false;
+    std::unique_ptr<collab_snapshot::Sink> sink;
+    // Older hosts could prioritize edits over snapshot chunks.
+    QVector<InboundPacket> deferred;
+    qint64 deferredBytes = 0;
 };
 
 struct IncomingBrushAssembly {
@@ -512,15 +516,6 @@ bool extractHelloPeerId(const QByteArray &raw, QString *peerIdOut)
     return true;
 }
 
-bool isHighPriorityWireMsg(const QByteArray &bytes)
-{
-    if (bytes.isEmpty()) return true;
-    const quint8 t = quint8(bytes.at(0));
-    // Tiles, including initial layer pixels, must stay in the same FIFO as edits
-    // and undo requests. Priority is assigned before splitting a large packet.
-    return t != MsgSnapshotBegin && t != MsgSnapshotChunk && t != MsgLargeChunk;
-}
-
 /** 计算两个同格式绘图层之间真实发生变化的最小包围盒 (64 行带宽 memcmp 快速跳过未变行) */
 QRect computeDeviceDiffRect(const KisPaintDeviceSP &beforeDev,
                             const KisPaintDeviceSP &afterDev,
@@ -677,6 +672,7 @@ public:
 
     const QString &selfPeerId() const { return m_selfPeerId; }
     bool isHost() const { return m_isHost; }
+    bool documentReady() const { return m_hasLoadedSnapshot; }
     bool isActive() const { return m_active; }
 
     bool start(const QString &roomCode,
@@ -705,8 +701,12 @@ public:
         m_localStrokeSeq = 0;
         m_nextLocalOpId = 0;
         m_hasLoadedSnapshot = m_isHost;
+        m_snapshotRequested = false;
+        m_encoding.reset();
+        m_lastSnapshot.reset();
         m_lastWatchdogMs = 0;
         m_seqHistory.clear();
+        m_seqHistoryBytes = 0;
         m_myUndoSteps.clear();
         m_myUndoCursor = 0;
         m_historyOps.clear();
@@ -767,6 +767,7 @@ public:
         {
             std::lock_guard<std::mutex> lock(m_inMutex);
             m_inboundQueue.clear();
+            m_inboundBytes = 0;
         }
         {
             std::lock_guard<std::mutex> lock(m_uiMutex);
@@ -786,7 +787,7 @@ public:
         }
     }
 
-    void clearDocumentBoundState()
+    void clearDocumentBoundState(bool preserveOperationIds = false)
     {
         m_layerEdit = {};
         m_layerEditDepth = 0;
@@ -800,7 +801,11 @@ public:
         m_pendingLocalStrokeOp = CollabHistoryOp{};
         m_myUndoSteps.clear();
         m_myUndoCursor = 0;
-        m_nextLocalOpId = 0;
+        // A full resync replaces the document, but the host still knows this
+        // peer's previous operation IDs. Reusing one could undo the wrong edit.
+        if (!preserveOperationIds) m_nextLocalOpId = 0;
+        m_localStrokeLayerUuid.clear();
+        m_localSentSampleCount = 0;
         m_historyOps.clear();
         m_nextHistorySeq = 0;
         m_historyBytes = 0;
@@ -849,6 +854,7 @@ public:
             std::lock_guard<std::mutex> lock(m_cursorMutex);
             m_cursors.remove(peerId);
         }
+        if (peerId == m_hostPeerId) m_incomingSnapshot = {};
         cancelRemoteStrokesForPeer(peerId);
         purgeIncomingLargeForPeer(peerId);
         if (m_isHost) {
@@ -859,6 +865,12 @@ public:
     void onHostChanged(const QString &newHostPeerId)
     {
         if (!m_active || newHostPeerId.isEmpty()) return;
+        m_incomingSnapshot = {};
+        m_snapshotRequested = false;
+        m_encoding.reset();
+        m_lastSnapshot.reset();
+        m_seqHistory.clear();
+        m_seqHistoryBytes = 0;
         const bool wasHost = m_isHost;
         m_hostPeerId = newHostPeerId;
         m_isHost = (m_selfPeerId == newHostPeerId);
@@ -901,6 +913,12 @@ public:
         wakeNetThread();
 
         if (m_isHost && !wasHost) {
+            if (!documentReady()) {
+                // Neither the placeholder nor the previous document is an
+                // authoritative baseline. Wait for a different host or exit.
+                failSnapshot(QStringLiteral("host_not_ready"));
+                return;
+            }
             m_hostGlobalSeq = m_lastAppliedSeq;
             pushUiEvent(QJsonObject{
                 {QStringLiteral("type"), QStringLiteral("host_migrated")},
@@ -1090,8 +1108,19 @@ public:
 
         const bool hadSymmetry = m_core->m_mirrorLiveStarted;
         const bool usePatchOnly = m_localStrokeLiveMuted || hadSymmetry;
-        const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
+        const QRect docRect = m_core->paintingBounds();
         const int idx = m_core->layerIndexByUuid(m_localBeforeLayerUuid);
+        if (m_core->isInfiniteCanvas() && (hadSymmetry || dirtyRect.isEmpty() ||
+            qint64(dirtyRect.width()) * dirtyRect.height() > 4 * 1024 * 1024)) {
+            // A mirrored or long diagonal stroke can span miles of unpainted pixels.
+            // Cancel the preview, then send only changed blocks under one undo ID.
+            const auto before = m_localBeforeDev;
+            const auto strokeId = m_localStrokeSeq;
+            onLocalStrokeCancel();
+            m_core->m_collabPendingSamples.clear();
+            recordLocalToolBatch({{idx, before}}, {hadSymmetry ? QRect() : dirtyRect}, false, strokeId);
+            return;
+        }
         if (m_localStrokeUsePatch) {
             // Bound each diff even for long diagonal strokes (>64 MiB bounding box).
             // The batch drops unchanged tiles and shares one undo ID across all patches.
@@ -1231,6 +1260,7 @@ public:
 
     void beginLayerEdit(bool macroOnly)
     {
+        if (!documentReady()) return;
         ++m_layerEditDepth;
         if (macroOnly || m_layerEdit.layers) return;
         m_layerEdit.layers = std::make_shared<CollabLayerHistory>();
@@ -1254,8 +1284,8 @@ public:
                               bool isEraserLike,
                               quint32 clientOpId = 0)
     {
-        if (!m_active || !m_core->m_document || beforeList.isEmpty()) return;
-        const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
+        if (!m_active || !documentReady() || !m_core->m_document || beforeList.isEmpty()) return;
+        const QRect docRect = m_core->paintingBounds();
         if (docRect.isEmpty()) return;
 
         const bool compound = m_layerEdit.layers && !clientOpId;
@@ -1277,6 +1307,7 @@ public:
                 ? hintRects[i].intersected(docRect)
                 : (beforeDev->exactBounds() | afterDev->exactBounds()).intersected(docRect);
             if (searchRect.isEmpty()) {
+                if (m_core->isInfiniteCanvas()) continue;
                 searchRect = docRect;
             }
             // A large merge can exceed the single-patch limit. Keep its tiles
@@ -1320,7 +1351,17 @@ public:
                 localSubs.append(CollabLocalSubOp(op));
                 historyOps.append(std::move(op));
             };
-            if (qint64(searchRect.width()) * searchRect.height() * pxSize <= 64LL * 1024 * 1024) {
+            if (m_core->isInfiniteCanvas() && qint64(searchRect.width()) * searchRect.height() > 1024 * 1024) {
+                const auto occupied = (beforeDev->region().toQRegion() | afterDev->region().toQRegion())
+                                          .intersected(searchRect);
+                for (const auto &part : occupied) {
+                    for (int y = part.top(); y <= part.bottom(); y += 512) {
+                        for (int x = part.left(); x <= part.right(); x += 512) {
+                            recordRect(QRect(x, y, 512, 512).intersected(part));
+                        }
+                    }
+                }
+            } else if (qint64(searchRect.width()) * searchRect.height() * pxSize <= 64LL * 1024 * 1024) {
                 recordRect(searchRect);
             } else {
                 constexpr int kTile = 1024;
@@ -1343,7 +1384,7 @@ public:
 
     void emitLayerOp(int opKind, int index, const QString &extraStr, double extraVal, int extraInt)
     {
-        if (!m_active) return;
+        if (!m_active || !documentReady()) return;
 
         // 协同模式下新建图层自动设定本人为默认拥有者 (Magma 专属图层默认值)
         QString targetUuid;
@@ -1430,44 +1471,53 @@ public:
         if (e.uuid.isEmpty() || e.isGroup || e.background) return;
         KisPaintDeviceSP dev = m_core->layerPaintDeviceFor(e);
         if (!dev) return;
-        const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
+        const QRect docRect = m_core->paintingBounds();
         const bool isMask = (e.nodeType == ReverieCore::NodeTypeTransparencyMask);
         // A fully black mask can have empty alpha bounds. Its zeroes must still
         // replace the receiver's white defaults when undo restores the mask.
         QRect ext = isMask ? dev->extent() : dev->exactBounds();
-        if (isMask && dev->defaultPixel().data()[0] != 0xff) ext = docRect;
+        if (isMask && dev->defaultPixel().data()[0] != 0xff)
+            ext |= QRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
         ext = ext.intersected(docRect);
         if (ext.isEmpty()) return;
         const quint8 defaultByte = isMask ? 0xFF : 0x00;
         const int pxSize = int(dev->pixelSize());
         constexpr int kTile = 512;
-        for (int ty = ext.top(); ty <= ext.bottom(); ty += kTile) {
-            const int h = qMin(kTile, ext.bottom() - ty + 1);
-            for (int tx = ext.left(); tx <= ext.right(); tx += kTile) {
-                const int w = qMin(kTile, ext.right() - tx + 1);
-                const QRect tileRect(tx, ty, w, h);
-                const qint64 byteCount = qint64(w) * h * pxSize;
-                if (byteCount <= 0 || byteCount > 64LL * 1024 * 1024) continue;
-                QByteArray raw(int(byteCount), 0);
-                dev->readBytes(reinterpret_cast<quint8 *>(raw.data()), tx, ty, w, h);
-                bool differsFromDefault = false;
-                const quint8 *ptr = reinterpret_cast<const quint8 *>(raw.constData());
-                for (qint64 i = 0; i < byteCount; ++i) {
-                    if (ptr[i] != defaultByte) {
-                        differsFromDefault = true;
-                        break;
+        QRegion regions(ext);
+        if (m_core->isInfiniteCanvas()) {
+            regions = dev->region().toQRegion().intersected(docRect);
+            if (isMask && dev->defaultPixel().data()[0] != 0xff)
+                regions += QRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
+        }
+        for (const QRect &part : regions) {
+            for (int ty = part.top(); ty <= part.bottom(); ty += kTile) {
+                const int h = qMin(kTile, part.bottom() - ty + 1);
+                for (int tx = part.left(); tx <= part.right(); tx += kTile) {
+                    const int w = qMin(kTile, part.right() - tx + 1);
+                    const QRect tileRect(tx, ty, w, h);
+                    const qint64 byteCount = qint64(w) * h * pxSize;
+                    if (byteCount <= 0 || byteCount > 64LL * 1024 * 1024) continue;
+                    QByteArray raw(int(byteCount), 0);
+                    dev->readBytes(reinterpret_cast<quint8 *>(raw.data()), tx, ty, w, h);
+                    bool differsFromDefault = false;
+                    const quint8 *ptr = reinterpret_cast<const quint8 *>(raw.constData());
+                    for (qint64 i = 0; i < byteCount; ++i) {
+                        if (ptr[i] != defaultByte) {
+                            differsFromDefault = true;
+                            break;
+                        }
                     }
+                    if (!differsFromDefault) continue;
+                    emitTilePatchPacket(e.uuid, tileRect, qCompress(raw, 4), /*clientOpId=*/0, /*isEraserLike=*/false);
                 }
-                if (!differsFromDefault) continue;
-                emitTilePatchPacket(e.uuid, tileRect, qCompress(raw, 4), /*clientOpId=*/0, /*isEraserLike=*/false);
             }
         }
     }
 
-    bool canUndo() const { return m_myUndoCursor > 0; }
-    bool canRedo() const { return m_myUndoCursor < m_myUndoSteps.size(); }
-    int undoCount() const { return m_myUndoCursor; }
-    int redoCount() const { return m_myUndoSteps.size() - m_myUndoCursor; }
+    bool canUndo() const { return undoCount() > 0; }
+    bool canRedo() const { return redoCount() > 0; }
+    int undoCount() const { return documentReady() ? m_myUndoCursor : 0; }
+    int redoCount() const { return documentReady() ? m_myUndoSteps.size() - m_myUndoCursor : 0; }
 
     bool undo() { return replayLocalStep(false); }
     bool redo() { return replayLocalStep(true); }
@@ -1596,6 +1646,7 @@ public:
 
     void resetPeerConnection(const QString &peerId, bool keepLinkMeta)
     {
+        if (peerId == m_hostPeerId) m_incomingSnapshot = {};
         bool pushDisconnected = false;
         {
             std::lock_guard<std::mutex> lock(m_netMutex);
@@ -1641,16 +1692,29 @@ public:
         QVector<InboundPacket> batch;
         {
             std::lock_guard<std::mutex> lock(m_inMutex);
-            if (m_inboundQueue.isEmpty()) return false;
             batch.swap(m_inboundQueue);
+            m_inboundBytes = 0;
         }
 
+        if (!batch.isEmpty()) wakeNetThread();
         bool visualDirty = false;
         for (const InboundPacket &pkt : batch) {
+            if (pkt.disconnected) {
+                purgeIncomingLargeForPeer(pkt.fromPeerId);
+                if (pkt.fromPeerId == m_hostPeerId && m_incomingSnapshot.sink) {
+                    m_incomingSnapshot = {};
+                    pushUiEvent(QJsonObject{{"type", QStringLiteral("snapshot_progress")}, {"received", 0}, {"total", 0}});
+                }
+                continue;
+            }
             if (handleInboundPacket(pkt)) {
                 visualDirty = true;
             }
         }
+        if (m_isHost && m_encoding && m_encoding->done.load(std::memory_order_acquire)) {
+            finishSnapshotEncoding();
+        }
+        if (m_isHost && m_snapshotRequested && !m_encoding) servePendingSnapshots();
         return visualDirty;
     }
 
@@ -1693,6 +1757,13 @@ public:
             ++it;
         }
         return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+    }
+
+    void collectRemotePreviewRegion(QRegion &region) const
+    {
+        for (auto *stroke : std::as_const(m_remoteStrokes)) {
+            if (stroke && stroke->previewDev) region += stroke->previewDev->region().toQRegion();
+        }
     }
 
     bool hasRemotePreviewForLayer(const QString &layerUuid) const
@@ -1787,7 +1858,7 @@ private:
     QString m_snapshotTempPath;
 
     quint64 m_hostGlobalSeq = 0;
-    quint64 m_lastAppliedSeq = 0;
+    std::atomic<quint64> m_lastAppliedSeq{0};
     quint32 m_localStrokeSeq = 0;
     quint32 m_simStrokeSeq = 0;
 
@@ -1811,8 +1882,16 @@ private:
         bool handshakeDone = false;
         qint64 connectStartedMs = 0;
         qint64 handshakeDeadlineMs = 0;
-        std::deque<TxFrame> hiTx;
-        std::deque<TxFrame> loTx;
+        // Empty queue entry is a lazy snapshot barrier. All subsequent actions
+        // (including large-packet fragments) follow the final chunk in order.
+        std::deque<QByteArray> tx;
+        qint64 queuedBytes = 0;
+        bool waitingHello = false;
+        bool incompatible = false;
+        bool wantsSnapshot = false;
+        bool encodingSnapshot = false;
+        std::shared_ptr<const collab_snapshot::Source> source;
+        quint32 nextChunk = 0;
         TxFrame curTx;
         bool hasCurTx = false;
         RxFrameState rx;
@@ -1853,6 +1932,7 @@ private:
 
     std::mutex m_inMutex;
     QVector<InboundPacket> m_inboundQueue;
+    qint64 m_inboundBytes = 0;
 
     std::mutex m_uiMutex;
     QVector<QString> m_uiEvents;
@@ -1871,7 +1951,15 @@ private:
     IncomingSnapshotAssembly m_incomingSnapshot;
 
     qint64 m_lastWatchdogMs = 0;
-    bool m_hasLoadedSnapshot = false;
+    std::atomic<bool> m_hasLoadedSnapshot{false};
+    struct SnapshotJob {
+        std::shared_ptr<const collab_snapshot::Source> source;
+        std::atomic<bool> done{false};
+        bool reusable = true; // engine thread only
+    };
+    std::shared_ptr<SnapshotJob> m_encoding;
+    bool m_snapshotRequested = false;
+    std::weak_ptr<const collab_snapshot::Source> m_lastSnapshot;
 
     void wakeNetThread()
     {
@@ -1893,26 +1981,22 @@ private:
             ds << kCollabProtoVersion;
         } else {
             writeUtf8(ds, m_selfName);
-            ds << kCollabProtoVersion << m_lastAppliedSeq << quint8(m_hasLoadedSnapshot ? 0 : 1);
+            ds << kCollabProtoVersion << m_lastAppliedSeq.load() << quint8(m_hasLoadedSnapshot ? 0 : 1);
         }
         return hello;
     }
 
-    static void enqueueFrameToConn(SocketPeerConn &conn, const QByteArray &bytes, bool highPriority)
+    static void enqueueFrameToConn(SocketPeerConn &conn, const QByteArray &bytes)
     {
         if (bytes.isEmpty() || bytes.size() > kMaxWireFrameBytes) return;
-        TxFrame frame;
-        const quint32 len = quint32(bytes.size());
-        frame.hdr[0] = uint8_t((len >> 24) & 0xFF);
-        frame.hdr[1] = uint8_t((len >> 16) & 0xFF);
-        frame.hdr[2] = uint8_t((len >> 8) & 0xFF);
-        frame.hdr[3] = uint8_t(len & 0xFF);
-        frame.payload = bytes;
-        if (highPriority) {
-            conn.hiTx.push_back(std::move(frame));
-        } else {
-            conn.loTx.push_back(std::move(frame));
+        if (conn.queuedBytes + bytes.size() > kQueuedEditLimit || conn.tx.size() >= 8192) {
+            // Never silently skip an ordered edit. A stalled reader reconnects
+            // using its last applied sequence and the normal replay path.
+            shutdown(conn.fd, SHUT_RDWR);
+            return;
         }
+        conn.queuedBytes += bytes.size();
+        conn.tx.push_back(bytes);
     }
 
     void runP2pWatchdog()
@@ -1928,7 +2012,7 @@ private:
             auto it = m_peers.find(m_hostPeerId);
             if (it == m_peers.end()) return;
             if (it->ctrlOpen) {
-                if (!m_hasLoadedSnapshot && !m_incomingSnapshot.active &&
+                if (!m_hasLoadedSnapshot && !m_incomingSnapshot.sink &&
                     it->ctrlOpenedAtMs > 0 && now - it->lastSnapshotReqAtMs >= 4000) {
                     it->lastSnapshotReqAtMs = now;
                     needSnapshotReq = true;
@@ -2037,6 +2121,7 @@ private:
                         rx.hdrPos = 0;
                         rx.len = 0;
                         rx.pos = 0;
+                        if (framesOut.size() >= 32) return 0;
                     }
                     continue;
                 }
@@ -2050,21 +2135,31 @@ private:
 
     static int flushSocketTx(SocketPeerConn &conn)
     {
-        for (;;) {
+        // Limit time holding m_netMutex so a fast join cannot monopolize the network loop.
+        for (int sent = 0; sent < 32; ++sent) {
             if (!conn.hasCurTx) {
-                if (!conn.hiTx.empty()) {
-                    conn.curTx = std::move(conn.hiTx.front());
-                    conn.hiTx.pop_front();
-                    conn.curTx.offset = 0;
-                    conn.hasCurTx = true;
-                } else if (!conn.loTx.empty()) {
-                    conn.curTx = std::move(conn.loTx.front());
-                    conn.loTx.pop_front();
-                    conn.curTx.offset = 0;
-                    conn.hasCurTx = true;
+                if (conn.tx.empty()) return 0;
+                if (conn.tx.front().isEmpty()) {
+                    if (conn.encodingSnapshot) return 0;
+                    if (!conn.source) return -1;
+                    const auto chunk = conn.source->read(conn.nextChunk);
+                    if (chunk.isEmpty()) return -1;
+                    conn.curTx.payload = packMsgHeader(MsgSnapshotChunk);
+                    QDataStream ds(&conn.curTx.payload, QIODevice::Append);
+                    ds.setByteOrder(QDataStream::LittleEndian);
+                    ds << conn.nextChunk << chunk;
+                    if (++conn.nextChunk == collab_snapshot::chunkCount(conn.source->size)) {
+                        conn.tx.pop_front();
+                        conn.source.reset();
+                    }
                 } else {
-                    return 0;
+                    conn.curTx.payload = std::move(conn.tx.front());
+                    conn.tx.pop_front();
+                    conn.queuedBytes -= conn.curTx.payload.size();
                 }
+                qToBigEndian<quint32>(quint32(conn.curTx.payload.size()), conn.curTx.hdr);
+                conn.curTx.offset = 0;
+                conn.hasCurTx = true;
             }
             const size_t total = 4 + size_t(conn.curTx.payload.size());
             while (conn.curTx.offset < total) {
@@ -2092,6 +2187,7 @@ private:
             conn.hasCurTx = false;
             conn.curTx.payload.clear();
         }
+        return 0;
     }
 
     static int openHostLoopbackListener(int preferredPort, int *actualPortOut)
@@ -2429,14 +2525,23 @@ private:
     {
         if (raw.isEmpty()) return;
         if (quint8(raw.at(0)) == MsgCursor) {
-            handleCursorFast(raw);
+            if (documentReady()) handleCursorFast(raw);
             return;
         }
         {
             std::lock_guard<std::mutex> lock(m_inMutex);
+            m_inboundBytes += raw.size();
             m_inboundQueue.append(InboundPacket{fromPeerId, std::move(raw), false});
         }
         pushUiEvent(QJsonObject{{QStringLiteral("type"), QStringLiteral("inbound_ready")}});
+    }
+
+    // Close notifications must follow the last complete frames, even if the
+    // engine is still processing the previous batch when the network drops.
+    void queueDisconnect(const QString &peerId)
+    {
+        std::lock_guard<std::mutex> lock(m_inMutex);
+        m_inboundQueue.append(InboundPacket{peerId, {}, false, true});
     }
 
     void runNetworkLoop()
@@ -2485,6 +2590,7 @@ private:
                 }
             }
             for (const QString &pid : droppedPeers) {
+                queueDisconnect(pid);
                 pushUiEvent(QJsonObject{
                     {QStringLiteral("type"), QStringLiteral("peer_p2p_state")},
                     {QStringLiteral("peerId"), pid},
@@ -2664,7 +2770,7 @@ private:
                             conn.connectStartedMs = now;
                             conn.handshakeDeadlineMs = now + 7000;
                             if (!conn.connecting) {
-                                enqueueFrameToConn(conn, buildHelloPacket(false), true);
+                                enqueueFrameToConn(conn, buildHelloPacket(false));
                             }
                             std::lock_guard<std::mutex> lock(m_netMutex);
                             m_peerConns.insert(hostPeerCopy, std::move(conn));
@@ -2688,6 +2794,12 @@ private:
                 }
             }
 
+            // TCP backpressure when the engine thread is busy decoding.
+            bool pauseRx;
+            {
+                std::lock_guard<std::mutex> lock(m_inMutex);
+                pauseRx = m_inboundBytes >= kReceiveWindow || m_inboundQueue.size() >= 2048;
+            }
             // 构建 pollfd 列表
             std::vector<pollfd> pfds;
             std::vector<QString> pfdPeerKeys;
@@ -2712,8 +2824,9 @@ private:
                 std::lock_guard<std::mutex> lock(m_netMutex);
                 for (auto cit = m_peerConns.constBegin(); cit != m_peerConns.constEnd(); ++cit) {
                     if (cit->fd < 0) continue;
-                    short ev = POLLIN;
-                    if (cit->connecting || cit->hasCurTx || !cit->hiTx.empty() || !cit->loTx.empty()) {
+                    short ev = pauseRx ? 0 : POLLIN;
+                    const bool blocked = cit->encodingSnapshot && !cit->tx.empty() && cit->tx.front().isEmpty();
+                    if (cit->connecting || cit->hasCurTx || (!cit->tx.empty() && !blocked)) {
                         ev |= POLLOUT;
                     }
                     pfds.push_back(pollfd{cit->fd, ev, 0});
@@ -2772,9 +2885,10 @@ private:
                             SocketPeerConn newConn;
                             newConn.fd = it->fd;
                             newConn.handshakeDone = true;
+                            newConn.waitingHello = true;
                             newConn.rx = std::move(it->rx);
                             pendingAccepts.erase(it);
-                            enqueueFrameToConn(newConn, buildHelloPacket(false), true);
+                            enqueueFrameToConn(newConn, buildHelloPacket(false));
                             {
                                 std::lock_guard<std::mutex> lock(m_netMutex);
                                 auto oldIt = m_peerConns.find(pid);
@@ -2823,7 +2937,7 @@ private:
                                         dropConn = true;
                                     } else {
                                         cit->connecting = false;
-                                        enqueueFrameToConn(*cit, buildHelloPacket(false), true);
+                                        enqueueFrameToConn(*cit, buildHelloPacket(false));
                                     }
                                 }
                                 if (!dropConn && !cit->connecting) {
@@ -2886,6 +3000,7 @@ private:
                             dispatchIncomingFrame(pid, std::move(fr));
                         }
                         if (emitDisconnected) {
+                            queueDisconnect(pid);
                             pushUiEvent(QJsonObject{
                                 {QStringLiteral("type"), QStringLiteral("peer_p2p_state")},
                                 {QStringLiteral("peerId"), pid},
@@ -2964,6 +3079,7 @@ private:
 
     // 房主短历史缓存, 用于大房间/新加入对齐增量
     QVector<QPair<quint64, QByteArray>> m_seqHistory;
+    qint64 m_seqHistoryBytes = 0;
 
     // 本地当前绘制前像素快照 (COW) 与独立选择性撤销历史
     bool m_localStrokeActive = false;
@@ -3009,13 +3125,9 @@ private:
         }
     }
 
-    void queuePacketListLocked(SocketPeerConn &conn,
-                               const QVector<QByteArray> &packets,
-                               bool highPriority)
+    void queuePacketListLocked(SocketPeerConn &conn, const QVector<QByteArray> &packets)
     {
-        for (const QByteArray &pkt : packets) {
-            enqueueFrameToConn(conn, pkt, highPriority);
-        }
+        for (const QByteArray &pkt : packets) enqueueFrameToConn(conn, pkt);
     }
 
     QVector<QByteArray> splitLargePackets(const QByteArray &bytes, bool isLive, quint32 sharedMsgId = 0)
@@ -3045,12 +3157,11 @@ private:
     {
         if (bytes.isEmpty()) return;
         const QVector<QByteArray> pkts = splitLargePackets(bytes, isLive);
-        const bool hi = isLive || isHighPriorityWireMsg(bytes);
         {
             std::lock_guard<std::mutex> lock(m_netMutex);
             auto cit = m_peerConns.find(peerId);
             if (cit == m_peerConns.end() || cit->fd < 0) return;
-            queuePacketListLocked(*cit, pkts, hi);
+            queuePacketListLocked(*cit, pkts);
         }
         wakeNetThread();
     }
@@ -3060,7 +3171,6 @@ private:
         if (bytes.isEmpty()) return;
         const quint32 sharedId = (!isLive && bytes.size() > kCtrlLargeChunkBytes) ? ++m_nextChunkMsgId : 0;
         const QVector<QByteArray> pkts = splitLargePackets(bytes, isLive, sharedId);
-        const bool hi = isLive || isHighPriorityWireMsg(bytes);
         bool queuedAny = false;
         {
             std::lock_guard<std::mutex> lock(m_netMutex);
@@ -3068,8 +3178,12 @@ private:
                 if (!excludePeerId.isEmpty() && cit.key() == excludePeerId) continue;
                 auto lit = m_peers.constFind(cit.key());
                 if (m_isHost && lit != m_peers.constEnd() && lit->isRelayChild) continue;
-                if (cit->fd < 0 || !cit->handshakeDone) continue;
-                queuePacketListLocked(*cit, pkts, hi);
+                if (cit->fd < 0 || !cit->handshakeDone || cit->waitingHello || cit->wantsSnapshot) continue;
+                // Transient cursor/preview data becomes stale before the file
+                // finishes. Commit messages carry the full sample sequence.
+                if ((cit->source || cit->encodingSnapshot) && isLive &&
+                    (quint8(bytes.at(0)) == MsgCursor || quint8(bytes.at(0)) == MsgStrokeDelta)) continue;
+                queuePacketListLocked(*cit, pkts);
                 queuedAny = true;
             }
         }
@@ -3078,6 +3192,7 @@ private:
 
     void sendLivePacket(const QByteArray &bytes)
     {
+        if (!documentReady()) return;
         if (m_isHost) {
             broadcastBytes(bytes, true);
         } else {
@@ -3087,6 +3202,7 @@ private:
 
     void emitCtrlAction(const QByteArray &innerPkt, bool orderedWithHostSeq)
     {
+        if (!documentReady()) return;
         if (m_isHost) {
             if (orderedWithHostSeq) {
                 const quint64 seq = ++m_hostGlobalSeq;
@@ -3105,7 +3221,9 @@ private:
     void rememberHostSeq(quint64 seq, const QByteArray &wrapped)
     {
         m_seqHistory.append(qMakePair(seq, wrapped));
-        if (m_seqHistory.size() > kHostSeqHistoryLimit) {
+        m_seqHistoryBytes += wrapped.size();
+        while (m_seqHistory.size() > kHostSeqHistoryLimit || m_seqHistoryBytes > kHostSeqHistoryBytes) {
+            m_seqHistoryBytes -= m_seqHistory.first().second.size();
             m_seqHistory.removeFirst();
         }
     }
@@ -3276,11 +3394,34 @@ private:
     bool handleInboundPacket(const InboundPacket &pkt)
     {
         if (pkt.data.isEmpty()) return false;
+        // Do not accept even a delta-only HELLO on an uninitialized host.
+        // Ignore in-flight packets from a prior host during a fresh join.
+        if (!documentReady() && (m_isHost || pkt.fromPeerId != m_hostPeerId)) return false;
         QDataStream ds(pkt.data);
         ds.setByteOrder(QDataStream::LittleEndian);
         ds.setFloatingPointPrecision(QDataStream::SinglePrecision);
         quint8 type = 0;
         ds >> type;
+
+        if (m_isHost && m_core->isInfiniteCanvas() && type != MsgHello) {
+            std::lock_guard<std::mutex> lock(m_netMutex);
+            auto peer = m_peerConns.constFind(pkt.fromPeerId);
+            if (peer == m_peerConns.constEnd() || peer->incompatible || peer->waitingHello) return false;
+        }
+
+        if (!m_isHost && pkt.fromPeerId == m_hostPeerId && type != MsgHello &&
+            type != MsgSnapshotBegin && type != MsgSnapshotChunk) {
+            if (m_incomingSnapshot.sink) {
+                auto &pending = m_incomingSnapshot;
+                if (pending.deferredBytes + pkt.data.size() > kQueuedEditLimit || pending.deferred.size() >= 8192) {
+                    return failSnapshot(QStringLiteral("backlog"));
+                }
+                pending.deferredBytes += pkt.data.size();
+                pending.deferred.append(pkt);
+                return false;
+            }
+            if (!m_hasLoadedSnapshot) return false;
+        }
 
         if (type == MsgLargeChunk) {
             quint32 msgId = 0, totalChunks = 0, idx = 0;
@@ -3322,9 +3463,23 @@ private:
             quint64 peerLastSeq = 0;
             quint8 needFull = 1;
             ds >> protoVer;
+            if (m_isHost && m_core->isInfiniteCanvas() && protoVer < 2) {
+                // Legacy clients only understand fixed PNG layers. Never let them replay
+                // a sparse room as an empty document, including on a forced snapshot.
+                {
+                    std::lock_guard<std::mutex> lock(m_netMutex);
+                    auto peer = m_peerConns.find(pkt.fromPeerId);
+                    if (peer == m_peerConns.end() || peer->incompatible) return false;
+                    peer->incompatible = true;
+                }
+                pushUiEvent(QJsonObject{{"type", QStringLiteral("incompatible_canvas")},
+                                        {"peerId", pkt.fromPeerId}});
+                return false;
+            }
             if (!ds.atEnd()) {
                 ds >> peerLastSeq >> needFull;
             }
+            if (!m_isHost && pkt.fromPeerId == m_hostPeerId) m_incomingSnapshot = {};
             if (nameOrCmd == QLatin1String("__SEND_SNAPSHOT__") && m_isHost) {
                 sendDocumentSnapshotToPeer(pkt.fromPeerId);
             } else if (!id.isEmpty()) {
@@ -3335,10 +3490,15 @@ private:
                     }
                 }
                 if (m_isHost && pkt.fromPeerId != m_selfPeerId) {
-                    const bool canDeltaReplay = (needFull == 0) &&
+                    const bool canDeltaReplay = (needFull == 0) && peerLastSeq <= m_hostGlobalSeq &&
                         (peerLastSeq == m_hostGlobalSeq ||
                          (!m_seqHistory.isEmpty() && peerLastSeq >= m_seqHistory.first().first - 1));
                     if (canDeltaReplay) {
+                        {
+                            std::lock_guard<std::mutex> lock(m_netMutex);
+                            auto it = m_peerConns.find(pkt.fromPeerId);
+                            if (it != m_peerConns.end()) it->waitingHello = false;
+                        }
                         for (const auto &entry : m_seqHistory) {
                             if (entry.first > peerLastSeq) {
                                 sendBytesToPeer(pkt.fromPeerId, entry.second, false);
@@ -3363,42 +3523,38 @@ private:
         }
 
         if (type == MsgSnapshotBegin) {
-            quint64 docSeq = 0;
+            if (m_isHost || pkt.fromPeerId != m_hostPeerId) return false;
             quint32 totalBytes = 0, totalChunks = 0;
             QByteArray sha256;
-            ds >> docSeq >> totalBytes >> totalChunks >> sha256;
-            if (ds.status() != QDataStream::Ok || totalChunks == 0 || totalChunks > 32768) return false;
-            m_incomingSnapshot = IncomingSnapshotAssembly{};
-            m_incomingSnapshot.docSeq = docSeq;
-            m_incomingSnapshot.totalBytes = totalBytes;
-            m_incomingSnapshot.totalChunks = totalChunks;
-            m_incomingSnapshot.expectedSha256 = sha256;
-            m_incomingSnapshot.chunks.resize(int(totalChunks));
-            m_incomingSnapshot.active = true;
+            m_hasLoadedSnapshot = false;
+            m_incomingSnapshot = {};
+            ds >> m_incomingSnapshot.docSeq >> totalBytes >> totalChunks >> sha256;
+            auto sink = std::make_unique<collab_snapshot::Sink>(m_cacheDir + QStringLiteral("/join-XXXXXX.revp"));
+            if (ds.status() != QDataStream::Ok || !sink->start(totalBytes, totalChunks, sha256)) {
+                return failSnapshot(QStringLiteral("snapshot_begin"));
+            }
+            m_incomingSnapshot.sink = std::move(sink);
             pushUiEvent(QJsonObject{
-                {"type", QStringLiteral("snapshot_progress")},
-                {"received", 0},
-                {"total", int(totalChunks)},
+                {"type", QStringLiteral("snapshot_progress")}, {"received", 0}, {"total", int(totalChunks)},
             });
             return false;
         }
 
         if (type == MsgSnapshotChunk) {
+            auto &sink = m_incomingSnapshot.sink;
+            if (m_isHost || pkt.fromPeerId != m_hostPeerId || !sink) return false;
             quint32 idx = 0;
             QByteArray chunk;
             ds >> idx >> chunk;
-            if (!m_incomingSnapshot.active || idx >= m_incomingSnapshot.totalChunks) return false;
-            if (m_incomingSnapshot.chunks[int(idx)].isEmpty()) {
-                m_incomingSnapshot.chunks[int(idx)] = chunk;
-                m_incomingSnapshot.receivedChunks++;
+            if (ds.status() != QDataStream::Ok || !sink->append(idx, chunk)) {
+                return failSnapshot(QStringLiteral("snapshot_write"));
             }
-            pushUiEvent(QJsonObject{
-                {"type", QStringLiteral("snapshot_progress")},
-                {"received", int(m_incomingSnapshot.receivedChunks)},
-                {"total", int(m_incomingSnapshot.totalChunks)},
-            });
-            if (m_incomingSnapshot.receivedChunks == m_incomingSnapshot.totalChunks) {
-                return finalizeIncomingSnapshot();
+            if (sink->received() == sink->total()) return finalizeIncomingSnapshot();
+            if (sink->received() % 16 == 0) {
+                pushUiEvent(QJsonObject{
+                    {"type", QStringLiteral("snapshot_progress")},
+                    {"received", int(sink->received())}, {"total", int(sink->total())},
+                });
             }
             return false;
         }
@@ -3445,6 +3601,7 @@ private:
         // 若是房主收到普通成员发来的非包装包: 先定序广播再本地执行
         if (m_isHost && type != MsgStrokeDelta && type != MsgStrokeCancel && type != MsgUndoReq) {
             const quint64 seq = ++m_hostGlobalSeq;
+            m_lastAppliedSeq = seq;
             const QByteArray wrapped = wrapWithSeq(seq, pkt.data);
             rememberHostSeq(seq, wrapped);
             broadcastBytes(wrapped, false, pkt.fromPeerId);
@@ -3619,91 +3776,171 @@ private:
 
     void sendDocumentSnapshotToPeer(const QString &peerId)
     {
-        if (!m_core->m_document || m_snapshotTempPath.isEmpty()) return;
-        if (!m_core->saveRevp(m_snapshotTempPath)) {
-            RPC_LOG("Collab saveRevp failed for snapshot");
-            return;
+        std::lock_guard<std::mutex> lock(m_netMutex);
+        auto it = m_peerConns.find(peerId);
+        if (it == m_peerConns.end() || it->source || it->encodingSnapshot) return;
+        it->waitingHello = false;
+        it->wantsSnapshot = true;
+        m_snapshotRequested = true;
+    }
+
+    void servePendingSnapshots()
+    {
+        // These previews write temporary pixels into the document. A cancel
+        // has no sequence number, so a peer could never roll them back.
+        if (!m_isHost || !documentReady() || !m_core->m_document || m_snapshotTempPath.isEmpty() ||
+            m_localStrokeActive || m_layerEditDepth || m_core->m_drawing || m_core->pluginStrokeIsOpen() ||
+            m_core->m_fillPreview.active || m_core->filterPreviewActive() || m_core->m_liquifyTxnActive ||
+            m_core->m_backgroundColorDragging || m_core->isTransformPreviewOpen()) return;
+        // Remote previews are absent from the stored document. Recreate only
+        // their opening packet; the commit already carries every sample.
+        QVector<QByteArray> starts;
+        for (const auto *s : std::as_const(m_remoteStrokes)) {
+            if (s->allSamples.isEmpty()) continue;
+            const auto &p = s->allSamples.first();
+            QByteArray pkt = packMsgHeader(MsgStrokeBegin);
+            QDataStream ds(&pkt, QIODevice::Append);
+            ds.setByteOrder(QDataStream::LittleEndian);
+            ds.setFloatingPointPrecision(QDataStream::SinglePrecision);
+            writeUtf8(ds, s->peerId);
+            ds << s->strokeId;
+            writeUtf8(ds, s->layerUuid);
+            writeUtf8(ds, s->presetMd5);
+            ds << s->seed << quint32(s->color.rgba()) << float(s->brushSize) << float(s->opacity)
+               << quint8(s->toolMode) << p.x << p.y << p.pressure << p.tiltX << p.tiltY << p.rotation;
+            starts.append(std::move(pkt));
+            if (s->committed) {
+                // The host still awaits the brush. Its snapshot cannot contain this commit yet.
+                QByteArray commit = packMsgHeader(MsgStrokeCommit);
+                QDataStream end(&commit, QIODevice::Append);
+                end.setByteOrder(QDataStream::LittleEndian);
+                end.setFloatingPointPrecision(QDataStream::SinglePrecision);
+                writeUtf8(end, s->peerId);
+                end << s->strokeId << quint32(s->allSamples.size());
+                for (const auto &sample : std::as_const(s->allSamples)) {
+                    end << sample.x << sample.y << sample.pressure << sample.tiltX << sample.tiltY
+                        << sample.rotation << sample.timeSec;
+                }
+                starts.append(splitLargePackets(commit, false));
+            }
         }
-        QFile f(m_snapshotTempPath);
-        if (!f.open(QIODevice::ReadOnly)) return;
-        const QByteArray bytes = f.readAll();
-        f.close();
-        f.remove();
-        if (bytes.isEmpty()) return;
 
-        const QByteArray sha = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
-        const quint32 totalBytes = quint32(bytes.size());
-        const quint32 totalChunks = quint32((bytes.size() + kSnapshotChunkBytes - 1) / kSnapshotChunkBytes);
-
-        QByteArray beginPkt = packMsgHeader(MsgSnapshotBegin);
-        QDataStream bds(&beginPkt, QIODevice::Append);
-        bds.setByteOrder(QDataStream::LittleEndian);
-        bds << m_hostGlobalSeq << totalBytes << totalChunks << sha;
-        sendBytesToPeer(peerId, beginPkt, false);
-
-        for (quint32 i = 0; i < totalChunks; ++i) {
-            const int offset = int(i) * kSnapshotChunkBytes;
-            const int len = qMin(kSnapshotChunkBytes, bytes.size() - offset);
-            QByteArray cPkt = packMsgHeader(MsgSnapshotChunk);
-            QDataStream cds(&cPkt, QIODevice::Append);
-            cds.setByteOrder(QDataStream::LittleEndian);
-            cds << i << bytes.mid(offset, len);
-            sendBytesToPeer(peerId, cPkt, false);
+        const auto sequence = m_hostGlobalSeq;
+        auto job = std::make_shared<SnapshotJob>();
+        if (auto cached = m_lastSnapshot.lock(); cached && cached->sequence == sequence) {
+            job->source = std::move(cached);
+            job->done.store(true);
+        } else {
+            // Capture COW layer devices here. The encoder and hash reader never access
+            // the core or session, which may already be gone when the job finishes.
+            const auto path = m_snapshotTempPath + QUuid::createUuid().toString(QUuid::Id128) + ".revp";
+            if (!m_core->saveRevpAsyncImpl(path, {}, {}, [job, path, sequence](bool ok) {
+                if (ok) job->source = collab_snapshot::Source::takeFile(path, sequence);
+                if (!QFile::remove(path)) job->source.reset();
+                job->done.store(true, std::memory_order_release);
+            })) return; // keep the request pending while a local save is running
         }
+
+        m_snapshotRequested = false;
+        m_encoding = job;
+        {
+            std::lock_guard<std::mutex> lock(m_netMutex);
+            for (auto &conn : m_peerConns) {
+                if (!conn.wantsSnapshot) continue;
+                conn.wantsSnapshot = false;
+                conn.encodingSnapshot = true;
+                conn.tx.emplace_back(); // reserve the snapshot position before subsequent edits
+                queuePacketListLocked(conn, starts);
+            }
+        }
+        if (job->done.load(std::memory_order_acquire)) finishSnapshotEncoding();
+    }
+
+    void finishSnapshotEncoding()
+    {
+        const auto job = std::move(m_encoding);
+        const auto &source = job->source;
+        QByteArray begin;
+        if (source) {
+            if (job->reusable) m_lastSnapshot = source;
+            begin = packMsgHeader(MsgSnapshotBegin);
+            QDataStream ds(&begin, QIODevice::Append);
+            ds.setByteOrder(QDataStream::LittleEndian);
+            ds << source->sequence << source->size << collab_snapshot::chunkCount(source->size) << source->digest;
+        }
+        {
+            std::lock_guard<std::mutex> lock(m_netMutex);
+            for (auto &conn : m_peerConns) {
+                if (!conn.encodingSnapshot) continue;
+                conn.encodingSnapshot = false;
+                auto marker = std::find(conn.tx.begin(), conn.tx.end(), QByteArray());
+                if (!source || marker == conn.tx.end()) {
+                    // Do not deliver deltas without their base image.
+                    shutdown(conn.fd, SHUT_RDWR);
+                    continue;
+                }
+                conn.source = source;
+                conn.nextChunk = 0;
+                conn.queuedBytes += begin.size();
+                conn.tx.insert(marker, begin);
+            }
+        }
+        wakeNetThread();
+    }
+
+    bool failSnapshot(const QString &reason)
+    {
+        m_incomingSnapshot = {};
+        m_hasLoadedSnapshot = false;
+        pushUiEvent(QJsonObject{{"type", QStringLiteral("snapshot_progress")}, {"received", 0}, {"total", 0}});
+        pushUiEvent(QJsonObject{{"type", QStringLiteral("snapshot_error")}, {"reason", reason}});
+        return false;
     }
 
     bool finalizeIncomingSnapshot()
     {
-        QByteArray full;
-        full.reserve(int(m_incomingSnapshot.totalBytes));
-        for (const QByteArray &c : m_incomingSnapshot.chunks) {
-            full.append(c);
+        // Keep the file and buffered edits alive through the document switch.
+        auto incoming = std::move(m_incomingSnapshot);
+        m_incomingSnapshot = {};
+        const QString path = incoming.sink->finish();
+        if (path.isEmpty()) return failSnapshot(QStringLiteral("checksum"));
+        // Release transactions while their original image is still alive.
+        m_core->cancelFillPreview();
+        m_core->cancelSelectionPreview();
+        if (m_core->isTransformPreviewOpen()) m_core->cancelTransformPreview();
+        if (m_core->m_liquifyTxnActive) m_core->liquifyCancel();
+        if (m_core->pluginStrokeIsOpen()) m_core->pluginStrokeCancel();
+        if (m_core->filterPreviewActive()) {
+            QVector<int> indices;
+            for (const auto &backup : std::as_const(m_core->m_filterBackups)) indices.append(backup.index);
+            m_core->cancelFilterMulti(indices);
         }
-        const quint64 docSeq = m_incomingSnapshot.docSeq;
-        const QByteArray expectedSha = m_incomingSnapshot.expectedSha256;
-        m_incomingSnapshot = IncomingSnapshotAssembly{};
-
-        if (QCryptographicHash::hash(full, QCryptographicHash::Sha256) != expectedSha) {
-            QByteArray().swap(full);
-            pushUiEvent(QJsonObject{{"type", QStringLiteral("snapshot_error")}, {"reason", QStringLiteral("checksum")}});
-            return false;
-        }
-
-        QFile f(m_snapshotTempPath);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            QByteArray().swap(full);
-            return false;
-        }
-        f.write(full);
-        f.close();
-        QByteArray().swap(full);
-
         const bool prevUndo = m_core->m_undoCaptureEnabled;
         m_core->m_undoCaptureEnabled = false;
-        const bool loaded = m_core->loadRevp(m_snapshotTempPath);
+        const bool loaded = m_core->loadRevp(path);
         m_core->m_undoCaptureEnabled = prevUndo;
-        f.remove();
-
-        if (!loaded) {
-            pushUiEvent(QJsonObject{{"type", QStringLiteral("snapshot_error")}, {"reason", QStringLiteral("load_revp")}});
-            return false;
-        }
+        if (!loaded) return failSnapshot(QStringLiteral("load_revp"));
+        clearDocumentBoundState(/*preserveOperationIds=*/true);
+        m_core->m_collabPendingSamples.clear();
+        m_core->m_strokeParamsDragStarts.clear();
+        m_core->m_backgroundColorDragging = false;
+        purgeIncomingLargeForPeer(m_hostPeerId);
         m_core->trimMemory(false);
 
-        m_lastAppliedSeq = docSeq;
+        m_lastAppliedSeq = incoming.docSeq;
         m_hasLoadedSnapshot = true;
         m_core->m_isCollabProject = true;
         m_core->m_collabRoomCode = m_roomCode;
         m_core->m_undoCaptureEnabled = false;
-        m_optimisticUndoWatermarks.clear();
-        m_pendingUndoReqs.clear();
         pushUiEvent(QJsonObject{
             {"type", QStringLiteral("doc_reloaded")},
             {"width", m_core->docWidth()},
             {"height", m_core->docHeight()},
-            {"docSeq", qint64(docSeq)},
+            {"docSeq", qint64(incoming.docSeq)},
+            {"infinite", m_core->isInfiniteCanvas()},
         });
         pushUiEvent(QJsonObject{{"type", QStringLiteral("layers_changed")}});
+        for (const auto &pkt : incoming.deferred) handleInboundPacket(pkt);
         return true;
     }
 
@@ -3816,7 +4053,8 @@ private:
         s->presetMd5 = presetMd5;
         s->seed = seed;
         s->color = QColor::fromRgba(colorArgb);
-        s->brushSize = qBound<qreal>(0.5, qreal(brushSize), 1500.0);
+        s->brushSize = qBound<qreal>(0.5, qreal(brushSize),
+            m_core->isInfiniteCanvas() ? ReverieCore::infiniteBrushLimit : 1500.0);
         s->opacity = qBound<qreal>(0.0, qreal(opacity), 1.0);
         s->toolMode = toolMode;
         s->lastPos = QPointF(x, y);
@@ -3947,6 +4185,9 @@ private:
         RemoteStrokeSession *s = m_remoteStrokes.value(key, nullptr);
         if (!s || samples.isEmpty()) return false;
 
+        // A new peer may have only the start of a stroke spanning its snapshot.
+        // Leave gaps for MsgStrokeCommit's complete sample list to fill in order.
+        if (seqStart > quint32(s->allSamples.size())) return false;
         // 按 seqStart 追加新样本 (忽略与已收样本重叠部分)
         QVector<CollabSample> fresh;
         for (int i = 0; i < samples.size(); ++i) {
@@ -4013,7 +4254,7 @@ private:
 
         if (segBounds.isNull()) return false;
         const int margin = qMax(int(s->brushSize * 1.5), 24) + 16;
-        const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
+        const QRect docRect = m_core->paintingBounds();
         const QRect dirty = segBounds.adjusted(-margin, -margin, margin, margin).intersected(docRect);
         if (dirty.isEmpty()) return false;
         s->dirtyBounds = s->dirtyBounds.isNull() ? dirty : s->dirtyBounds.united(dirty);
@@ -4052,12 +4293,14 @@ private:
     {
         RemoteStrokeSession *s = m_remoteStrokes.take(key);
         if (!s) return false;
+        if (m_encoding) m_encoding->reusable = false;
+        m_lastSnapshot.reset(); // a missing brush can finish an earlier sequence
         bool updated = false;
         const int layerIdx = m_core->layerIndexByUuid(s->layerUuid);
         if (s->previewDev && layerIdx >= 0 && layerIdx < m_core->m_layers.size() && m_core->m_document) {
             if (KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_core->m_layers[layerIdx].node)) {
                 if (KisPaintDeviceSP dev = pl->paintDevice()) {
-                    const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
+                    const QRect docRect = m_core->paintingBounds();
                     QRect searchRect = s->isFullDeviceCopy && !s->dirtyBounds.isEmpty()
                         ? s->dirtyBounds.intersected(docRect)
                         : s->previewDev->exactBounds().intersected(docRect);
@@ -4618,7 +4861,8 @@ private:
         tmp.presetMd5 = op.presetMd5;
         tmp.seed = op.seed;
         tmp.color = QColor::fromRgba(op.color);
-        tmp.brushSize = qBound<qreal>(0.5, qreal(op.brushSize), 1500.0);
+        tmp.brushSize = qBound<qreal>(0.5, qreal(op.brushSize),
+            m_core->isInfiniteCanvas() ? ReverieCore::infiniteBrushLimit : 1500.0);
         tmp.opacity = qBound<qreal>(0.0, qreal(op.opacity), 1.0);
         tmp.toolMode = op.toolMode;
         const CollabSample &firstSample = op.samples.first();
@@ -4717,7 +4961,7 @@ private:
     bool executeSelectiveUndoRedo(const QString &authorPeerId, quint32 clientOpId, bool isRedo, bool broadcastResult)
     {
         if (!m_core->m_document || authorPeerId.isEmpty() || clientOpId == 0) return false;
-        const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
+        const QRect docRect = m_core->paintingBounds();
         if (docRect.isEmpty()) return false;
 
         QVector<int> targetIndices;
@@ -5077,6 +5321,7 @@ bool ReverieCore::collabCanEditLayer(int index) const
     const LayerEntry &e = m_layers[index];
     if (e.background || e.isGroup || e.locked) return false;
     if (!m_collabActive || !m_collab) return true;
+    if (!m_collab->documentReady()) return false;
     // permission: 0=Shared, 1=OwnerOnly, 2=Locked
     if (e.collabPermission == 2) return false;
     if (e.collabPermission == 1) {
@@ -5092,13 +5337,14 @@ bool ReverieCore::collabIsHost() const
 
 bool ReverieCore::collabCanEditBackground() const
 {
-    return !m_collabActive || !m_collab || m_collab->isHost();
+    return !m_collabActive || !m_collab || (m_collab->documentReady() && m_collab->isHost());
 }
 
 bool ReverieCore::collabCanManageLayerOwnership(int index) const
 {
     if (index < 0 || index >= m_layers.size()) return false;
     if (!m_collabActive || !m_collab) return true;
+    if (!m_collab->documentReady()) return false;
     if (m_collab->isHost()) return true;
     const QString &owner = m_layers[index].ownerPeerId;
     return owner.isEmpty() || owner == m_collab->selfPeerId();
@@ -5108,6 +5354,7 @@ bool ReverieCore::collabCanModifyLayerProps(int index) const
 {
     if (index < 0 || index >= m_layers.size()) return false;
     if (!m_collabActive || !m_collab) return true;
+    if (!m_collab->documentReady()) return false;
     const LayerEntry &e = m_layers[index];
     if (e.background) return collabCanEditBackground();
     if (e.locked) return false;
@@ -5134,6 +5381,7 @@ bool ReverieCore::collabCanInsertIntoGroup(int groupIndex) const
     const LayerEntry &g = m_layers[groupIndex];
     if (!g.isGroup || g.locked) return false;
     if (!m_collabActive || !m_collab) return true;
+    if (!m_collab->documentReady()) return false;
     if (g.collabPermission == 2) return false;
     if (g.collabPermission == 1) {
         return collabCanManageLayerOwnership(groupIndex);
@@ -5153,6 +5401,7 @@ bool ReverieCore::collabCanCopySubtree(int index) const
 {
     if (index <= 0 || index >= m_layers.size()) return false;
     if (!m_collabActive || !m_collab) return true;
+    if (!m_collab->documentReady()) return false;
     if (!collabIsNodeTypeSupported(m_layers[index].nodeType) || m_layers[index].isStrokeLayer) {
         return false;
     }
@@ -5370,6 +5619,11 @@ int ReverieCore::collabUndoCount() const
 int ReverieCore::collabRedoCount() const
 {
     return m_collab ? m_collab->redoCount() : 0;
+}
+
+void ReverieCore::collectRemotePreviewRegion(QRegion &occupied) const
+{
+    if (m_collab) m_collab->collectRemotePreviewRegion(occupied);
 }
 
 bool ReverieCore::hasRemotePreviewForLayer(const QString &layerUuid) const

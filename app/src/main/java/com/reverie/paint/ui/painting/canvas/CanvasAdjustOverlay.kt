@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.LocalView
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.AspectRatioPreset
 import com.reverie.paint.model.CanvasAdjustMode
 import com.reverie.paint.model.CanvasAdjustState
@@ -82,6 +84,7 @@ fun CanvasAdjustOverlay(
     var initialTargetH by remember { mutableStateOf(1000) }
 
     val viewportGesture = remember { CanvasAdjustViewportGesture() }
+    val minimumZoom by rememberUpdatedState(CanvasFit.minimumZoom(vm.isInfiniteCanvas, fitScale))
 
     // 8 自由度拉伸 / 整体平移 (裁切与扩展模式)
     val applyHandleDrag: (screenPos: Offset, viewW: Int, viewH: Int) -> Unit = { screenPos, viewW, viewH ->
@@ -415,6 +418,7 @@ fun CanvasAdjustOverlay(
                                     rotationEnabled = vm.canvasRotationEnabled,
                                     snapThreshold = snapThreshold,
                                     locked = vm.isViewTransformLocked,
+                                    minimumZoom = minimumZoom,
                                     onSnapEngaged = {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     },
@@ -1052,6 +1056,7 @@ private class CanvasAdjustViewportGesture {
         rotationEnabled: Boolean,
         snapThreshold: Float,
         locked: Boolean,
+        minimumZoom: Float,
         onSnapEngaged: (() -> Unit)? = null,
     ): Boolean {
         if (firstPointerId == secondPointerId || viewWidth <= 0 || viewHeight <= 0 ||
@@ -1076,7 +1081,7 @@ private class CanvasAdjustViewportGesture {
         var changed = false
         if (samePair) {
             val nextZoom = if (locked) currentZoom
-                else (currentZoom * (distance / previousDistance)).coerceIn(0.02f, 128f)
+                else (currentZoom * (distance / previousDistance)).coerceIn(minimumZoom, 128f)
             val actualK = if (currentZoom > 0.0001f) nextZoom / currentZoom else 1f
 
             val dRot: Float

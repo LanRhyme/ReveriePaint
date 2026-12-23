@@ -26,6 +26,7 @@ import com.reverie.paint.core.plugin.JobScheduler
 import com.reverie.paint.core.plugin.netFingerprintOf
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.resetPluginViewHolds
+import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.QuickActionCatalog
@@ -1974,7 +1975,8 @@ private fun PaintViewModel.applyPluginViewport(
             view.isInteracting || view.isTransformActive -> reject = "view busy"
             else -> {
                 val curZoom = view.canvasZoom
-                val nextZoom = (zoom ?: curZoom).coerceIn(0.02f, 128f)
+                val minimum = CanvasFit.minimumZoom(isInfiniteCanvas, view.canvasFitScale)
+                val nextZoom = (zoom ?: curZoom).coerceIn(minimum, 128f)
                 val nextRotation = rotationDeg ?: view.canvasRotation
                 if (panDocX != null && panDocY != null) {
                     val centered = view.panCenteringDocPoint(panDocX.toFloat(), panDocY.toFloat())

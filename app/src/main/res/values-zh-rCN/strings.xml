@@ -1302,6 +1302,9 @@
     <string name="export_failed">导出失败</string>
     <string name="export_static_image">静态图像</string>
     <string name="export_animation_tab">动画导出</string>
+    <string name="infinite_export_hint">PNG 按下方画布坐标导出矩形区域，若要保留整个工程请选择 REVP</string>
+    <string name="infinite_export_view">使用当前视口外接框</string>
+    <string name="infinite_export_limit">请将范围控制在 ±%1$d 像素内，单边最长 %2$d 像素，总面积不超过 %3$d 像素</string>
     <string name="export_select_format">选择导出格式</string>
     <string name="export_pixel_dimension">%1$d × %2$d 像素</string>
     <string name="export_has_layers">包含图层数据</string>
@@ -5759,4 +5762,10 @@
     <string name="comp_unavailable">请先结束编辑或播放，并退出独显和协同模式</string>
     <string name="comp_error">无法处理该图层复合</string>
     <string name="comp_model_warning">预览或导出复合前，请先栅格化 3D 参考图层</string>
+    <string name="infinite_brush_limit">无限画布的笔刷最大为 %1$d px</string>
+    <string name="infinite_canvas_title">无限画布（测试版）</string>
+    <string name="create_infinite_hint">宽高只决定初始画框，向任意方向平移都能继续画</string>
+    <string name="collab_infinite_hint">可在初始画框外绘画，所有成员需使用支持无限画布的版本</string>
+    <string name="collab_host_canvas_not_ready">画布尚未同步完成，无法接任房主。请在其他成员接管后重新加入，或从本地备份恢复</string>
+    <string name="collab_infinite_upgrade">无限画布需要更新版本的应用</string>
 </resources>

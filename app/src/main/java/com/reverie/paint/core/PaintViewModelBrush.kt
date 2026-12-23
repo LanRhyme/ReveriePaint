@@ -709,6 +709,9 @@ import kotlinx.coroutines.withContext
     /** Krita saved{Mode}Size 语义: 把当前 size/opacity/flow 快照进
      *  (当前工具 × 当前预设) 的记忆, 让每个工具各自记住自己的数值。 */
     internal fun PaintViewModel.rememberToolParamSnapshot() {
+        // The highlighted preset can change before its parameters are loaded. Never copy the
+        // previous brush's suspended size into the next slot during that interval.
+        if (isInfiniteCanvas && (queuedPresetIndex != null || presetSelectDebounceJob?.isActive == true)) return
         val targetToolId = memoryToolId()
         val id = brushPresets.firstOrNull { it.index == brushPresetIndex }?.id ?: return
         val currentMap = toolBrushStates[targetToolId]
@@ -721,7 +724,8 @@ import kotlinx.coroutines.withContext
                     presetId = currentMap.presetId.ifBlank { id },
                     paramMemory = currentMap.paramMemory.toMutableMap().apply {
                         if (id.isNotBlank()) {
-                            put(id, listOf(brushSize, brushOpacity, brushFlow))
+                            val requested = canvasBrushSizeMemory.requested(brushSize)
+                            put(id, listOf(requested, brushOpacity, brushFlow))
                         }
                     }
                 )
@@ -739,9 +743,11 @@ import kotlinx.coroutines.withContext
 
     internal fun PaintViewModel.updateBrushSize(v: Double, commit: Boolean = true) {
         if (!v.isFinite()) return
+        if (commit && isInfiniteCanvas) flushPendingPresetSelect()
         val minL = brushMinSizeLimit.coerceAtLeast(0.5)
         val maxL = effectiveBrushMaxSize.coerceAtLeast(minL)
         val clamped = v.coerceIn(minL, maxL)
+        canvasBrushSizeMemory.clear()
         brushParams = brushParams.copy(size = clamped)
         if (commit) {
             rememberToolParamSnapshot()

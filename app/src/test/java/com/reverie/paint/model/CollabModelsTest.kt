@@ -11,6 +11,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CollabModelsTest {
+    @Test
+    fun `only a peer can start from an empty placeholder`() {
+        assertTrue(CollabTopologyPolicy.canStartDocumentSession("peer", "host", false))
+        assertTrue(CollabTopologyPolicy.canStartDocumentSession("host", "host", true))
+        assertFalse(CollabTopologyPolicy.canStartDocumentSession("host", "host", false))
+        assertFalse(CollabTopologyPolicy.canStartDocumentSession("host", "", false))
+    }
+
 
     @Test
     fun `房间码规范化去除空格和横线并剔除易混淆字符`() {
@@ -95,6 +103,8 @@ class CollabModelsTest {
         val elected = CollabTopologyPolicy.electNextHost(listOf(host, p2, p1, p1Tie), "host1")
         assertEquals("peer_0", elected?.peerId)
         assertNull(CollabTopologyPolicy.electNextHost(listOf(host), "host1"))
+        val offline = p1.copy(signalingOnline = false)
+        assertEquals(p2, CollabTopologyPolicy.electNextHost(listOf(host, offline, p2), "host1"))
     }
 
     @Test

@@ -204,6 +204,7 @@ private fun PaintViewModel.measureQuickShapeWidth(draft: QuickShapeDraft, fallba
         return fallback
     }
     val tiles = displayTiles.drawable()
+    if (tiles?.window != null) return fallback
     val bitmap = displayBitmap
     return QuickShapeWidth.measure(samples, brushSize.toFloat(), fallback) { x, y ->
         if (x !in 0 until draft.width || y !in 0 until draft.height) return@measure null

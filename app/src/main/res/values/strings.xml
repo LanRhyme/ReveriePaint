@@ -1326,6 +1326,9 @@
     <string name="export_failed">Export Failed</string>
     <string name="export_static_image">Static Image</string>
     <string name="export_animation_tab">Export Animation</string>
+    <string name="infinite_export_hint">PNG saves the rectangle below in canvas coordinates. Choose REVP to keep the entire project.</string>
+    <string name="infinite_export_view">Use current view bounds</string>
+    <string name="infinite_export_limit">Keep the rectangle within ±%1$d px. Maximum side %2$d px and total area %3$d pixels.</string>
     <string name="export_select_format">Select Export Format</string>
     <string name="export_pixel_dimension">%1$d × %2$d px</string>
     <string name="export_has_layers">Contains layer data</string>
@@ -5854,4 +5857,10 @@
     <string name="comp_unavailable">Finish editing or playback and exit solo or collaboration mode to use layer comps.</string>
     <string name="comp_error">Could not process this layer comp</string>
     <string name="comp_model_warning">Rasterize 3D reference layers before previewing or exporting comps.</string>
+    <string name="infinite_brush_limit">Infinite canvas supports brush sizes up to %1$d px</string>
+    <string name="infinite_canvas_title">Infinite canvas (Beta)</string>
+    <string name="create_infinite_hint">Width and height set the initial view. Pan in any direction to keep drawing.</string>
+    <string name="collab_infinite_hint">Draw beyond the initial frame. All members need a compatible version.</string>
+    <string name="collab_host_canvas_not_ready">Canvas sync is incomplete. Rejoin after another member takes over, or restore a local backup.</string>
+    <string name="collab_infinite_upgrade">Infinite canvas requires a newer version of the app</string>
 </resources>

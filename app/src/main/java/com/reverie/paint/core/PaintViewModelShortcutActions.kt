@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.R
+import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.CanvasAdjustMode
 import com.reverie.paint.model.LayerMaskType
 import com.reverie.paint.model.Tool
@@ -174,6 +175,7 @@ private fun PaintViewModel.executeViewShortcutAction(id: String, repeating: Bool
             documentTasks.shortcutZoom.step(
                 s.zoom, s.rotationDeg, s.panX, s.panY, s.viewportWidth, s.viewportHeight,
                 android.os.SystemClock.uptimeMillis(), increase = id == "zoom_in", repeat = repeating,
+                minimumZoom = CanvasFit.minimumZoom(isInfiniteCanvas, s.fitScale, 0.1f),
             )?.let {
                 view.applyViewTransform(it.zoom, it.rotation, it.panX, it.panY)
                 requestUiCommand("shortcut_zoom_changed")

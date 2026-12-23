@@ -850,6 +850,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     val compSession = documentTasks
     var loadedComps = LayerComps()
     var loadedPanelDefaults: com.reverie.paint.model.PanelDefaults? = null
+    var loadedInfinite = false
     var loadedPigmentMixing = false
     var loadedCreatedTime = 0L
     var documentLoaded = false
@@ -894,6 +895,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             clearLayerThumbs()
             resetPluginRuntimeState()
             collapsedPanelIds = loadedCollapsedPanels
+            isInfiniteCanvas = loadedInfinite
             pigmentMixing = loadedPigmentMixing
             panelDefaults = loadedPanelDefaults ?: DEFAULT_PANEL_DEFAULTS
             initialStrokeCount = p.strokeCount
@@ -1077,6 +1079,8 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                     ReverieCoreBridge.loadPng(file.absolutePath)
                 }
             if (ok) {
+                loadedInfinite = ReverieCoreBridge.isInfiniteCanvas()
+                coreInfinite = loadedInfinite
                 loadedPigmentMixing = ReverieCoreBridge.pigmentMixing()
                 documentLoaded = true
                 // 非 .revp 加载不会重建资源表; 清掉上一个工程的 SRT/音频, 避免串进新文档。
@@ -1683,8 +1687,8 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
                     val stream = zip.getInputStream(metaEntry)
                     val text = stream.bufferedReader().use { it.readText() }
                     val json = JSONObject(text)
-                    w = json.optInt("width", 1080)
-                    h = json.optInt("height", 1920)
+                    w = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasWidth" else "width", 1080)
+                    h = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasHeight" else "height", 1920)
                     dpi = json.optInt("dpi", 300)
                     strokes = json.optInt("strokeCount", 0)
                     elapsed = json.optLong("elapsedSeconds", 0L)
@@ -1970,6 +1974,7 @@ internal fun PaintViewModel.exportDocument(
     targetFile: java.io.File,
     embedAuthor: Boolean = true,
     onSuccess: (java.io.File) -> Unit,
+    infiniteArea: com.reverie.paint.model.InfiniteExportArea? = null,
     onError: (String) -> Unit = {},
 ) {
     if (isCollabFullSaveRestricted()) {
@@ -1979,6 +1984,10 @@ internal fun PaintViewModel.exportDocument(
         return
     }
     val fmt = format.lowercase()
+    if (isInfiniteCanvas && fmt != "revp" && (fmt != "png" || infiniteArea?.valid != true)) {
+        onError(getString(R.string.infinite_export_hint))
+        return
+    }
     val doc = documentTasks
     if (isTypographyEditing) {
         commitTypographyToCanvas()
@@ -1998,7 +2007,8 @@ internal fun PaintViewModel.exportDocument(
                 "png" -> {
                     // 分格边框已栅格化在图层树内的「格边框」图层，由引擎 renderMergedQImage
                     // 按真实 Z 轴层级、可见性与蒙版裁剪统一合成，不再在导出位图顶层二次重描
-                    ReverieCoreBridge.savePng(targetFile.absolutePath)
+                    if (infiniteArea != null) writeInfinitePng(infiniteArea, targetFile, embedAuthor)
+                    else ReverieCoreBridge.savePng(targetFile.absolutePath)
                 }
 
                 "jpg", "jpeg" -> {
@@ -2149,6 +2159,7 @@ internal fun PaintViewModel.exportImageToGallery(
     format: String,
     embedAuthor: Boolean = true,
     onSuccess: (android.net.Uri) -> Unit,
+    infiniteArea: com.reverie.paint.model.InfiniteExportArea? = null,
     onError: (String) -> Unit = {},
 ) {
     val fmt = format.lowercase()
@@ -2171,6 +2182,7 @@ internal fun PaintViewModel.exportImageToGallery(
         format = ext,
         targetFile = tempFile,
         embedAuthor = embedAuthor,
+        infiniteArea = infiniteArea,
         onSuccess = { file ->
             try {
                 val resolver = appContext.contentResolver
@@ -2327,6 +2339,7 @@ internal fun PaintViewModel.startPainting(
     animation: Boolean = false,
     animationFps: Int = DEFAULT_ANIMATION_FPS,
     initialPigmentMixing: Boolean = false,
+    infiniteCanvas: Boolean = false,
 ) {
     resetDocumentTasks()
     if (quickShapeDraft?.nativeOriginalActive == true) {
@@ -2359,6 +2372,7 @@ internal fun PaintViewModel.startPainting(
     resetAnimationState()
     // 同 loadProject: 进画面前作废旧网格, 尺寸镜像按新画布先同步好。
     discardTileGridForDocumentSwitch()
+    isInfiniteCanvas = infiniteCanvas
     if (w > 0 && h > 0) {
         docWidth = w
         docHeight = h
@@ -2436,7 +2450,8 @@ internal fun PaintViewModel.startPainting(
         },
     ) {
         try {
-            if (ReverieCoreBridge.newDocument(w, h)) {
+            if (ReverieCoreBridge.newDocumentEx(w, h, infiniteCanvas)) {
+                coreInfinite = infiniteCanvas
                 // newDocument resets mixing. Apply the requested mode before the first frame or stroke.
                 appliedPigmentMixing = initialPigmentMixing && ReverieCoreBridge.setPigmentMixing(true)
                 coreW = w

@@ -541,7 +541,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("liquify_strength", liquifyStrength.toDouble())
         o.put("liquify_hardness", liquifyHardness.toDouble())
         o.put("liquify_mode", liquifyMode)
-        o.put("liquify_brush_size", liquifyBrushSize.toDouble())
+        o.put("liquify_brush_size", preferredLiquifyBrushSize.toDouble())
         prefs().edit().putString("tool_options", o.toString()).apply()
         com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("tools")
     } catch (_: Exception) {
@@ -595,7 +595,9 @@ internal fun PaintViewModel.loadToolOptions() {
         liquifyStrength = o.optDouble("liquify_strength", 0.9).toFloat().coerceIn(0.05f, 1f)
         liquifyHardness = o.optDouble("liquify_hardness", 0.5).toFloat().coerceIn(0f, 1f)
         liquifyMode = o.optInt("liquify_mode", 0).coerceIn(0, 6)
-        liquifyBrushSize = o.optDouble("liquify_brush_size", 60.0).toFloat().coerceAtLeast(8f)
+        preferredLiquifyBrushSize = CanvasBrushLimits.liquifySize(
+            o.optDouble("liquify_brush_size", 60.0).toFloat(), infinite = false,
+        )
         val lqSize = liquifyBrushSize.toDouble()
         runCore(render = false) { ReverieCoreBridge.setLiquifyBrushSize(lqSize) }
     } catch (_: Exception) {
@@ -747,6 +749,13 @@ internal fun PaintViewModel.drawShape(
     }
 }
 
+internal fun PaintViewModel.infiniteFillViewport(): InfiniteExportArea? =
+    if (isInfiniteCanvas) canvasHost?.viewGeometrySnapshot()?.let { InfiniteExportArea.fromViewport(it) } else null
+
+internal fun InfiniteExportArea.setFillViewportLocked() {
+    ReverieCoreBridge.setNextFillViewport(x, y, width, height)
+}
+
 internal fun PaintViewModel.floodFill(
     x: Float,
     y: Float,
@@ -776,12 +785,16 @@ internal fun PaintViewModel.floodFill(
         floodFillPattern(x, y, tolerance, sampleLayers, expand, feather, closeGap)
         return
     }
+    val viewport = infiniteFillViewport()
+    val ix = kotlin.math.floor(x).toInt()
+    val iy = kotlin.math.floor(y).toInt()
     runCore(after = {
         refreshLayerThumbs(force = false)
         triggerTimelapseCapture(isChanged = true)
         refreshUndoCounts()
     }) {
-        ReverieCoreBridge.floodFillAt(x.toInt(), y.toInt(), tolerance, sampleLayers, expand, feather, closeGap)
+        viewport?.setFillViewportLocked()
+        ReverieCoreBridge.floodFillAt(ix, iy, tolerance, sampleLayers, expand, feather, closeGap)
         // 填充直接改了当前帧像素, 洋葱皮缓存要失效 (它不感知帧内改动)
         ReverieCoreBridge.flushOnionSkinCaches()
     }
@@ -815,8 +828,9 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
 
     val isFill = tool == Tool.FILL
     val isSimilar = tool == Tool.SELECT_SIMILAR
-    val ix = docX.toInt()
-    val iy = docY.toInt()
+    val viewport = if (isFill) infiniteFillViewport() else null
+    val ix = if (isFill) kotlin.math.floor(docX).toInt() else docX.toInt()
+    val iy = if (isFill) kotlin.math.floor(docY).toInt() else docY.toInt()
     val pattern = if (isFill) fillPattern else null
     val patternOp = if (fillCompositeOp == "difference") "diff" else fillCompositeOp
     val patternOpacity = fillOpacity.coerceIn(0.0, 1.0)
@@ -846,6 +860,7 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
     }) {
         if (!liveTolSessionActive) return@runCore
         started = if (isFill) {
+            viewport?.setFillViewportLocked()
             if (pattern != null) {
                 ReverieCoreBridge.beginPatternFillPreview(
                     ix, iy, tol, fillSource, fExpand, fFeather, fCloseGap,

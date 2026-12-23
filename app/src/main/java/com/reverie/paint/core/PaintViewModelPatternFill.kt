@@ -17,11 +17,13 @@ internal fun PaintViewModel.floodFillPattern(
     val index = currentLayerIndex
     if (!x.isFinite() || !y.isFinite() || index < 0 || layers.getOrNull(index)?.locked != false) return
     if (!ensureCollabLayerEditable(index)) return
-    applyPatternFill(PatternFillEvent(index, false, x.toInt(), y.toInt(), tolerance, sampleLayers,
+    applyPatternFill(PatternFillEvent(index, false, kotlin.math.floor(x).toInt(), kotlin.math.floor(y).toInt(),
+        tolerance, sampleLayers,
         expand, feather, closeGap, fillOpacity.coerceIn(0.0, 1.0), fillCompositeOp, pattern.png))
 }
 
 private fun PaintViewModel.applyPatternFill(event: PatternFillEvent) {
+    val viewport = if (!event.wholeLayer) infiniteFillViewport() else null
     var success = false
     runCore(after = {
         if (success) {
@@ -31,6 +33,7 @@ private fun PaintViewModel.applyPatternFill(event: PatternFillEvent) {
             showActionToast(R.string.pattern_fill_failed, R.drawable.ic_fill)
         }
     }) {
+        viewport?.setFillViewportLocked()
         success = applyPatternFillLocked(event)
         if (success) ReverieCoreBridge.flushOnionSkinCaches()
     }

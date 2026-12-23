@@ -80,7 +80,8 @@ internal val PaintViewModel.brushSpeedSize: Double get() = brushParams.speedSize
 
 internal val PaintViewModel.brushPressureCurve: Int get() = brushParams.pressureCurve
 
-internal val PaintViewModel.brushMinSizeLimit: Double get() = brushParams.minSizeLimit
+internal val PaintViewModel.brushMinSizeLimit: Double
+    get() = CanvasBrushLimits.minimum(brushParams.minSizeLimit, isInfiniteCanvas)
 
 internal val PaintViewModel.brushMaxSizeLimit: Double get() = brushParams.maxSizeLimit
 
@@ -203,14 +204,9 @@ internal val PaintViewModel.brushPaintThickness: Double get() = brushParams.pain
 internal val PaintViewModel.brushPaintThicknessMode: Int get() = brushParams.paintThicknessMode
 
 internal val PaintViewModel.effectiveBrushMaxSize: Double
-    get() {
-        val minL = brushMinSizeLimit.coerceAtLeast(0.5)
-        return if (brushSizeScalesWithCanvas) {
-            (maxOf(docWidth, docHeight) / 2.0).coerceAtLeast(minL + 0.1)
-        } else {
-            brushMaxSizeLimit.coerceAtLeast(minL + 0.1)
-        }
-    }
+    get() = CanvasBrushLimits.maximum(
+        docWidth, docHeight, isInfiniteCanvas, brushSizeScalesWithCanvas, brushParams.minSizeLimit, brushMaxSizeLimit,
+    )
 
 internal val PaintViewModel.brushPanelGridView: Boolean get() = brushPanelViewMode.isGrid
 

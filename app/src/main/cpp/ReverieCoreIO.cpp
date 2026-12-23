@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "RevpSparseDevice.h"
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieCoreUndoStore.h"
 #include "PixelAlpha.h"
@@ -794,6 +795,7 @@ public:
         bool isPng = false;
         bool isCompressed = true;
         bool reused = false;
+        KisPaintDeviceSP tiles;
         std::atomic<bool> ready{false};
         qint64 convertNs = 0;
         qint64 deflateNs = 0;
@@ -818,6 +820,20 @@ public:
         m_writerThread = std::thread([this]() {
             runWriter();
         });
+    }
+
+    // Detach the tile map on the engine thread. Pixel data remains shared until the next edit.
+    void addTiles(const QString &name, KisPaintDeviceSP dev) {
+        if (m_abort.load(std::memory_order_acquire)) return;
+        auto entry = std::make_shared<Entry>();
+        entry->name = name;
+        entry->tiles = new KisPaintDevice(*dev);
+        entry->ready.store(true, std::memory_order_release);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_entries.push_back(entry);
+        }
+        m_cvWriter.notify_one();
     }
 
     void addRawEntry(const QString &name, const QByteArray &data, bool isPng, bool isCompressed) {
@@ -990,7 +1006,18 @@ private:
             m_stats.deflateNs += entry->deflateNs;
             m_stats.encodeNs += (entry->convertNs + entry->deflateNs);
 
-            if (!entry->data.isEmpty()) {
+            if (entry->tiles) {
+                writeTimer.start();
+                const bool ok = reverie::sparse::writeDevice(store.data(), entry->name, entry->tiles);
+                entry->tiles = nullptr;
+                if (!ok) {
+                    m_error = {"write_tiles", errno, QString("Failed to write raster %1").arg(entry->name)};
+                    m_abort.store(true, std::memory_order_release);
+                    m_cvProducer.notify_all();
+                    break;
+                }
+                m_stats.writeNs += writeTimer.nsecsElapsed();
+            } else if (!entry->data.isEmpty()) {
                 if (entry->isPng) {
                     m_stats.count++;
                     m_stats.bytes += entry->data.size();
@@ -1214,6 +1241,39 @@ void revpIncrCommit(RevpIncrCtx &ctx, bool ok)
     s_incrCache.insert(ctx.path, idx);
 }
 
+void writeSparseMetadata(const ReverieCore &core, QJsonObject &meta, const QSize &size)
+{
+    if (!core.isInfiniteCanvas()) {
+        meta.remove("infiniteCanvas");
+        return;
+    }
+    // Version 1 loaders reject zero width/height before replacing the current document.
+    meta["version"] = 2;
+    meta["infiniteCanvas"] = true;
+    meta["canvasWidth"] = size.width();
+    meta["canvasHeight"] = size.height();
+    meta["width"] = 0;
+    meta["height"] = 0;
+    meta["backgroundArgb"] = double(core.backgroundColor().rgba());
+}
+
+QString selectionFileName(int i, bool sparse)
+{
+    return (sparse ? QStringLiteral("selections/selection_%1.tiles") : QStringLiteral("selections/selection_%1.png"))
+        .arg(i, 3, 10, QChar('0'));
+}
+
+QImage revpComposite(ReverieCore &core, const QSize &canvasSize)
+{
+    if (!core.isInfiniteCanvas()) return core.renderMergedQImage();
+    const QSize size = canvasSize.scaled(400, 400, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    QImage comp(size, QImage::Format_RGBA8888_Premultiplied);
+    if (comp.isNull()) return {};
+    comp.fill(Qt::transparent);
+    if (!core.renderDocumentThumb(size.width(), size.height(), comp.bits(), comp.bytesPerLine())) return {};
+    return comp;
+}
+
 void writeVectorInk(RevpSavePipeline &pipeline, const QVector<ReverieCore::LayerEntry> &layers)
 {
     for (int i = 0; i < layers.size(); ++i) {
@@ -1309,6 +1369,7 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
         }
     }
 
+    writeSparseMetadata(*this, meta, image->size());
     meta["pigment_mixing"] = m_pigmentMixing;
     if (referenceLayerIndex() >= 0) meta["reference_layer_uuid"] = m_referenceLayerUuid;
     meta["pigment_version"] = 1;
@@ -1432,7 +1493,7 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
         QJsonArray selArr;
         for (int i = 0; i < m_storedSelections.size(); ++i) {
             const StoredSelection &item = m_storedSelections[i];
-            const QString fileName = QString("selections/selection_%1.png").arg(i, 3, 10, QChar('0'));
+            const QString fileName = selectionFileName(i, m_infiniteCanvas);
             QJsonObject sObj;
             sObj["id"] = item.id;
             sObj["name"] = item.name;
@@ -1461,7 +1522,7 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
     // 取图走 renderMergedQImage() (上游 1.3.3): 有描边图层时合成后才是正确画面
     QElapsedTimer stageTimer;
     stageTimer.start();
-    const QImage comp = renderMergedQImage();
+    const QImage comp = revpComposite(*this, image->size());
     const int docW = image->width();
     const int docH = image->height();
 
@@ -1499,6 +1560,10 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
         if (e.isGroup || e.nodeType == NodeTypeAdjustment) continue;
         KisPaintDeviceSP dev = layerPaintDeviceFor(e);
         if (!dev) continue;
+        if (m_infiniteCanvas) {
+            pipeline.addTiles(QString("layer_%1.tiles").arg(i, 3, 10, QChar('0')), dev);
+            continue;
+        }
         revpIncrEnqueueLayer(&pipeline, *incr, QString("layer_%1.png").arg(i, 3, 10, QChar('0')),
                              e.name, e.node, dev, !e.isStrokeLayer, docW, docH);
     }
@@ -1514,6 +1579,13 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
         QList<int> times = kfCh->allKeyframeTimes().values();
         std::sort(times.begin(), times.end());
         for (int t : times) {
+            if (m_infiniteCanvas) {
+                KisPaintDeviceSP frame = new KisPaintDevice(dev->colorSpace());
+                kfCh->writeToDevice(t, frame);
+                pipeline.addTiles(QString("frame_%1_%2.tiles")
+                    .arg(i, 3, 10, QChar('0')).arg(t, 5, 10, QChar('0')), frame);
+                continue;
+            }
             pipeline.enqueueJob(makeKeyframePngJob(
                 QString("frame_%1_%2.png").arg(i, 3, 10, QChar('0')).arg(t, 5, 10, QChar('0')),
                 kfCh, dev, t, docW, docH));
@@ -1530,7 +1602,11 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
         for (int i = 0; i < m_storedSelections.size(); ++i) {
             const StoredSelection &item = m_storedSelections[i];
             if (item.selection) {
-                const QString fileName = QString("selections/selection_%1.png").arg(i, 3, 10, QChar('0'));
+                const QString fileName = selectionFileName(i, m_infiniteCanvas);
+                if (m_infiniteCanvas) {
+                    pipeline.addTiles(fileName, item.selection->pixelSelection());
+                    continue;
+                }
                 // 掩码读取必须在引擎线程 (选区设备), PNG 编码交给工作线程
                 const QVector<quint8> mask = readSelectionMaskBytes(image, item.selection);
                 QImage mImg(image->width(), image->height(), QImage::Format_Grayscale8);
@@ -1585,19 +1661,25 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
 
 bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJson, const QByteArray &recordingBlob)
 {
+    return saveRevpAsyncImpl(path, extraMetaJson, recordingBlob, {});
+}
+
+bool ReverieCore::saveRevpAsyncImpl(const QString &path, const QString &extraMetaJson,
+                                    const QByteArray &recordingBlob, std::function<void(bool)> snapshotDone)
+{
     if (isTransformPreviewOpen()) {
-        setLastSaveError({"busy", 0, "Transform preview in progress"});
+        if (!snapshotDone) setLastSaveError({"busy", 0, "Transform preview in progress"});
         return false;
     }
     if (s_savingRevpAsync.load()) {
-        qDebug() << "saveRevpAsync: previous async save still running, skip";
-        setLastSaveError({"busy", 0, "Previous async save still running"});
+        if (!snapshotDone) qDebug() << "saveRevpAsync: previous async save still running, skip";
+        if (!snapshotDone) setLastSaveError({"busy", 0, "Previous async save still running"});
         return false;
     }
 
     KisImageSP image = m_document ? m_document : KisImageSP();
     if (!image) {
-        setLastSaveError({"no_document", 0, "No active document image"});
+        if (!snapshotDone) setLastSaveError({"no_document", 0, "No active document image"});
         return false;
     }
 
@@ -1628,6 +1710,7 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
         }
     }
 
+    writeSparseMetadata(*this, meta, image->size());
     meta["pigment_mixing"] = m_pigmentMixing;
     if (referenceLayerIndex() >= 0) meta["reference_layer_uuid"] = m_referenceLayerUuid;
     meta["pigment_version"] = 1;
@@ -1746,7 +1829,7 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
         QJsonArray selArr;
         for (int i = 0; i < m_storedSelections.size(); ++i) {
             const StoredSelection &item = m_storedSelections[i];
-            const QString fileName = QString("selections/selection_%1.png").arg(i, 3, 10, QChar('0'));
+            const QString fileName = selectionFileName(i, m_infiniteCanvas);
             QJsonObject sObj;
             sObj["id"] = item.id;
             sObj["name"] = item.name;
@@ -1760,7 +1843,7 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
     writeLayersXml(&xml);
 
     s_savingRevpAsync.store(true);
-    auto incr = revpIncrBegin(path);
+    auto incr = snapshotDone ? std::make_shared<RevpIncrCtx>() : revpIncrBegin(path);
     auto pipeline = std::make_shared<RevpSavePipeline>(path);
     pipeline->startWriter();
 
@@ -1775,7 +1858,8 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
     // 取图走 renderMergedQImage() (上游 1.3.3): 有描边图层时合成后才是正确画面
     QElapsedTimer stageTimer;
     stageTimer.start();
-    const QImage comp = renderMergedQImage();
+    // Joining peers reconstruct sparse layers directly and never need gallery images.
+    const QImage comp = snapshotDone && m_infiniteCanvas ? QImage() : revpComposite(*this, image->size());
     const int docW = image->width();
     const int docH = image->height();
 
@@ -1813,6 +1897,10 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
         if (e.isGroup || e.nodeType == NodeTypeAdjustment) continue;
         KisPaintDeviceSP dev = layerPaintDeviceFor(e);
         if (!dev) continue;
+        if (m_infiniteCanvas) {
+            pipeline->addTiles(QString("layer_%1.tiles").arg(i, 3, 10, QChar('0')), dev);
+            continue;
+        }
         revpIncrEnqueueLayer(pipeline.get(), *incr, QString("layer_%1.png").arg(i, 3, 10, QChar('0')),
                              e.name, e.node, dev, !e.isStrokeLayer, docW, docH);
     }
@@ -1828,6 +1916,13 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
         QList<int> times = kfCh->allKeyframeTimes().values();
         std::sort(times.begin(), times.end());
         for (int t : times) {
+            if (m_infiniteCanvas) {
+                KisPaintDeviceSP frame = new KisPaintDevice(dev->colorSpace());
+                kfCh->writeToDevice(t, frame);
+                pipeline->addTiles(QString("frame_%1_%2.tiles")
+                    .arg(i, 3, 10, QChar('0')).arg(t, 5, 10, QChar('0')), frame);
+                continue;
+            }
             pipeline->enqueueJob(makeKeyframePngJob(
                 QString("frame_%1_%2.png").arg(i, 3, 10, QChar('0')).arg(t, 5, 10, QChar('0')),
                 kfCh, dev, t, docW, docH));
@@ -1844,7 +1939,11 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
         for (int i = 0; i < m_storedSelections.size(); ++i) {
             const StoredSelection &item = m_storedSelections[i];
             if (item.selection) {
-                const QString fileName = QString("selections/selection_%1.png").arg(i, 3, 10, QChar('0'));
+                const QString fileName = selectionFileName(i, m_infiniteCanvas);
+                if (m_infiniteCanvas) {
+                    pipeline->addTiles(fileName, item.selection->pixelSelection());
+                    continue;
+                }
                 // 掩码读取必须在引擎线程 (选区设备), PNG 编码交给工作线程
                 const QVector<quint8> mask = readSelectionMaskBytes(image, item.selection);
                 QImage mImg(image->width(), image->height(), QImage::Format_Grayscale8);
@@ -1867,8 +1966,14 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
     const qint64 snapshotMs = QDateTime::currentMSecsSinceEpoch() - saveStartMs;
     pipeline->finishProduction();
 
-    std::thread([pipeline, incr, path, saveStartMs, snapshotMs, compositeMs, layerCloneMs, selMaskMs]() {
+    std::thread([pipeline, incr, path, saveStartMs, snapshotMs, compositeMs, layerCloneMs, selMaskMs,
+                 snapshotDone = std::move(snapshotDone)]() {
         const bool ok = pipeline->waitDone();
+        if (snapshotDone) {
+            s_savingRevpAsync.store(false);
+            snapshotDone(ok);
+            return;
+        }
         if (!ok) {
             setLastSaveError(pipeline->error());
         } else {
@@ -2619,8 +2724,6 @@ bool ReverieCore::loadRevp(const QString &path)
     if (isKraFallback) {
         w = kraW;
         h = kraH;
-        m_isCollabProject = false;
-        m_collabRoomCode.clear();
     } else {
         QJsonDocument metaDoc = QJsonDocument::fromJson(metaData);
         if (!metaDoc.isObject()) {
@@ -2630,8 +2733,12 @@ bool ReverieCore::loadRevp(const QString &path)
         meta = metaDoc.object();
         w = meta["width"].toInt(m_docWidth > 0 ? m_docWidth : 1080);
         h = meta["height"].toInt(m_docHeight > 0 ? m_docHeight : 1920);
-        m_isCollabProject = meta["isCollab"].toBool(false);
-        m_collabRoomCode = meta["collabRoomCode"].toString();
+    }
+    const bool sparse = meta["infiniteCanvas"].toBool();
+    if (sparse && meta["version"].toInt() != 2) return false;
+    if (sparse) {
+        w = meta["canvasWidth"].toInt();
+        h = meta["canvasHeight"].toInt();
     }
     qWarning() << "ReverieCore::loadRevp w:" << w << "h:" << h;
 
@@ -2639,40 +2746,39 @@ bool ReverieCore::loadRevp(const QString &path)
         return false;
     }
 
-    // Reset pipeline & stroke batch state
-    m_canvasClipboard = nullptr;
-    waitForDocumentTasks();
-    cancelVectorPreview();
-    m_document.clear();
-    m_undoStore = nullptr;
-    m_selection = KisSelectionSP();
-    m_renderBufW = -1;
-    m_renderBufH = -1;
-    clearDirtyRegions();
-    invalidateStaticUnderlay();
-    m_bitmapInited = false;
-    m_lastDirty = QRect();
-    endStrokeBatch();
-    m_strokeDevice = nullptr;
-    m_strokeSamples.clear();
-    m_strokeHadMove = false;
-    m_strokeBatchOpen = false;
-    m_drawing = false;
-    m_snapshotPending = false;
-    delete m_strokeTxn;
-    m_strokeTxn = nullptr;
-    m_strokeTxnActive = false;
-    m_undoStore = new ReverieUndoStore();
-    m_undoStore->setUndoLimit(m_undoLimit);
-    m_redoCount = 0;
+    // Sparse projects have no PNG fallback. Keep the active image until the tile tree is complete.
+    auto releasePreviousImage = [&]() {
+        m_canvasClipboard = nullptr;
+        waitForDocumentTasks();
+        cancelVectorPreview();
+        m_document.clear();
+        m_undoStore = nullptr;
+        m_selection = KisSelectionSP();
+        m_renderBufW = -1;
+        m_renderBufH = -1;
+        clearDirtyRegions();
+        invalidateStaticUnderlay();
+        m_bitmapInited = false;
+        m_lastDirty = QRect();
+        endStrokeBatch();
+        m_strokeDevice = nullptr;
+        m_strokeSamples.clear();
+        m_strokeHadMove = false;
+        m_strokeBatchOpen = false;
+        m_drawing = false;
+        m_snapshotPending = false;
+        delete m_strokeTxn;
+        m_strokeTxn = nullptr;
+        m_strokeTxnActive = false;
+    };
+    if (!sparse) releasePreviousImage();
 
     const KoColorSpace *cs = KoColorSpaceRegistry::instance()->rgb8();
-    if (!cs) {
-        return false;
-    }
-
-    KisImageSP image = new KisImage(m_undoStore, w, h, cs, QStringLiteral("Untitled"));
-    image->setUndoStore(m_undoStore);
+    if (!cs) return false;
+    auto *undoStore = new ReverieUndoStore();
+    undoStore->setUndoLimit(m_undoLimit);
+    KisImageSP image = new KisImage(undoStore, w, h, cs, QStringLiteral("Untitled"));
+    image->setUndoStore(undoStore);
     image->setResolution(1.0, 1.0);
     // 载入期间屏蔽逐层脏请求 (否则每解码完一层都会触发一轮到根投影的合并, 22 层 =
     // 根投影被重写 22 遍); 载入结束后一次性整树重合成。
@@ -2692,6 +2798,12 @@ bool ReverieCore::loadRevp(const QString &path)
     bool treeHealed = false;
     loadPerf.phase("meta");
     if (!layersXml.isEmpty()) {
+        if (sparse) {
+            QXmlStreamReader root(layersXml);
+            if (!root.readNextStartElement() || root.attributes().value("raster") != QLatin1String("tiles-v1")) {
+                return false;
+            }
+        }
         treeLoaded = loadLayersXmlTree(layersXml, image, store.data(), &treeBgVisible, &treeHealed);
         loadPerf.phase("tree");
         if (treeLoaded) {
@@ -2702,6 +2814,7 @@ bool ReverieCore::loadRevp(const QString &path)
         }
     }
 
+    if (sparse && (!treeLoaded || treeHealed)) return false;
     if (!treeLoaded && !kraMaindocBytes.isEmpty()) {
         treeLoaded = loadKraTree(kraMaindocBytes, image, store.data(), kraDocName, &treeBgVisible);
         if (treeLoaded) {
@@ -2825,7 +2938,13 @@ bool ReverieCore::loadRevp(const QString &path)
     }
     } // !treeLoaded
 
-    m_backgroundColor = Qt::white;
+    if (sparse) releasePreviousImage();
+    m_undoStore = undoStore;
+    m_redoCount = 0;
+    m_isCollabProject = meta["isCollab"].toBool(false);
+    m_collabRoomCode = meta["collabRoomCode"].toString();
+    setInfiniteCanvas(sparse);
+    m_backgroundColor = sparse ? QColor::fromRgba(meta["backgroundArgb"].toVariant().toUInt()) : QColor(Qt::white);
     if (bgLayerVisible) {
         image->setDefaultProjectionColor(KoColor(m_backgroundColor, cs));
     } else {
@@ -2928,6 +3047,19 @@ bool ReverieCore::loadRevp(const QString &path)
                     // 加载期不需要撤销记录 (undo store 尚为空)
                     channel->addKeyframe(t, nullptr);
                 }
+                if (sparse) {
+                    const QString fn = QString("frame_%1_%2.tiles")
+                        .arg(metaIdx, 3, 10, QChar('0')).arg(t, 5, 10, QChar('0'));
+                    KisPaintDeviceSP frame = new KisPaintDevice(cs);
+                    KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(t);
+                    if (!key || !reverie::sparse::readDevice(store.data(), fn, frame)) {
+                        m_lastLoadHealed = true;
+                        continue;
+                    }
+                    channel->paintDevice()->framesInterface()->uploadFrame(key->frameID(), frame);
+                    channel->paintDevice()->setDirty();
+                    continue;
+                }
                 const QString fn = QString("frame_%1_%2.png")
                                        .arg(metaIdx, 3, 10, QChar('0'))
                                        .arg(t, 5, 10, QChar('0'));
@@ -3005,6 +3137,19 @@ bool ReverieCore::loadRevp(const QString &path)
             const QString sId = sObj["id"].toString();
             const QString sName = sObj["name"].toString();
             const QString sFile = sObj["file"].toString();
+            if (sparse) {
+                StoredSelection item;
+                item.id = sId;
+                item.name = sName;
+                item.selection = new KisSelection(new KisSelectionDefaultBounds(image->projection()),
+                                                  toQShared(new KisImageResolutionProxy(image)));
+                if (!reverie::sparse::readDevice(store.data(), sFile, item.selection->pixelSelection())) {
+                    m_lastLoadHealed = true;
+                    continue;
+                }
+                m_storedSelections.append(item);
+                continue;
+            }
             if (sFile.isEmpty() || !store->open(sFile)) continue;
             const QByteArray pData = readAllStoreBytes(store.data());
             store->close();
@@ -3304,6 +3449,7 @@ bool ReverieCore::loadPsd(const QString &path)
     }
 
     m_backgroundColor = Qt::white;
+    m_infiniteCanvas = false;
     m_document = image.data();
     setupDocumentConnections(image);
     m_docWidth = w;
