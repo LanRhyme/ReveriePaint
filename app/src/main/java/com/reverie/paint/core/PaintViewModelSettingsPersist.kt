@@ -298,6 +298,8 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         homeCardLayout = com.reverie.paint.model.HomeCardLayoutConfig.fromJson(
             prefs.getString("home_card_layout", null),
         )
+        holidayEffectsEnabled = prefs.getBoolean(HOLIDAY_EFFECTS_KEY, true)
+        holidaySnowEnabled = prefs.getBoolean(HOLIDAY_SNOW_KEY, true)
         homePaletteMode = prefs.getInt("home_palette_mode", 0).coerceIn(0, 1)
         homeHeroProjectPath = prefs.getString("home_hero_project_path", null)
             ?.takeIf { it.isNotBlank() }

@@ -132,23 +132,29 @@ internal fun PaintViewModel.loadRecentColors(): List<String> {
 }
 
 internal fun PaintViewModel.persistUserPalettes() {
-    if (isAppContextReady()) {
-        try {
-            val arr = org.json.JSONArray()
-            for (p in userPalettes) {
-                val o = org.json.JSONObject()
-                o.put("id", p.id)
-                o.put("name", p.name)
-                val colorsArr = org.json.JSONArray()
-                p.colors.forEach { colorsArr.put(it) }
-                o.put("colors", colorsArr)
-                arr.put(o)
-            }
-            prefs
-                .edit()
-                .putString("userPalettes", arr.toString())
-                .apply()
-        } catch (e: Exception) { }
+    savePaletteList(userPalettes)
+}
+
+internal fun PaintViewModel.savePaletteList(palettes: List<ColorPaletteItem>): Boolean {
+    if (!isAppContextReady()) return false
+    return try {
+        val arr = org.json.JSONArray()
+        for (p in palettes) {
+            val o = org.json.JSONObject()
+            o.put("id", p.id)
+            o.put("name", p.name)
+            val colorsArr = org.json.JSONArray()
+            p.colors.forEach { colorsArr.put(it) }
+            o.put("colors", colorsArr)
+            arr.put(o)
+        }
+        prefs
+            .edit()
+            .putString("userPalettes", arr.toString())
+            .apply()
+        true
+    } catch (e: Exception) {
+        false
     }
 }
 

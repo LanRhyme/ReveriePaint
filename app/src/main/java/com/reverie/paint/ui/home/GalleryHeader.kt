@@ -304,6 +304,7 @@ internal fun GalleryFloatingHeader(
     onSelectCardSize: (String) -> Unit,
     onToggleShowCardMeta: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    holiday: HolidayScene? = null,
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
     val horizontalPad = 16.dp
@@ -488,12 +489,16 @@ internal fun GalleryFloatingHeader(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_reverie_logo),
-                                            contentDescription = null,
-                                            tint = colors.accent,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                        if (holiday != null) {
+                                            HolidayPalette(vm, colors, holiday, HolidayAnchor.GALLERY)
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_reverie_logo),
+                                                contentDescription = null,
+                                                tint = colors.accent,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
                                         Text(
                                             text = stringResource(R.string.gallery_title),
                                             color = colors.text,

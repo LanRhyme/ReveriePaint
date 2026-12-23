@@ -91,6 +91,8 @@ fun HomePage(vm: PaintViewModel) {
     val hazeState = remember { HazeState() }
     val backdropHazeState = remember { HazeState() }
     val selectedHeroPath = vm.homeHeroProjectPath
+    val todayKey = rememberStudioDay()
+    val holiday = rememberHolidayScene(todayKey, vm.holidayEffectsEnabled)
 
     // Search and selection modes
     var isSearchActive by remember { mutableStateOf(false) }
@@ -580,6 +582,8 @@ fun HomePage(vm: PaintViewModel) {
                 StudioHomeContent(
                     vm = vm,
                     colors = colors,
+                    todayKey = todayKey,
+                    scene = holiday,
                     backdropHazeState = if (hasCustomBg) backdropHazeState else null,
                     selectedHeroPath = selectedHeroPath,
                     onSelectHeroPath = { vm.updateHomeHeroProjectPath(it) },
@@ -1420,7 +1424,21 @@ fun HomePage(vm: PaintViewModel) {
             }
         }
 
+        val galleryHoliday = if (
+            !studioHomeVisible && selectedTab == 1 &&
+            currentFolder == null && !isSearchActive && !isSelectMode && draggingProject == null && !showBook3d
+        ) {
+            holiday
+        } else null
+        if (galleryHoliday != null && !showMoreMenu && !vm.isDraggingExternal) {
+            HolidaySnow(galleryHoliday, vm.holidaySnowEnabled, colors.isDarkTheme(), hasCustomBg)
+        }
         val inGallerySelectMode = isSelectMode && selectedTab == 1
+        val april = if (
+            vm.currentPage == Page.HOME && selectedTab != 2 && !inGallerySelectMode && !isSearchActive &&
+            !showMoreMenu && !showBook3d &&
+            !vm.isDraggingExternal && draggingProject == null
+        ) rememberAprilChase(vm, todayKey, holiday) else null
         val effectiveBarHaze = if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) hazeState else null
 
         // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
@@ -1441,6 +1459,7 @@ fun HomePage(vm: PaintViewModel) {
             val allSelected = displayProjects.isNotEmpty() && selectedProjects.size == displayProjects.size
             GalleryFloatingHeader(
                 vm = vm,
+                holiday = galleryHoliday,
                 colors = colors,
                 hazeState = effectiveBarHaze,
                 currentFolder = currentFolder,
@@ -1548,11 +1567,16 @@ fun HomePage(vm: PaintViewModel) {
                 HomeBottomBar(
                     colors = colors,
                     vm = vm,
+                    april = april,
                     selectedTab = selectedTab,
                     showHomeTab = studioHomeVisible,
                     hazeState = effectiveBarHaze,
                 )
             }
+        }
+
+        if (april != null && april.active) {
+            AprilChaseOverlay(april, colors, onCreate = vm::goCreate)
         }
 
         // Floating drag proxy preview card

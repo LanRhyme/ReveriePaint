@@ -228,6 +228,7 @@ internal fun HomeBottomBar(
     showHomeTab: Boolean = true,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
+    april: AprilChase? = null,
 ) {
     val effectiveHaze = if (vm.blurBackground) hazeState else null
     val isCompactPhone = LocalConfiguration.current.screenWidthDp < 440
@@ -235,6 +236,10 @@ internal fun HomeBottomBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (april?.active == true) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { }
+                else Modifier,
+            )
             .padding(horizontal = if (isCompactPhone) 12.dp else 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -255,10 +260,11 @@ internal fun HomeBottomBar(
                 },
             )
 
-            DetachedCreateButton(
-                colors = colors,
-                onClick = { vm.goCreate() },
-            )
+            if (april != null) {
+                AprilCreateButton(april, colors, onCreate = vm::goCreate)
+            } else {
+                DetachedCreateButton(colors, onClick = vm::goCreate)
+            }
         }
     }
 }
@@ -1082,7 +1088,8 @@ private fun DetachedCreateButton(
         }
     }
 
-    Box(
+    CreateButtonFace(
+        colors,
         modifier = Modifier
             .size(HOME_DOCK_HEIGHT)
             .pointerInput(Unit) {
@@ -1132,18 +1139,23 @@ private fun DetachedCreateButton(
                     }
                 },
                 offsetY = 5.dp,
-            )
-            .clip(CircleShape)
-            .background(colors.accent)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.home_new_canvas),
-            ) {
-                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onClick()
-            },
+            ),
+        action = Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button,
+            onClickLabel = stringResource(R.string.home_new_canvas),
+        ) {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            onClick()
+        },
+    )
+}
+
+@Composable
+internal fun CreateButtonFace(colors: AppColors, modifier: Modifier, action: Modifier = Modifier) {
+    Box(
+        modifier = modifier.clip(CircleShape).background(colors.accent).then(action),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

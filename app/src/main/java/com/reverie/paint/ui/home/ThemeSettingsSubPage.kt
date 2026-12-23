@@ -483,6 +483,15 @@ private fun EffectSettings(vm: PaintViewModel) {
                 onCheckedChange = vm::updateCanvasOpenWaveEnabled,
             )
         }
+        PaintSettingCard(R.string.holiday_effects) { title ->
+            RevoSettingSwitch(
+                title = title,
+                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                summary = stringResource(R.string.holiday_effects_summary),
+                checked = vm.holidayEffectsEnabled,
+                onCheckedChange = vm::updateHolidayEffects,
+            )
+        }
         PaintSettingCard(R.string.settings_anim_speed_title) { title ->
             PaintSettingSegment(
                 title = title,

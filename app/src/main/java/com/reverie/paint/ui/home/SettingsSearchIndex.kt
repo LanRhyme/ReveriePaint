@@ -57,6 +57,10 @@ internal fun settingsSearchIndex(telemetryConfigured: Boolean): List<SettingsSea
     e(R.string.theme_blur_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_canvas_wave_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.settings_anim_speed_title, R.string.settings_anim_speed_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
+    e(
+        R.string.holiday_effects, R.string.holiday_effects_summary,
+        R.string.theme_category_effects, SettingsSubPage.THEME,
+    ),
     e(R.string.theme_home_shader_title, R.string.theme_home_shader_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_home_shader_follow_artwork_title, R.string.theme_home_shader_follow_artwork_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.layout_app_ui_scale_title, R.string.layout_app_ui_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),

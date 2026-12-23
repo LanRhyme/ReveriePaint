@@ -9,6 +9,7 @@ import com.reverie.paint.core.brushstore.BrushFileFormat
 import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushIdPrefs
 import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.core.brushstore.ResourceStore
@@ -1118,30 +1119,53 @@ import kotlinx.coroutines.withContext
         select: Boolean = true,
         spacing: Double? = null,
     ): Boolean {
-        val dir = ResourceDirs.presets(appContext.filesDir)
-        if (!dir.exists()) dir.mkdirs()
-        // W-08：撞名加序号，不再覆盖已有（含内置）预设
-        val cleanName = com.reverie.paint.core.brushstore.BrushImportPipeline.uniqueCopyName(
-            name.trim().ifEmpty {
+        val created = createBrushPresetFiles(
+            dir = ResourceDirs.presets(appContext.filesDir),
+            name = name.trim().ifEmpty {
                 getString(R.string.brush_default_name_custom, (System.currentTimeMillis() % 10000).toString())
             },
-            com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(dir),
-        )
+            basePresetId = newBrushBaseId(basePresetIndex),
+            tipAsset = tipAsset,
+            paintOpId = paintOpId,
+            author = author,
+            authorLocked = authorLocked,
+            spacing = spacing,
+        ) ?: return false
+        assignCreatedBrush(created.id, group)
+        if (reload) reloadBrushPresets(selectName = if (select) created.name else null)
+        return true
+    }
 
-        // 默认基准预设选择 b)_Basic-5_Size_default，回退 Basic-1
+    internal fun PaintViewModel.newBrushBaseId(basePresetIndex: Int = -1): String? {
         val base = brushPresets.firstOrNull { it.index == basePresetIndex }
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_default" || it.name.contains("Basic-5_Size_default") }
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-1" || it.name.contains("Basic-1") }
             ?: brushPresets.firstOrNull()
-        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) {
-            return false
-        }
-        val baseId = com.reverie.paint.core.brushstore.BrushImportPipeline.resolveBaseId(base?.id)
-            ?: return false
-        val newId = com.reverie.paint.core.brushstore.BrushImportPipeline.create(
-            baseId, cleanName, dir, tipAsset, paintOpId, author, authorLocked, spacing,
-        ) ?: return false
+        return base?.id
+    }
 
+    /** Disk work only. Callers can run this off the main thread and publish the returned ID on success. */
+    internal fun createBrushPresetFiles(
+        dir: File,
+        name: String,
+        basePresetId: String?,
+        tipAsset: String,
+        author: String,
+        paintOpId: String = "defaultpaintop",
+        authorLocked: Boolean = false,
+        spacing: Double? = null,
+    ): BrushIdentity.Entry? {
+        if (BrushStoreBootstrap.readOnly) return null
+        if (!dir.exists()) dir.mkdirs()
+        val cleanName = BrushImportPipeline.uniqueCopyName(name, BrushImportPipeline.takenNames(dir))
+        val baseId = BrushImportPipeline.resolveBaseId(basePresetId) ?: return null
+        val newId = BrushImportPipeline.create(
+            baseId, cleanName, dir, tipAsset, paintOpId, author, authorLocked, spacing,
+        ) ?: return null
+        return BrushIdentity.entry(newId)
+    }
+
+    internal fun PaintViewModel.assignCreatedBrush(newId: String, group: String) {
         val targetGroup = canonicalBrushGroupId(group.trim()).ifBlank { BrushGroupIds.CUSTOM }
         userBrushGroups = userBrushGroups + (newId to targetGroup)
         if (!customBrushGroups.contains(targetGroup) && targetGroup !in BrushGroupIds.BUILT_IN &&
@@ -1150,8 +1174,6 @@ import kotlinx.coroutines.withContext
             customBrushGroups = customBrushGroups + targetGroup
         }
         saveBrushGroups()
-        if (reload) reloadBrushPresets(selectName = if (select) cleanName else null)
-        return true
     }
 
     data class BrushImportResult(

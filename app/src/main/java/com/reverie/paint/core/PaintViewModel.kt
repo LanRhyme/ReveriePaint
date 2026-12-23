@@ -775,6 +775,8 @@ class PaintViewModel : ViewModel() {
     var homeCustomBgScaleMode by mutableStateOf("CROP") // "CROP" or "FIT"
     var homeCustomBgMaskAlpha by mutableFloatStateOf(0.2f)
     var homeCustomBgVersion by mutableLongStateOf(0L)
+    var holidayEffectsEnabled by mutableStateOf(true)
+    var holidaySnowEnabled by mutableStateOf(true)
     var homeShaderEnabled by mutableStateOf(true)
     var homeShaderPreset by mutableStateOf(com.reverie.paint.model.HomeShaderPreset.WATERCOLOR_AURORA)
     var homeShaderFollowArtwork by mutableStateOf(false)

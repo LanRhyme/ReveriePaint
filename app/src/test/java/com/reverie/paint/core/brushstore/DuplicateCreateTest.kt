@@ -5,6 +5,7 @@
 package com.reverie.paint.core.brushstore
 
 import com.reverie.paint.core.KppHelper
+import com.reverie.paint.core.createBrushPresetFiles
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -104,6 +105,34 @@ class DuplicateCreateTest {
             ov.controls,
         )
         assertFalse("新建笔刷不应被判定为调参 (hasTuning 为假)", PresetReadback.hasTuning(ov.controls))
+    }
+
+    @Test
+    fun `gift creation returns its own stable id without replacing a brush of the same name`() {
+        val original = requireNotNull(BrushImportPipeline.create(builtinId, "Inky mischief", presetDir))
+        val bytes = File(presetDir, "Inky mischief.kpp").readBytes()
+        fun createGift() = requireNotNull(
+            createBrushPresetFiles(
+                dir = presetDir,
+                name = "Inky mischief",
+                basePresetId = builtinId,
+                tipAsset = "InkPaw.png",
+                author = "ReveriePaint",
+                spacing = 1.25,
+            ),
+        )
+        val gift = createGift()
+        assertEquals("Inky mischief 2", gift.name)
+        assertTrue(BrushImportPipeline.rename(gift.id, "Paws", presetDir))
+        assertEquals("Paws", BrushIdentity.entry(gift.id)?.name)
+        assertEquals(gift.id, BrushImportPipeline.delete(gift.id, presetDir))
+        assertNull(BrushIdentity.entry(gift.id))
+        val restored = createGift()
+        assertTrue(restored.id != gift.id)
+        val xml = KppHelper.readPresetXml(File(presetDir, "${restored.name}.kpp").readBytes(), false)
+        assertEquals("InkPaw.png", PresetPropertyMap.readTipAsset(requireNotNull(xml)))
+        assertEquals(original, BrushIdentity.idForName("Inky mischief"))
+        assertArrayEquals(bytes, File(presetDir, "Inky mischief.kpp").readBytes())
     }
 
     @Test
