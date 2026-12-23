@@ -687,6 +687,7 @@ internal fun PaintViewModel.createCollabRoom(
     val clampedMax = maxPeers.coerceIn(2, 32)
     val safeW = canvasW.coerceAtLeast(1)
     val safeH = canvasH.coerceAtLeast(1)
+    val infiniteCanvas = isInfiniteCanvas
 
     collab.intentionalLeave = false
     collab.lastJoinPassword = password
@@ -730,6 +731,7 @@ internal fun PaintViewModel.createCollabRoom(
             maxPeers = clampedMax,
             canvasWidth = safeW,
             canvasHeight = safeH,
+            infiniteCanvas = infiniteCanvas,
             isPublic = isPublic,
             title = cleanTitle,
             savePolicy = savePolicy,
@@ -1045,6 +1047,7 @@ private fun PaintViewModel.localizeCollabError(code: String, rawMessage: String)
     "room_title_required" -> getString(R.string.collab_err_room_title_required)
     "invalid_password" -> getString(R.string.collab_err_invalid_password)
     "room_full" -> getString(R.string.collab_err_room_full)
+    "infinite_canvas_requires_update" -> getString(R.string.collab_infinite_upgrade)
     "room_not_found", "not_found", "http_404" -> getString(R.string.collab_err_room_not_found)
     "kicked" -> getString(R.string.collab_kicked_msg)
     "invalid_host_token" -> getString(R.string.collab_err_host_auth)
@@ -1558,7 +1561,7 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
                         }
                     }
                     "duplicate_name", "room_full", "invalid_password", "room_not_found",
-                    "kicked", "peer_id_conflict", "service_disabled" -> {
+                    "kicked", "peer_id_conflict", "service_disabled", "infinite_canvas_requires_update" -> {
                         val detail = localizeCollabError(code, message)
                         val existingNames = collab.peers.map { it.name } + collab.selfName
                         val suggested = if (code == "duplicate_name") {

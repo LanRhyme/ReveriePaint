@@ -74,7 +74,9 @@ export default {
           throw new HttpError(400, 'invalid_room_code', 'room code must be 6 chars');
         }
         const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-        return await stub.fetch('https://room/info', { method: 'GET' });
+        const infoUrl = new URL('https://room/info');
+        if (url.searchParams.get('infiniteCanvas') === '1') infoUrl.searchParams.set('infiniteCanvas', '1');
+        return await stub.fetch(infoUrl.toString(), { method: 'GET' });
       }
 
       const wsMatch = path.match(/^\/c\/v1\/rooms\/([^/]+)\/ws$/);

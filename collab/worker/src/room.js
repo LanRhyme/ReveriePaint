@@ -34,6 +34,14 @@ const DEFAULT_GHOST_PEER_TTL_MS = 30 * 60_000;
 // 房间存活上限: 有活跃连接时按活动顺延, 最多 7 天
 const MAX_ROOM_TTL_MS = 7 * 86400000;
 
+// Preflight lets older Android clients exit the join UI. Check the actual upgrade
+// too, including reconnects that skip /info, before replacing any existing socket.
+function checkCanvasSupport(meta, url) {
+  if (meta.canvasMeta?.infiniteCanvas === true && url.searchParams.get('infiniteCanvas') !== '1') {
+    throw new HttpError(409, 'infinite_canvas_requires_update', 'Update ReveriePaint to join an infinite canvas');
+  }
+}
+
 export class CollabRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -50,7 +58,7 @@ export class CollabRoom extends DurableObject {
         return await this.handleInit(request);
       }
       if (url.pathname === '/info' && request.method === 'GET') {
-        return await this.handleInfo();
+        return await this.handleInfo(url);
       }
       if (url.pathname === '/ws' && request.method === 'GET') {
         return await this.handleWebSocket(request, url);
@@ -99,6 +107,9 @@ export class CollabRoom extends DurableObject {
     const hostPeerToken = randomTokenHex(16);
     const hostName = sanitizeName(body.hostName, 'Host');
     const canvasMeta = body.canvasMeta && typeof body.canvasMeta === 'object' ? body.canvasMeta : null;
+    if (canvasMeta?.infiniteCanvas !== undefined && typeof canvasMeta.infiniteCanvas !== 'boolean') {
+      throw new HttpError(400, 'invalid_canvas_meta', 'canvasMeta.infiniteCanvas must be a boolean');
+    }
     const meshSubnetByte = deriveMeshSubnetByte(roomCode);
     const meshPort = deriveMeshPort(roomCode);
     const meshSecret = randomTokenHex(12);
@@ -177,11 +188,12 @@ export class CollabRoom extends DurableObject {
     });
   }
 
-  async handleInfo() {
+  async handleInfo(url) {
     const meta = await this.loadActiveRoom();
     if (!meta) {
       throw new HttpError(404, 'room_not_found', 'room not found or expired');
     }
+    checkCanvasSupport(meta, url);
     const peers = this.listAdmittedPeers();
     return jsonResponse({
       ok: true,
@@ -211,6 +223,7 @@ export class CollabRoom extends DurableObject {
     if (!meta) {
       throw new HttpError(404, 'room_not_found', 'room not found or expired');
     }
+    checkCanvasSupport(meta, url);
     this.pruneGhostPeers(meta);
 
     const peerId = String(url.searchParams.get('peerId') || '');

@@ -121,6 +121,7 @@ class SignalingClient(
         isPublic: Boolean = false,
         title: String = "",
         savePolicy: CollabSavePolicy = CollabSavePolicy.ALL,
+        infiniteCanvas: Boolean = false,
     ): Result<CreatedRoomResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanBase = normalizeBaseUrl(baseUrl)
@@ -137,6 +138,7 @@ class SignalingClient(
                 put("canvasMeta", JSONObject().apply {
                     put("width", canvasWidth)
                     put("height", canvasHeight)
+                    if (infiniteCanvas) put("infiniteCanvas", true)
                 })
             }
             val req = Request.Builder()
@@ -171,7 +173,7 @@ class SignalingClient(
             val cleanBase = normalizeBaseUrl(baseUrl)
             val normCode = CollabTopologyPolicy.normalizeRoomCode(roomCode)
             val req = Request.Builder()
-                .url("$cleanBase/c/v1/rooms/$normCode/info")
+                .url("$cleanBase/c/v1/rooms/$normCode/info?$INFINITE_CANVAS_CAPABILITY=1")
                 .get()
                 .build()
             executeWithRetry(req, attempts = 2).use { resp ->
@@ -290,6 +292,7 @@ class SignalingClient(
             }
         val urlBuilder = httpUrl.newBuilder()
             .addQueryParameter("peerId", peerId)
+            .addQueryParameter(INFINITE_CANVAS_CAPABILITY, "1")
             .addQueryParameter("role", if (role == CollabRole.HOST) "host" else "peer")
             .addQueryParameter("name", name)
         if (!hostToken.isNullOrEmpty() && role == CollabRole.HOST) {
@@ -614,6 +617,8 @@ class SignalingClient(
         raw.trim().trimEnd('/')
 
     companion object {
+        // Client capability, independent of the currently open document. Reconnects skip /info.
+        private const val INFINITE_CANVAS_CAPABILITY = "infiniteCanvas"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val KEEPALIVE_INTERVAL_MS = 20_000L
         private const val KEEPALIVE_IDLE_TIMEOUT_MS = 35_000L

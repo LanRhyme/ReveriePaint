@@ -45,6 +45,12 @@ npm test
 | `GET` | `/c/v1/rooms/:code/info` | 查询房间状态, 密码/审批门禁与画布信息 |
 | `GET` | `/c/v1/rooms/:code/ws` | WebSocket 信令连接 (`peerId`, `role=host\|peer`, `token`, `name`, `pw`) |
 
+## 无限画布兼容性
+
+- 建房请求中的 `canvasMeta.infiniteCanvas` 为可选布尔值。缺省或为 `false` 时，普通房间沿用原有入房规则。
+- 支持无限画布的客户端在 `/info` 和 `/ws` 查询参数中都发送 `infiniteCanvas=1`，包括房主和断线重连的成员。
+- 标记为无限画布的房间对未声明支持的客户端返回 HTTP 409 和 `infinite_canvas_requires_update`。请求不会进入审批队列、占用名额或替换已有连接。密码和审批规则保持不变。
+
 ## 房间生命周期与容错
 
 - 房间 TTL 默认 24 小时, 有活跃连接时随信令活动顺延, 上限 7 天 (`ROOM_TTL_MS` 可调)

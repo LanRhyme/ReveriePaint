@@ -185,6 +185,7 @@ export class WorkerClient {
     savePolicy = 'all',
     canvasWidth = 200,
     canvasHeight = 120,
+    infiniteCanvas,
   } = {}) {
     const res = await fetch(`${this.base}/c/v1/rooms`, {
       method: 'POST',
@@ -198,15 +199,16 @@ export class WorkerClient {
         isPublic,
         savePolicy,
         ...(title ? { title } : {}),
-        canvasMeta: { width: canvasWidth, height: canvasHeight },
+        canvasMeta: { width: canvasWidth, height: canvasHeight, infiniteCanvas },
       }),
     });
     const body = await res.json();
     return { status: res.status, body, ok: res.ok && body.ok === true };
   }
 
-  async roomInfo(roomCode) {
-    const res = await fetch(`${this.base}/c/v1/rooms/${roomCode}/info`);
+  async roomInfo(roomCode, supportsInfiniteCanvas = false) {
+    const query = supportsInfiniteCanvas ? '?infiniteCanvas=1' : '';
+    const res = await fetch(`${this.base}/c/v1/rooms/${roomCode}/info${query}`);
     return { status: res.status, body: await res.json().catch(() => null) };
   }
 
@@ -216,8 +218,12 @@ export class WorkerClient {
   }
 
   /** 建立信令连接; 握手被拒 (4xx) 时抛错 */
-  connect({ roomCode, peerId, name, role = 'peer', token = '', peerToken = '', password = '', timeoutMs = 10000 }) {
+  connect({
+    roomCode, peerId, name, role = 'peer', token = '', peerToken = '', password = '',
+    timeoutMs = 10000, supportsInfiniteCanvas = false,
+  }) {
     const q = new URLSearchParams({ peerId, role, name });
+    if (supportsInfiniteCanvas) q.set('infiniteCanvas', '1');
     if (token) q.set('token', token);
     if (peerToken) q.set('pt', peerToken);
     if (password) q.set('pw', password);
@@ -287,6 +293,7 @@ export async function openRoom(client, options = {}) {
     role: 'host',
     token: created.body.hostToken,
     password: options.password || '',
+    supportsInfiniteCanvas: options.infiniteCanvas === true,
   });
   await host.waitFor((m) => m.type === 'welcome');
   await sleep(120);

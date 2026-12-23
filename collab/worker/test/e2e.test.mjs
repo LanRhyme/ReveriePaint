@@ -195,6 +195,87 @@ describe('握手与入房门禁', () => {
   });
 });
 
+describe('无限画布兼容性', () => {
+  it('未声明或显式关闭无限画布的房间都允许新旧客户端加入', async () => {
+    for (const infiniteCanvas of [undefined, false]) {
+      const { roomCode, host } = await openRoom(client, { infiniteCanvas });
+      try {
+        for (const supportsInfiniteCanvas of [false, true]) {
+          assert.equal((await client.roomInfo(roomCode, supportsInfiniteCanvas)).status, 200);
+          const peer = await client.connect({
+            roomCode, peerId: 'p_fixed_' + Number(supportsInfiniteCanvas),
+            name: supportsInfiniteCanvas ? 'New' : 'Legacy', supportsInfiniteCanvas,
+          });
+          const welcome = await peer.waitFor((m) => m.type === 'welcome');
+          assert.equal(welcome.status, 'admitted');
+          assert.equal(welcome.canvasMeta.infiniteCanvas, infiniteCanvas);
+          peer.close();
+        }
+      } finally {
+        host.close();
+      }
+    }
+  });
+
+  it('拒绝错误类型的画布标记', async () => {
+    const bad = await client.createRoom({ hostPeerId: 'p_bad_canvas', infiniteCanvas: 'false' });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.error, 'invalid_canvas_meta');
+  });
+
+  it('旧客户端查询和直连均被拒绝，不占位、不进入审批队列，支持者仍需密码和审批', async () => {
+    const { host, roomCode } = await openRoom(client, {
+      infiniteCanvas: true, password: 'paper', requireApproval: true, maxPeers: 2,
+    });
+    const guest = { roomCode, peerId: 'p_infinite_guest', name: 'Guest', password: 'paper' };
+    let peer;
+    try {
+      const info = await client.roomInfo(roomCode);
+      assert.equal(info.status, 409);
+      assert.equal(info.body.error, 'infinite_canvas_requires_update');
+      const unsupported = await fetch(`${client.base}/c/v1/rooms/${roomCode}/info?infiniteCanvas=0`);
+      assert.equal(unsupported.status, 409);
+      assert.equal(await client.connectExpectReject(guest), true);
+      const supported = await client.roomInfo(roomCode, true);
+      assert.equal(supported.body.canvasMeta.infiniteCanvas, true);
+      assert.equal(supported.body.peerCount, 1);
+      assert.equal(host.types().includes('join_request'), false);
+      assert.equal(await client.connectExpectReject({
+        ...guest, password: 'wrong', supportsInfiniteCanvas: true,
+      }), true);
+      peer = await client.connect({ ...guest, supportsInfiniteCanvas: true });
+      assert.ok(await host.waitFor((m) => m.type === 'join_request' && m.peer.peerId === guest.peerId));
+      host.send({ type: 'approve', targetPeerId: guest.peerId });
+      const admitted = await peer.waitFor((m) => m.type === 'admitted');
+      assert.equal(admitted.canvasMeta.infiniteCanvas, true);
+      assert.equal((await client.roomInfo(roomCode, true)).body.peerCount, 2);
+    } finally {
+      peer?.close();
+      host.close();
+    }
+  });
+
+  it('重连和房主连接也检查画布能力，拒绝时保留原在线连接', async () => {
+    const hostPeerId = 'p_infinite_host';
+    const { roomCode, hostToken, host } = await openRoom(client, { hostPeerId, infiniteCanvas: true });
+    const guest = { roomCode, peerId: 'p_infinite_retry', name: 'Artist' };
+    const peer = await client.connect({ ...guest, supportsInfiniteCanvas: true });
+    try {
+      const welcome = await peer.waitFor((m) => m.type === 'welcome');
+      assert.ok(welcome.peerToken);
+      assert.equal(await client.connectExpectReject({ ...guest, peerToken: welcome.peerToken }), true);
+      assert.equal(await client.connectExpectReject({
+        roomCode, peerId: hostPeerId, role: 'host', name: 'Host', token: hostToken,
+      }), true);
+      host.send({ type: 'signal', to: guest.peerId, payload: { kind: 'probe' } });
+      assert.ok(await peer.waitFor((m) => m.type === 'signal' && m.payload.kind === 'probe'));
+    } finally {
+      peer.close();
+      host.close();
+    }
+  });
+});
+
 describe('信令转发', () => {
   it('点对点 signal 只发给目标并带上 from', async () => {
     const room = await openRoom(client, { hostPeerId: 'p_host_sig' });
