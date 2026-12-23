@@ -11,6 +11,7 @@ import androidx.core.graphics.withTranslation
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.VectorInkPreview.Companion.STRIDE
+import com.reverie.paint.model.StrokeFilters
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.VectorInkMode
 import com.reverie.paint.ui.theme.Morandi
@@ -68,6 +69,7 @@ internal class VectorInkGesture {
         cancel()
         layer = current.id
         mode = if (erasing) VectorInkMode.ERASE else vm.vectorInkMode
+        if (mode == VectorInkMode.DRAW) vm.activeSmoothingType = vm.strokeSmoothingType
         docW = vm.docWidth.coerceAtLeast(1)
         docH = vm.docHeight.coerceAtLeast(1)
         val renderW = vm.displayTiles.drawable()?.grid?.width ?: vm.displayBitmap?.width ?: docW
@@ -78,7 +80,43 @@ internal class VectorInkGesture {
         color = (rgb and 0xFFFFFF) or (alpha shl 24)
     }
 
-    fun append(pos: Offset, pressure: Float, tiltX: Double, tiltY: Double, rotation: Double, timeMs: Long) {
+    fun sample(
+        vm: PaintViewModel, pos: Offset, pressure: Float,
+        tiltX: Double, tiltY: Double, rotation: Double, timeMs: Long,
+    ) {
+        if (!pos.x.isFinite() || !pos.y.isFinite() || !pressure.isFinite()) return
+        val type = mode.vectorSmoothingType(vm.activeSmoothingType)
+        if (type == PaintViewModel.SMOOTHING_OFF) {
+            append(pos, vm.computeEffectivePressure(pressure.toDouble()).toFloat(), tiltX, tiltY, rotation, timeMs)
+            return
+        }
+        val target = strokeTarget(type, pos)
+        if (!active) {
+            val p = vm.computeEffectivePressure(pressure.toDouble())
+            vm.beginStrokeSmoothing(target.x, target.y, p, tiltX, tiltY, rotation, timeMs)
+            append(target, p.toFloat(), tiltX, tiltY, rotation, timeMs)
+            return
+        }
+
+        // Feed every historical sample to the filter before decimating the vector path.
+        val dt = vm.strokeSampleInterval(timeMs)
+        val p = vm.smoothMappedPressure(pressure.toDouble(), dt)
+        if (vm.smoothStrokeSample(target.x, target.y, p, tiltX, tiltY, rotation, timeMs, dt)) {
+            append(
+                Offset(vm.smoothedStrokeX, vm.smoothedStrokeY), vm.smoothedStrokePressure.toFloat(),
+                vm.emittedTiltX, vm.emittedTiltY, vm.emittedRotation, timeMs,
+            )
+        }
+    }
+
+    private fun strokeTarget(type: Int, pos: Offset): Offset =
+        if (type == PaintViewModel.SMOOTHING_PIXEL) {
+            Offset(StrokeFilters.center(pos.x), StrokeFilters.center(pos.y))
+        } else {
+            pos
+        }
+
+    private fun append(pos: Offset, pressure: Float, tiltX: Double, tiltY: Double, rotation: Double, timeMs: Long) {
         if (!pos.x.isFinite() || !pos.y.isFinite() || !pressure.isFinite()) return
         if (mode == VectorInkMode.JOIN && active) {
             length = STRIDE
@@ -120,10 +158,14 @@ internal class VectorInkGesture {
     fun finish(vm: PaintViewModel, end: Offset, cancelled: Boolean) {
         if (active && !cancelled) {
             val last = length - STRIDE
-            append(
-                end, samples[last + 2], samples[last + 3].toDouble(), samples[last + 4].toDouble(),
-                samples[last + 5].toDouble(), android.os.SystemClock.uptimeMillis(),
-            )
+            // Respect "finish curve" even when the stabilizer suppressed all moves.
+            if (mode.appendVectorEndpoint(vm.activeSmoothingType, vm.filterOptions.finishCurve)) {
+                val target = strokeTarget(mode.vectorSmoothingType(vm.activeSmoothingType), end)
+                append(
+                    target, samples[last + 2], samples[last + 3].toDouble(), samples[last + 4].toDouble(),
+                    samples[last + 5].toDouble(), android.os.SystemClock.uptimeMillis(),
+                )
+            }
             if (overflow) {
                 vm.showActionToast(R.string.vector_ink_failed, R.drawable.ic_shape_bezier)
             } else {
@@ -197,8 +239,8 @@ internal fun CanvasTouchView.beginVectorInk(
                 canvasFitScale * canvasZoom, density,
             )
             beginStrokeTilt(tiltX, tiltY, pos.x, pos.y)
-            gesture.append(
-                pos, v.computeEffectivePressure(pressure.toDouble()).toFloat(),
+            gesture.sample(
+                v, pos, pressure,
                 strokeTiltX, strokeTiltY, rotation, timeMs,
             )
             gesture.startPreview(v)
@@ -222,15 +264,15 @@ internal fun CanvasTouchView.moveVectorInk(
         val doc = screenToDoc(screen)
         updateStylusSensors(event, pointerIndex, stylus, historyPos = i)
         resolveStrokeTilt(touchTiltX, touchTiltY, doc.x, doc.y)
-        gesture.append(
-            doc, v.computeEffectivePressure(p.toDouble()).toFloat(),
+        gesture.sample(
+            v, doc, p,
             strokeTiltX, strokeTiltY, touchRotation, event.getHistoricalEventTime(i),
         )
     }
     updateStylusSensors(event, pointerIndex, stylus)
     resolveStrokeTilt(touchTiltX, touchTiltY, pos.x, pos.y)
-    gesture.append(
-        pos, v.computeEffectivePressure(pressure.toDouble()).toFloat(),
+    gesture.sample(
+        v, pos, pressure,
         strokeTiltX, strokeTiltY, touchRotation, event.eventTime,
     )
     gesture.publish()

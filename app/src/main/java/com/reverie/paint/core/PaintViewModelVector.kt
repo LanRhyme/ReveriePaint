@@ -6,6 +6,13 @@ import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.VectorInkMode
 
+// Edit tools must hit the physical pointer position even when the brush uses a delayed stabilizer.
+internal fun VectorInkMode.vectorSmoothingType(brushType: Int): Int =
+    if (this == VectorInkMode.DRAW) brushType else PaintViewModel.SMOOTHING_OFF
+
+internal fun VectorInkMode.appendVectorEndpoint(activeType: Int, finishCurve: Boolean): Boolean =
+    vectorSmoothingType(activeType) != PaintViewModel.SMOOTHING_STABILIZER || finishCurve
+
 internal val PaintViewModel.currentLayerIsVector: Boolean
     get() = layers.getOrNull(currentLayerIndex)?.nodeType == LayerNodeType.VECTOR
 

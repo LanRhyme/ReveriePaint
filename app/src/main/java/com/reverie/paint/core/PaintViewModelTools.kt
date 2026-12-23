@@ -230,19 +230,7 @@ internal fun PaintViewModel.touchStart(
         "smudge" -> 3
         else -> 0
     }
-    smoothedStrokeX = startX
-    smoothedStrokeY = startY
-    smoothedStrokePressure = effPressure
-    smoothingHistX[0] = startX
-    smoothingHistY[0] = startY
-    smoothingHistP[0] = effPressure
-    smoothingHistDist[0] = 0.0
-    smoothingHistCount = 1
-    if (activeSmoothingType >= PaintViewModel.SMOOTHING_DYNAMIC) {
-        val samples = if (activeSmoothingType == PaintViewModel.SMOOTHING_STABILIZER) filterOptions.samples else 1
-        strokeFilters.begin(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, samples)
-    }
-    lastInputEventTimeMs = if (activeSmoothingType == PaintViewModel.SMOOTHING_DYNAMIC) inputEventTimeMs else 0L
+    beginStrokeSmoothing(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs)
     // A committed stroke discards the engine redo branch. Drop its sidecar entries only
     // after every guard above has passed, so a rejected stroke cannot corrupt redo state.
     anim.storyboard.pendingCueHistory =
@@ -327,13 +315,7 @@ internal fun PaintViewModel.touchMove(
 
     onPaintingActivity()
     val now = android.os.SystemClock.uptimeMillis()
-    // dt 优先用输入事件时间戳: 同一帧内被批处理的多点采样, uptimeMillis 差值会全部坍缩成 1ms,
-    // 速度估计被放大 8~16 倍。拿不到事件时间时按 240Hz 取 4ms。
-    val dt = if (lastInputEventTimeMs > 0L && inputEventTimeMs > lastInputEventTimeMs) {
-        (inputEventTimeMs - lastInputEventTimeMs).coerceIn(1L, 100L)
-    } else {
-        4L
-    }
+    val dt = strokeSampleInterval(inputEventTimeMs)
     val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
     val targetX = if (pixel) StrokeFilters.center(x) else x
     val targetY = if (pixel) StrokeFilters.center(y) else y
@@ -361,16 +343,8 @@ internal fun PaintViewModel.touchMove(
     } else {
         safePressure
     }
-    val rawEffPressure = computeEffectivePressure(inputPressure)
-    val effPressure = com.reverie.paint.model.PressureSmoothingMath.step(
-        previous = smoothedMappedPressure,
-        target = rawEffPressure,
-        strength = pressureSmoothing,
-        dtMs = dt,
-    )
-    smoothedMappedPressure = effPressure
+    val effPressure = smoothMappedPressure(inputPressure, dt)
     lastStrokeEffectivePressure = effPressure
-
     lastStrokeTimeMs = now
     // lastStrokeX/Y 严格保存真实物理落点: 抬笔 touchEnd 收尾补点以它为终点, 绝不过冲
     lastStrokeX = targetX
@@ -381,6 +355,70 @@ internal fun PaintViewModel.touchMove(
         reportCollabCursor(targetX, targetY, isDrawing = true)
     }
 
+    val emitted = smoothStrokeSample(
+        targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs, dt,
+    )
+    if (!emitted) return
+    emittedStrokeSample = true
+    quickShapeCapture?.append(
+        smoothedStrokeX, smoothedStrokeY, smoothedStrokePressure.toFloat(),
+        emittedTiltX.toFloat(), emittedTiltY.toFloat(),
+    )
+    queueStrokeMove(
+        smoothedStrokeX, smoothedStrokeY, smoothedStrokePressure, inputEventTimeMs,
+        emittedTiltX, emittedTiltY, emittedRotation,
+    )
+}
+
+// Shared by raster and vector drawing. These helpers never enqueue raster events.
+internal fun PaintViewModel.beginStrokeSmoothing(
+    startX: Float, startY: Float, effPressure: Double,
+    safeTiltX: Double, safeTiltY: Double, safeRotation: Double, inputEventTimeMs: Long,
+) {
+    smoothedMappedPressure = effPressure
+    smoothedStrokeX = startX
+    smoothedStrokeY = startY
+    smoothedStrokePressure = effPressure
+    smoothingHistX[0] = startX
+    smoothingHistY[0] = startY
+    smoothingHistP[0] = effPressure
+    smoothingHistDist[0] = 0.0
+    smoothingHistCount = 1
+    if (activeSmoothingType >= PaintViewModel.SMOOTHING_DYNAMIC) {
+        val samples = if (activeSmoothingType == PaintViewModel.SMOOTHING_STABILIZER) filterOptions.samples else 1
+        strokeFilters.begin(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, samples)
+    }
+    lastInputEventTimeMs = if (activeSmoothingType == PaintViewModel.SMOOTHING_DYNAMIC) inputEventTimeMs else 0L
+}
+
+internal fun PaintViewModel.strokeSampleInterval(inputEventTimeMs: Long): Long {
+    // dt 优先用输入事件时间戳: 同一帧内被批处理的多点采样, uptimeMillis 差值会全部坍缩成 1ms,
+    // 速度估计被放大 8~16 倍。拿不到事件时间时按 240Hz 取 4ms。
+    return if (lastInputEventTimeMs > 0L && inputEventTimeMs > lastInputEventTimeMs) {
+        (inputEventTimeMs - lastInputEventTimeMs).coerceIn(1L, 100L)
+    } else {
+        4L
+    }
+}
+
+internal fun PaintViewModel.smoothMappedPressure(inputPressure: Double, dt: Long): Double {
+    val rawEffPressure = computeEffectivePressure(inputPressure)
+    val effPressure = com.reverie.paint.model.PressureSmoothingMath.step(
+        previous = smoothedMappedPressure,
+        target = rawEffPressure,
+        strength = pressureSmoothing,
+        dtMs = dt,
+    )
+    smoothedMappedPressure = effPressure
+    return effPressure
+}
+
+internal fun PaintViewModel.smoothStrokeSample(
+    targetX: Float, targetY: Float, effPressure: Double,
+    safeTiltX: Double, safeTiltY: Double, safeRotation: Double,
+    inputEventTimeMs: Long, dt: Long,
+): Boolean {
+    val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
     var effX = targetX
     var effY = targetY
     var effP = effPressure
@@ -409,7 +447,7 @@ internal fun PaintViewModel.touchMove(
                     options.delay / zoom, options.stabilizeSensors,
                 )
             }
-            if (!emit) return
+            if (!emit) return false
             effX = strokeFilters.x
             effY = strokeFilters.y
             effP = strokeFilters.pressure
@@ -447,11 +485,6 @@ internal fun PaintViewModel.touchMove(
             smoothingHistDist[lastIdx] = curDist
 
             if (smoothingHistCount >= 2) {
-                val eventDt = if (lastInputEventTimeMs > 0L && inputEventTimeMs > lastInputEventTimeMs) {
-                    (inputEventTimeMs - lastInputEventTimeMs).coerceIn(1L, 100L)
-                } else {
-                    dt.toLong()
-                }
                 lastInputEventTimeMs = inputEventTimeMs
 
                 val tv = canvasHost
@@ -459,8 +492,8 @@ internal fun PaintViewModel.touchMove(
                 val zoomCoeff = if (strokeScalableDistance && effectiveZoom > 0.001) 1.0 / effectiveZoom else 1.0
 
                 // Normalized speed in range [0.0, 1.0] (0 = slow/fine lines, 1 = rapid sweep)
-                val travel = dist * (if (strokeScalableDistance) effectiveZoom else 1.0)
-                val speed = (travel / eventDt / filterOptions.weightedSpeed).coerceIn(0.0, 1.0)
+                val travel = curDist * (if (strokeScalableDistance) effectiveZoom else 1.0)
+                val speed = (travel / dt / filterOptions.weightedSpeed).coerceIn(0.0, 1.0)
                 val effDist = zoomCoeff * ((1.0 - speed) * strokeSmoothnessDistanceMax + speed * strokeSmoothnessDistanceMin)
                 val baseSigma = effDist / 3.0
                 // Adaptive sigma floor ensures multi-point smoothing even when stylus moves fast or on high-DPI screens
@@ -552,9 +585,7 @@ internal fun PaintViewModel.touchMove(
     smoothedStrokeX = effX
     smoothedStrokeY = effY
     smoothedStrokePressure = effP
-    emittedStrokeSample = true
-    quickShapeCapture?.append(effX, effY, effP.toFloat(), emittedTiltX.toFloat(), emittedTiltY.toFloat())
-    queueStrokeMove(effX, effY, effP, inputEventTimeMs, emittedTiltX, emittedTiltY, emittedRotation)
+    return true
 }
 
 internal fun PaintViewModel.touchEnd(
