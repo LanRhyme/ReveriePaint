@@ -321,6 +321,21 @@ class TelemetryPayloadTest {
     }
 
     @Test
+    fun `collab phase survives a full trail without disclosing room or peer data`() {
+        val report = nativeReport.replace("App: 1.6.1", "Collab: active\nApp: 1.6.1")
+        val trail = "\n- [14:20:31] History: Redo".repeat(90)
+        fun parse(extra: String) = TelemetryPayload.fromReport("crash_native.log", report + trail + extra, 1L, ctx)!!
+        val busy = parse("")
+        assertEquals(TelemetryPayload.MAX_CRUMBS, busy.crumbs.size)
+        assertEquals("active", busy.crumbs.last().e)
+        val exit = parse("\n- [14:20:32] Collab: stop\n- [14:20:32] Collab: prune_strict")
+        assertEquals(listOf("stop", "prune_strict"), exit.crumbs.takeLast(2).map { it.e })
+        val unknown = parse("\n- Collab: prune room=private123")
+        assertEquals("other", unknown.crumbs.last().e)
+        assertFalse(unknown.toJson().contains("private123"))
+    }
+
+    @Test
     fun `parses native report with module offsets`() {
         val env = TelemetryPayload.fromReport(
             "crash_native_20261030_142031.log", nativeReport, 1_700_000_000_000L, ctx,

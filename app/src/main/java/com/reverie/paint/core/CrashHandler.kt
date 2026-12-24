@@ -153,6 +153,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         if (vm != null) {
             runCatching {
                 sb.append("Current Page: ").append(vm.currentPage.name).append('\n')
+                if (vm.collab.isActive) sb.append("Collab: active\n")
                 vm.currentToolId.takeIf { it.isNotBlank() }
                     ?.let { sb.append("Active Tool: ").append(it).append('\n') }
                 // 没有打开文档时 docWidth/docHeight 是默认值(1080x1920), 别当成真实画布
@@ -291,6 +292,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         val vm = PaintViewModel.currentInstance
         if (vm != null) {
             sb.append("Current Page: ${vm.currentPage}\n")
+            if (vm.collab.isActive) sb.append("Collab: active\n")
             sb.append("Active Tool: ${vm.currentToolId}\n")
             sb.append("Document: ${vm.docWidth} x ${vm.docHeight}\n")
             sb.append("Layers Count: ${vm.layers.size}, Active Layer: ${vm.currentLayerIndex}\n")

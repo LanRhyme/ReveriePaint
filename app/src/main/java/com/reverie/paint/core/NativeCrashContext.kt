@@ -45,9 +45,9 @@ internal object NativeCrashContext {
     }
 
     /** 用户刚做了一次操作, 如果距上次刷新够久就再推一次(切到主线程做, 避免读 Compose 状态跨线程) */
-    fun requestRefresh() {
+    fun requestRefresh(force: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastPushAt < MIN_INTERVAL_MS) return
+        if (!force && now - lastPushAt < MIN_INTERVAL_MS) return
         lastPushAt = now
         if (Looper.myLooper() == Looper.getMainLooper()) {
             push()

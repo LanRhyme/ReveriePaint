@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include "ReverieCoreInstance.h"
+#include <tiles3/kis_tiled_data_manager.h>
 
 #include <QStandardPaths>
 QString QStandardPaths::writableLocation(QStandardPaths::StandardLocation)
@@ -142,6 +143,80 @@ static void checkModeration(ReverieCore *engine, bool infinite)
     puts("PASS vote host restrictions, local sharing, strict nested exit and empty ownership");
 }
 
+static void checkGraphAndHistory(ReverieCore *engine, bool infinite)
+{
+    // A new transaction can implicitly commit the previous one. Redo must
+    // restore the exact default pixel even for a revision with no tiles.
+    quint8 initial = 0, first = 37, second = 93;
+    KisTiledDataManager tiles(1, &initial);
+    const auto a = tiles.getMemento();
+    tiles.setDefaultPixel(&first);
+    const auto b = tiles.getMemento();
+    tiles.setDefaultPixel(&second);
+    tiles.commit();
+    for (int i = 0; i < 8; ++i) {
+        tiles.rollback(b);
+        assert(*tiles.defaultPixel() == first);
+        tiles.rollback(a);
+        assert(*tiles.defaultPixel() == initial);
+        tiles.rollforward(a);
+        assert(*tiles.defaultPixel() == first);
+        tiles.rollforward(b);
+        assert(*tiles.defaultPixel() == second);
+    }
+    puts("PASS interrupted transaction, repeated undo and redo restore default pixels");
+
+    assert(engine->newDocument(128, 128, false));
+    const auto snapshot = [engine] {
+        QByteArray pixels(128 * 128 * 4, 0);
+        assert(engine->renderToBuffer(reinterpret_cast<quint8 *>(pixels.data()), 128, 128, true));
+        return pixels;
+    };
+    const QVector<quint32> ink(32 * 32, qRgb(255, 0, 0));
+    engine->stampBitmap(32, 32, 32, 32, ink.constData());
+    const auto before = snapshot();
+    engine->setLiquifyBrushSize(60);
+    engine->liquifyBegin();
+    engine->liquify(60, 48, 76, 48, 1.0, 0);
+    engine->liquifyEnd();
+    const auto after = snapshot();
+    assert(after != before);
+    for (int i = 0; i < 8; ++i) {
+        engine->undo();
+        assert(snapshot() == before);
+        engine->redo();
+        assert(snapshot() == after);
+    }
+    puts("PASS repeated liquify undo and redo match full frame");
+
+    for (int round = 0; round < 12; ++round) {
+        assert(engine->newDocument(256, 192, infinite));
+        const auto own = engine->layerUuid(1);
+        engine->setLayerOwnerPeerId(1, "self");
+        engine->setLayerCollabPermission(1, 1);
+        const int group = engine->addGroupLayer("foreign");
+        engine->setLayerOwnerPeerId(group, "peer");
+        engine->setLayerCollabPermission(group, 1);
+        assert(engine->moveLayerToGroup(engine->layerIndexByUuid(own), group));
+        for (int i = 0; i < 4; ++i) {
+            const int index = engine->addLayer("remote");
+            engine->setLayerOwnerPeerId(index, "peer");
+            engine->setLayerCollabPermission(index, 1);
+        }
+        engine->m_document->refreshGraphAsync();
+        engine->removeLayer(engine->m_currentLayer);
+        engine->undo();
+        engine->redo();
+        engine->m_document->refreshGraphAsync();
+        assert(engine->collabPruneNonOwnLayersForExit("self", round % 2));
+        assert(engine->layerCount() == 2 && engine->layerUuid(1) == own);
+        assert(!engine->m_document->locked() && !engine->canUndo() && !engine->canRedo());
+        engine->m_document->refreshGraphAsync();
+        engine->closeDocument();
+    }
+    puts("PASS queued projections, remove, nested room exit and immediate document close");
+}
+
 static void side(int fd, bool host, int backup)
 {
 
@@ -152,6 +227,7 @@ static void side(int fd, bool host, int backup)
     QCoreApplication::setApplicationName("collabtest");
     auto *c = core();
     checkModeration(c, host);
+    checkGraphAndHistory(c, host);
     assert(c->newDocument(320, 240, host));
     auto *r = new R(c);
     r->m_active = true;

@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "ScopedImageBarrierLock.h"
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieSparseLayers.h"
 #include <QRegion>
@@ -796,6 +797,8 @@ void ReverieCore::removeLayer(int index)
         return;
     }
 
+    // Remote edits and playback bypass KisLegacyUndoAdapter's barrier.
+    ScopedImageBarrierLock barrier(image);
     QVector<KUndo2Command *> undoCmds;
 
     // If a base layer is removed, unclip layers that were clipped to it
@@ -849,6 +852,7 @@ void ReverieCore::removeLayer(int index)
     } else {
         pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Remove Layer"), undoCmds));
     }
+    barrier.release();
     recompositeProjection();
     syncLayersFromImage();
     if (m_currentLayer >= m_layers.size()) {

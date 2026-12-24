@@ -23,6 +23,7 @@ libs/image/kis_marker_painter.cpp
 libs/image/kis_node.cpp
 libs/image/kis_node.h
 libs/image/tiles3/kis_memento_manager.cc
+libs/image/tiles3/kis_tiled_data_manager.h
 libs/image/tiles3/swap/kis_chunk_allocator.cpp
 libs/image/tiles3/swap/kis_chunk_allocator.h
 libs/image/tiles3/swap/kis_swapped_data_store.cpp

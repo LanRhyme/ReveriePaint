@@ -5,6 +5,7 @@
  */
 
 #include "ReverieCoreInternal.h"
+#include "ScopedImageBarrierLock.h"
 #include "ReverieCoreCollab.h"
 #include "ReverieCoreCollabLayers.h"
 #include "CollabUndoWatermarks.h"
@@ -4648,9 +4649,11 @@ private:
                         prevSib = m_core->m_layers[0].node;
                     }
                     if (node->parent() != parentNode.data() || node->prevSibling() != prevSib.data()) {
+                        ScopedImageBarrierLock barrier(m_core->m_document);
                         KisImageLayerMoveCommand moveCmd(m_core->m_document, node, parentNode, prevSib);
                         moveCmd.redo();
                         m_core->syncLayersFromImage();
+                        barrier.release();
                         m_core->recompositeProjection();
                         m_core->markDirty();
                         changed = true;
@@ -5350,6 +5353,10 @@ void ReverieCore::collabStopSession()
     m_undoCaptureEnabled = true;
     m_collabPendingSamples.clear();
     if (m_collab) {
+        // Remote stroke and layer history references belong to this image.
+        if (m_document && reverie::mayWaitForImage(m_document->locked())) {
+            m_document->waitForDone();
+        }
         delete m_collab;
         m_collab = nullptr;
     }
@@ -5509,9 +5516,14 @@ bool ReverieCore::collabApplyModeration(bool voting, const QString &removedPeerI
 bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId, bool strict)
 {
     if (!m_document || !m_document->rootLayer() || selfPeerId.trimmed().isEmpty()) return false;
-    if (m_liquifyTxnActive) {
-        liquifyCancel();
-    }
+    if (isTransformPreviewOpen()) cancelTransformPreview();
+    prepareHistoryReplay();
+
+    // Hold every original node until the final projection has drained. Each
+    // mirror rebuild drops its previous references, including detached groups.
+    const auto exitNodes = m_layerMirrorRefs;
+    ScopedImageBarrierLock barrier(m_document);
+    ScopedDirtyRequestsBlock dirtyBlock(m_document);
 
     const bool prevSuppress = m_collabSuppressEmit;
     const bool prevUndo = m_undoCaptureEnabled;
@@ -5571,7 +5583,7 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId, bool
                 const LayerEntry &e = m_layers[i];
                 if (!e.node || !e.node->parent()) continue;
                 if (shouldKeep(e)) continue;
-                KisImageLayerRemoveCommand rmCmd(m_document, KisNodeSP(e.node));
+                KisImageLayerRemoveCommand rmCmd(m_document, KisNodeSP(e.node), false);
                 rmCmd.redo();
                 removedAny = true;
                 anyChanged = true;
@@ -5611,6 +5623,8 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId, bool
     m_currentLayer = qBound(0, bestFocus, qMax(0, m_layers.size() - 1));
 
     clearUndoHistory();
+    dirtyBlock.release();
+    barrier.release();
     recompositeProjection();
     markDirty();
     if (anyChanged) {

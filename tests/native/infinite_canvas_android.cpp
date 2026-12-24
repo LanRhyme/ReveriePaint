@@ -131,6 +131,15 @@ int main()
     const auto ink = pixel(-600, 770);
     std::printf("brush=%08x\n", ink);
     assert(qBlue(ink) > qRed(ink));
+    for (int i = 0; i < 10; ++i) {
+        engine->undo();
+        engine->undo();
+        assert(pixel(-600, 770) == qRgb(255, 255, 255));
+        engine->redo();
+        engine->redo();
+        assert(pixel(-600, 770) == ink && pixel(100000, 100000) == red[0]);
+    }
+    std::puts("PASS repeated brush and stamp undo/redo preserve ink");
     const auto path = QStringLiteral("sparse-test.revp");
     assert(engine->saveRevp(path));
     const auto bytes = QFile(path).size();

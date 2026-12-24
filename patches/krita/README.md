@@ -36,6 +36,7 @@
 | 0023 | `feat-mypaint-pigment-mixer` | MyPaint 画笔在 Android 上通过宿主注册的混色函数处理真实混色，保留原有透明度、取样和擦除行为 |
 | 0024 | `feat-colorsmudge-pigment` | Color Smudge 在真实混色模式下为取样、拖色、色率与掩码写回选择宿主提供的颜料算法 |
 | 0025 | `feat-mypaint-wet-pigment` | MyPaint 湿笔在精细画布上取样，按实际携色与笔压恢复混合权重，保留独立的色相动态 |
+| 0026 | `fix-image-memento-default-pixel` | 连续事务提前提交时保留默认像素，防止重做空快照导致闪退 |
 
 ## 应用与重建
 

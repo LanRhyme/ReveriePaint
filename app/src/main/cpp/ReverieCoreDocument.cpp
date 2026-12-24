@@ -125,13 +125,13 @@ ReverieCore::~ReverieCore()
     }
     endStrokeBatch();
     discardStashedStrokePatch();
+    waitForDocumentTasks();
     {
         std::lock_guard<std::mutex> mirrorLock(m_layerMirrorMutex);
         m_layers.clear();
         m_layerMirrorRefs.clear();
     }
     m_canvasClipboard = nullptr;
-    waitForDocumentTasks();
     m_document.clear(); // KisImageSP releases the image
 }
 

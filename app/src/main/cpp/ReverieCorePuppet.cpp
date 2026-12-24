@@ -4,7 +4,7 @@
 
 #include "ReverieCore.h"
 #include "ReverieCoreInternal.h"
-#include "RenderLockGate.h"
+#include "ScopedImageBarrierLock.h"
 #include "PuppetWarpEngine.h"
 
 #include <kis_image.h>
@@ -20,33 +20,6 @@
 
 #include <cstring>
 #include <vector>
-
-namespace {
-class ScopedImageBarrierLock {
-public:
-    explicit ScopedImageBarrierLock(KisImageSP image) : m_image(image)
-    {
-        if (m_image) {
-            if (reverie::mayWaitForImage(m_image->locked())) {
-                m_image->waitForDone();
-            }
-            m_image->barrierLock(m_image->locked());
-        }
-    }
-    ~ScopedImageBarrierLock() { release(); }
-    ScopedImageBarrierLock(const ScopedImageBarrierLock &) = delete;
-    ScopedImageBarrierLock &operator=(const ScopedImageBarrierLock &) = delete;
-    void release()
-    {
-        if (m_image) {
-            m_image->unlock();
-            m_image = KisImageSP();
-        }
-    }
-private:
-    KisImageSP m_image;
-};
-} // namespace
 
 static std::vector<PuppetWarpEngine::Pin> parsePuppetPins(const float *pinsFlat, int pinCount)
 {

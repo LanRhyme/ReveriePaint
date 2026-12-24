@@ -1774,6 +1774,8 @@ private fun PaintViewModel.beginNativeCollabSession(
                 ReverieCoreBridge.collabStopSession()
                 return@runCore
             }
+            Breadcrumbs.record("Collab", "active")
+            NativeCrashContext.requestRefresh(force = true)
             for ((from, payload) in earlySignals) {
                 ReverieCoreBridge.collabOnRemoteSignal(from, payload)
             }
@@ -2214,7 +2216,9 @@ private fun PaintViewModel.onCollabSessionEndedPromptSave(
             collab.showEndSaveDialog = true
         }) {
             if (documentTasks === document) {
+                Breadcrumbs.record("Collab", if (kicked) "prune_strict" else "prune")
                 safeToSave = ReverieCoreBridge.collabPruneNonOwnLayersForExit(selfPeerForPrune, strict = kicked)
+                Breadcrumbs.record("Collab", if (safeToSave) "pruned" else "prune_failed")
             }
         }
     } else {
@@ -2264,9 +2268,9 @@ internal fun PaintViewModel.generateNextCollabProjectName(roomCode: String): Str
     return "$prefix $idx"
 }
 
-internal fun PaintViewModel.leaveCollabRoom(synchronousNativeStop: Boolean = false) {
+internal fun PaintViewModel.leaveCollabRoom(shuttingDown: Boolean = false) {
     teardownCollabLocalState(
-        synchronousNativeStop = synchronousNativeStop,
+        shuttingDown = shuttingDown,
         gracefulLeave = true,
         clearPersistedSession = true,
     )
@@ -2279,7 +2283,7 @@ internal fun PaintViewModel.cancelPendingCollabJoinForDocumentSwitch() {
 }
 
 private fun PaintViewModel.teardownCollabLocalState(
-    synchronousNativeStop: Boolean = false,
+    shuttingDown: Boolean = false,
     gracefulLeave: Boolean = true,
     clearPersistedSession: Boolean = true,
 ) {
@@ -2355,16 +2359,19 @@ private fun PaintViewModel.teardownCollabLocalState(
     collab.kcpNeedsReconnectHint = false
 
     if (wasNativeStarted) {
-        if (synchronousNativeStop || renderHandler == null) {
-            runCatching { ReverieCoreBridge.collabStopSession() }
-        } else {
-            runCore(render = true, after = {
+        NativeCrashContext.requestRefresh(force = true)
+        val document = documentTasks
+        // quitSafely drains this immediate task. Never wait for Krita jobs on the UI thread.
+        runCore(render = !shuttingDown, after = if (shuttingDown) null else ({
+            if (documentTasks === document) {
                 syncLayersFromNative()
                 layerRevision++
                 refreshUndoCounts()
-            }) {
-                ReverieCoreBridge.collabStopSession()
             }
+        })) {
+            Breadcrumbs.record("Collab", "stop")
+            ReverieCoreBridge.collabStopSession()
+            Breadcrumbs.record("Collab", "stopped")
         }
     }
 }

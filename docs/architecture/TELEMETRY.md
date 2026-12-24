@@ -189,6 +189,7 @@ ANR 走另一条支路:启动时读 `ActivityManager.getHistoricalProcessExitRea
 | `Layer` / `Remove layer: <i>` | `Layer` / `remove` |
 | `Layer` / `Set current layer: <i>` | `Layer` / `select` |
 | `Tool` / `Switch tool to: <id>` | `Tool` / `switch` |
+| `Collab` 茶绘状态与退出阶段 | `active`、`stop`、`stopped`、`prune`、`prune_strict`、`pruned`、`prune_failed`，仅固定标签，不含房间号、成员或画稿标识 |
 | `History` / `Undo` / `Redo` | `History` / `undo` `redo` |
 | `Navigation` / `Current page: <page>` | `Navigation` / `page` |
 | `FrontBuffer` / `quarantined …` | `FrontBuffer` / `quarantined` |

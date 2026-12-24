@@ -48,6 +48,11 @@ object BreadcrumbTags {
             else -> UNKNOWN
         }
 
+        "Collab" -> when (message) {
+            "active", "stop", "stopped", "prune", "prune_strict", "pruned", "prune_failed" -> message
+            else -> UNKNOWN
+        }
+
         "Navigation" -> if (message.startsWith("Current page")) "page" else UNKNOWN
 
         "FrontBuffer" -> if (message.contains("quarantined")) "quarantined" else UNKNOWN

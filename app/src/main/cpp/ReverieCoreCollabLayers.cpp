@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ReverieCoreInternal.h"
+#include "ScopedImageBarrierLock.h"
 #include "ReverieCoreCollabLayers.h"
 
 namespace reverie {
@@ -127,6 +128,7 @@ bool CollabLayerHistory::canReplay(const ReverieCore &core, bool redo) const
 
 void CollabLayerHistory::replay(ReverieCore &core, bool redo) const
 {
+    ScopedImageBarrierLock barrier(core.m_document);
     const Scene &source = redo ? before : after;
     const Scene &dest = redo ? after : before;
     QHash<QString, KisNodeSP> nodes;
@@ -159,12 +161,13 @@ void CollabLayerHistory::replay(ReverieCore &core, bool redo) const
     QVector<QString> removed;
     for (const auto &item : source.items) {
         if (!item.node || !item.node->parent()) continue;
-        KisImageLayerRemoveCommand(core.m_document, item.node).redo();
+        KisImageLayerRemoveCommand(core.m_document, item.node, false).redo();
         removed.append(item.uuid);
     }
     core.syncLayersFromImage();
     const int current = core.layerIndexByUuid(dest.selection);
     if (current >= 0) core.m_currentLayer = current;
+    barrier.release();
     core.recompositeProjection();
     core.markDirty();
 

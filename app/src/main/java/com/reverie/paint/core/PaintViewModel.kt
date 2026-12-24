@@ -1712,7 +1712,7 @@ class PaintViewModel : ViewModel() {
         cachedToolPresetSizes.clear()
         com.reverie.paint.core.brushstore.AtomicFiles.flushPending()
         if (collab.isActive) {
-            leaveCollabRoom(synchronousNativeStop = true)
+            leaveCollabRoom(shuttingDown = true)
         }
         pluginListenersState.pluginEventsListenerHandle?.invoke()
         pluginListenersState.pluginEventsListenerHandle = null
