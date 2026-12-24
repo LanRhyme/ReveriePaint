@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BarrelRotationPolicy
+import com.reverie.paint.model.StrokeStreamline
 import com.reverie.paint.ui.painting.PaintingIconButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
@@ -304,44 +306,28 @@ private fun scratchpadHistoricalPoint(
     )
 }
 
-/**
- * 试画板流线平滑（单点）：与主画布指数稳定器同款公式
- * （PaintViewModelTools.touchMove 的 strokeStabilizer/brushStreamline 分支）。
- * [s] 为流线强度（vm.brushStreamline, 0..1）；s<=0.001 恒等直通（不引入任何额外计算路径）；
- * 自适应项与 clamp 照抄主画布口径（distToTarget 用平滑点与原始点的距离）。
- * 纯函数，供 JVM 单测。
- */
-internal fun scratchpadStreamline(
-    s: Double,
-    smoothedX: Double,
-    smoothedY: Double,
-    targetX: Float,
-    targetY: Float,
-): Pair<Double, Double> {
-    if (s <= 0.001) return targetX.toDouble() to targetY.toDouble()
-    val stabFactor = s.coerceIn(0.0, 1.0)
-    val baseAlpha = kotlin.math.exp(-stabFactor * 5.2) * 0.994 + 0.006
-    val distToTarget = Math.hypot((targetX - smoothedX).toDouble(), (targetY - smoothedY).toDouble())
-    val adaptiveBoost = (distToTarget / 150.0).coerceIn(0.0, 1.0) * 0.015
-    val alpha = (baseAlpha + adaptiveBoost).toFloat().coerceIn(0.006f, 1.0f)
-    val nx = smoothedX + (targetX - smoothedX) * alpha
-    val ny = smoothedY + (targetY - smoothedY) * alpha
-    return nx to ny
-}
-
-/**
- * 试画板流线平滑会话状态（UI 线程专用，普通字段避免热路径开销）。
- * sx/sy 为当前平滑坐标；lastRaw 记录最近一个原始采样点，供收尾把平滑点推到最终目标点。
- */
-private class ScratchpadSmoothSession {
-    var sx: Double = 0.0
-    var sy: Double = 0.0
+/** 试画板以屏幕像素采样，独立持有运笔方向，避免干扰主画布。 */
+internal class ScratchpadSmoothSession {
+    private val path = StrokeStreamline()
+    val sx get() = path.x
+    val sy get() = path.y
     var lastRaw: ScratchPoint? = null
+        private set
 
     fun start(x: Float, y: Float) {
-        sx = x.toDouble()
-        sy = y.toDouble()
+        path.begin(x, y)
         lastRaw = null
+    }
+
+    fun move(p: ScratchPoint, strength: Double, pxToDp: Float): ScratchPoint {
+        // 笔中关闭、再开启流线时从最近的真实点重新跟随。
+        if (strength <= 0.001) {
+            start(p.x, p.y)
+            return p
+        }
+        path.move(p.x, p.y, strength, pxToDp)
+        lastRaw = p
+        return p.copy(x = sx.toFloat(), y = sy.toFloat())
     }
 
     fun reset() {
@@ -614,6 +600,7 @@ internal fun BrushStudioScratchpadPanel(
     var renderTick by remember { mutableIntStateOf(0) }
     var isDrawing by remember { mutableStateOf(false) }
     val smoothSession = remember { ScratchpadSmoothSession() }
+    val pxToDp = 1f / LocalDensity.current.density
 
     // 笔画中采样与像素读回解耦: Start/AddPoints 只入队采样 + requestRender(),
     // VSync 合帧后每帧至多一次 scratchpadRender (plan Task A)。
@@ -958,21 +945,7 @@ internal fun BrushStudioScratchpadPanel(
                 },
                 onStrokeAddPoints = { pts ->
                     val s = vm.brushStreamline
-                    // 流线关闭（s<=0.001）：完全直通，采样路径与原实现逐字节一致
-                    val ptsCopy: List<ScratchPoint> = if (s <= 0.001) {
-                        pts.toList()
-                    } else {
-                        // 每个采样点（含 history 批内各点）先经指数平滑得到 effX/effY 再入笔画与引擎
-                        val out = ArrayList<ScratchPoint>(pts.size)
-                        for (p in pts) {
-                            val (ex, ey) = scratchpadStreamline(s, smoothSession.sx, smoothSession.sy, p.x, p.y)
-                            smoothSession.sx = ex
-                            smoothSession.sy = ey
-                            smoothSession.lastRaw = p
-                            out.add(ScratchPoint(ex.toFloat(), ey.toFloat(), p.pressure, p.tiltX, p.tiltY, p.rotation, p.timeMs))
-                        }
-                        out
-                    }
+                    val ptsCopy = pts.map { smoothSession.move(it, s, pxToDp) }
                     currentStroke.addAll(ptsCopy)
                     vm.runCore(render = false) {
                         for (p in ptsCopy) {
@@ -993,7 +966,7 @@ internal fun BrushStudioScratchpadPanel(
                         // 0.5px 收尾补点去抖阈值：最终点与平滑点距离不足半像素时不补点，避免亚像素抖动触发补点
                         if (raw != null &&
                             Math.hypot(
-                                (raw.x - smoothSession.sx).toDouble(), (raw.y - smoothSession.sy).toDouble(),
+                                raw.x - smoothSession.sx, raw.y - smoothSession.sy,
                             ) > 0.5
                         ) {
                             // R4-B: 收尾补点压感与主画布同口径 — 抬笔真实末端压感, 下限 0.05

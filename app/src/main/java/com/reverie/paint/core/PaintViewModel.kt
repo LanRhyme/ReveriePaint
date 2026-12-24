@@ -373,6 +373,7 @@ class PaintViewModel : ViewModel() {
     internal val smoothingHistDist = DoubleArray(SMOOTHING_HISTORY_CAPACITY)
     internal var smoothingHistCount = 0
     internal val strokeFilters = StrokeFilters()
+    internal val strokeStreamline = StrokeStreamline()
     internal var activeSmoothingType = SMOOTHING_BASIC
     internal var emittedStrokeSample = false
     internal var emittedTiltX = 0.0

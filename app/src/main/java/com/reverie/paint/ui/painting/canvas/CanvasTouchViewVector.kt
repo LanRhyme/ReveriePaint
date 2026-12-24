@@ -33,6 +33,7 @@ internal class VectorInkGesture {
     private var color = 0
     private var radius = 1f
     private var scale = 1f
+    private var docToDpScale = 1f
     private var docW = 1
     private var docH = 1
     val active get() = length > 0
@@ -74,6 +75,7 @@ internal class VectorInkGesture {
         docH = vm.docHeight.coerceAtLeast(1)
         val renderW = vm.displayTiles.drawable()?.grid?.width ?: vm.displayBitmap?.width ?: docW
         scale = (zoom * renderW / docW).coerceAtLeast(.001f)
+        docToDpScale = scale / density.coerceAtLeast(.5f)
         width = size.toFloat().coerceIn(.1f, 2048f)
         radius = if (mode == VectorInkMode.TRIM) (10f * density / scale).coerceIn(.1f, 10000f) else width * .5f
         val alpha = (vm.brushOpacity * 255).roundToInt().coerceIn(0, 255)
@@ -101,7 +103,7 @@ internal class VectorInkGesture {
         // Feed every historical sample to the filter before decimating the vector path.
         val dt = vm.strokeSampleInterval(timeMs)
         val p = vm.smoothMappedPressure(pressure.toDouble(), dt)
-        if (vm.smoothStrokeSample(target.x, target.y, p, tiltX, tiltY, rotation, timeMs, dt)) {
+        if (vm.smoothStrokeSample(target.x, target.y, p, tiltX, tiltY, rotation, timeMs, dt, docToDpScale)) {
             append(
                 Offset(vm.smoothedStrokeX, vm.smoothedStrokeY), vm.smoothedStrokePressure.toFloat(),
                 vm.emittedTiltX, vm.emittedTiltY, vm.emittedRotation, timeMs,

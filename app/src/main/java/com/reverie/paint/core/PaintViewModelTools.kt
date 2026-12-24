@@ -358,7 +358,7 @@ internal fun PaintViewModel.touchMove(
     }
 
     val emitted = smoothStrokeSample(
-        targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs, dt,
+        targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs, dt, docToDpScale,
     )
     if (!emitted) return
     emittedStrokeSample = true
@@ -386,6 +386,7 @@ internal fun PaintViewModel.beginStrokeSmoothing(
     smoothingHistP[0] = effPressure
     smoothingHistDist[0] = 0.0
     smoothingHistCount = 1
+    if (activeSmoothingType == PaintViewModel.SMOOTHING_BASIC) strokeStreamline.begin(startX, startY)
     if (activeSmoothingType >= PaintViewModel.SMOOTHING_DYNAMIC) {
         val samples = if (activeSmoothingType == PaintViewModel.SMOOTHING_STABILIZER) filterOptions.samples else 1
         strokeFilters.begin(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, samples)
@@ -418,7 +419,7 @@ internal fun PaintViewModel.smoothMappedPressure(inputPressure: Double, dt: Long
 internal fun PaintViewModel.smoothStrokeSample(
     targetX: Float, targetY: Float, effPressure: Double,
     safeTiltX: Double, safeTiltY: Double, safeRotation: Double,
-    inputEventTimeMs: Long, dt: Long,
+    inputEventTimeMs: Long, dt: Long, docToDpScale: Float,
 ): Boolean {
     val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
     var effX = targetX
@@ -555,32 +556,12 @@ internal fun PaintViewModel.smoothStrokeSample(
         else -> {
             lastInputEventTimeMs = inputEventTimeMs
             val stabFactor = maxOf(strokeStabilizer.toDouble(), brushStreamline).coerceIn(0.0, 1.0)
-            if (stabFactor > 0.0) {
-                // High-precision non-linear stabilizer curve:
-                // Exponential response with adaptive distance boost provides rock-solid jitter removal
-                // when drawing slow/fine lines while remaining responsive during rapid sweeps.
-                val baseAlpha = kotlin.math.exp(-stabFactor * 5.2) * 0.994 + 0.006
-                val distToTarget = Math.hypot((targetX - smoothedStrokeX).toDouble(), (targetY - smoothedStrokeY).toDouble())
-                val adaptiveBoost = (distToTarget / 150.0).coerceIn(0.0, 1.0) * 0.015
-                val alpha = (baseAlpha + adaptiveBoost).toFloat().coerceIn(0.006f, 1.0f)
-
-                smoothedStrokeX += (targetX - smoothedStrokeX) * alpha
-                smoothedStrokeY += (targetY - smoothedStrokeY) * alpha
-                if (strokeSmoothPressure) {
-                    val pressureAlpha = maxOf(alpha * 3.5f, 0.4f).coerceAtMost(1.0f)
-                    smoothedStrokePressure += (effPressure - smoothedStrokePressure) * pressureAlpha.toDouble()
-                    effP = smoothedStrokePressure
-                } else {
-                    // 压感与空间流线解耦: 默认直通手写笔物理真实压感，彻底消除快画压感被滤波压死的滞后
-                    smoothedStrokePressure = effPressure
-                    effP = effPressure
-                }
-                effX = smoothedStrokeX
-                effY = smoothedStrokeY
-            } else {
-                smoothedStrokeX = targetX
-                smoothedStrokeY = targetY
-                smoothedStrokePressure = effPressure
+            val base = strokeStreamline.move(targetX, targetY, stabFactor, docToDpScale)
+            effX = strokeStreamline.x.toFloat()
+            effY = strokeStreamline.y.toFloat()
+            if (strokeSmoothPressure && stabFactor > 0.0) {
+                val pressureAlpha = maxOf(base * 3.5f, 0.4f).coerceAtMost(1.0f)
+                effP = smoothedStrokePressure + (effPressure - smoothedStrokePressure) * pressureAlpha
             }
         }
     }
