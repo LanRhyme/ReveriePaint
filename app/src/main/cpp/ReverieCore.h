@@ -656,9 +656,11 @@ public:
     // One-shot hint for unbounded bucket fills. Closed regions may extend beyond the viewport.
     void setNextFillViewport(const QRect &viewport) { m_nextFillViewport = viewport; }
     // Fill the current layer's region (or whole layer) with the brush color
-    void floodFillAt(int x, int y, int tolerance = 16, int sampleLayers = SampleAll, int expand = 0, int feather = 0, int closeGap = 0);
+    void floodFillAt(int x, int y, int tolerance = 16, int sampleLayers = SampleAll,
+                     int expand = 0, int feather = 0, int closeGap = 0, double opacity = 1.0);
     // Live tolerance preview session for flood fill (solid color & pattern)
-    bool beginFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap);
+    bool beginFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap,
+                          double opacity = 1.0);
     bool beginPatternFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap,
                                  double opacity, const QString &compositeOp, const QByteArray &png);
     void updateFillPreview(int tolerance);
@@ -684,7 +686,8 @@ public:
     bool shapeFilled() const { return m_shapeFilled; }
     // kind 0=line, 1=rect, 2=ellipse, 3=closed polygon, 4=polyline
     void drawPolygon(const QVector<QPoint> &points, bool closed);
-    void gradientFill(int x1, int y1, int x2, int y2, int type = 0, int repeat = 0, bool reverse = false);
+    void gradientFill(int x1, int y1, int x2, int y2, int type = 0, int repeat = 0, bool reverse = false,
+                      float opacity = 1.0f);
     void gradientFillV3(
         int x1, int y1, int x2, int y2,
         int type = 0, int repeat = 0, bool reverse = false,

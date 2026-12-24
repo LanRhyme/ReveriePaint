@@ -1010,8 +1010,8 @@ void ReverieCore::applyInfiniteFill(int tolerance, KisPaintDeviceSP target)
     KisPainter painter(target, selection);
     auto *layer = dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node);
     if (layer && layer->alphaLocked()) painter.setChannelFlags(layer->channelLockFlags());
+    painter.setOpacityF(qBound(0.0, session.opacity, 1.0));
     if (session.isPattern) {
-        painter.setOpacityF(qBound(0.0, session.opacity, 1.0));
         painter.setCompositeOpId(session.compositeOp == "normal" ? COMPOSITE_OVER :
             session.compositeOp == "difference" ? COMPOSITE_DIFF : session.compositeOp);
         KisFillPainter pattern(filled);
@@ -1019,7 +1019,6 @@ void ReverieCore::applyInfiniteFill(int tolerance, KisPaintDeviceSP target)
                                   QTransform());
     } else {
         painter.setCompositeOpId(COMPOSITE_OVER);
-        painter.setOpacityF(m_brushOpacity);
         KoColor color(m_brushColor.isValid() ? m_brushColor : QColor(Qt::black), filled->colorSpace());
         color.setOpacity(OPACITY_OPAQUE_U8);
         filled->fill(region, color);
@@ -1030,10 +1029,11 @@ void ReverieCore::applyInfiniteFill(int tolerance, KisPaintDeviceSP target)
     markRegionDirty(region);
 }
 
-void ReverieCore::floodFillAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap)
+void ReverieCore::floodFillAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather,
+                              int closeGap, double opacity)
 {
     if (m_infiniteCanvas) {
-        if (beginFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap)) commitFillPreview();
+        if (beginFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap, opacity)) commitFillPreview();
         return;
     }
     ensureRgbU8DifferenceHook();
@@ -1093,7 +1093,7 @@ void ReverieCore::floodFillAt(int x, int y, int tolerance, int sampleLayers, int
     if (!qColor.isValid()) qColor = Qt::black;
     KoColor koColor(qColor, image->colorSpace());
     painter.setPaintColor(koColor);
-    painter.setOpacityF(m_brushOpacity);
+    painter.setOpacityF(qBound(0.0, opacity, 1.0));
     painter.setCompositeOpId(COMPOSITE_OVER);
 
     // fillColor will flood fill starting from x, y sampling from srcDevice
@@ -1113,7 +1113,8 @@ void ReverieCore::floodFillAt(int x, int y, int tolerance, int sampleLayers, int
     }
 }
 
-bool ReverieCore::beginFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap)
+bool ReverieCore::beginFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather,
+                                   int closeGap, double opacity)
 {
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document ? m_document : KisImageSP();
@@ -1133,6 +1134,7 @@ bool ReverieCore::beginFillPreview(int x, int y, int tolerance, int sampleLayers
 
     m_fillPreview.active = true;
     m_fillPreview.isPattern = false;
+    m_fillPreview.opacity = opacity;
     m_fillPreview.x = x;
     m_fillPreview.y = y;
     m_fillPreview.expand = expand;
@@ -1191,8 +1193,8 @@ void ReverieCore::updateFillPreview(int tolerance)
         painter.setChannelFlags(QBitArray());
     }
 
+    painter.setOpacityF(qBound(0.0, m_fillPreview.opacity, 1.0));
     if (m_fillPreview.isPattern) {
-        painter.setOpacityF(qBound(0.0, m_fillPreview.opacity, 1.0));
         const QString effectiveOp = (m_fillPreview.compositeOp == "normal") ? COMPOSITE_OVER :
                                     ((m_fillPreview.compositeOp == "difference") ? COMPOSITE_DIFF : m_fillPreview.compositeOp);
         painter.setCompositeOpId(effectiveOp);
@@ -1203,7 +1205,6 @@ void ReverieCore::updateFillPreview(int tolerance)
         if (!qColor.isValid()) qColor = Qt::black;
         KoColor koColor(qColor, m_document->colorSpace());
         painter.setPaintColor(koColor);
-        painter.setOpacityF(m_brushOpacity);
         painter.setCompositeOpId(COMPOSITE_OVER);
         painter.fillColor(m_fillPreview.x, m_fillPreview.y, m_fillPreview.srcSnapshot);
     }
@@ -1602,9 +1603,10 @@ void ReverieCore::drawPolygon(const QVector<QPoint> &points, bool closed)
     collabRecordLayerPixelEdit(m_currentLayer, collabBefore, dirty);
 }
 
-void ReverieCore::gradientFill(int x1, int y1, int x2, int y2, int type, int repeat, bool reverse)
+void ReverieCore::gradientFill(int x1, int y1, int x2, int y2, int type, int repeat, bool reverse,
+                               float opacity)
 {
-    gradientFillV3(x1, y1, x2, y2, type, repeat, reverse, m_brushOpacity, QString(), false, {});
+    gradientFillV3(x1, y1, x2, y2, type, repeat, reverse, opacity, QString(), false, {});
 }
 
 void ReverieCore::gradientFillV3(
@@ -1632,14 +1634,14 @@ void ReverieCore::gradientFillV3(
     if (effectiveStops.isEmpty()) {
         QColor fgColor(m_brushColor);
         if (!fgColor.isValid()) fgColor = Qt::black;
-        fgColor.setAlphaF(qBound<qreal>(0.0, m_brushOpacity, 1.0));
+        fgColor.setAlphaF(1.0);
 
         QColor bgColor(m_brushSecondaryColor);
         if (!bgColor.isValid()) {
             bgColor = QColor(m_brushColor);
             bgColor.setAlphaF(0.0);
         } else {
-            bgColor.setAlphaF(qBound<qreal>(0.0, m_brushOpacity, 1.0));
+            bgColor.setAlphaF(1.0);
         }
         effectiveStops.append(qMakePair(0.0, fgColor));
         effectiveStops.append(qMakePair(1.0, bgColor));

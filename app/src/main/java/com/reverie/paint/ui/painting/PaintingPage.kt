@@ -1820,15 +1820,6 @@ fun PaintingPage(
                         brushSize = vm.brushSize,
                         canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
                         onBrushSize = { size, commit -> vm.updateBrushSize(size, commit) },
-                        brushOpacity = vm.brushOpacity,
-                        onOpacity = { op, commit ->
-                            vm.updateBrushOpacity(op, commit)
-                            if (commit) {
-                                vm.releaseCanvasCirclePreview()
-                            } else {
-                                vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
-                            }
-                        },
                         brushColor = vm.brushColor,
                         onOpenColor = {
                             colorPanelOpen = true
@@ -1962,15 +1953,6 @@ fun PaintingPage(
                         canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
                         onBrushSize = { size, commit -> vm.updateBrushSize(size, commit) },
                         popupOpacity = vm.popupPanelOpacity,
-                        brushOpacity = vm.brushOpacity,
-                        onOpacity = { op, commit ->
-                            vm.updateBrushOpacity(op, commit)
-                            if (commit) {
-                                vm.releaseCanvasCirclePreview()
-                            } else {
-                                vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
-                            }
-                        },
                         brushColor = vm.brushColor,
                         onOpenBrush = {
                             brushPanelOpen = true

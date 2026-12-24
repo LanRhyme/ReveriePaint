@@ -35,9 +35,11 @@ Java_com_reverie_paint_core_ReverieCoreBridge_drawPolygon(JNIEnv *env, jobject, 
 }
 
 JNIEXPORT void JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_gradientFill(JNIEnv *, jobject, jint x1, jint y1, jint x2, jint y2, jint type, jint repeat, jboolean reverse)
+Java_com_reverie_paint_core_ReverieCoreBridge_gradientFill(
+    JNIEnv *, jobject, jint x1, jint y1, jint x2, jint y2,
+    jint type, jint repeat, jboolean reverse, jfloat opacity)
 {
-    core()->gradientFill(x1, y1, x2, y2, type, repeat, reverse);
+    core()->gradientFill(x1, y1, x2, y2, type, repeat, reverse, opacity);
 }
 
 JNIEXPORT void JNICALL
@@ -325,17 +327,17 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setNextFillViewport(
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_floodFillAt(
     JNIEnv *, jobject, jint x, jint y, jint tolerance, jint sampleLayers,
-    jint expand, jint feather, jint closeGap)
+    jint expand, jint feather, jint closeGap, jdouble opacity)
 {
-    core()->floodFillAt(x, y, tolerance, sampleLayers, expand, feather, closeGap);
+    core()->floodFillAt(x, y, tolerance, sampleLayers, expand, feather, closeGap, opacity);
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_beginFillPreview(
     JNIEnv *, jobject, jint x, jint y, jint tolerance, jint sampleLayers,
-    jint expand, jint feather, jint closeGap)
+    jint expand, jint feather, jint closeGap, jdouble opacity)
 {
-    return core()->beginFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap)
+    return core()->beginFillPreview(x, y, tolerance, sampleLayers, expand, feather, closeGap, opacity)
         ? JNI_TRUE : JNI_FALSE;
 }
 

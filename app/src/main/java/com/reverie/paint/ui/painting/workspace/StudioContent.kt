@@ -85,12 +85,6 @@ internal fun StudioContent(
             brushSize = vm.brushSize,
             canvasScale = canvasScale,
             onBrushSize = { size, commit -> vm.updateBrushSize(size, commit) },
-            brushOpacity = vm.brushOpacity,
-            onOpacity = { value, commit ->
-                vm.updateBrushOpacity(value, commit)
-                if (commit) vm.releaseCanvasCirclePreview()
-                else vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
-            },
             brushColor = vm.brushColor,
             onOpenColor = { focus(DockItem.COLOR) },
             onColorDropStart = startColor, onColorDropMove = moveColor,

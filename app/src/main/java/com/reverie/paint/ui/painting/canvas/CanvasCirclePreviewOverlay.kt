@@ -25,7 +25,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.PaintViewModel.CanvasCirclePreviewKind
-import com.reverie.paint.core.brushOpacity
+import com.reverie.paint.core.toolOpacity
 import com.reverie.paint.core.brushSize
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.parseColor
@@ -58,7 +58,7 @@ internal fun CanvasCirclePreviewOverlay(
     ) {
         val activeKind = kind ?: return@AnimatedVisibility
         val brushCol = remember(vm.brushColor) { parseColor(vm.brushColor) }
-        val opacity = vm.brushOpacity.toFloat().coerceIn(0f, 1f)
+        val opacity = vm.toolOpacity.toFloat().coerceIn(0f, 1f)
         val checkerPaint = remember {
             val cellPx = 16
             val tileSize = cellPx * 2

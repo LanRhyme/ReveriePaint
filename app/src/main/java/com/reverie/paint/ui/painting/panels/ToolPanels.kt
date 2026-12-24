@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 
 import androidx.compose.foundation.background
@@ -271,10 +272,11 @@ fun GradientPanel(
                     ToolFloatSlider(
                         modifier = Modifier.fillMaxWidth(),
                         label = androidx.compose.ui.res.stringResource(R.string.gradient_opacity),
-                        valueText = "${(state.opacity * 100).toInt()}%",
+                        valueText = "${(state.opacity * 100).roundToInt()}%",
                         range = 1f..100f,
                         value = (state.opacity * 100f).coerceIn(1f, 100f),
                         onValue = { state.opacity = it / 100f },
+                        onRelease = { vm.saveToolOptions() },
                         labelWidth = 56.dp,
                     )
                 }
@@ -357,7 +359,7 @@ fun FillPanel(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 ) {
-                    if (vm.fillPattern != null) PatternFillProperties(vm)
+                    FillPaintProperties(vm)
                     ToolFloatSlider(
                         label = androidx.compose.ui.res.stringResource(R.string.fill_expand),
                         valueText = "${expand}px",

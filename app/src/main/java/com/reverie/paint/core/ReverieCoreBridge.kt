@@ -438,6 +438,7 @@ object ReverieCoreBridge {
         type: Int,
         repeat: Int = 0,
         reverse: Boolean = false,
+        opacity: Float = 1f,
     )
 
     external fun gradientFillV3(
@@ -571,6 +572,7 @@ object ReverieCoreBridge {
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        opacity: Double = 1.0,
     )
 
     external fun beginFillPreview(
@@ -581,6 +583,7 @@ object ReverieCoreBridge {
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        opacity: Double = 1.0,
     ): Boolean
 
     external fun updateFillPreview(tolerance: Int)

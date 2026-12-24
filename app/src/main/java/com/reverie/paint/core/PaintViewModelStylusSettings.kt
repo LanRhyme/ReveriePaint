@@ -309,8 +309,8 @@ internal fun PaintViewModel.executeStylusSlide(
                 "high" -> 0.08
                 else -> 0.05
             }
-            val newOpacity = (brushOpacity + (if (isIncrease) step else -step)).coerceIn(0.01, 1.0)
-            updateBrushOpacity(newOpacity)
+            val newOpacity = (toolOpacity + (if (isIncrease) step else -step)).coerceIn(0.01, 1.0)
+            updateToolOpacity(newOpacity)
             if (isAppContextReady()) {
                 mainHandler.post {
                     showActionToast(R.string.toast_brush_opacity, R.drawable.ic_brush, kotlin.math.round(newOpacity * 100).toInt())

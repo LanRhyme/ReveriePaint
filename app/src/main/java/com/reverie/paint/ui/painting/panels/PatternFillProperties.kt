@@ -3,20 +3,26 @@ package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.saveToolOptions
 import com.reverie.paint.ui.painting.layers.blendModeResId
+import kotlin.math.roundToInt
 
 @Composable
-internal fun PatternFillProperties(vm: PaintViewModel) {
+internal fun FillPaintProperties(vm: PaintViewModel) {
+    val pattern = vm.fillPattern != null
     ToolFloatSlider(
-        label = stringResource(R.string.pattern_opacity),
-        valueText = "${(vm.fillOpacity * 100).toInt()}%",
-        range = 0f..1f,
-        value = vm.fillOpacity.toFloat(),
-        onValue = { vm.fillOpacity = it.toDouble(); vm.saveToolOptions() },
+        label = stringResource(if (pattern) R.string.pattern_opacity else R.string.tool_rail_opacity),
+        valueText = "${(vm.fillOpacity * 100).roundToInt()}%",
+        range = 0f..100f,
+        value = (vm.fillOpacity * 100).toFloat(),
+        onValue = { vm.fillOpacity = it / 100.0 },
+        onRelease = { vm.saveToolOptions() },
+        labelWidth = 48.dp,
     )
+    if (!pattern) return
     ToolBubbleDropdown(
         items = listOf("normal", "multiply", "screen", "overlay", "darken", "lighten", "difference")
             .map { ToolDropdownItemData(it, R.drawable.ic_layers, stringResource(blendModeResId(it))) },

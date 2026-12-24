@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +70,7 @@ import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import androidx.compose.foundation.horizontalScroll
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.OpacityTarget
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
@@ -99,8 +101,6 @@ fun ToolRail(
     onBrushSize: (Double, Boolean) -> Unit,
     opacity: Double,
     popupOpacity: Float = 1f,
-    brushOpacity: Double,
-    onOpacity: (Double, Boolean) -> Unit,
     brushColor: String,
     onOpenBrush: () -> Unit,
     onOpenColor: () -> Unit,
@@ -189,8 +189,6 @@ fun ToolRail(
                 brushSize = brushSize,
                 canvasScale = canvasScale,
                 onBrushSize = onBrushSize,
-                brushOpacity = brushOpacity,
-                onOpacity = onOpacity,
                 brushColor = brushColor,
                 onOpenColor = onOpenColor,
                 onColorDropStart = onColorDropStart,
@@ -649,8 +647,6 @@ fun SlidersPanelContent(
     brushSize: Double,
     canvasScale: () -> Float = { 1f },
     onBrushSize: (Double, Boolean) -> Unit,
-    brushOpacity: Double,
-    onOpacity: (Double, Boolean) -> Unit,
     brushColor: String,
     onOpenColor: () -> Unit,
     onColorDropStart: ((Offset) -> Unit)? = null,
@@ -661,6 +657,8 @@ fun SlidersPanelContent(
     embedded: Boolean = false,
     lanes: Int = 1,
 ) {
+    // Fill and gradient have no flow parameter. Keep the brush slider preference for other tools.
+    val showFlow = vm.quickSliderMode == 1 && vm.opacityTarget == OpacityTarget.BRUSH
     val contentModifier = modifier
         // 滑块栏真实屏幕边界回写 ViewModel (CanvasTouchView 前缓冲 UI 避让用)
         .then(if (embedded) Modifier else Modifier.reportUiSlot(vm, UiPanelSlot.SLIDER_RAIL))
@@ -691,13 +689,13 @@ fun SlidersPanelContent(
             )
         }
         val secondary: @Composable () -> Unit = {
-            if (lanes == 3 || vm.quickSliderMode != 1) {
+            if (lanes == 3 || !showFlow) {
                 OpacityGroup(
-                    vm = vm, hazeState = hazeState, opacity = brushOpacity,
-                    isHorizontal = isHorizontal, onOpacity = onOpacity,
+                    vm = vm, hazeState = hazeState,
+                    isHorizontal = isHorizontal,
                 )
             }
-            if (lanes == 3 || vm.quickSliderMode == 1) {
+            if (lanes == 3 || showFlow) {
                 FlowGroup(
                     vm = vm, hazeState = hazeState, flow = vm.brushFlow,
                     isHorizontal = isHorizontal, onFlow = { flow, commit -> vm.updateBrushFlow(flow, commit) },
@@ -764,7 +762,7 @@ fun SlidersPanelContent(
                 onBrushSize = onBrushSize,
             )
             Spacer(Modifier.width(8.dp))
-            if (vm.quickSliderMode == 1) {
+            if (showFlow) {
                 FlowGroup(
                     vm = vm,
                     hazeState = hazeState,
@@ -776,9 +774,7 @@ fun SlidersPanelContent(
                 OpacityGroup(
                     vm = vm,
                     hazeState = hazeState,
-                    opacity = brushOpacity,
                     isHorizontal = true,
-                    onOpacity = onOpacity,
                 )
             }
         }
@@ -810,7 +806,7 @@ fun SlidersPanelContent(
                 onBrushSize = onBrushSize,
             )
             Spacer(Modifier.height(8.dp))
-            if (vm.quickSliderMode == 1) {
+            if (showFlow) {
                 FlowGroup(
                     vm = vm,
                     hazeState = hazeState,
@@ -822,9 +818,7 @@ fun SlidersPanelContent(
                 OpacityGroup(
                     vm = vm,
                     hazeState = hazeState,
-                    opacity = brushOpacity,
                     isHorizontal = false,
-                    onOpacity = onOpacity,
                 )
             }
         }
@@ -923,8 +917,6 @@ fun FloatingSliderRailCapsule(
     brushSize: Double,
     canvasScale: () -> Float = { 1f },
     onBrushSize: (Double, Boolean) -> Unit,
-    brushOpacity: Double,
-    onOpacity: (Double, Boolean) -> Unit,
     brushColor: String,
     onOpenColor: () -> Unit,
     onColorDropStart: ((Offset) -> Unit)? = null,
@@ -955,8 +947,6 @@ fun FloatingSliderRailCapsule(
             brushSize = brushSize,
             canvasScale = canvasScale,
             onBrushSize = onBrushSize,
-            brushOpacity = brushOpacity,
-            onOpacity = onOpacity,
             brushColor = brushColor,
             onOpenColor = onOpenColor,
             onColorDropStart = onColorDropStart,
@@ -1140,10 +1130,17 @@ private fun BrushSizeGroup(
 private fun OpacityGroup(
     vm: PaintViewModel,
     hazeState: HazeState? = null,
-    opacity: Double,
     isHorizontal: Boolean = false,
-    onOpacity: (Double, Boolean) -> Unit,
-) {
+) = key(vm.currentToolId) {
+    // Switching tools ends the old interaction before the new slider receives input.
+    val toolId = vm.currentToolId
+    val opacity = vm.toolOpacity
+    fun onOpacity(value: Double, commit: Boolean) {
+        vm.updateToolOpacity(value, commit, toolId)
+        if (commit) vm.releaseCanvasCirclePreview()
+        else vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
+    }
+
     val pct = opacity * 100.0
     val formattedValue = if (pct < 10.0) {
         String.format(java.util.Locale.US, "%.1f%%", pct)

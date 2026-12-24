@@ -759,6 +759,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal var threeFingerSlideStartY = 0f
     internal var threeFingerSlideInitialSize = 0.0
     internal var threeFingerSlideInitialOpacity = 0.0
+    internal var threeFingerOpacityToolId = Tool.BRUSH.id
     internal var lastHapticOpacityStep = -1
     internal var lastHapticSizeStep = -1
 

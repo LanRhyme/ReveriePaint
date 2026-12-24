@@ -924,8 +924,9 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         threeFingerSlideStartX = (event.getX(idx0) + event.getX(idx1) + event.getX(idx2)) / 3f
         threeFingerSlideStartY = (event.getY(idx0) + event.getY(idx1) + event.getY(idx2)) / 3f
         threeFingerSlideInitialSize = if (effTool() == Tool.LIQUIFY) v.liquifyBrushSize.toDouble() else v.brushSize
-        threeFingerSlideInitialOpacity = v.brushOpacity
-        lastHapticOpacityStep = (v.brushOpacity * 10).roundToInt()
+        threeFingerOpacityToolId = v.currentToolId
+        threeFingerSlideInitialOpacity = v.toolOpacity
+        lastHapticOpacityStep = (threeFingerSlideInitialOpacity * 10).roundToInt()
         val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
         lastHapticSizeStep = (Math.log((v.brushSize / minL).coerceAtLeast(1.0)) / Math.log(1.25)).toInt()
 
@@ -1000,10 +1001,10 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         }
                         if (threeFingerSlideActive) {
-                            if (threeFingerSlideAxis == 2) {
+                            if (threeFingerSlideAxis == 2 && threeFingerOpacityToolId == v.currentToolId) {
                                 // 水平滑动 -> 仅调节不透明度 (Horizontal slide -> Opacity only)
                                 val targetOpacity = (threeFingerSlideInitialOpacity + dx / (260f * density)).coerceIn(0.01, 1.0)
-                                v.updateBrushOpacity(targetOpacity, commit = false)
+                                v.updateToolOpacity(targetOpacity, commit = false)
                                 v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
                                 val percent = kotlin.math.round(targetOpacity * 100).toInt()
                                 v.showActionToast(R.string.toast_brush_opacity, R.drawable.ic_droplet, percent)
@@ -1064,7 +1065,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
                     v.updateBrushSize(v.brushSize, commit = true)
                 } else if (threeFingerSlideAxis == 2) {
-                    v.updateBrushOpacity(v.brushOpacity, commit = true)
+                    v.updateToolOpacity(v.toolOpacity, commit = true, toolId = threeFingerOpacityToolId)
                 }
                 v.releaseCanvasCirclePreview()
                 threeFingerSlideActive = false
@@ -1078,7 +1079,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
                     v.updateBrushSize(v.brushSize, commit = true)
                 } else if (threeFingerSlideAxis == 2) {
-                    v.updateBrushOpacity(v.brushOpacity, commit = true)
+                    v.updateToolOpacity(v.toolOpacity, commit = true, toolId = threeFingerOpacityToolId)
                 }
                 v.releaseCanvasCirclePreview()
                 threeFingerSlideActive = false

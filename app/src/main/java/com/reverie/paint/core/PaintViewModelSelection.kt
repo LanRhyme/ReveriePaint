@@ -517,6 +517,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("grad_type", gradientType)
         o.put("grad_repeat", gradientRepeat)
         o.put("grad_rev", gradientReverse)
+        o.put("grad_op", gradientState.opacity.toDouble())
         o.put("shape_w", shapeStrokeWidth)
         o.put("shape_fill", shapeFillMode)
         o.put("shape_aspect", shapeKeepAspect)
@@ -561,11 +562,12 @@ internal fun PaintViewModel.loadToolOptions() {
         fillExpand = o.optInt("fill_expand", 0)
         fillFeather = o.optInt("fill_feather", 0)
         fillCloseGap = o.optInt("fill_close_gap", 0)
-        fillOpacity = o.optDouble("fill_op", 1.0)
+        fillOpacity = OpacityTarget.FILL.clamp(o.optDouble("fill_op", 1.0))
         fillCompositeOp = o.optString("fill_cop", "normal")
         gradientType = o.optInt("grad_type", 0)
         gradientRepeat = o.optInt("grad_repeat", 0)
         gradientReverse = o.optBoolean("grad_rev", false)
+        gradientState.opacity = OpacityTarget.GRADIENT.clamp(o.optDouble("grad_op", 1.0)).toFloat()
         shapeStrokeWidth = o.optDouble("shape_w", 4.0)
         shapeFillMode = o.optInt("shape_fill", 0)
         shapeKeepAspect = o.optBoolean("shape_aspect", false)
@@ -789,6 +791,7 @@ internal fun PaintViewModel.floodFill(
         floodFillPattern(x, y, tolerance, sampleLayers, expand, feather, closeGap)
         return
     }
+    val opacity = fillOpacity
     val viewport = infiniteFillViewport()
     val ix = kotlin.math.floor(x).toInt()
     val iy = kotlin.math.floor(y).toInt()
@@ -798,7 +801,7 @@ internal fun PaintViewModel.floodFill(
         refreshUndoCounts()
     }) {
         viewport?.setFillViewportLocked()
-        ReverieCoreBridge.floodFillAt(ix, iy, tolerance, sampleLayers, expand, feather, closeGap)
+        ReverieCoreBridge.floodFillAt(ix, iy, tolerance, sampleLayers, expand, feather, closeGap, opacity)
         // 填充直接改了当前帧像素, 洋葱皮缓存要失效 (它不感知帧内改动)
         ReverieCoreBridge.flushOnionSkinCaches()
     }
@@ -837,7 +840,7 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
     val iy = if (isFill) kotlin.math.floor(docY).toInt() else docY.toInt()
     val pattern = if (isFill) fillPattern else null
     val patternOp = if (fillCompositeOp == "difference") "diff" else fillCompositeOp
-    val patternOpacity = fillOpacity.coerceIn(0.0, 1.0)
+    val opacity = fillOpacity.coerceIn(0.0, 1.0)
     val fillSource = fillSampleLayers
     val fExpand = fillExpand
     val fFeather = fillFeather
@@ -868,10 +871,10 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
             if (pattern != null) {
                 ReverieCoreBridge.beginPatternFillPreview(
                     ix, iy, tol, fillSource, fExpand, fFeather, fCloseGap,
-                    patternOpacity, patternOp, pattern.png,
+                    opacity, patternOp, pattern.png,
                 )
             } else {
-                ReverieCoreBridge.beginFillPreview(ix, iy, tol, fillSource, fExpand, fFeather, fCloseGap)
+                ReverieCoreBridge.beginFillPreview(ix, iy, tol, fillSource, fExpand, fFeather, fCloseGap, opacity)
             }
         } else {
             ReverieCoreBridge.beginSelectionPreview(

@@ -1239,12 +1239,13 @@ internal fun PaintViewModel.gradientFill(
     type: Int = gradientType,
     repeat: Int = gradientRepeat,
     reverse: Boolean = gradientReverse,
+    opacity: Float = gradientState.opacity,
 ) {
     if (!ensureCollabLayerEditable()) return
     commitColorCompareBaseline()
     runCore(after = {
         notifyLayerChanged(pixelChanged = true)
-    }) { ReverieCoreBridge.gradientFill(x1, y1, x2, y2, type, repeat, reverse) }
+    }) { ReverieCoreBridge.gradientFill(x1, y1, x2, y2, type, repeat, reverse, opacity) }
 }
 
 internal fun PaintViewModel.gradientFillV3(
@@ -1255,7 +1256,7 @@ internal fun PaintViewModel.gradientFillV3(
     type: Int = gradientType,
     repeat: Int = gradientRepeat,
     reverse: Boolean = gradientReverse,
-    opacity: Float = 1f,
+    opacity: Float = gradientState.opacity,
     blendMode: String = "normal",
     dither: Boolean = true,
     stopPositions: FloatArray = floatArrayOf(0f, 1f),
