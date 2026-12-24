@@ -2,6 +2,30 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.17.0] - 2026-12-24
+
+### Features
+- **Infinite canvas (Beta)** — Choose the new preset to draw beyond the starting frame, alone or in a shared room, and find infinite projects by their gallery badge
+- **Room votes** — Members can vote to remove another member, including the host, and a new host takes over when needed
+- **Holiday surprises** — Look for seasonal gifts, Christmas snow and an April Fools’ chase on the home and gallery screens
+
+### Bug Fixes
+- **Room stability** — Reduced crashes when leaving a busy room, removing layers or undoing changes to layer groups
+- **Joining rooms** — Joining a room protects the local drawing until the shared canvas is ready, and only members who have finished syncing can take over as host
+- **Redo** — Fixed a crash when repeatedly redoing edits such as liquify strokes
+- **Animation** — Fixed lingering onion skins during playback, misplaced frame copies, missing pasted content and incorrect thumbnails
+- **Split screen** — Fixed gaps and misaligned strokes when a tablet changes display density in split screen
+- **Brush controls** — Fixed the eraser staying active after switching back to the brush in mirror mode and the three-finger preview lingering after release
+
+### Improvements
+- **Canvas display** — Fine lines and textures stay clearer when zoomed out, with less flicker while drawing and zooming
+- **Infinite projects** — Layer edits and fills work across the starting frame, and exports and thumbnails better reflect artwork outside it
+- **Stabilization** — Reduced trailing lines at pen lift while keeping high-strength smoothing effective, and extended brush stabilization to vector layers
+- **Fill opacity** — The paint bucket and gradient tools remember their own opacity independently of the brush, with the side slider following the active tool
+- **3D references** — Large models load in the background to keep the canvas responsive when reopening a project
+- **Layers and timeline** — New layers appear above collapsed groups or at the top of expanded groups, and the animation timeline can dock in the studio workspace
+- **Accent colors** — Custom colors keep their original shade, with text and icons adjusted for contrast
+
 ## [v1.16.0] - 2026-12-22
 
 ### Features
