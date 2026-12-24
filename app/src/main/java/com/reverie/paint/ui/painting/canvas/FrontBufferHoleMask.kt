@@ -160,6 +160,8 @@ internal class FrontBufferHoleMaskBuilder(private val view: CanvasTouchView) {
         val grid = HoleMaskGrid.build(scratch, stride, w, h, margin)
         buf.rewind()
         bmp.copyPixelsFromBuffer(buf)
+        // 掩码和命中网格使用同一套屏幕像素坐标，窗口密度变化后也不能自动缩放。
+        bmp.density = Bitmap.DENSITY_NONE
         bmp.prepareToDraw()
         val mask = if (grid.isEmpty) {
             bmp.recycle()

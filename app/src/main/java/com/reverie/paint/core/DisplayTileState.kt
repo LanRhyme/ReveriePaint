@@ -5,6 +5,11 @@
 package com.reverie.paint.core
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import com.reverie.paint.model.DisplayTileGrid
 import com.reverie.paint.model.InfiniteTileWindow
 import java.util.concurrent.atomic.AtomicIntegerArray
@@ -76,6 +81,48 @@ internal class InfiniteTileFrame(count: Int) {
 }
 
 /**
+ * 只在渲染线程复用。分屏或切换显示器后，池中位图可能带有不同的 density。
+ * 必须显式指定像素矩形，按坐标绘制的重载会自动缩放旧笔迹，甚至留下未覆盖的后备像素。
+ */
+internal class DisplayTileCopier {
+    private val canvas = Canvas()
+    private val paint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
+    private val src = Rect()
+    private val dst = Rect()
+
+    private inline fun drawInto(target: Bitmap, draw: () -> Unit) {
+        canvas.setBitmap(target)
+        try {
+            draw()
+        } finally {
+            canvas.setBitmap(null)
+        }
+    }
+
+    /** 局部更新之前，整块复制，包括跨瓦片采样所需的边界。 */
+    fun copy(source: Bitmap, target: Bitmap) = drawInto(target) {
+        dst.set(0, 0, source.width, source.height)
+        canvas.drawBitmap(source, null, dst, paint)
+    }
+
+    /** 拼接参考窗口和液化快照时只取逻辑区域，不包含相邻瓦片的边界。 */
+    fun compose(grid: DisplayTileGrid, tiles: AtomicReferenceArray<Bitmap?>, target: Bitmap) = drawInto(target) {
+        for (ty in 0 until grid.rows) {
+            for (tx in 0 until grid.cols) {
+                val tile = tiles.get(grid.tileIndex(tx, ty)) ?: continue
+                if (tile.isRecycled) continue
+                val x = grid.tileLeft(tx)
+                val y = grid.tileTop(ty)
+                dst.set(x, y, x + grid.tileWidth(tx), y + grid.tileHeight(ty))
+                src.set(dst)
+                src.offset(-grid.bufferLeft(tx), -grid.bufferTop(ty))
+                canvas.drawBitmap(tile, src, dst, paint)
+            }
+        }
+    }
+}
+
+/**
  * 512 显示瓦片网格的状态 (见 [PaintViewModel.doRenderTiles])。
  *
  * 线程分工:
@@ -100,13 +147,7 @@ internal class DisplayTileState {
     @Volatile var windowDrawCount = 0
     private var lastCooledDraw = 0
 
-    // 仅渲染线程访问，复用同一画布进行瓦片复制和快照拼接。
-    val copyCanvas by lazy(LazyThreadSafetyMode.NONE) { android.graphics.Canvas() }
-    val copyPaint by lazy(LazyThreadSafetyMode.NONE) {
-        android.graphics.Paint().apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
-        }
-    }
+    val copier by lazy(LazyThreadSafetyMode.NONE) { DisplayTileCopier() }
 
     /** 当前发布给 onDraw 的网格; null = 画布走整图路径 (或网格尚未建立)。 */
     @Volatile

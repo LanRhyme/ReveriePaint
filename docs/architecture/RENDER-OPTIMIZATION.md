@@ -104,6 +104,18 @@ Android 13 及以上的硬件画布通过 [TileSampler](../../app/src/main/java/
 停稳后线条区域的灰度应稳定在 191 附近。另在四块瓦片交点左上方第二个像素落笔、撤销、重做，
 检查四份边界像素同步更新，旋转后半透明区域不应出现深浅接缝。
 
+### 2.6 分屏后的位图密度
+
+窗口密度变化后，旧瓦片与新分配的后备位图可能带有不同的 DPI。只传左上角坐标的
+`Canvas.drawBitmap` 会自动换算密度。例如从 420 切到 396 DPI，516×516 像素只会覆盖 487×487，
+右侧和底部可能留下透明缺口或旧笔迹。后续局部更新会继续复制这些错误像素。
+
+[DisplayTileCopier](../../app/src/main/java/com/reverie/paint/core/DisplayTileState.kt)
+用显式像素矩形复制整块瓦片，拼接参考和液化快照时只取逻辑区域。整图和参考预览也显式指定目标矩形。
+运行 `./gradlew :app:assembleDebug` 后执行
+[`./scripts/test_tile_density_android.sh <设备序列号>`](../../scripts/test_tile_density_android.sh)，
+检查混合密度、透明像素和单像素尾块。测试不安装应用，也不修改系统显示设置。
+
 ## 3. 保存管线(.revp)
 
 ### 3.1 流式管线

@@ -1241,8 +1241,8 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal var tileDrawScratch = IntArray(0)
     internal val clampedTiles = ClampedTileDrawer()
 
-    /** 动画播放代理帧拉伸目标矩形 scratch (onDraw 热路径零分配) */
-    internal val proxyDrawRect = android.graphics.RectF()
+    /** 整图、超大图分块及动画代理帧的目标像素矩形。 */
+    internal val bitmapDrawRect = android.graphics.RectF()
 
     /** 摄影机取景框 overlay scratch (暂停态标出导出画面区域) */
     internal val cameraBoxPath = android.graphics.Path()

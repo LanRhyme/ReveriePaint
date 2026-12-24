@@ -200,7 +200,8 @@ internal fun CanvasTouchView.drawLargeBitmapTiled(
             tile.sy + tile.height >= visT && tile.sy <= visB) {
             val tx = left + tile.sx
             val ty = top + tile.sy
-            canvas.drawBitmap(tile.bitmap, tx, ty, paint)
+            bitmapDrawRect.set(tx, ty, tx + tile.width, ty + tile.height)
+            canvas.drawBitmap(tile.bitmap, null, bitmapDrawRect, paint)
         }
     }
 }
@@ -390,19 +391,15 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                 canvas.drawBitmap(bmp, cameraFrameMatrix, directBitmapPaint)
                 canvas.restore()
 
-            } else if (proxyPlayback) {
-                if (largeBitmapTiles != null) {
-                    releaseLargeBitmapTiles()
-                }
-                proxyDrawRect.set(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
-                canvas.drawBitmap(bmp, null, proxyDrawRect, directBitmapPaint)
-            } else if (LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
+            } else if (!proxyPlayback && LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
                 drawLargeBitmapTiled(canvas, bmp, -imgW / 2f, -imgH / 2f, directBitmapPaint)
             } else {
                 if (largeBitmapTiles != null) {
                     releaseLargeBitmapTiles()
                 }
-                canvas.drawBitmap(bmp, -imgW / 2f, -imgH / 2f, directBitmapPaint)
+                // 缩放已由视口变换和代理帧尺寸决定，分屏时不能再按位图密度缩放。
+                bitmapDrawRect.set(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
+                canvas.drawBitmap(bmp, null, bitmapDrawRect, directBitmapPaint)
             }
             v.onLiquifyBitmapDrawn(bmp)
         }

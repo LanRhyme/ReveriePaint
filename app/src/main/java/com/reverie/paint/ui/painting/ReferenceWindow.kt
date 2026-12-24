@@ -1336,6 +1336,7 @@ private fun ReferenceSingleBitmapView(
     val defaultPaint = remember {
         android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     }
+    val pixelBounds = remember { android.graphics.Rect() }
 
     // Ping-pong backing buffers used only when source bitmap exceeds HWUI's ~100MB draw limit.
     val safeRing = remember { arrayOfNulls<Bitmap>(2) }
@@ -1385,7 +1386,8 @@ private fun ReferenceSingleBitmapView(
             nativeCanvas.scale(if (isFlipped) -finalScale else finalScale, finalScale)
             nativeCanvas.translate(-bw / 2f, -bh / 2f)
             val paint = if (isGrayscale) grayPaint else defaultPaint
-            nativeCanvas.drawBitmap(targetBmp, 0f, 0f, paint)
+            pixelBounds.set(0, 0, targetBmp.width, targetBmp.height)
+            nativeCanvas.drawBitmap(targetBmp, null, pixelBounds, paint)
             nativeCanvas.restore()
         }
     }

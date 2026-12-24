@@ -167,7 +167,7 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
                     window.partialDirtyRegion(tx, ty, dirtyRects, dirtyCount, written)
                 ) {
                     // 旧瓦片可能仍在当前显示帧中，复制后只重算命中的采样区，整帧成功才一起换入。
-                    st.drawInto(dst) { drawBitmap(old, 0f, 0f, st.copyPaint) }
+                    st.copier.copy(old, dst)
                     ReverieCoreBridge.renderInfiniteTileRegion(
                         dst, window.sourceLeft(tx), window.sourceTop(ty), window.sample, written,
                     )
@@ -186,9 +186,7 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
                     // 就地写时 dst 里就是最新的完整像素; 换片时若本帧有某块脏区已完全盖住
                     // 整张瓦片, 也不必先整块拷贝旧像素。
                     if (!inPlace && !isTileCoveredByDirty(dirtyRects, dirtyCount, left, top, tw, th)) {
-                        displayTiles.drawInto(dst) {
-                            drawBitmap(old, 0f, 0f, displayTiles.copyPaint)
-                        }
+                        st.copier.copy(old, dst)
                     }
                     ReverieCoreBridge.renderTileToBuffer(dst, left, top, dirtyRects, written)
                 }
@@ -553,16 +551,6 @@ private fun isTileCoveredByDirty(
     return false
 }
 
-private inline fun DisplayTileState.drawInto(target: Bitmap, draw: android.graphics.Canvas.() -> Unit) {
-    val canvas = copyCanvas
-    canvas.setBitmap(target)
-    try {
-        canvas.draw()
-    } finally {
-        canvas.setBitmap(null)
-    }
-}
-
 /**
  * 参考窗口/液化上屏需要"一张整图", 瓦片路径下按需把瓦片拼进快照。
  * 只在那些功能真的开着时才拼; 运笔期间最多每 SNAPSHOT_MIN_MS 拼一次 ——
@@ -600,21 +588,7 @@ private fun PaintViewModel.publishTileSnapshotIfNeeded(
 
 private fun PaintViewModel.composeTileSnapshot(grid: DisplayTileGrid, tiles: AtomicReferenceArray<Bitmap?>): Bitmap? {
     val target = displayTiles.nextSnapshotTarget(grid.width, grid.height) ?: return null
-    displayTiles.drawInto(target) {
-        val paint = displayTiles.copyPaint
-        for (ty in 0 until grid.rows) {
-            for (tx in 0 until grid.cols) {
-                val b = tiles.get(grid.tileIndex(tx, ty)) ?: continue
-                if (b.isRecycled) continue
-                val x = grid.tileLeft(tx)
-                val y = grid.tileTop(ty)
-                save()
-                clipRect(x, y, x + grid.tileWidth(tx), y + grid.tileHeight(ty))
-                drawBitmap(b, grid.bufferLeft(tx).toFloat(), grid.bufferTop(ty).toFloat(), paint)
-                restore()
-            }
-        }
-    }
+    displayTiles.copier.compose(grid, tiles, target)
     return target
 }
 
