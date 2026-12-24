@@ -55,15 +55,6 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         removeCallbacks(quickShapeHold)
         v.quickShapeCapture = null
     }
-    if (event.actionMasked == MotionEvent.ACTION_DOWN && editMenuGestureActive) {
-        removeCallbacks(continuousRedoRunnable)
-        editMenuGestureActive = false
-        isContinuousUndoing = false
-        isTransformActive = false
-        isPinchMotion = false
-        maxTouchPointers = 0
-    }
-
     // 空格键长按临时抓手平移 (Spacebar Hold-to-Pan)
     if (v.isSpacePanning) {
         when (event.actionMasked) {
@@ -916,15 +907,13 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         clearTouchCursor(clearHover = true, triggerInvalidate = true)
         isPinchMotion = false
         editMenuPointersReleased = false
-        threeFingerSlideActive = false
-        threeFingerSlideAxis = 0
         val idx0 = fingerIndices[0]
         val idx1 = fingerIndices[1]
         val idx2 = fingerIndices[2]
         threeFingerSlideStartX = (event.getX(idx0) + event.getX(idx1) + event.getX(idx2)) / 3f
         threeFingerSlideStartY = (event.getY(idx0) + event.getY(idx1) + event.getY(idx2)) / 3f
         threeFingerSlideInitialSize = if (effTool() == Tool.LIQUIFY) v.liquifyBrushSize.toDouble() else v.brushSize
-        threeFingerOpacityToolId = v.currentToolId
+        threeFingerSlideToolId = v.currentToolId
         threeFingerSlideInitialOpacity = v.toolOpacity
         lastHapticOpacityStep = (threeFingerSlideInitialOpacity * 10).roundToInt()
         val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
@@ -968,7 +957,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             (editMenuPointersReleased && event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)
         ) {
             if (!editMenuSwipe.swiped) editMenuSwipe.reject()
-            if (numFingers > 3) {
+            if (numFingers > 3 && !editMenuPointersReleased) {
                 editMenuGestureActive = false
             }
         }
@@ -981,7 +970,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     editMenuSwipe.update(i, event.getX(index), event.getY(index))
                 }
             }
-            if (!editMenuPointersReleased && numFingers == 3) {
+            if (!editMenuPointersReleased && numFingers == 3 && stylusPointerIndex < 0) {
                 val pIdx0 = event.findPointerIndex(editMenuPointerIds[0])
                 val pIdx1 = event.findPointerIndex(editMenuPointerIds[1])
                 val pIdx2 = event.findPointerIndex(editMenuPointerIds[2])
@@ -989,23 +978,28 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val cx = (event.getX(pIdx0) + event.getX(pIdx1) + event.getX(pIdx2)) / 3f
                     val cy = (event.getY(pIdx0) + event.getY(pIdx1) + event.getY(pIdx2)) / 3f
                     val distMoved = hypot(cx - threeFingerSlideStartX, cy - threeFingerSlideStartY)
-                    if (v.brushSlideAdjustEnabled) {
+                    if (v.brushSlideAdjustEnabled && event.actionMasked == MotionEvent.ACTION_MOVE &&
+                        threeFingerSlideToolId == v.currentToolId
+                    ) {
                         val dx = cx - threeFingerSlideStartX
                         val dy = cy - threeFingerSlideStartY
-                        if (!threeFingerSlideActive && distMoved > 10f * density) {
-                            threeFingerSlideActive = true
-                            threeFingerSlideAxis = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) 2 else 1
+                        if (!threeFingerSlide.active && distMoved > 10f * density) {
+                            threeFingerSlide.begin(dx, dy, liquify = effTool() == Tool.LIQUIFY)
                             editMenuSwipe.reject()
                             removeCallbacks(threeFingerLongPressRunnable)
                             removeCallbacks(continuousRedoRunnable)
                             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         }
-                        if (threeFingerSlideActive) {
-                            if (threeFingerSlideAxis == 2 && threeFingerOpacityToolId == v.currentToolId) {
+                        if (threeFingerSlide.active) {
+                            if (threeFingerSlide.adjustment == ThreeFingerSlide.Adjustment.OPACITY) {
                                 // 水平滑动 -> 仅调节不透明度 (Horizontal slide -> Opacity only)
-                                val targetOpacity = (threeFingerSlideInitialOpacity + dx / (260f * density)).coerceIn(0.01, 1.0)
+                                val targetOpacity = (threeFingerSlideInitialOpacity + dx / (260f * density))
+                                    .coerceIn(0.01, 1.0)
                                 v.updateToolOpacity(targetOpacity, commit = false)
-                                v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
+                                v.triggerCanvasCirclePreview(
+                                    PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true,
+                                )
+                                threeFingerSlide.published(v.canvasCirclePreviewRevision)
                                 val percent = kotlin.math.round(targetOpacity * 100).toInt()
                                 v.showActionToast(R.string.toast_brush_opacity, R.drawable.ic_droplet, percent)
 
@@ -1014,25 +1008,28 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                                     lastHapticOpacityStep = curStep
                                     performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                 }
-                            } else if (threeFingerSlideAxis == 1) {
+                            } else {
                                 // 垂直滑动 -> 调节笔刷/液化大小 (Vertical slide -> Size only, 向上增大/向下减小)
                                 val factor = Math.pow(2.0, (-dy / (90f * density)).toDouble())
-                                if (effTool() == Tool.LIQUIFY) {
+                                if (threeFingerSlide.adjustment == ThreeFingerSlide.Adjustment.LIQUIFY_SIZE) {
                                     val maxL = if (v.isInfiniteCanvas) {
                                         v.effectiveBrushMaxSize.coerceAtLeast(16.0)
                                     } else {
                                         (maxOf(v.docWidth, v.docHeight) * 0.5).coerceAtLeast(16.0)
                                     }
                                     val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(8.0, maxL)
-                                    v.updateLiquifyBrushSize(targetSize.toFloat())
-                                    v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.LIQUIFY_SIZE, pinned = true)
+                                    v.updateLiquifyBrushSize(targetSize.toFloat(), pinnedPreview = true)
+                                    threeFingerSlide.published(v.canvasCirclePreviewRevision)
                                     v.showActionToast(R.string.toast_brush_size, R.drawable.ic_brush, "${targetSize.roundToInt()}")
                                 } else {
                                     val minL = v.brushMinSizeLimit.coerceAtLeast(0.5)
                                     val maxL = v.effectiveBrushMaxSize.coerceAtLeast(minL)
                                     val targetSize = (threeFingerSlideInitialSize * factor).coerceIn(minL, maxL)
                                     v.updateBrushSize(targetSize, commit = false)
-                                    v.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE, pinned = true)
+                                    v.triggerCanvasCirclePreview(
+                                        PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE, pinned = true,
+                                    )
+                                    threeFingerSlide.published(v.canvasCirclePreviewRevision)
                                     val formatted = if (targetSize < 10.0) {
                                         String.format(java.util.Locale.US, "%.1f", targetSize)
                                     } else {
@@ -1050,41 +1047,24 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         }
                     }
                 }
-                if (!threeFingerSlideActive) {
+                if (!threeFingerSlide.active) {
                     editMenuSwipe.evaluate(event.eventTime)
                 }
             }
         }
-        if (editMenuSwipe.moved || editMenuSwipe.rejected || threeFingerSlideActive || event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
+        if (editMenuSwipe.moved || editMenuSwipe.rejected || threeFingerSlide.active ||
+            event.actionMasked == MotionEvent.ACTION_POINTER_UP
+        ) {
             removeCallbacks(threeFingerLongPressRunnable)
             removeCallbacks(continuousRedoRunnable)
         }
         if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
             editMenuPointersReleased = true
-            if (threeFingerSlideActive) {
-                if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
-                    v.updateBrushSize(v.brushSize, commit = true)
-                } else if (threeFingerSlideAxis == 2) {
-                    v.updateToolOpacity(v.toolOpacity, commit = true, toolId = threeFingerOpacityToolId)
-                }
-                v.releaseCanvasCirclePreview()
-                threeFingerSlideActive = false
-                threeFingerSlideAxis = 0
-            }
         }
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             removeCallbacks(threeFingerLongPressRunnable)
             removeCallbacks(continuousRedoRunnable)
-            if (threeFingerSlideActive) {
-                if (threeFingerSlideAxis == 1 && effTool() != Tool.LIQUIFY) {
-                    v.updateBrushSize(v.brushSize, commit = true)
-                } else if (threeFingerSlideAxis == 2) {
-                    v.updateToolOpacity(v.toolOpacity, commit = true, toolId = threeFingerOpacityToolId)
-                }
-                v.releaseCanvasCirclePreview()
-                threeFingerSlideActive = false
-                threeFingerSlideAxis = 0
-            } else if (event.actionMasked == MotionEvent.ACTION_UP && !isContinuousUndoing) {
+            if (event.actionMasked == MotionEvent.ACTION_UP && !isContinuousUndoing) {
                 if (editMenuSwipe.swiped) {
                     val trigger = when (editMenuSwipe.swipeDirection) {
                         com.reverie.paint.model.SwipeDirection.DOWN -> com.reverie.paint.model.GestureTrigger.THREE_FINGER_SWIPE_DOWN
