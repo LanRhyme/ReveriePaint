@@ -492,14 +492,16 @@ Java_com_reverie_paint_core_ReverieCoreBridge_editVectorInk(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_addLayerWithType(JNIEnv *env, jobject, jstring name, jint type, jint fillColor)
+Java_com_reverie_paint_core_ReverieCoreBridge_addLayerWithType(
+    JNIEnv *env, jobject, jstring name, jint type, jint fillColor, jlong groupId, jboolean aboveGroup)
 {
     QString n;
     if (name) {
         const std::string utf8 = reverieJstringToStd(env, name);
         n = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
-    return core()->addLayerWithType(n, type, (quint32)fillColor);
+    return core()->addLayerWithType(n, type, static_cast<quint32>(fillColor),
+                                    {static_cast<quint64>(groupId), aboveGroup == JNI_TRUE});
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -579,7 +581,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_renderLayerCanvas(JNIEnv *env, job
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_createAdjustmentLayer(
     JNIEnv *env, jobject, jstring name, jint filterType,
-    jdouble p1, jdouble p2, jdouble p3, jdouble p4, jbyteArray lut)
+    jdouble p1, jdouble p2, jdouble p3, jdouble p4, jbyteArray lut, jlong groupId, jboolean aboveGroup)
 {
     if (!name) {
         return JNI_FALSE;
@@ -594,7 +596,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_createAdjustmentLayer(
     }
     const bool ok = core()->createAdjustmentLayer(
         QString::fromUtf8(nameUtf8.data(), static_cast<int>(nameUtf8.size())),
-        filterType, p1, p2, p3, p4, lutBytes);
+        filterType, p1, p2, p3, p4, lutBytes, {static_cast<quint64>(groupId), aboveGroup == JNI_TRUE});
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 

@@ -1,7 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// In engine order the top child and the next sibling both follow the subtree.
+// Check depth and identity as well as the insertion index.
+static void checkGroupInsertion(ReverieCore *engine)
+{
+    for (bool infinite : {false, true}) {
+        assert(engine->newDocument(320, 240, infinite));
+        engine->setCurrentLayer(1);
+        assert(engine->addGroupLayer("outer") == 2);
+        assert(engine->addGroupLayer("inner") == 3);
+        const quint64 id = engine->layerId(3);
+        assert(engine->addLayer("first") == 4);
+        const quint64 first = engine->layerId(4);
+
+        engine->setCurrentLayer(3);
+        assert(engine->addLayerWithType("top", ReverieCore::LayerTypePaint, 0, {id, false}));
+        assert(engine->currentLayerIndex() == 5 && engine->layerDepth(5) == 2);
+        assert(engine->layerId(4) == first);
+
+        engine->setCurrentLayer(3);
+        assert(engine->addLayerWithType("sibling", ReverieCore::LayerTypeGroup, 0, {id, true}));
+        assert(engine->currentLayerIndex() == 6 && engine->layerDepth(6) == 1);
+        engine->undo();
+        assert(engine->layerCount() == 6 && engine->layerId(4) == first);
+        engine->redo();
+        assert(engine->layerCount() == 7 && engine->layerIsGroup(6) && engine->layerDepth(6) == 1);
+
+        engine->setCurrentLayer(6);
+        assert(engine->addLayerWithType("stale", ReverieCore::LayerTypePaint, 0, {id, true}));
+        assert(engine->layerDepth(7) == 2);
+    }
+    std::puts("PASS expanded and collapsed group insertion, undo and stale group identity");
+}
+
 // Sample the source islands rather than the document's original rectangle.
 static void checkInfiniteLayers(ReverieCore *engine)
 {
+    checkGroupInsertion(engine);
     constexpr int left = -4200, right = 4711;
     constexpr QRgb red = qRgb(255, 0, 0), blue = qRgb(0, 0, 255), white = qRgb(255, 255, 255);
     const auto reset = [&] {

@@ -81,16 +81,19 @@ static QString defaultPaintLayerName(const QVector<ReverieCore::LayerEntry> &lay
 }
 
 
-// Insert position above the current layer: inside the current group when the
-// current layer IS a group, otherwise directly above it at the same level.
-void currentInsertPosition(const QVector<ReverieCore::LayerEntry> &layers, int current, KisNodeSP &above, KisNodeSP &parent, KisImageSP image)
+void currentInsertPosition(const QVector<ReverieCore::LayerEntry> &layers, int current,
+                           KisNodeSP &above, KisNodeSP &parent, KisImageSP image,
+                           ReverieCore::GroupInsertion insertion)
 {
     if (current >= 0 && current < int(layers.size())) {
         const auto &e = layers[current];
         if (e.node) {
-            if (e.isGroup) {
-                above = KisNodeSP();
+            // 排队期间索引和选中层都可能变化。只对点击时的组应用折叠状态。
+            const bool selectedGroup = insertion.groupId == reinterpret_cast<quintptr>(e.node);
+            if (e.isGroup && !(selectedGroup && insertion.aboveGroup)) {
                 parent = KisNodeSP(e.node);
+                // 图层面板自上而下显示, 最后一个孩子紧挨展开的组标题。
+                above = selectedGroup ? parent->lastChild() : KisNodeSP();
                 return;
             }
             above = KisNodeSP(e.node);
@@ -276,7 +279,7 @@ int ReverieCore::addGroupLayer(const QString &name)
     return m_currentLayer;
 }
 
-bool ReverieCore::addLayerWithType(const QString &name, int type, quint32 fillColor)
+bool ReverieCore::addLayerWithType(const QString &name, int type, quint32 fillColor, GroupInsertion insertion)
 {
     CollabLayerEdit edit(*this);
     KisImageSP image = m_document;
@@ -318,7 +321,7 @@ bool ReverieCore::addLayerWithType(const QString &name, int type, quint32 fillCo
 
     KisNodeSP above;
     KisNodeSP parent;
-    currentInsertPosition(m_layers, m_currentLayer, above, parent, image);
+    currentInsertPosition(m_layers, m_currentLayer, above, parent, image, insertion);
     if (!parent) {
         parent = KisNodeSP(image->rootLayer());
     }
@@ -405,7 +408,7 @@ bool ReverieCore::addLayerWithType(const QString &name, int type, quint32 fillCo
         }
     }
     markDirty();
-    return true;
+    return idx >= 0;
 }
 
 int ReverieCore::copyLayer(int index)

@@ -15,6 +15,20 @@ data class LayerOrderNode(
     val isMask: Boolean = false,
 )
 
+/** 以组 ID 绑定点击时的折叠状态。0 保留引擎默认插入规则，分格容器由分格逻辑维护。 */
+internal data class LayerGroupInsertion(val groupId: Long = 0L, val aboveGroup: Boolean = false)
+
+internal fun layerGroupInsertion(
+    groupId: Long?,
+    collapsed: Boolean,
+    panelContainer: Boolean,
+    groupingIds: Set<Long> = emptySet(),
+): LayerGroupInsertion {
+    if (groupId == null || groupId == 0L || panelContainer) return LayerGroupInsertion()
+    // 多选打组时不能把新组插进即将被移入的组。
+    return LayerGroupInsertion(groupId, collapsed || groupId in groupingIds)
+}
+
 /**
  * 收集指定图层节点紧随其后且直接附属的所有蒙版图层下标 (深度为 parent.depth + 1 且为蒙版)。
  */

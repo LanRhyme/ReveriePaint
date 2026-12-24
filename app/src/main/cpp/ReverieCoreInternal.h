@@ -1628,7 +1628,8 @@ KUndo2Command *makeVectorRasterizeCommand(KisNodeSP node);
 
 /** 新图层插入位置判定（定义于 ReverieCoreLayers.cpp，调整层等域复用） */
 void currentInsertPosition(const QVector<ReverieCore::LayerEntry> &layers, int current,
-                           KisNodeSP &above, KisNodeSP &parent, KisImageSP image);
+                           KisNodeSP &above, KisNodeSP &parent, KisImageSP image,
+                           ReverieCore::GroupInsertion insertion = {});
 
 /** 若新图层插入在"基底/剪切层"与"上方紧邻的剪切蒙版层"之间, 自动为其开启剪切蒙版,
  *  防止新层打断既有剪切蒙版链（定义于 ReverieCoreLayers.cpp，调整层等域复用） */

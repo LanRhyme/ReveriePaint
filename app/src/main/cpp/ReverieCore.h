@@ -292,11 +292,17 @@ public:
         NodeTypeTransformMask = 12,
         NodeTypeSelectionMask = 13
     };
-    bool addLayerWithType(const QString &name, int type, quint32 fillColor = 0xFFFFFFFF);
+    // 仅手动新建时指定选中组。空值保留分格、脚本和协同回放原有的组底插入语义。
+    struct GroupInsertion {
+        quint64 groupId;
+        bool aboveGroup;
+    };
+    bool addLayerWithType(const QString &name, int type, quint32 fillColor = 0xFFFFFFFF,
+                          GroupInsertion insertion = {});
     // 非破坏性调整图层 (KisAdjustmentLayer, 滤镜 ID reverie-f<type>)
     bool createAdjustmentLayer(const QString &name, int filterType,
                                double p1 = 0.0, double p2 = 0.0, double p3 = 0.0, double p4 = 0.0,
-                               const QByteArray &lut = QByteArray());
+                               const QByteArray &lut = QByteArray(), GroupInsertion insertion = {});
     bool previewAdjustmentLayerConfig(int index, int filterType,
                                       double p1, double p2, double p3, double p4,
                                       const QByteArray &lut = QByteArray());

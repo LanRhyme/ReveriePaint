@@ -42,7 +42,7 @@ KisFilterConfigurationSP ReverieCore::reverieMakeConfig(int filterType, double p
 
 bool ReverieCore::createAdjustmentLayer(const QString &name, int filterType,
                                         double p1, double p2, double p3, double p4,
-                                        const QByteArray &lut)
+                                        const QByteArray &lut, GroupInsertion insertion)
 {
     KisImageSP image = m_document;
     if (!image || (m_collabActive && !m_collabSuppressEmit)) {
@@ -63,7 +63,7 @@ bool ReverieCore::createAdjustmentLayer(const QString &name, int filterType,
 
     KisNodeSP above;
     KisNodeSP parent;
-    currentInsertPosition(m_layers, m_currentLayer, above, parent, image);
+    currentInsertPosition(m_layers, m_currentLayer, above, parent, image, insertion);
 
     KisAdjustmentLayerSP node = new KisAdjustmentLayer(image, finalName, config, nullptr);
     applyAutoClipIfBetweenClipped(node, above);
@@ -71,9 +71,8 @@ bool ReverieCore::createAdjustmentLayer(const QString &name, int filterType,
     recompositeProjection();
     syncLayersFromImage();
     const int idx = indexOfNode(node.data());
-    if (idx >= 0) {
-        m_currentLayer = idx;
-    }
+    if (idx < 0) return false;
+    m_currentLayer = idx;
     markDirty();
     return true;
 }

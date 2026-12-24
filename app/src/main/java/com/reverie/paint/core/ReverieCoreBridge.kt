@@ -1372,6 +1372,8 @@ object ReverieCoreBridge {
         p3: Double,
         p4: Double,
         lut: ByteArray? = null,
+        groupId: Long = 0L,
+        aboveGroup: Boolean = false,
     ): Boolean
 
     /** 预览调整层滤镜配置（不入撤销栈，用于滑块拖拽实时渲染） */
@@ -1599,6 +1601,8 @@ object ReverieCoreBridge {
         name: String,
         type: Int,
         fillColor: Int,
+        groupId: Long = 0L,
+        aboveGroup: Boolean = false,
     ): Boolean
 
     external fun beginFilterPreview(index: Int)

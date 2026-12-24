@@ -36,6 +36,7 @@ internal fun PaintViewModel.addVectorLayer() {
     discardTransientTransformSelection()
     clearLayerSelection()
     val name = getString(R.string.layer_type_vector)
+    val insertion = newLayerInsertion()
     val panels = currentPaintingPanelIds()
     if (panels.isNotEmpty()) collapsedPanelIds = collapsedPanelIds - panels
     var added = false
@@ -49,7 +50,7 @@ internal fun PaintViewModel.addVectorLayer() {
         }
     }) {
         executeAddLayerSafely(panels.isNotEmpty()) {
-            added = ReverieCoreBridge.addLayerWithType(name, LayerNodeType.VECTOR, 0)
+            added = insertion.addLayer(name, LayerNodeType.VECTOR)
             if (!added) return@runLayerCore
         }
     }

@@ -9,6 +9,26 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class LayerOrderMathTest {
+    @Test
+    fun `new layers go above folded groups and inside open groups with the original node id`() {
+        val id = Long.MIN_VALUE + 12
+        assertEquals(LayerGroupInsertion(id, true), layerGroupInsertion(id, collapsed = true, panelContainer = false))
+        assertEquals(LayerGroupInsertion(id, false), layerGroupInsertion(id, collapsed = false, panelContainer = false))
+    }
+
+    @Test
+    fun `grouping a selected folder puts its new parent outside it`() {
+        assertEquals(LayerGroupInsertion(4, true), layerGroupInsertion(4, false, false, setOf(4L, 7L)))
+        assertEquals(LayerGroupInsertion(4, false), layerGroupInsertion(4, false, false, setOf(7L)))
+    }
+
+    @Test
+    fun `panel containers and ordinary layers keep default placement`() {
+        assertEquals(LayerGroupInsertion(), layerGroupInsertion(7, collapsed = true, panelContainer = true))
+        assertEquals(LayerGroupInsertion(), layerGroupInsertion(null, collapsed = true, panelContainer = false))
+        assertEquals(LayerGroupInsertion(), layerGroupInsertion(0, collapsed = true, panelContainer = false))
+    }
+
 
     @Test
     fun `move upper layer below lower layer above background`() {

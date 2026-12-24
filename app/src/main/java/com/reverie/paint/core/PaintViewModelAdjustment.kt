@@ -25,6 +25,7 @@ internal fun PaintViewModel.addAdjustmentLayer(
         showActionToast(com.reverie.paint.R.string.collab_layer_type_unsupported, com.reverie.paint.R.drawable.ic_lock)
         return
     }
+    val insertion = newLayerInsertion()
     var success = false
     runCore(after = {
         if (success) {
@@ -32,7 +33,9 @@ internal fun PaintViewModel.addAdjustmentLayer(
             onCreated(currentLayerIndex)
         }
     }) {
-        success = ReverieCoreBridge.createAdjustmentLayer(name, filterType, p1, p2, p3, p4, lut)
+        success = ReverieCoreBridge.createAdjustmentLayer(
+            name, filterType, p1, p2, p3, p4, lut, insertion.groupId, insertion.aboveGroup,
+        )
     }
 }
 
