@@ -16,8 +16,35 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 
-private val meshCache = ConcurrentHashMap<String, Mesh3D>()
-private val skinnedModelCache = ConcurrentHashMap<String, SkinnedMesh3D>()
+/** 文档独享。绘制与骨骼命中只查缓存，后台加载、导出共用同一份解析结果。 */
+internal class Model3DAssets {
+    private val loaded = ConcurrentHashMap<String, SkinnedMesh3D>()
+    private val requested = ConcurrentHashMap<String, Boolean>()
+    val deformed = DeformCache()
+    val rebound = LinkedHashMap<String, SkinnedMesh3D>(8, 0.75f, true)
+
+    fun peek(key: String): SkinnedMesh3D? = loaded[key]
+    fun request(key: String): Boolean = !loaded.containsKey(key) && requested.putIfAbsent(key, true) == null
+
+    // 串行限制单文档解析的内存峰值。UI 只读 loaded，不会等待这个锁。
+    @Synchronized
+    fun load(key: String, parse: () -> SkinnedMesh3D): SkinnedMesh3D =
+        loaded[key] ?: parse().also { loaded[key] = it }
+
+    fun publish(key: String, model: SkinnedMesh3D) {
+        loaded[key] = model
+    }
+
+    fun trimUnused(active: Collection<Model3DState>, keep: String) {
+        if (loaded.size <= 20) return
+        for (key in loaded.keys) {
+            if (key != keep && active.none { it.modelType == key }) {
+                loaded.remove(key)
+                requested.remove(key)
+            }
+        }
+    }
+}
 
 /**
  * 一次形变的完整结果: 网格 + 骨架 + 关节世界坐标
@@ -32,7 +59,7 @@ internal class Deformed3D(
     val worldJoints: FloatArray?,
 )
 
-private data class DeformKey(
+internal data class DeformKey(
     val modelType: String,
     val posePreset: String,
     val jointAngles: Map<String, Float>,
@@ -41,8 +68,8 @@ private data class DeformKey(
 )
 
 /** 静态形变结果 LRU (烘焙/导出/撤销回放复用), 按浮点元素总量限容 */
-private object DeformCache {
-    private const val FLOAT_BUDGET = 2_000_000L
+internal class DeformCache {
+    private val floatBudget = 2_000_000L
     private val cache = LinkedHashMap<DeformKey, Deformed3D>(8, 0.75f, true)
     private var floats = 0L
 
@@ -53,7 +80,7 @@ private object DeformCache {
         cache[key] = result
         floats += result.mesh.positions.size + result.mesh.normals.size
         val iter = cache.entries.iterator()
-        while (floats > FLOAT_BUDGET && iter.hasNext()) {
+        while (floats > floatBudget && iter.hasNext()) {
             val entry = iter.next()
             if (entry.key == key) continue
             floats -= entry.value.mesh.positions.size + entry.value.mesh.normals.size
@@ -72,10 +99,8 @@ internal class Interactive3DSlot {
 /**
  * 加载或获取已解析的带骨骼蒙皮 3D 模型 (支持内置 GLB 与外部导入的 .glb / .vrm / .pmx)
  */
-internal fun PaintViewModel.getSkinnedModelForState(state: Model3DState): SkinnedMesh3D? {
+private fun PaintViewModel.loadModelSource(state: Model3DState): SkinnedMesh3D {
     val key = state.modelType
-    skinnedModelCache[key]?.let { return it }
-
     val skinned: SkinnedMesh3D? = when (key.lowercase()) {
         "boy", BuiltinModel3D.ANIME_BOY.id, BuiltinModel3D.BODY_MANNEQUIN.id, BuiltinModel3D.BODY_SIT.id -> {
             try {
@@ -102,7 +127,7 @@ internal fun PaintViewModel.getSkinnedModelForState(state: Model3DState): Skinne
             }
         }
         else -> {
-            if (key.startsWith("file:") || key.startsWith("uri:")) {
+            if ((key.startsWith("file:") || key.startsWith("uri:")) && !key.endsWith(".obj", true)) {
                 try {
                     val stream = if (key.startsWith("file:")) {
                         val file = java.io.File(key.substring(5))
@@ -118,8 +143,8 @@ internal fun PaintViewModel.getSkinnedModelForState(state: Model3DState): Skinne
                             else -> null
                         }
                     }
-                } catch (e: Throwable) {
-                    Log.e("RP_3D", "Failed to parse imported skinned model from: $key", e)
+                } catch (e: Exception) {
+                    Log.e("RP_3D", "Failed to parse imported skinned model", e)
                     null
                 }
             } else {
@@ -128,33 +153,30 @@ internal fun PaintViewModel.getSkinnedModelForState(state: Model3DState): Skinne
         }
     }
 
-    if (skinned != null) {
-        if (skinnedModelCache.size > 20) skinnedModelCache.clear()
-        // 缓存的是"原始绑定姿态": 关节静止偏移是每层各自的状态, 不能污染共享缓存
-        skinnedModelCache[key] = skinned
+    if (skinned != null) return skinned
+    // 解析失败的二进制文件不能再按 OBJ 文本逐行读取。
+    val mesh = if (key.endsWith(".glb", true) || key.endsWith(".vrm", true) || key.endsWith(".pmx", true)) {
+        Mesh3D.createCube(1.8f)
+    } else {
+        buildStaticMesh(state)
     }
-    // 关节静止位置偏移 (用户微调过的 bind pose): 重算 IB, 静止网格保持不变
-    val rest = state.jointRestOffsets
-    if (skinned == null || rest.isEmpty()) return skinned
-    return withRestRebindCache(skinned, JointOffsetSpec.toWorldOffsets(rest), rest)
+    return SkinnedMesh3D(mesh, null, null, null)
 }
 
-/** 重绑结果缓存: 键 = 模型对象 + 偏移签名, 避免拖动时每帧重建骨架 */
-private val restRebindCache = LinkedHashMap<String, SkinnedMesh3D>(8, 0.75f, true)
-
-private fun withRestRebindCache(
-    base: SkinnedMesh3D,
-    worldOffsets: Map<String, FloatArray>,
-    raw: Map<String, Float>,
-): SkinnedMesh3D {
+private fun Model3DAssets.bind(base: SkinnedMesh3D, state: Model3DState): SkinnedMesh3D {
+    val raw = state.jointRestOffsets
+    if (raw.isEmpty()) return base
     val skeleton = base.skeleton ?: return base
     val sig = raw.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" }
     val key = System.identityHashCode(base).toString() + "|" + sig
-    restRebindCache[key]?.let { return it }
-    val rebound = Skeleton3D(skeleton.withRestOffsets(worldOffsets).joints, skeleton.humanoidMapping)
-    val result = SkinnedMesh3D(base.baseMesh, rebound, base.jointIndices, base.jointWeights)
-    if (restRebindCache.size > 8) restRebindCache.clear()
-    restRebindCache[key] = result
+    synchronized(rebound) { rebound[key]?.let { return it } }
+    val offsets = JointOffsetSpec.toWorldOffsets(raw)
+    val adjusted = Skeleton3D(skeleton.withRestOffsets(offsets).joints, skeleton.humanoidMapping)
+    val result = SkinnedMesh3D(base.baseMesh, adjusted, base.jointIndices, base.jointWeights)
+    synchronized(rebound) {
+        if (rebound.size >= 8) rebound.remove(rebound.keys.first())
+        rebound[key] = result
+    }
     return result
 }
 
@@ -162,15 +184,14 @@ private fun withRestRebindCache(
  * 获取当前模型的骨架 (只取解析缓存, 不做形变) —— 骨骼拖拽需要绑定姿态的旋转轴角色
  */
 internal fun PaintViewModel.skeletonForState(state: Model3DState): Skeleton3D? =
-    getSkinnedModelForState(state)?.skeleton
+    documentTasks.models3D.run { peek(state.modelType)?.let { bind(it, state).skeleton } }
 
 /**
  * 执行一次形变。buffer 非空时复用其中的顶点/矩阵数组。
  */
-internal fun PaintViewModel.deformState(state: Model3DState, buffer: DeformBuffer?): Deformed3D {
-    val skinned = getSkinnedModelForState(state)
-    val skeleton = skinned?.skeleton
-    if (skinned != null && skeleton != null && skinned.jointIndices != null && skinned.jointWeights != null) {
+private fun deformState(state: Model3DState, buffer: DeformBuffer?, skinned: SkinnedMesh3D): Deformed3D {
+    val skeleton = skinned.skeleton
+    if (skeleton != null && skinned.jointIndices != null && skinned.jointWeights != null) {
         val euler = PosePresets.buildEulerMap(state.modelType, state.posePreset, state.jointAngles)
         // 贴地量只由"预设"决定, 不随用户微调角度漂移
         val shift = PosePresets.groundShiftForPreset(skinned, state.modelType, state.posePreset)
@@ -184,8 +205,7 @@ internal fun PaintViewModel.deformState(state: Model3DState, buffer: DeformBuffe
         return Deformed3D(mesh, skeleton, outJoints)
     }
     // 无骨骼蒙皮但已由 glTF/GLB 解析器读出的网格 (静态道具模型): 直接用它, 不要再走 OBJ 兜底
-    if (skinned != null) return Deformed3D(skinned.baseMesh, skeleton, null)
-    return Deformed3D(buildStaticMesh(state), null, null)
+    return Deformed3D(skinned.baseMesh, skeleton, null)
 }
 
 /**
@@ -198,9 +218,11 @@ internal fun PaintViewModel.getDeformedForState(state: Model3DState): Deformed3D
         state.jointRestOffsets.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" }
     }
     val key = DeformKey(state.modelType, state.posePreset, state.jointAngles, restSig)
-    DeformCache[key]?.let { return it }
-    val result = deformState(state, null)
-    DeformCache.put(key, result)
+    val assets = documentTasks.models3D
+    assets.deformed[key]?.let { return it }
+    val base = assets.load(state.modelType) { loadModelSource(state) }
+    val result = deformState(state, null, assets.bind(base, state))
+    assets.deformed.put(key, result)
     return result
 }
 
@@ -209,7 +231,7 @@ internal fun PaintViewModel.getDeformedForState(state: Model3DState): Deformed3D
  *
  * 返回的 [Mesh3D] 指向可复用缓冲, 只允许"画完即弃", 不要持有到下一帧之后。
  */
-internal fun PaintViewModel.getInteractiveDeformed(state: Model3DState): Deformed3D {
+internal fun PaintViewModel.getInteractiveDeformed(state: Model3DState): Deformed3D? {
     val interactiveSlots = documentTasks.interactiveSlots
     if (interactiveSlots.size > 16) interactiveSlots.clear()
     val slot = interactiveSlots.getOrPut(state.layerId) { Interactive3DSlot() }
@@ -218,16 +240,21 @@ internal fun PaintViewModel.getInteractiveDeformed(state: Model3DState): Deforme
         return slot.result!!
     }
 
-    val skinned = getSkinnedModelForState(state)
-    val vertexCount = skinned?.baseMesh?.vertexCount ?: 0
-    val jointCount = skinned?.skeleton?.count ?: 0
+    val assets = documentTasks.models3D
+    val source = assets.peek(state.modelType) ?: run {
+        prewarm3DModel(state)
+        return null
+    }
+    val skinned = assets.bind(source, state)
+    val vertexCount = if (skinned.skeleton == null) 0 else skinned.baseMesh.vertexCount
+    val jointCount = skinned.skeleton?.count ?: 0
     var buffer = slot.buffer
     if (buffer == null || buffer.vertexCount != vertexCount) {
         buffer = if (vertexCount > 0) DeformBuffer(vertexCount, jointCount) else null
         slot.buffer = buffer
     }
 
-    val result = deformState(state, buffer)
+    val result = deformState(state, buffer, skinned)
     slot.state = state
     slot.result = result
     return result
@@ -243,18 +270,24 @@ internal fun PaintViewModel.getMeshForState(state: Model3DState): Mesh3D = getDe
  */
 internal fun PaintViewModel.prewarm3DModel(state: Model3DState) {
     val key = state.modelType
-    if (skinnedModelCache.containsKey(key) || meshCache.containsKey(key)) return
+    val doc = documentTasks
+    if (!doc.models3D.request(key)) return
     viewModelScope.launch(Dispatchers.IO) {
         try {
-            // 蒙皮模型走 skinned 缓存; 内置几何/OBJ 走静态网格缓存。
-            // 两者都必须在这里补齐, 否则首帧会在 onDraw 里现解析 (ANR)。
-            if (getSkinnedModelForState(state) == null) {
-                getDeformedForState(state)
+            if (documentTasks !== doc) return@launch
+            doc.models3D.load(key) { loadModelSource(state) }
+            withContext(Dispatchers.Main.immediate) {
+                if (documentTasks === doc) {
+                    doc.models3D.trimUnused(active3DLayers.values, key)
+                    canvasHost?.requestCanvasInvalidate()
+                }
             }
-        } catch (e: com.reverie.paint.model.MeshTooLargeException) {
-            Log.w("RP_3D", "Prewarm 3D model too large: $key", e)
+        } catch (e: OutOfMemoryError) {
+            withContext(Dispatchers.Main.immediate) {
+                if (documentTasks === doc) showActionToast(R.string.toast_3d_model_too_large)
+            }
         } catch (e: Exception) {
-            Log.w("RP_3D", "Prewarm 3D model failed: $key", e)
+            Log.w("RP_3D", "Could not preload model", e)
         }
     }
 }
@@ -263,19 +296,6 @@ internal fun PaintViewModel.prewarm3DModel(state: Model3DState) {
  * 构造非蒙皮模型的静态网格 (内置几何体 / OBJ 导入 / 素模兜底)
  */
 private fun PaintViewModel.buildStaticMesh(state: Model3DState): Mesh3D {
-    // 导入的静态模型 (OBJ) 与姿态/关节角度无关: 缓存键必须和导入时写入的键一致,
-    // 否则 onDraw 会重新解析文件 (线上 9fc2dbca2e 的 ANR 就是这么来的)。
-    val isImportedStatic = state.modelType.startsWith("file:") || state.modelType.startsWith("uri:")
-    val key = if (isImportedStatic) {
-        state.modelType
-    } else {
-        val anglesKey = if (state.jointAngles.isEmpty()) "" else {
-            state.jointAngles.entries.sortedBy { it.key }.joinToString(",") { "${it.key}:${it.value}" }
-        }
-        "${state.modelType}#${state.posePreset}#$anglesKey"
-    }
-    meshCache[key]?.let { return it }
-
     val builtin = BuiltinModel3D.fromId(state.modelType)
     val mesh = when (builtin) {
         BuiltinModel3D.ANIME_BOY, BuiltinModel3D.BODY_MANNEQUIN ->
@@ -327,36 +347,7 @@ private fun PaintViewModel.buildStaticMesh(state: Model3DState): Mesh3D {
         }
     }
 
-    meshCache[key] = mesh
-    trimMeshCache(keepKey = key)
     return mesh
-}
-
-/**
- * 缓存超限时优先淘汰姿态变体 (内置模型的 pose/关节角度组合), 保留导入的静态模型。
- * 导入模型被淘汰后下一次会在 onDraw 里重新解析文件 —— 正是 ANR/OOM 的老路
- * (线上 9fc2dbca2e / 3bde27f5cc), 所以这里绝不无差别 clear。
- */
-private fun PaintViewModel.trimMeshCache(keepKey: String) {
-    if (meshCache.size <= 24) return
-    val iterator = meshCache.keys.iterator()
-    while (meshCache.size > 12 && iterator.hasNext()) {
-        val cacheKey = iterator.next()
-        if (cacheKey == keepKey) continue
-        val imported = cacheKey.startsWith("file:") || cacheKey.startsWith("uri:")
-        if (!imported) {
-            iterator.remove()
-        }
-    }
-    // 极端情况: 全是导入模型 (理论上不超过图层数), 兜底清一次避免无限增长;
-    // 刚构建好的网格必须保住, 否则这一帧白算、下一帧又要在 onDraw 里重来。
-    if (meshCache.size > 48) {
-        val kept = meshCache[keepKey]
-        meshCache.clear()
-        if (kept != null) {
-            meshCache[keepKey] = kept
-        }
-    }
 }
 
 /**
@@ -489,6 +480,7 @@ internal fun PaintViewModel.create3DLayerFromFile(
     }
     // 3D 模型解析是重 IO + CPU 活 (大 obj 可到数万行): 必须离开主线程, 否则选完文件
     // 立刻 input dispatch timeout (1.6.2 线上 ANR 的主线程栈就停在 Mesh3D 解析里)。
+    val doc = documentTasks
     viewModelScope.launch(Dispatchers.IO) {
         val cleanName = fileName.replace(Regex("\\.(glb|vrm|pmx|obj)$", RegexOption.IGNORE_CASE), "")
         val displayName = getString(R.string.layer_3d_tag) + " (" + cleanName + ")"
@@ -520,19 +512,19 @@ internal fun PaintViewModel.create3DLayerFromFile(
                 appContext.contentResolver.openInputStream(uri)
             }
             val lowerName = fileName.lowercase()
-            stream?.use { s ->
+            (stream ?: return@launch).use { s ->
                 when {
                     lowerName.endsWith(".glb") || lowerName.endsWith(".vrm") -> {
                         val skinned = GlbParser.parse(s)
-                        skinnedModelCache[modelPathKey] = skinned
+                        doc.models3D.publish(modelPathKey, skinned)
                     }
                     lowerName.endsWith(".pmx") -> {
                         val skinned = PmxParser.parse(s)
-                        skinnedModelCache[modelPathKey] = skinned
+                        doc.models3D.publish(modelPathKey, skinned)
                     }
                     else -> {
                         val mesh = Mesh3D.parseObj(BufferedReader(InputStreamReader(s)))
-                        meshCache[modelPathKey] = mesh
+                        doc.models3D.publish(modelPathKey, SkinnedMesh3D(mesh, null, null, null))
                     }
                 }
             }
@@ -556,8 +548,11 @@ internal fun PaintViewModel.create3DLayerFromFile(
 
         // 解析结果落到缓存后再回主线程改 UI 状态; 引擎调用照旧走 runCore 的队列。
         withContext(Dispatchers.Main.immediate) {
+            if (documentTasks !== doc) return@withContext
+            doc.models3D.trimUnused(active3DLayers.values, modelPathKey)
             clearLayerSelection()
             runCore(after = {
+                if (documentTasks !== doc) return@runCore
                 syncLayersFromNative()
                 val curIdx = currentLayerIndex
                 val layer = layers.getOrNull(curIdx)
@@ -576,7 +571,7 @@ internal fun PaintViewModel.create3DLayerFromFile(
                     showActionToast(R.string.toast_3d_layer_created, R.drawable.ic_eye)
                 }
             }) {
-                ReverieCoreBridge.addLayer(displayName)
+                if (documentTasks === doc) ReverieCoreBridge.addLayer(displayName)
             }
         }
     }
@@ -762,11 +757,14 @@ internal fun PaintViewModel.set3DRenderMode(mode: RenderMode3D) {
  */
 internal fun PaintViewModel.commit3DLayerPixels(layerId: Long) {
     val state = active3DLayers[layerId] ?: return
+    val doc = documentTasks
     val layerIdx = layers.indexOfFirst { it.id == layerId }
     if (layerIdx < 0) return
 
     viewModelScope.launch(Dispatchers.Default) {
+        if (documentTasks !== doc) return@launch
         val mesh = getMeshForState(state)
+        if (documentTasks !== doc) return@launch
         val w = docWidth.coerceAtLeast(1)
         val h = docHeight.coerceAtLeast(1)
 
@@ -774,10 +772,10 @@ internal fun PaintViewModel.commit3DLayerPixels(layerId: Long) {
         val stampBmp = ImageImportHelper.swapRedAndBlueForStamp(rendered)
 
         runCore(render = true, after = {
-            notifyLayerChanged(forceThumbs = false)
+            if (documentTasks === doc) notifyLayerChanged(forceThumbs = false)
         }) {
             val targetIdx = layers.indexOfFirst { it.id == layerId }
-            if (targetIdx >= 0) {
+            if (documentTasks === doc && targetIdx >= 0) {
                 val cur = ReverieCoreBridge.currentLayerIndex()
                 ReverieCoreBridge.setCurrentLayer(targetIdx)
                 ReverieCoreBridge.clearLayer(targetIdx)
@@ -836,24 +834,28 @@ internal fun PaintViewModel.commitAllActive3DLayersSync() {
  */
 internal fun PaintViewModel.extract3DOutlines(layerId: Long) {
     val state = active3DLayers[layerId] ?: return
-    val mesh = getMeshForState(state)
-    val wireState = state.copy(renderMode = RenderMode3D.WIREFRAME, wireframeColor = 0xFF1A1A1AL)
-
+    val doc = documentTasks
     val w = docWidth.coerceAtLeast(1)
     val h = docHeight.coerceAtLeast(1)
-    val rendered = gl3dRenderer.renderToBitmap(mesh, wireState, w, h) ?: return
-    val stampBmp = ImageImportHelper.swapRedAndBlueForStamp(rendered)
-
     val outlineLayerName = getString(R.string.layer_3d_extract_outline)
+    var inserted = false
     runCore(render = true, after = {
+        if (!inserted || documentTasks !== doc) return@runCore
         syncLayersFromNative()
         showActionToast(R.string.toast_3d_outline_extracted, R.drawable.ic_magicwand)
     }) {
-        ReverieCoreBridge.addLayer(outlineLayerName)
-        ReverieCoreBridge.stampBitmap(0, 0, stampBmp)
-        stampBmp.recycle()
-        if (rendered !== stampBmp && !rendered.isRecycled) {
-            rendered.recycle()
+        if (documentTasks !== doc) return@runCore
+        val wire = state.copy(renderMode = RenderMode3D.WIREFRAME, wireframeColor = 0xFF1A1A1AL)
+        val rendered = gl3dRenderer.renderToBitmap(getMeshForState(state), wire, w, h) ?: return@runCore
+        val stamp = ImageImportHelper.swapRedAndBlueForStamp(rendered)
+        try {
+            if (documentTasks !== doc) return@runCore
+            ReverieCoreBridge.addLayer(outlineLayerName)
+            ReverieCoreBridge.stampBitmap(0, 0, stamp)
+            inserted = true
+        } finally {
+            stamp.recycle()
+            if (rendered !== stamp && !rendered.isRecycled) rendered.recycle()
         }
     }
 }

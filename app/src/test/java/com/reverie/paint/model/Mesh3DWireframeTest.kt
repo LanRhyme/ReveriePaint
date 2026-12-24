@@ -22,6 +22,22 @@ import kotlin.random.Random
 class Mesh3DWireframeTest {
 
     @Test
+    fun `adjacent grid vertices spread across the table and keep both triangle indices`() {
+        val (_, triangles) = buildGrid(199, 199)
+        val wire = Mesh3D.extractWireframeIndices(triangles)
+        assertEquals(119201, wire.size / 2)
+        val used = BooleanArray(262144)
+        for (i in wire.indices step 2) {
+            val key = (wire[i].toLong() shl 32) or wire[i + 1].toLong()
+            used[meshKeyIndex(key, used.lastIndex)] = true
+        }
+        assertTrue(used.count { it } > 85000)
+        val adjacent = Mesh3D.computeEdgeTriangles(triangles, wire)
+        assertEquals(4 * 199, adjacent.count { it == -1 })
+        assertTrue(adjacent.all { it in -1 until triangles.size / 3 })
+    }
+
+    @Test
     fun `computeEdgeTriangles matches brute force on grid meshes`() {
         val random = Random(7)
         repeat(8) { case ->

@@ -421,7 +421,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                 val state = v.active3DLayers[layer.id] ?: continue
                 // 逐帧路径复用顶点缓冲; 形变结果自带骨架与关节世界坐标,
                 // 骨架覆盖层永远画在当前图层自己的骨架上 (旧实现命中缓存时不刷新 → 错位)
-                val deformed = v.getInteractiveDeformed(state)
+                val deformed = v.getInteractiveDeformed(state) ?: continue
                 canvas3DDrawer.draw(
                     canvas,
                     deformed.mesh,

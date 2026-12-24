@@ -63,6 +63,14 @@ private class IntGrow(capacity: Int = 1024) {
     fun toArray(): IntArray = if (size == data.size) data else data.copyOf(size)
 }
 
+// 网格相邻顶点的高低位高度相关，直接异或会让成千上万条边挤在同一段探测链上。
+// 用 SplitMix64 的混合步骤分散两个顶点的全部位，再截取表索引。
+internal fun meshKeyIndex(key: Long, mask: Int): Int {
+    var z = (key xor (key ushr 30)) * 0xbf58476d1ce4e5b9UL.toLong()
+    z = (z xor (z ushr 27)) * 0x94d049bb133111ebUL.toLong()
+    return (z xor (z ushr 31)).toInt() and mask
+}
+
 /**
  * 开放寻址的 long -> long 映射, 键值为非负 (顶点键 / 边键), 用 -1 表示"不存在"。
  * OBJ 顶点去重与"边 -> 邻接三角面"两个热路径都靠它避开 HashMap 的装箱开销。
@@ -112,7 +120,7 @@ private class LongLongMap(expected: Int = 1024) {
         }
     }
 
-    private fun index(key: Long): Int = (key xor (key ushr 32)).toInt() and mask
+    private fun index(key: Long): Int = meshKeyIndex(key, mask)
 
     private fun grow() {
         val oldKeys = keys
@@ -152,7 +160,7 @@ private class LongSet(expected: Int = 1024) {
 
     /** 插入 key。若之前不存在返回 true, 若已存在返回 false。 */
     fun add(key: Long): Boolean {
-        var idx = (key xor (key ushr 32)).toInt() and mask
+        var idx = meshKeyIndex(key, mask)
         while (true) {
             val k = keys[idx]
             if (k == EMPTY) {

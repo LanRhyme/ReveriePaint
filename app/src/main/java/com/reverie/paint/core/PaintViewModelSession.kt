@@ -338,6 +338,7 @@ internal class DocumentTasks {
     val shortcutZoom = com.reverie.paint.model.ShortcutZoom()
     val autoSave = AutoSaveSession()
     val capture = TimelapseCaptureState()
+    val models3D = Model3DAssets()
     val interactiveSlots = java.util.concurrent.ConcurrentHashMap<Long, Interactive3DSlot>()
     var filterPreview = java.util.concurrent.atomic.AtomicReference<Runnable?>()
 }
