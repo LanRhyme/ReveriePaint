@@ -1263,15 +1263,10 @@ QString selectionFileName(int i, bool sparse)
         .arg(i, 3, 10, QChar('0'));
 }
 
-QImage revpComposite(ReverieCore &core, const QSize &canvasSize)
+QImage revpComposite(ReverieCore &core)
 {
     if (!core.isInfiniteCanvas()) return core.renderMergedQImage();
-    const QSize size = canvasSize.scaled(400, 400, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
-    QImage comp(size, QImage::Format_RGBA8888_Premultiplied);
-    if (comp.isNull()) return {};
-    comp.fill(Qt::transparent);
-    if (!core.renderDocumentThumb(size.width(), size.height(), comp.bits(), comp.bytesPerLine())) return {};
-    return comp;
+    return core.renderInfiniteComposite(400, true);
 }
 
 void writeVectorInk(RevpSavePipeline &pipeline, const QVector<ReverieCore::LayerEntry> &layers)
@@ -1522,7 +1517,7 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
     // 取图走 renderMergedQImage() (上游 1.3.3): 有描边图层时合成后才是正确画面
     QElapsedTimer stageTimer;
     stageTimer.start();
-    const QImage comp = revpComposite(*this, image->size());
+    const QImage comp = revpComposite(*this);
     const int docW = image->width();
     const int docH = image->height();
 
@@ -1859,7 +1854,7 @@ bool ReverieCore::saveRevpAsyncImpl(const QString &path, const QString &extraMet
     QElapsedTimer stageTimer;
     stageTimer.start();
     // Joining peers reconstruct sparse layers directly and never need gallery images.
-    const QImage comp = snapshotDone && m_infiniteCanvas ? QImage() : revpComposite(*this, image->size());
+    const QImage comp = snapshotDone && m_infiniteCanvas ? QImage() : revpComposite(*this);
     const int docW = image->width();
     const int docH = image->height();
 
@@ -4003,7 +3998,10 @@ bool ReverieCore::renderLayerThumb(int index, int w, int h, void *dstPixels, int
     const LayerEntry &entry = m_layers[index];
     const bool isMask = entry.nodeType >= NodeTypeTransparencyMask && entry.nodeType <= NodeTypeSelectionMask;
 
-    if (isMask && dev->pixelSize() == 1) {
+    if (m_infiniteCanvas) {
+        out = renderInfiniteLayerThumb(index, QSize(w, h));
+        if (out.isNull()) return false;
+    } else if (isMask && dev->pixelSize() == 1) {
         // 原生 alpha8 蒙版缩略图: 固定按整幅画布比例缩放并直接读单通道转不透明灰度
         // (白=透光 黑=遮挡), 与 Procreate 一致。不使用 createThumbnail (Indexed8
         // 转换后 qAlpha 恒 255 且 extent() 会放大单笔局部区域)。

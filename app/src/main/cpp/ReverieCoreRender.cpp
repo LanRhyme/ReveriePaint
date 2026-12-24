@@ -764,10 +764,22 @@ bool ReverieCore::renderInfiniteTileRegion(quint8 *dst, int w, int h, int x, int
     });
     for (const auto &e : std::as_const(m_layers)) {
         if (!e.visible || !e.node || e.background || e.isGroup) continue;
+        // An outer stroke may be the only content in an adjacent tile or PNG strip.
+        const int pad = (e.isStrokeLayer || e.nodeType == NodeTypeStroke) ? e.strokeSize + 3 : 0;
         auto include = [&](KisPaintDeviceSP dev) {
-            if (!dev || !dev->extent().intersects(source)) return;
-            if (sample <= 2) occupied += dev->extent().intersected(source);
-            else occupied += dev->region().toQRegion().intersected(source);
+            if (!dev) return;
+            const QRect ext = dev->extent().adjusted(-pad, -pad, pad, pad);
+            if (!ext.intersects(source)) return;
+            if (sample <= 2) {
+                occupied += ext.intersected(source);
+            } else if (!pad) {
+                occupied += dev->region().toQRegion().intersected(source);
+            } else {
+                const auto region = dev->region().toQRegion();
+                for (const auto &part : region) {
+                    occupied += part.adjusted(-pad, -pad, pad, pad).intersected(source);
+                }
+            }
         };
         include(displayLayerDeviceFor(e));
         auto *paint = dynamic_cast<KisPaintLayer *>(e.node);
@@ -3340,7 +3352,7 @@ static void computeEDT2D(const float *fIn, float *dOut, int w, int h, EdtWorkspa
 }
 } // namespace
 
-void ReverieCore::compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e, const QRect &r)
+void ReverieCore::compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e, const QRect &r, bool bake)
 {
     KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(e.node);
     if (!pl || !out || r.isEmpty() || !m_document) return;
@@ -3396,13 +3408,19 @@ void ReverieCore::compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e
         }
     }
 
-    if (sz <= 0 || op <= 0) {
+    // Baking replaces the source pixels. The node properties are applied later, exactly once.
+    auto composite = [&](KisPaintDeviceSP source) {
         KisPainter painter(out);
-        painter.setOpacityF(qreal(pl->opacity()) / 255.0);
-        painter.setCompositeOpId(pl->compositeOpId());
-        if (!pl->channelFlags().isEmpty()) painter.setChannelFlags(pl->channelFlags());
-        painter.bitBlt(targetRect.topLeft(), scratch, targetRect);
+        if (!bake) {
+            painter.setOpacityF(qreal(pl->opacity()) / 255.0);
+            painter.setCompositeOpId(pl->compositeOpId());
+            if (!pl->channelFlags().isEmpty()) painter.setChannelFlags(pl->channelFlags());
+        }
+        painter.bitBlt(targetRect.topLeft(), source, targetRect);
         painter.end();
+    };
+    if (sz <= 0 || op <= 0) {
+        composite(scratch);
         return;
     }
 
@@ -3588,10 +3606,5 @@ void ReverieCore::compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e
     KisPaintDeviceSP tempDev = strokeOutScratch(targetRect);
     tempDev->writeBytes(composited.constBits(), targetRect.x(), targetRect.y(), tw, th);
 
-    KisPainter painter(out);
-    painter.setOpacityF(qreal(pl->opacity()) / 255.0);
-    painter.setCompositeOpId(pl->compositeOpId());
-    if (!pl->channelFlags().isEmpty()) painter.setChannelFlags(pl->channelFlags());
-    painter.bitBlt(targetRect.topLeft(), tempDev, targetRect);
-    painter.end();
+    composite(tempDev);
 }

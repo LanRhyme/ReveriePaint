@@ -31,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,13 +69,7 @@ internal fun FloatingDragProxy(
     val isDark = colors.isDarkTheme()
     val proxyShape = RoundedCornerShape(Theme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
-    val aspectRatio = remember(project.width, project.height) {
-        if (project.width > 0 && project.height > 0) {
-            (project.width.toFloat() / project.height.toFloat()).coerceIn(0.65f, 1.55f)
-        } else {
-            1.0f
-        }
-    }
+    val aspectRatio = project.previewAspect(thumb?.width, thumb?.height).coerceIn(0.65f, 1.55f)
 
     // 拾起的一瞬间物理弹出 (遵循动效速度设置)
     val dragLift = remember(project.filePath) {
@@ -211,8 +204,8 @@ internal fun FloatingDragProxy(
                     Image(
                         bitmap = thumb.asImageBitmap(),
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        contentScale = project.thumbnailScale,
+                        modifier = Modifier.fillMaxSize(project.thumbnailFraction),
                     )
                 } else {
                     Icon(

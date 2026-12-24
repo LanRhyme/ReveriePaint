@@ -21,6 +21,9 @@ public:
 QString KCatalog::catalogLocaleDir(const QByteArray &, const QString &) { return {}; }
 
 #include "infinite_undo_android.inc"
+#include "infinite_layers_android.inc"
+#include "infinite_edit_android.inc"
+#include "infinite_export_android.inc"
 
 // Check both the partially painted stamp and the empty area left by undo.
 static void checkTileRegion(ReverieCore *engine)
@@ -166,6 +169,9 @@ int main()
     checkWideStroke(true);
     std::puts("PASS capped brush footprint across a negative seam, undo and redo");
 #include "infinite_fill_android.inc"
+    checkInfiniteLayers(engine);
+    checkInfiniteEdit(engine);
+    checkInfiniteExport(engine);
     std::fflush(stdout);
     std::_Exit(0);
 }

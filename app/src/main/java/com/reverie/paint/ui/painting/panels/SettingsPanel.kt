@@ -38,10 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +51,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.ExportTabPage
+import com.reverie.paint.ui.painting.InfiniteExportOverlay
+import com.reverie.paint.ui.painting.InfiniteExportSettings
 import com.reverie.paint.ui.painting.canvas.CanvasTabPage
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
@@ -91,6 +95,9 @@ fun SettingsPanel(
         else -> SettingsTab.CANVAS
     }
     var currentTab by remember { mutableStateOf(initialTab) }
+    var picking by remember(vm.documentTasks, currentTab, vm.isInfiniteCanvas) {
+        mutableStateOf<InfiniteExportSettings?>(null)
+    }
     LaunchedEffect(vm.targetSettingsTab) {
         when (vm.targetSettingsTab) {
             "EXPORT" -> currentTab = SettingsTab.EXPORT
@@ -106,7 +113,7 @@ fun SettingsPanel(
             .fillMaxSize()
             .background(Color.Transparent)
             .systemHoverIcon(context)
-            .noRippleClickable(onClose),
+            .then(if (picking == null) Modifier.noRippleClickable(onClose) else Modifier),
     ) {
         val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
             val hostPos = vm.floatingUiConfig.topBarPosition
@@ -153,6 +160,8 @@ fun SettingsPanel(
         val maxPanelW = (LocalConfiguration.current.screenWidthDp - 24).coerceAtLeast(240).dp
         Column(
             modifier = Modifier
+                // Keep the export draft and scroll position while the full-screen picker handles input.
+                .then(if (picking != null) Modifier.drawWithContent {}.clearAndSetSemantics {} else Modifier)
                 .systemHoverIcon(context)
                 .align(baseAlign)
                 .then(basePaddingModifier)
@@ -241,12 +250,15 @@ fun SettingsPanel(
                     ) { tab ->
                         when (tab) {
                             SettingsTab.CANVAS -> CanvasTabPage(vm, onClose, onOpenFilters = onOpenFilters)
-                            SettingsTab.EXPORT -> ExportTabPage(vm = vm, onClose = onClose)
+                            SettingsTab.EXPORT -> ExportTabPage(vm, onClose, onPickExportArea = { picking = it })
                             SettingsTab.SETTINGS -> SettingsTabPage(vm = vm, onClose = onClose)
                         }
                     }
                 }
             }
+        }
+        picking?.let { settings ->
+            InfiniteExportOverlay(vm, settings, onClose = { picking = null })
         }
     }
 }

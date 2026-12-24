@@ -752,7 +752,8 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     val isTransform = (tool == Tool.TRANSFORM)
     val isSelectionTool = tool.group == ToolGroup.SELECTION
     val shouldShowZebra = isSelectionTool && !isTransform &&
-        !vm.transformSession.transientSelectionPending && (vm.selectionOverlayBitmap != null || isSelecting)
+        !vm.transformSession.transientSelectionPending &&
+        (vm.selectionOverlayBitmap != null || (vm.isInfiniteCanvas && vm.selectionOutlinePath != null) || isSelecting)
 
     val invScale = 1f / currentScale
     val rad = Math.toRadians(-rotationDeg.toDouble())
@@ -782,10 +783,11 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     val visPad = 32.dp.toPx() * invScale
     val docLeft = -bmpW / 2f
     val docTop = -bmpH / 2f
-    val visLeft = maxOf(docLeft, minVisX - visPad)
-    val visTop = maxOf(docTop, minVisY - visPad)
-    val visRight = minOf(bmpW / 2f, maxVisX + visPad)
-    val visBottom = minOf(bmpH / 2f, maxVisY + visPad)
+    val infinite = vm.isInfiniteCanvas
+    val visLeft = if (infinite) minVisX - visPad else maxOf(docLeft, minVisX - visPad)
+    val visTop = if (infinite) minVisY - visPad else maxOf(docTop, minVisY - visPad)
+    val visRight = if (infinite) maxVisX + visPad else minOf(bmpW / 2f, maxVisX + visPad)
+    val visBottom = if (infinite) maxVisY + visPad else minOf(bmpH / 2f, maxVisY + visPad)
     if (visLeft >= visRight || visTop >= visBottom) return
 
     if (shouldShowZebra) {
@@ -880,6 +882,17 @@ private fun DrawScope.drawSelectionZebraMask(
     val zebraAlpha = (opacityScale * 255).toInt().coerceIn(20, 255)
     cache.zebraPaint.alpha = zebraAlpha
 
+    if (!isSelecting && vm.isInfiniteCanvas) {
+        vm.selectionOutlinePath?.let { path ->
+            // Invert the existing winding rule, avoiding a polygon difference on every animation frame.
+            val inverse = cache.inverseClipPath
+            inverse.set(path.asAndroidPath())
+            inverse.toggleInverseFillType()
+            nativeCanvas.drawPath(inverse, cache.zebraPaint)
+            inverse.toggleInverseFillType()
+        }
+        return
+    }
     if (!isSelecting && vm.hasSelection && selBmp != null && !selBmp.isRecycled) {
         if (cache.cachedSelBmp !== selBmp || cache.cachedComposeShader == null) {
             cache.cachedSelBmp = selBmp
@@ -908,6 +921,9 @@ private fun DrawScope.drawSelectionZebraMask(
     val saveCount = nativeCanvas.saveLayer(visLeft, visTop, visRight, visBottom, null)
     nativeCanvas.drawRect(visLeft, visTop, visRight, visBottom, cache.zebraPaint)
 
+    if (vm.isInfiniteCanvas && vm.selectionMode != 0) {
+        vm.selectionOutlinePath?.let { nativeCanvas.drawPath(it.asAndroidPath(), cache.clearPaint) }
+    }
     if (vm.hasSelection && selBmp != null && !selBmp.isRecycled && (vm.selectionMode != 0 || !isSelecting)) {
         val bmLeft = ((visLeft - docLeft) / bmpW * selBmp.width).toInt().coerceIn(0, selBmp.width)
         val bmTop = ((visTop - docTop) / bmpH * selBmp.height).toInt().coerceIn(0, selBmp.height)

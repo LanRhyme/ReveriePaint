@@ -276,6 +276,19 @@ internal fun PaintViewModel.applyPuppetWarpTransform(
 internal val PaintViewModel.isHistoryBlockedByTransform: Boolean
     get() = transformSession.blocksHistory
 
+/** Called on the engine thread, before the preview transaction temporarily clears the source. */
+internal fun PaintViewModel.newTransformBitmap(area: IntArray?): android.graphics.Bitmap? {
+    val policy = com.reverie.paint.model.TransformPreviewPolicy
+    if (coreInfinite && (area == null || area.size != 4 || area[2] <= 0 || area[3] <= 0)) return null
+    val (w, h) = if (area != null) policy.previewSize(area[2], area[3], 2048)
+    else policy.previewSize(docWidth, docHeight)
+    return try {
+        android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        null
+    }
+}
+
 internal fun PaintViewModel.startTransformPreview() {
     transformSession.captureSymmetryAxis(drawingGuide)
     if (transformSession.clipboardBounds != null && transformSession.previewBitmap != null) return
@@ -285,29 +298,26 @@ internal fun PaintViewModel.startTransformPreview() {
     val copyOnly = transformSession.copyOnly
     val gen = transformSession.beginPreviewOperation()
     var preview: android.graphics.Bitmap? = null
+    var area: IntArray? = null
     runCore(render = true, after = {
         if (gen != transformSession.previewGeneration) return@runCore
         transformSession.previewPending = false
+        transformSession.previewArea = area.takeIf { preview != null }
         transformSession.previewBitmap = preview?.asImageBitmap()
         if (preview == null) {
             transformSession.clipboardBounds = null
             notifyLayerChanged(contentChanged = false)
         }
     }) {
-        // 预览位图按 TransformPreviewPolicy 封顶 (长边 4096): 按文档尺寸来在 6400x10240 上是
-        // 250 MB, 而 CanvasTransformOverlay 会直接 drawBitmap 它 —— 超过 HWUI 单次绘制上限即
-        // 抛 "Canvas: trying to draw too large"。绘制侧按 preview/doc 比例拉伸即可。
-        val (previewW, previewH) = com.reverie.paint.model.TransformPreviewPolicy.previewSize(docWidth, docHeight)
-        val b = android.graphics.Bitmap.createBitmap(
-            previewW.coerceAtLeast(1),
-            previewH.coerceAtLeast(1),
-            android.graphics.Bitmap.Config.ARGB_8888,
-        )
-        b.setPremultiplied(true)
+        if (coreInfinite) area = ReverieCoreBridge.transformPreviewArea(targets, false)
+        val b = newTransformBitmap(area) ?: return@runCore
         try {
             if (ReverieCoreBridge.startTransformPreviewLayersEx(targets, b, copyOnly)) preview = b
         } finally {
-            if (preview == null) ReverieCoreBridge.cancelTransformPreview()
+            if (preview == null) {
+                b.recycle()
+                ReverieCoreBridge.cancelTransformPreview()
+            }
         }
     }
 }

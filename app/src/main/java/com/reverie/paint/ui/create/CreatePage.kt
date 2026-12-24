@@ -41,6 +41,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +58,7 @@ import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoCheckbox
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
@@ -104,9 +107,12 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     val importFailure = stringResource(R.string.create_toast_image_failed)
     // 解码期间忽略新的选择, 避免慢速 provider 上连点导入两次
     var importingImage by remember { mutableStateOf(false) }
-    var infinite by rememberSaveable { mutableStateOf(false) }
+    var canvasMode by rememberSaveable { mutableStateOf(CreateCanvasMode.Fixed) }
     var pigmentMixing by rememberSaveable { mutableStateOf(false) }
-    var animationCanvas by rememberSaveable { mutableStateOf(false) }
+    val animationCanvas = canvasMode == CreateCanvasMode.Animation
+    val onAnimationChange: (Boolean) -> Unit = { enabled ->
+        canvasMode = if (enabled) CreateCanvasMode.Animation else CreateCanvasMode.Fixed
+    }
     var section by rememberSaveable {
         val initial = if (vm.createInitialMode == 1) CreateSection.Templates else CreateSection.System
         vm.createInitialMode = 0
@@ -114,8 +120,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     }
     var lastPresetSection by rememberSaveable { mutableStateOf(CreateSection.System) }
     val current = if (wide && section == CreateSection.Custom) lastPresetSection else section
-    val showInfiniteOption = current != CreateSection.Templates && !animationCanvas
-    val useInfiniteCanvas = showInfiniteOption && infinite
+    val useInfiniteCanvas = current != CreateSection.Templates && canvasMode == CreateCanvasMode.Infinite
 
     val imagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
@@ -193,6 +198,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     }
 
     val applyPreset: (CanvasPresetItem) -> Unit = { item ->
+        canvasMode = canvasMode.select(item)
         customPpi = item.defaultPpi.toString()
         if (selectedUnit == CanvasUnit.PX) {
             customW = item.width.toString()
@@ -331,7 +337,8 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                                 height = heightVal,
                                 defaultPpi = ppiVal,
                                 description = description,
-                                isCustom = true
+                                isCustom = true,
+                                isInfinite = useInfiniteCanvas,
                             )
                             customPresets.add(0, newItem)
                             CustomPresetManager.savePresets(context, customPresets)
@@ -519,6 +526,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                 if (destination == CreateSection.System || destination == CreateSection.Saved) {
                     lastPresetSection = destination
                 }
+                if (destination == CreateSection.Templates && useInfiniteCanvas) canvasMode = CreateCanvasMode.Fixed
                 section = destination
             },
             modifier = modifier,
@@ -634,18 +642,29 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        val publicSummary = if (vm.collab.pendingCreateIsPublic && vm.collab.pendingCreateTitle.isNotBlank()) {
-                            stringResource(R.string.collab_create_public_summary, vm.collab.pendingCreateTitle)
-                        } else {
-                            stringResource(R.string.collab_create_toggle_desc)
+                        val roomTitle = vm.collab.pendingCreateTitle.takeIf {
+                            vm.collab.pendingCreateIsPublic && it.isNotBlank()
                         }
-                        Text(
-                            text = publicSummary,
-                            color = colors.subText,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (roomTitle != null || !useInfiniteCanvas) {
+                            Text(
+                                text = if (roomTitle != null) {
+                                    stringResource(R.string.collab_create_public_summary, roomTitle)
+                                } else {
+                                    stringResource(R.string.collab_create_toggle_desc)
+                                },
+                                color = colors.subText,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (useInfiniteCanvas) {
+                            Text(
+                                text = stringResource(R.string.collab_infinite_hint),
+                                color = colors.subText,
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
                 }
                 RevoTextButton(onClick = { showCollabConfigDialog = true }) {
@@ -654,18 +673,6 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             }
         }
 
-        if (showInfiniteOption) {
-            CanvasOption(
-                title = stringResource(R.string.infinite_canvas_title),
-                hint = stringResource(
-                    if (vm.collab.pendingCreateMode) R.string.collab_infinite_hint else R.string.create_infinite_hint,
-                ),
-                checked = infinite,
-                onChecked = { infinite = it },
-                compact = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         if (current == CreateSection.Templates) {
             TemplateStudioSection(vm, modifier = Modifier.weight(1f), isWide = wide)
         } else {
@@ -679,6 +686,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                         width = widthVal,
                         height = heightVal,
                         ppi = ppiVal,
+                        infinite = useInfiniteCanvas,
                         onSelect = applyPreset,
                         onDelete = { presetToDelete = it },
                         modifier = Modifier.weight(0.92f),
@@ -692,7 +700,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 PaperCanvasPreview(
-                                    widthVal, heightVal, maxLayers, onOrientationChange,
+                                    widthVal, heightVal, maxLayers, onOrientationChange, useInfiniteCanvas,
                                 )
                                 CanvasDimensionsCard(
                                     unit = selectedUnit,
@@ -715,7 +723,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                                 }
                                 CanvasOptions(
                                     pigmentMixing, { pigmentMixing = it },
-                                    animationCanvas, { animationCanvas = it },
+                                    animationCanvas, onAnimationChange,
                                 )
                             }
                             RevoTopRightScrollIndicator(scrollState = inspectorScroll)
@@ -733,11 +741,11 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             if (!showInspector) {
                 CanvasOptions(
                     pigmentMixing, { pigmentMixing = it },
-                    animationCanvas, { animationCanvas = it },
+                    animationCanvas, onAnimationChange,
                     compact = true,
                 )
                 PresetActions(
-                    widthVal, heightVal, ppiVal, maxLayers, isLargeCanvas,
+                    widthVal, heightVal, ppiVal, maxLayers, isLargeCanvas, useInfiniteCanvas,
                     onSwap = onSwapDimensions,
                     onCustomize = { section = CreateSection.Custom },
                     onCreate = onStartPainting,
@@ -754,6 +762,7 @@ private fun CanvasPresetList(
     width: Int,
     height: Int,
     ppi: Int,
+    infinite: Boolean,
     onSelect: (CanvasPresetItem) -> Unit,
     onDelete: (CanvasPresetItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -771,9 +780,12 @@ private fun CanvasPresetList(
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             items(presets, key = { it.id }) { item ->
+                val selected = item.matches(width, height, ppi, infinite)
                 CanvasPresetCard(
                     item = item,
-                    isSelected = width == item.width && height == item.height && ppi == item.defaultPpi,
+                    isSelected = selected,
+                    frameWidth = if (selected) width else item.width,
+                    frameHeight = if (selected) height else item.height,
                     maxLayers = remember(item.width, item.height) {
                         calculateRealMaxLayers(context, item.width, item.height)
                     },
@@ -815,6 +827,7 @@ private fun PaperCanvasPreview(
     heightVal: Int,
     maxLayers: Int,
     onOrientationChange: (Boolean) -> Unit,
+    infinite: Boolean,
 ) {
     val colors = RevoTheme.colors
     val context = LocalContext.current
@@ -830,10 +843,12 @@ private fun PaperCanvasPreview(
             modifier = Modifier.weight(0.38f).height(110.dp)
                 .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.md)).padding(14.dp),
             highlighted = true,
+            infinite = infinite,
         )
         Column(Modifier.weight(0.62f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                ratioLabel, color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                if (infinite) stringResource(R.string.infinite_canvas_name) else ratioLabel,
+                color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -841,11 +856,12 @@ private fun PaperCanvasPreview(
                 color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.sp,
             )
             Text(
-                pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
-                color = if (maxLayers < 10) colors.warning else colors.subText,
+                if (infinite) stringResource(R.string.create_initial_frame)
+                else pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
+                color = if (!infinite && maxLayers < 10) colors.warning else colors.subText,
                 fontSize = 12.sp,
             )
-            if (maxLayers < 10) {
+            if (!infinite && maxLayers < 10) {
                 Text(stringResource(R.string.create_layer_warning_low), color = colors.warning, fontSize = 11.sp)
             }
             RevoSegmentedBar(
@@ -874,9 +890,15 @@ private fun PaperCanvasPreview(
 }
 
 @Composable
-private fun PaperThumbnail(width: Int, height: Int, modifier: Modifier, highlighted: Boolean) {
+private fun PaperThumbnail(width: Int, height: Int, modifier: Modifier, highlighted: Boolean, infinite: Boolean) {
     val colors = RevoTheme.colors
     val ink = if (highlighted) colors.accent else colors.subText
+    if (infinite) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_infinity), null, Modifier.fillMaxSize(), tint = ink)
+        }
+        return
+    }
     val ratio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val paperWidth by animateDpAsState(
@@ -1070,6 +1092,7 @@ private fun PresetActions(
     ppi: Int,
     maxLayers: Int,
     large: Boolean,
+    infinite: Boolean,
     onSwap: () -> Unit,
     onCustomize: () -> Unit,
     onCreate: () -> Unit,
@@ -1085,13 +1108,14 @@ private fun PresetActions(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        "$width × $height",
+                        if (infinite) stringResource(R.string.infinite_canvas_name) else "$width × $height",
                         color = colors.text,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        pluralStringResource(R.plurals.create_preset_stat_format, maxLayers, ppi, maxLayers),
+                        if (infinite) "$width × $height px"
+                        else pluralStringResource(R.plurals.create_preset_stat_format, maxLayers, ppi, maxLayers),
                         color = colors.subText,
                         fontSize = 11.sp,
                     )
@@ -1183,6 +1207,8 @@ private fun CanvasPerformanceWarningBanner(
 private fun CanvasPresetCard(
     item: CanvasPresetItem,
     isSelected: Boolean,
+    frameWidth: Int,
+    frameHeight: Int,
     maxLayers: Int,
     onClick: () -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -1194,6 +1220,7 @@ private fun CanvasPresetCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .semantics { selected = isSelected }
             .pressScale(itemSource, pressedScale = 0.98f)
             .clip(RoundedCornerShape(RevoTheme.corners.lg))
             .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.panel)
@@ -1206,6 +1233,7 @@ private fun CanvasPresetCard(
             modifier = Modifier.size(44.dp)
                 .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.md)).padding(8.dp),
             highlighted = isSelected,
+            infinite = item.isInfinite,
         )
         Spacer(Modifier.width(12.dp))
 
@@ -1226,7 +1254,9 @@ private fun CanvasPresetCard(
                 val isLargePreset = remember(item.width, item.height) {
                     LargeBitmapTilingPolicy.isLargeCanvas(item.width, item.height)
                 }
-                if (isLargePreset) {
+                if (item.isInfinite) {
+                    RevoBadge(text = stringResource(R.string.beta_badge), dense = true)
+                } else if (isLargePreset) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(RevoTheme.corners.xs))
@@ -1249,7 +1279,7 @@ private fun CanvasPresetCard(
                     overflow = TextOverflow.Ellipsis,
                     color = colors.subText,
                     fontSize = 12.sp,
-                    maxLines = 1
+                    maxLines = if (item.isInfinite) 2 else 1,
                 )
             }
         }
@@ -1258,14 +1288,15 @@ private fun CanvasPresetCard(
 
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = "${item.width} × ${item.height}",
+                text = "$frameWidth × $frameHeight",
                 color = colors.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = pluralStringResource(R.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
+                text = if (item.isInfinite) stringResource(R.string.create_initial_frame)
+                else pluralStringResource(R.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
                 color = colors.subText,
                 fontSize = 11.sp
             )

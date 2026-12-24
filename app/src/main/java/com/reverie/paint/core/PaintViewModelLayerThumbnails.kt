@@ -19,9 +19,9 @@ internal fun PaintViewModel.thumbFor(layer: PaintViewModel.LayerUiState): Bitmap
 internal val PaintViewModel.layerThumbsVisible: Boolean
     get() = layerPanelOpen || quickLayerWindowOpen || layerSelectPopupVisible
 
-internal fun PaintViewModel.clearLayerThumbs() {
-    if (Looper.myLooper() == mainHandler.looper) layerThumbnails.clear()
-    else mainHandler.post { layerThumbnails.clear() }
+internal fun PaintViewModel.clearLayerThumbs(evicted: Boolean = false) {
+    if (Looper.myLooper() == mainHandler.looper) layerThumbnails.clear(evicted)
+    else mainHandler.post { layerThumbnails.clear(evicted) }
 }
 
 private const val THUMB_REFRESH_DEBOUNCE_MS = 1_000L

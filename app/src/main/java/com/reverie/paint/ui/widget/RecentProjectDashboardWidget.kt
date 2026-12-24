@@ -116,7 +116,7 @@ class RecentProjectDashboardWidget : GlanceAppWidget() {
                         Image(
                             provider = ImageProvider(data.thumbnailBitmap),
                             contentDescription = data.name,
-                            contentScale = ContentScale.Crop,
+                            contentScale = if (data.isInfiniteCanvas) ContentScale.Fit else ContentScale.Crop,
                             modifier = GlanceModifier.fillMaxSize().cornerRadius(14.dp),
                         )
 

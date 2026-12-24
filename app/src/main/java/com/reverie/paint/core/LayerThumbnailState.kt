@@ -12,6 +12,8 @@ internal class LayerThumbnailState<T : Any> {
     private val images = mutableStateMapOf<Long, T>()
     private var pendingIds: MutableSet<Long>? = null
     private var refreshAll = false
+    var evicted = false
+        private set
     var generation = 0L
         private set
     var deferred: Job? = null
@@ -32,7 +34,7 @@ internal class LayerThumbnailState<T : Any> {
     fun enqueue(ids: Set<Long>?) {
         deferred?.cancel()
         deferred = null
-        if (ids == null) {
+        if (evicted || ids == null) {
             refreshAll = true
             pendingIds = null
         } else if (!refreshAll) {
@@ -43,13 +45,15 @@ internal class LayerThumbnailState<T : Any> {
 
     /** null 代表全量刷新。只有真正开始渲染时才取走合并后的请求。 */
     fun consume(): Set<Long>? {
+        evicted = false
         val ids = pendingIds
         pendingIds = null
         refreshAll = false
         return ids
     }
 
-    fun clear() {
+    fun clear(evicted: Boolean = false) {
+        this.evicted = evicted
         generation++
         deferred?.cancel()
         deferred = null

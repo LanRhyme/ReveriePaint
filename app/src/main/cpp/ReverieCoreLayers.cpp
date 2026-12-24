@@ -9,6 +9,9 @@
  * ============================================================ */
 #include "ReverieCoreInternal.h"
 #include "ReverieCoreLayerExtras.h"
+#include "ReverieSparseLayers.h"
+#include <QRegion>
+#include "InfiniteEdit.h"
 #include "RenderLockGate.h"
 #include <kis_datamanager.h>
 #include <functional>
@@ -534,7 +537,7 @@ int ReverieCore::copySelectionToNewLayer(bool cut)
     KisPaintDeviceSP srcDev = layerPaintDeviceFor(src);
     if (!srcDev) return -1;
 
-    const QRect canvasRect(0, 0, image->width(), image->height());
+    const QRect canvasRect = paintingBounds();
     QRect selBounds = m_selection->selectedExactRect().intersected(canvasRect);
     if (selBounds.isEmpty() || !selBounds.isValid()) return -1;
 
@@ -555,9 +558,9 @@ int ReverieCore::copySelectionToNewLayer(bool cut)
         if (cut) bumpLayerThumbGen(src.node);
     } else {
         KisPainter p(dstDev);
-        p.setSelection(m_selection);
-        p.bitBlt(selBounds.topLeft(), srcDev, selBounds);
+        reverie::edit::blit(p, srcDev, selBounds, m_infiniteCanvas, m_selection);
         p.end();
+        if (m_infiniteCanvas && dstDev->exactBounds().isEmpty()) return -1;
         dstDev->setDirty(selBounds);
     }
 
@@ -566,7 +569,7 @@ int ReverieCore::copySelectionToNewLayer(bool cut)
     if (cut && !vectorCut) {
         invalidateRedoState("cut-selection");
         KisTransaction *cutTxn = new KisTransaction(kundo2_i18n("Cut Selection"), srcDev, nullptr, -1, nullptr);
-        srcDev->clearSelection(m_selection);
+        reverie::edit::erase(srcDev, m_selection, m_infiniteCanvas);
         srcDev->setDirty(selBounds);
         pushUndoCommand(cutTxn->endAndTake());
         delete cutTxn;
@@ -617,7 +620,7 @@ int ReverieCore::canvasClipboardCapabilities() const
     if (!layer || src.isStrokeLayer) return flags;
     const auto dev = layer->paintDevice();
     if (!dev) return flags;
-    QRect bounds = dev->exactBounds().intersected(QRect(0, 0, m_document->width(), m_document->height()));
+    QRect bounds = dev->exactBounds().intersected(paintingBounds());
     if (hasSelection()) bounds = bounds.intersected(m_selection->selectedExactRect());
     if (bounds.isEmpty()) return flags;
     flags |= 1;
@@ -632,13 +635,12 @@ bool ReverieCore::copyCanvasToClipboard(bool cut)
     if (!(canvasClipboardCapabilities() & (cut ? 2 : 1))) return false;
     if (cut && !collabCanEditLayerIndex(m_currentLayer)) return false;
     KisPaintDeviceSP srcDev = dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)->paintDevice();
-    QRect bounds = srcDev->exactBounds().intersected(QRect(0, 0, m_document->width(), m_document->height()));
+    QRect bounds = srcDev->exactBounds().intersected(paintingBounds());
     const KisSelectionSP selection = hasSelection() ? m_selection : KisSelectionSP();
     if (selection) bounds = bounds.intersected(selection->selectedExactRect());
     KisPaintDeviceSP copied = new KisPaintDevice(srcDev->colorSpace());
     KisPainter painter(copied);
-    if (selection) painter.setSelection(selection);
-    painter.bitBlt(bounds.topLeft(), srcDev, bounds);
+    reverie::edit::blit(painter, srcDev, bounds, m_infiniteCanvas, selection);
     painter.end();
     // Do not replace a valid clipboard or cut pixels on an empty selection.
     if (copied->exactBounds().isEmpty()) return false;
@@ -646,7 +648,7 @@ bool ReverieCore::copyCanvasToClipboard(bool cut)
         if (m_collabActive) return false;
         auto *node = m_layers[m_currentLayer].node;
         bool ok = false;
-        auto *command = makeVectorSelectionCommand(KisNodeSP(node), {}, selection, m_document->bounds(), true, ok);
+        auto *command = makeVectorSelectionCommand(KisNodeSP(node), {}, selection, paintingBounds(), true, ok);
         if (!ok || !command) return false;
         pushUndoCommand(command);
         bumpLayerThumbGen(node);
@@ -654,7 +656,8 @@ bool ReverieCore::copyCanvasToClipboard(bool cut)
     } else if (cut) {
         KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(m_currentLayer);
         KisTransaction txn(kundo2_i18n("Cut"), srcDev);
-        if (selection) srcDev->clearSelection(selection);
+        if (selection) reverie::edit::erase(srcDev, selection, m_infiniteCanvas);
+        else if (m_infiniteCanvas) srcDev->clear();
         else srcDev->clear(bounds);
         srcDev->setDirty(bounds);
         pushUndoCommand(txn.endAndTake());
@@ -670,13 +673,12 @@ int ReverieCore::pasteCanvasClipboard()
 {
     CollabLayerEdit edit(*this);
     if (!m_document || !m_canvasClipboard) return -1;
-    const QRect bounds = m_canvasClipboard->exactBounds().intersected(
-        QRect(0, 0, m_document->width(), m_document->height()));
+    const QRect bounds = m_canvasClipboard->exactBounds().intersected(paintingBounds());
     if (bounds.isEmpty()) return -1;
     KisPaintLayerSP layer = new KisPaintLayer(m_document, QStringLiteral("Pasted"), 255, m_document->colorSpace());
     KisPainter painter(layer->paintDevice());
     // Clipboard pixels already contain the selection alpha. Do not mask them a second time.
-    painter.bitBlt(bounds.topLeft(), m_canvasClipboard, bounds);
+    reverie::edit::blit(painter, m_canvasClipboard, bounds, m_infiniteCanvas);
     painter.end();
     layer->paintDevice()->setDirty(bounds);
     // Paste at root level so a locked/hidden group cannot trap the new editable layer.
@@ -706,17 +708,26 @@ int ReverieCore::stampVisibleLayers()
     if (!image) {
         return -1;
     }
-    const QRect bounds(0, 0, image->width(), image->height());
-    KisPaintDeviceSP proj = mergedProjectionDevice(bounds, /*refreshNative=*/true);
-    if (!proj) {
-        return -1;
-    }
     KisPaintLayerSP nl = new KisPaintLayer(image, QStringLiteral("盖印可见图层"), 255, image->colorSpace());
     if (!nl) {
         return -1;
     }
-    nl->original()->makeCloneFrom(proj, bounds);
-    nl->original()->setDirty(bounds);
+    if (m_infiniteCanvas) {
+        // Infinite paper is a projection colour. Baking it into individual
+        // tiles would leave opaque rectangles when the stamp is moved.
+        const auto region = infiniteLayerRegion(1, m_layers.size());
+        reverie::sparse::forEachBlock(region, [&](const QRect &part) {
+            compositeLayersRange(nl->original(), 1, m_layers.size(), part);
+        });
+        nl->original()->purgeDefaultPixels();
+        if (!region.isEmpty()) nl->original()->setDirty(QVector<QRect>(region.begin(), region.end()));
+    } else {
+        const QRect bounds(0, 0, image->width(), image->height());
+        KisPaintDeviceSP proj = mergedProjectionDevice(bounds, /*refreshNative=*/true);
+        if (!proj) return -1;
+        nl->original()->makeCloneFrom(proj, bounds);
+        nl->original()->setDirty(bounds);
+    }
 
     KisNodeSP above;
     KisNodeSP parent;
@@ -1588,13 +1599,21 @@ bool ReverieCore::rasterizeLayerStroke(int index)
     const QRect bounds = dev->exactBounds();
     if (!bounds.isEmpty()) {
         const int extra = e.strokeSize + 4;
-        const QRect dirty = bounds.adjusted(-extra, -extra, extra, extra).intersected(
-            QRect(0, 0, image->width(), image->height()));
+        const QRegion region = m_infiniteCanvas
+            ? reverie::sparse::strokeRegion(dev, extra, paintingBounds())
+            : QRegion(bounds.adjusted(-extra, -extra, extra, extra).intersected(paintingBounds()));
+        if (region.isEmpty()) return false;
+        const QRect dirty = region.boundingRect();
 
         KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(index);
         KisPaintDeviceSP styledDev(new KisPaintDevice(image->colorSpace()));
-        styledDev->clear();
-        compositeStrokeLayer(styledDev, e, dirty);
+        if (m_infiniteCanvas) {
+            reverie::sparse::forEachBlock(region, [&](const QRect &part) {
+                compositeStrokeLayer(styledDev, e, part, true);
+            });
+        } else {
+            compositeStrokeLayer(styledDev, e, dirty);
+        }
 
         const int oldSize = e.strokeSize;
         const quint32 oldColor = e.strokeColor;
@@ -1604,14 +1623,13 @@ bool ReverieCore::rasterizeLayerStroke(int index)
         beginUndoMacro(QStringLiteral("栅格化描边"));
         KisTransaction txn(kundo2_i18n("Rasterize Stroke"), dev);
         dev->clear();
-        KisPainter::copyAreaOptimized(dirty.topLeft(), styledDev, dev, dirty);
-        dev->setDirty(dirty);
+        reverie::sparse::copyToEmpty(styledDev, dev, region);
         finishPixelTransaction(txn);
         pushUndoCommand(new RasterizeStrokeCommand(this, KisNodeSP(e.node), oldSize, oldColor, oldPos, oldOp));
         endUndoMacro();
         collabRecordLayerPixelEdit(index, collabBefore, dirty);
 
-        markRegionDirty(dirty);
+        for (const auto &part : region) markRegionDirty(part);
     } else {
         disableStrokeLayerInternal(index);
     }

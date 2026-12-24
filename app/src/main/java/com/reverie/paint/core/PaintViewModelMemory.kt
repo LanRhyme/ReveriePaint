@@ -66,7 +66,7 @@ private fun PaintViewModel.trimDisplayCaches(aggressive: Boolean) {
 
 /** Memory callbacks and allocation retries may arrive on different threads. */
 internal fun PaintViewModel.releaseReclaimableCaches(aggressive: Boolean) {
-    if (aggressive) clearLayerThumbs()
+    if (aggressive) clearLayerThumbs(evicted = true)
     BrushThumbCache.trim(aggressive)
     BrushStrokePreviewCache.trim(aggressive)
     BrushThumbCache.trimAllUiCaches(aggressive)

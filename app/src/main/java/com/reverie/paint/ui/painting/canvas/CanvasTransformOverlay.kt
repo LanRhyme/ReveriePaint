@@ -94,6 +94,11 @@ internal fun DrawScope.drawTransformPreview(
                 if (tool == Tool.TRANSFORM && tfState.active && previewBmp != null) {
                     val scX = if (vm.docWidth > 0) bmp.width.toFloat() / vm.docWidth else 1f
                     val scY = if (vm.docHeight > 0) bmp.height.toFloat() / vm.docHeight else 1f
+                    val area = vm.transformSession.previewArea
+                    val originX = area?.get(0)?.toFloat() ?: 0f
+                    val originY = area?.get(1)?.toFloat() ?: 0f
+                    val sourceW = area?.get(2) ?: vm.docWidth
+                    val sourceH = area?.get(3) ?: vm.docHeight
                     val puppetMesh = if (tfState.mode == TransformMode.PUPPET) tfState.puppetMesh else null
                     val puppetDeformed = tfState.puppetDeformedVerts
                     if (puppetMesh != null && puppetDeformed.size >= puppetMesh.numVerts * 2 && puppetMesh.numTris > 0) {
@@ -118,8 +123,8 @@ internal fun DrawScope.drawTransformPreview(
                                 }
                                 val halfBmpW = bmp.width / 2f
                                 val halfBmpH = bmp.height / 2f
-                                val texScaleX = if (vm.docWidth > 0) aBmp.width.toFloat() / vm.docWidth else 1f
-                                val texScaleY = if (vm.docHeight > 0) aBmp.height.toFloat() / vm.docHeight else 1f
+                                val texScaleX = aBmp.width.toFloat() / sourceW.coerceAtLeast(1)
+                                val texScaleY = aBmp.height.toFloat() / sourceH.coerceAtLeast(1)
                                 val restVerts = puppetMesh.restVerts
                                 val tris = puppetMesh.triIndices
                                 val order = tfState.puppetTriOrder
@@ -133,8 +138,8 @@ internal fun DrawScope.drawTransformPreview(
                                         val v = tris[tBase + k] * 2
                                         puppetVertsBuf[outIdx] = puppetDeformed[v] * scX - halfBmpW
                                         puppetVertsBuf[outIdx + 1] = puppetDeformed[v + 1] * scY - halfBmpH
-                                        puppetTexsBuf[outIdx] = restVerts[v] * texScaleX
-                                        puppetTexsBuf[outIdx + 1] = restVerts[v + 1] * texScaleY
+                                        puppetTexsBuf[outIdx] = (restVerts[v] - originX) * texScaleX
+                                        puppetTexsBuf[outIdx + 1] = (restVerts[v + 1] - originY) * texScaleY
                                         outIdx += 2
                                     }
                                 }
@@ -165,12 +170,12 @@ internal fun DrawScope.drawTransformPreview(
                             if (cachedDistortSrcBmp !== aBmp || cachedDistortBounds != b || cachedDistortCropBmp == null || cachedDistortCropBmp?.isRecycled == true) {
                                 // 裁剪框在文档空间, 直接按文档→预览位图比例换算, 不受显示缓冲降采样影响
                                 val crop = TransformPreviewGeometry.docBoundsToPreviewCrop(
-                                    left = b.left,
-                                    top = b.top,
-                                    right = b.right,
-                                    bottom = b.bottom,
-                                    docWidth = vm.docWidth,
-                                    docHeight = vm.docHeight,
+                                    left = b.left - originX,
+                                    top = b.top - originY,
+                                    right = b.right - originX,
+                                    bottom = b.bottom - originY,
+                                    docWidth = sourceW,
+                                    docHeight = sourceH,
                                     previewWidth = aBmp.width,
                                     previewHeight = aBmp.height,
                                 )
@@ -255,12 +260,12 @@ internal fun DrawScope.drawTransformPreview(
                             // srcRect 是"从预览位图里取哪块" ⇒ 文档→预览位图比例换算;
                             // 下面的 dstRect / 四边形顶点都是画布空间, 不乘。
                             val crop = TransformPreviewGeometry.docBoundsToPreviewCrop(
-                                left = b.left,
-                                top = b.top,
-                                right = b.right,
-                                bottom = b.bottom,
-                                docWidth = vm.docWidth,
-                                docHeight = vm.docHeight,
+                                left = b.left - originX,
+                                top = b.top - originY,
+                                right = b.right - originX,
+                                bottom = b.bottom - originY,
+                                docWidth = sourceW,
+                                docHeight = sourceH,
                                 previewWidth = aBmp.width,
                                 previewHeight = aBmp.height,
                             )
@@ -284,6 +289,16 @@ internal fun DrawScope.drawTransformPreview(
                             scale(tfState.scaleX, tfState.scaleY, pivot = Offset.Zero)
                             translate(-c.x * scX, -c.y * scY)
                         }) {
+                            if (area != null) {
+                                previewDstRectF.set(
+                                    originX * scX, originY * scY,
+                                    (originX + sourceW) * scX, (originY + sourceH) * scY,
+                                )
+                                drawContext.canvas.nativeCanvas.drawBitmap(
+                                    previewBmp.asAndroidBitmap(), null, previewDstRectF, previewBitmapPaint,
+                                )
+                                return@withTransform
+                            }
                             // 整张预览位图都要画: 预览位图 = 画布尺寸、里面只有"这次要被
                             // 变换的内容"(有选区时引擎只抠了选区内的像素)。以前只画变换框
                             // (tfState.bounds) 那一块, 而框是 contentBounds() = 目标层像素

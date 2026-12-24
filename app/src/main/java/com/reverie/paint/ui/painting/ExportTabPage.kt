@@ -70,6 +70,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.AnimationExportOptions
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.TemplateManager
+import com.reverie.paint.core.deliverStaticExport
 import com.reverie.paint.core.exportAnimation
 import com.reverie.paint.core.exportAnimationFramePngToGallery
 import com.reverie.paint.core.exportAnimationToGallery
@@ -83,6 +84,7 @@ import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.shareAnimation
 import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.AnimationExportModel
+import com.reverie.paint.model.InfiniteExportArea
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
 import java.io.File
@@ -126,6 +128,7 @@ data class ExportFormatItem(
 internal fun ExportTabPage(
     vm: PaintViewModel,
     onClose: () -> Unit,
+    onPickExportArea: (InfiniteExportSettings) -> Unit,
 ) {
     val colors = RevoTheme.colors
     val hasAnimation = vm.anim.enabled && !vm.isInfiniteCanvas
@@ -196,13 +199,19 @@ internal fun ExportTabPage(
                 if (animMode) {
                     AnimationExportSection(vm = vm, onClose = onClose)
                 } else {
-                    StaticExportSection(vm = vm, onClose = onClose)
+                    StaticExportSection(vm = vm, onClose = onClose, onPickExportArea = onPickExportArea)
                 }
             }
         }
         RevoTopRightScrollIndicator(scrollState = scrollState)
     }
 }
+
+private data class StaticExportRequest(
+    val extension: String,
+    val area: InfiniteExportArea?,
+    val embedAuthor: Boolean,
+)
 
 /**
  * 静态图像导出模块。
@@ -211,19 +220,20 @@ internal fun ExportTabPage(
 private fun StaticExportSection(
     vm: PaintViewModel,
     onClose: () -> Unit,
+    onPickExportArea: (InfiniteExportSettings) -> Unit,
 ) {
     val colors = RevoTheme.colors
     val context = LocalContext.current
     val infinite = vm.isInfiniteCanvas
     var selectedFormat by remember(infinite) { mutableStateOf("PNG") }
-    var draft by remember(infinite) { mutableStateOf(if (infinite) vm.visibleExportRect() else null) }
-    val area = if (selectedFormat == "PNG") draft?.area() else null
-    val invalidArea = infinite && selectedFormat == "PNG" && area == null
-    val areaError = infiniteExportLimitMessage()
     var isExporting by remember { mutableStateOf(false) }
     var embedAuthor by remember { mutableStateOf(vm.authorProfile.enabled) }
     val saveRestricted = vm.isCollabFullSaveRestricted()
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
+    val infinitePng = infinite && selectedFormat == "PNG" && !saveRestricted
+    val settings = if (infinite) rememberInfiniteExportSettings(vm, infinitePng) else null
+    val area = if (infinitePng) settings?.area else null
+    val areaError = if (infinitePng && area == null) settings?.errorText() else null
 
     val exportFormats = remember(infinite) {
         listOf(
@@ -279,46 +289,44 @@ private fun StaticExportSection(
         ).filter { !infinite || it.format == "PNG" || it.format == "REVP" }
     }
 
+    // Preserve the selected rectangle across the system picker, including asynchronous room updates.
+    var request by remember(vm.documentTasks) { mutableStateOf<StaticExportRequest?>(null) }
     val createDocLauncher = rememberLauncherForActivityResult(
         contract = remember { CreateDocumentWithMime() },
     ) { uri: Uri? ->
-        if (uri != null) {
+        val pending = request
+        request = null
+        if (uri != null && pending == null) {
+            Toast.makeText(context, R.string.export_failed, Toast.LENGTH_SHORT).show()
+        } else if (uri != null && pending != null) {
             isExporting = true
-            val ext = selectedFormat.lowercase()
+            val ext = pending.extension
             val tempFile = File(context.cacheDir, "export_tmp_${System.currentTimeMillis()}.$ext")
+            val failed: (String) -> Unit = { message ->
+                isExporting = false
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
             vm.exportDocument(
                 format = ext,
                 targetFile = tempFile,
-                infiniteArea = area,
-                embedAuthor = embedAuthor,
+                infiniteArea = pending.area,
+                embedAuthor = pending.embedAuthor,
                 onSuccess = { file ->
-                    try {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            file.inputStream().use { input -> input.copyTo(out) }
-                        }
-                        file.delete()
+                    vm.deliverStaticExport(file, uri, onError = failed, onSuccess = {
                         isExporting = false
-                        val targetDesc = uri.lastPathSegment?.let { segment ->
-                            if (segment.contains(":")) segment.substringAfterLast(":") else segment
-                        } ?: context.getString(R.string.export_selected_location)
+                        val targetDesc = uri.lastPathSegment?.substringAfterLast(":")
+                            ?: context.getString(R.string.export_selected_location)
                         Toast.makeText(
                             context,
                             context.getString(R.string.export_toast_success, targetDesc),
                             Toast.LENGTH_LONG,
                         ).show()
                         onClose()
-                    } catch (e: Exception) {
-                        isExporting = false
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.export_toast_save_failed, e.message ?: ""),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
+                    })
                 },
-                onError = { err ->
-                    isExporting = false
-                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                onError = { message ->
+                    tempFile.delete()
+                    failed(message)
                 },
             )
         }
@@ -382,8 +390,8 @@ private fun StaticExportSection(
 
             Spacer(Modifier.height(2.dp))
 
-            if (infinite && selectedFormat == "PNG") {
-                draft?.let { InfiniteExportControls(vm, it) { edited -> draft = edited } }
+            if (infinitePng && settings != null) {
+                InfiniteExportControls(vm, settings, onPickExportArea)
             }
             // Row 2: 紧凑两栏设置项 (Specs + Optional Author Profile)
             Row(
@@ -399,7 +407,9 @@ private fun StaticExportSection(
                     Text(
                         when {
                             !infinite -> stringResource(R.string.export_pixel_dimension, vm.coreW, vm.coreH)
-                            area != null -> stringResource(R.string.export_pixel_dimension, area.width, area.height)
+                            area != null -> stringResource(
+                                R.string.infinite_export_output, area.outputWidth, area.outputHeight,
+                            )
                             else -> stringResource(R.string.infinite_canvas_title)
                         },
                         color = colors.text,
@@ -438,7 +448,7 @@ private fun StaticExportSection(
                 vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
                 return@ExportFileButton
             }
-            if (invalidArea) {
+            if (areaError != null) {
                 vm.showActionToast(areaError, R.drawable.ic_export)
                 return@ExportFileButton
             }
@@ -453,6 +463,7 @@ private fun StaticExportSection(
                 "REVP" -> "application/x-reveriepaint"
                 else -> "*/*"
             }
+            request = StaticExportRequest(ext, area, embedAuthor)
             createDocLauncher.launch(mime to "${vm.docName}_export.$ext")
         }
 
@@ -467,7 +478,7 @@ private fun StaticExportSection(
                     icon = R.drawable.ic_save_as,
                     label = stringResource(R.string.export_save_to_gallery),
                     modifier = Modifier.weight(1f),
-                    enabled = !isExporting && !invalidArea,
+                    enabled = !isExporting && areaError == null,
                     restricted = saveRestricted,
                     emphasize = true,
                 ) {
@@ -501,7 +512,7 @@ private fun StaticExportSection(
                 icon = R.drawable.ic_share,
                 label = stringResource(R.string.export_share_artwork),
                 modifier = Modifier.weight(1f),
-                enabled = !isExporting && !invalidArea,
+                enabled = !isExporting && areaError == null,
                 restricted = saveRestricted,
             ) {
                 if (saveRestricted) {

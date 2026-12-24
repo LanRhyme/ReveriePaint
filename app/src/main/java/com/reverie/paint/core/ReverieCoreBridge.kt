@@ -107,6 +107,16 @@ object ReverieCoreBridge {
     external fun setInfiniteCanvas(infinite: Boolean)
 
     external fun isInfiniteCanvas(): Boolean
+    external fun infiniteContentBounds(): IntArray?
+    external fun renderInfiniteStrip(
+        bitmap: Bitmap,
+        x: Int,
+        y: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        outputHeight: Int,
+        outputTop: Int,
+    ): Boolean
 
     external fun fillBackground(color: String)
 
@@ -1250,6 +1260,8 @@ object ReverieCoreBridge {
     external fun renderDocumentThumb(
         bitmap: Bitmap,
     ): Boolean
+
+    external fun transformPreviewArea(layers: IntArray?, clipboard: Boolean): IntArray?
 
     external fun startTransformPreview(bitmap: Bitmap): Boolean
 

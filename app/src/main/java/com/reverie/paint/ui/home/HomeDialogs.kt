@@ -32,7 +32,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -641,8 +640,8 @@ internal fun ChooseFolderCoverDialog(
                                             Image(
                                                 bitmap = thumb.asImageBitmap(),
                                                 contentDescription = item.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = item.thumbnailScale,
+                                                modifier = Modifier.fillMaxSize(item.thumbnailFraction),
                                             )
                                         }
                                         if (isCover) {
@@ -731,6 +730,7 @@ internal fun ProjectDetailsDialog(
 
     val typeLabel = when {
         project.isFolder -> stringResource(R.string.gallery_details_type_stack)
+        project.isInfiniteCanvas -> stringResource(R.string.infinite_canvas_name)
         project.isAnimation -> stringResource(R.string.gallery_details_type_animation)
         else -> stringResource(R.string.gallery_details_type_artwork)
     }
@@ -821,8 +821,8 @@ internal fun ProjectDetailsDialog(
                             Image(
                                 bitmap = thumb.asImageBitmap(),
                                 contentDescription = project.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
+                                contentScale = project.thumbnailScale,
+                                modifier = Modifier.fillMaxSize(project.thumbnailFraction),
                             )
                         } else {
                             Icon(

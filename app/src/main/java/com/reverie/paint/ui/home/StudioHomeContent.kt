@@ -164,6 +164,9 @@ import com.reverie.paint.model.StudioNewsFeed
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.WaveRect
+import com.reverie.paint.ui.create.MAX_CANVAS_SIZE
+import com.reverie.paint.ui.create.MIN_CANVAS_SIZE
+import com.reverie.paint.ui.create.getDeviceScreenResolution
 import com.reverie.paint.ui.dialog.ChangelogDialog
 import com.reverie.paint.ui.dialog.StudioNewsDialog
 import com.reverie.paint.ui.theme.AppColors
@@ -186,6 +189,7 @@ import java.util.zip.ZipFile
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.pressScale
 
 private data class QuickCanvasPreset(
@@ -194,10 +198,17 @@ private data class QuickCanvasPreset(
     val width: Int,
     val height: Int,
     val animation: Boolean = false,
+    val infinite: Boolean = false,
 )
 
-private val QUICK_CANVAS_PRESETS = listOf(
+private fun quickCanvasPresets(screenWidth: Int, screenHeight: Int) = listOf(
     QuickCanvasPreset("square", R.string.home_quick_preset_square, 2048, 2048),
+    QuickCanvasPreset(
+        "infinite", R.string.infinite_canvas_name,
+        screenWidth.coerceIn(MIN_CANVAS_SIZE, MAX_CANVAS_SIZE),
+        screenHeight.coerceIn(MIN_CANVAS_SIZE, MAX_CANVAS_SIZE),
+        infinite = true,
+    ),
     QuickCanvasPreset("a4", R.string.home_quick_preset_a4, 2480, 3508),
     QuickCanvasPreset("landscape", R.string.home_quick_preset_landscape, 2560, 1440),
     QuickCanvasPreset("phone", R.string.home_quick_preset_phone, 1440, 3200),
@@ -722,6 +733,7 @@ internal fun StudioHomeContent(
                             h = preset.height,
                             dpi = 300,
                             animation = preset.animation,
+                            infiniteCanvas = preset.infinite,
                         )
                     }
                 },
@@ -1888,7 +1900,7 @@ private fun EaselSpotlightCard(
                     }
                 }
 
-                if (heroProject.hasRecording || heroProject.isAnimation) {
+                if (heroProject.hasRecording || heroProject.isAnimation || heroProject.isInfiniteCanvas) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -1909,10 +1921,13 @@ private fun EaselSpotlightCard(
                                     .clickable { onReplayProject(heroProject) },
                             )
                         }
-                        if (heroProject.isAnimation) {
+                        if (heroProject.isInfiniteCanvas || heroProject.isAnimation) {
+                            val infinite = heroProject.isInfiniteCanvas
                             GalleryMicroBadge(
-                                text = stringResource(R.string.gallery_badge_anim),
-                                iconRes = null,
+                                text = stringResource(
+                                    if (infinite) R.string.infinite_canvas_name else R.string.gallery_badge_anim,
+                                ),
+                                iconRes = if (infinite) R.drawable.ic_infinity else null,
                                 containerColor = colors.panel.copy(alpha = 0.86f),
                                 contentColor = colors.accent,
                                 borderColor = colors.hairline,
@@ -2014,9 +2029,9 @@ private fun EaselSpotlightCard(
                                     Image(
                                         bitmap = thumb.asImageBitmap(),
                                         contentDescription = item.name,
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = item.thumbnailScale,
                                         alpha = if (selected) 1f else 0.65f,
-                                        modifier = Modifier.fillMaxSize(),
+                                        modifier = Modifier.fillMaxSize(item.thumbnailFraction),
                                     )
                                 } else {
                                     Icon(
@@ -2445,18 +2460,23 @@ private fun QuickCanvasCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (preset in QUICK_CANVAS_PRESETS) {
+                val context = LocalContext.current
+                val presets = remember(LocalConfiguration.current) {
+                    val (width, height) = getDeviceScreenResolution(context)
+                    quickCanvasPresets(width, height)
+                }
+                for (preset in presets) {
                     QuickCanvasChip(
                         colors = colors,
                         label = stringResource(preset.labelRes),
                         onClick = { onLaunchPreset(preset) },
+                        beta = preset.infinite,
                         leading = {
-                            AspectRatioMiniPreview(
-                                width = preset.width,
-                                height = preset.height,
-                                isAnimation = preset.animation,
-                                colors = colors,
-                            )
+                            if (preset.infinite) {
+                                Icon(painterResource(R.drawable.ic_infinity), null, Modifier.size(16.dp), colors.accent)
+                            } else {
+                                AspectRatioMiniPreview(preset.width, preset.height, preset.animation, colors)
+                            }
                         },
                     )
                 }
@@ -2498,6 +2518,7 @@ private fun QuickCanvasChip(
     colors: AppColors,
     label: String,
     onClick: () -> Unit,
+    beta: Boolean = false,
     leading: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -2524,6 +2545,7 @@ private fun QuickCanvasChip(
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
+        if (beta) RevoBadge(text = stringResource(R.string.beta_badge), dense = true)
     }
 }
 

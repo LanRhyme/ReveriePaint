@@ -9,8 +9,35 @@
  * ============================================================ */
 #include "ReverieCoreInternal.h"
 #include "PreviewBudget.h"
+#include "InfiniteEdit.h"
+#include <kis_outline_generator.h>
 #include <new>
 #include <QUuid>
+
+// The mask belongs to the selection, not to the initial paper rectangle. Keep
+// undo snapshots as copy-on-write devices, including distant and negative tiles.
+void ReverieCore::applyInfiniteSelection(KisSelectionSP next, int mode)
+{
+    const auto before = m_selection;
+    if (next && mode != SelReplace && before) {
+        const auto src = before->pixelSelection();
+        auto added = next->pixelSelection();
+        const QRegion parts = (src->region().toQRegion() | added->region().toQRegion()).intersected(paintingBounds());
+        QVector<quint8> a, b;
+        reverie::sparse::forEachBlock(parts, [&](const QRect &r) {
+            a.resize(r.width() * r.height());
+            b.resize(a.size());
+            src->readBytes(a.data(), r.x(), r.y(), r.width(), r.height());
+            added->readBytes(b.data(), r.x(), r.y(), r.width(), r.height());
+            const auto combined = combineSelectionMasks(a, b, mode);
+            added->writeBytes(combined.constData(), r.x(), r.y(), r.width(), r.height());
+        });
+    }
+    if (next && next->selectedExactRect().isEmpty()) next = nullptr;
+    setSelection(next);
+    pushUndoCommand(new ReverieSelectionCommand(this, before, {}, 0, 0, next));
+    markDirty();
+}
 
 bool ReverieCore::selectionFromLayer(int index, int mode)
 {
@@ -29,8 +56,13 @@ bool ReverieCore::selectionFromLayer(int index, int mode)
             ++j;
         }
         KisPaintDeviceSP compDev(new KisPaintDevice(image->colorSpace()));
-        compDev->clear(QRect(0, 0, image->width(), image->height()));
-        compositeLayersRange(compDev, index + 1, j, QRect(0, 0, image->width(), image->height()));
+        if (m_infiniteCanvas) {
+            reverie::sparse::forEachBlock(infiniteLayerRegion(index + 1, j), [&](const QRect &r) {
+                compositeLayersRange(compDev, index + 1, j, r);
+            });
+        } else {
+            compositeLayersRange(compDev, index + 1, j, image->bounds());
+        }
         dev = compDev;
     } else {
         dev = layerPaintDeviceFor(m_layers[index]);
@@ -39,6 +71,16 @@ bool ReverieCore::selectionFromLayer(int index, int mode)
         return false;
     }
 
+    if (m_infiniteCanvas) {
+        KisSelectionSP selected = new KisSelection(
+            new KisSelectionDefaultBounds(image->projection()), toQShared(new KisImageResolutionProxy(image)));
+        const auto parts = reverie::edit::occupied(dev, paintingBounds());
+        reverie::sparse::forEachBlock(parts, [&](const QRect &r) {
+            KisLsUtils::selectionFromAlphaChannel(dev, selected, r);
+        });
+        applyInfiniteSelection(selected, mode);
+        return true;
+    }
     const int iw = image->width();
     const int ih = image->height();
     const KisSelectionSP oldSel = m_selection;
@@ -79,6 +121,10 @@ void ReverieCore::clearSelection()
 {
     KisImageSP image = m_document;
     if (!image) {
+        return;
+    }
+    if (m_infiniteCanvas) {
+        applyInfiniteSelection({}, SelReplace);
         return;
     }
     const KisSelectionSP oldSel = m_selection;
@@ -362,7 +408,27 @@ QVector<qint32> ReverieCore::selectionOutline() const
     if (!ps || ps->isEmpty()) {
         return {};
     }
-    const QVector<QPolygon> polys = ps->outline();
+    QVector<QPolygon> polys;
+    const QRect rect = ps->selectedExactRect();
+    // Krita's outline() allocates width*height bytes in a signed int. Widely
+    // separated islands must never enter that dense path.
+    if (m_infiniteCanvas && qint64(rect.width()) * rect.height() > 4 * 1024 * 1024) {
+        KisOutlineGenerator generator(ps->colorSpace(), 0);
+        QVector<quint8> mask;
+        const auto parts = reverie::edit::occupied(ps, rect);
+        qsizetype count = 0;
+        reverie::sparse::forEachBlock(parts, [&](const QRect &r) {
+            if (count > 262144) return;
+            mask.resize(r.width() * r.height());
+            ps->readBytes(mask.data(), r.x(), r.y(), r.width(), r.height());
+            const auto block = generator.outline(mask.data(), r.x(), r.y(), r.width(), r.height());
+            for (const auto &poly : block) count += poly.size();
+            polys += block;
+        });
+        if (count > 262144) polys = {QPolygon(rect, true)};
+    } else {
+        polys = ps->outline();
+    }
     if (polys.isEmpty()) {
         return {};
     }
@@ -455,7 +521,8 @@ int ReverieCore::saveCurrentSelection(const QString &name)
     KisSelectionSP copySel = new KisSelection(
         new KisSelectionDefaultBounds(image->projection()),
         toQShared(new KisImageResolutionProxy(image)));
-    copySel->pixelSelection()->makeCloneFrom(ps, image->bounds());
+    if (m_infiniteCanvas) copySel = new KisSelection(*m_selection);
+    else copySel->pixelSelection()->makeCloneFrom(ps, image->bounds());
 
     StoredSelection item;
     item.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -474,6 +541,10 @@ bool ReverieCore::loadStoredSelection(int index, int mode)
     KisSelectionSP src = m_storedSelections[index].selection;
     if (!src || !src->pixelSelection()) {
         return false;
+    }
+    if (m_infiniteCanvas) {
+        applyInfiniteSelection(new KisSelection(*src), mode);
+        return true;
     }
     const int iw = image->width();
     const int ih = image->height();
@@ -522,7 +593,8 @@ bool ReverieCore::updateStoredSelection(int index)
     KisSelectionSP copySel = new KisSelection(
         new KisSelectionDefaultBounds(image->projection()),
         toQShared(new KisImageResolutionProxy(image)));
-    copySel->pixelSelection()->makeCloneFrom(ps, image->bounds());
+    if (m_infiniteCanvas) copySel = new KisSelection(*m_selection);
+    else copySel->pixelSelection()->makeCloneFrom(ps, image->bounds());
     m_storedSelections[index].selection = copySel;
     return true;
 }

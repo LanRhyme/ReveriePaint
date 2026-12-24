@@ -99,6 +99,7 @@ bool ReverieCore::renderLayerCompPng(const QString &states, const QString &path,
     // The book only needs a screen-sized page. Sample straight from the projection
     // instead of allocating a second full-canvas buffer for every page.
     auto render = [&]() -> QImage {
+        if (m_infiniteCanvas) return renderInfiniteComposite(maxEdge, true);
         const QSize size(m_document->width(), m_document->height());
         if (maxEdge == 0 || qMax(size.width(), size.height()) <= maxEdge) return renderMergedQImage();
         const QSize scaled = size.scaled(maxEdge, maxEdge, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));

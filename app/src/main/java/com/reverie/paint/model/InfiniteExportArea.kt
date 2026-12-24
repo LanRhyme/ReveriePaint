@@ -6,12 +6,32 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** 文档坐标矩形。旋转视口取四角外接框，导出保持文档朝向。 */
-internal data class InfiniteExportArea(val x: Int, val y: Int, val width: Int, val height: Int) {
+internal data class InfiniteExportArea(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val followContent: Boolean = false,
+) {
     val valid: Boolean
-        get() = width in 1..MAX_EDGE && height in 1..MAX_EDGE && width * height <= MAX_PIXELS &&
-            x in -LIMIT..(LIMIT - width) && y in -LIMIT..(LIMIT - height)
+        get() {
+            // Brush edges and transformed content can reach beyond the pen-centre limit.
+            val limit = if (followContent) LIMIT * 2 else LIMIT
+            return width in 1..2 * limit && height in 1..2 * limit &&
+                x in -limit..(limit - width) && y in -limit..(limit - height)
+        }
+
+    private val scale = if (valid) {
+        minOf(1.0, MAX_EDGE.toDouble() / maxOf(width, height), sqrt(MAX_PIXELS.toDouble() / width / height))
+    } else {
+        0.0
+    }
+    val outputWidth = if (valid) (width * scale).toInt().coerceAtLeast(1) else 0
+    val outputHeight = if (valid) (height * scale).toInt().coerceAtLeast(1) else 0
+    val scaled get() = valid && (width != outputWidth || height != outputHeight)
 
     companion object {
         const val MAX_EDGE = 8192

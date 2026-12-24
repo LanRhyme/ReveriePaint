@@ -9,12 +9,59 @@
  * ============================================================ */
 #include "ReverieCoreInternal.h"
 #include "RenderLockGate.h"
+#include "InfiniteEdit.h"
 #include "ReverieCoreColorSpaceHook.h"
+
+namespace {
+template<class Paint>
+void selectSparsePath(ReverieCore *core, KisImageSP image, const QRect &bounds, Paint paint)
+{
+    const int mode = core->selectionMode();
+    if (!core->hasSelection() && (mode == ReverieCore::SelSubtract || mode == ReverieCore::SelIntersect)) return;
+    const auto area = bounds.intersected(core->paintingBounds());
+    if (area.isEmpty() || qint64(area.width()) * area.height() > 64 * 1024 * 1024) return;
+    KisSelectionSP selection = new KisSelection(
+        new KisSelectionDefaultBounds(image->projection()), toQShared(new KisImageResolutionProxy(image)));
+    QImage mask(512, 512, QImage::Format_Alpha8);
+    if (mask.isNull()) return;
+    reverie::sparse::forEachBlock(QRegion(area), [&](const QRect &r) {
+        mask.fill(0);
+        QPainter painter(&mask);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setBrush(Qt::white);
+        painter.setPen(Qt::NoPen);
+        painter.translate(-r.topLeft());
+        paint(painter);
+        painter.end();
+        if (r.width() == mask.bytesPerLine()) {
+            selection->pixelSelection()->writeBytes(mask.constBits(), r);
+        } else {
+            for (int row = 0; row < r.height(); ++row) {
+                selection->pixelSelection()->writeBytes(mask.constScanLine(row), r.x(), r.y() + row, r.width(), 1);
+            }
+        }
+    });
+    core->applyInfiniteSelection(selection, mode);
+}
+} // namespace
 
 void ReverieCore::selectShape(int kind, int x1, int y1, int x2, int y2)
 {
     KisImageSP image = m_document;
     if (!image) return;
+    if (m_infiniteCanvas) {
+        const auto area = paintingBounds();
+        const int left = qBound(area.left(), qMin(x1, x2), area.right());
+        const int top = qBound(area.top(), qMin(y1, y2), area.bottom());
+        const int right = qBound(left + 1, qMax(x1, x2), area.right() + 1);
+        const int bottom = qBound(top + 1, qMax(y1, y2), area.bottom() + 1);
+        const QRect rect(left, top, right - left, bottom - top);
+        selectSparsePath(this, image, rect, [&](QPainter &p) {
+            if (kind == 1) p.drawEllipse(rect);
+            else p.drawRect(rect);
+        });
+        return;
+    }
     const int iw = image->width();
     const int ih = image->height();
     const KisSelectionSP oldSel = m_selection;
@@ -75,6 +122,11 @@ void ReverieCore::selectPolygon(const QVector<QPoint> &points)
     if (points.size() < 3) return;
     KisImageSP image = m_document;
     if (!image) return;
+    if (m_infiniteCanvas) {
+        const QPolygon polygon(points);
+        selectSparsePath(this, image, polygon.boundingRect(), [&](QPainter &p) { p.drawPolygon(polygon); });
+        return;
+    }
     const int iw = image->width();
     const int ih = image->height();
     const KisSelectionSP oldSel = m_selection;
@@ -463,6 +515,10 @@ void ReverieCore::moveLayerContent(int dx, int dy)
 {
     KisImageSP image = m_document;
     if (!image) return;
+    if (m_infiniteCanvas && hasSelection()) {
+        moveLayerContentLayers({m_currentLayer}, dx, dy);
+        return;
+    }
     if (!collabCanEditLayerIndex(m_currentLayer)) return;
     KisPaintDeviceSP device = currentPaintDevice();
     if (!device) return;
@@ -475,7 +531,7 @@ void ReverieCore::moveLayerContent(int dx, int dy)
         // Krita MoveSelectionStrokeStrategy: cut selected pixels, shift them,
         // paste back, then shift the selection mask to follow.
         QRect selBounds = m_selection->selectedExactRect()
-                              .intersected(QRect(0, 0, image->width(), image->height()));
+                              .intersected(paintingBounds());
         if (selBounds.isEmpty()) {
             return;
         }
@@ -485,18 +541,17 @@ void ReverieCore::moveLayerContent(int dx, int dy)
         // 1. Extract selected pixels into a temporary device
         KisPaintDeviceSP temp = new KisPaintDevice(image->colorSpace());
         KisPainter gc(temp);
-        gc.setSelection(m_selection);
-        gc.bitBlt(selBounds.topLeft(), device, selBounds);
+        reverie::edit::blit(gc, device, selBounds, m_infiniteCanvas, m_selection);
         gc.end();
 
         // 2. Clear the selected area on the original device
-        device->clearSelection(m_selection);
+        reverie::edit::erase(device, m_selection, m_infiniteCanvas);
 
         // 3. Shift the temp pixels by (dx, dy) and composite back
         KisPainter p2(device);
         p2.setCompositeOpId(COMPOSITE_OVER);
         QRect tempBounds = temp->exactBounds();
-        p2.bitBlt(tempBounds.topLeft() + QPoint(dx, dy), temp, tempBounds);
+        reverie::edit::blit(p2, temp, tempBounds, m_infiniteCanvas, {}, QPoint(dx, dy));
         p2.end();
 
         // 4. Shift the selection mask to follow the moved pixels
@@ -506,7 +561,7 @@ void ReverieCore::moveLayerContent(int dx, int dy)
             ps->clear();
             KisPainter selP(ps);
             QRect stBounds = selTemp->exactBounds();
-            selP.bitBlt(stBounds.topLeft() + QPoint(dx, dy), selTemp, stBounds);
+            reverie::edit::blit(selP, selTemp, stBounds, m_infiniteCanvas, {}, QPoint(dx, dy));
             selP.end();
             m_selection->updateProjection();
         }
@@ -528,7 +583,7 @@ void ReverieCore::moveLayerContent(int dx, int dy)
             device->clear();
             if (!ext.isEmpty()) {
                 KisPainter p(device);
-                p.bitBlt(ext.topLeft() + QPoint(dx, dy), src, ext);
+                reverie::edit::blit(p, src, ext, m_infiniteCanvas, {}, QPoint(dx, dy));
                 p.end();
             }
         } else {
@@ -581,7 +636,7 @@ void ReverieCore::moveLayerContentLayers(const QVector<int> &layers, int dx, int
 
     const bool activeSel = !ignoreSelection && hasSelection();
     QVector<KUndo2Command *> children;
-    bool selectionShifted = false;
+    if (activeSel && m_infiniteCanvas && !m_selection->selectedExactRect().intersects(paintingBounds())) return;
 
     for (KisPaintDeviceSP device : devices) {
         invalidateRedoState("move-selection");
@@ -590,20 +645,19 @@ void ReverieCore::moveLayerContentLayers(const QVector<int> &layers, int dx, int
             // Krita MoveSelectionStrokeStrategy: cut selected pixels, shift
             // them, paste back
             QRect selBounds = m_selection->selectedExactRect()
-                                  .intersected(QRect(0, 0, image->width(), image->height()));
+                                  .intersected(paintingBounds());
             if (!selBounds.isEmpty()) {
                 KisPaintDeviceSP temp = new KisPaintDevice(image->colorSpace());
                 KisPainter gc(temp);
-                gc.setSelection(m_selection);
-                gc.bitBlt(selBounds.topLeft(), device, selBounds);
+                reverie::edit::blit(gc, device, selBounds, m_infiniteCanvas, m_selection);
                 gc.end();
 
-                device->clearSelection(m_selection);
+                reverie::edit::erase(device, m_selection, m_infiniteCanvas);
 
                 KisPainter p2(device);
                 p2.setCompositeOpId(COMPOSITE_OVER);
                 QRect tempBounds = temp->exactBounds();
-                p2.bitBlt(tempBounds.topLeft() + QPoint(dx, dy), temp, tempBounds);
+                reverie::edit::blit(p2, temp, tempBounds, m_infiniteCanvas, {}, QPoint(dx, dy));
                 p2.end();
             }
         } else if (m_collabActive) {
@@ -612,7 +666,7 @@ void ReverieCore::moveLayerContentLayers(const QVector<int> &layers, int dx, int
             device->clear();
             if (!ext.isEmpty()) {
                 KisPainter p(device);
-                p.bitBlt(ext.topLeft() + QPoint(dx, dy), src, ext);
+                reverie::edit::blit(p, src, ext, m_infiniteCanvas, {}, QPoint(dx, dy));
                 p.end();
             }
         } else {
@@ -625,15 +679,21 @@ void ReverieCore::moveLayerContentLayers(const QVector<int> &layers, int dx, int
     }
 
     // Shift the selection mask once so it follows the moved pixels
-    if (activeSel && !selectionShifted) {
-        selectionShifted = true;
+    if (activeSel && m_infiniteCanvas) {
+        // Old undo entries may share this selection. Move a copy once for all layers.
+        KisSelectionSP moved = new KisSelection(*m_selection);
+        auto ps = moved->pixelSelection();
+        ps->moveTo(QPoint(ps->x() + dx, ps->y() + dy));
+        moved->updateProjection();
+        children << new ReverieSelectionCommand(this, m_selection, {}, 0, 0, moved);
+    } else if (activeSel) {
         KisPixelSelectionSP ps = m_selection->pixelSelection();
         if (ps) {
             KisPaintDeviceSP selTemp = new KisPaintDevice(*ps);
             ps->clear();
             KisPainter selP(ps);
             QRect stBounds = selTemp->exactBounds();
-            selP.bitBlt(stBounds.topLeft() + QPoint(dx, dy), selTemp, stBounds);
+            reverie::edit::blit(selP, selTemp, stBounds, m_infiniteCanvas, {}, QPoint(dx, dy));
             selP.end();
             m_selection->updateProjection();
         }
@@ -641,13 +701,7 @@ void ReverieCore::moveLayerContentLayers(const QVector<int> &layers, int dx, int
 
     recompositeProjection();
     markDirty();
-    if (m_undoCaptureEnabled) {
-        image->undoAdapter()->addCommand(
-            new ReverieCompositeCommand(kundo2_i18n("Move"), children));
-        m_redoCount = 0;
-    } else {
-        qDeleteAll(children);
-    }
+    pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Move"), children));
     if (m_collabActive) {
         QVector<QPair<int, KisPaintDeviceSP>> collabBatch;
         for (int i = 0; i < deviceLayerIndices.size(); ++i) {
@@ -713,7 +767,7 @@ QRect ReverieCore::contentBounds(const QVector<int> &layers)
     // (用户报的"选区的东西随机漂移", 纯平移不受影响所以拖动时看不出问题)。
     // 直接看像素推出来的 exactRect。
     if (m_selection && m_selection->pixelSelection()) {
-        QRect sr = m_selection->selectedExactRect().intersected(QRect(0, 0, image->width(), image->height()));
+        QRect sr = m_selection->selectedExactRect().intersected(paintingBounds());
         if (!sr.isEmpty() && sr.isValid()) {
             if (!unionRect.isNull() && !unionRect.isEmpty()) {
                 QRect contentInSel = sr.intersected(unionRect);

@@ -45,6 +45,7 @@ internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boo
                 if (pasteBmp != null && pasteBounds != null) {
                     transformSession.begin(copyOnly = false, selectionPending = false)
                     transformSession.clipboardBounds = pasteBounds
+                    transformSession.previewArea = pasteBounds.takeIf { isInfiniteCanvas }
                     transformSession.previewBitmap = pasteBmp!!.asImageBitmap()
                     currentToolId = Tool.TRANSFORM.id
                 } else {
@@ -79,20 +80,15 @@ internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boo
             return@runCore
         }
         if (paste) {
-            val (previewW, previewH) = com.reverie.paint.model.TransformPreviewPolicy.previewSize(docWidth, docHeight)
-            val b = android.graphics.Bitmap.createBitmap(
-                previewW.coerceAtLeast(1),
-                previewH.coerceAtLeast(1),
-                android.graphics.Bitmap.Config.ARGB_8888,
-            )
-            b.setPremultiplied(true)
-            val bounds = ReverieCoreBridge.startClipboardTransformPreview(b)
-            if (bounds != null && bounds.size == 4 && bounds[2] > 0 && bounds[3] > 0) {
+            val area = if (coreInfinite) ReverieCoreBridge.transformPreviewArea(null, true) else null
+            val b = newTransformBitmap(area)
+            val bounds = b?.let { ReverieCoreBridge.startClipboardTransformPreview(it) }
+            if (b != null && bounds != null && bounds.size == 4 && bounds[2] > 0 && bounds[3] > 0) {
                 pasteBmp = b
                 pasteBounds = bounds
                 success = true
             } else {
-                b.recycle()
+                b?.recycle()
                 val index = ReverieCoreBridge.pasteCanvasClipboard()
                 success = index >= 0
                 if (success) {

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -144,6 +145,13 @@ internal fun rememberThumbnail(path: String?, lastModified: Long): Bitmap? {
     return bmp
 }
 
+internal val Project?.thumbnailScale: ContentScale
+    get() = if (this?.fitsPreview == true) ContentScale.Fit else ContentScale.Crop
+
+// Leave the ink inside the card’s rounded corners, including a pair of marks on opposite edges.
+internal val Project?.thumbnailFraction: Float
+    get() = if (this?.fitsPreview == true) 0.9f else 1f
+
 /**
  * 单张画作卡片缩略图容器 (1:1 外框 + 内置自适应画面比例与工作室画框镶边)
  */
@@ -162,11 +170,7 @@ internal fun ArtworkThumbnailBox(
     modifier: Modifier = Modifier,
 ) {
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
-    val rawRatio = if (project.width > 0 && project.height > 0) {
-        (project.width.toFloat() / project.height.toFloat()).coerceIn(0.52f, 1.90f)
-    } else {
-        1.0f
-    }
+    val rawRatio = project.previewAspect(thumb?.width, thumb?.height).coerceIn(0.52f, 1.90f)
     val thumbFade by animateFloatAsState(
         targetValue = if (thumb != null) 1f else 0f,
         animationSpec = Motion.exitTween(240),
@@ -267,9 +271,9 @@ internal fun ArtworkThumbnailBox(
                 Image(
                     bitmap = thumb.asImageBitmap(),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = project.thumbnailScale,
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxSize(project.thumbnailFraction)
                         .graphicsLayer {
                             val settle = 0.985f + 0.015f * thumbFade
                             alpha = thumbFade
@@ -294,34 +298,38 @@ internal fun ArtworkThumbnailBox(
             // 选中蒙层
             Box(modifier = Modifier.fillMaxSize().background(selectTint))
 
-            // 自动保存角标 (贴合画框左上角)
-            if (project.isAutoSaved) {
-                GalleryMicroBadge(
-                    text = stringResource(R.string.gallery_badge_autosave),
-                    iconRes = R.drawable.ic_save,
-                    containerColor = obsidianBadgeBg,
-                    contentColor = Color.White,
-                    borderColor = obsidianBadgeBorder,
-                    dense = dense,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp),
-                )
-            }
-
-            // 动画画布角标 (贴合画框右上角)
-            if (project.isAnimation) {
-                GalleryMicroBadge(
-                    text = stringResource(R.string.gallery_badge_anim),
-                    iconRes = R.drawable.ic_clock,
-                    containerColor = obsidianBadgeBg,
-                    contentColor = Color.White,
-                    borderColor = obsidianBadgeBorder,
-                    dense = dense,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                )
+            if (project.isAutoSaved || project.isAnimation || project.isInfiniteCanvas) {
+                BoxWithConstraints(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(6.dp)) {
+                    val hasType = project.isAnimation || project.isInfiniteCanvas
+                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val compactSave = dense || maxWidth < (if (hasType) 176.dp else 80.dp) * fontScale
+                    if (project.isAutoSaved) {
+                        GalleryMicroBadge(
+                            text = stringResource(R.string.gallery_badge_autosave),
+                            iconRes = R.drawable.ic_save,
+                            containerColor = obsidianBadgeBg,
+                            contentColor = Color.White,
+                            borderColor = obsidianBadgeBorder,
+                            dense = compactSave,
+                            modifier = Modifier.align(Alignment.TopStart),
+                        )
+                    }
+                    if (hasType) {
+                        val infinite = project.isInfiniteCanvas
+                        val available = if (project.isAutoSaved) maxWidth - 26.dp else maxWidth
+                        GalleryMicroBadge(
+                            text = stringResource(
+                                if (infinite) R.string.infinite_canvas_name else R.string.gallery_badge_anim,
+                            ),
+                            iconRes = if (infinite) R.drawable.ic_infinity else R.drawable.ic_clock,
+                            containerColor = obsidianBadgeBg,
+                            contentColor = Color.White,
+                            borderColor = obsidianBadgeBorder,
+                            dense = dense || available < (if (infinite) 96.dp else 56.dp) * fontScale,
+                            modifier = Modifier.align(Alignment.TopEnd),
+                        )
+                    }
+                }
             }
 
             // 底部左侧角标组合: 茶绘工程标识 / 画集封面角标
@@ -496,27 +504,9 @@ internal fun FolderThumbnailBox(
     val thumb1 = rememberThumbnail(item1?.previewPath, item1?.lastModified ?: 0L)
     val thumb2 = rememberThumbnail(item2?.previewPath, item2?.lastModified ?: 0L)
 
-    val ratio0 = remember(item0?.width, item0?.height) {
-        if (item0 != null && item0.width > 0 && item0.height > 0) {
-            (item0.width.toFloat() / item0.height.toFloat()).coerceIn(0.72f, 1.38f)
-        } else {
-            1.0f
-        }
-    }
-    val ratio1 = remember(item1?.width, item1?.height, ratio0) {
-        if (item1 != null && item1.width > 0 && item1.height > 0) {
-            (item1.width.toFloat() / item1.height.toFloat()).coerceIn(0.72f, 1.38f)
-        } else {
-            ratio0
-        }
-    }
-    val ratio2 = remember(item2?.width, item2?.height, ratio0) {
-        if (item2 != null && item2.width > 0 && item2.height > 0) {
-            (item2.width.toFloat() / item2.height.toFloat()).coerceIn(0.72f, 1.38f)
-        } else {
-            ratio0
-        }
-    }
+    val ratio0 = item0?.previewAspect(thumb0?.width, thumb0?.height)?.coerceIn(0.72f, 1.38f) ?: 1f
+    val ratio1 = item1?.previewAspect(thumb1?.width, thumb1?.height, ratio0)?.coerceIn(0.72f, 1.38f) ?: ratio0
+    val ratio2 = item2?.previewAspect(thumb2?.width, thumb2?.height, ratio0)?.coerceIn(0.72f, 1.38f) ?: ratio0
 
     val isDark = colors.isDarkTheme()
     val stackShape = RoundedCornerShape(Theme.corners.md)
@@ -561,8 +551,8 @@ internal fun FolderThumbnailBox(
                 Image(
                     bitmap = thumb2.asImageBitmap(),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    contentScale = item2.thumbnailScale,
+                    modifier = Modifier.fillMaxSize(item2.thumbnailFraction),
                 )
                 Box(
                     modifier = Modifier.fillMaxSize().background(
@@ -597,8 +587,8 @@ internal fun FolderThumbnailBox(
                 Image(
                     bitmap = thumb1.asImageBitmap(),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    contentScale = item1.thumbnailScale,
+                    modifier = Modifier.fillMaxSize(item1.thumbnailFraction),
                 )
                 Box(
                     modifier = Modifier.fillMaxSize().background(
@@ -661,8 +651,8 @@ internal fun FolderThumbnailBox(
                 Image(
                     bitmap = thumb0.asImageBitmap(),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    contentScale = item0.thumbnailScale,
+                    modifier = Modifier.fillMaxSize(item0.thumbnailFraction),
                 )
             } else {
                 val innerFolderShape = RoundedCornerShape(Theme.corners.sm)

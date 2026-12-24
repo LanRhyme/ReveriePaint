@@ -9,6 +9,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LayerThumbnailStateTest {
+    @Test fun `first partial refresh after eviction restores every layer but document changes reset eviction`() {
+        val state = LayerThumbnailState<String>()
+        val old = state.generation
+        state.publish(old, 1L, "ink")
+        state.clear(evicted = true)
+        state.publish(old, 1L, "late")
+        assertNull(state[1L])
+        assertTrue(state.evicted)
+        state.enqueue(setOf(2L))
+        assertNull(state.consume())
+        assertFalse(state.evicted)
+        state.enqueue(setOf(1L))
+        assertEquals(setOf(1L), state.consume())
+        state.clear(evicted = true)
+        state.clear()
+        assertFalse(state.evicted)
+    }
+
     @Test fun `partial requests merge and full refresh wins in either order`() {
         val state = LayerThumbnailState<String>()
         state.enqueue(setOf(1L, 2L))

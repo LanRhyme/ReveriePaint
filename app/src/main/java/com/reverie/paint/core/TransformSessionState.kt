@@ -14,6 +14,8 @@ import com.reverie.paint.model.PuppetPin
 /** 一次绘画会话的变换预览与选区历史。手势参数仍由画布的 [TransformState] 持有。 */
 internal class TransformSessionState {
     var previewBitmap by mutableStateOf<ImageBitmap?>(null)
+    // Signed document rectangle represented by the preview texture. Null for fixed-size canvases.
+    var previewArea by mutableStateOf<IntArray?>(null)
     var previewPending by mutableStateOf(false)
     @Volatile var previewGeneration = 0
         private set
@@ -114,6 +116,7 @@ internal class TransformSessionState {
     private fun clearPreview() {
         previewPending = false
         previewBitmap = null
+        previewArea = null
         clipboardBounds = null
     }
 

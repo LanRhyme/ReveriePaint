@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "InfiniteEdit.h"
 #include "RenderLockGate.h"
 #include <cmath>
 
@@ -42,6 +43,94 @@ static inline bool hasValidTransformScale(double xs, double ys)
 {
     return std::isfinite(xs) && std::isfinite(ys) && std::abs(xs) >= 1e-2 && std::abs(ys) >= 1e-2;
 }
+
+// Krita's regular workers build a dense intermediate across the whole extent.
+// A few islands on an infinite document can span tens of billions of pixels.
+bool needsPartialTransform(const QRect &bounds, const QTransform &matrix)
+{
+    constexpr qreal maxPixels = 16 * 1024 * 1024;
+    const auto dest = matrix.mapRect(QRectF(bounds));
+    return qint64(bounds.width()) * bounds.height() > maxPixels ||
+           !(dest.width() * dest.height() <= maxPixels);
+}
+
+KisPaintDeviceSP transformSparse(KisPaintDeviceSP source, const QTransform &matrix, const QRect &limit)
+{
+    if (!matrix.isInvertible()) return {};
+    const QRect box = source->exactBounds();
+    if (matrix.type() <= QTransform::TxTranslate && QRectF(limit).contains(matrix.mapRect(QRectF(box))) &&
+        matrix.dx() == std::round(matrix.dx()) && matrix.dy() == std::round(matrix.dy())) {
+        KisPaintDeviceSP moved = new KisPaintDevice(*source);
+        moved->moveTo(source->x() + int(matrix.dx()), source->y() + int(matrix.dy()));
+        return moved;
+    }
+    QRegion output;
+    const auto input = reverie::edit::occupied(source, box);
+    reverie::sparse::forEachBlock(input, [&](const QRect &part) {
+        // Include neighbours required by the bilinear kernel across block edges.
+        const auto bounds = matrix.mapRect(QRectF(part.adjusted(-1, -1, 1, 1))).intersected(QRectF(limit));
+        if (!bounds.isEmpty()) output += bounds.toAlignedRect();
+    });
+    qint64 pixels = 0;
+    for (const auto &part : output) pixels += qint64(part.width()) * part.height();
+    if (pixels == 0 || pixels > 32 * 1024 * 1024) return {};
+    KisPaintDeviceSP dst = new KisPaintDevice(source->colorSpace());
+    // Only runPartialDst needs a device. Supplying it in the constructor would
+    // eagerly build a full destination region, including all empty gaps.
+    KisPerspectiveTransformWorker worker({}, matrix, false, 0);
+    worker.setForceSubPixelTranslation(true);
+    reverie::sparse::forEachBlock(output, [&](const QRect &part) { worker.runPartialDst(source, dst, part); });
+    return dst->exactBounds().isEmpty() ? KisPaintDeviceSP() : dst;
+}
+
+struct SparseTransformBatch {
+    QVector<KisPaintDeviceSP> results;
+    KisSelectionSP mask;
+
+    // Prepare before opening the first edit transaction. Rejecting an excessive
+    // destination must leave every existing layer and the selection intact.
+    bool prepare(const QVector<KisPaintDeviceSP> &devices, KisSelectionSP selection,
+                 const QTransform &matrix, const QRect &limit)
+    {
+        if (selection) {
+            auto mapped = transformSparse(selection->pixelSelection(), matrix, limit);
+            if (!mapped) return false;
+            mask = new KisSelection(*selection);
+            mask->pixelSelection()->clear();
+            reverie::sparse::copyToEmpty(mapped, mask->pixelSelection(), mapped->region().toQRegion());
+            mask->updateProjection();
+        }
+        for (auto source : devices) {
+            if (selection) {
+                KisPaintDeviceSP clipped = new KisPaintDevice(source->colorSpace());
+                KisPainter p(clipped);
+                reverie::edit::blit(p, source, selection->selectedExactRect(), true, selection);
+                p.end();
+                source = clipped;
+            }
+            if (source->exactBounds().isEmpty()) {
+                results.append(KisPaintDeviceSP());
+                continue;
+            }
+            auto moved = transformSparse(source, matrix, limit);
+            if (!moved) return false;
+            results.append(moved);
+        }
+        return true;
+    }
+
+    void paint(int index, KisPaintDeviceSP target, KisSelectionSP selection, bool copyOnly)
+    {
+        if (!copyOnly) {
+            if (selection) reverie::edit::erase(target, selection, true);
+            else target->clear();
+        }
+        KisPainter painter(target);
+        auto source = results[index];
+        reverie::edit::blit(painter, source, source->exactBounds(), true);
+        painter.end();
+    }
+};
 } // namespace
 
 void ReverieCore::collectTransformTargets(const QVector<int> &layers,
@@ -123,7 +212,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
         deviceCollabBefore.append(collabSnapshotLayerBefore(idx));
     }
 
-    const QRect canvasRect(0, 0, image->width(), image->height());
+    const QRect canvasRect = paintingBounds();
     QRect bounds(qRound(origX), qRound(origY), qRound(origW), qRound(origH));
     if (bounds.isEmpty() || !bounds.isValid()) {
         for (const KisPaintDeviceSP &dev : devices) {
@@ -160,6 +249,9 @@ bool ReverieCore::applyPerspectiveTransformLayers(
         return false;
     }
     if (m_isClipboardTransform && m_previewTempDevice) {
+        if (m_infiniteCanvas) {
+            return commitClipboardTransformDevice(transformSparse(m_previewTempDevice, tf, canvasRect));
+        }
         KisPaintDeviceSP tmp = new KisPaintDevice(*m_previewTempDevice);
         if (!tf.isIdentity()) {
             tmp->setDefaultBounds(new KisDefaultBounds(image));
@@ -175,6 +267,10 @@ bool ReverieCore::applyPerspectiveTransformLayers(
     }
 
     const bool activeSel = hasSelection();
+    SparseTransformBatch sparse;
+    if (m_infiniteCanvas) {
+        if (!sparse.prepare(devices, activeSel ? m_selection : KisSelectionSP(), tf, canvasRect)) return false;
+    }
     invalidateRedoState("transform-perspective");
     QVector<KUndo2Command *> children;
     if (!prepareVectorTransforms(deviceLayerIndices, tf, false, children)) return false;
@@ -185,7 +281,11 @@ bool ReverieCore::applyPerspectiveTransformLayers(
             if (m_layers[deviceLayerIndices[di]].nodeType == NodeTypeVector) continue;
             KisPaintDeviceSP device = devices[di];
             KisTransaction *txn = nullptr;
-            if (activeSel) {
+            if (!sparse.results.isEmpty()) {
+                if (!sparse.results[di]) continue;
+                txn = new KisTransaction(kundo2_i18n("Transform"), device);
+                sparse.paint(di, device, activeSel ? m_selection : KisSelectionSP(), false);
+            } else if (activeSel) {
                 QRect selBounds = m_selection->selectedExactRect().intersected(canvasRect);
                 if (selBounds.isEmpty()) selBounds = bounds;
 
@@ -193,8 +293,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
                 temp->setDefaultBounds(new KisDefaultBounds(image));
                 {
                     KisPainter p0(temp);
-                    p0.setSelection(m_selection);
-                    p0.bitBlt(selBounds.topLeft(), device, selBounds);
+                    reverie::edit::blit(p0, device, selBounds, m_infiniteCanvas, m_selection);
                     p0.end();
                 }
                 if (temp->exactBounds().isEmpty()) {
@@ -202,7 +301,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
                 }
 
                 txn = new KisTransaction(kundo2_i18n("Perspective Transform"), device, nullptr, -1, nullptr);
-                device->clearSelection(m_selection);
+                reverie::edit::erase(device, m_selection, m_infiniteCanvas);
 
                 KisPerspectiveTransformWorker workerSel(temp, tf, false, 0);
                 workerSel.setForceSubPixelTranslation(true);
@@ -212,7 +311,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
                 if (!tempBounds.isEmpty() && tempBounds.intersects(canvasRect)) {
                     KisPainter p2(device);
                     p2.setCompositeOpId(COMPOSITE_OVER);
-                    p2.bitBlt(tempBounds.topLeft(), temp, tempBounds);
+                    reverie::edit::blit(p2, temp, tempBounds, m_infiniteCanvas);
                     p2.end();
                 }
             } else {
@@ -239,7 +338,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
                 QRect mergeRect = tmp->exactBounds();
                 if (mergeRect.isEmpty() || !mergeRect.isValid()) mergeRect = tmp->extent();
                 if (!mergeRect.isEmpty() && mergeRect.isValid()) {
-                    painter.bitBlt(mergeRect.topLeft(), tmp, mergeRect);
+                    reverie::edit::blit(painter, tmp, mergeRect, m_infiniteCanvas);
                     device->setDirty(mergeRect);
                 } else {
                     device->setDirty(canvasRect);
@@ -255,7 +354,9 @@ bool ReverieCore::applyPerspectiveTransformLayers(
                 }
             }
         }
-        if (!children.isEmpty() && activeSel && m_selection && m_selection->pixelSelection()) {
+        if (!children.isEmpty() && sparse.mask) {
+            children << new ReverieSelectionCommand(this, m_selection, {}, 0, 0, sparse.mask);
+        } else if (!children.isEmpty() && activeSel && m_selection && m_selection->pixelSelection()) {
             KisPerspectiveTransformWorker workerMask(m_selection->pixelSelection(), tf, false, 0);
             workerMask.setForceSubPixelTranslation(true);
             workerMask.run(KisPerspectiveTransformWorker::Bilinear);
@@ -312,8 +413,18 @@ bool ReverieCore::applyWarpMeshTransformLayers(
         deviceCollabBefore.append(collabSnapshotLayerBefore(idx));
     }
 
-    const QRect canvasRect(0, 0, image->width(), image->height());
+    const QRect canvasRect = paintingBounds();
     const bool activeSel = hasSelection();
+    // The mesh worker rasterizes a dense lattice and lacks a partial mode.
+    if (m_infiniteCanvas) {
+        const QRect area = m_isClipboardTransform && m_previewTempDevice ? m_previewTempDevice->exactBounds()
+            : activeSel ? m_selection->selectedExactRect() : contentBounds(layers);
+        if (needsPartialTransform(area, QTransform()) ||
+            needsPartialTransform(QPolygonF(transfPoints).boundingRect().toAlignedRect(), QTransform())) {
+            if (m_isClipboardTransform) cancelTransformPreview();
+            return false;
+        }
+    }
     invalidateRedoState("transform-mesh-warp");
 
     KisWarpTransformWorker worker(
@@ -347,8 +458,7 @@ bool ReverieCore::applyWarpMeshTransformLayers(
                 temp->setDefaultBounds(new KisDefaultBounds(image));
                 {
                     KisPainter p0(temp);
-                    p0.setSelection(m_selection);
-                    p0.bitBlt(selBounds.topLeft(), device, selBounds);
+                    reverie::edit::blit(p0, device, selBounds, m_infiniteCanvas, m_selection);
                     p0.end();
                 }
                 if (temp->exactBounds().isEmpty()) {
@@ -356,7 +466,7 @@ bool ReverieCore::applyWarpMeshTransformLayers(
                 }
 
                 txn = new KisTransaction(kundo2_i18n("Mesh Warp Transform"), device, nullptr, -1, nullptr);
-                device->clearSelection(m_selection);
+                reverie::edit::erase(device, m_selection, m_infiniteCanvas);
 
                 KisPaintDeviceSP dstTemp = new KisPaintDevice(image->colorSpace());
                 dstTemp->setDefaultBounds(new KisDefaultBounds(image));
@@ -366,7 +476,7 @@ bool ReverieCore::applyWarpMeshTransformLayers(
                 if (!tempBounds.isEmpty() && tempBounds.intersects(canvasRect)) {
                     KisPainter p2(device);
                     p2.setCompositeOpId(COMPOSITE_OVER);
-                    p2.bitBlt(tempBounds.topLeft(), dstTemp, tempBounds);
+                    reverie::edit::blit(p2, dstTemp, tempBounds, m_infiniteCanvas);
                     p2.end();
                 }
             } else {
@@ -397,11 +507,13 @@ bool ReverieCore::applyWarpMeshTransformLayers(
             }
         }
         if (!children.isEmpty() && activeSel && m_selection && m_selection->pixelSelection()) {
-            KisPixelSelectionSP sel = m_selection->pixelSelection();
+            KisSelectionSP mapped = m_infiniteCanvas ? new KisSelection(*m_selection) : m_selection;
+            KisPixelSelectionSP sel = mapped->pixelSelection();
             KisPaintDeviceSP selSrc = new KisPaintDevice(*sel);
             sel->clear();
             worker.run(selSrc, sel);
-            m_selection->updateProjection();
+            mapped->updateProjection();
+            if (m_infiniteCanvas) children << new ReverieSelectionCommand(this, m_selection, {}, 0, 0, mapped);
         }
         lock.release();
     }
@@ -412,13 +524,7 @@ bool ReverieCore::applyWarpMeshTransformLayers(
 
     recompositeProjection();
     markDirty();
-    if (m_undoCaptureEnabled) {
-        image->undoAdapter()->addCommand(
-            new ReverieCompositeCommand(kundo2_i18n("Mesh Warp Transform"), children));
-        m_redoCount = 0;
-    } else {
-        qDeleteAll(children);
-    }
+    pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Mesh Warp Transform"), children));
     if (!collabBatch.isEmpty()) {
         collabRecordLayerPixelBatch(collabBatch);
     }
@@ -438,8 +544,7 @@ bool ReverieCore::applyWarpMeshTransformLayers(
 void ReverieCore::clampTransformPivotToSelection(QPointF &center, const char *where)
 {
     if (!m_document || !m_selection || !hasSelection()) return;
-    const QRect sel = m_selection->selectedExactRect().intersected(
-        QRect(0, 0, m_document->width(), m_document->height()));
+    const QRect sel = m_selection->selectedExactRect().intersected(paintingBounds());
     if (sel.isEmpty() || !sel.isValid()) return;
     if (sel.adjusted(-2, -2, 2, 2).contains(center.toPoint())) return;
     RPC_LOG("RPC transformPivotClamped where=%s origin=%.1f,%.1f sel=%d,%d %dx%d -> %.1f,%.1f",
@@ -456,6 +561,10 @@ bool ReverieCore::applyTransform(double xscale, double yscale,
                                  double xtranslate, double ytranslate,
                                  double originX, double originY)
 {
+    if (m_infiniteCanvas) {
+        return applyTransformLayers({m_currentLayer}, xscale, yscale, xshear, yshear, rotationRad,
+                                    xtranslate, ytranslate, originX, originY, false);
+    }
     KisImageSP image = m_document ? m_document : KisImageSP();
     if (!image) return false;
     if (!m_previewTransactions.isEmpty() || m_previewTransaction) {
@@ -635,11 +744,12 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
         return false;
     }
 
+    const bool hasOrigin = m_infiniteCanvas ? (originX != -1. || originY != -1.) : (originX >= 0 && originY >= 0);
     if (m_isClipboardTransform && m_previewTempDevice) {
-        const QRect canvasRect(0, 0, image->width(), image->height());
+        const QRect canvasRect = paintingBounds();
         QRect b = m_previewTempDevice->exactBounds().intersected(canvasRect);
         if (b.isEmpty()) b = canvasRect;
-        QPointF center = (originX >= 0 && originY >= 0) ? QPointF(originX, originY) : b.center();
+        QPointF center = hasOrigin ? QPointF(originX, originY) : b.center();
         QTransform SC = QTransform::fromScale(xscale, yscale);
         QTransform S;
         S.shear(0, yshear);
@@ -651,6 +761,10 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
         const double effectiveTx = center.x() - mappedC.x() + xtranslate;
         const double effectiveTy = center.y() - mappedC.y() + ytranslate;
 
+        const auto matrix = tfWorkerNoTrans * QTransform::fromTranslate(effectiveTx, effectiveTy);
+        if (m_infiniteCanvas && needsPartialTransform(b, matrix)) {
+            return commitClipboardTransformDevice(transformSparse(m_previewTempDevice, matrix, canvasRect));
+        }
         KisPaintDeviceSP tmp = new KisPaintDevice(*m_previewTempDevice);
         const bool isIdentity = qFuzzyCompare(xscale, 1.0) && qFuzzyCompare(yscale, 1.0) &&
             qFuzzyIsNull(xshear) && qFuzzyIsNull(yshear) && qFuzzyIsNull(rotationRad) &&
@@ -682,7 +796,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
             int(layers.size()), int(devices.size()), copyOnly ? 1 : 0,
             xtranslate, ytranslate, rotationRad, xscale, yscale);
 
-    const QRect canvasRect(0, 0, image->width(), image->height());
+    const QRect canvasRect = paintingBounds();
     QRect nonMaskShared;
     QRect shared;
     for (int di = 0; di < devices.size(); ++di) {
@@ -698,7 +812,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
     if (!shared.isValid() || shared.isEmpty()) shared = canvasRect;
 
     QPointF center;
-    if (originX >= 0 && originY >= 0) {
+    if (hasOrigin) {
         center = QPointF(originX, originY);
     } else {
         center = shared.center();
@@ -719,9 +833,13 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
     const bool activeSel = hasSelection();
     // 每个目标设备都会开一个暂定事务 (创建时就会清掉引擎的重做信息),
     // 循环前统一让重做区失效一次。
+    const auto matrix = tfWorkerNoTrans * QTransform::fromTranslate(effectiveTx, effectiveTy);
+    SparseTransformBatch sparse;
+    if (m_infiniteCanvas && needsPartialTransform(activeSel ? m_selection->selectedExactRect() : shared, matrix)) {
+        if (!sparse.prepare(devices, activeSel ? m_selection : KisSelectionSP(), matrix, canvasRect)) return false;
+    }
     invalidateRedoState("transform-layers");
     QVector<KUndo2Command *> children;
-    const auto matrix = tfWorkerNoTrans * QTransform::fromTranslate(effectiveTx, effectiveTy);
     if (!prepareVectorTransforms(deviceLayerIndices, matrix, copyOnly, children)) return false;
     QVector<QPair<int, KisPaintDeviceSP>> collabBatch;
     {
@@ -730,15 +848,18 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
             if (m_layers[deviceLayerIndices[di]].nodeType == NodeTypeVector) continue;
             KisPaintDeviceSP device = devices[di];
             KisTransaction *txn = nullptr;
-            if (activeSel) {
+            if (!sparse.results.isEmpty()) {
+                if (!sparse.results[di]) continue;
+                txn = new KisTransaction(kundo2_i18n("Transform"), device);
+                sparse.paint(di, device, activeSel ? m_selection : KisSelectionSP(), copyOnly);
+            } else if (activeSel) {
                 QRect selBounds = m_selection->selectedExactRect().intersected(canvasRect);
                 if (selBounds.isEmpty()) selBounds = shared;
 
                 KisPaintDeviceSP temp = new KisPaintDevice(image->colorSpace());
                 {
                     KisPainter p0(temp);
-                    p0.setSelection(m_selection);
-                    p0.bitBlt(selBounds.topLeft(), device, selBounds);
+                    reverie::edit::blit(p0, device, selBounds, m_infiniteCanvas, m_selection);
                     p0.end();
                 }
                 if (temp->exactBounds().isEmpty()) {
@@ -751,7 +872,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
 
                 txn = new KisTransaction(kundo2_i18n("Transform"), device, nullptr, -1, nullptr);
                 if (!copyOnly) {
-                    device->clearSelection(m_selection);
+                    reverie::edit::erase(device, m_selection, m_infiniteCanvas);
                 }
 
                 KisTransformWorker workerSel(temp,
@@ -767,7 +888,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
                 if (!tempBounds.isEmpty() && tempBounds.intersects(canvasRect)) {
                     KisPainter p2(device);
                     p2.setCompositeOpId(COMPOSITE_OVER);
-                    p2.bitBlt(tempBounds.topLeft(), temp, tempBounds);
+                    reverie::edit::blit(p2, temp, tempBounds, m_infiniteCanvas);
                     p2.end();
                 } else if (!copyOnly) {
                     RPC_LOG("transformLayers: cut result falls outside canvas, content dropped "
@@ -811,7 +932,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
                     mergeRect = tmp->extent();
                 }
                 if (!mergeRect.isEmpty() && mergeRect.isValid()) {
-                    painter.bitBlt(mergeRect.topLeft(), tmp, mergeRect);
+                    reverie::edit::blit(painter, tmp, mergeRect, m_infiniteCanvas);
                     device->setDirty(mergeRect);
                 } else {
                     device->setDirty(canvasRect);
@@ -829,15 +950,20 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
         }
 
         // Transform the selection mask once for the whole group
-        if (!children.isEmpty() && activeSel && m_selection && m_selection->pixelSelection()) {
-            KisTransformWorker workerMask(m_selection->pixelSelection(),
+        if (!children.isEmpty() && sparse.mask) {
+            children << new ReverieSelectionCommand(this, m_selection, {}, 0, 0, sparse.mask);
+        } else if (!children.isEmpty() && activeSel && m_selection && m_selection->pixelSelection()) {
+            // Use the same undo step as the pixels, even for selections below the sparse threshold.
+            KisSelectionSP mapped = m_infiniteCanvas ? new KisSelection(*m_selection) : m_selection;
+            KisTransformWorker workerMask(mapped->pixelSelection(),
                                           xscale, yscale,
                                           xshear, yshear,
                                           rotationRad,
                                           effectiveTx, effectiveTy, 0,
                                           KisFilterStrategyRegistry::instance()->value("Bilinear"));
             workerMask.run();
-            m_selection->updateProjection();
+            mapped->updateProjection();
+            if (m_infiniteCanvas) children << new ReverieSelectionCommand(this, m_selection, {}, 0, 0, mapped);
         }
         lock.release();
     }
@@ -859,6 +985,29 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
     return true;
 }
 
+QRect ReverieCore::transformPreviewArea(const QVector<int> &layers, bool clipboard)
+{
+    if (!m_document) return {};
+    if (!m_infiniteCanvas) return m_document->bounds();
+    if (clipboard) {
+        return m_canvasClipboard ? m_canvasClipboard->exactBounds().intersected(paintingBounds()) : QRect();
+    }
+    // The user transforms the content box. Expand only the preview texture to
+    // include stroke styles which can extend past the original alpha channel.
+    QRect area = contentBounds(layers);
+    const int margin = strokeLayerMargin();
+    if (margin > 0) area.adjust(-margin, -margin, margin, margin);
+    if (hasSelection()) area &= m_selection->selectedExactRect();
+    return area.intersected(paintingBounds());
+}
+
+static QSize sparsePreviewSize(QSize size)
+{
+    if (size.width() <= 2048 && size.height() <= 2048) return size;
+    const double scale = 2048. / qMax(size.width(), size.height());
+    return QSize(qMax(1, int(size.width() * scale)), qMax(1, int(size.height() * scale)));
+}
+
 bool ReverieCore::startTransformPreview(const QVector<int> &layers, QImage* outImage, bool copyOnly)
 {
     KisImageSP image = m_document;
@@ -875,7 +1024,7 @@ bool ReverieCore::startTransformPreview(const QVector<int> &layers, QImage* outI
 
     m_previewTempDevice = new KisPaintDevice(image->colorSpace());
     m_previewDevices = devices;
-    const QRect docRect(0, 0, image->width(), image->height());
+    const QRect docRect = transformPreviewArea(layers, false);
     const bool activeSel = hasSelection();
     RPC_LOG("startTransformPreview: reqTargets=%d devices=%d activeSel=%d copyOnly=%d",
             int(layers.size()), int(devices.size()), activeSel ? 1 : 0, copyOnly ? 1 : 0);
@@ -885,18 +1034,24 @@ bool ReverieCore::startTransformPreview(const QVector<int> &layers, QImage* outI
         ScopedImageBarrierLock lock(image);
         // 先按完整层级合成 (混合模式、不透明度、剪切链、嵌套组、描边特效、蒙版)
         // 提取预览位图, 再开启暂定事务清空原设备, 避免边抠边清空破坏合成结果。
-        if (activeSel) {
-            KisPaintDeviceSP fullPreview = new KisPaintDevice(image->colorSpace());
-            compositeTransformPreview(fullPreview, deviceLayerIndices, docRect);
-            QRect selBounds = m_selection->selectedExactRect().intersected(docRect);
-            if (!selBounds.isEmpty()) {
-                KisPainter p0(m_previewTempDevice);
-                p0.setSelection(m_selection);
-                p0.bitBlt(selBounds.topLeft(), fullPreview, selBounds);
-                p0.end();
-            }
+        KisPaintDeviceSP preview = activeSel ? new KisPaintDevice(image->colorSpace()) : m_previewTempDevice;
+        if (m_infiniteCanvas) {
+            QRegion parts;
+            for (int idx : deviceLayerIndices) parts |= infiniteLayerRegion(idx, idx + 1);
+            parts &= docRect;
+            reverie::sparse::forEachBlock(parts, [&](const QRect &r) {
+                compositeTransformPreview(preview, deviceLayerIndices, r);
+            });
         } else {
-            compositeTransformPreview(m_previewTempDevice, deviceLayerIndices, docRect);
+            compositeTransformPreview(preview, deviceLayerIndices, docRect);
+        }
+        if (activeSel) {
+            const QRect bounds = m_selection->selectedExactRect().intersected(docRect);
+            if (!bounds.isEmpty()) {
+                KisPainter painter(m_previewTempDevice);
+                reverie::edit::blit(painter, preview, bounds, m_infiniteCanvas, m_selection);
+                painter.end();
+            }
         }
 
         for (KisPaintDeviceSP device : devices) {
@@ -904,7 +1059,7 @@ bool ReverieCore::startTransformPreview(const QVector<int> &layers, QImage* outI
             m_previewTransactions.append(txn);
             if (!copyOnly) {
                 if (activeSel) {
-                    device->clearSelection(m_selection);
+                    reverie::edit::erase(device, m_selection, m_infiniteCanvas);
                 } else {
                     device->clear();
                 }
@@ -914,7 +1069,13 @@ bool ReverieCore::startTransformPreview(const QVector<int> &layers, QImage* outI
         lock.release();
     }
 
-    if (outImage) {
+    if (outImage && m_infiniteCanvas) {
+        *outImage = renderInfiniteDevice(m_previewTempDevice, docRect, sparsePreviewSize(docRect.size()));
+        if (outImage->isNull()) {
+            cancelTransformPreview();
+            return false;
+        }
+    } else if (outImage) {
         const int iw = image->width();
         const int ih = image->height();
         QImage qimg(iw, ih, QImage::Format_RGBA8888_Premultiplied);
@@ -950,7 +1111,7 @@ bool ReverieCore::startClipboardTransformPreview(QImage *outImage, QVector<int> 
 
     const int iw = image->width();
     const int ih = image->height();
-    const QRect ext = m_canvasClipboard->exactBounds().intersected(QRect(0, 0, iw, ih));
+    const QRect ext = m_canvasClipboard->exactBounds().intersected(paintingBounds());
     if (ext.isEmpty()) return false;
 
     if (!m_previewTransactions.isEmpty() || m_previewTransaction || m_isClipboardTransform) {
@@ -965,7 +1126,13 @@ bool ReverieCore::startClipboardTransformPreview(QImage *outImage, QVector<int> 
     if (outBounds) {
         *outBounds = { ext.x(), ext.y(), ext.width(), ext.height() };
     }
-    if (outImage) {
+    if (outImage && m_infiniteCanvas) {
+        *outImage = renderInfiniteDevice(m_previewTempDevice, ext, sparsePreviewSize(ext.size()));
+        if (outImage->isNull()) {
+            cancelTransformPreview();
+            return false;
+        }
+    } else if (outImage) {
         QImage qimg(iw, ih, QImage::Format_RGBA8888_Premultiplied);
         qimg.fill(0);
         QByteArray raw;
@@ -994,7 +1161,7 @@ bool ReverieCore::commitClipboardTransformDevice(KisPaintDeviceSP transformed)
     KisPaintDeviceSP targetDev = pl->paintDevice();
     if (!targetDev) return false;
 
-    const QRect canvasRect(0, 0, image->width(), image->height());
+    const QRect canvasRect = paintingBounds();
     const QRect pasteBounds = transformed->exactBounds().intersected(canvasRect);
     if (pasteBounds.isEmpty()) return false;
 
@@ -1005,7 +1172,7 @@ bool ReverieCore::commitClipboardTransformDevice(KisPaintDeviceSP transformed)
         KisTransaction txn(kundo2_i18n("Paste"), targetDev);
         KisPainter painter(targetDev);
         painter.setCompositeOpId(COMPOSITE_OVER);
-        painter.bitBlt(pasteBounds.topLeft(), transformed, pasteBounds);
+        reverie::edit::blit(painter, transformed, pasteBounds, m_infiniteCanvas);
         painter.end();
         targetDev->setDirty(pasteBounds);
         finishPixelTransaction(txn);

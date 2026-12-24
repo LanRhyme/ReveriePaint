@@ -1673,6 +1673,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
     var previewPath = ""
     var hasRec = false
     var masterPath = ""
+    var infinitePreview = false
     var isAnimation = false
     var isCollab = false
     var collabRoomCode = ""
@@ -1687,8 +1688,9 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
                     val stream = zip.getInputStream(metaEntry)
                     val text = stream.bufferedReader().use { it.readText() }
                     val json = JSONObject(text)
-                    w = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasWidth" else "width", 1080)
-                    h = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasHeight" else "height", 1920)
+                    infinitePreview = json.optBoolean("infiniteCanvas")
+                    w = json.optInt(if (infinitePreview) "canvasWidth" else "width", 1080)
+                    h = json.optInt(if (infinitePreview) "canvasHeight" else "height", 1920)
                     dpi = json.optInt("dpi", 300)
                     strokes = json.optInt("strokeCount", 0)
                     elapsed = json.optLong("elapsedSeconds", 0L)
@@ -1770,6 +1772,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
             hasRecording = hasRec,
             isAutoSaved = isAutoSaveFile,
             masterFilePath = masterPath,
+            isInfiniteCanvas = infinitePreview,
             isAnimation = isAnimation,
             isCollab = isCollab,
             collabRoomCode = collabRoomCode,
@@ -1992,8 +1995,24 @@ internal fun PaintViewModel.exportDocument(
     if (isTypographyEditing) {
         commitTypographyToCanvas()
     }
-    runCore(render = false) {
+    var ok = false
+    var restore3D = false
+    // Always complete the UI request, including a rejected engine task or a failed encoder.
+    runCore(render = false, after = {
+        val sameDocument = doc === documentTasks
+        if (sameDocument && restore3D) {
+            for (layerId in active3DLayers.keys) ensure3DLayerClearedInCore(layerId)
+        }
+        if (sameDocument && ok && targetFile.isFile && targetFile.length() > 0) {
+            recordExport()
+            onSuccess(targetFile)
+        } else {
+            onError(getString(R.string.toast_project_export_failed, format))
+        }
+    }) {
+        if (doc !== documentTasks || isCollabFullSaveRestricted()) return@runCore
         if (active3DLayers.isNotEmpty()) {
+            restore3D = true
             commitAllActive3DLayersSync()
         }
         if (!embedAuthor || !authorProfile.enabled) {
@@ -2002,7 +2021,7 @@ internal fun PaintViewModel.exportDocument(
             ReverieCoreBridge.setAuthorProfile(authorProfile.toJson())
         }
 
-        val ok = try {
+        ok = try {
             when (fmt) {
                 "png" -> {
                     // 分格边框已栅格化在图层树内的「格边框」图层，由引擎 renderMergedQImage
@@ -2138,17 +2157,6 @@ internal fun PaintViewModel.exportDocument(
                 ReverieCoreBridge.setAuthorProfile(authorProfile.toJson())
             }
         }
-        mainHandler.post {
-            for (layerId in active3DLayers.keys) {
-                ensure3DLayerClearedInCore(layerId)
-            }
-            if (ok && targetFile.exists() && targetFile.length() > 0) {
-                recordExport()
-                onSuccess(targetFile)
-            } else {
-                onError(getString(R.string.toast_project_export_failed, format))
-            }
-        }
     }
 }
 
@@ -2183,39 +2191,11 @@ internal fun PaintViewModel.exportImageToGallery(
         targetFile = tempFile,
         embedAuthor = embedAuthor,
         infiniteArea = infiniteArea,
-        onSuccess = { file ->
-            try {
-                val resolver = appContext.contentResolver
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, mimeType)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/ReveriePaint")
-                        put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
-                    }
-                }
-                val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    resolver.openOutputStream(uri)?.use { out ->
-                        file.inputStream().use { input ->
-                            input.copyTo(out)
-                        }
-                    }
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                        values.clear()
-                        values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-                        resolver.update(uri, values, null, null)
-                    }
-                    tempFile.delete()
-                    onSuccess(uri)
-                } else {
-                    onError(getString(R.string.toast_project_gallery_create_failed))
-                }
-            } catch (e: Exception) {
-                onError(getString(R.string.toast_project_gallery_save_failed, e.message ?: ""))
-            }
+        onSuccess = { file -> publishGalleryExport(file, mimeType, onSuccess, onError) },
+        onError = { message ->
+            tempFile.delete()
+            onError(message)
         },
-        onError = onError,
     )
 }
 

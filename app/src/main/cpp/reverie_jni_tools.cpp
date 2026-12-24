@@ -745,6 +745,27 @@ static inline void copyTransformPreviewToBitmap(const QImage &outImage, void *pi
     }
 }
 
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_transformPreviewArea(
+    JNIEnv *env, jobject, jintArray layers, jboolean clipboard)
+{
+    QVector<int> targets;
+    if (layers) {
+        const jsize n = env->GetArrayLength(layers);
+        if (n < 0 || n > core()->layerCount()) return nullptr;
+        targets.resize(n);
+        if (n > 0) env->GetIntArrayRegion(layers, 0, n, targets.data());
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    const auto area = core()->transformPreviewArea(targets, clipboard == JNI_TRUE);
+    if (area.isEmpty()) return nullptr;
+    jintArray result = env->NewIntArray(4);
+    if (!result) return nullptr;
+    const jint values[4] = {area.x(), area.y(), area.width(), area.height()};
+    env->SetIntArrayRegion(result, 0, 4, values);
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_startTransformPreview(JNIEnv *env, jobject, jobject bitmap)
 {

@@ -51,7 +51,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -107,6 +106,8 @@ import com.reverie.paint.model.CollabSavePolicy
 import com.reverie.paint.model.CollabTopologyPolicy
 import com.reverie.paint.model.Project
 import com.reverie.paint.ui.home.rememberThumbnail
+import com.reverie.paint.ui.home.thumbnailFraction
+import com.reverie.paint.ui.home.thumbnailScale
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Theme
@@ -134,7 +135,7 @@ internal fun CollabBetaBadge(onAccent: Boolean = false) {
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         Text(
-            text = stringResource(R.string.collab_beta_badge),
+            text = stringResource(R.string.beta_badge),
             color = if (onAccent) colors.onAccent else colors.accent,
             fontSize = 9.5.sp,
             fontWeight = FontWeight.Bold,
@@ -1062,8 +1063,8 @@ private fun CollabExistingProjectRow(
                 Image(
                     bitmap = thumb.asImageBitmap(),
                     contentDescription = project.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    contentScale = project.thumbnailScale,
+                    modifier = Modifier.fillMaxSize(project.thumbnailFraction),
                 )
             } else {
                 Icon(

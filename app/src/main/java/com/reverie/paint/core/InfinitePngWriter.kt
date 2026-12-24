@@ -28,8 +28,6 @@ internal object InfinitePngWriter {
                 if (value.isNotBlank()) metadata += PngChunks.itxt(key, value)
             }
         }
-        PngChunks.writeArgbStrips(output, area.width, area.height, ROWS, metadata) { top, rows, pixels ->
-            readArgb(area.y + top, rows, pixels)
-        }
+        PngChunks.writeArgbStrips(output, area.outputWidth, area.outputHeight, ROWS, metadata, readArgb)
     }
 }

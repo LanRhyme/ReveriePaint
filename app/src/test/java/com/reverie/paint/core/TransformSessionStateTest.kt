@@ -111,7 +111,8 @@ class TransformSessionStateTest {
         val old = session.beginCancellation()
         assertTrue(session.blocksHistory)
         session.begin(copyOnly = true, selectionPending = true)
-        val bounds = intArrayOf(1, 2, 3, 4)
+        val bounds = intArrayOf(-200, -300, 10, 20)
+        session.previewArea = bounds
         session.clipboardBounds = bounds
         val current = session.beginPreviewOperation()
 
@@ -120,11 +121,13 @@ class TransformSessionStateTest {
         assertTrue(session.selectionPending)
         assertTrue(session.blocksHistory)
         assertSame(bounds, session.clipboardBounds)
+        assertSame(bounds, session.previewArea)
         assertTrue(session.finishPreview(current))
         assertFalse(session.blocksHistory)
         assertFalse(session.selectionPending)
         assertFalse(session.copyOnly)
         assertNull(session.clipboardBounds)
+        assertNull(session.previewArea)
     }
 
     @Test
@@ -181,6 +184,7 @@ class TransformSessionStateTest {
         session.markSelectionStashed()
         session.importPending = true
         session.clipboardBounds = intArrayOf(1, 2, 3, 4)
+        session.previewArea = intArrayOf(-50, -60, 40, 50)
         session.puppetSolvePending = true
         session.resetForDocument()
         assertFalse(session.blocksHistory)
@@ -190,6 +194,7 @@ class TransformSessionStateTest {
         assertFalse(session.puppetSolvePending)
         assertFalse(session.discardSelectionHistory())
         assertNull(session.clipboardBounds)
+        assertNull(session.previewArea)
         assertSame(cancel, session.cancelHook)
         assertEquals(1, resets)
         session.unbindHooks(cancel)

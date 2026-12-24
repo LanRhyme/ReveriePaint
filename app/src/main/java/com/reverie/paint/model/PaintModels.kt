@@ -205,7 +205,21 @@ data class Project(
     /** Whether this artwork originated from / participated in P2P collaborative painting */
     val isCollab: Boolean = false,
     val collabRoomCode: String = "",
-)
+    val isInfiniteCanvas: Boolean = false,
+) {
+    /** Infinite preview pixels describe the ink, while width and height describe the initial frame. */
+    internal val fitsPreview: Boolean
+        get() = if (isFolder) items.firstOrNull()?.isInfiniteCanvas == true else isInfiniteCanvas
+
+    internal fun previewAspect(previewWidth: Int?, previewHeight: Int?, fallback: Float = 1f): Float {
+        if (fitsPreview) {
+            if (previewWidth == null || previewHeight == null) return fallback
+            if (previewWidth <= 0 || previewHeight <= 0) return fallback
+            return previewWidth.toFloat() / previewHeight
+        }
+        return if (width > 0 && height > 0) width.toFloat() / height else fallback
+    }
+}
 
 /** A canvas size preset for the create page */
 data class CanvasPreset(

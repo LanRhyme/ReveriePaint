@@ -36,6 +36,7 @@ data class RecentProjectDisplayData(
     val isAutoSaved: Boolean = false,
     val lastModified: Long,
     val thumbnailBitmap: Bitmap?,
+    val isInfiniteCanvas: Boolean = false,
 )
 
 /**
@@ -124,6 +125,7 @@ object RecentProjectWidgetHelper {
             isAutoSaved = project.isAutoSaved,
             lastModified = project.lastModified,
             thumbnailBitmap = thumbBitmap,
+            isInfiniteCanvas = project.isInfiniteCanvas,
         )
     }
 
@@ -146,6 +148,7 @@ object RecentProjectWidgetHelper {
         var previewPath = ""
         var hasRec = false
         var masterPath = ""
+        var infinitePreview = false
         var isAnimation = false
 
         if (ext == "revp" || ext == "kra") {
@@ -155,8 +158,9 @@ object RecentProjectWidgetHelper {
                     if (metaEntry != null) {
                         val text = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
                         val json = JSONObject(text)
-                        w = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasWidth" else "width", 1080)
-                        h = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasHeight" else "height", 1920)
+                        infinitePreview = json.optBoolean("infiniteCanvas")
+                        w = json.optInt(if (infinitePreview) "canvasWidth" else "width", 1080)
+                        h = json.optInt(if (infinitePreview) "canvasHeight" else "height", 1920)
                         dpi = json.optInt("dpi", 300)
                         strokes = json.optInt("strokeCount", 0)
                         elapsed = json.optLong("elapsedSeconds", 0L)
@@ -234,6 +238,7 @@ object RecentProjectWidgetHelper {
             hasRecording = hasRec,
             isAutoSaved = isAutoSaveFile,
             masterFilePath = masterPath,
+            isInfiniteCanvas = infinitePreview,
             isAnimation = isAnimation,
         )
     }

@@ -326,6 +326,7 @@ add_library(reverie_core SHARED
     ReverieCoreMixingPalette.cpp
     ReverieCoreUndoStore.cpp
     ReverieCoreRender.cpp
+    ReverieCoreInfinite.cpp
     ReverieCoreTransform.cpp
     ReverieCorePuppet.cpp
     ReverieCoreMiscTools.cpp

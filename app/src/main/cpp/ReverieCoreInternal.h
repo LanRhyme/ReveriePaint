@@ -1096,22 +1096,10 @@ static inline QVector<quint8> combineSelectionMasks(const QVector<quint8> &exist
     }
     return out;
 }
-static inline void flipDevice(KisPaintDeviceSP dev, bool horizontal)
-{
-    // exactBounds = actual content bounds (extent() includes the 256px
-    // default bounds with garbage beyond the document edge)
-    const QRect ext = dev->exactBounds();
-    if (ext.isEmpty()) {
-        return;
-    }
-    // Krita readBytes returns device-native RGBA bytes; RGBA8888 matches
-    // that byte order exactly (ARGB32_Premultiplied would swap R/B)
-    QImage img(ext.size(), QImage::Format_ARGB32_Premultiplied);
-    dev->readBytes(img.bits(), ext.x(), ext.y(), ext.width(), ext.height());
-    img = horizontal ? img.mirrored(true, false) : img.mirrored(false, true);
-    dev->writeBytes(img.constBits(), ext.x(), ext.y(), ext.width(), ext.height());
-    dev->setDirty(ext);
-}
+
+// Layer and vector flips use the content centre. Canvas flips supply the frame.
+void flipDevice(KisPaintDeviceSP dev, bool horizontal, const QRect &frame = QRect());
+
 template <typename F>
 static inline void filterParallelFor(int start, int end, F &&func) {
     const int numThreads = std::max(1, std::min(int(QThread::idealThreadCount()), 8));

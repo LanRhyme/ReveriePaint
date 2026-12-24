@@ -122,7 +122,10 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(
     // returns the ARGB overlay pixels directly - one JNI round trip
     // instead of a full-document mask readBytes plus a 2M-pixel scan here
     val (vw, vh) = selectionOverlaySize()
-    val bmp = selectionPreviewBitmap(vw, vh) ?: run {
+    // Infinite selections can be entirely outside the paper. Their path is already expressed in
+    // signed document coordinates and avoids allocating an image for the empty span between marks.
+    if (coreInfinite && !ReverieCoreBridge.hasSelection()) return null
+    val bmp = if (coreInfinite) null else selectionPreviewBitmap(vw, vh) ?: run {
         if (!ReverieCoreBridge.hasSelection()) return null
         // Preserve the selection controls even if a smaller preview also fails.
         selectionPreviewBitmap(maxOf(1, vw / 2), maxOf(1, vh / 2))
@@ -137,6 +140,7 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(
     val outline = if (outlineData != null && outlineData.isNotEmpty()) {
         val numPolys = outlineData[0]
         val path = androidx.compose.ui.graphics.Path()
+        if (coreInfinite) path.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
         var idx = 1
         // 轮廓走**画布空间** (renderW/renderH = 场景尺寸), 与叠加层位图自身分辨率无关 ——
         // 位图会被拉伸绘制, 但 Path 是按坐标直接画的, 用叠加层尺寸就会缩到角落。

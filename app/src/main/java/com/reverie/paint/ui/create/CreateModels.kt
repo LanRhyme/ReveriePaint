@@ -6,9 +6,6 @@ package com.reverie.paint.ui.create
 
 import android.app.ActivityManager
 import android.content.Context
-import android.os.Build
-import android.util.DisplayMetrics
-import android.view.WindowManager
 import com.reverie.paint.R
 import java.util.Locale
 import kotlin.math.*
@@ -73,8 +70,26 @@ data class CanvasPresetItem(
     val height: Int,
     val defaultPpi: Int = 300,
     val description: String = "",
-    val isCustom: Boolean = false
-)
+    val isCustom: Boolean = false,
+    val isInfinite: Boolean = false,
+) {
+    internal fun matches(width: Int, height: Int, ppi: Int, infinite: Boolean): Boolean {
+        if (isInfinite != infinite) return false
+        // The built-in infinite preset stays active when the initial frame is adjusted.
+        if (isInfinite && !isCustom) return true
+        return this.width == width && this.height == height && defaultPpi == ppi
+    }
+}
+
+internal enum class CreateCanvasMode {
+    Fixed, Animation, Infinite;
+
+    fun select(item: CanvasPresetItem): CreateCanvasMode = when {
+        item.isInfinite -> Infinite
+        this == Animation -> Animation
+        else -> Fixed
+    }
+}
 
 /**
  * Calculates realistic maximum layer capacity based on device physical available RAM & JVM Heap limit.
@@ -189,9 +204,13 @@ object CustomPresetManager {
     fun loadPresets(context: Context): List<CanvasPresetItem> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val jsonStr = prefs.getString(KEY_PRESETS, null) ?: return emptyList()
+        return decode(jsonStr)
+    }
+
+    internal fun decode(jsonStr: String): List<CanvasPresetItem> {
         val list = mutableListOf<CanvasPresetItem>()
         try {
-            val array = org.json.JSONArray(jsonStr)
+            val array = JSONArray(jsonStr)
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
                 list.add(
@@ -202,7 +221,8 @@ object CustomPresetManager {
                         height = obj.getInt("height"),
                         defaultPpi = obj.optInt("ppi", 300),
                         description = obj.optString("desc", ""),
-                        isCustom = true
+                        isCustom = true,
+                        isInfinite = obj.optBoolean("infinite_canvas", false),
                     )
                 )
             }
@@ -214,18 +234,23 @@ object CustomPresetManager {
 
     fun savePresets(context: Context, presets: List<CanvasPresetItem>) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val array = org.json.JSONArray()
+        prefs.edit().putString(KEY_PRESETS, encode(presets)).apply()
+    }
+
+    internal fun encode(presets: List<CanvasPresetItem>): String {
+        val array = JSONArray()
         for (item in presets) {
-            val obj = org.json.JSONObject()
+            val obj = JSONObject()
             obj.put("id", item.id)
             obj.put("name", item.name)
             obj.put("width", item.width)
             obj.put("height", item.height)
             obj.put("ppi", item.defaultPpi)
             obj.put("desc", item.description)
+            if (item.isInfinite) obj.put("infinite_canvas", true)
             array.put(obj)
         }
-        prefs.edit().putString(KEY_PRESETS, array.toString()).apply()
+        return array.toString()
     }
 }
 
@@ -239,6 +264,14 @@ fun getSystemPresets(context: Context): List<CanvasPresetItem> {
             height = screenH,
             defaultPpi = 300,
             description = context.getString(R.string.create_preset_current_screen_desc)
+        ),
+        CanvasPresetItem(
+            id = "sys_infinite",
+            name = context.getString(R.string.infinite_canvas_name),
+            width = screenW.coerceIn(MIN_CANVAS_SIZE, MAX_CANVAS_SIZE),
+            height = screenH.coerceIn(MIN_CANVAS_SIZE, MAX_CANVAS_SIZE),
+            description = context.getString(R.string.create_infinite_hint),
+            isInfinite = true,
         ),
         CanvasPresetItem(
             id = "sys_square_2k",

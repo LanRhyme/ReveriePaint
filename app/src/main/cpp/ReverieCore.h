@@ -103,6 +103,12 @@ public:
         return m_infiniteCanvas ? QRect(-262144, -262144, 524288, 524288) : QRect(0, 0, m_docWidth, m_docHeight);
     }
     QColor infinitePaperColor() const;
+    QRegion infiniteLayerRegion(int first, int end) const;
+    QRect infiniteContentBounds();
+    QImage renderInfiniteDevice(KisPaintDeviceSP device, const QRect &source, const QSize &size);
+    QImage renderInfiniteComposite(int maxEdge, bool fallbackToFrame);
+    QImage renderInfiniteLayerThumb(int index, const QSize &size);
+    bool renderInfiniteStrip(QImage &strip, const QRect &source, const QSize &output, int top);
     bool renderInfiniteTileToBuffer(quint8 *dst, int w, int h, int x, int y, int sample);
     bool renderInfiniteTileRegion(quint8 *dst, int w, int h, int x, int y, int sample, const QRect &local);
     void collectRemotePreviewRegion(QRegion &occupied) const;
@@ -249,7 +255,7 @@ public:
     void compositeTransformPreview(KisPaintDeviceSP out, const QVector<int> &targetIndices, const QRect &r);
     void compositeTransformFilteredRange(KisPaintDeviceSP out, int startIdx, int endIdx,
                                          const QRect &r, const QSet<int> &targetSet);
-    void compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e, const QRect &r);
+    void compositeStrokeLayer(KisPaintDeviceSP out, const LayerEntry &e, const QRect &r, bool bake = false);
     KisPaintDeviceSP borrowScratchDevice(const QRect &r);
     void returnScratchDevice();
     void applyStrokeParamsInternal(int index, int size, quint32 color, int position, int opacity);
@@ -552,6 +558,7 @@ public:
     // Internal helpers used by file-scope selection functions
     KisPixelSelectionSP currentSelectionPixelSelection() const;
     void setSelection(KisSelectionSP sel);
+    void applyInfiniteSelection(KisSelectionSP next, int mode);
     // Export the selection mask (1 byte per pixel, 0/255) for the UI overlay
     QByteArray selectionMask() const;
 
@@ -735,6 +742,7 @@ public:
     void scaleImage(int w, int h, int filterStrategyType = 0);
     
     // Transform preview mechanism (extracts target pixels and hides them in C++)
+    QRect transformPreviewArea(const QVector<int> &layers, bool clipboard);
     bool startTransformPreview(const QVector<int> &layers, QImage* outImage, bool copyOnly = false);
     bool startClipboardTransformPreview(QImage *outImage, QVector<int> *outBounds);
     void cancelTransformPreview();
