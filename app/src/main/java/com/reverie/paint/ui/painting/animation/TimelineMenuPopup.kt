@@ -71,6 +71,7 @@ import com.reverie.paint.core.playbackEndFrame
 import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.core.showActionToast
+import com.reverie.paint.model.AnimationCelPlan
 import com.reverie.paint.ui.painting.AnchorPopupState
 import com.reverie.paint.ui.painting.FlClashPopupCard
 import com.reverie.paint.ui.painting.PaintingPopupShadowPadH
@@ -163,15 +164,9 @@ internal fun FrameMenuPopup(
     val menuW = 176.dp
     val canPaste = vm.anim.hasFrameClipboard
 
-    fun nextFreeSlot(layer: Int, from: Int): Int {
-        val times = vm.anim.keyframeCache[layer].orEmpty()
-        var t = from
-        var guard = 0
-        while (times.contains(t) && guard < 512) {
-            t++
-            guard++
-        }
-        return t
+    fun nextFreeSlot(): Int? {
+        val times = vm.anim.keyframeCache[activeMenu.layer].orEmpty()
+        return AnimationCelPlan.insertion(times.toIntArray(), activeMenu.time + 1, duplicate = false)?.time
     }
 
     val strInbetween = androidx.compose.ui.res.stringResource(R.string.timeline_inbetween)
@@ -207,8 +202,8 @@ internal fun FrameMenuPopup(
             add(strNewFrame to {
                 vm.animationAddBlankKeyframeAt(activeMenu.layer, activeMenu.time + 1)
             })
-            add(strDupFrame to {
-                val t2 = nextFreeSlot(activeMenu.layer, activeMenu.time + 1)
+            add(strDupFrame to duplicate@{
+                val t2 = nextFreeSlot() ?: return@duplicate
                 vm.animationCopyCurrentFrameTo(
                     t2,
                     activeMenu.layer,
@@ -225,8 +220,8 @@ internal fun FrameMenuPopup(
                 vm.animationCutKeyframeToClipboard(activeMenu.layer, activeMenu.time)
             })
             if (canPaste) {
-                val target = nextFreeSlot(activeMenu.layer, activeMenu.time + 1)
-                add(strPaste to {
+                add(strPaste to paste@{
+                    val target = nextFreeSlot() ?: return@paste
                     vm.animationPasteKeyframeFromClipboard(activeMenu.layer, target)
                     vm.animationSeek(target)
                 })

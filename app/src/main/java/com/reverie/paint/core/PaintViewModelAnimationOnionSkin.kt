@@ -108,23 +108,15 @@ internal fun PaintViewModel.animationToggleShiftTrace() {
     if (willActive) {
         anim.shiftTraceGestureMode = ShiftTraceGestureMode.ALIGN_FRAME
         animationFetchShiftTraceBitmaps()
-        if (anim.onionSkin) {
-            renderHandler?.post {
-                ReverieCoreBridge.setOnionSkinSuppressed(true)
-                doRender()
-            }
-        }
     } else {
         anim.shiftTracePrevBitmap?.recycle()
         anim.shiftTracePrevBitmap = null
         anim.shiftTraceNextBitmap?.recycle()
         anim.shiftTraceNextBitmap = null
-        if (anim.onionSkin) {
-            renderHandler?.post {
-                ReverieCoreBridge.setOnionSkinSuppressed(false)
-                doRender()
-            }
-        }
+    }
+    renderHandler?.post {
+        ReverieCoreBridge.setOnionSkinSuppressed(anim.isPlaying || anim.shiftTraceActive)
+        if (!anim.isPlaying) doRender()
     }
 }
 

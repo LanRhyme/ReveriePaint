@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +62,7 @@ import com.reverie.paint.core.animationCopyCurrentFrameTo
 import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationToggleFrameSelection
 import com.reverie.paint.core.frameThumbKey
+import com.reverie.paint.core.refreshFrameThumbs
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -108,6 +110,22 @@ internal fun TimelineFlipbookBar(
     }
     val circleStroke = remember(density) {
         Stroke(width = with(density) { 1.4.dp.toPx() })
+    }
+
+    // 长动画只取可见卡片。滑动结束再刷新, 不在播放或拖动期间逐帧排入渲染队列。
+    LaunchedEffect(listState, activeTrack, showThumbs) {
+        if (!showThumbs || activeTrack < 0) return@LaunchedEffect
+        snapshotFlow {
+            if (vm.anim.isPlaying || listState.isScrollInProgress) return@snapshotFlow null
+            val items = listState.layoutInfo.visibleItemsInfo
+            if (items.isEmpty()) null else items.first().index..items.last().index
+        }.collect { indices ->
+            if (indices != null) {
+                vm.anim.thumbRefresh.flipbookTrack = activeTrack
+                vm.anim.thumbRefresh.flipbookIndices = indices
+                vm.refreshFrameThumbs()
+            }
+        }
     }
 
     // 跟随当前播放帧自动滚动卡片到可见区

@@ -750,9 +750,7 @@ fun PaintingPage(
                 else -> {
                     val rad = Math.toRadians(tfState.rotation.toDouble())
                     val c = tfState.bounds.center
-                    if (tfState.rotation != 0f || tfState.scaleX != 1f || tfState.scaleY != 1f || tfState.tx != 0f ||
-                        tfState.ty != 0f || isCopyOnly
-                    ) {
+                    if (vm.transformSession.needsAffineCommit(tfState)) {
                         vm.applyTransform(
                             tfState.scaleX.toDouble(),
                             tfState.scaleY.toDouble(),
@@ -1018,9 +1016,7 @@ fun PaintingPage(
                     else -> {
                         val rad = Math.toRadians(tfState.rotation.toDouble())
                         val c = tfState.bounds.center
-                        if (tfState.rotation != 0f || tfState.scaleX != 1f || tfState.scaleY != 1f || tfState.tx != 0f ||
-                            tfState.ty != 0f || isCopyOnly
-                        ) {
+                        if (vm.transformSession.needsAffineCommit(tfState)) {
                             vm.applyTransform(
                                 tfState.scaleX.toDouble(),
                                 tfState.scaleY.toDouble(),

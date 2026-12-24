@@ -14,6 +14,41 @@ import com.reverie.paint.model.TimelineViewMode
 import java.io.File
 
 class AnimationStateResetTest {
+    @Test
+    fun `long timelines load visible cards and held rows independently of the playhead`() {
+        val refresh = FrameThumbRefresh()
+        val times = List(80) { it * 10 }
+        val cache = mapOf(1 to times, 2 to times)
+        refresh.flipbookTrack = 2
+        refresh.flipbookIndices = 78..80 // 末尾还有一个添加按钮
+        refresh.sheetRows = 455..463
+        fun visible(mode: TimelineViewMode) = refresh.visibleFrames(cache, mode, 124..135, 32).toSet()
+        val pinned = setOf(1 to 0, 2 to 0, 1 to 30, 2 to 30)
+        assertEquals(pinned + setOf(2 to 780, 2 to 790), visible(TimelineViewMode.FLIPBOOK))
+        assertEquals(pinned + setOf(1 to 450, 2 to 450, 1 to 460, 2 to 460), visible(TimelineViewMode.XSHEET))
+        assertEquals(pinned + setOf(1 to 120, 2 to 120, 1 to 130, 2 to 130), visible(TimelineViewMode.TIMELINE))
+        refresh.flipbookIndices = 88..92
+        assertEquals(pinned, visible(TimelineViewMode.FLIPBOOK))
+    }
+
+    @Test
+    fun `overlapping thumbnail requests wait for publication and merge into one refresh`() {
+        val anim = AnimationState()
+        val first = anim.thumbRefresh
+        assertTrue(first.begin())
+        assertFalse(first.begin())
+        assertFalse(first.begin())
+        assertTrue(first.finish())
+        assertTrue(first.begin())
+        assertFalse(first.finish())
+
+        assertTrue(first.begin())
+        anim.reset()
+        assertTrue(anim.thumbRefresh.begin())
+        assertFalse(first.finish())
+        assertFalse(anim.thumbRefresh.begin())
+        assertTrue(anim.thumbRefresh.finish())
+    }
 
     @Test
     fun `AnimationState reset returns all animation properties to clean defaults`() {
@@ -36,7 +71,6 @@ class AnimationStateResetTest {
         anim.selectedFrames = setOf(1, 2, 3)
         anim.isMultiSelectMode = true
         anim.scrollPx = 500f
-        anim.pendingAddedFrame = 10
         anim.emptyKeyframes = setOf(frameThumbKey(1, 3), frameThumbKey(2, 5))
         anim.layerOnionModes = mapOf(1 to 1, 2 to -1)
         anim.thumbRevision = 5
@@ -97,7 +131,6 @@ class AnimationStateResetTest {
         assertTrue(anim.selectedFrames.isEmpty())
         assertFalse(anim.isMultiSelectMode)
         assertEquals(0f, anim.scrollPx, 0.001f)
-        assertEquals(-1, anim.pendingAddedFrame)
         assertTrue(anim.emptyKeyframes.isEmpty())
         assertTrue(anim.layerOnionModes.isEmpty())
         assertEquals(0, anim.thumbRevision)

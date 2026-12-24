@@ -834,7 +834,7 @@ void ReverieCore::touchStrokeEnd()
     m_mirrorStrokeSeq = 0;
     m_mirrorLiveStarted = false;
     m_drawing = false;
-    invalidateCurrentFrameThumbs();
+    invalidateCurrentFrameThumbs(curNode);
 }
 
 void ReverieCore::touchStrokeCancel()
@@ -905,6 +905,7 @@ void ReverieCore::touchStrokeCancel()
         }
     }
     if (!cancelTempDirty.isEmpty() || cancelReverted) {
+        invalidateCurrentFrameThumbs(curNode);
         recompositeProjection();
         markDirty();
     }
@@ -2589,6 +2590,7 @@ void ReverieCore::commitStashedStrokePatch()
         }
         delete m_openRestoreTransaction;
         m_openRestoreTransaction = nullptr;
+        invalidateCurrentFrameThumbs();
     }
     if (m_openRestoreBeforeDev) {
         collabRecordLayerPixelEdit(m_currentLayer, m_openRestoreBeforeDev, m_strokeStash.bounds);

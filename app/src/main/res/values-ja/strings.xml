@@ -4810,6 +4810,7 @@
     <string name="anim_tab_media">レイヤー</string>
     <string name="anim_tab_camera">カメラ</string>
     <string name="anim_toast_frame_created">%1$d フレーム目に空白フレームを作成しました</string>
+    <string name="anim_toast_frame_duplicated">%1$d フレーム目に複製しました</string>
     <string name="anim_camera_current">現在のレンズ</string>
     <string name="anim_camera_hint">書き出しと再生の枠を設定します（描画ビューはそのまま）</string>
     <string name="anim_camera_box_label">書き出し範囲</string>

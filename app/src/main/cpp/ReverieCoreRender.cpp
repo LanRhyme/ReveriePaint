@@ -1218,6 +1218,7 @@ void ReverieCore::commitFillPreview()
     if (!m_fillPreview.active) return;
     if (m_fillPreview.txn) {
         finishPixelTransactionPtr(m_fillPreview.txn);
+        invalidateCurrentFrameThumbs();
         m_fillPreview.txn = nullptr;
     }
     if (!m_infiniteCanvas || !m_fillPreview.affected.isEmpty()) {

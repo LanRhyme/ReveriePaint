@@ -1005,20 +1005,18 @@ bool ReverieCore::renderKeyframeThumb(
             KisPaintDeviceSP tmp = new KisPaintDevice(cs);
             channel->writeToDevice(time, tmp);
 
-            // 与图层缩略图同风格: 只渲染该帧已绘制的区域 (精确内容 bounds 与
-            // 画布的交集), 缩放到整个缩略图尺寸, 保持长宽比并居中对齐。
-            // 空白帧 (无有效绘制内容) 保持完全透明。
+            // 所有帧用同一画布坐标系。按笔迹边界分别裁切会抹掉位移, 组轨道叠加也会错位。
+            // 在设备上直接缩采样, 避免为每个帧格创建整张画布大小的 QImage。
             const QRect canvasRect(0, 0, m_docWidth, m_docHeight);
             const QRect contentBounds = tmp->exactBounds().intersected(canvasRect);
             if (!contentBounds.isEmpty()) {
-                const QImage thumb = tmp->createThumbnail(
-                    w, h, Qt::KeepAspectRatio, KisThumbnailBoundsMode::Precise);
+                const QSize fit = canvasRect.size().scaled(w, h, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+                const QSize sample = fit.boundedTo(canvasRect.size());
+                const QImage thumb = tmp->createThumbnailUncached(sample.width(), sample.height(), canvasRect, 2.0);
                 if (!thumb.isNull()) {
                     QPainter p(&out);
-                    p.drawImage(
-                        QPointF((w - thumb.width()) / 2.0,
-                                (h - thumb.height()) / 2.0),
-                        thumb);
+                    p.drawImage(QRect((w - fit.width()) / 2, (h - fit.height()) / 2,
+                                      fit.width(), fit.height()), thumb);
                     p.end();
                 }
             } else if (key && key->hasContent()) {
@@ -1302,17 +1300,26 @@ private:
 
 } // namespace
 
-void ReverieCore::invalidateCurrentFrameThumbs()
+void ReverieCore::invalidateCurrentFrameThumbs(KisNode *changedNode)
 {
-    KisImageSP image = m_document;
-    if (!image || !image->animationInterface()->hasAnimation()) return;
-    const int time = image->animationInterface()->currentTime();
+    if (!m_document || !m_document->animationInterface()->hasAnimation()) return;
+    const int time = m_document->animationInterface()->currentTime();
+    const auto invalidateTrack = [&](int i) {
+        auto *ch = rasterChannelOf(nodeAtIndex(m_layers, i), false);
+        if (!ch) return;
+        // 延长曝光和克隆帧共享像素, 缓存键却各自使用实际关键帧的起点。
+        const int owner = ch->activeKeyframeTime(time);
+        if (owner < 0) return;
+        dirtyKeyframeThumb(i, owner);
+        const auto clones = ch->clonesOf(owner);
+        for (int t : clones) dirtyKeyframeThumb(i, t);
+    };
+    if (changedNode && nodeAtIndex(m_layers, m_currentLayer) == changedNode) {
+        invalidateTrack(m_currentLayer);
+        return;
+    }
     for (int i = 0; i < m_layers.size(); ++i) {
-        KisRasterKeyframeChannel *ch = rasterChannelOf(nodeAtIndex(m_layers, i), false);
-        if (!ch || ch->keyframeCount() == 0) continue;
-        // hold 语义: 当前时间无关键帧时, 内容属于前一个关键帧的曝光区间
-        const int owner = ch->keyframeAt(time) ? time : ch->previousKeyframeTime(time);
-        if (owner >= 0) dirtyKeyframeThumb(i, owner);
+        if (!changedNode || m_layers.at(i).node == changedNode) invalidateTrack(i);
     }
 }
 

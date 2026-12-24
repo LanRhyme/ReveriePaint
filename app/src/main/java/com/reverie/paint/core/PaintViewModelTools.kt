@@ -698,6 +698,7 @@ internal fun PaintViewModel.touchEnd(
             drainPendingStrokeBatchOnRenderThread()
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
+            onAnimationStrokeFinished()
             // 插件笔画事件旁路: 必须排在渲染线程同一条 FIFO 里, 否则 UI 线程先发的 END 会早于 start/move
             com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
             // 收尾点已全部交给引擎: 松开前缓冲, 接下来的帧照常失效主画布追平。
@@ -720,6 +721,7 @@ internal fun PaintViewModel.touchEnd(
             drainPendingStrokeBatchOnRenderThread()
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
+            onAnimationStrokeFinished()
             // 插件笔画事件旁路: 必须排在渲染线程同一条 FIFO 里, 否则 UI 线程先发的 END 会早于 start/move
             com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
             // 收尾点已全部交给引擎: 松开前缓冲, 接下来的帧照常失效主画布追平。
@@ -765,6 +767,7 @@ internal fun PaintViewModel.touchCancel() {
         refreshLayerThumbs()
     }) {
         ReverieCoreBridge.touchStrokeCancel()
+        onAnimationStrokeFinished()
         // 取消的笔画也要给插件一个结束事件, 否则插件侧永远停在 start 状态
         com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
         engineMirrorSeq = 0
@@ -936,6 +939,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
                 ReverieCoreBridge.endUndoMacro()
             } catch (_: Throwable) {}
             restoreOverrideNative()
+            onAnimationStrokeFinished()
             scheduleRender(immediate = true)
             mainHandler.post {
                 refreshLayerThumbs()

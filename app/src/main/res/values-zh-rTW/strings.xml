@@ -4805,6 +4805,7 @@
     <string name="anim_tab_media">圖層</string>
     <string name="anim_tab_camera">攝影機</string>
     <string name="anim_toast_frame_created">已在第 %1$d 幀新建空白幀</string>
+    <string name="anim_toast_frame_duplicated">已複製到第 %1$d 幀</string>
     <string name="anim_camera_current">目前鏡頭</string>
     <string name="anim_camera_hint">框定匯出與播放畫面，作畫檢視不受影響</string>
     <string name="anim_camera_box_label">匯出畫面</string>

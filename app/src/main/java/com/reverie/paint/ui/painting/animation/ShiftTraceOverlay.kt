@@ -43,7 +43,7 @@ internal fun ShiftTraceOverlay(
     flipY: Boolean = false,
     fitScale: Float,
 ) {
-    if (!vm.anim.shiftTraceActive) return
+    if (!vm.anim.shiftTraceActive || vm.anim.isPlaying) return
 
     val prevBmp = vm.anim.shiftTracePrevBitmap
     val nextBmp = vm.anim.shiftTraceNextBitmap

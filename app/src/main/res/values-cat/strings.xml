@@ -4805,6 +4805,7 @@
     <string name="anim_tab_media">图层</string>
     <string name="anim_tab_camera">相机</string>
     <string name="anim_toast_frame_created">在第 %1$d 帧揉好新空白纸啦</string>
+    <string name="anim_toast_frame_duplicated">已复制到第 %1$d 帧喵</string>
     <string name="anim_camera_current">现在镜头</string>
     <string name="anim_camera_hint">只框住导出和播放的画面，画画的时候视野不变喵</string>
     <string name="anim_camera_box_label">导出取景框</string>

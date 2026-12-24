@@ -180,6 +180,7 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     m_onionSuppressedPrev.clear();
     m_onionSkinLayerOverrides.clear();
     m_onionSkinActive = false;
+    m_onionSkinSuppressed = false;
     m_strokeParamsDragStarts.clear();
     m_backgroundColorDragging = false;
     endStrokeBatch();               // delete m_strokePainter
@@ -351,6 +352,7 @@ void ReverieCore::closeDocument()
     m_onionSuppressedPrev.clear();
     m_onionSkinLayerOverrides.clear();
     m_onionSkinActive = false;
+    m_onionSkinSuppressed = false;
 
     // Display pipeline: force full re-init on the next open (same as newDocument)
     m_renderBufW = -1;
@@ -947,12 +949,9 @@ void ReverieCore::bumpLayerThumbGen(KisNode *node)
         KisNodeSP p = n->parent();
         n = p ? p.data() : nullptr;
     }
-    // 笔画落笔同样使帧缩略图失效 (帧块里显示的是该帧当前画面)。
-    //
-    // 精准失效: 落笔只改**当前图层的当前帧**, 作废全部帧是逐帧作画最大的
-    // 隐藏开销 (时间轴打开时每抬一笔就把所有缩略图重渲染一遍)。图层结构
-    // 变化 (索引会错位) 的整体失效已由 syncLayersFromImage 出口负责。
-    dirtyKeyframeThumb(m_currentLayer, animationCurrentTime());
+    // 笔画批次中这里只刷新图层。帧缩略图及克隆帧统一在收笔或取消时失效,
+    // 避免每批触摸采样都查询关键帧和构造克隆集合。
+    if (node && !m_strokeBatchOpen) invalidateCurrentFrameThumbs(node);
 }
 
 

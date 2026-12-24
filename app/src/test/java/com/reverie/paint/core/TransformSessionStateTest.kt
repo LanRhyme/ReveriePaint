@@ -12,6 +12,22 @@ import org.junit.Test
 
 class TransformSessionStateTest {
     @Test
+    fun `paste and copy commit at the original position while an unchanged move cancels`() {
+        val session = TransformSessionState()
+        val state = TransformState()
+        assertFalse(session.needsAffineCommit(state))
+        session.clipboardBounds = intArrayOf(4, 5, 60, 20)
+        assertTrue(session.needsAffineCommit(state))
+        session.finishPreview(session.beginPreviewOperation())
+        assertFalse(session.needsAffineCommit(state))
+        session.begin(copyOnly = true, selectionPending = false)
+        assertTrue(session.needsAffineCommit(state))
+        session.resetForDocument()
+        state.tx = 1f
+        assertTrue(session.needsAffineCommit(state))
+    }
+
+    @Test
     fun `cancel restores the original axis across preview resets without reverting other guide settings`() {
         val session = TransformSessionState()
         val original = DrawingGuideConfig(

@@ -179,15 +179,6 @@ internal class AnimationState {
      */
     var thumbGen by mutableLongStateOf(0L)
 
-    /**
-     * animationAddKeyframe 的一次性落点 (-1 = 未新增)。
-     *
-     * 渲染线程写、主线程读; 用 @Volatile 保证可见性, 且刻意不做成 Compose state
-     * (它只在一次调用的首尾被读写, 不应触发重组)。
-     */
-    @Volatile
-    var pendingAddedFrame: Int = -1
-
     var deleteTrackRequest by mutableStateOf<TimelineDeleteRequest?>(null)
 
     /** 引擎真身汇报的空白关键帧集合: frameThumbKey(layerIndex, time) */
@@ -352,6 +343,8 @@ internal class AnimationState {
 
     /** 缩略图竞态重试集合: 引擎报有内容但渲染返回全透明 (笔画像素尚未落盘) 的帧 -> 已重试次数 */
     val thumbRetry = HashMap<Long, Int>()
+    var thumbRefresh = FrameThumbRefresh()
+        private set
 
     /** 引擎级帧剪贴板是否非空 (用于粘贴按钮可用性) */
     var hasFrameClipboard by mutableStateOf(false)
@@ -477,7 +470,6 @@ internal class AnimationState {
         frameThumbImages = emptyMap()
         frameThumbBitmapsForImages = emptyMap()
         thumbGen = 0L
-        pendingAddedFrame = -1
         deleteTrackRequest = null
         emptyKeyframes = emptySet()
         layerOnionModes = emptyMap()
@@ -509,6 +501,7 @@ internal class AnimationState {
         playbackCacheRev = -1
         prefetchGen.incrementAndGet()
         thumbRetry.clear()
+        thumbRefresh = FrameThumbRefresh()
         hasFrameClipboard = false
         audioClockFrame = -1
         audioClockAtMs = 0L
@@ -592,14 +585,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     }
     anim.lastFrameHold = holdsMap
 
-    val emptyArr = ReverieCoreBridge.animationEmptyKeyframes()
-    val emptySet = HashSet<Long>(emptyArr.size / 2)
-    var ei = 0
-    while (ei + 1 < emptyArr.size) {
-        emptySet.add(frameThumbKey(emptyArr[ei], emptyArr[ei + 1]))
-        ei += 2
-    }
-    anim.emptyKeyframes = emptySet
+    anim.emptyKeyframes = readEmptyKeyframes()
 
     val onionModesArr = ReverieCoreBridge.allLayerOnionSkinModes()
     val onionModesMap = HashMap<Int, Int>(onionModesArr.size / 2)
@@ -633,7 +619,9 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     // 不能把全局 anim.onionSkin 覆盖为 false，否则 UI 与 C++ m_onionSkinActive 会失步。
     val anyNativeOnion = ReverieCoreBridge.anyLayerOnionSkin()
     val curLayerPinnedOff = onionModesMap[ReverieCoreBridge.currentLayerIndex()] == -1
-    if (!anim.isPlaying && !anim.shiftTraceActive && (anyNativeOnion || !curLayerPinnedOff)) {
+    if (!anim.isPlaying && !anim.shiftTraceActive && !anim.isTemporaryOnionSkin &&
+        (anyNativeOnion || !curLayerPinnedOff)
+    ) {
         anim.onionSkin = anyNativeOnion
     }
     // 色板/强度也要还原: 它们存在 KisImageConfig (随工程持久化), 不回读的话
@@ -735,6 +723,24 @@ private fun PaintViewModel.readKeyframeCache(): Map<Int, List<Int>> {
         map[i] = ReverieCoreBridge.keyframeTimes(i).toList()
     }
     return map
+}
+
+private fun readEmptyKeyframes(): Set<Long> {
+    val emptyArr = ReverieCoreBridge.animationEmptyKeyframes()
+    val emptySet = HashSet<Long>(emptyArr.size / 2)
+    var ei = 0
+    while (ei + 1 < emptyArr.size) {
+        emptySet.add(frameThumbKey(emptyArr[ei], emptyArr[ei + 1]))
+        ei += 2
+    }
+    return emptySet
+}
+
+/** 渲染线程收笔后作废播放缓存, 时间轴按 revision 只重取引擎标记的脏帧。 */
+internal fun PaintViewModel.onAnimationStrokeFinished() {
+    if (!anim.enabled) return
+    anim.prefetchGen.incrementAndGet()
+    anim.revision++
 }
 
 /**
@@ -939,23 +945,24 @@ internal fun PaintViewModel.animationEnableTrack(layerIndex: Int) {
  * 的等价效果) —— Krita 建通道时会自动补 frame 0, 所以若不做这一步,
  * 光标停在 0 时点"空白/重复"永远是空操作, 用户会以为按钮坏了。
  *
- * @param duplicate true = 复制前一帧内容 (逐帧作画最高频操作), false = 空白帧
+ * @param duplicate true = 复制播放头当前显示的关键帧, false = 空白帧
  */
 internal fun PaintViewModel.animationAddKeyframe(
     layerIndex: Int = -1,
     duplicate: Boolean = false,
 ) {
     animationPause()
-    var changed = false
+    var placed = -1
     runCore(
         after = {
-            // 落点变化时把播放头跟过去, 让用户立刻看到新帧
-            val placed = anim.pendingAddedFrame
             if (placed >= 0) {
                 anim.currentTime = placed
-                showActionToast(getString(R.string.anim_toast_frame_created, placed + 1))
+                val message = if (duplicate) R.string.anim_toast_frame_duplicated else R.string.anim_toast_frame_created
+                showActionToast(getString(message, placed + 1))
+                notifyLayerChanged()
+            } else {
+                syncAnimationFromNativeAfter()
             }
-            if (changed) notifyLayerChanged() else syncAnimationFromNativeAfter()
         },
     ) {
         // 图层解析放在渲染线程: 见 selectedTrackIndex 的线程约束说明。
@@ -963,33 +970,23 @@ internal fun PaintViewModel.animationAddKeyframe(
         // 但不会崩溃); 正常情况下背景层之外至少有一个可动画图层。
         val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
         if (layer < 0) return@runCore
-        anim.pendingAddedFrame = -1
         if (!ReverieCoreBridge.layerAnimatable(layer)) return@runCore
-        if (!ReverieCoreBridge.layerAnimated(layer)) {
-            ReverieCoreBridge.enableLayerAnimation(layer)
-        }
-        // 从当前时间起找第一个没有关键帧的位置, 上限 512 帧防止病态循环
-        var time = ReverieCoreBridge.animationCurrentTime().coerceAtLeast(0)
-        val copySource = ReverieCoreBridge.keyframeTimes(layer).lastOrNull { it <= time }
-        var guard = 0
-        while (ReverieCoreBridge.hasKeyframe(layer, time) && guard < 512) {
-            time++
-            guard++
-        }
-        val storyboard = anim.storyboard.cues.isNotEmpty()
-        if (storyboard && !isStoryboardTrackOnRenderThread(layer)) {
+        if (!ReverieCoreBridge.layerAnimated(layer) && !ReverieCoreBridge.enableLayerAnimation(layer)) return@runCore
+        val insertion = AnimationCelPlan.insertion(
+            ReverieCoreBridge.keyframeTimes(layer),
+            ReverieCoreBridge.animationCurrentTime(),
+            duplicate,
+        ) ?: return@runCore
+        val time = insertion.time
+        if (anim.storyboard.cues.isNotEmpty() && !isStoryboardTrackOnRenderThread(layer)) {
             prepareAnimationCel(layer, time)
         }
-        val ok =
-            if (duplicate && storyboard && copySource != null) {
-                ReverieCoreBridge.copyKeyframe(layer, copySource, time)
-            } else if (duplicate) {
-                ReverieCoreBridge.addDuplicateKeyframe(layer, time)
-            } else {
-                ReverieCoreBridge.addKeyframe(layer, time)
-            }
+        val ok = if (insertion.source != null) {
+            ReverieCoreBridge.copyKeyframe(layer, insertion.source, time)
+        } else {
+            ReverieCoreBridge.addKeyframe(layer, time)
+        }
         if (ok) {
-            changed = true
             // 引擎播放头立刻跟到新帧 (不等 after/sync): 新帧可能落在
             // currentTime 之后 ("当前帧已有帧时自动落到下一个空位"), 引擎
             // 时间不动的话 UI 当前帧与引擎 currentTime 分叉 —— 设备的写入
@@ -1000,7 +997,7 @@ internal fun PaintViewModel.animationAddKeyframe(
             // 整笔丢弃 (用户看到"创建帧后第一次落笔画不上")。在这里同步切好,
             // 引擎与 UI 从此一致, 后续不会再有中途切时间。
             ReverieCoreBridge.setAnimationCurrentTime(time, false)
-            anim.pendingAddedFrame = time
+            placed = time
         }
     }
 }
@@ -1040,7 +1037,12 @@ internal fun PaintViewModel.ensureKeyframeForPaintOnRenderThread(): Boolean {
     if (layer < 0) return false
     // 轨道没开动画 = 用户没把这一层当动画层用, 不擅自开启
     if (!ReverieCoreBridge.layerAnimated(layer)) return false
-    val key = frameThumbKey(layer, curTime)
+    val owner = if (anim.manualKeyframes && anim.emptyKeyframes.isNotEmpty()) {
+        AnimationLayerOps.findActiveKeyframe(anim.keyframeCache[layer].orEmpty(), curTime) ?: curTime
+    } else {
+        curTime
+    }
+    val key = frameThumbKey(layer, owner)
     if (key in anim.emptyKeyframes) {
         anim.emptyKeyframes = anim.emptyKeyframes - key
     }
@@ -1076,25 +1078,19 @@ internal fun PaintViewModel.animationAddBlankKeyframeAt(
     if (layerIndex < 0) return
     runCore(after = { syncAnimationFromNativeAfter() }) {
         if (!ReverieCoreBridge.layerAnimatable(layerIndex)) return@runCore
-        if (!ReverieCoreBridge.layerAnimated(layerIndex)) {
-            ReverieCoreBridge.enableLayerAnimation(layerIndex)
+        if (!ReverieCoreBridge.layerAnimated(layerIndex) && !ReverieCoreBridge.enableLayerAnimation(layerIndex)) {
+            return@runCore
         }
-        var time = fromTime.coerceAtLeast(0)
-        if (exactSlot) {
-            if (ReverieCoreBridge.hasKeyframe(layerIndex, time)) return@runCore
-        } else {
-            var guard = 0
-            while (ReverieCoreBridge.hasKeyframe(layerIndex, time) && guard < 512) {
-                time++
-                guard++
-            }
-        }
+        val start = fromTime.coerceAtLeast(0)
+        val time = AnimationCelPlan.insertion(
+            ReverieCoreBridge.keyframeTimes(layerIndex), start, duplicate = false,
+        )?.time ?: return@runCore
+        if (exactSlot && time != start) return@runCore
         if (anim.storyboard.cues.isNotEmpty() && !isStoryboardTrackOnRenderThread(layerIndex)) {
             prepareAnimationCel(layerIndex, time)
         }
         if (ReverieCoreBridge.addKeyframe(layerIndex, time)) {
             ReverieCoreBridge.setAnimationCurrentTime(time, false)
-            anim.pendingAddedFrame = time
         }
     }
 }
@@ -1843,22 +1839,9 @@ internal fun PaintViewModel.animationGenerateInbetween(
     }
 }
 
-// ============================================================
-// 播放
-// ============================================================
-
-/**
- * 开始循环播放。
- *
- * 不走 runCore: 播放是连续的热路径, 每帧经 runCore 会额外绕一次主线程投递
- * (engine -> scheduleRender -> mainHandler), 在 24fps 下必然掉帧。
- * 这里直接投到 reverie-render 线程, 保持引擎调用不上 UI 线程 (铁律 2)。
- */
+/** 同步完成后由 syncAnimationFromNative 统一请求缩略图, 避免抢先读取旧的关键帧列表。 */
 internal fun PaintViewModel.syncAnimationFromNativeAfter() {
-    // syncAnimationFromNative 内部已保证单一写者 (非渲染线程调用会自行转投)
     syncAnimationFromNative()
-    // 缩略图刷新不依赖时间轴面板是否展开: 内容同步后主动催一次
-    mainHandler.post { refreshFrameThumbs() }
 }
 
 // ============================================================
@@ -2146,31 +2129,7 @@ internal fun frameThumbKey(
     time: Int,
 ): Long = (layerIndex.toLong() shl 32) or (time.toLong() and 0xFFFFFFFFL)
 
-/**
- * 把时间轴当前可见的帧渲染成缩略图。
- *
- * 在 reverie-render 线程上批量完成 (一次投递渲染多帧, 避免逐帧跨线程往返);
- * 渲染出的 Bitmap 通过 mainHandler 交回 UI 状态。引擎侧另有按 (图层, 帧号)
- * 的二级缓存, 所以重复请求同一帧几乎零成本。
- *
- * 代际号 [AnimationState.thumbGen] 与引擎 keyframeThumbGen() 对齐: 代际变化
- * (笔画落笔 / 关键帧增删改) 时既有的位图全部作废, 需要重取; 代际未变时
- * 屏幕外的旧位图保留, 这样就地平移不会反复重渲染。
- */
-/** 16x16 网格采样判断位图是否全透明 (竞态检测用, 非热路径) */
-private fun isBitmapTransparent(bmp: Bitmap): Boolean {
-    val w = bmp.width
-    val h = bmp.height
-    for (gy in 0 until 16) {
-        for (gx in 0 until 16) {
-            val x = (gx * w) / 16
-            val y = (gy * h) / 16
-            if ((bmp.getPixel(x, y) ushr 24) > 8) return false
-        }
-    }
-    return true
-}
-
+/** 主线程收集时间轴可见帧, 渲染线程批量绘制, 主线程发布快照。 */
 internal fun PaintViewModel.refreshFrameThumbs() {
     if (!anim.enabled || (!anim.showThumbnails && anim.storyboard.cues.isEmpty())) return
     // 调用频率是重点排查对象: 手势期间如果这个函数每秒被调上百次, 说明
@@ -2184,12 +2143,8 @@ internal fun PaintViewModel.refreshFrameThumbs() {
         )
     }
     val cache = anim.keyframeCache
-    // 关键帧缓存还没建立 (面板刚打开 / 首次同步尚未落地) 时,
-    // 先催一次引擎同步再退出。LaunchedEffect 会在 revision 自增后重跑。
-    if (cache.isEmpty()) {
-        syncAnimationFromNative()
-        return
-    }
+    // 同步完成会主动请求刷新。无栅格轨道时反向请求同步会形成无限循环。
+    if (cache.isEmpty()) return
 
     val fw = anim.frameWidthPx
     if (fw <= 0f) return
@@ -2202,16 +2157,19 @@ internal fun PaintViewModel.refreshFrameThumbs() {
     val step = fw
     val firstFrame: Int
     val lastFrame: Int
-    if (anim.timelineViewMode == TimelineViewMode.TIMELINE && viewportPx > 0f) {
+    if (viewportPx > 0f) {
         val margin = viewportPx * 0.5f
         firstFrame = ((scroll - margin) / step).toInt().coerceAtLeast(0)
         lastFrame = ((scroll + viewportPx + margin) / step).toInt().coerceAtLeast(firstFrame)
     } else {
-        // 翻书/摄影表不写多轨视口参数: 以播放头为中心取窗口, 否则首块缩略图永远不渲染
+        // 多轨视口尚未测量时先覆盖播放头附近。
         firstFrame = (anim.currentTime - 6).coerceAtLeast(0)
         lastFrame = anim.currentTime + 14
     }
 
+    val refresh = anim.thumbRefresh
+    if (!refresh.begin()) return
+    val session = documentTasks
     // 引擎代际在渲染线程读一次, 决定既有位图能否复用
     val currentGen = anim.thumbGen
     val existing = anim.frameThumbs
@@ -2227,39 +2185,19 @@ internal fun PaintViewModel.refreshFrameThumbs() {
     val retryAdd = HashMap<Long, Int>()
     val retryDone = HashSet<Long>()
 
-    // 收集可见范围内的所有 (图层, 帧); 是否需要真正渲染留到渲染线程按代际判断
-    val visible = ArrayList<Pair<Int, Int>>()
-    for ((layerIndex, times) in cache) {
-        val prior = times.lastOrNull { it <= firstFrame }
-        if (prior != null && prior !in firstFrame..lastFrame) {
-            visible.add(layerIndex to prior)
-        }
-        for (t in times) {
-            if (t < firstFrame || t > lastFrame) continue
-            visible.add(layerIndex to t)
-        }
-    }
-    // 保底: 小项目 (<=64 关键帧) 全量入列, 任何一格都不受视口窗口数学影响;
-    // 大项目仍走窗口 + 每轨首帧/播放头活动帧保底
-    val totalKeys = cache.values.sumOf { it.size }
-    if (totalKeys <= 64) {
-        visible.clear()
-        for ((layerIndex, times) in cache) {
-            for (t in times) visible.add(layerIndex to t)
-        }
-    } else {
-        for ((layerIndex, times) in cache) {
-            times.firstOrNull()?.let { visible.add(layerIndex to it) }
-            val active = times.lastOrNull { it <= anim.currentTime }
-            if (active != null) visible.add(layerIndex to active)
-        }
-    }
+    val visible = refresh.visibleFrames(cache, anim.timelineViewMode, firstFrame..lastFrame, anim.currentTime)
     for (k in retrySnapshot.keys) {
         visible.add((k ushr 32).toInt() to (k and 0xFFFFFFFFL).toInt())
     }
-    if (visible.isEmpty()) return
+    if (visible.isEmpty()) {
+        refresh.finish()
+        return
+    }
 
-    runCore(after = {}) {
+    runCore(render = false, after = {
+        if (refresh.finish() && anim.thumbRefresh === refresh) refreshFrameThumbs()
+    }) {
+        if (documentTasks !== session || anim.thumbRefresh !== refresh || anim.keyframeCache !== cache) return@runCore
         val gen = ReverieCoreBridge.keyframeThumbGen()
         val sameGen = gen == currentGen
         // 取走"精准失效"脏帧 (落笔 / 帧增删改 / 复制)。这些高频路径不再
@@ -2272,9 +2210,10 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             dirty.add(frameThumbKey(dirtyArr[di], dirtyArr[di + 1]))
             di += 2
         }
-        val merged = HashMap<Long, Bitmap>(existing)
+        // 跨代时屏外旧帧也不能复用, 否则滚动到它们时已不再有失效信号。
+        val merged = if (sameGen) HashMap(existing) else HashMap<Long, Bitmap>()
         var rendered = 0
-        var failed = 0
+        var checkedEmptyFrames: Set<Long>? = null
         // 脏帧内容已变: 先把 UI 侧旧位图剔掉。在可见范围内的脏帧由下面的
         // 循环重渲染; 不在范围内的 (用户滚走了) 也要保证滚回来时不命中
         // stale 旧图 —— 引擎缓存条目已被 dirtyKeyframeThumb 删除, 这里
@@ -2293,14 +2232,18 @@ internal fun PaintViewModel.refreshFrameThumbs() {
                     val nz = px.count { (it ushr 24) > 8 }
                     android.util.Log.d("ReveriePerf", "thumb layer=$layerIndex time=$time nonzero=$nz")
                 }
-                val hasContent = key !in emptySnapshot
-                if (hasContent && isBitmapTransparent(bmp)) {
+                val transparent = refresh.isTransparent(bmp)
+                // 只在缩略图与空白标记不一致时复核, 避免每次抬笔全量遍历关键帧。
+                if (checkedEmptyFrames == null && transparent != (key in emptySnapshot)) {
+                    checkedEmptyFrames = readEmptyKeyframes()
+                    anim.emptyKeyframes = checkedEmptyFrames
+                }
+                if (transparent && key !in (checkedEmptyFrames ?: emptySnapshot)) {
                     val prevTries = retrySnapshot[key] ?: 0
                     if (prevTries < MAX_THUMB_RETRIES) {
                         // 竞态: 笔画像素尚未落盘 → 不缓存透明结果, 进重试集合延迟重刷
                         retryAdd[key] = prevTries + 1
                         bmp.recycle()
-                        failed++
                     } else {
                         // 达到重试上限: 接受当前结果并退出重试, 避免死循环
                         retryDone.add(key)
@@ -2313,7 +2256,6 @@ internal fun PaintViewModel.refreshFrameThumbs() {
                     rendered++
                 }
             } else {
-                failed++
                 bmp.recycle()
             }
         }
@@ -2326,20 +2268,11 @@ internal fun PaintViewModel.refreshFrameThumbs() {
                 merged
             } else {
                 // 超限时只保留当前视图范围内的, 丢弃平移过去的旧帧。
-                // **必须 recycle 被丢弃的位图**: ARGB_8888 的 168x120 一张约
-                // 80KB, 不回收的话平移浏览长动画会持续吃掉几十 MB 堆,
-                // 直到 GC 介入才回收 —— 表现为"用一会儿就卡一下"。
-                // 回收前排掉还在新快照里被引用的那些 (同一 key 的位图可能同时
-                // 出现在 merged 和 keep 里)。
+                // 已发布的位图可能仍在拖拽预览或 HWUI 显示列表中, 这里只释放缓存引用。
                 val keep = HashMap<Long, Bitmap>()
                 for ((layerIndex, time) in visible) {
                     val k = frameThumbKey(layerIndex, time)
                     merged[k]?.let { keep[k] = it }
-                }
-                for ((k, bmp) in merged) {
-                    if (!keep.containsKey(k) && !bmp.isRecycled) {
-                        bmp.recycle()
-                    }
                 }
                 keep
             }
@@ -2363,6 +2296,7 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             bitmapsForImages[k] = bmp
         }
         mainHandler.post {
+            if (documentTasks !== session || anim.thumbRefresh !== refresh) return@post
             anim.thumbRetry.keys.retainAll(retrySnapshot.keys)
             anim.thumbRetry.putAll(retryAdd)
             anim.thumbRetry.keys.removeAll(retryDone)
@@ -2373,7 +2307,9 @@ internal fun PaintViewModel.refreshFrameThumbs() {
                     maxTries == 2 -> 250L
                     else -> 500L
                 }
-                mainHandler.postDelayed({ refreshFrameThumbs() }, delayMs)
+                mainHandler.postDelayed({
+                    if (anim.thumbRefresh === refresh) refreshFrameThumbs()
+                }, delayMs)
             }
             anim.thumbGen = gen
             anim.frameThumbs = snapshot

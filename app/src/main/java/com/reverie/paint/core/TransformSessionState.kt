@@ -28,6 +28,11 @@ internal class TransformSessionState {
     var selectionPending by mutableStateOf(false)
     var importPending by mutableStateOf(false)
 
+    // 原位粘贴的像素只存在于预览设备, 即便没有移动也需要提交。
+    fun needsAffineCommit(state: TransformState): Boolean =
+        clipboardBounds != null || copyOnly || state.rotation != 0f || state.scaleX != 1f ||
+            state.scaleY != 1f || state.tx != 0f || state.ty != 0f
+
     // Selection/import handoff precedes the canvas effect that starts the native preview.
     // While previewing, the layer's pixels can live only in the temporary transform device.
     val blocksLayerMerge get() = selectionPending || importPending || blocksHistory

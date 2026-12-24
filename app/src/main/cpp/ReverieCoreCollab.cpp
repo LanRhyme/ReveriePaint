@@ -5902,6 +5902,8 @@ void ReverieCore::finishPixelTransaction(KisTransaction &txn)
         KUndo2Command *cmd = txn.endAndTake();
         delete cmd;
     }
+    // 粘贴、贴图、填充等直接提交像素, 不经过笔画收尾。
+    invalidateCurrentFrameThumbs();
 }
 
 void ReverieCore::finishPixelTransactionPtr(KisTransaction *txn)

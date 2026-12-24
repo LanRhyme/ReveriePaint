@@ -17,6 +17,24 @@ data class RippleDeletePlan(
 
 /** Edits are bounded before changing pixels, so Krita's held exposure cannot leak to neighbours. */
 internal object AnimationCelPlan {
+    data class Insertion(val time: Int, val source: Int?)
+
+    /** Native key times are sorted. Resolve the held drawing before skipping occupied slots. */
+    fun insertion(times: IntArray, playhead: Int, duplicate: Boolean): Insertion? {
+        if (playhead !in 0 until Int.MAX_VALUE) return null
+        val index = times.binarySearch(playhead)
+        val owner = if (index >= 0) index else -index - 2
+        val source = if (duplicate) times.getOrNull(owner) ?: return null else null
+        var time = playhead
+        var i = index
+        while (i in times.indices && times[i] == time) {
+            if (time == Int.MAX_VALUE - 1) return null
+            time++
+            i++
+        }
+        return Insertion(time, source)
+    }
+
     data class Range(val start: Int, val endExclusive: Int)
 
     fun range(time: Int, shots: List<StoryboardFrame>): Range {

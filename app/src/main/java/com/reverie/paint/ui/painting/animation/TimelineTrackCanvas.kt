@@ -749,7 +749,8 @@ internal fun TimelineTrackArea(
                                             vm.anim.selectedTrack = hitLayer
                                             vm.animationSeek(hitTime)
 
-                                            val capturedThumb = thumbImages[frameThumbKey(hitLayer, hitTime)]
+                                            val key = frameThumbKey(hitLayer, hitTime)
+                                            val capturedThumb = vm.anim.frameThumbImages[key]
                                             val initialDx = lastChangePos.x - downPos.x
                                             dragDx = initialDx
                                             isDropping = false

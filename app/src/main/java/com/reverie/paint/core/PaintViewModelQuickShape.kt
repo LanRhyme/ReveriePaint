@@ -393,6 +393,7 @@ internal fun PaintViewModel.commitQuickShape(onFinished: ((Boolean) -> Unit)? = 
                 success = false
             }
         }
+        if (success) onAnimationStrokeFinished()
         ReverieCoreBridge.setStrokeReplaySeed(-1)
         renderQuickShapeInk(draft)
     }
@@ -465,6 +466,7 @@ internal fun PaintViewModel.cancelQuickShape() {
             }
             else -> {}
         }
+        if (closeEditor) onAnimationStrokeFinished()
         ReverieCoreBridge.setStrokeReplaySeed(-1)
         renderQuickShapeInk(draft)
     }

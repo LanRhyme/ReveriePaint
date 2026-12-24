@@ -371,6 +371,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
 
     recompositeProjection();
     markDirty();
+    invalidateCurrentFrameThumbs();
     pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Perspective Transform"), children));
     if (!collabBatch.isEmpty()) {
         collabRecordLayerPixelBatch(collabBatch);
@@ -524,6 +525,7 @@ bool ReverieCore::applyWarpMeshTransformLayers(
 
     recompositeProjection();
     markDirty();
+    invalidateCurrentFrameThumbs();
     pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Mesh Warp Transform"), children));
     if (!collabBatch.isEmpty()) {
         collabRecordLayerPixelBatch(collabBatch);
@@ -978,6 +980,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
 
     recompositeProjection();
     markDirty();
+    invalidateCurrentFrameThumbs();
     pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Transform"), children));
     if (!collabBatch.isEmpty()) {
         collabRecordLayerPixelBatch(collabBatch);

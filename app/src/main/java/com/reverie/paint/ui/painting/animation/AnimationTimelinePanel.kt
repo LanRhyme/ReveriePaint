@@ -154,6 +154,8 @@ internal fun AnimationTimelinePanel(
 
     LaunchedEffect(
         vm.anim.enabled,
+        vm.anim.showThumbnails,
+        viewMode,
         vm.anim.revision,
         vm.anim.thumbRevision,
         vm.anim.thumbGen,

@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +65,7 @@ import com.reverie.paint.core.animationToggleFrameSelection
 import com.reverie.paint.core.frameThumbKey
 import com.reverie.paint.core.playbackEndFrame
 import com.reverie.paint.core.playbackStartFrame
+import com.reverie.paint.core.refreshFrameThumbs
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.ui.theme.Morandi
@@ -122,6 +124,20 @@ internal fun TimelineXSheet(
     val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
     var viewportHPx by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(vScroll, viewportHPx, rowPx, showThumbs) {
+        if (!showThumbs || viewportHPx <= 0f || rowPx <= 0f) return@LaunchedEffect
+        snapshotFlow {
+            if (vm.anim.isPlaying || vScroll.isScrollInProgress) return@snapshotFlow null
+            val top = vScroll.value
+            (top / rowPx).toInt()..((top + viewportHPx) / rowPx).toInt()
+        }.collect { rows ->
+            if (rows != null) {
+                vm.anim.thumbRefresh.sheetRows = rows
+                vm.refreshFrameThumbs()
+            }
+        }
+    }
 
     // 当前帧变化时自动滚到可见区 (播放中用瞬时滚动, 避免动画追不上帧率)
     LaunchedEffect(currentTime, rowPx, viewportHPx, rowCount) {

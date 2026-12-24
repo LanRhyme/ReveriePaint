@@ -8,6 +8,26 @@ import org.junit.Test
 import java.util.TreeMap
 
 class AnimationCelPlanTest {
+    @Test
+    fun `duplicate reads the selected drawing before finding the next free slot`() {
+        val times = intArrayOf(0, 3, 4, 5, 6, 9)
+        assertEquals(AnimationCelPlan.Insertion(7, 4), AnimationCelPlan.insertion(times, 4, true))
+        assertEquals(AnimationCelPlan.Insertion(7, null), AnimationCelPlan.insertion(times, 4, false))
+        assertEquals(AnimationCelPlan.Insertion(8, 6), AnimationCelPlan.insertion(times, 8, true))
+        assertEquals(AnimationCelPlan.Insertion(10, 9), AnimationCelPlan.insertion(times, 9, true))
+        assertEquals(AnimationCelPlan.Insertion(600, 0), AnimationCelPlan.insertion(IntArray(600) { it }, 0, true))
+    }
+
+    @Test
+    fun `insertion rejects missing copy sources and overflowing destinations`() {
+        assertNull(AnimationCelPlan.insertion(intArrayOf(5), 0, true))
+        assertNull(AnimationCelPlan.insertion(intArrayOf(), 0, true))
+        assertEquals(AnimationCelPlan.Insertion(0, null), AnimationCelPlan.insertion(intArrayOf(), 0, false))
+        assertNull(AnimationCelPlan.insertion(intArrayOf(), -1, false))
+        assertNull(AnimationCelPlan.insertion(intArrayOf(Int.MAX_VALUE - 1), Int.MAX_VALUE - 1, true))
+        assertNull(AnimationCelPlan.insertion(intArrayOf(), Int.MAX_VALUE, false))
+    }
+
     /** A held-exposure model: matches the native keyframe contract, including its last-key guard. */
     private class Track(vararg keys: Pair<Int, String>) {
         val frames = TreeMap<Int, String>().apply { putAll(keys.toMap()) }

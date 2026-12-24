@@ -42,6 +42,7 @@ internal fun PaintViewModel.animationPlay() {
     startAnimAudio(initialFrame)
     startAudioClockSampler(gen)
     renderHandler?.post {
+        if (!anim.isPlaying || gen != anim.playGen) return@post
         // 播放时不显示洋葱皮: 与引擎同线程串行下发, 保证第一帧渲染前生效;
         // 暂停/停止经 animationPause 投递还原。
         ReverieCoreBridge.setOnionSkinSuppressed(true)
@@ -55,6 +56,8 @@ internal fun PaintViewModel.animationPlay() {
             anim.playbackProxyH = ph
         }
         anim.playbackCacheRev = anim.revision
+        // 首帧也必须用干净的代理帧替换编辑画面, 不能等到第一次步进才擦除洋葱皮。
+        displayPlaybackFrame(initialFrame)
         val intervalNanos = 1_000_000_000L / anim.framerate.coerceIn(1, 240)
         val firstDeadlineNanos = System.nanoTime() + intervalNanos
         renderHandler?.postDelayed(
@@ -73,7 +76,7 @@ internal fun PaintViewModel.animationPause() {
     // 恢复洋葱皮并重新渲染当前静止帧 (全分辨率)。代理帧缓存保留:
     // 体积小 (长边 ≤1280), 续播/预取直接命中, 内容变更由 revision 校验作废。
     renderHandler?.post {
-        ReverieCoreBridge.setOnionSkinSuppressed(false)
+        ReverieCoreBridge.setOnionSkinSuppressed(anim.shiftTraceActive)
         displayBufferInvalid = true
         doRender()
     }
@@ -91,6 +94,7 @@ internal fun PaintViewModel.animationPause() {
  */
 internal fun PaintViewModel.stopAnimationPlaybackForPageExit() {
     if (anim.isPlaying) animationPause()
+    if (anim.shiftTraceActive) renderHandler?.post { ReverieCoreBridge.setOnionSkinSuppressed(false) }
     stopAnimAudio()
     AudioWaveformExtractor.stopScrub()
     // 代理帧缓存跨暂停保留供续播, 但离页必须释放: 否则画廊/回放页期间仍占着帧缓存预算
@@ -428,7 +432,7 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
     // 兜底: 步进链只能在绘画页运行。离开绘画页的路径都会显式停播, 这里再挡
     // 一次, 保证页面外的异常路径也不会残留按帧率渲染的"静音视频"式活动。
     if (currentPage != Page.PAINTING) {
-        mainHandler.post { animationPause() }
+        mainHandler.post { if (gen == anim.playGen) animationPause() }
         return
     }
 
@@ -457,7 +461,7 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
     }
     anim.playbackDirection = step.nextDirection
     if (step.shouldStop) {
-        mainHandler.post { animationPause() }
+        mainHandler.post { if (gen == anim.playGen) animationPause() }
         return
     }
     val next = if (seq.isNotEmpty()) seq[step.nextFrame] else step.nextFrame
@@ -477,6 +481,44 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
         }
     }
 
+    displayPlaybackFrame(next)
+
+    if (anim.playbackMode == AnimationPlaybackMode.ONCE && next >= end) {
+        // 单次播放到达终点: 渲染完此最后一帧后停在最后一帧并暂停
+        mainHandler.post { if (gen == anim.playGen) animationPause() }
+        return
+    }
+
+    // 按纳秒绝对截止时间步进 (如 24fps = 41.67ms), 消除 1000/fps 整数截断与
+    // Handler 唤醒抖动的累积漂移; 若首轮重帧超时则从当前时刻重新锚定, 避免突发连跳帧。
+    val intervalNanos = 1_000_000_000L / anim.framerate.coerceIn(1, 240)
+    val nowNanos = System.nanoTime()
+    var nextDeadlineNanos = (targetDeadlineNanos + intervalNanos).coerceAtLeast(nowNanos)
+    // 音频主时钟校正: 渲染超时/唤醒抖动会让视频步进逐渐落后音频。以最近一次音频
+    // 采样外推的"音频当前帧"为基准, 微调下一帧截止时间 (每步最多收敛半个帧间隔,
+    // 渐变追平不跳帧); 无活跃音频 (audioClockFrame < 0) 时完全不介入。
+    val clockFrame = anim.audioClockFrame
+    if (clockFrame >= 0 && anim.playbackSequence.isEmpty()) {
+        val fps = anim.framerate.coerceIn(1, 240)
+        val elapsedMs = android.os.SystemClock.elapsedRealtime() - anim.audioClockAtMs
+        val audioNowFrame = clockFrame + elapsedMs * fps / 1000.0
+        val driftFrames = audioNowFrame - next
+        if (kotlin.math.abs(driftFrames) >= 1.0) {
+            val halfIntervalMs = intervalNanos / 2_000_000.0
+            val corrMs = (driftFrames * 1000.0 / fps).coerceIn(-halfIntervalMs, halfIntervalMs)
+            nextDeadlineNanos = (nextDeadlineNanos - (corrMs * 1_000_000).toLong()).coerceAtLeast(nowNanos)
+            PerfTrace.tick("anim.audio.correct")
+        }
+    }
+    val delayMs = (nextDeadlineNanos - nowNanos) / 1_000_000L
+    renderHandler?.postDelayed({ animationStep(gen, nextDeadlineNanos) }, delayMs)
+}
+
+// ============================================================
+// 代理分辨率播放帧: 渲染 / 缓存回收 / 空闲预取
+// ============================================================
+
+private fun PaintViewModel.displayPlaybackFrame(next: Int) {
     ReverieCoreBridge.setAnimationCurrentTime(next, false)
     anim.currentTime = next
 
@@ -512,41 +554,7 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
         }
         invalidateCanvasForPlayback()
     }
-
-    if (anim.playbackMode == AnimationPlaybackMode.ONCE && next >= end) {
-        // 单次播放到达终点: 渲染完此最后一帧后停在最后一帧并暂停
-        mainHandler.post { animationPause() }
-        return
-    }
-
-    // 按纳秒绝对截止时间步进 (如 24fps = 41.67ms), 消除 1000/fps 整数截断与
-    // Handler 唤醒抖动的累积漂移; 若首轮重帧超时则从当前时刻重新锚定, 避免突发连跳帧。
-    val intervalNanos = 1_000_000_000L / anim.framerate.coerceIn(1, 240)
-    val nowNanos = System.nanoTime()
-    var nextDeadlineNanos = (targetDeadlineNanos + intervalNanos).coerceAtLeast(nowNanos)
-    // 音频主时钟校正: 渲染超时/唤醒抖动会让视频步进逐渐落后音频。以最近一次音频
-    // 采样外推的"音频当前帧"为基准, 微调下一帧截止时间 (每步最多收敛半个帧间隔,
-    // 渐变追平不跳帧); 无活跃音频 (audioClockFrame < 0) 时完全不介入。
-    val clockFrame = anim.audioClockFrame
-    if (clockFrame >= 0 && anim.playbackSequence.isEmpty()) {
-        val fps = anim.framerate.coerceIn(1, 240)
-        val elapsedMs = android.os.SystemClock.elapsedRealtime() - anim.audioClockAtMs
-        val audioNowFrame = clockFrame + elapsedMs * fps / 1000.0
-        val driftFrames = audioNowFrame - next
-        if (kotlin.math.abs(driftFrames) >= 1.0) {
-            val halfIntervalMs = intervalNanos / 2_000_000.0
-            val corrMs = (driftFrames * 1000.0 / fps).coerceIn(-halfIntervalMs, halfIntervalMs)
-            nextDeadlineNanos = (nextDeadlineNanos - (corrMs * 1_000_000).toLong()).coerceAtLeast(nowNanos)
-            PerfTrace.tick("anim.audio.correct")
-        }
-    }
-    val delayMs = (nextDeadlineNanos - nowNanos) / 1_000_000L
-    renderHandler?.postDelayed({ animationStep(gen, nextDeadlineNanos) }, delayMs)
 }
-
-// ============================================================
-// 代理分辨率播放帧: 渲染 / 缓存回收 / 空闲预取
-// ============================================================
 
 /** 播放帧上屏: 与旧整图路径相同的硬件失效出口 (零 Handler hop)。 */
 private fun PaintViewModel.invalidateCanvasForPlayback() {
@@ -604,7 +612,11 @@ internal fun PaintViewModel.schedulePlaybackPrefetch() {
 
 private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
     if (gen != anim.prefetchGen.get() || anim.isPlaying || !anim.enabled) return
-    if (anim.shiftTraceActive || isStrokeRenderActive() || pendingCoreOps.get() > 0) return
+    if (anim.shiftTraceActive || transformSession.blocksLayerMerge || canvasEditBusy ||
+        isStrokeRenderActive() || pendingCoreOps.get() > 0
+    ) return
+    // 编辑投影带洋葱皮时不能写入播放缓存。按实际图层开关判断, 也覆盖临时透光和固定轨道。
+    if (ReverieCoreBridge.anyLayerOnionSkin()) return
     if (anim.playbackProxyW <= 0 || anim.playbackProxyH <= 0) {
         val (pw, ph) = AnimationPlaybackModel.proxySize(renderW, renderH)
         anim.playbackProxyW = pw
