@@ -824,6 +824,116 @@ describe('房间配置更新、保存权限与断线恢复', () => {
   });
 });
 
+describe('画布同步与房主交接', () => {
+  const receive = (socket, type, ms) => socket.waitFor((m) => m.type === type, ms);
+
+  async function peer(room, id, canvasReady, peerToken) {
+    const socket = await client.connect({ roomCode: room.roomCode, name: id, peerId: id, canvasReady, peerToken });
+    socket.welcome = await receive(socket, 'welcome');
+    assert.ok(socket.welcome);
+    return socket;
+  }
+
+  it('撤回待审批请求后，迟到的批准不能再让申请人入房', async () => {
+    const room = await openRoom(client, { requireApproval: true });
+    const waiter = await peer(room, 'p_waiter', false);
+    assert.equal((await receive(room.host, 'join_request')).peer.peerId, waiter.peerId);
+    waiter.send({ type: 'leave' });
+    assert.equal((await receive(room.host, 'join_cancelled')).peerId, waiter.peerId);
+    room.host.send({ type: 'approve', targetPeerId: waiter.peerId });
+    const guest = await peer(room, 'p_guest', false);
+    room.host.send({ type: 'approve', targetPeerId: guest.peerId });
+    const admitted = await receive(guest, 'admitted');
+    assert.equal(admitted.canvasReady, false);
+    assert.equal(admitted.peers.length, 2);
+    assert.ok(!waiter.types().includes('admitted'));
+    for (const s of [room.host, waiter, guest]) s.close();
+  });
+
+  it('首位成员冷启动重连没有画布，无人发起认领时自动交给下一位已同步成员', async () => {
+    const room = await openRoom(client);
+    const first = await peer(room, 'p_first', true);
+    const next = await peer(room, 'p_next', false);
+    next.send({ type: 'canvas_ready', ready: true });
+    first.close();
+    assert.ok(await receive(next, 'peer_offline'));
+    const back = await peer(room, first.peerId, false, first.welcome.peerToken);
+    assert.equal(back.welcome.canvasReady, false);
+    assert.equal(back.welcome.peers[1].peerId, first.peerId);
+    room.host.close();
+    assert.ok(await receive(next, 'host_offline'));
+    assert.equal((await receive(next, 'host_promoted', 11000)).hostPeerId, next.peerId);
+    assert.equal((await receive(back, 'host_changed')).hostPeerId, next.peerId);
+    assert.ok(!back.types().includes('host_promoted'));
+    back.close();
+    next.close();
+  });
+
+  it('宽限期内房主回归取消接管，重新同步的成员不能接收手动交接或自动晋升', async () => {
+    const room = await openRoom(client);
+    const loading = await peer(room, 'p_loading', true);
+    const other = await peer(room, 'p_ready', true);
+    room.host.close();
+    assert.ok(await receive(other, 'host_offline'));
+    const host = await client.connect({
+      roomCode: room.roomCode, peerId: room.host.peerId, role: 'host', token: room.hostToken, name: 'Host',
+    });
+    assert.ok(await receive(loading, 'host_online'));
+    loading.send({ type: 'canvas_ready', ready: false });
+    loading.send({ type: 'signal', to: host.peerId, payload: { synced: false } });
+    assert.ok(await receive(host, 'signal'));
+    host.send({ type: 'handoff_host', newHostPeerId: loading.peerId });
+    assert.equal((await receive(host, 'error')).code, 'invalid_new_host');
+    await sleep(7200);
+    assert.equal((await client.roomInfo(room.roomCode)).body.hostPeerId, host.peerId);
+    host.send({ type: 'leave' });
+    assert.equal((await receive(other, 'host_promoted')).hostPeerId, other.peerId);
+    assert.equal((await receive(loading, 'host_changed')).hostPeerId, other.peerId);
+    loading.close();
+    other.close();
+  });
+
+  it('旧客户端可越过未同步的首位成员认领，未就绪者本人不能认领', async () => {
+    const room = await openRoom(client);
+    const loading = await peer(room, 'p_cold', false);
+    const legacy = await peer(room, 'p_legacy');
+    room.host.close();
+    assert.ok(await receive(legacy, 'host_offline'));
+    await sleep(5250);
+    loading.send({ type: 'claim_host' });
+    assert.equal((await receive(loading, 'error')).code, 'not_next_in_line');
+    legacy.send({ type: 'claim_host' });
+    assert.equal((await receive(legacy, 'host_promoted')).hostPeerId, legacy.peerId);
+    loading.close();
+    legacy.close();
+  });
+
+  it('房主离开时无人就绪，后续完成同步时唤醒交接', async () => {
+    const room = await openRoom(client);
+    const loading = await peer(room, 'p_loading', false);
+    room.host.send({ type: 'leave' });
+    assert.ok(await receive(loading, 'peer_left'));
+    assert.ok(!loading.types().includes('host_promoted'));
+    loading.send({ type: 'canvas_ready', ready: true });
+    assert.equal((await receive(loading, 'host_promoted', 11000)).hostPeerId, loading.peerId);
+    loading.close();
+  });
+
+  it('首位旧客户端未认领时，不因其他人正在加载就强制交接给它', async () => {
+    const room = await openRoom(client);
+    const legacy = await peer(room, 'p_legacy');
+    const loading = await peer(room, 'p_loading', false);
+    room.host.close();
+    assert.ok(await receive(legacy, 'host_offline'));
+    assert.equal(await receive(legacy, 'host_promoted', 8100), null);
+    loading.send({ type: 'canvas_ready', ready: true });
+    assert.equal((await receive(loading, 'host_promoted')).hostPeerId, loading.peerId);
+    assert.equal((await receive(legacy, 'host_changed')).hostPeerId, loading.peerId);
+    legacy.close();
+    loading.close();
+  });
+});
+
 describe('投票移出', () => {
   const start = (targetPeerId) => ({ type: 'start_kick_vote', targetPeerId });
   const ballot = (vote, approve = true) => ({ type: 'cast_kick_vote', voteId: vote.voteId, approve });
@@ -1007,9 +1117,10 @@ describe('投票移出', () => {
     }), true);
     for (const peer of [a, c, room.host]) peer.close();
   });
-  it('在线房主被移出时新房主接收待审批名单，旧凭据作废', async () => {
+  it('投票移出房主时跳过未同步成员，新房主接收待审批名单，旧凭据作废', async () => {
     const room = await openRoom(client);
-    const a = await join(room, 'elected');
+    const loading = await join(room, 'loading', { canvasReady: false });
+    const a = await join(room, 'elected', { canvasReady: true });
     const b = await join(room, 'voter');
     room.host.send({ type: 'update_room', requireApproval: true });
     assert.ok(await receive(a, 'room_updated'));
@@ -1028,6 +1139,8 @@ describe('投票移出', () => {
     assert.ok(await receive(room.host, 'kicked'));
     const promoted = await receive(a, 'host_promoted');
     assert.equal(promoted.hostPeerId, a.peerId);
+    assert.equal((await receive(loading, 'host_changed')).hostPeerId, a.peerId);
+    assert.ok(!loading.types().includes('host_promoted'));
     assert.notEqual(promoted.hostToken, room.hostToken);
     assert.equal((await receive(a, 'join_request')).peer.peerId, pending.peerId);
     assert.ok(!pending.types().includes('kick_vote_started'));
@@ -1039,7 +1152,7 @@ describe('投票移出', () => {
     assert.equal(await client.connectExpectReject({
       roomCode: room.roomCode, peerId: room.host.peerId, name: 'Host', role: 'host', token: room.hostToken,
     }), true);
-    for (const peer of [a, b, pending, room.host]) peer.close();
+    for (const peer of [loading, a, b, pending, room.host]) peer.close();
   });
 
   it('发起者和投票者离房后名单不变，移出最后的房主后房间被回收', async () => {

@@ -5150,6 +5150,7 @@
     <string name="collab_prune_failed">Could not isolate your layers. Saving was stopped</string>
     <string name="collab_confirm_kick_title">Remove Member?</string>
     <string name="collab_confirm_kick_desc">Remove %1$s? They cannot rejoin this room. Their layers will become shared</string>
+    <string name="collab_handoff_unavailable">Choose an online member who has finished syncing the canvas</string>
     <string name="collab_confirm_handoff_title">Transfer Host Role?</string>
     <string name="collab_confirm_handoff_desc">"%1$s" will become host and gain approval, kick, and room-closing control</string>
     <string name="collab_confirm_discard_title">Exit Without Saving?</string>

@@ -343,6 +343,7 @@ internal class DocumentTasks {
 }
 
 internal fun PaintViewModel.resetDocumentTasks() {
+    cancelPendingCollabJoinForDocumentSwitch()
     val previous = documentTasks
     documentTasks = DocumentTasks()
     collab.filteringExitLayers = false

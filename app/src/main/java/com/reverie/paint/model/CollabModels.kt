@@ -278,6 +278,19 @@ data class CollabLayerDescriptor(
     val hasLocalSpecialContent: Boolean = false,
 )
 
+internal enum class CollabExitAction {
+    KEEP_LOCAL, CLOSE_PLACEHOLDER, SAVE_ALL, SAVE_OWN;
+
+    companion object {
+        fun resolve(roomDocument: Boolean, hasArtwork: Boolean, policy: CollabSavePolicy, kicked: Boolean) = when {
+            !roomDocument -> KEEP_LOCAL
+            !hasArtwork -> CLOSE_PLACEHOLDER
+            kicked || policy == CollabSavePolicy.OWN_ONLY -> SAVE_OWN
+            else -> SAVE_ALL
+        }
+    }
+}
+
 /** Magma 图层所有权与写入权限纯规则 */
 object CollabPermissionPolicy {
     /**

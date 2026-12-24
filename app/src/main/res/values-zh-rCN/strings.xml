@@ -5061,6 +5061,7 @@
     <string name="collab_prune_failed">无法安全分离本人图层，已停止保存</string>
     <string name="collab_confirm_kick_title">确认移出成员</string>
     <string name="collab_confirm_kick_desc">移出「%1$s」后，对方无法再次加入本房间，其图层将转为公共图层</string>
+    <string name="collab_handoff_unavailable">请选择已在线并完成画布同步的成员</string>
     <string name="collab_confirm_handoff_title">确认转交房主</string>
     <string name="collab_confirm_handoff_desc">转交后「%1$s」将成为新房主并接管踢人、审批与解散房间权限</string>
     <string name="collab_confirm_discard_title">确认不保存直接退出</string>

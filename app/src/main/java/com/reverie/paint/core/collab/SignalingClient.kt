@@ -74,9 +74,15 @@ interface SignalingEventListener {
 
     fun onRoomUpdated(settings: CollabRoomSettingsSnapshot) {}
     fun onJoinRequest(request: CollabPendingRequest)
+    fun onJoinCancelled(peerId: String)
     fun onPeerJoined(peer: CollabPeer)
     fun onPeerLeft(peerId: String, reason: String, voteId: String, targetName: String)
-    fun onModerationState(supported: Boolean, vote: CollabKickVote?, removed: Set<String>)
+    fun onModerationState(
+        supported: Boolean,
+        vote: CollabKickVote?,
+        removed: Set<String>,
+        canvasReady: Boolean?,
+    )
     fun onVoteStarted(vote: CollabKickVote)
     fun onVoteFailed(voteId: String, targetName: String)
     fun onPeerOffline(peerId: String)
@@ -285,6 +291,7 @@ class SignalingClient(
         password: String?,
         listener: SignalingEventListener,
         peerToken: String? = null,
+        canvasReady: Boolean = role == CollabRole.HOST,
     ) {
         disconnect()
         val cleanBase = normalizeBaseUrl(baseUrl)
@@ -297,6 +304,7 @@ class SignalingClient(
         val urlBuilder = httpUrl.newBuilder()
             .addQueryParameter("peerId", peerId)
             .addQueryParameter(INFINITE_CANVAS_CAPABILITY, "1")
+            .addQueryParameter("canvasReady", if (canvasReady) "1" else "0")
             .addQueryParameter("role", if (role == CollabRole.HOST) "host" else "peer")
             .addQueryParameter("name", name)
         if (!hostToken.isNullOrEmpty() && role == CollabRole.HOST) {
@@ -385,6 +393,9 @@ class SignalingClient(
 
     fun claimHost(): Boolean =
         sendJson(JSONObject().apply { put("type", "claim_host") })
+
+    fun setCanvasReady(ready: Boolean): Boolean =
+        sendJson(JSONObject().put("type", "canvas_ready").put("ready", ready))
 
     fun updateRoom(
         isPublic: Boolean,
@@ -549,6 +560,7 @@ class SignalingClient(
                 )
             }
             "room_updated" -> listener.onRoomUpdated(parseRoomSettings(msg))
+            "join_cancelled" -> listener.onJoinCancelled(msg.optString("peerId"))
             "join_request" -> {
                 val p = msg.optJSONObject("peer") ?: return
                 listener.onJoinRequest(
@@ -616,6 +628,7 @@ class SignalingClient(
                 msg.optBoolean("kickVoting", false),
                 CollabKickVote.parse(msg.optJSONObject("kickVote"), android.os.SystemClock.elapsedRealtime()),
                 removed,
+                msg.opt("canvasReady") as? Boolean,
             )
         }
     }

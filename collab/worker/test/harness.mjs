@@ -220,10 +220,11 @@ export class WorkerClient {
   /** 建立信令连接; 握手被拒 (4xx) 时抛错 */
   connect({
     roomCode, peerId, name, role = 'peer', token = '', peerToken = '', password = '',
-    timeoutMs = 10000, supportsInfiniteCanvas = false,
+    timeoutMs = 10000, supportsInfiniteCanvas = false, canvasReady,
   }) {
     const q = new URLSearchParams({ peerId, role, name });
     if (supportsInfiniteCanvas) q.set('infiniteCanvas', '1');
+    if (canvasReady !== undefined) q.set('canvasReady', canvasReady ? '1' : '0');
     if (token) q.set('token', token);
     if (peerToken) q.set('pt', peerToken);
     if (password) q.set('pw', password);

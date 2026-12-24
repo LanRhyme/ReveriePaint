@@ -12,6 +12,21 @@ import org.junit.Test
 
 class CollabModelsTest {
     @Test
+    fun `a late room exit never prunes a local document or offers to save a placeholder`() {
+        for (policy in CollabSavePolicy.entries) {
+            for (kicked in listOf(false, true)) {
+                for (loaded in listOf(false, true)) {
+                    assertEquals(CollabExitAction.KEEP_LOCAL, CollabExitAction.resolve(false, loaded, policy, kicked))
+                }
+                assertEquals(CollabExitAction.CLOSE_PLACEHOLDER, CollabExitAction.resolve(true, false, policy, kicked))
+            }
+            assertEquals(CollabExitAction.SAVE_OWN, CollabExitAction.resolve(true, true, policy, kicked = true))
+        }
+        assertEquals(CollabExitAction.SAVE_ALL, CollabExitAction.resolve(true, true, CollabSavePolicy.ALL, false))
+        assertEquals(CollabExitAction.SAVE_OWN, CollabExitAction.resolve(true, true, CollabSavePolicy.OWN_ONLY, false))
+    }
+
+    @Test
     fun `only a peer can start from an empty placeholder`() {
         assertTrue(CollabTopologyPolicy.canStartDocumentSession("peer", "host", false))
         assertTrue(CollabTopologyPolicy.canStartDocumentSession("host", "host", true))

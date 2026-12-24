@@ -72,8 +72,13 @@ class SignalingCanvasTest {
                 val url = (base + nextRequest().first).toHttpUrl()
                 assertEquals("/c/v1/rooms/ABC234/ws", url.encodedPath)
                 assertEquals("1", url.queryParameter("infiniteCanvas"))
+                assertEquals(if (role == CollabRole.HOST) "1" else "0", url.queryParameter("canvasReady"))
                 assertEquals("peer", url.queryParameter("pt"))
             }
+            client.connectWebSocket(
+                base, "ABC234", "p_test0001", CollabRole.PEER, null, "Test", null, listener, "peer", canvasReady = true,
+            )
+            assertEquals("1", (base + nextRequest().first).toHttpUrl().queryParameter("canvasReady"))
         } finally {
             client.disconnect()
         }
