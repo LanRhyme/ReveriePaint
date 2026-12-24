@@ -14,7 +14,37 @@ import org.junit.Test
 
 class MonetThemeTest {
     @Test
-    fun `manual colors use light and dark Material primary tones without losing the seed`() {
+    fun `custom accents preserve exact RGB even when they match a preset seed`() {
+        val blue = Color(0xFF004CFF)
+        val preset = Color(0xFF879ED1)
+        for (dark in listOf(true, false)) {
+            assertEquals(blue, resolveAccent(blue, dark, custom = true))
+            assertEquals(preset, resolveAccent(preset, dark, custom = true))
+            assertEquals(monetPrimary(preset, dark), resolveAccent(preset, dark, custom = false))
+            assertNotEquals(preset, resolveAccent(preset, dark, custom = false))
+            assertEquals(Color.Red, resolveAccent(blue, dark, custom = true, wallpaperPrimary = Color.Red))
+            assertEquals(Color.Red, resolveAccent(preset, dark, custom = false, wallpaperPrimary = Color.Red))
+        }
+    }
+
+    @Test
+    fun `custom colors keep readable text without changing the accent`() {
+        val samples = listOf(
+            Color.Blue, Color(0xFF3366FF), Color(0xFF0066FF), Color.Red, Color(0xFF777777), Color.Black, Color.White,
+        )
+        for (manual in samples) {
+            for (dark in listOf(false, true)) {
+                val colors = buildThemeColors(dark, resolveAccent(manual, dark, custom = true))
+                assertEquals(manual, colors.accent)
+                val a = colors.accent.luminance()
+                val b = colors.onAccent.luminance()
+                assertTrue("foreground over $manual", (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f) >= 4.5f)
+            }
+        }
+    }
+
+    @Test
+    fun `Monet maps seeds to stable light and dark primary tones`() {
         val seeds = PresetAccentSwatches.map { Color(it.drop(1).toInt(16) or 0xFF000000.toInt()) } +
             listOf(Color.Red, Color.Green, Color.Blue, Color.Yellow, Color(0xFF102038), Color(0xFFFFF0EA))
         for (seed in seeds) {

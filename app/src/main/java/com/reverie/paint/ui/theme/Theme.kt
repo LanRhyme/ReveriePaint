@@ -31,6 +31,7 @@ import com.reverie.paint.model.CanvasPreset
 import com.reverie.paint.model.MAX_CORNER_SCALE
 import com.reverie.paint.model.MIN_CORNER_SCALE
 import com.reverie.paint.model.ThemeStyle
+import com.reverie.paint.model.accentPresets
 
 /**
  * All UI colors as a data class so a theme system (light / dark / accent /
@@ -196,7 +197,7 @@ fun optimalTextColor(
     return hslToColor(hue, tintSat, 0.18f)
 }
 
-/** Resolve a user seed once, just as the system resolves a wallpaper into a Material primary. */
+/** Adapt a preset to the active light or dark theme. */
 internal fun monetPrimary(seed: Color, isDark: Boolean): Color {
     val source = Hct.fromInt(seed.toArgb())
     // A gray seed has no meaningful hue. Expanding its chroma would invent a color.
@@ -208,10 +209,14 @@ internal fun monetPrimary(seed: Color, isDark: Boolean): Color {
     return Color(scheme.primary)
 }
 
-/**
- * Computes the semantic onAccent color for the given accent color.
- */
-fun computeOnAccent(accent: Color): Color = optimalTextColor(accent)
+/** A custom accent can have any luminance. Adjust the foreground without changing the selected color. */
+fun computeOnAccent(accent: Color): Color {
+    val preferred = optimalTextColor(accent)
+    val background = accent.luminance() + 0.05f
+    val foreground = preferred.luminance() + 0.05f
+    if (maxOf(background, foreground) >= 4.5f * minOf(background, foreground)) return preferred
+    return if (background / 0.05f >= 4.5f) Color.Black else Color.White
+}
 
 /**
  * Convenience extension to compute the optimal foreground text/icon color for this background.
@@ -640,7 +645,14 @@ fun buildThemeColors(
     )
 }
 
-/** Wallpaper colors are already tone-mapped by Android. Only manual seeds need local generation. */
+/** Android resolves wallpaper colors. Only built-in presets need tone mapping. */
+internal fun resolveAccent(
+    manual: Color,
+    isDark: Boolean,
+    custom: Boolean,
+    wallpaperPrimary: Color? = null,
+): Color = wallpaperPrimary ?: if (custom) manual else monetPrimary(manual, isDark)
+
 fun getMonetColors(
     context: Context,
     isDark: Boolean = true,
@@ -648,6 +660,7 @@ fun getMonetColors(
     contrast: String = "STANDARD",
     style: String = ThemeStyle.MORANDI_TINTED,
     followWallpaper: Boolean = true,
+    customAccent: Boolean = false,
 ): AppColors {
     val wallpaperPrimary = if (followWallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         try {
@@ -659,7 +672,7 @@ fun getMonetColors(
     } else {
         null
     }
-    val primary = wallpaperPrimary ?: monetPrimary(fallbackAccent, isDark)
+    val primary = resolveAccent(fallbackAccent, isDark, customAccent, wallpaperPrimary)
     return buildThemeColors(isDark, primary, contrast, style)
 }
 
@@ -737,18 +750,7 @@ val ColorSwatches =
         "#000000",
     )
 
-val PresetAccentSwatches =
-    listOf(
-        "#879ED1",
-        "#768A5A",
-        "#A8B490",
-        "#BDB79A",
-        "#BDA989",
-        "#8A665A",
-        "#BD8D8B",
-        "#9D8BC9",
-        "#625A8A",
-    )
+val PresetAccentSwatches = accentPresets
 
 /** Parse a "#rrggbb" hex string into a Compose Color. */
 fun parseColor(hex: String): Color = Color(android.graphics.Color.parseColor(hex))

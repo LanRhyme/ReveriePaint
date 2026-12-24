@@ -2271,10 +2271,10 @@
     <string name="theme_monet_summary">システム壁紙と Material You からテーマカラーを自動抽出</string>
     <string name="theme_monet_unsupported">Android 12 以降が必要です</string>
     <string name="theme_category_accent">アクセントカラー</string>
-    <string name="theme_accent_palette_monet">プリセットカラー（モネ適用中）</string>
+    <string name="theme_accent_palette_monet">アクセントカラー（壁紙に連動）</string>
     <string name="theme_accent_palette">アクセントカラーパレット</string>
-    <string name="theme_monet_override_hint">下のカラーをタップするとモネを無効化し、指定のモランディカラーを適用します</string>
-    <string name="theme_accent_desc">ボタン、スライダー、ハイライトに適用されます（デフォルトは低彩度のモランディカラー）</string>
+    <string name="theme_monet_override_hint">プリセットまたはカスタムカラーを選ぶと壁紙との連動がオフになります</string>
+    <string name="theme_accent_desc">プリセットはライト・ダークモードに合わせて調整されます。カスタムカラーは選んだ色のままです</string>
     <string name="theme_category_canvas_bg">キャンバスワークスペース背景</string>
     <string name="theme_canvas_bg_title">ワークスペースの背景色</string>
     <string name="theme_canvas_bg_desc">ペイントおよびタイムラプス再生画面でキャンバス周囲の背景色をカスタマイズ</string>

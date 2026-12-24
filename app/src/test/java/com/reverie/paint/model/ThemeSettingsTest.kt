@@ -11,6 +11,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeSettingsTest {
+    @Test
+    fun `legacy accents distinguish custom colors from presets regardless of case`() {
+        for (hex in accentPresets) {
+            assertTrue(isAccentHex(hex))
+            assertFalse(isCustomAccent(hex.lowercase()))
+        }
+        assertTrue(isCustomAccent("#004CFF"))
+        assertTrue(isAccentHex("#004cff"))
+        for (bad in listOf("", "#fff", "#FF004CFF", "004CFF", "#12GG34", "#12345 ")) {
+            assertFalse(isAccentHex(bad))
+        }
+    }
+
 
     @Test
     fun `canvas background color hex parsing and resolution logic`() {

@@ -2350,10 +2350,10 @@
     <string name="theme_monet_summary">跟着系统壁纸和 Material You 动态取主题色喵</string>
     <string name="theme_monet_unsupported">要 Android 12 及以上才支持</string>
     <string name="theme_category_accent">主色调</string>
-    <string name="theme_accent_palette_monet">预设色调 (莫奈接管中)</string>
+    <string name="theme_accent_palette_monet">强调色（跟随壁纸）</string>
     <string name="theme_accent_palette">强调色色板</string>
-    <string name="theme_monet_override_hint">点下面的色块就能关掉莫奈取色，改用指定的莫兰迪色喵</string>
-    <string name="theme_accent_desc">用在按钮、滑块和高亮上，默认走低饱和莫兰迪色喵</string>
+    <string name="theme_monet_override_hint">选了预设色或自定义颜色，就不再跟着壁纸变啦</string>
+    <string name="theme_accent_desc">预设色会跟着深浅模式变，自定义颜色保持原色喵</string>
     <string name="theme_category_canvas_bg">画布工作区背景</string>
     <string name="theme_canvas_bg_title">工作区底色</string>
     <string name="theme_canvas_bg_desc">自定义绘画与回放界面里，画布四周工作区的底色喵</string>

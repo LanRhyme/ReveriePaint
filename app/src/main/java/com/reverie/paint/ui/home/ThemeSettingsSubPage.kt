@@ -208,7 +208,9 @@ private fun ThemeColorSettings(vm: PaintViewModel) {
                     selected = vm.accentColorHex.takeUnless { wallpaper },
                     initialHex = vm.accentColorHex,
                     customTitle = stringResource(R.string.color_custom),
-                    onSelect = vm::updateAccentColor,
+                    customSelected = !wallpaper && vm.customAccent,
+                    onSelect = { vm.updateAccentColor(it, custom = false) },
+                    onCustomSelect = { vm.updateAccentColor(it, custom = true) },
                 )
             },
         )
@@ -243,7 +245,9 @@ private fun ThemeSwatches(
     initialHex: String,
     customTitle: String,
     canvas: Boolean = false,
+    customSelected: Boolean = selected != null && presets.none { it.equals(selected, ignoreCase = true) },
     onSelect: (String) -> Unit,
+    onCustomSelect: (String) -> Unit = onSelect,
 ) {
     var showPicker by remember { mutableStateOf(false) }
     var anchor by remember { mutableStateOf<Rect?>(null) }
@@ -272,18 +276,17 @@ private fun ThemeSwatches(
                 color = color,
                 description = hex,
                 onClick = { onSelect(hex) },
-                selected = hex.equals(selected, ignoreCase = true),
+                selected = !customSelected && hex.equals(selected, ignoreCase = true),
             )
         }
         item {
-            val custom = selected != null && presets.none { it.equals(selected, ignoreCase = true) }
-            val color = if (canvas && custom) parseColorHexOrDefault(initialHex, colors.panelHi) else colors.accent
+            val color = if (customSelected) parseColorHexOrDefault(initialHex, colors.panelHi) else colors.accent
             RevoSettingColorSwatch(
                 color = color,
                 description = customTitle,
                 onClick = { showPicker = true },
                 modifier = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() },
-                selected = custom,
+                selected = customSelected,
                 custom = true,
             )
         }
@@ -294,7 +297,7 @@ private fun ThemeSwatches(
             initialHex = initialHex,
             anchorBounds = anchor,
             onColorConfirmed = {
-                onSelect(it)
+                onCustomSelect(it)
                 showPicker = false
             },
             onDismiss = { showPicker = false },

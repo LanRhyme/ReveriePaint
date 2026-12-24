@@ -266,9 +266,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         canvasOpenWaveEnabled = prefs.getBoolean("canvasOpenWaveEnabled", true) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        accentColorHex = prefs.getString("accentColor", null)
-            ?.takeIf { it.length == 7 && it.startsWith('#') && it.drop(1).all { c -> c.digitToIntOrNull(16) != null } }
-            ?: "#879ED1"
+        val savedAccent = prefs.getString(PREF_ACCENT_COLOR, null)?.takeIf(::isAccentHex)
+        accentColorHex = savedAccent ?: DEFAULT_ACCENT_HEX
+        customAccent = savedAccent != null && prefs.getBoolean(PREF_CUSTOM_ACCENT, isCustomAccent(savedAccent))
         canvasBgColorHex = prefs.getString("canvasBgColor", "DEFAULT") ?: "DEFAULT"
         fitCanvasToEdges = prefs.getBoolean("fit_canvas_to_edges", false)
         canvasGridEnabled = prefs.getBoolean("canvas_grid_enabled", true)

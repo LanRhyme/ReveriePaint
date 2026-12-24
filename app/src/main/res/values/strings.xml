@@ -3422,10 +3422,10 @@
     <string name="theme_monet_summary">Extract theme colors dynamically from system wallpaper and Material You</string>
     <string name="theme_monet_unsupported">Requires Android 12 or above</string>
     <string name="theme_category_accent">Primary Color</string>
-    <string name="theme_accent_palette_monet">Preset Tones (Managed by Monet)</string>
+    <string name="theme_accent_palette_monet">Accent color (wallpaper)</string>
     <string name="theme_accent_palette">Accent Palette</string>
-    <string name="theme_monet_override_hint">Choose a color below to use it instead of your wallpaper for the theme</string>
-    <string name="theme_accent_desc">Monet adapts your chosen color to light and dark modes for buttons, sliders and highlights</string>
+    <string name="theme_monet_override_hint">Choosing a preset or custom color turns off wallpaper colors</string>
+    <string name="theme_accent_desc">Presets adapt to light and dark modes. Custom colors stay as selected.</string>
     <string name="theme_category_canvas_bg">Canvas Workspace Background</string>
     <string name="theme_canvas_bg_title">Workspace Background</string>
     <string name="theme_canvas_bg_desc">Customize the workspace color surrounding the canvas in painting and replay</string>

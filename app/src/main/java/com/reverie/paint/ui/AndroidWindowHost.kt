@@ -22,6 +22,7 @@ internal class AndroidWindowHost(private val activity: MainActivity) : WindowHos
         themeContrast: String,
         themeStyle: String,
         canvasBgColorHex: String,
+        customAccent: Boolean,
     ) {
         val baseTheme = getMonetColors(
             context,
@@ -30,6 +31,7 @@ internal class AndroidWindowHost(private val activity: MainActivity) : WindowHos
             contrast = themeContrast,
             style = themeStyle,
             followWallpaper = monetEnabled,
+            customAccent = customAccent,
         )
         Theme.current = if (canvasBgColorHex.isNotBlank() && canvasBgColorHex != "DEFAULT") {
             try {

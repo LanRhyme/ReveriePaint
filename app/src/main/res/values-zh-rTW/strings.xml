@@ -2266,10 +2266,10 @@
     <string name="theme_monet_summary">跟隨系統桌布與 Material You 動態提取介面主題色</string>
     <string name="theme_monet_unsupported">需要 Android 12 及以上系統支援</string>
     <string name="theme_category_accent">主色調</string>
-    <string name="theme_accent_palette_monet">預設色調 (莫奈接管中)</string>
+    <string name="theme_accent_palette_monet">強調色（跟隨桌布）</string>
     <string name="theme_accent_palette">強調色色板</string>
-    <string name="theme_monet_override_hint">點選下方色塊可關閉莫奈取色並應用指定莫蘭迪色</string>
-    <string name="theme_accent_desc">應用於按鈕、滑塊及高亮強調色，預設採用低飽和莫蘭迪色</string>
+    <string name="theme_monet_override_hint">選擇預設色或自訂顏色後，將不再跟隨桌布</string>
+    <string name="theme_accent_desc">預設色會配合深淺模式調整，自訂顏色保留原色</string>
     <string name="theme_category_canvas_bg">畫布工作區背景</string>
     <string name="theme_canvas_bg_title">工作區底色</string>
     <string name="theme_canvas_bg_desc">自定義繪畫與回放介面中畫布周圍工作區的底色</string>

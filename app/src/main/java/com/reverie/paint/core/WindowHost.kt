@@ -17,6 +17,7 @@ internal interface WindowHost {
         themeContrast: String,
         themeStyle: String,
         canvasBgColorHex: String,
+        customAccent: Boolean = false,
     )
 
     fun applyCornerScale(scale: Float)

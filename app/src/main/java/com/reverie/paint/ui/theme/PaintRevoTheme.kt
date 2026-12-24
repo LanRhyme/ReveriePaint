@@ -53,7 +53,7 @@ internal fun paintRevoStyle(vm: PaintViewModel) = paintRevoStyle(
     blurEnabled = vm.blurBackground && RevoTheme.supportsBlur,
 )
 
-// AndroidWindowHost 已解析壁纸或手选种子，主色和卡片圆角都应直接传递
+// AndroidWindowHost 已解析壁纸、预设或自定义颜色，主色和卡片圆角都应直接传递
 internal fun paintRevoStyle(
     dark: Boolean,
     primary: Color,
