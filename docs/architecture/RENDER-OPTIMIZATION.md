@@ -55,8 +55,8 @@
 渲染完成后发布本帧脏区快照([`publishRenderDirtySnapshot()`](../app/src/main/java/com/reverie/paint/core/PaintViewModel.kt:3047)) →
 视图侧映射成屏幕矩形做局部 `postInvalidate`([`invalidateFromRender()`](../app/src/main/java/com/reverie/paint/ui/painting/canvas/CanvasTouchView.kt:1074))。
 
-- 脏区 → 屏幕矩形按 `1 + 1/scale` 在位图空间外扩再映射(画布位图走 GPU 双线性采样, 脏区之外的源
-  像素影响范围随放大倍数增长), 屏幕空间再外扩 1px; 由 `CanvasViewTransformTest` 锁死。
+- 脏区按 `1 + 1/scale` 在位图空间外扩后映射到屏幕，再外扩 1px，覆盖过滤和取整影响的邻近像素。
+  映射范围由 `CanvasViewTransformTest` 验证。
 - [`canPartialInvalidate()`](../app/src/main/java/com/reverie/paint/ui/painting/canvas/CanvasTouchView.kt:1107)
   **安全条件不满足一律回退整屏**(宁可多画一次, 不允许边缘残影): 画布旋转 / 像素网格可见 / 覆盖面板
   打开 / 光标或预测或镜像笔迹活动 / 变换会话进行中 / 回放页或动画播放中 / 脏区超过视口一半。
@@ -79,6 +79,30 @@ Android 侧 `Bitmap` 一旦被写入, HWUI 下次绘制会把**整张**纹理重
   路径零分配; 变换预览的 `Matrix`/`Path`/`Rect` 由 `remember` 复用, 拖动期间零分配。
 - 画笔颜色解析缓存(字符串 → `Paint`), 压力曲线按 1/256 量化缓存(原落笔期间每帧一次 JNI), 吸色由
   `getPixel` 改为复用数组 + `getPixels`。
+
+### 2.5 显示瓦片的缩放采样
+
+Android 13 及以上的硬件画布通过 [TileSampler](../../app/src/main/java/com/reverie/paint/ui/painting/canvas/TileSampler.kt)
+处理显示瓦片。缩小时按一个屏幕像素覆盖的纹理面积加权，采样区域的边长为
+`min(2 × 边界宽度, 1 / (实际缩放比例 × 窗口采样步长))`。实际缩放比例包含适屏缩放，普通画布的步长为 1，
+无限画布使用当前显示窗口的步长。每个轴上合并相邻像素的权重，通常读取 2×2 次，边长超过 3 时读取 3×3 次。
+放大、常规缩小和大幅缩小各自使用独立的着色器，按需编译并复用。采样面积上限为 4×4，极细的线条仍可能丢失。
+
+[DisplayTileGrid](../../app/src/main/java/com/reverie/paint/model/DisplayTileGrid.kt) 在内部边界两侧各保留
+2 像素。普通画布在旧系统或两圈边界超过内存预算时保留 1 像素，将采样面积限制在 2×2。
+一圈边界也超预算时才回退到整图缓冲。绘制时只覆盖逻辑瓦片，写入时同步刷新含有该区域的所有相邻位图。
+放大插值开启时收窄混色过渡，
+关闭时保持最近邻。旧系统、软件画布（包括低延迟前缓冲的临时笔迹）或着色器不可用时沿用平台过滤。
+文档、导出与动画播放代理帧不经过这套瓦片采样。
+
+连续变换视口或更新瓦片时，若两次绘制间隔达到 25 ms，暂用平台过滤。判断连续操作时，视口变换允许
+最长 300 ms 的间隔，单独更新瓦片允许最长 120 ms 的间隔。手势停稳 120 ms 后补画清晰帧。
+已回退的连续绘制会在最后一次瓦片更新后等待 240 ms，避免引擎分批发布笔迹时反复切换过滤。
+只有光标变化的刷新不会延长等待。
+
+回归时在白底上每隔 4 像素画一条 1 像素黑色竖线，缩到 25% 后每次平移 0.25 屏幕像素，
+停稳后线条区域的灰度应稳定在 191 附近。另在四块瓦片交点左上方第二个像素落笔、撤销、重做，
+检查四份边界像素同步更新，旋转后半透明区域不应出现深浅接缝。
 
 ## 3. 保存管线(.revp)
 

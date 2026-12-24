@@ -178,15 +178,35 @@ class DisplayTileGridTest {
         // 用户实测无法操作的那份文档: 6400x10240 = 65.5MP = 250MB, 单张瓦片仍只有 1MB。
         // 旧规则 (>100MB 整图阈值) 会把它推给"全幅位图 + 2048 分块副本"的整图路径。
         assertTrue(DisplayTileGrid.shouldUse(6400, 10240, 6400, 10240, false, false))
-        assertEquals(6424L * 10278L * 4L, DisplayTileGrid.displayBytes(6400, 10240))
+        assertEquals(6448L * 10316L * 4L, DisplayTileGrid.displayBytes(6400, 10240))
         // 6000x6000 = 137MB 也在预算内
         assertTrue(DisplayTileGrid.shouldUse(6000, 6000, 6000, 6000, false, false))
     }
 
     @Test
+    fun `narrow gutters preserve large canvases at the memory limit and devices without area sampling`() {
+        val w = 8192
+        val h = 10100
+        val budget = DisplayTileGrid.DEFAULT_TILE_BUDGET_BYTES
+        val narrow = DisplayTileGrid.displayBytes(w, h, 1)
+        val wide = DisplayTileGrid.displayBytes(w, h)
+        assertTrue(narrow < budget && wide > budget)
+        assertTrue(DisplayTileGrid.shouldUse(w, h, w, h, false, false, budget))
+        val grid = checkNotNull(DisplayTileGrid.forBudget(w, h, budget, wideFilter = true))
+        assertEquals(1, grid.border)
+        assertEquals(514, grid.bufferWidth(1))
+        assertEquals(1, DisplayTileGrid.forBudget(w, h, narrow, true)?.border)
+        assertEquals(1, DisplayTileGrid.forBudget(w, h, wide, false)?.border)
+        assertEquals(2, DisplayTileGrid.forBudget(w, h, wide, true)?.border)
+        assertFalse(DisplayTileGrid.shouldUse(w, h, w, h, false, false, narrow - 1))
+        assertTrue(DisplayTileGrid.forBudget(w, h, narrow - 1, true) == null)
+        assertTrue(DisplayTileGrid.forBudget(0, h, budget, true) == null)
+    }
+
+    @Test
     fun `canvas beyond the tile budget falls back to the full image path`() {
         // 10000x20000 = 764MB: 瓦片网格也要 764MB, 不能赌一把分配。
-        assertEquals(10038L * 20078L * 4L, DisplayTileGrid.displayBytes(10000, 20000))
+        assertEquals(10076L * 20156L * 4L, DisplayTileGrid.displayBytes(10000, 20000))
         assertFalse(DisplayTileGrid.shouldUse(10000, 20000, 10000, 20000, false, false))
         // 预算可以按进程参数收紧 (A/B 与低内存设备)
         assertFalse(DisplayTileGrid.shouldUse(6400, 10240, 6400, 10240, false, false, budgetBytes = 64L shl 20))
@@ -203,10 +223,10 @@ class DisplayTileGridTest {
         for (ty in 0 until g.rows) {
             for (tx in 0 until g.cols) {
                 val rect = g.tileRect(tx, ty)
-                assertEquals(maxOf(0, rect[0] - 1), g.bufferLeft(tx))
-                assertEquals(maxOf(0, rect[1] - 1), g.bufferTop(ty))
-                assertEquals(minOf(g.width, rect[2] + 1), g.bufferLeft(tx) + g.bufferWidth(tx))
-                assertEquals(minOf(g.height, rect[3] + 1), g.bufferTop(ty) + g.bufferHeight(ty))
+                assertEquals(maxOf(0, rect[0] - 2), g.bufferLeft(tx))
+                assertEquals(maxOf(0, rect[1] - 2), g.bufferTop(ty))
+                assertEquals(minOf(g.width, rect[2] + 2), g.bufferLeft(tx) + g.bufferWidth(tx))
+                assertEquals(minOf(g.height, rect[3] + 2), g.bufferTop(ty) + g.bufferHeight(ty))
                 pixels += g.bufferWidth(tx).toLong() * g.bufferHeight(ty)
             }
         }

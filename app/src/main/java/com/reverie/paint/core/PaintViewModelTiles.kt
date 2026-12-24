@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.SystemClock
 import com.reverie.paint.model.DisplayTileGrid
 import com.reverie.paint.model.InfiniteTileWindow
@@ -431,8 +432,9 @@ private fun PaintViewModel.ensureDisplayTileGrid(w: Int, h: Int): PublishedTiles
     ) {
         return staged
     }
-    val grid = DisplayTileGrid(w, h)
-    if (grid.isEmpty) return null
+    val grid = DisplayTileGrid.forBudget(
+        w, h, DisplayTileFlags.budgetBytes, wideFilter = Build.VERSION.SDK_INT >= 33,
+    ) ?: return null
     // 大画布上一次分配失败常常只是瞬时压力 (加载峰值 / 旧文档还没回收): 先回收一轮再试一次,
     // 两次都失败才熔断。否则一次瞬时 OOM 会把这份文档永久钉在最差的整图路径上。
     var arr: AtomicReferenceArray<Bitmap?>? = null
@@ -474,7 +476,7 @@ private fun PaintViewModel.ensureDisplayTileGrid(w: Int, h: Int): PublishedTiles
         // 大画布上这行是"到底走了哪条路径、要多少显存"的唯一证据 (250MB 级文档尤其需要)。
         PerfTrace.log(
             "displayTiles grid=${grid.width}x${grid.height} tiles=${grid.tileCount} " +
-                "bytes=${DisplayTileGrid.displayBytes(w, h) / (1024L * 1024L)}MB " +
+                "bytes=${DisplayTileGrid.displayBytes(w, h, grid.border) / (1024L * 1024L)}MB " +
                 "budget=${DisplayTileFlags.budgetBytes / (1024L * 1024L)}MB",
         )
     }

@@ -219,7 +219,7 @@ internal fun CanvasTouchView.releaseLargeBitmapTiles() {
  * 视口外的瓦片连绘制命令都不发: 没被画过的位图不会被 HWUI 建纹理, 真正滚进视口时才上传;
  * 已上传又没被重写的瓦片则直接命中纹理缓存。
  */
-internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: com.reverie.paint.core.PublishedTiles) {
+internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: PublishedTiles, scale: Float, revision: Long) {
     val grid = tiles.bufferGrid
     ensureViewTransform()
     visibleBitmapBounds(boundsScratch)
@@ -275,6 +275,14 @@ internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: com.reverie
         canvas.translate(window.left - tiles.grid.width / 2f, window.top - tiles.grid.height / 2f)
         canvas.scale(window.sample.toFloat(), window.sample.toFloat())
     }
+    // 无限画布远景的每个纹素已经合并 sample 个文档像素，按实际纹理比例过滤。
+    val motion = clampedTiles.motion
+    val hardware = Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && directBitmapPaint.isFilterBitmap
+    val width = tileSampleWidth(scale, window?.sample ?: 1, hardware, grid.border)
+    val defer = width != 1f && !clampedTiles.samplerFailed &&
+        motion.defer(realInk.pose, SystemClock.uptimeMillis(), revision)
+    if (defer && motion.redrawDelay > 0L) postInvalidateDelayed(motion.redrawDelay)
+    val sampleWidth = if (defer) 1f else width
     for (k in 0 until n) {
         val tx = tileDrawScratch[k * 2]
         val ty = tileDrawScratch[k * 2 + 1]
@@ -287,7 +295,7 @@ internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: com.reverie
             canvas, grid, tx, ty, tile,
             grid.tileLeft(tx) - halfW,
             grid.tileTop(ty) - halfH,
-            directBitmapPaint.isFilterBitmap,
+            directBitmapPaint.isFilterBitmap, sampleWidth,
         )
     }
     if (window != null) {
@@ -360,7 +368,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             if (largeBitmapTiles != null) {
                 releaseLargeBitmapTiles()
             }
-            drawDisplayTiles(canvas, tiles)
+            drawDisplayTiles(canvas, tiles, scale, drawnRev)
             if (LandDiag.enabled && LandDiag.armed) {
                 LandDiag.holdDraw(true, v.displayTiles.generation, drawnRev, isInteracting)
             }

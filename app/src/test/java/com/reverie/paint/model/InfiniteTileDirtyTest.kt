@@ -16,7 +16,19 @@ class InfiniteTileDirtyTest {
         assertTrue(window.partialDirtyRegion(0, 0, dirty, 1, out))
         assertArrayEquals(intArrayOf(511, 510, 2, 2), out)
         assertTrue(window.partialDirtyRegion(1, 0, dirty, 1, out))
-        assertArrayEquals(intArrayOf(0, 510, 2, 2), out)
+        assertArrayEquals(intArrayOf(1, 510, 2, 2), out)
+    }
+
+    @Test
+    fun `second sampled column across a seam refreshes both tiles but the third only refreshes its own`() {
+        val window = InfiniteTileWindow.fit(null, -2048, -2048, 2048, 0, 4)!!
+        val dirty = intArrayOf(-8, -12, 1, 1)
+        assertTrue(window.partialDirtyRegion(0, 0, dirty, 1, out))
+        assertArrayEquals(intArrayOf(510, 509, 1, 1), out)
+        assertTrue(window.partialDirtyRegion(1, 0, dirty, 1, out))
+        assertArrayEquals(intArrayOf(0, 509, 1, 1), out)
+        dirty[0] = -9
+        assertFalse(window.partialDirtyRegion(1, 0, dirty, 1, out))
     }
 
     @Test
