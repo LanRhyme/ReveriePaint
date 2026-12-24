@@ -263,11 +263,8 @@ object BrushApply {
     }
 
     fun applySymmetry(mode: Int, isEraser: Boolean) {
-        engine.setToolMode(mode)
-        if (isEraser) {
-            engine.setPresetIsEraser(true)
-            engine.setBrushCompositeOp("erase")
-        }
+        // 抬笔补画镜像与主笔共用预设。工具模式已经能擦除，改写预设标记和混合模式会让下一笔仍在擦除。
+        engine.setToolMode(if (isEraser) 1 else mode)
     }
 
     fun applyToolMode(mode: Int) {

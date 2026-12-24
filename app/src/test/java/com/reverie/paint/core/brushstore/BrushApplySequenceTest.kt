@@ -99,19 +99,19 @@ class BrushApplySequenceTest {
     }
 
     @Test
-    fun `对称场景调用序列`() {
+    fun `抬笔补画镜像时擦除只切工具模式并保留下一笔的画笔预设`() {
         val engine = RecordingEngine()
         val oldEngine = BrushApply.engine
         try {
             BrushApply.engine = engine
             BrushApply.applySymmetry(mode = 1, isEraser = true)
+            BrushApply.applySymmetry(mode = 0, isEraser = false)
 
             val expected = listOf(
-                "setToolMode",
-                "setPresetIsEraser",
-                "setBrushCompositeOp",
+                Call("setToolMode", listOf(1)),
+                Call("setToolMode", listOf(0)),
             )
-            assertEquals(expected, engine.calls.map { it.name })
+            assertEquals(expected, engine.calls)
         } finally {
             BrushApply.engine = oldEngine
         }
