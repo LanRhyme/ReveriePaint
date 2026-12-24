@@ -1340,7 +1340,8 @@ public:
     void collabOnRemoteSignal(const QString &fromPeerId, const QString &payloadJson);
     void collabSyncOnReconnect(const QString &hostPeerId, const QString &iceServersJson, const QString &peersJson);
     void collabRetryPeer(const QString &peerId);
-    bool collabPruneNonOwnLayersForExit(const QString &selfPeerId);
+    bool collabApplyModeration(bool voting, const QString &removedPeerIds);
+    bool collabPruneNonOwnLayersForExit(const QString &selfPeerId, bool strict = false);
     void setProjectCollabMeta(bool isCollab, const QString &roomCode);
     bool isCollabProject() const { return m_isCollabProject; }
     QString collabProjectRoomCode() const { return m_collabRoomCode; }

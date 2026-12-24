@@ -155,7 +155,7 @@ internal fun CollabStatusButton(
     val colors = Theme.current
     val collab = vm.collab
     val isActive = collab.isActive
-    val hasPendingApprovals = isActive && collab.role == CollabRole.HOST && collab.pendingRequests.isNotEmpty()
+    val hasPendingApprovals = isActive && collab.canManageRoom && collab.pendingRequests.isNotEmpty()
     val hasRecoverable = !isActive && collab.showRecoveryBanner && collab.recoverableSession != null
     val tint = when {
         !isActive && hasRecoverable -> STATUS_AMBER
@@ -1540,6 +1540,13 @@ internal fun CollabRoomSheet(
     var showCloseRoomConfirm by remember { mutableStateOf(false) }
     var pendingKickPeer by remember { mutableStateOf<CollabPeer?>(null) }
     var pendingHandoffPeer by remember { mutableStateOf<CollabPeer?>(null) }
+    LaunchedEffect(collab.canManageRoom) {
+        if (!collab.canManageRoom) {
+            showCloseRoomConfirm = false
+            pendingKickPeer = null
+            pendingHandoffPeer = null
+        }
+    }
     var showNetDetails by remember { mutableStateOf(false) }
     var chatDraft by remember { mutableStateOf("") }
 
@@ -1793,7 +1800,7 @@ internal fun CollabRoomSheet(
                             }
                         }
 
-                        if (collab.role == CollabRole.HOST && collab.pendingRequests.isNotEmpty()) {
+                        if (collab.canManageRoom && collab.pendingRequests.isNotEmpty()) {
                             RevoSectionTitle(
                                 stringResource(R.string.collab_pending_requests, collab.pendingRequests.size),
                             )
@@ -1938,24 +1945,16 @@ internal fun CollabRoomSheet(
                                             color = subColor,
                                             fontSize = 10.sp,
                                         )
+                                        CollabMemberActions(
+                                            vm, peer,
+                                            onHandoff = { pendingHandoffPeer = peer },
+                                            onKick = { pendingKickPeer = peer },
+                                        )
                                     }
                                 }
                                 if (hasCursor) {
                                     RevoTextButton(onClick = { vm.focusViewportOnCollabPeer(peer.peerId) }) {
                                         Text(stringResource(R.string.collab_locate_peer), fontSize = 10.5.sp)
-                                    }
-                                }
-                                if (collab.role == CollabRole.HOST && !isSelf) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        RevoTextButton(onClick = { pendingHandoffPeer = peer }) {
-                                            Text(stringResource(R.string.collab_handoff_short), fontSize = 10.5.sp)
-                                        }
-                                        RevoTextButton(
-                                            onClick = { pendingKickPeer = peer },
-                                            contentColor = colors.error,
-                                        ) {
-                                            Text(stringResource(R.string.collab_kick), fontSize = 10.5.sp)
-                                        }
                                     }
                                 }
                             }
@@ -2054,7 +2053,7 @@ internal fun CollabRoomSheet(
                     }
 
                     else -> {
-                        if (collab.role == CollabRole.HOST) {
+                        if (collab.canManageRoom) {
                             CollabSectionCard {
                                 RevoSectionTitle(stringResource(R.string.collab_edit_room_section))
                                 RevoSettingRow(label = stringResource(R.string.collab_public_room_toggle)) {
@@ -2215,7 +2214,7 @@ internal fun CollabRoomSheet(
                         }
 
                         val orphaned = vm.orphanedCollabLayers()
-                        if (collab.role == CollabRole.HOST && orphaned.isNotEmpty()) {
+                        if (collab.canManageRoom && orphaned.isNotEmpty()) {
                             CollabSectionCard {
                                 RevoSectionTitle(stringResource(R.string.collab_layer_reclaim_section, orphaned.size))
                                 Text(
@@ -2434,7 +2433,7 @@ internal fun CollabRoomSheet(
                 ) {
                     Text(stringResource(R.string.collab_leave_room), fontSize = 12.5.sp)
                 }
-                if (collab.role == CollabRole.HOST) {
+                if (collab.canManageRoom) {
                     RevoTextButton(
                         onClick = { showCloseRoomConfirm = true },
                         containerColor = colors.error,
@@ -2523,7 +2522,9 @@ internal fun CollabEndSaveDialog(
         ) {
             CollabDialogHeader(
                 title = stringResource(R.string.collab_end_save_title),
-                subtitle = if (ownOnly) {
+                subtitle = if (collab.endSaveKickedMode) {
+                    stringResource(R.string.collab_kicked_scope)
+                } else if (ownOnly) {
                     stringResource(R.string.collab_end_save_scope_own)
                 } else {
                     stringResource(R.string.collab_end_save_scope_all)
@@ -2533,7 +2534,9 @@ internal fun CollabEndSaveDialog(
             )
 
             Text(
-                text = if (ownOnly) {
+                text = if (collab.endSaveKickedMode) {
+                    stringResource(R.string.collab_kicked_detail)
+                } else if (ownOnly) {
                     stringResource(R.string.collab_end_save_own_only_desc)
                 } else {
                     stringResource(R.string.collab_end_save_desc)

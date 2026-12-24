@@ -672,6 +672,47 @@ public:
 
     const QString &selfPeerId() const { return m_selfPeerId; }
     bool isHost() const { return m_isHost; }
+    bool canManageRoom() const { return m_isHost && !m_voting; }
+
+    // Signaling is authoritative. Never turn this into undoable or outbound layer operations.
+    void applyModeration(bool voting, const QString &removedPeerIds)
+    {
+        m_voting = voting;
+        for (const auto &id : removedPeerIds.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+            if (id == m_selfPeerId || m_removedPeers.contains(id)) continue;
+            {
+                // The signaling connection may have missed peer_left while the data socket survived.
+                std::lock_guard<std::mutex> lock(m_netMutex);
+                m_removedPeers.insert(id);
+            }
+            onPeerLeft(id);
+        }
+        shareRemovedLayers();
+    }
+
+    void shareRemovedLayers()
+    {
+        if (m_removedPeers.isEmpty() || !m_hasLoadedSnapshot) return;
+        bool changed = false;
+        {
+            std::lock_guard<std::mutex> lock(m_core->m_layerMirrorMutex);
+            for (auto &layer : m_core->m_layers) {
+                if (!layer.node || layer.background || !m_removedPeers.contains(layer.ownerPeerId)) continue;
+                layer.ownerPeerId.clear();
+                layer.collabPermission = 0;
+                layer.locked = false;
+                layer.node->setUserLocked(false);
+                reverie::setLayerProperty(layer.node, "reverie_owner", QString());
+                reverie::setLayerProperty(layer.node, "reverie_collab_perm", 0);
+                changed = true;
+            }
+        }
+        if (changed) {
+            if (m_encoding) m_encoding->reusable = false;
+            m_lastSnapshot.reset();
+            pushUiEvent(QJsonObject{{"type", QStringLiteral("layers_changed")}});
+        }
+    }
     bool documentReady() const { return m_hasLoadedSnapshot; }
     bool isActive() const { return m_active; }
 
@@ -684,6 +725,8 @@ public:
     {
         stop();
 
+        m_voting = false;
+        m_removedPeers.clear();
         m_roomCode = roomCode;
         m_selfPeerId = selfPeerId;
         m_selfName = selfName;
@@ -816,7 +859,7 @@ public:
 
     void onPeerJoined(const QString &peerId, const QString &name, bool isHostPeer)
     {
-        if (!m_active || peerId.isEmpty() || peerId == m_selfPeerId) return;
+        if (!m_active || peerId.isEmpty() || peerId == m_selfPeerId || m_removedPeers.contains(peerId)) return;
 
         {
             std::lock_guard<std::mutex> lock(m_netMutex);
@@ -929,7 +972,7 @@ public:
 
     void onRemoteSignal(const QString &fromPeerId, const QString &payloadJson)
     {
-        if (!m_active || fromPeerId.isEmpty() || fromPeerId == m_selfPeerId) return;
+        if (!m_active || fromPeerId.isEmpty() || fromPeerId == m_selfPeerId || m_removedPeers.contains(fromPeerId)) return;
         const QJsonDocument doc = QJsonDocument::fromJson(payloadJson.toUtf8());
         if (!doc.isObject()) return;
         const QJsonObject obj = doc.object();
@@ -1556,6 +1599,7 @@ public:
             }
         }
         if (step.layers && redo) step.layers->replay(*m_core, true);
+        if (step.layers) shareRemovedLayers();
         m_myUndoCursor += redo ? 1 : -1;
         return true;
     }
@@ -1633,7 +1677,7 @@ public:
 
     void retryPeer(const QString &peerId)
     {
-        if (!m_active || peerId.isEmpty() || peerId == m_selfPeerId) return;
+        if (!m_active || peerId.isEmpty() || peerId == m_selfPeerId || m_removedPeers.contains(peerId)) return;
         resetPeerConnection(peerId, /*keepLinkMeta=*/true);
         if (!m_isHost && peerId == m_hostPeerId) {
             std::lock_guard<std::mutex> lock(m_netMutex);
@@ -1846,6 +1890,8 @@ public:
 private:
     ReverieCore *m_core = nullptr;
     bool m_active = false;
+    bool m_voting = false;
+    QSet<QString> m_removedPeers;
     bool m_isHost = false;
     QString m_roomCode;
     QString m_selfPeerId;
@@ -2891,6 +2937,10 @@ private:
                             enqueueFrameToConn(newConn, buildHelloPacket(false));
                             {
                                 std::lock_guard<std::mutex> lock(m_netMutex);
+                                if (m_removedPeers.contains(pid)) {
+                                    close(newConn.fd);
+                                    continue;
+                                }
                                 auto oldIt = m_peerConns.find(pid);
                                 if (oldIt != m_peerConns.end()) {
                                     if (oldIt->fd >= 0) close(oldIt->fd);
@@ -3393,7 +3443,7 @@ private:
 
     bool handleInboundPacket(const InboundPacket &pkt)
     {
-        if (pkt.data.isEmpty()) return false;
+        if (pkt.data.isEmpty() || m_removedPeers.contains(pkt.fromPeerId)) return false;
         // Do not accept even a delta-only HELLO on an uninitialized host.
         // Ignore in-flight packets from a prior host during a fresh join.
         if (!documentReady() && (m_isHost || pkt.fromPeerId != m_hostPeerId)) return false;
@@ -3929,6 +3979,8 @@ private:
 
         m_lastAppliedSeq = incoming.docSeq;
         m_hasLoadedSnapshot = true;
+        // A snapshot already in flight can predate the signaling result.
+        shareRemovedLayers();
         m_core->m_isCollabProject = true;
         m_core->m_collabRoomCode = m_roomCode;
         m_core->m_undoCaptureEnabled = false;
@@ -4622,6 +4674,7 @@ private:
         }
         m_core->m_undoCaptureEnabled = prevUndo;
         if (changed) {
+            if (m_removedPeers.contains(ownerId) || m_removedPeers.contains(extraStr)) shareRemovedLayers();
             if (opKind != ReverieCore::CollabLayerRemove && opKind != ReverieCore::CollabLayerRemoveMask) {
                 protectRemoteEdit(layerUuid, opKind);
                 const int idx = m_core->layerIndexByUuid(layerUuid);
@@ -5337,7 +5390,7 @@ bool ReverieCore::collabIsHost() const
 
 bool ReverieCore::collabCanEditBackground() const
 {
-    return !m_collabActive || !m_collab || (m_collab->documentReady() && m_collab->isHost());
+    return !m_collabActive || !m_collab || (m_collab->documentReady() && m_collab->canManageRoom());
 }
 
 bool ReverieCore::collabCanManageLayerOwnership(int index) const
@@ -5345,7 +5398,7 @@ bool ReverieCore::collabCanManageLayerOwnership(int index) const
     if (index < 0 || index >= m_layers.size()) return false;
     if (!m_collabActive || !m_collab) return true;
     if (!m_collab->documentReady()) return false;
-    if (m_collab->isHost()) return true;
+    if (m_collab->canManageRoom()) return true;
     const QString &owner = m_layers[index].ownerPeerId;
     return owner.isEmpty() || owner == m_collab->selfPeerId();
 }
@@ -5446,9 +5499,16 @@ void ReverieCore::collabRetryPeer(const QString &peerId)
     if (m_collab) m_collab->retryPeer(peerId);
 }
 
-bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId)
+bool ReverieCore::collabApplyModeration(bool voting, const QString &removedPeerIds)
 {
-    if (!m_document) return false;
+    if (!m_collab || !m_collabActive) return false;
+    m_collab->applyModeration(voting, removedPeerIds);
+    return true;
+}
+
+bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId, bool strict)
+{
+    if (!m_document || !m_document->rootLayer() || selfPeerId.trimmed().isEmpty()) return false;
     if (m_liquifyTxnActive) {
         liquifyCancel();
     }
@@ -5459,8 +5519,9 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId)
     m_undoCaptureEnabled = false;
 
     const QString cleanSelf = selfPeerId.trimmed();
-    auto shouldKeep = [&cleanSelf](const LayerEntry &e) -> bool {
-        if (e.background) return true;
+    auto shouldKeep = [&cleanSelf, strict](const LayerEntry &e) -> bool {
+        if (e.background) return true; // mandatory structural layer, cleared below on removal
+        if (strict) return e.collabPermission != 0 && e.ownerPeerId == cleanSelf;
         if (e.collabPermission == 0) return true; // SHARED 公共层
         if (e.ownerPeerId.isEmpty()) return true;
         return !cleanSelf.isEmpty() && e.ownerPeerId == cleanSelf;
@@ -5470,8 +5531,10 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId)
     bool anyChanged = false;
 
     if (root) {
-        // 1) 若其他成员的专属组内包含“本人层或公共层”, 先把需保留的子节点挪到根层, 避免随组一起被删除
-        for (int pass = 0; pass < 32; ++pass) {
+        // Each pass must move or remove a node. Fixed limits could leak layers in large rooms.
+        syncLayersFromImage();
+        const int limit = m_layers.size();
+        for (int pass = 0; pass < limit; ++pass) {
             bool movedAny = false;
             syncLayersFromImage();
             KisNodeSP afterBg = (!m_layers.isEmpty() && m_layers[0].background && m_layers[0].node)
@@ -5501,7 +5564,7 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId)
         }
 
         // 2) 从下往上剔除全部他人专属/锁定的层、蒙版与空组
-        for (int pass = 0; pass < 128; ++pass) {
+        for (int pass = 0; pass < limit; ++pass) {
             bool removedAny = false;
             syncLayersFromImage();
             for (int i = m_layers.size() - 1; i >= 1; --i) {
@@ -5519,6 +5582,21 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId)
     }
 
     syncLayersFromImage();
+    bool safe = !m_layers.isEmpty() && m_layers.front().background;
+    for (const auto &layer : std::as_const(m_layers)) {
+        if (!shouldKeep(layer)) safe = false;
+    }
+    if (strict && safe) {
+        auto bg = layerPaintDeviceFor(m_layers.front());
+        if (bg) {
+            bg->clear();
+            applyBackgroundColorInternal(Qt::transparent);
+            bg->setDirty();
+            anyChanged = true;
+        } else {
+            safe = false;
+        }
+    }
     int bestFocus = 0;
     for (int i = m_layers.size() - 1; i >= 1; --i) {
         const LayerEntry &e = m_layers[i];
@@ -5541,7 +5619,7 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId)
 
     m_collabSuppressEmit = prevSuppress;
     m_undoCaptureEnabled = prevUndo;
-    return anyChanged;
+    return safe;
 }
 
 void ReverieCore::setProjectCollabMeta(bool isCollab, const QString &roomCode)

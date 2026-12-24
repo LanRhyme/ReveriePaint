@@ -1110,7 +1110,7 @@ internal fun LayerDetailPage(
             }
         }
         val availableGroups =
-            remember(vm.layers, vm.collab.isActive, vm.collab.selfPeerId, vm.collab.role) {
+            remember(vm.layers, vm.collab.isActive, vm.collab.selfPeerId, vm.collab.canManageRoom) {
                 vm.layers.filter {
                     it.isGroup && it.index != index && (!vm.collab.isActive || vm.canInsertIntoGroupInCollab(it))
                 }

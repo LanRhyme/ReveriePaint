@@ -5021,7 +5021,7 @@
     <string name="collab_room_expired_msg">Room reached its maximum lifetime and ended, start a new room to continue</string>
     <string name="collab_kcp_proxy">Enable KCP acceleration</string>
     <string name="collab_kcp_proxy_hint">Some mobile networks throttle UDP, disable to relay over TCP, applies on reconnect</string>
-    <string name="collab_kicked_msg">Removed from room by host</string>
+    <string name="collab_kicked_msg">You were removed and cannot rejoin this room</string>
     <string name="collab_rejected_msg">Host declined your join request</string>
     <string name="collab_host_migrated_msg">%1$s took over as host</string>
     <string name="collab_open_lobby">Collab</string>
@@ -5131,8 +5131,25 @@
     <string name="collab_pending_banner_more" translatable="false">+%1$d</string>
     <string name="collab_confirm_close_room_title">Close Collab Room?</string>
     <string name="collab_confirm_close_room_desc">All peers will be disconnected immediately. Unsaved canvas changes will not be saved automatically</string>
+    <string name="collab_vote_start">Vote to remove</string>
+    <string name="collab_vote_prompt">Remove %1$s?</string>
+    <string name="collab_vote_seconds">%1$d s</string>
+    <string name="collab_vote_yes">Yes</string>
+    <string name="collab_vote_no">No</string>
+    <string name="collab_vote_started">Vote to remove %1$s started. Your vote counts as yes</string>
+    <string name="collab_vote_active">Room management is paused during a vote</string>
+    <string name="collab_vote_cooldown">You can start one vote every 10 minutes</string>
+    <string name="collab_vote_unavailable">Voting is unavailable</string>
+    <string name="collab_vote_passed">Vote passed. %1$s was removed</string>
+    <string name="collab_vote_failed">Vote failed. %1$s was not removed</string>
+    <string name="collab_vote_host_replaced">Vote passed. %1$s replaces the removed host</string>
+    <string name="collab_removed">%1$s was removed</string>
+    <string name="collab_kick_failed">Removal failed. Check membership and host permissions</string>
+    <string name="collab_kicked_scope">Your layers only</string>
+    <string name="collab_kicked_detail">Only layers you owned before removal are kept. Shared layers, other members’ layers and the original background are excluded</string>
+    <string name="collab_prune_failed">Could not isolate your layers. Saving was stopped</string>
     <string name="collab_confirm_kick_title">Remove Member?</string>
-    <string name="collab_confirm_kick_desc">Remove "%1$s" from this room? They will need to rejoin to continue</string>
+    <string name="collab_confirm_kick_desc">Remove %1$s? They cannot rejoin this room. Their layers will become shared</string>
     <string name="collab_confirm_handoff_title">Transfer Host Role?</string>
     <string name="collab_confirm_handoff_desc">"%1$s" will become host and gain approval, kick, and room-closing control</string>
     <string name="collab_confirm_discard_title">Exit Without Saving?</string>

@@ -345,6 +345,7 @@ internal class DocumentTasks {
 internal fun PaintViewModel.resetDocumentTasks() {
     val previous = documentTasks
     documentTasks = DocumentTasks()
+    collab.filteringExitLayers = false
     syncReferenceSampling(0L)
     pigmentMixing = false
     previous.capture.pendingIdleCaptureRunnable?.let { mainHandler.removeCallbacks(it) }

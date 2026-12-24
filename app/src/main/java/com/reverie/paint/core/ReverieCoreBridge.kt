@@ -1803,7 +1803,8 @@ object ReverieCoreBridge {
     )
 
     external fun collabRetryPeer(peerId: String)
-    external fun collabPruneNonOwnLayersForExit(selfPeerId: String): Boolean
+    external fun collabApplyModeration(voting: Boolean, removedPeerIds: String): Boolean
+    external fun collabPruneNonOwnLayersForExit(selfPeerId: String, strict: Boolean = false): Boolean
     external fun setProjectCollabMeta(isCollab: Boolean, roomCode: String)
     external fun isCollabProject(): Boolean
     external fun collabProjectRoomCode(): String

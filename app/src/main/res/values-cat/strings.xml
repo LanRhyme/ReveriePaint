@@ -4314,7 +4314,7 @@
     <string name="collab_join_room">加入猫窝</string>
     <string name="collab_joined_toast">顺利钻进猫窝啦 ฅ^ω^ฅ</string>
     <string name="collab_kick">请出去</string>
-    <string name="collab_kicked_msg">你被窝主轻轻推出了猫窝喵</string>
+    <string name="collab_kicked_msg">你被请出猫窝了，不能再加入这个猫窝喵</string>
     <string name="collab_lan_discover_tip">输入窝主分享的 6 位房间码就能在同一张纸上涂涂画画喵</string>
     <string name="collab_layer_badge_locked">锁住</string>
     <string name="collab_layer_badge_owner">专属</string>
@@ -4502,7 +4502,7 @@
     <string name="collab_confirm_close_room_title">真的要解散猫窝吗 喵？</string>
     <string name="collab_confirm_close_room_desc">解散后大家都得回各自窝里，还没收好的画作改动不会自动存进画廊喵</string>
     <string name="collab_confirm_kick_title">要把小伙伴请出猫窝吗 喵？</string>
-    <string name="collab_confirm_kick_desc">把「%1$s」请出去以后，再想钻回来得重对房间码或重新点头放行喵</string>
+    <string name="collab_confirm_kick_desc">把「%1$s」请出去后，对方不能再加入这个猫窝，图层会变成公共图层喵</string>
     <string name="collab_confirm_handoff_title">要把窝主牌子交给别人吗 喵？</string>
     <string name="collab_confirm_handoff_desc">交出去后「%1$s」就是新窝主啦，审批、踢人和解散都听它的喵</string>
     <string name="collab_confirm_discard_title">确定不收好画就直接溜吗 喵？</string>

@@ -91,7 +91,12 @@ internal fun CollabCanvasHud(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val pendingReq = if (collab.role == CollabRole.HOST) collab.pendingRequests.firstOrNull() else null
+        collab.kickVote?.let { vote ->
+            if (vote.canVote || vote.targetPeerId == collab.selfPeerId) {
+                CollabVoteBar(vm, vote)
+            }
+        }
+        val pendingReq = if (collab.canManageRoom) collab.pendingRequests.firstOrNull() else null
         AnimatedVisibility(
             visible = pendingReq != null,
             enter = fadeIn(),

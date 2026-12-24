@@ -149,10 +149,21 @@ Java_com_reverie_paint_core_ReverieCoreBridge_collabRetryPeer(
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_collabPruneNonOwnLayersForExit(
-    JNIEnv *env, jobject, jstring selfPeerId)
+Java_com_reverie_paint_core_ReverieCoreBridge_collabApplyModeration(
+    JNIEnv *env, jobject, jboolean voting, jstring removedPeerIds)
 {
-    return core()->collabPruneNonOwnLayersForExit(jstrToQString(env, selfPeerId)) ? JNI_TRUE : JNI_FALSE;
+    const auto ids = jstrToQString(env, removedPeerIds);
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    return core()->collabApplyModeration(voting == JNI_TRUE, ids) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_collabPruneNonOwnLayersForExit(
+    JNIEnv *env, jobject, jstring selfPeerId, jboolean strict)
+{
+    const auto id = jstrToQString(env, selfPeerId);
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    return core()->collabPruneNonOwnLayersForExit(id, strict == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL

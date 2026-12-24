@@ -41,7 +41,6 @@ import com.reverie.paint.core.collabOwnerDisplayName
 import com.reverie.paint.core.setCollabLayerOwner
 import com.reverie.paint.core.setCollabLayerPermission
 import com.reverie.paint.model.CollabPermissionPolicy
-import com.reverie.paint.model.CollabRole
 import com.reverie.paint.model.CollabTopologyPolicy
 import com.reverie.paint.model.LayerCollabPermission
 import com.reverie.paint.ui.theme.Theme
@@ -63,7 +62,7 @@ internal fun CollabLayerPermissionCard(
 ) {
     val colors = Theme.current
     val collab = vm.collab
-    val isHost = collab.role == CollabRole.HOST
+    val isHost = collab.canManageRoom
     val canManage = CollabPermissionPolicy.canManageOwnership(
         isHost = isHost,
         ownerPeerId = layer.ownerPeerId,

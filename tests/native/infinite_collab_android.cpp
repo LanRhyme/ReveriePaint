@@ -93,6 +93,55 @@ static void checkLegacy(ReverieCore *engine, R *room)
     puts("PASS protocol v1 rejected on sparse canvas and admitted on fixed canvas");
 }
 
+static void checkModeration(ReverieCore *engine, bool infinite)
+{
+    assert(engine->newDocument(96, 96, infinite));
+    const int other = engine->addLayer("other");
+    engine->setLayerOwnerPeerId(other, "other");
+    engine->setLayerCollabPermission(other, 1);
+    const int owned = engine->addLayer("owned");
+    engine->setLayerOwnerPeerId(owned, "target");
+    engine->setLayerCollabPermission(owned, 2);
+    engine->setLayerLocked(owned, true);
+    const QString ownedId = engine->layerUuid(owned);
+    auto *room = new R(engine);
+    room->m_active = room->m_isHost = room->m_hasLoadedSnapshot = true;
+    room->m_selfPeerId = room->m_hostPeerId = "host";
+    engine->m_collab = room;
+    engine->m_collabActive = true;
+    assert(engine->collabCanManageLayerOwnership(other));
+    assert(engine->collabApplyModeration(true, ""));
+    assert(room->isHost() && !engine->collabCanEditBackground());
+    assert(!engine->collabCanManageLayerOwnership(other));
+    engine->setLayerOwnerPeerId(other, "host");
+    assert(engine->layerOwnerPeerId(other) == "other");
+    room->m_peers["target"].peerId = "target";
+    assert(engine->collabApplyModeration(false, "target"));
+    assert(!room->m_peers.contains("target"));
+    room->onPeerJoined("target", "stale", false);
+    assert(!room->m_peers.contains("target"));
+    assert(engine->collabCanManageLayerOwnership(other));
+    engine->syncLayersFromImage();
+    assert(engine->layerOwnerPeerId(owned).isEmpty() && !engine->layerCollabPermission(owned));
+    assert(engine->collabCanEditLayer(owned) && !engine->layerLocked(owned));
+    assert(engine->layerOwnerPeerId(other) == "other" && !room->m_hostGlobalSeq);
+    engine->collabStopSession();
+
+    // A kicked device prunes its original copy, never the converted shared state.
+    engine->setLayerOwnerPeerId(owned, "target");
+    engine->setLayerCollabPermission(owned, 1);
+    int group = engine->addGroupLayer("foreign");
+    engine->setLayerOwnerPeerId(group, "other");
+    engine->setLayerCollabPermission(group, 1);
+    assert(engine->moveLayerToGroup(engine->layerIndexByUuid(ownedId), group));
+    assert(engine->collabPruneNonOwnLayersForExit("target", true));
+    assert(engine->layerCount() == 2 && engine->layerUuid(1) == ownedId);
+    assert(!engine->backgroundColor().alpha());
+    assert(engine->collabPruneNonOwnLayersForExit("no-owned-layers", true));
+    assert(engine->layerCount() == 1);
+    puts("PASS vote host restrictions, local sharing, strict nested exit and empty ownership");
+}
+
 static void side(int fd, bool host, int backup)
 {
 
@@ -102,6 +151,7 @@ static void side(int fd, bool host, int backup)
     QCoreApplication::setApplicationVersion("1.0");
     QCoreApplication::setApplicationName("collabtest");
     auto *c = core();
+    checkModeration(c, host);
     assert(c->newDocument(320, 240, host));
     auto *r = new R(c);
     r->m_active = true;

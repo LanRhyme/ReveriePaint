@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core.collab
 
+import com.reverie.paint.model.CollabKickVote
 import com.reverie.paint.model.CollabPendingRequest
 import com.reverie.paint.model.CollabPeer
 import com.reverie.paint.model.CollabPeerSummary
@@ -74,14 +75,17 @@ interface SignalingEventListener {
     fun onRoomUpdated(settings: CollabRoomSettingsSnapshot) {}
     fun onJoinRequest(request: CollabPendingRequest)
     fun onPeerJoined(peer: CollabPeer)
-    fun onPeerLeft(peerId: String, reason: String)
+    fun onPeerLeft(peerId: String, reason: String, voteId: String, targetName: String)
+    fun onModerationState(supported: Boolean, vote: CollabKickVote?, removed: Set<String>)
+    fun onVoteStarted(vote: CollabKickVote)
+    fun onVoteFailed(voteId: String, targetName: String)
     fun onPeerOffline(peerId: String)
     fun onPeerOnline(peerId: String)
     fun onSignal(fromPeerId: String, payloadJson: String)
     fun onSignalUndelivered(targetPeerId: String)
     fun onHostChanged(newHostPeerId: String, hostToken: String?, hostVirtualIp: String = "")
     fun onHostOffline(hostPeerId: String)
-    fun onHostOnline(hostPeerId: String)
+    fun onHostOnline(hostPeerId: String, peer: CollabPeer? = null)
     fun onRejected()
     fun onKicked()
     fun onRoomClosed(reason: String)
@@ -365,6 +369,14 @@ class SignalingClient(
     fun rejectPeer(targetPeerId: String): Boolean =
         sendJson(JSONObject().apply { put("type", "reject"); put("targetPeerId", targetPeerId) })
 
+    fun startKickVote(targetPeerId: String): Boolean = sendJson(
+        JSONObject().put("type", "start_kick_vote").put("targetPeerId", targetPeerId),
+    )
+
+    fun castKickVote(voteId: String, approve: Boolean): Boolean = sendJson(
+        JSONObject().put("type", "cast_kick_vote").put("voteId", voteId).put("approve", approve),
+    )
+
     fun kickPeer(targetPeerId: String): Boolean =
         sendJson(JSONObject().apply { put("type", "kick"); put("targetPeerId", targetPeerId) })
 
@@ -554,7 +566,12 @@ class SignalingClient(
             "peer_left" -> listener.onPeerLeft(
                 peerId = msg.optString("peerId"),
                 reason = msg.optString("reason", "disconnected"),
+                voteId = msg.optString("voteId"),
+                targetName = msg.optString("targetName"),
             )
+            "kick_vote_started" -> CollabKickVote.parse(msg, android.os.SystemClock.elapsedRealtime())
+                ?.let { listener.onVoteStarted(it) }
+            "kick_vote_failed" -> listener.onVoteFailed(msg.optString("voteId"), msg.optString("targetName"))
             "peer_offline" -> listener.onPeerOffline(msg.optString("peerId"))
             "peer_online" -> listener.onPeerOnline(msg.optString("peerId"))
             "signal" -> {
@@ -574,11 +591,32 @@ class SignalingClient(
                 hostVirtualIp = msg.optString("hostVirtualIp"),
             )
             "host_offline" -> listener.onHostOffline(msg.optString("hostPeerId"))
-            "host_online" -> listener.onHostOnline(msg.optString("hostPeerId"))
+            "host_online" -> listener.onHostOnline(
+                msg.optString("hostPeerId"),
+                msg.optJSONObject("peer")?.let(::parsePeerObj),
+            )
             "join_rejected" -> listener.onRejected()
             "kicked" -> listener.onKicked()
             "room_closed" -> listener.onRoomClosed(msg.optString("reason", "closed"))
             "error" -> listener.onError(msg.optString("code", "error"), msg.optString("message", ""))
+        }
+        if (msg.optString("type") == "admitted" ||
+            (msg.optString("type") == "welcome" && msg.optString("status") == "admitted")
+        ) {
+            val ids = msg.optJSONArray("removedPeerIds")
+            val removed = buildSet {
+                if (ids != null) {
+                    for (i in 0 until ids.length()) {
+                        val id = ids.optString(i)
+                        if (id.isNotBlank() && ',' !in id) add(id)
+                    }
+                }
+            }
+            listener.onModerationState(
+                msg.optBoolean("kickVoting", false),
+                CollabKickVote.parse(msg.optJSONObject("kickVote"), android.os.SystemClock.elapsedRealtime()),
+                removed,
+            )
         }
     }
 

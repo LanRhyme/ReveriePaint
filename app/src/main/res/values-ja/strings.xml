@@ -4318,7 +4318,7 @@
     <string name="collab_join_room">ルームに参加</string>
     <string name="collab_joined_toast">協力ルームに参加しました</string>
     <string name="collab_kick">追放</string>
-    <string name="collab_kicked_msg">ホストによりルームから退出させられました</string>
+    <string name="collab_kicked_msg">退出処理により、このルームには再参加できません</string>
     <string name="collab_lan_discover_tip">ホストから共有された6桁のルームコードを入力すると同じキャンバスに参加できます</string>
     <string name="collab_layer_badge_locked">ロック</string>
     <string name="collab_layer_badge_owner">専属</string>
@@ -4506,7 +4506,7 @@
     <string name="collab_confirm_close_room_title">ルームを解散しますか</string>
     <string name="collab_confirm_close_room_desc">解散すると全メンバーが即時に切断され、未保存の変更は自動保存されません</string>
     <string name="collab_confirm_kick_title">メンバーを退出させますか</string>
-    <string name="collab_confirm_kick_desc">「%1$s」を退出させると、再参加にはコード入力または承認が必要になります</string>
+    <string name="collab_confirm_kick_desc">「%1$s」を退出させると、このルームには再参加できません。本人のレイヤーは共有に変わります</string>
     <string name="collab_confirm_handoff_title">ホスト権限を委譲しますか</string>
     <string name="collab_confirm_handoff_desc">「%1$s」が新しいホストとなり、承認・退出・解散の権限を引き継ぎます</string>
     <string name="collab_confirm_discard_title">保存せずに終了しますか</string>

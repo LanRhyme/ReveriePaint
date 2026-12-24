@@ -4313,7 +4313,7 @@
     <string name="collab_join_room">加入房間</string>
     <string name="collab_joined_toast">已加入茶繪房間</string>
     <string name="collab_kick">移出</string>
-    <string name="collab_kicked_msg">您已被房主移出房間</string>
+    <string name="collab_kicked_msg">你已被移出，無法再次加入本房間</string>
     <string name="collab_lan_discover_tip">輸入房主分享的 6 位房間碼即可加入同一畫布</string>
     <string name="collab_layer_badge_locked">鎖定</string>
     <string name="collab_layer_badge_owner">專屬</string>
@@ -4501,7 +4501,7 @@
     <string name="collab_confirm_close_room_title">確認解散茶繪房間</string>
     <string name="collab_confirm_close_room_desc">解散後所有成員將立即斷開連線，未儲存的畫布更動不會自動存檔</string>
     <string name="collab_confirm_kick_title">確認移出成員</string>
-    <string name="collab_confirm_kick_desc">將「%1$s」移出目前房間後，對方需重新輸入房間碼或再次獲批才能加入</string>
+    <string name="collab_confirm_kick_desc">移出「%1$s」後，對方無法再次加入本房間，其圖層將轉為共用圖層</string>
     <string name="collab_confirm_handoff_title">確認轉交房主權限</string>
     <string name="collab_confirm_handoff_desc">轉交後「%1$s」將成為新房主並接管審批、踢人與解散房間權限</string>
     <string name="collab_confirm_discard_title">確認不儲存直接離開</string>

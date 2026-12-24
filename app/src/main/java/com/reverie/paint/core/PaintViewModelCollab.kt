@@ -16,6 +16,7 @@ import com.reverie.paint.model.CollabCanvasPing
 import com.reverie.paint.model.CollabChatMessage
 import com.reverie.paint.model.CollabConnectionPhase
 import com.reverie.paint.model.CollabCursorDisplayMode
+import com.reverie.paint.model.CollabKickVote
 import com.reverie.paint.model.CollabLayerDescriptor
 import com.reverie.paint.model.CollabNatType
 import com.reverie.paint.model.CollabNetworkDiag
@@ -73,6 +74,10 @@ internal class CollabSessionState {
     var isActive by mutableStateOf(false)
     var phase by mutableStateOf(CollabConnectionPhase.IDLE)
     var role by mutableStateOf(CollabRole.HOST)
+    var kickVotingSupported by mutableStateOf(false)
+    var kickVote by mutableStateOf<CollabKickVote?>(null)
+    var removedPeerIds by mutableStateOf<Set<String>>(emptySet())
+    val canManageRoom: Boolean get() = role == CollabRole.HOST && kickVote == null
     var roomCode by mutableStateOf("")
     var selfPeerId by mutableStateOf("")
     var selfName by mutableStateOf("")
@@ -113,6 +118,8 @@ internal class CollabSessionState {
     var showRoomSheet by mutableStateOf(false)
     var showEndSaveDialog by mutableStateOf(false)
     var endSaveOwnOnlyMode by mutableStateOf(false)
+    var endSaveKickedMode by mutableStateOf(false)
+    var filteringExitLayers by mutableStateOf(false)
     var endSaveDefaultName by mutableStateOf("")
     var savedRoomCodeForDialog by mutableStateOf("")
 
@@ -197,7 +204,7 @@ internal fun PaintViewModel.ensureCollabPrefsLoaded() {
 }
 
 internal fun PaintViewModel.isCollabFullSaveRestricted(): Boolean =
-    !CollabPermissionPolicy.isFullSaveAllowedInCollab(collab.isActive, collab.savePolicy)
+    collab.filteringExitLayers || !CollabPermissionPolicy.isFullSaveAllowedInCollab(collab.isActive, collab.savePolicy)
 
 internal fun PaintViewModel.persistActiveCollabSession() {
     if (!isAppContextReady() || !collab.isActive || collab.roomCode.isBlank()) return
@@ -959,7 +966,7 @@ internal fun PaintViewModel.updateCollabRoomSettings(
     maxPeers: Int,
     passwordUpdate: String? = null,
 ) {
-    if (!collab.isActive || collab.role != CollabRole.HOST) return
+    if (!collab.isActive || !collab.canManageRoom) return
     val cleanTitle = CollabTopologyPolicy.sanitizeRoomTitle(title)
     if (!CollabTopologyPolicy.isValidPublicRoomTitle(isPublic, cleanTitle)) {
         showActionToast(R.string.collab_err_room_title_required, R.drawable.ic_cloud)
@@ -1050,6 +1057,10 @@ private fun PaintViewModel.localizeCollabError(code: String, rawMessage: String)
     "infinite_canvas_requires_update" -> getString(R.string.collab_infinite_upgrade)
     "room_not_found", "not_found", "http_404" -> getString(R.string.collab_err_room_not_found)
     "kicked" -> getString(R.string.collab_kicked_msg)
+    "vote_active" -> getString(R.string.collab_vote_active)
+    "vote_cooldown" -> getString(R.string.collab_vote_cooldown)
+    "vote_too_few", "vote_expired", "vote_ineligible" -> getString(R.string.collab_vote_unavailable)
+    "host_only", "invalid_kick_target" -> getString(R.string.collab_kick_failed)
     "invalid_host_token" -> getString(R.string.collab_err_host_auth)
     "peer_id_conflict" -> getString(R.string.collab_err_peer_id_conflict)
     "ws_failure" -> getString(R.string.collab_err_network)
@@ -1120,6 +1131,9 @@ private fun PaintViewModel.handleCollabAdmittedOrWelcome(
     collab.reconnectJob?.cancel()
     collab.reconnectJob = null
     collab.reconnectAttempt = 0
+    // The new welcome supersedes any election scheduled by the previous socket.
+    collab.hostOfflineTimerJob?.cancel()
+    collab.hostOfflineTimerJob = null
     collab.duplicateSuggestedName = null
     collab.lastDuplicateRoomCode = ""
     collab.lastDuplicatePassword = ""
@@ -1321,19 +1335,63 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
             }
         }
 
-        override fun onPeerLeft(peerId: String, reason: String) {
+        override fun onModerationState(supported: Boolean, vote: CollabKickVote?, removed: Set<String>) {
+            mainHandler.post {
+                if (collab.sessionGeneration != gen) return@post
+                collab.kickVotingSupported = supported
+                collab.kickVote = vote
+                collab.removedPeerIds = removed
+                applyCollabModeration()
+            }
+        }
+
+        override fun onVoteStarted(vote: CollabKickVote) {
+            mainHandler.post {
+                if (collab.sessionGeneration != gen) return@post
+                collab.kickVote = vote
+                applyCollabModeration()
+                if (!vote.canVote && vote.targetPeerId != collab.selfPeerId) {
+                    showActionToast(getString(R.string.collab_vote_started, vote.targetName), R.drawable.ic_cloud)
+                }
+            }
+        }
+
+        override fun onVoteFailed(voteId: String, targetName: String) {
+            mainHandler.post {
+                if (collab.sessionGeneration != gen || collab.kickVote?.id != voteId) return@post
+                collab.kickVote = null
+                applyCollabModeration()
+                showActionToast(getString(R.string.collab_vote_failed, targetName), R.drawable.ic_cloud)
+            }
+        }
+
+        override fun onPeerLeft(peerId: String, reason: String, voteId: String, targetName: String) {
             mainHandler.post {
                 if (collab.sessionGeneration != gen) return@post
                 val leftPeer = collab.peers.firstOrNull { it.peerId == peerId }
                 if (peerId != collab.selfPeerId && leftPeer != null) {
                     collab.departedPeers = collab.departedPeers + (peerId to leftPeer.name)
+                }
+                if (reason == "kicked") {
+                    if (voteId.isNotEmpty() && collab.kickVote?.id == voteId) collab.kickVote = null
+                    collab.removedPeerIds = collab.removedPeerIds + peerId
+                    val name = targetName.ifBlank { leftPeer?.name ?: collab.departedPeers[peerId] ?: peerId }
+                    val msg = if (voteId.isNotBlank()) R.string.collab_vote_passed else R.string.collab_removed
+                    showActionToast(getString(msg, name), R.drawable.ic_cloud)
+                } else if (leftPeer != null) {
                     showActionToast(getString(R.string.collab_peer_left_toast, leftPeer.name), R.drawable.ic_cloud)
                 }
                 collab.peers = collab.peers.filterNot { it.peerId == peerId }
                 collab.pendingRequests = collab.pendingRequests.filterNot { it.peerId == peerId }
                 collab.remoteCursors = collab.remoteCursors.filterNot { it.peerId == peerId }
-                runCore(render = false) {
-                    ReverieCoreBridge.collabOnPeerLeft(peerId)
+                if (reason == "kicked") {
+                    applyCollabModeration()
+                } else {
+                    runCore(render = false) {
+                        if (collab.sessionGeneration == gen && collab.nativeStarted) {
+                            ReverieCoreBridge.collabOnPeerLeft(peerId)
+                        }
+                    }
                 }
             }
         }
@@ -1437,9 +1495,13 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
                     declineHostWithoutCanvas()
                     return@post
                 }
+                val hostRemoved = collab.hostPeerId in collab.removedPeerIds
                 collab.hostPeerId = newHostPeerId
                 collab.role = if (newHostPeerId == collab.selfPeerId) CollabRole.HOST else CollabRole.PEER
-                if (!hostToken.isNullOrBlank()) {
+                if (collab.role != CollabRole.HOST) {
+                    collab.hostToken = ""
+                    collab.pendingRequests = emptyList()
+                } else if (!hostToken.isNullOrBlank()) {
                     collab.hostToken = hostToken
                 }
                 val updatedPeers = collab.peers.map { p ->
@@ -1458,13 +1520,14 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
                 syncNativeOnSignalingReconnect(gen, newHostPeerId, updatedEt, collab.peers)
                 persistActiveCollabSession()
                 val newHostName = collab.peers.firstOrNull { it.peerId == newHostPeerId }?.name ?: newHostPeerId
-                showActionToast(getString(R.string.collab_host_migrated_msg, newHostName), R.drawable.ic_cloud)
+                val message = if (hostRemoved) R.string.collab_vote_host_replaced else R.string.collab_host_migrated_msg
+                showActionToast(getString(message, newHostName), R.drawable.ic_cloud)
             }
         }
 
         override fun onHostOffline(hostPeerId: String) {
             mainHandler.post {
-                if (collab.sessionGeneration != gen) return@post
+                if (collab.sessionGeneration != gen || collab.hostPeerId != hostPeerId) return@post
                 collab.peers = collab.peers.map {
                     if (it.peerId == hostPeerId) it.copy(signalingOnline = false) else it
                 }
@@ -1480,13 +1543,16 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
             }
         }
 
-        override fun onHostOnline(hostPeerId: String) {
+        override fun onHostOnline(hostPeerId: String, peer: CollabPeer?) {
             mainHandler.post {
-                if (collab.sessionGeneration != gen) return@post
+                if (collab.sessionGeneration != gen || collab.hostPeerId != hostPeerId) return@post
                 collab.hostOfflineTimerJob?.cancel()
                 collab.hostOfflineTimerJob = null
-                collab.peers = collab.peers.map {
-                    if (it.peerId == hostPeerId) it.copy(signalingOnline = true) else it
+                // A welcome received while the host was offline listed only online members.
+                collab.peers = if (peer?.peerId == hostPeerId && collab.peers.none { it.peerId == hostPeerId }) {
+                    listOf(peer.copy(role = CollabRole.HOST)) + collab.peers
+                } else {
+                    collab.peers.map { if (it.peerId == hostPeerId) it.copy(signalingOnline = true) else it }
                 }
                 val hostPeer = collab.peers.firstOrNull { it.peerId == hostPeerId }
                 if (collab.role != CollabRole.HOST && collab.nativeStarted && hostPeer?.connectedP2P != true) {
@@ -1510,7 +1576,7 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
         override fun onKicked() {
             mainHandler.post {
                 if (collab.sessionGeneration != gen) return@post
-                onCollabSessionEndedPromptSave(toastRes = R.string.collab_kicked_msg)
+                handleCollabRemoval()
             }
         }
 
@@ -1530,6 +1596,7 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
             mainHandler.post {
                 if (collab.sessionGeneration != gen) return@post
                 when (code) {
+                    "kicked" -> handleCollabRemoval()
                     "host_grace_period" -> {
                         collab.hostOfflineTimerJob?.cancel()
                         collab.hostOfflineTimerJob = viewModelScope.launch {
@@ -1561,7 +1628,7 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
                         }
                     }
                     "duplicate_name", "room_full", "invalid_password", "room_not_found",
-                    "kicked", "peer_id_conflict", "service_disabled", "infinite_canvas_requires_update" -> {
+                    "peer_id_conflict", "service_disabled", "infinite_canvas_requires_update" -> {
                         val detail = localizeCollabError(code, message)
                         val existingNames = collab.peers.map { it.name } + collab.selfName
                         val suggested = if (code == "duplicate_name") {
@@ -1598,6 +1665,10 @@ private fun PaintViewModel.buildSignalingListener(gen: Long): SignalingEventList
             android.util.Log.i("ReverieCollab", "socket closed code=$code reason=$reason")
             mainHandler.post {
                 if (collab.sessionGeneration != gen || !collab.isActive || collab.intentionalLeave) return@post
+                if (code == 4005) {
+                    handleCollabRemoval()
+                    return@post
+                }
                 if (code == 4004) {
                     // 房间已达最长有效期或被判定空闲过期, 明示原因并结束会话, 不再盲目重连
                     val detail = getString(R.string.collab_room_expired_msg)
@@ -2002,25 +2073,24 @@ private fun PaintViewModel.handleCollabPolledData(
 }
 
 internal fun PaintViewModel.approveCollabPeer(peerId: String) {
-    collab.signalingClient?.approvePeer(peerId)
+    if (!collab.canManageRoom || collab.signalingClient?.approvePeer(peerId) != true) return
     collab.pendingRequests = collab.pendingRequests.filterNot { it.peerId == peerId }
 }
 
 internal fun PaintViewModel.rejectCollabPeer(peerId: String) {
-    collab.signalingClient?.rejectPeer(peerId)
+    if (!collab.canManageRoom || collab.signalingClient?.rejectPeer(peerId) != true) return
     collab.pendingRequests = collab.pendingRequests.filterNot { it.peerId == peerId }
 }
 
 internal fun PaintViewModel.kickCollabPeer(peerId: String) {
-    collab.signalingClient?.kickPeer(peerId)
-    collab.peers = collab.peers.filterNot { it.peerId == peerId }
-    runCore(render = false) {
-        ReverieCoreBridge.collabOnPeerLeft(peerId)
+    // Only the Worker's peer_left confirmation may modify membership or the data channel.
+    if (!collab.canManageRoom || collab.signalingClient?.kickPeer(peerId) != true) {
+        showActionToast(R.string.collab_kick_failed, R.drawable.ic_cloud)
     }
 }
 
 internal fun PaintViewModel.handoffCollabHost(newHostPeerId: String) {
-    collab.signalingClient?.handoffHost(newHostPeerId)
+    if (collab.canManageRoom) collab.signalingClient?.handoffHost(newHostPeerId)
 }
 
 /**
@@ -2028,36 +2098,62 @@ internal fun PaintViewModel.handoffCollabHost(newHostPeerId: String) {
  */
 internal fun PaintViewModel.requestEndCollabAndPromptSave(closeRoomForAll: Boolean = false) {
     val roomForTag = collab.roomCode
-    if (closeRoomForAll && collab.role == CollabRole.HOST) {
-        collab.signalingClient?.closeRoom()
+    if (closeRoomForAll) {
+        if (!collab.canManageRoom || collab.signalingClient?.closeRoom() != true) return
     }
     onCollabSessionEndedPromptSave(roomCodeOverride = roomForTag, toastRes = null)
+}
+
+private fun PaintViewModel.handleCollabRemoval() {
+    if (!collab.nativeStarted && !collab.hasReceivedInitialSnapshot) {
+        teardownCollabLocalState(gracefulLeave = false)
+        showActionToast(R.string.collab_kicked_msg, R.drawable.ic_cloud)
+        return
+    }
+    onCollabSessionEndedPromptSave(toastRes = R.string.collab_kicked_msg, kicked = true)
 }
 
 private fun PaintViewModel.onCollabSessionEndedPromptSave(
     roomCodeOverride: String? = null,
     toastRes: Int? = null,
+    kicked: Boolean = false,
 ) {
     val savedCode = (roomCodeOverride ?: collab.roomCode).trim()
-    val wasOwnOnly = (collab.savePolicy == CollabSavePolicy.OWN_ONLY)
+    val wasOwnOnly = kicked || collab.savePolicy == CollabSavePolicy.OWN_ONLY
+    collab.filteringExitLayers = wasOwnOnly && currentPage == Page.PAINTING
     val selfPeerForPrune = collab.selfPeerId
-    teardownCollabLocalState(gracefulLeave = true, clearPersistedSession = true)
+    teardownCollabLocalState(gracefulLeave = !kicked, clearPersistedSession = true)
     if (toastRes != null) {
         showActionToast(toastRes, R.drawable.ic_cloud)
     }
     if (currentPage == Page.PAINTING) {
         collab.savedRoomCodeForDialog = savedCode
         collab.endSaveOwnOnlyMode = wasOwnOnly
+        collab.endSaveKickedMode = kicked
         collab.endSaveDefaultName = generateNextCollabProjectName(savedCode)
         if (wasOwnOnly) {
+            var safeToSave = false
+            val document = documentTasks
             runCore(render = true, after = {
+                if (documentTasks !== document || currentPage != Page.PAINTING) {
+                    collab.filteringExitLayers = false
+                    return@runCore
+                }
+                if (!safeToSave) {
+                    showActionToast(R.string.collab_prune_failed, R.drawable.ic_cloud)
+                    goHome()
+                    return@runCore
+                }
+                collab.filteringExitLayers = false
                 syncLayersFromNative()
                 layerRevision++
                 refreshLayerThumbs(force = true)
                 refreshUndoCounts()
                 collab.showEndSaveDialog = true
             }) {
-                ReverieCoreBridge.collabPruneNonOwnLayersForExit(selfPeerForPrune)
+                if (documentTasks === document) {
+                    safeToSave = ReverieCoreBridge.collabPruneNonOwnLayersForExit(selfPeerForPrune, strict = kicked)
+                }
             }
         } else {
             collab.showEndSaveDialog = true
@@ -2066,6 +2162,7 @@ private fun PaintViewModel.onCollabSessionEndedPromptSave(
 }
 
 internal fun PaintViewModel.saveCollabArtwork(projectName: String, exitToHome: Boolean) {
+    if (collab.filteringExitLayers) return
     val fallback = collab.endSaveDefaultName.ifBlank { generateNextCollabProjectName(collab.savedRoomCodeForDialog) }
     val cleanName = projectName.trim().replace("/", "_").replace("\\", "_").ifBlank { fallback }
     val roomTag = collab.savedRoomCodeForDialog
@@ -2115,6 +2212,7 @@ internal fun PaintViewModel.leaveCollabRoom(synchronousNativeStop: Boolean = fal
 }
 
 internal fun PaintViewModel.closeCollabRoom() {
+    if (collab.kickVote != null) return
     if (collab.role == CollabRole.HOST) {
         collab.signalingClient?.closeRoom()
     }
@@ -2131,6 +2229,9 @@ private fun PaintViewModel.teardownCollabLocalState(
     clearPersistedSession: Boolean = true,
 ) {
     collab.intentionalLeave = true
+    collab.kickVotingSupported = false
+    collab.kickVote = null
+    collab.removedPeerIds = emptySet()
     collab.sessionGeneration++
     collab.reconnectJob?.cancel()
     collab.reconnectJob = null
@@ -2227,7 +2328,7 @@ internal fun PaintViewModel.canManageLayerOwnershipInCollab(layer: PaintViewMode
     if (layer == null || layer.isBackground) return false
     if (!collab.isActive) return true
     return CollabPermissionPolicy.canManageOwnership(
-        isHost = collab.role == CollabRole.HOST,
+        isHost = collab.canManageRoom,
         ownerPeerId = layer.ownerPeerId,
         selfPeerId = collab.selfPeerId,
     )
@@ -2237,7 +2338,7 @@ internal fun PaintViewModel.canModifyLayerPropsInCollab(layer: PaintViewModel.La
     if (layer == null) return false
     return CollabPermissionPolicy.canModifyLayerProperties(
         inCollab = collab.isActive,
-        isHost = collab.role == CollabRole.HOST,
+        isHost = collab.canManageRoom,
         isBackground = layer.isBackground,
         isLayerLocked = layer.locked,
         ownerPeerId = layer.ownerPeerId,
@@ -2250,7 +2351,7 @@ internal fun PaintViewModel.canToggleLayerLockInCollab(layer: PaintViewModel.Lay
     if (layer == null) return false
     return CollabPermissionPolicy.canToggleLayerLock(
         inCollab = collab.isActive,
-        isHost = collab.role == CollabRole.HOST,
+        isHost = collab.canManageRoom,
         isBackground = layer.isBackground,
         ownerPeerId = layer.ownerPeerId,
         selfPeerId = collab.selfPeerId,
@@ -2261,7 +2362,7 @@ internal fun PaintViewModel.canDeleteLayerInCollab(layer: PaintViewModel.LayerUi
     if (layer == null) return false
     return CollabPermissionPolicy.canDeleteLayer(
         inCollab = collab.isActive,
-        isHost = collab.role == CollabRole.HOST,
+        isHost = collab.canManageRoom,
         isBackground = layer.isBackground,
         isLayerLocked = layer.locked,
         ownerPeerId = layer.ownerPeerId,
@@ -2274,7 +2375,7 @@ internal fun PaintViewModel.canInsertIntoGroupInCollab(groupLayer: PaintViewMode
     if (groupLayer == null || !groupLayer.isGroup) return false
     return CollabPermissionPolicy.canInsertIntoGroup(
         inCollab = collab.isActive,
-        isHost = collab.role == CollabRole.HOST,
+        isHost = collab.canManageRoom,
         isGroupLocked = groupLayer.locked,
         groupOwnerPeerId = groupLayer.ownerPeerId,
         groupPermissionCode = groupLayer.collabPermission,
@@ -2285,7 +2386,7 @@ internal fun PaintViewModel.canInsertIntoGroupInCollab(groupLayer: PaintViewMode
 internal fun PaintViewModel.canEditBackgroundInCollab(): Boolean =
     CollabPermissionPolicy.canEditBackground(
         inCollab = collab.isActive,
-        isHost = collab.role == CollabRole.HOST,
+        isHost = collab.canManageRoom,
     )
 
 internal fun PaintViewModel.isLayerTypeSupportedInCollab(layer: PaintViewModel.LayerUiState?): Boolean {
@@ -2527,7 +2628,7 @@ internal fun PaintViewModel.reclaimOrphanedLayers(
     targetOwnerPeerId: String? = null,
     makeShared: Boolean,
 ) {
-    if (!collab.isActive || collab.role != CollabRole.HOST) return
+    if (!collab.isActive || !collab.canManageRoom) return
     val orphanedIds = orphanedCollabLayers()
         .filter { targetOwnerPeerId == null || it.ownerPeerId == targetOwnerPeerId }
         .mapTo(HashSet()) { it.uuid }

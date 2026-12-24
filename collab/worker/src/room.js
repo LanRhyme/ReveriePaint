@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { castVote, startVote, votePassed, voteView } from './kick-vote.js';
 import { DurableObject } from 'cloudflare:workers';
 import {
   DEFAULT_MAX_PEERS,
@@ -24,6 +25,7 @@ import {
   timingSafeEqualStr,
 } from './common.js';
 
+const HOST_ACTIONS = new Set(['kick', 'approve', 'reject', 'handoff_host', 'update_room', 'close_room']);
 const STORAGE_ROOM_KEY = 'room_meta';
 const HOST_CLAIM_GRACE_MS = 5000;
 // 房主断线后的重新认领窗口: 窗口内凭 peerId 即可换发新 hostToken,
@@ -33,6 +35,11 @@ const HOST_RECLAIM_WINDOW_MS = 60000;
 const DEFAULT_GHOST_PEER_TTL_MS = 30 * 60_000;
 // 房间存活上限: 有活跃连接时按活动顺延, 最多 7 天
 const MAX_ROOM_TTL_MS = 7 * 86400000;
+
+// Same tie-break as CollabTopologyPolicy.electNextHost.
+function compareJoinOrder(a, b) {
+  return a.joinedAt - b.joinedAt || (a.peerId < b.peerId ? -1 : a.peerId > b.peerId ? 1 : 0);
+}
 
 // Preflight lets older Android clients exit the join UI. Check the actual upgrade
 // too, including reconnects that skip /info, before replacing any existing socket.
@@ -52,6 +59,15 @@ export class CollabRoom extends DurableObject {
   }
 
   async fetch(request) {
+    // Joining involves password hashing and directory I/O. Don't persist a stale
+    // room over ballots or a ban while waiting on those operations.
+    if (new URL(request.url).pathname === '/ws') {
+      return this.ctx.blockConcurrencyWhile(() => this.route(request));
+    }
+    return this.route(request);
+  }
+
+  async route(request) {
     const url = new URL(request.url);
     try {
       if (url.pathname === '/init' && request.method === 'POST') {
@@ -224,6 +240,8 @@ export class CollabRoom extends DurableObject {
       throw new HttpError(404, 'room_not_found', 'room not found or expired');
     }
     checkCanvasSupport(meta, url);
+    await this.settleVoteIfDue(meta);
+    if (!meta.hostPeerId) throw new HttpError(404, 'room_not_found', 'room closed');
     this.pruneGhostPeers(meta);
 
     const peerId = String(url.searchParams.get('peerId') || '');
@@ -231,6 +249,9 @@ export class CollabRoom extends DurableObject {
       throw new HttpError(400, 'invalid_peer_id', 'invalid peerId');
     }
 
+    if (meta.kickedPeers?.includes(peerId)) {
+      throw new HttpError(403, 'kicked', 'removed from room');
+    }
     const roleParam = url.searchParams.get('role') || 'peer';
     if (roleParam !== 'host' && roleParam !== 'peer') {
       throw new HttpError(400, 'invalid_role', 'role must be host or peer');
@@ -260,10 +281,6 @@ export class CollabRoom extends DurableObject {
       throw new HttpError(409, 'peer_id_conflict', 'peerId conflicts with host');
     }
     const becomesHost = isHost || pendingHostAuth || reclaimHost;
-
-    if (!becomesHost && Array.isArray(meta.kickedPeers) && meta.kickedPeers.includes(peerId)) {
-      throw new HttpError(403, 'kicked', 'removed from room by host');
-    }
 
     const existingForPeer = this.ctx.getWebSockets(peerId);
     const activeSockets = this.ctx.getWebSockets();
@@ -383,6 +400,7 @@ export class CollabRoom extends DurableObject {
         peers: currentAdmitted,
         canvasMeta: meta.canvasMeta,
         ...roomInfoPayload,
+        ...this.moderationState(meta, peerId),
       });
 
       if (pendingHostAuth || reclaimHost) {
@@ -405,22 +423,22 @@ export class CollabRoom extends DurableObject {
       }
 
       if (!becomesHost) {
+        // Reconnecting clients missed the original disconnect. Without this event a
+        // deferred handoff can stall forever if the first candidate never comes back.
+        if (meta.hostDisconnectedAt > 0) {
+          this.sendJson(server, { type: 'host_offline', hostPeerId: meta.hostPeerId });
+        }
         this.broadcastAdmitted(
           { type: 'peer_joined', peer: { peerId, role: 'peer', name, joinedAt, virtualIp: peerVirtualIp } },
           peerId,
         );
       } else {
         // 房主上线/重连时把待审批列表与在线成员状态推给房主
-        this.broadcastAdmitted({ type: 'host_online', hostPeerId: meta.hostPeerId }, peerId);
-        for (const ws of this.ctx.getWebSockets()) {
-          const att = ws.deserializeAttachment();
-          if (att && att.status === 'pending') {
-            this.sendJson(server, {
-              type: 'join_request',
-              peer: { peerId: att.peerId, name: att.name, joinedAt: att.joinedAt },
-            });
-          }
-        }
+        this.broadcastAdmitted({
+          type: 'host_online', hostPeerId: peerId,
+          peer: { peerId, role: 'host', name, joinedAt, virtualIp: peerVirtualIp },
+        }, peerId);
+        this.sendPendingRequests(server);
       }
     } else {
       this.sendJson(server, {
@@ -431,10 +449,8 @@ export class CollabRoom extends DurableObject {
         status: 'pending',
         iceServers,
       });
-      this.sendToPeer(meta.hostPeerId, {
-        type: 'join_request',
-        peer: { peerId, name, joinedAt: now },
-      });
+      const host = this.findAdmittedSocket(meta.hostPeerId);
+      if (host) this.sendJoinRequest(host, { peerId, name, joinedAt });
     }
 
     return new Response(null, { status: 101, webSocket: client });
@@ -462,7 +478,13 @@ export class CollabRoom extends DurableObject {
       return;
     }
 
+    if (msg.type === 'signal') return this.handleRoomMessage(ws, msg);
+    return this.ctx.blockConcurrencyWhile(() => this.handleRoomMessage(ws, msg));
+  }
+
+  async handleRoomMessage(ws, msg) {
     const sender = ws.deserializeAttachment();
+    if (sender?.replaced) return;
     if (!sender || !sender.peerId) {
       ws.close(4002, 'missing_session');
       return;
@@ -475,7 +497,49 @@ export class CollabRoom extends DurableObject {
       return;
     }
 
+    if (msg.type !== 'signal') await this.settleVoteIfDue(meta);
+    if (!meta.hostPeerId || meta.kickedPeers?.includes(sender.peerId)) return;
+    if (meta.kickVote && HOST_ACTIONS.has(msg.type)) {
+      this.sendJson(ws, { type: 'error', code: 'vote_active' });
+      // A host can have dismissed this request just before receiving the vote notice.
+      if (sender.peerId === meta.hostPeerId && (msg.type === 'approve' || msg.type === 'reject')) {
+        const id = typeof msg.targetPeerId === 'string' ? msg.targetPeerId : '';
+        const pending = this.findSocketByPeerId(id)?.deserializeAttachment();
+        if (pending?.status === 'pending') this.sendJoinRequest(ws, pending);
+      }
+      return;
+    }
     switch (msg.type) {
+      case 'start_kick_vote':
+      case 'cast_kick_vote': {
+        if (sender.status !== 'admitted' || !this.findAdmittedSocket(sender.peerId)) {
+          this.sendJson(ws, { type: 'error', code: 'not_admitted' });
+          return;
+        }
+        const now = Date.now();
+        const starting = msg.type === 'start_kick_vote';
+        const error = starting
+          ? startVote(meta, this.listAdmittedPeers(), sender.peerId, msg.targetPeerId, now,
+              parsePositiveInt(this.env.KICK_VOTE_MS, 60_000, 1000, 60_000))
+          : castVote(meta.kickVote, sender.peerId, msg, now);
+        if (error) {
+          this.sendJson(ws, { type: 'error', code: error });
+          return;
+        }
+        meta.lastActiveAt = now;
+        this.extendRoomTtl(meta, now);
+        await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
+        if (starting) {
+          await this.scheduleIdleAlarm(meta);
+          for (const sock of this.ctx.getWebSockets()) {
+            const att = sock.deserializeAttachment();
+            if (att?.status !== 'admitted' || att.replaced) continue;
+            this.sendJson(sock, { type: 'kick_vote_started', ...voteView(meta.kickVote, att.peerId) });
+          }
+        }
+        return;
+      }
+
       case 'signal': {
         if (sender.status !== 'admitted') {
           this.sendJson(ws, { type: 'error', code: 'not_admitted' });
@@ -554,6 +618,7 @@ export class CollabRoom extends DurableObject {
             iceServers,
             easyTier: this.buildEasyTierPayload(meta, targetAtt.peerId),
             peers: this.listAdmittedPeers(null, meta),
+            ...this.moderationState(meta, targetAtt.peerId),
             canvasMeta: meta.canvasMeta,
             isPublic: Boolean(meta.isPublic),
             title: meta.title || '',
@@ -594,34 +659,13 @@ export class CollabRoom extends DurableObject {
           return;
         }
         const targetId = typeof msg.targetPeerId === 'string' ? msg.targetPeerId : '';
-        if (!targetId || targetId === meta.hostPeerId) return;
-        if (meta.admittedPeers && meta.admittedPeers[targetId]) {
-          delete meta.admittedPeers[targetId];
+        if (!targetId || targetId === meta.hostPeerId ||
+            (!Object.hasOwn(meta.admittedPeers || {}, targetId) && !Object.hasOwn(meta.knownPeers || {}, targetId))) {
+          this.sendJson(ws, { type: 'error', code: 'invalid_kick_target' });
+          return;
         }
-        if (meta.knownPeers && meta.knownPeers[targetId]) {
-          delete meta.knownPeers[targetId];
-        }
-        if (!Array.isArray(meta.kickedPeers)) meta.kickedPeers = [];
-        if (!meta.kickedPeers.includes(targetId)) {
-          meta.kickedPeers.push(targetId);
-        }
-        const targetWs = this.findSocketByPeerId(targetId);
-        if (!targetWs) return;
-        const targetAtt = targetWs.deserializeAttachment();
-        if (targetAtt) {
-          targetWs.serializeAttachment({ ...targetAtt, replaced: true });
-          if (targetAtt.status === 'admitted') {
-            this.broadcastAdmitted({ type: 'peer_left', peerId: targetId, reason: 'kicked' }, targetId);
-          }
-        }
-        this.sendJson(targetWs, { type: 'kicked' });
-        try {
-          targetWs.close(4005, 'kicked');
-        } catch {}
-        if (meta.isPublic) {
-          await this.syncDirectory(meta);
-        }
-        break;
+        await this.removePeer(meta, targetId);
+        return;
       }
 
       case 'handoff_host': {
@@ -678,28 +722,7 @@ export class CollabRoom extends DurableObject {
           if (candWs) {
             await this.promoteHost(meta, ws, candWs);
           } else {
-            const remaining = Object.entries(meta.admittedPeers || {})
-              .filter(([pid]) => pid !== sender.peerId)
-              .sort((a, b) => (a[1]?.joinedAt || 0) - (b[1]?.joinedAt || 0) || (a[0] < b[0] ? -1 : 1));
-            if (remaining.length > 0) {
-              const [nextHostId, nextInfo] = remaining[0];
-              meta.hostPeerId = nextHostId;
-              meta.hostName = nextInfo?.name || nextHostId;
-              meta.hostToken = randomTokenHex(24);
-              meta.hostDisconnectedAt = Date.now();
-              // 接任者此刻无在线连接, 记账等其重连时补发 hostToken, 否则会命中 peer_id_conflict
-              meta.pendingHostAuthPeerId = nextHostId;
-              const nextVirtualIp = this.ensurePeerVirtualIp(meta, nextHostId);
-              this.broadcastAdmitted(
-                {
-                  type: 'host_changed',
-                  hostPeerId: nextHostId,
-                  hostName: meta.hostName,
-                  hostVirtualIp: nextVirtualIp,
-                },
-                sender.peerId,
-              );
-            } else {
+            if (!this.deferHostHandoff(meta)) {
               // 房主主动退房且已无任何成员，关闭并清理房间，避免幽灵房间残留或原房主无法再加新房
               if (meta.isPublic) {
                 await this.syncDirectory(meta, { forceRemove: true });
@@ -717,6 +740,7 @@ export class CollabRoom extends DurableObject {
             { type: 'peer_left', peerId: sender.peerId, reason: 'left' },
             sender.peerId,
           );
+          this.notifyNextHostCandidate(meta, sender);
         }
         meta.lastActiveAt = Date.now();
         await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
@@ -811,6 +835,109 @@ export class CollabRoom extends DurableObject {
     await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
   }
 
+  sendJoinRequest(host, att) {
+    this.sendJson(host, {
+      type: 'join_request',
+      peer: { peerId: att.peerId, name: att.name, joinedAt: att.joinedAt },
+    });
+  }
+
+  sendPendingRequests(host) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment();
+      if (att?.status !== 'pending' || att.replaced) continue;
+      this.sendJoinRequest(host, att);
+    }
+  }
+
+  moderationState(meta, peerId) {
+    return {
+      kickVoting: true,
+      kickVote: voteView(meta.kickVote, peerId),
+      removedPeerIds: meta.kickedPeers || [],
+    };
+  }
+
+  async settleVoteIfDue(meta) {
+    const vote = meta.kickVote;
+    if (!vote || Date.now() < vote.deadline) return;
+    delete meta.kickVote;
+    const result = { voteId: vote.id, targetName: vote.targetName };
+    if (votePassed(vote)) {
+      await this.removePeer(meta, vote.targetId, result);
+    } else {
+      await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
+      this.broadcastAdmitted({ type: 'kick_vote_failed', ...result });
+    }
+  }
+
+  async removePeer(meta, targetId, result = {}) {
+    const target = this.findSocketByPeerId(targetId);
+    if (target) target.serializeAttachment({ ...target.deserializeAttachment(), replaced: true });
+    delete meta.admittedPeers?.[targetId];
+    delete meta.knownPeers?.[targetId];
+    meta.kickedPeers ||= [];
+    if (!meta.kickedPeers.includes(targetId)) meta.kickedPeers.push(targetId);
+
+    let successor;
+    if (targetId === meta.hostPeerId) {
+      const candidate = this.earliestAdmittedPeer(targetId);
+      successor = candidate && this.findAdmittedSocket(candidate.peerId);
+      if (successor) {
+        this.assignHost(meta, null, successor);
+      } else if (!this.deferHostHandoff(meta)) {
+        // The last member was voted out after all others explicitly left.
+        meta.hostPeerId = '';
+      }
+    }
+    meta.lastActiveAt = Date.now();
+    this.extendRoomTtl(meta, meta.lastActiveAt);
+    // A single durable write commits both the ban and any change of host credentials.
+    if (meta.hostPeerId) await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
+    else await this.ctx.storage.deleteAll();
+    // peer_left doubles as both the host's acknowledgement and the vote result.
+    this.broadcastAdmitted({ type: 'peer_left', peerId: targetId, reason: 'kicked', ...result }, targetId);
+    if (target) {
+      this.notifyNextHostCandidate(meta, target.deserializeAttachment());
+      this.sendJson(target, { type: 'kicked' });
+      try { target.close(4005, 'kicked'); } catch {}
+    }
+    if (successor) this.announceHost(meta, successor);
+    if (!meta.hostPeerId) {
+      this.broadcastAll({ type: 'room_closed', reason: 'host_closed' });
+      for (const sock of this.ctx.getWebSockets()) {
+        if (sock !== target) {
+          try { sock.close(4000, 'room_closed'); } catch {}
+        }
+      }
+    }
+    if (meta.isPublic) await this.syncDirectory(meta, { forceRemove: !meta.hostPeerId });
+  }
+
+  deferHostHandoff(meta) {
+    const remaining = Object.entries(meta.admittedPeers || {})
+      .filter(([id]) => id !== meta.hostPeerId && !meta.kickedPeers?.includes(id))
+      .sort((a, b) => a[1].joinedAt - b[1].joinedAt || (a[0] < b[0] ? -1 : 1));
+    if (!remaining.length) return false;
+    const [id, info] = remaining[0];
+    meta.hostPeerId = id;
+    meta.hostName = info.name || id;
+    meta.hostToken = randomTokenHex(24);
+    meta.hostDisconnectedAt = Date.now();
+    meta.pendingHostAuthPeerId = id;
+    return true;
+  }
+
+  notifyNextHostCandidate(meta, departed) {
+    // The original claim timer may already have elapsed. Wake only the new
+    // first candidate, without polling or delaying an unaffected election.
+    if (!meta.hostDisconnectedAt || !meta.hostPeerId || departed.peerId === meta.hostPeerId) return;
+    const next = this.earliestAdmittedPeer(meta.hostPeerId);
+    if (next && compareJoinOrder(departed, next) < 0) {
+      this.sendToAdmittedPeer(next.peerId, { type: 'host_offline', hostPeerId: meta.hostPeerId });
+    }
+  }
+
   async webSocketClose(ws) {
     await this.handleSocketDisconnect(ws);
   }
@@ -827,15 +954,16 @@ export class CollabRoom extends DurableObject {
     if (!meta) return;
 
     const now = Date.now();
+    if (att.status === 'admitted' && meta.admittedPeers?.[att.peerId]) {
+      meta.admittedPeers[att.peerId].disconnectedAt = now;
+    }
     if (att.peerId === meta.hostPeerId) {
       meta.hostDisconnectedAt = now;
       this.broadcastAdmitted({ type: 'host_offline', hostPeerId: meta.hostPeerId }, att.peerId);
     } else if (att.status === 'admitted') {
-      if (meta.admittedPeers && meta.admittedPeers[att.peerId]) {
-        meta.admittedPeers[att.peerId].disconnectedAt = now;
-      }
       // 仅广播 peer_offline 通知信令暂断, 保留已建立的 P2P 通道等待几秒内无感重连
       this.broadcastAdmitted({ type: 'peer_offline', peerId: att.peerId }, att.peerId);
+      this.notifyNextHostCandidate(meta, att);
     }
 
     meta.lastActiveAt = now;
@@ -848,6 +976,10 @@ export class CollabRoom extends DurableObject {
   }
 
   async alarm() {
+    return this.ctx.blockConcurrencyWhile(() => this.handleAlarm());
+  }
+
+  async handleAlarm() {
     const meta = await this.ctx.storage.get(STORAGE_ROOM_KEY);
     if (!meta) return;
 
@@ -873,6 +1005,8 @@ export class CollabRoom extends DurableObject {
       return;
     }
 
+    await this.settleVoteIfDue(meta);
+    if (!meta.hostPeerId) return;
     if (pruned) {
       await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
     }
@@ -880,6 +1014,13 @@ export class CollabRoom extends DurableObject {
   }
 
   async promoteHost(meta, oldHostWs, newHostWs) {
+    this.assignHost(meta, oldHostWs, newHostWs);
+    await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
+    this.announceHost(meta, newHostWs);
+    if (meta.isPublic) await this.syncDirectory(meta);
+  }
+
+  assignHost(meta, oldHostWs, newHostWs) {
     const newAtt = newHostWs.deserializeAttachment();
     const newToken = randomTokenHex(24);
     if (oldHostWs) {
@@ -896,18 +1037,18 @@ export class CollabRoom extends DurableObject {
     meta.hostDisconnectedAt = 0;
     meta.pendingHostAuthPeerId = '';
     meta.lastActiveAt = Date.now();
-    const hostVirtualIp = this.ensurePeerVirtualIp(meta, meta.hostPeerId);
-    await this.ctx.storage.put(STORAGE_ROOM_KEY, meta);
-    if (meta.isPublic) {
-      await this.syncDirectory(meta);
-    }
+    this.ensurePeerVirtualIp(meta, meta.hostPeerId);
+  }
 
+  announceHost(meta, newHostWs) {
+    const hostVirtualIp = this.ensurePeerVirtualIp(meta, meta.hostPeerId);
     this.sendJson(newHostWs, {
       type: 'host_promoted',
       hostPeerId: meta.hostPeerId,
-      hostToken: newToken,
+      hostToken: meta.hostToken,
       hostVirtualIp,
     });
+    this.sendPendingRequests(newHostWs);
     this.broadcastAdmitted(
       {
         type: 'host_changed',
@@ -915,7 +1056,7 @@ export class CollabRoom extends DurableObject {
         hostName: meta.hostName,
         hostVirtualIp,
       },
-      newAtt.peerId,
+      meta.hostPeerId,
     );
   }
 
@@ -934,7 +1075,7 @@ export class CollabRoom extends DurableObject {
 
   async scheduleIdleAlarm(meta) {
     const idleTtlMs = parsePositiveInt(this.env.IDLE_TTL_MS, 1800000, 60000, 7 * 86400000);
-    const target = Math.min(meta.expiresAt, Date.now() + idleTtlMs);
+    const target = Math.min(meta.expiresAt, Date.now() + idleTtlMs, meta.kickVote?.deadline ?? Infinity);
     await this.ctx.storage.setAlarm(target);
   }
 
@@ -1119,7 +1260,7 @@ export class CollabRoom extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       if (excludeWs && ws === excludeWs) continue;
       const att = ws.deserializeAttachment();
-      if (att && !att.replaced && att.status === 'admitted') {
+      if (att && !att.replaced && att.status === 'admitted' && ws.readyState === WebSocket.OPEN) {
         const virtualIp = meta ? this.ensurePeerVirtualIp(meta, att.peerId) : (att.virtualIp || '');
         peers.push({
           peerId: att.peerId,
@@ -1130,16 +1271,12 @@ export class CollabRoom extends DurableObject {
         });
       }
     }
-    peers.sort((a, b) => a.joinedAt - b.joinedAt);
+    peers.sort(compareJoinOrder);
     return peers;
   }
 
   earliestAdmittedPeer(excludePeerId) {
-    const peers = this.listAdmittedPeers().filter((p) => p.peerId !== excludePeerId);
-    if (peers.length === 0) return null;
-    // 与客户端 CollabTopologyPolicy.electNextHost 严格对齐: joinedAt 相同再按 peerId 字典序
-    peers.sort((a, b) => a.joinedAt - b.joinedAt || (a.peerId < b.peerId ? -1 : a.peerId > b.peerId ? 1 : 0));
-    return peers[0];
+    return this.listAdmittedPeers().find((p) => p.peerId !== excludePeerId) || null;
   }
 
   isNicknameTaken(meta, candidateName, excludePeerId = '') {
@@ -1166,7 +1303,7 @@ export class CollabRoom extends DurableObject {
     if (!peerId) return null;
     for (const ws of this.ctx.getWebSockets(peerId)) {
       const att = ws.deserializeAttachment();
-      if (att && !att.replaced) return ws;
+      if (att && !att.replaced && ws.readyState === WebSocket.OPEN) return ws;
     }
     return null;
   }
@@ -1176,12 +1313,6 @@ export class CollabRoom extends DurableObject {
     if (!ws) return null;
     const att = ws.deserializeAttachment();
     return att && att.status === 'admitted' ? ws : null;
-  }
-
-  sendToPeer(peerId, payload) {
-    const ws = this.findSocketByPeerId(peerId);
-    if (!ws) return false;
-    return this.sendJson(ws, payload);
   }
 
   sendToAdmittedPeer(peerId, payload) {
