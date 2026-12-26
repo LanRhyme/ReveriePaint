@@ -283,6 +283,11 @@ private fun buildStylusSettingsSnapshot(vm: PaintViewModel): JSONObject {
                         .put("secondaryClick", vm.vivoSecondaryClickAction)
                         .put("sideButtonErase", vm.vivoSideButtonErase)
                         .put("writingVibrate", vm.vivoWritingVibrateEnabled),
+                )
+                .put(
+                    "lenovo",
+                    JSONObject()
+                        .put("haptics", vm.lenovoZuiHapticsEnabled),
                 ),
         )
         .put(

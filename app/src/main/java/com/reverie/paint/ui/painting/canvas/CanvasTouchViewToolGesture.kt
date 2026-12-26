@@ -19,7 +19,9 @@ import com.reverie.paint.core.plugin.PluginStrokePhase
 import com.reverie.paint.core.plugin.PluginStrokeSession
 import com.reverie.paint.core.plugin.PluginStrokeSnapshot
 import com.reverie.paint.core.stylus.FrontBufferProbe
+import com.reverie.paint.core.stylus.LenovoPenHapticType
 import com.reverie.paint.core.stylus.UniversalKalmanPredictor
+import com.reverie.paint.core.stylus.mapLenovoPenHapticType
 import com.reverie.paint.model.*
 import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.ui.theme.parseColor
@@ -31,6 +33,22 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
+
+/**
+ * 落笔时解析 Lenovo ZUI 连续触觉笔型。只在 stroke start 调用一次, 不在移动热路径上。
+ * 显式包含笔刷橡皮模式 (isEraserMode / brushEraserMode), 避免其被当作普通画笔。
+ */
+private fun resolveLenovoPenHapticType(v: PaintViewModel, tool: Tool): LenovoPenHapticType {
+    val preset = v.brushPresets.firstOrNull { it.index == v.brushPresetIndex }
+    return mapLenovoPenHapticType(
+        isEraser = tool == Tool.ERASER || v.isEraserMode,
+        toolId = tool.id,
+        paintOpId = v.brushPaintOpId,
+        brushGroup = preset?.group.orEmpty(),
+        brushName = preset?.name.orEmpty(),
+        eraserMode = v.brushEraserMode,
+    )
+}
 
 // ---------------------------------------------------------------- 插件落笔回调 (A1) 手势侧
 
@@ -540,7 +558,12 @@ internal fun CanvasTouchView.handleToolDown(
             smoothedPressure = pressure
             currentStrokeDocPos = targetDocPos
             if (isStylus) {
-                getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(true, isEraser = (effTool() == Tool.ERASER))
+                val effectiveTool = effTool()
+                getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(
+                    true,
+                    isEraser = (effectiveTool == Tool.ERASER),
+                    penType = resolveLenovoPenHapticType(v, effectiveTool),
+                )
             }
             // The native stroke remains freehand until a deliberate hold succeeds.
             if (v.quickShapeEnabled && effTool() == Tool.BRUSH && !v.brushAirbrush &&
@@ -1232,7 +1255,12 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 strokeStarted = v.touchStart(startDoc.x, startDoc.y, pressure.toDouble(), strokeTiltX, strokeTiltY, touchRotation, toolOverride = overrideTool, inputEventTimeMs = event.eventTime, isStylus = isStylus)
                 if (strokeStarted) {
                     if (isStylus) {
-                        getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(true, isEraser = (effTool() == Tool.ERASER))
+                        val effectiveTool = effTool()
+                        getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(
+                            true,
+                            isEraser = (effectiveTool == Tool.ERASER),
+                            penType = resolveLenovoPenHapticType(v, effectiveTool),
+                        )
                     }
                     // 迟到的笔画起点 (首帧被历史点吞掉): 补启摩擦音效
                     getOrCreateStylusDriver()?.feedbackManager?.startStrokeSound(effTool() == Tool.ERASER, pressure.toFloat())

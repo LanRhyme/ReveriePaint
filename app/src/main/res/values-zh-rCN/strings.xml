@@ -2848,6 +2848,7 @@
     <string name="stylus_samsung_features">侧键、隔空挥动与画圈</string>
     <string name="stylus_xiaomi_features">书写键、截图键、焦点键或笔身手势</string>
     <string name="stylus_vivo_features">笔身双击、侧键与书写反馈</string>
+    <string name="stylus_lenovo_features">ZUI 笔书写触觉反馈</string>
     <string name="stylus_generic_features">标准 Android 手写笔的侧键与尾键</string>
     <string name="stylus_cursor_mode_none">不显示</string>
     <string name="stylus_cursor_mode_drawing">绘画时显示</string>
@@ -3164,6 +3165,14 @@
     <string name="stylus_vivo_prediction_enable">超低延迟笔迹预测</string>
     <string name="stylus_vivo_prediction_desc">vivo 算法引擎预测落笔轨迹，绘制时笔尖切线前向延伸；仅对纯色实心基础笔刷生效</string>
     <string name="stylus_vivo_hint">提示：双击与书写振动依赖系统手写笔服务，若双击无响应请在系统设置 -> 手写笔中开启双击手势</string>
+
+    <!-- Lenovo ZUI Stylus -->
+    <string name="stylus_lenovo_title">联想 ZUI 手写笔专属设置</string>
+    <string name="stylus_lenovo_device_name">联想 ZUI 手写笔（%1$s）</string>
+    <string name="stylus_lenovo_haptics">书写反馈</string>
+    <string name="stylus_lenovo_haptics_enabled">ZUI 笔触觉反馈</string>
+    <string name="stylus_lenovo_haptics_enabled_desc">由系统 ZUI 手写笔服务按笔刷类型提供连续触觉与操作反馈，强度跟随系统手写笔反馈等级</string>
+    <string name="stylus_lenovo_hint">需要兼容的联想手写笔及提供手写笔触觉服务的 ZUI 系统，服务不可用时将自动停用</string>
     <string name="stylus_action_switch_brush_eraser">切换画笔与橡皮</string>
     <string name="stylus_action_eraser_mode">橡皮模式</string>
     <string name="stylus_action_follow_system">跟随系统设置</string>

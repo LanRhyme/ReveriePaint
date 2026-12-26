@@ -31,6 +31,7 @@ class StylusDriver(
         SamsungStylusAdapter(),
         XiaomiStylusAdapter(),
         VivoStylusAdapter(),
+        LenovoStylusAdapter(),
         GenericStylusAdapter(),
     )
 

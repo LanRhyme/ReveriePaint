@@ -1035,6 +1035,9 @@ class PaintViewModel : ViewModel() {
     var vivoSideButtonErase by mutableStateOf(true)
     var vivoWritingVibrateEnabled by mutableStateOf(true)
 
+    // Lenovo ZUI 手写笔系统触觉服务开关
+    var lenovoZuiHapticsEnabled by mutableStateOf(true)
+
     // 通用 (Generic) 手写笔适配参数
     internal val physicalButtons = PhysicalButtonSettings(this)
     internal val volumeKeys = VolumeKeyController(this)

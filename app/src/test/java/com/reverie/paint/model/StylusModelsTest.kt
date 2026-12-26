@@ -29,11 +29,12 @@ class StylusModelsTest {
     @Test
     fun `stylus brands are stable identifiers without hardcoded display text`() {
         val brands = StylusBrand.entries
-        assertEquals("Brand identity list is stable", 7, brands.size)
+        assertEquals("Brand identity list is stable", 8, brands.size)
         assertTrue(brands.contains(StylusBrand.OPPO_ONEPLUS))
         assertTrue(brands.contains(StylusBrand.SAMSUNG_SPEN))
         assertTrue(brands.contains(StylusBrand.HONOR_MAGIC_PENCIL))
         assertTrue(brands.contains(StylusBrand.XIAOMI_STYLUS))
+        assertTrue(brands.contains(StylusBrand.LENOVO))
         // 显示名与能力说明已迁到 strings.xml（品牌设置页用 @StringRes），model 不再携带文案
     }
 
@@ -254,6 +255,7 @@ class StylusModelsTest {
             com.reverie.paint.core.stylus.StylusBrand.OPPO_ONEPLUS,
             com.reverie.paint.core.stylus.StylusBrand.XIAOMI_STYLUS,
             com.reverie.paint.core.stylus.StylusBrand.VIVO_PENCIL,
+            com.reverie.paint.core.stylus.StylusBrand.LENOVO,
         )
 
         for (brand in dedicatedBrands) {

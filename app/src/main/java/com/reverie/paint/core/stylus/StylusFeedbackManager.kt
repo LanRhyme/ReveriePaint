@@ -88,11 +88,31 @@ class StylusFeedbackManager(private val context: Context) {
     var vivoWritingVibrateHook: ((Boolean) -> Unit)? = null
 
     /**
+     * Lenovo ZUI 系统笔触觉钩子 (由 LenovoStylusAdapter 注册; 内部处理服务可用性、笔型映射与门控)。
+     * 同样必须在 OPPO 系 early-return 之前调用; 调用点只有落笔/抬笔, 不在每帧热路径上。
+     */
+    var zuiWritingHapticsHook: ((Boolean, LenovoPenHapticType) -> Unit)? = null
+
+    /** Lenovo ZUI 单次动作确认冲击触觉钩子 (CLICK)。 */
+    var zuiActionConfirmationHook: (() -> Unit)? = null
+
+    /** Lenovo ZUI 工具/笔刷切换冲击触觉钩子 (BRUSH_CHANGE)。 */
+    var zuiToolSwitchHook: (() -> Unit)? = null
+
+    /**
      * Controls physical in-pen haptic micro-vibrations via ColorOS OCS AIDL.
      * When enabled on touchdown, triggers continuous in-pen micro-vibration;
      * on pen lift, immediately stops the vibration.
      */
-    fun setWritingHapticsEnabled(enabled: Boolean, isEraser: Boolean = false) {
+    fun setWritingHapticsEnabled(
+        enabled: Boolean,
+        isEraser: Boolean = false,
+        penType: LenovoPenHapticType? = null,
+    ) {
+        zuiWritingHapticsHook?.invoke(
+            enabled,
+            penType ?: if (isEraser) LenovoPenHapticType.ERASER else LenovoPenHapticType.BALL_POINT_PEN,
+        )
         vivoWritingVibrateHook?.invoke(enabled)
         if (!hapticsEnabled || !inPenHaptics) {
             if (ocsClient.isAvailable) {
@@ -125,6 +145,7 @@ class StylusFeedbackManager(private val context: Context) {
      */
     fun triggerActionConfirmation() {
         if (!hapticsEnabled) return
+        zuiActionConfirmationHook?.invoke()
         if (ocsClient.isAvailable) {
             ocsClient.startVibration(0)
         }
@@ -140,8 +161,20 @@ class StylusFeedbackManager(private val context: Context) {
         } catch (_: Throwable) {}
     }
 
+    /**
+     * Trigger vendor tool/brush switch haptic feedback (currently Lenovo ZUI BRUSH_CHANGE).
+     * No-op on devices without a matching vendor hook.
+     */
+    fun triggerToolSwitchFeedback() {
+        if (!hapticsEnabled) return
+        zuiToolSwitchHook?.invoke()
+    }
+
     fun release() {
         setWritingHapticsEnabled(false)
+        zuiWritingHapticsHook = null
+        zuiActionConfirmationHook = null
+        zuiToolSwitchHook = null
         paperSound.release()
         ocsClient.release()
     }

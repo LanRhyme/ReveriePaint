@@ -589,6 +589,7 @@ import kotlinx.coroutines.withContext
         index: Int,
         recordToToolState: Boolean = true,
         immediate: Boolean = false,
+        notifyToolSwitch: Boolean = true,
     ) {
         val wasEraser = isEraserMode
         if (isEraserMode) {
@@ -615,6 +616,10 @@ import kotlinx.coroutines.withContext
         if (recordToToolState) updateCurrentToolBrushState { it.copy(presetIndex = index) }
 
         if (preset == null) return
+        // 用户实际切笔时给厂商触觉反馈 (Lenovo ZUI BRUSH_CHANGE); 初始化/重载保持静默
+        if (notifyToolSwitch && recordToToolState && prevPresetIndex >= 0 && prevPresetIndex != index) {
+            stylusDriver?.feedbackManager?.triggerToolSwitchFeedback()
+        }
         if (prevPresetIndex != index || wasEraser) {
             com.reverie.paint.core.plugin.PluginEvents.post("brush.changed", preset.name)
         }
@@ -875,13 +880,17 @@ import kotlinx.coroutines.withContext
                     ?: keepName?.let { n -> ordered.firstOrNull { it.name == n } }
                 when {
                     // 同一支笔、索引变了：正常重选，工具槽跟着刷新索引（名字不变）
-                    target != null -> selectBrushPreset(target.index)
+                    target != null -> selectBrushPreset(target.index, notifyToolSwitch = false)
                     // 首次启动、本来就没有"上一个选择"：选第一支
-                    keepName == null -> selectBrushPreset(ordered[0].index)
+                    keepName == null -> selectBrushPreset(ordered[0].index, notifyToolSwitch = false)
                     // 上一个选择已不存在（预设被删除）：给画布一支能画的笔，但不写工具槽。
                     // #136 A：这里以前无条件 selectBrushPreset(ordered[0])，会把"表里第 0 支笔"
                     // 记进当前工具槽——删完预设后切橡皮就变成那支笔。
-                    else -> selectBrushPreset(ordered[0].index, recordToToolState = false)
+                    else -> selectBrushPreset(
+                        ordered[0].index,
+                        recordToToolState = false,
+                        notifyToolSwitch = false,
+                    )
                 }
             }
         }) {
