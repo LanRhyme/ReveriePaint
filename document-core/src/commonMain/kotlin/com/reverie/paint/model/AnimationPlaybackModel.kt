@@ -4,6 +4,8 @@
 
 package com.reverie.paint.model
 
+import kotlin.math.roundToInt
+
 /** 动画播放模式: 循环 / 往返 / 单次 */
 enum class AnimationPlaybackMode {
     LOOP,
@@ -43,9 +45,9 @@ object AnimationPlaybackModel {
         val longEdge = maxOf(w, h)
         if (longEdge <= cap) return w to h
         return if (w >= h) {
-            cap to maxOf(1, Math.round(h.toFloat() * cap / w))
+            cap to maxOf(1, (h.toFloat() * cap / w).roundToInt())
         } else {
-            maxOf(1, Math.round(w.toFloat() * cap / h)) to cap
+            maxOf(1, (w.toFloat() * cap / h).roundToInt()) to cap
         }
     }
     /**

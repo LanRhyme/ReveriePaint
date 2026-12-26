@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.model
 
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** Maps the two independent views through normalized image coordinates (including downsampled previews). */
-internal class ReferenceViewport {
+class ReferenceViewport {
     private val main = CanvasViewTransform()
     private val point = FloatArray(2)
     private var width = 0
@@ -16,6 +17,7 @@ internal class ReferenceViewport {
     private var cy = 0f
     private var spanX = 0f
     private var spanY = 0f
+    private var projected = false
     private var cos = 1f
     private var sin = 0f
 
@@ -36,6 +38,7 @@ internal class ReferenceViewport {
         ) {
             val changed = width != 0
             width = 0
+            projected = false
             count = 0
             return changed
         }
@@ -50,6 +53,7 @@ internal class ReferenceViewport {
     /** The preview's signed spans include its own fit, zoom and horizontal mirror. */
     fun project(centerX: Float, centerY: Float, signedWidth: Float, imageHeight: Float, rotation: Float) {
         count = 0
+        projected = false
         if (width == 0 || signedWidth == 0f || imageHeight <= 0f || !signedWidth.isFinite() ||
             !imageHeight.isFinite() || !rotation.isFinite() || !centerX.isFinite() || !centerY.isFinite()
         ) return
@@ -57,7 +61,8 @@ internal class ReferenceViewport {
         cy = centerY
         spanX = signedWidth
         spanY = imageHeight
-        val radians = Math.toRadians(rotation.toDouble())
+        projected = true
+        val radians = rotation * (PI / 180.0)
         cos = cos(radians).toFloat()
         sin = sin(radians).toFloat()
         for (i in 0..3) {
@@ -118,12 +123,33 @@ internal class ReferenceViewport {
     var targetPanY = 0f
         private set
 
-    fun beginDrag(x: Float, y: Float): Boolean {
-        if (count < 3 || width == 0) return false
+    private fun previewPoint(x: Float, y: Float): Boolean {
+        if (!projected || width == 0 || !x.isFinite() || !y.isFinite()) return false
         unproject(x, y)
+        return point[0] in 0f..1f && point[1] in 0f..1f
+    }
+
+    /** Convert a point on the preview to main-view pixels, including points outside its viewport. */
+    fun mainPoint(x: Float, y: Float, out: FloatArray): Boolean {
+        if (out.size < 2 || !previewPoint(x, y)) return false
+        main.docToScreen(point[0], point[1], out)
+        return out[0].isFinite() && out[1].isFinite()
+    }
+
+    /** Recenter even when the main viewport has left the image completely. Dragging can continue here. */
+    fun centerAt(x: Float, y: Float): Boolean {
+        if (!previewPoint(x, y)) return false
+        anchorX = 0f
+        anchorY = 0f
+        startX = point[0]
+        startY = point[1]
+        return target(startX, startY)
+    }
+
+    fun beginDrag(x: Float, y: Float): Boolean {
+        if (count < 3 || !previewPoint(x, y)) return false
         val u = point[0]
         val v = point[1]
-        if (u !in 0f..1f || v !in 0f..1f) return false
         main.docToScreen(u, v, point)
         if (point[0] !in 0f..width.toFloat() || point[1] !in 0f..height.toFloat()) return false
         main.screenToDoc(width / 2f, height / 2f, point)
@@ -136,10 +162,14 @@ internal class ReferenceViewport {
 
     /** Keep the grabbed point under the finger. Limit movement without jumping if already outside the image. */
     fun dragTo(x: Float, y: Float): Boolean {
-        if (width == 0 || !x.isFinite() || !y.isFinite()) return false
+        if (!projected || width == 0 || !x.isFinite() || !y.isFinite()) return false
         unproject(x, y)
         val u = (point[0] - anchorX).coerceIn(minOf(startX, 0f), maxOf(startX, 1f))
         val v = (point[1] - anchorY).coerceIn(minOf(startY, 0f), maxOf(startY, 1f))
+        return target(u, v)
+    }
+
+    private fun target(u: Float, v: Float): Boolean {
         main.docToScreen(u, v, point)
         targetPanX = panX + width / 2f - point[0]
         targetPanY = panY + height / 2f - point[1]
