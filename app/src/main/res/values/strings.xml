@@ -2892,6 +2892,7 @@
     <string name="stylus_samsung_features">Side button and Air actions</string>
     <string name="stylus_xiaomi_features">Writing, screenshot and focus buttons or barrel gestures</string>
     <string name="stylus_vivo_features">Barrel taps, side buttons and feedback</string>
+    <string name="stylus_lenovo_features">ZUI pen writing feedback</string>
     <string name="stylus_generic_features">Side and tail buttons on standard Android pens</string>
     <string name="stylus_cursor_mode_none">Hidden</string>
     <string name="stylus_cursor_mode_drawing">While Painting</string>
@@ -3215,6 +3216,14 @@
     <string name="stylus_vivo_prediction_enable">Ultra-Low-Latency Prediction</string>
     <string name="stylus_vivo_prediction_desc">The vivo engine predicts pen trajectory and extends the tip tangent forward; only applied to solid plain brushes</string>
     <string name="stylus_vivo_hint">Note: Double-tap and writing vibration rely on the system stylus service. If double-tap does not respond, enable the double-tap gesture in System Settings -> Stylus</string>
+
+    <!-- Lenovo ZUI Stylus -->
+    <string name="stylus_lenovo_title">Lenovo ZUI Stylus Settings</string>
+    <string name="stylus_lenovo_device_name">Lenovo ZUI Stylus (%1$s)</string>
+    <string name="stylus_lenovo_haptics">Writing feedback</string>
+    <string name="stylus_lenovo_haptics_enabled">ZUI pen haptics</string>
+    <string name="stylus_lenovo_haptics_enabled_desc">Use the system ZUI pen service for per-brush continuous haptics and action feedback; strength follows the system pen haptic level</string>
+    <string name="stylus_lenovo_hint">Requires a compatible Lenovo stylus and a ZUI ROM with the pen haptic service. Feedback stops automatically when the system service is unavailable.</string>
     <string name="stylus_action_switch_brush_eraser">Switch Brush/Eraser</string>
     <string name="stylus_action_eraser_mode">Eraser Mode</string>
     <string name="stylus_action_follow_system">Follow System</string>

@@ -30,6 +30,7 @@ object BackupPreferenceKeys {
         "xiaomiInPenHapticsEnabled", // 旧版 Pro 微震选项，保留旧数据的备份分类。
         "vivoPencilModelMode", "vivoDoubleTapAction", "vivoPrimaryClickAction", "vivoSecondaryClickAction",
         "vivoSideButtonErase", "vivoWritingVibrateEnabled",
+        "lenovo_zui_haptics_enabled",
         "genericStylusEnabled", "genericPrimaryButtonAction", "genericSecondaryButtonAction",
         "genericTertiaryButtonAction", "genericDoubleTapAction", "genericLongPressAction",
         "genericSideButtonErase", "genericHapticsEnabled", "physical_button_mappings",

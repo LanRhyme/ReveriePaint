@@ -30,6 +30,7 @@ class LocalBackupStylusTest {
                 "honorSingleClickAction" to "redo",
                 "xiaomiPrimaryButtonAction" to "undo",
                 "vivoSecondaryClickAction" to "redo",
+                "lenovo_zui_haptics_enabled" to false,
                 "samsungSideButtonErase" to false,
                 "genericPrimaryButtonAction" to "undo",
                 "genericSecondaryButtonAction" to "redo",

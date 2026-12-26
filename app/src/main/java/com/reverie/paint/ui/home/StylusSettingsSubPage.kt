@@ -69,6 +69,7 @@ import com.reverie.paint.ui.home.stylus.GenericStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.GraphicsTabletConfigDialog
 import com.reverie.paint.ui.home.stylus.HonorStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.HuaweiStylusConfigDialog
+import com.reverie.paint.ui.home.stylus.LenovoStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.OppoStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.PressureCurveDetailDialog
 import com.reverie.paint.ui.home.stylus.PressureCurveHelpDialog
@@ -446,6 +447,9 @@ internal fun StylusSettingsSubPage(
         StylusBrand.VIVO_PENCIL -> {
             VivoStylusConfigDialog(vm = vm, onDismiss = { activeConfigBrand = null })
         }
+        StylusBrand.LENOVO -> {
+            LenovoStylusConfigDialog(vm = vm, onDismiss = { activeConfigBrand = null })
+        }
         StylusBrand.GENERIC -> {
             GenericStylusConfigDialog(vm = vm, onDismiss = { activeConfigBrand = null })
         }
@@ -557,6 +561,7 @@ private fun penEntry(device: StylusDeviceDetected, onDevice: (StylusBrand) -> Un
         StylusBrand.SAMSUNG_SPEN -> R.drawable.ic_pen_samsung to R.string.stylus_samsung_features
         StylusBrand.XIAOMI_STYLUS -> R.drawable.ic_pen_xiaomi to R.string.stylus_xiaomi_features
         StylusBrand.VIVO_PENCIL -> R.drawable.ic_pen_vivo to R.string.stylus_vivo_features
+        StylusBrand.LENOVO -> R.drawable.ic_pen_lenovo to R.string.stylus_lenovo_features
         StylusBrand.GENERIC -> R.drawable.ic_pen_generic to R.string.stylus_generic_features
     }
     return DeviceEntry(

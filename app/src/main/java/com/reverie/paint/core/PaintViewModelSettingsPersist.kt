@@ -399,6 +399,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         vivoSecondaryClickAction = prefs.getString("vivoSecondaryClickAction", "tool_picker") ?: "tool_picker"
         vivoSideButtonErase = prefs.getBoolean("vivoSideButtonErase", true)
         vivoWritingVibrateEnabled = prefs.getBoolean("vivoWritingVibrateEnabled", true)
+        lenovoZuiHapticsEnabled = prefs.getBoolean("lenovo_zui_haptics_enabled", true)
         genericStylusEnabled = prefs.getBoolean("genericStylusEnabled", false)
         genericPrimaryButtonAction = prefs.getString("genericPrimaryButtonAction", "toggle_eraser") ?: "toggle_eraser"
         genericSecondaryButtonAction = prefs.getString("genericSecondaryButtonAction", "undo") ?: "undo"

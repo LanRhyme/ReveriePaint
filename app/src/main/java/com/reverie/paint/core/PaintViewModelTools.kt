@@ -1100,7 +1100,11 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
         // 只在这些时机清: 点空白/点格显式取消、框选被替换、相关格被删、文档切换加载
         selectedPanelId = null
     }
+    val toolChanged = currentToolId != toolId
     currentToolId = toolId
+    if (toolChanged) {
+        stylusDriver?.feedbackManager?.triggerToolSwitchFeedback()
+    }
     Breadcrumbs.record("Tool", "Switch tool to: $toolId")
     try {
         prefs().edit().putString("current_tool_id", toolId).apply()
@@ -1222,7 +1226,7 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
                 }
             } else {
                 // 工具切换或预设改变: 统一走标准预设加载流程, 立即调度以免额外 65ms 防抖叠加延迟
-                selectBrushPreset(targetPreset.index, immediate = true)
+                selectBrushPreset(targetPreset.index, immediate = true, notifyToolSwitch = false)
             }
         }
         lastDrawingToolId = toolId

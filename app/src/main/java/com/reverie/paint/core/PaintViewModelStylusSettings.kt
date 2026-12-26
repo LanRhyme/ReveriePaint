@@ -682,6 +682,15 @@ internal fun PaintViewModel.updateVivoWritingVibrateEnabled(enabled: Boolean) {
     }
 }
 
+internal fun PaintViewModel.updateLenovoZuiHapticsEnabled(enabled: Boolean) {
+    lenovoZuiHapticsEnabled = enabled
+    stylusDriver?.syncSettings()
+    if (isAppContextReady()) {
+        prefs
+            .edit().putBoolean("lenovo_zui_haptics_enabled", enabled).apply()
+    }
+}
+
 internal fun PaintViewModel.updateGenericPrimaryButtonAction(actionId: String) {
     genericPrimaryButtonAction = actionId
     if (isAppContextReady()) {

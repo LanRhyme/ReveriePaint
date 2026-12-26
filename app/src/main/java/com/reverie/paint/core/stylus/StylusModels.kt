@@ -14,6 +14,7 @@ enum class StylusBrand {
     SAMSUNG_SPEN,
     XIAOMI_STYLUS,
     VIVO_PENCIL,
+    LENOVO,
     GENERIC,
 }
 

@@ -32,6 +32,19 @@ import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
+/**
+ * 落笔触觉统一入口 (普通起笔与迟到首帧共用)。
+ * 只传生效工具, Lenovo 笔型由适配器在确认 ZUI 服务与开关可用后按需解析;
+ * OPPO / vivo 的既有反馈调用保持不变。
+ */
+private fun CanvasTouchView.startStylusWritingHaptics(tool: Tool) {
+    getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(
+        true,
+        isEraser = (tool == Tool.ERASER),
+        tool = tool,
+    )
+}
+
 // ---------------------------------------------------------------- 插件落笔回调 (A1) 手势侧
 
 /**
@@ -540,7 +553,7 @@ internal fun CanvasTouchView.handleToolDown(
             smoothedPressure = pressure
             currentStrokeDocPos = targetDocPos
             if (isStylus) {
-                getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(true, isEraser = (effTool() == Tool.ERASER))
+                startStylusWritingHaptics(effTool())
             }
             // The native stroke remains freehand until a deliberate hold succeeds.
             if (v.quickShapeEnabled && effTool() == Tool.BRUSH && !v.brushAirbrush &&
@@ -1232,7 +1245,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 strokeStarted = v.touchStart(startDoc.x, startDoc.y, pressure.toDouble(), strokeTiltX, strokeTiltY, touchRotation, toolOverride = overrideTool, inputEventTimeMs = event.eventTime, isStylus = isStylus)
                 if (strokeStarted) {
                     if (isStylus) {
-                        getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(true, isEraser = (effTool() == Tool.ERASER))
+                        startStylusWritingHaptics(effTool())
                     }
                     // 迟到的笔画起点 (首帧被历史点吞掉): 补启摩擦音效
                     getOrCreateStylusDriver()?.feedbackManager?.startStrokeSound(effTool() == Tool.ERASER, pressure.toFloat())
