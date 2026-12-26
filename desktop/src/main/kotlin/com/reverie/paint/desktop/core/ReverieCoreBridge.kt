@@ -130,6 +130,10 @@ object ReverieCoreBridge {
     private external fun metadata(): LongArray
     private external fun layerName(index: Int): String
     external fun addLayer(name: String): Boolean
+
+    /** Insert a decoded straight ARGB image above the active layer, clipped to the canvas. */
+    external fun importLayer(name: String, argb: IntArray, width: Int, height: Int, x: Int, y: Int): Boolean
+
     external fun removeLayer(index: Int): Boolean
     external fun moveLayer(from: Int, to: Int): Boolean
     external fun selectLayer(index: Int): Boolean
@@ -199,6 +203,12 @@ object ReverieCoreBridge {
     /** File transfers use straight ARGB, one entry per document pixel. */
     external fun readLayer(index: Int, argb: IntArray): Boolean
     external fun render(argb: IntArray): Boolean
+
+    /**
+     * Straight ARGB projection of a visible frame over one visible lower layer, or -1 for transparency.
+     * Output dimensions may shrink each axis. This read does not publish or consume canvas damage.
+     */
+    external fun renderAnimationFrame(index: Int, background: Int, argb: IntArray, width: Int, height: Int): Boolean
 
     /** Display transfer uses premultiplied BGRA bytes. Do not write into a published front buffer. */
     external fun renderFrame(bgra: ByteArray): Boolean

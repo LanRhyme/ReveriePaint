@@ -1166,4 +1166,139 @@ class ReverieCoreBridgeTest {
         assertTrue(Core.undo())
         assertEquals(original.copy(canRedo = true), Core.info())
     }
+
+    @Test
+    fun animationFramesMatchAllCanvasBlendModesBeforeAreaReduction() {
+        val base = IntArray(131 * 65) { it * 0x1234567 }
+        val frame = IntArray(base.size) { if (it % 5 == 0) 0xff00 else it * 0x3456789 }
+        for (mode in Core.BLEND_MODES) {
+            val layers = listOf(
+                LayerInfo(0, "Base", true, 179, blendMode = "screen"),
+                LayerInfo(1, "Frame", true, 202, locked = true, blendMode = mode),
+            )
+            assertTrue(Core.replaceDocument(131, 65, layers, arrayOf(base, frame), 0))
+            val expected = pixels()
+            val actual = IntArray(expected.size)
+            assertTrue(Core.renderAnimationFrame(1, 0, actual, 131, 65))
+            assertContentEquals(expected, actual, mode)
+            val preview = IntArray(37 * 22)
+            assertTrue(Core.renderAnimationFrame(1, 0, preview, 37, 22))
+            val flat = listOf(LayerInfo(0, "Flattened", true, 255))
+            assertTrue(Core.replaceDocument(131, 65, flat, arrayOf(expected), 0))
+            assertTrue(Core.resizeImage(37, 22, nearest = false))
+            assertContentEquals(layer(0), preview, mode)
+        }
+    }
+
+    @Test
+    fun animationUsesOnlyRequestedLayersAndLeavesDamageHistoryAndSelectionUntouched() {
+        val layers = listOf(
+            LayerInfo(1, "Background", true, 128),
+            LayerInfo(2, "Unrelated", true, 255),
+            LayerInfo(3, "Frame", true, 128),
+        )
+        val data = arrayOf(intArrayOf(red, 0), intArrayOf(-1, -1), intArrayOf(0x00123456, 0x800000ff.toInt()))
+        assertTrue(Core.replaceDocument(2, 1, layers, data, 1))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        assertTrue(Core.renameLayer(0, "Renamed"))
+        assertTrue(Core.undo())
+        val original = Core.info()
+        val damage = IntArray(32)
+        val frame = IntArray(2)
+        assertTrue(Core.renderAnimationFrame(2, 0, frame, 2, 1))
+        assertContentEquals(intArrayOf(0x80ff0000.toInt(), 0x400000ff), frame)
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertTrue(Core.renderAnimationFrame(2, -1, frame, 2, 1))
+        assertContentEquals(intArrayOf(0, 0x400000ff), frame)
+        assertTrue(Core.renderAnimationFrame(2, -1, frame, 1, 1))
+        assertEquals(0x200000ff, frame[0])
+        assertEquals(0, Core.beginRenderTiles(damage))
+        assertEquals(original, Core.info())
+        assertEquals(-1, Core.pick(0, 0))
+        assertTrue(Core.redo())
+        assertEquals("Renamed", Core.info().layers[0].name)
+    }
+
+    @Test
+    fun animationRejectsHiddenLayersInvalidSizesAndActiveStrokesWithoutWriting() {
+        val buffer = IntArray(6) { 99 }
+        Core.closeDocument()
+        assertFalse(Core.renderAnimationFrame(0, -1, buffer, 1, 1))
+        assertTrue(Core.newDocument(2, 2))
+        assertFalse(Core.renderAnimationFrame(-1, -1, buffer, 2, 2))
+        assertFalse(Core.renderAnimationFrame(0, 1, buffer, 2, 2))
+        assertFalse(Core.renderAnimationFrame(1, 1, buffer, 2, 2))
+        assertFalse(Core.renderAnimationFrame(1, -2, buffer, 2, 2))
+        assertFalse(Core.renderAnimationFrame(1, 0, buffer, 3, 1))
+        assertFalse(Core.renderAnimationFrame(1, 0, buffer, 1, 3))
+        assertFalse(Core.renderAnimationFrame(1, 0, buffer, Int.MAX_VALUE, 1))
+        assertFalse(Core.renderAnimationFrame(1, 0, IntArray(3), 2, 2))
+        assertTrue(Core.setLayerVisible(0, false))
+        assertFalse(Core.renderAnimationFrame(1, 0, buffer, 2, 2))
+        assertFalse(Core.renderAnimationFrame(0, -1, buffer, 2, 2))
+        assertTrue(Core.beginStroke(1f, 1f, 1f, red, 3f, Core.ROUND))
+        assertFalse(Core.renderAnimationFrame(1, -1, buffer, 2, 2))
+        Core.cancelStroke()
+        assertTrue(buffer.all { it == 99 })
+    }
+
+    @Test
+    fun importedLayerClipsPixelsAndRestoresTheOriginalSelectionOnUndo() {
+        val layers = listOf(
+            LayerInfo(1, "Locked", false, 128, locked = true, blendMode = "multiply", alphaLocked = true),
+            LayerInfo(2, "Top", true, 255),
+        )
+        val original = IntArray(12) { it + 10 }
+        assertTrue(Core.replaceDocument(4, 3, layers, arrayOf(original, IntArray(12)), 0))
+        assertTrue(Core.setSelection(3, 2, 1, 1))
+        val before = Core.info()
+        val source = intArrayOf(1, 2, 3, 4, 0x00123456, 0x80ff0000.toInt(), 5, red, blue)
+        val name = "导入 🎨"
+        assertTrue(Core.importLayer(name, source, 3, 3, -1, -1))
+        source.fill(0)
+        val after = Core.info()
+        assertNull(after.selection)
+        assertEquals(1, after.active)
+        val imported = after.layers[1]
+        assertEquals(LayerInfo(imported.id, name, true, 255), imported)
+        assertTrue(before.layers.none { it.id == imported.id })
+        assertEquals(listOf(before.layers[0], imported, before.layers[1]), after.layers)
+        val clipped = intArrayOf(0x00123456, 0x80ff0000.toInt(), 0, 0, red, blue, 0, 0, 0, 0, 0, 0)
+        assertContentEquals(clipped, layer(1))
+        assertContentEquals(original, layer(0))
+        assertTrue(Core.undo())
+        assertEquals(before.copy(canRedo = true), Core.info())
+        assertTrue(Core.redo())
+        assertEquals(after, Core.info())
+        assertContentEquals(clipped, layer(1))
+        assertTrue(Core.importLayer("Corner", intArrayOf(blue, red, -1, 1), 2, 2, 3, 2))
+        assertContentEquals(IntArray(12) { if (it == 11) blue else 0 }, layer(2))
+        assertEquals(blue, Core.pick(3, 2))
+    }
+
+    @Test
+    fun importRejectsNonoverlapMalformedInputAndExcessLayersAtomically() {
+        val data = intArrayOf(blue)
+        Core.closeDocument()
+        assertFalse(Core.importLayer("Closed", data, 1, 1, 0, 0))
+        assertTrue(Core.newDocument(2, 2, 0))
+        assertTrue(Core.setSelection(0, 1, 1, 1))
+        val original = Core.info()
+        for (offset in listOf(Int.MIN_VALUE, -1, 2, Int.MAX_VALUE)) {
+            assertFalse(Core.importLayer("Outside", data, 1, 1, offset, 0))
+            assertFalse(Core.importLayer("Outside", data, 1, 1, 0, offset))
+        }
+        assertFalse(Core.importLayer("Short", data, 1, 2, 0, 0))
+        assertFalse(Core.importLayer("Oversize", data, Int.MAX_VALUE, 2, 0, 0))
+        assertFalse(Core.importLayer("x".repeat(Core.MAX_NAME_LENGTH + 1), data, 1, 1, 0, 0))
+        assertTrue(Core.beginStroke(1f, 1f, 1f, red, 2f, Core.ROUND))
+        assertFalse(Core.importLayer("Busy", data, 1, 1, 0, 0))
+        Core.cancelStroke()
+        assertEquals(original, Core.info())
+        val layers = List(Core.MAX_LAYERS) { LayerInfo(it.toLong(), "Layer $it", true, 255) }
+        assertTrue(Core.replaceDocument(1, 1, layers, Array(layers.size) { data }, 0))
+        val full = Core.info()
+        assertFalse(Core.importLayer("Overflow", data, 1, 1, 0, 0))
+        assertEquals(full, Core.info())
+    }
 }

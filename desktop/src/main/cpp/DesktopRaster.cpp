@@ -233,15 +233,44 @@ bool DesktopRaster::editable() const
     return layer.visible && !layer.locked;
 }
 
+bool DesktopRaster::canInsertLayer() const
+{
+    return !painting() && hasLayer(m_current.active) &&
+           validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1);
+}
+
+void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection)
+{
+    auto next = m_current;
+    if (clearSelection) next.selection = {};
+    ++next.active;
+    next.layers.insert(next.layers.begin() + next.active, {m_nextId, std::move(name), true, false, 255, image});
+    commit(std::move(next), 0, clearSelection);
+    ++m_nextId;
+}
+
 bool DesktopRaster::addLayer(std::u16string name)
 {
-    if (painting() || name.size() > MaxNameLength ||
-        !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
-    auto next = m_current;
-    auto image = std::make_shared<Raster>(next.width, next.height);
-    ++next.active;
-    next.layers.insert(next.layers.begin() + next.active, {m_nextId++, std::move(name), true, false, 255, image});
-    commit(std::move(next));
+    if (!canInsertLayer() || name.size() > MaxNameLength) return false;
+    insertLayer(std::move(name), std::make_shared<Raster>(m_current.width, m_current.height), false);
+    return true;
+}
+
+bool DesktopRaster::importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read)
+{
+    if (!canInsertLayer() || name.size() > MaxNameLength || !read || !validDimensions(width, height, 1) ||
+        x <= -width || y <= -height || x >= m_current.width || y >= m_current.height) return false;
+    // Read only intersecting spans. The decoded input can be much larger than
+    // the canvas, and a second full-size copy of it would be unnecessary.
+    const int left = std::max(x, 0), right = std::min(x + width, m_current.width);
+    const int top = std::max(y, 0), bottom = std::min(y + height, m_current.height);
+    auto image = std::make_shared<Raster>(m_current.width, m_current.height);
+    Pixel row[MaxSide]{};
+    for (int i = top; i < bottom; ++i) {
+        if (!read((i - y) * width + left - x, right - left, row + left)) return false;
+        image->putRow(i, row);
+    }
+    insertLayer(std::move(name), std::move(image), true);
     return true;
 }
 

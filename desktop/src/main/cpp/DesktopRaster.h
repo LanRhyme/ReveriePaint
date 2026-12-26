@@ -4,6 +4,7 @@
 #include "DirtyRectList.h"
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -86,6 +87,8 @@ public:
     const Document &document() const { return m_current; }
     bool painting() const { return m_brush >= 0; }
     bool addLayer(std::u16string name);
+    using ReadPixels = std::function<bool(int offset, int count, Pixel *out)>;
+    bool importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read);
     bool removeLayer(int index);
     bool moveLayer(int from, int to);
     bool selectLayer(int index);
@@ -122,6 +125,7 @@ public:
     bool fill(int x, int y, Pixel color);
     Pixel pick(int x, int y);
     const Pixel *render();
+    bool renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const;
     const uint8_t *renderFrame();
     const uint8_t *renderLayerThumbnail(int index, int width, int height);
     DirtyRectList beginRenderTiles(bool forceFull);
@@ -148,6 +152,8 @@ private:
     bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
     bool editable() const;
+    bool canInsertLayer() const;
+    void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection);
     bool alphaLocked() const { return m_current.layers[m_current.active].alphaLocked; }
     void markFull();
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);

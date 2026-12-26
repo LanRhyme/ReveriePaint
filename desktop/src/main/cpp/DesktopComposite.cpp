@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopRaster.h"
+#include "PixelAlpha.h"
 
 #include <algorithm>
 
@@ -25,10 +26,31 @@ unsigned channelBlend(unsigned dst, unsigned src, BlendMode mode)
     }
 }
 
-// Box sampling in integer source coordinates. The x and y intervals use
-// separate denominators so even a single partially visible pixel contributes.
-// Accumulate associated channels to avoid halos from fully transparent RGB.
-void sample(const Raster &image, int x, int y, int width, int height, uint8_t *out)
+struct BoxSum {
+    uint64_t red = 0, green = 0, blue = 0, alpha = 0;
+
+    Pixel straight(uint64_t area) const
+    {
+        const auto a = (alpha + area / 2) / area;
+        if (!a) return 0;
+        const auto channel = [&](uint64_t value) { return (value + alpha / 2) / alpha; };
+        return Pixel(a << 24 | channel(red) << 16 | channel(green) << 8 | channel(blue));
+    }
+
+    void premultiplied(uint64_t area, uint8_t *out) const
+    {
+        const uint64_t denominator = area * 255;
+        out[0] = uint8_t((blue + denominator / 2) / denominator);
+        out[1] = uint8_t((green + denominator / 2) / denominator);
+        out[2] = uint8_t((red + denominator / 2) / denominator);
+        out[3] = uint8_t((alpha + area / 2) / area);
+    }
+};
+
+// Compose before reducing to keep partial coverage and nonlinear blend modes
+// consistent with the full-size frame. Associated channels exclude hidden RGB.
+template<class Compose>
+BoxSum sample(const Raster &image, const Raster *base, int x, int y, int width, int height, Compose compose)
 {
     const int left = x * image.width();
     const int top = y * image.height();
@@ -36,32 +58,28 @@ void sample(const Raster &image, int x, int y, int width, int height, uint8_t *o
     const int bottom = top + image.height();
     const int xEnd = (right + width - 1) / width;
     const int yEnd = (bottom + height - 1) / height;
-    uint64_t red = 0, green = 0, blue = 0, alpha = 0;
+    BoxSum result;
     for (int row = top / height; row < yEnd; ++row) {
         const int dy = std::min(bottom, (row + 1) * height) - std::max(top, row * height);
         for (int col = left / width; col < xEnd;) {
             const int end = std::min(xEnd, col + Raster::Side - col % Raster::Side);
             const auto *pixels = image.span(col, row);
-            if (pixels) {
+            const auto *under = base ? base->span(col, row) : nullptr;
+            if (pixels || under) {
                 for (int i = col; i < end; ++i) {
                     const int dx = std::min(right, (i + 1) * width) - std::max(left, i * width);
-                    const Pixel color = pixels[i - col];
-                    const uint64_t a = (color >> 24) * dx * dy;
-                    alpha += a;
-                    blue += a * (color & 255);
-                    green += a * ((color >> 8) & 255);
-                    red += a * ((color >> 16) & 255);
+                    const Pixel color = compose(pixels ? pixels[i - col] : 0, under ? under[i - col] : 0);
+                    const uint64_t a = uint64_t(color >> 24) * dx * dy;
+                    result.alpha += a;
+                    result.blue += a * (color & 255);
+                    result.green += a * ((color >> 8) & 255);
+                    result.red += a * ((color >> 16) & 255);
                 }
             }
             col = end;
         }
     }
-    const uint64_t area = image.width() * image.height();
-    const uint64_t denominator = area * 255;
-    out[0] = uint8_t((blue + denominator / 2) / denominator);
-    out[1] = uint8_t((green + denominator / 2) / denominator);
-    out[2] = uint8_t((red + denominator / 2) / denominator);
-    out[3] = uint8_t((alpha + area / 2) / area);
+    return result;
 }
 
 } // namespace
@@ -96,6 +114,38 @@ Pixel DesktopRaster::paintOver(Pixel dst, Pixel src, unsigned alpha) const
     return (dst & 0xff000000u) | (color & 0xffffffu);
 }
 
+bool DesktopRaster::renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const
+{
+    if (!out || painting() || !hasLayer(index) || !m_current.layers[index].visible ||
+        width < 1 || width > m_current.width || height < 1 || height > m_current.height || y < 0 || y >= height ||
+        background < -1 || background >= index || (background >= 0 && !m_current.layers[background].visible)) {
+        return false;
+    }
+    const auto &layer = m_current.layers[index];
+    const auto *back = background >= 0 ? &m_current.layers[background] : nullptr;
+    const auto *base = back ? back->image.get() : nullptr;
+    const auto compose = [&](Pixel src, Pixel under) {
+        const auto dst = back ? over(0, under, PixelAlpha::premultiply(under >> 24, back->opacity)) : 0;
+        const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
+        return layer.blendMode == BlendMode::Normal ? over(dst, src, alpha) : blend(dst, src, alpha, layer.blendMode);
+    };
+    if (width == m_current.width && height == m_current.height) {
+        // The full-frame export path needs no resampling or intermediate raster.
+        for (int x = 0; x < width; x += Raster::Side) {
+            const int span = std::min(Raster::Side, width - x);
+            const auto *src = layer.image->span(x, y);
+            const auto *under = base ? base->span(x, y) : nullptr;
+            for (int i = 0; i < span; ++i) out[x + i] = compose(src ? src[i] : 0, under ? under[i] : 0);
+        }
+    } else {
+        const auto area = m_current.width * m_current.height;
+        for (int x = 0; x < width; ++x) {
+            out[x] = sample(*layer.image, base, x, y, width, height, compose).straight(area);
+        }
+    }
+    return true;
+}
+
 const uint8_t *DesktopRaster::renderLayerThumbnail(int index, int width, int height)
 {
     if (!hasLayer(index) || width < 1 || height < 1 ||
@@ -111,9 +161,11 @@ const uint8_t *DesktopRaster::renderLayerThumbnail(int index, int width, int hei
     const int left = (width - w) / 2;
     const int top = (height - h) / 2;
     m_thumbnail.assign(width * height * 4, 0);
+    const auto raw = [](Pixel pixel, Pixel) { return pixel; };
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            sample(image, x, y, w, h, m_thumbnail.data() + ((top + y) * width + left + x) * 4);
+            auto *out = m_thumbnail.data() + ((top + y) * width + left + x) * 4;
+            sample(image, nullptr, x, y, w, h, raw).premultiplied(image.width() * image.height(), out);
         }
     }
     return m_thumbnail.data();

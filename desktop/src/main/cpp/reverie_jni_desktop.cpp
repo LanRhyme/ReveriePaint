@@ -167,6 +167,22 @@ JNIEXPORT jboolean BRIDGE(addLayer)(JNIEnv *env, jobject, jstring name)
     });
 }
 
+JNIEXPORT jboolean BRIDGE(importLayer)(JNIEnv *env, jobject, jstring name, jintArray pixels,
+                                       jint width, jint height, jint x, jint y)
+{
+    if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height) {
+        return JNI_FALSE;
+    }
+    return edit([&] {
+        std::u16string text;
+        if (!readName(env, name, text)) return false;
+        return g_core.importLayer(std::move(text), width, height, x, y, [&](int offset, int count, Pixel *out) {
+            env->GetIntArrayRegion(pixels, offset, count, reinterpret_cast<jint *>(out));
+            return !env->ExceptionCheck();
+        });
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(renameLayer)(JNIEnv *env, jobject, jint index, jstring name)
 {
     return edit([&] {
@@ -355,6 +371,19 @@ JNIEXPORT jboolean BRIDGE(render)(JNIEnv *env, jobject, jintArray pixels)
     if (!validBuffer(env, pixels, count)) return JNI_FALSE;
     env->SetIntArrayRegion(pixels, 0, count, reinterpret_cast<const jint *>(g_core.render()));
     return !env->ExceptionCheck();
+}
+
+JNIEXPORT jboolean BRIDGE(renderAnimationFrame)(JNIEnv *env, jobject, jint index, jint background,
+                                                jintArray pixels, jint width, jint height)
+{
+    if (!validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
+    Pixel row[MaxSide];
+    for (int y = 0; y < height; ++y) {
+        if (!g_core.renderAnimationRow(index, background, width, height, y, row)) return JNI_FALSE;
+        env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+        if (env->ExceptionCheck()) return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }
 
 JNIEXPORT jboolean BRIDGE(renderFrame)(JNIEnv *env, jobject, jbyteArray pixels)
