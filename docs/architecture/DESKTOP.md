@@ -6,13 +6,17 @@
 
 便携 ZIP 包含 Java 运行时。完整解压后，Windows 运行 `ReveriePaint.exe`，Linux 运行 `./ReveriePaint`。普通 ZIP 需要安装 Java 17 以上版本，运行解压目录下的 `bin/ReveriePaint.bat` 或 `bin/ReveriePaint`。Linux 需要图形桌面、支持 X11 或 XWayland 的显示服务、可用字体和系统图形运行库。
 
-安装目录可含空格。Windows 便携包内的 Java 要求安装路径可用系统代码页表示。简体中文环境支持中文安装目录，西欧代码页下的中文目录可能会报找不到 `java.dll`。部分 JDK 在类路径包含表情等补充平面字符时会报 `Error decoding percent encoded characters`。遇到这些问题请将整个程序移到只含英文字母和数字的目录，例如 `C:\ReveriePaint`。作品文件名仍可使用中文或表情，Windows 便携版启动器按 UTF-16 传递作品路径。
+Linux 便携包可以手动加入当前用户的应用菜单。在解压目录执行 `./install-menu`，移动目录后重新执行。移除菜单项用 `./install-menu --remove`。菜单项保存在 `$XDG_DATA_HOME/applications/com.reverie.paint.Portable.desktop`，未设置时使用 `~/.local/share/applications`。此脚本不修改默认文件关联。Linux 安装目录请避开 Java 类路径分隔符 `:`。
+
+安装目录可含空格。Windows 便携包内的 Java 要求安装路径可用系统代码页表示，且不能包含类路径分隔符 `;`。简体中文环境支持中文安装目录，西欧代码页下的中文目录可能会报找不到 `java.dll`。部分 JDK 在类路径包含表情等补充平面字符时会报 `Error decoding percent encoded characters`。遇到这些问题请将整个程序移到只含英文字母和数字的目录，例如 `C:\ReveriePaint`。作品文件名仍可使用中文或表情，Windows 便携版启动器按 UTF-16 传递作品路径。
 
 - 选择“文件 → 打开”或向窗口拖入一份作品，也可以在程序路径后附带文件路径。默认新建 1600 × 1100 的白底画布，新建对话框可调整尺寸或使用透明底。
 - 画布内滚轮以光标为中心缩放，按空格拖动或中键拖动平移。Alt 点击或右键取色。键盘 `[` 与 `]` 调整笔径，`X` 交换前后景色，`B` 画笔、`E` 橡皮、`F` 填充、`I` 取色、`H` 平移。防抖、收笔和压感平滑复用 Android 的滤波算法。
 - 桌面 AWT 输入把笔设备当成鼠标，默认满压，不提供硬件压感或倾斜。可以在笔刷面板启用“速度模拟压感”。画笔和橡皮会随移动速度改变粗细和浓度，快速划动时收细。模拟按屏幕上的移动距离计算，按下时固定缩放和影响程度。
 - 在笔刷面板点“自定义笔尖”可导入形状、重命名、旋转和调整间距。选中的笔尖用于画笔和橡皮，支持选区、对称与压感平滑。点击任一内置笔刷可切回。间距为笔径的 5%–200%，高分度对称配合大笔径和小间距会增加绘制时间。
 - `S` 框选，`V` 移动选区内的像素，`Ctrl+A` 全选，`Ctrl+D` 取消选择。剪贴板操作读取当前层，粘贴到选区左上角，无选区时居中。剪贴板不保存多图层结构。视图镜像与旋转只影响显示，图像菜单中的旋转与裁剪修改作品。
+- `Ctrl+T` 打开“编辑 → 变换”。有矩形选区时只变换当前层的选中区域，否则变换整个当前层。拖动预览平移，拖动角点缩放，拖动圆点旋转。可输入文档像素偏移、缩放百分比和角度，切换等比、镜像、平滑或最近邻采样。吸附可以对齐二维网格或 45° 轴线与画布中线，旋转吸附以 15° 为一步。
+- 变换以选区或画布中心为原点，先缩放和镜像，再顺时针旋转，最后平移。超出画布的部分会裁掉，整个区域移出时无法应用。已有选区会跟随变换后的矩形外框，撤销可恢复原始像素和选区。开始变换前需要解除图层锁与透明度锁。
 - `Ctrl+M` 打开“图像 → 色彩调整”，可编辑 RGB 主曲线与各通道曲线，设置渐变映射、色阶、曝光度、色调分离、阈值、色彩平衡或色温与色调。渐变映射使用当前渐变色带，可在调整面板中反转。缩略图显示合成结果，支持与原图比较。点“应用”后仅修改当前层选区内的像素，没有选区时修改全层。每次调整可整步撤销，不创建调整图层。
 - “图像 → 图像大小”可等比或分别调整宽高。平滑模式用面积加权缩小、线性插值放大。像素画可选最近邻。“画布大小”保留像素大小，用水平和垂直锚点决定补透明边或裁切的位置。两种操作都影响隐藏和锁定的图层，可整步撤销。
 - “文件 → 导入图片为图层”将 PNG 或 JPEG 居中放到当前层上方。默认仅缩小放不下的图片。选择原始大小会裁掉画布外的像素。导入会清除选区，撤销可还原。
@@ -117,13 +121,15 @@ Linux 上交叉编译 Windows 包需提供解压好的 LLVM-MinGW 和 Windows JR
 - `:workspace-core` 的 commonMain 包含工作区几何、布局状态、视口变换和导航器投影。Android 和桌面 JVM 在 jvmSharedMain 共用版本化 JSON 读写。
 - `:document-core` 在 commonMain 定义工程结构、笔画滤波、速度模拟压感、渐变色标、辅助线几何、OKLCH 转换、液化参数、动画播放步进、导出规则和快捷键方案，在 jvmSharedMain 提供分层 PSD 读写、ABR 采样解码、GGR 编解码、调色板量化、清单字段、兼容键、归档校验与编码。Android 列表、模板、打开和近期小组件使用共享清单。仅桌面静态导入器施加桌面能力限制。桌面 XML 解析器禁用外部实体。
 - `:studio-ui` 的 CMP 组件使用 RevoUI。两个宿主共用标签、分隔和缩放控件、快捷操作网格与笔刷条，以及 Steffen 曲线和渐变映射查找表。Android 保留手势、原生视图和遮挡计算的宿主逻辑。桌面输入使用画布局部物理像素，共用视口逆变换。脏区瓦片按内部边界硬裁剪，避免分数缩放时露出棋盘格。
-- `:desktop` 负责窗口、文件选择、快捷键、显示和串行引擎队列。C++ 拥有文档、笔画、像素和撤销历史。按笔冻结参数，合并移动采样，约每 8 ms 提交一批，抬笔时提交尾点。展示使用只读的 Skia 位图，和 JNI 传输缓存分离。主画布和导航器录制命令时借用瓦片，替换时释放旧位图句柄，显式快照继续保留引用。事件线程忙时只排队一帧笔画预览，后续脏区合并至下一次绘制。JNI 接口集中在 `desktop/core/ReverieCoreBridge.kt` 与 `reverie_jni_*.cpp`。混色盘直接编译 Android 现有的 `ReverieCoreMixingPalette.cpp`，桌面液化使用相同的逆位移场与双三次采样头文件。色彩预览由引擎按目标像素中心采样，在合成前计算效果，不消耗画布脏区。
+- `:desktop` 负责窗口、文件选择、快捷键、显示和串行引擎队列。C++ 拥有文档、笔画、像素和撤销历史。按笔冻结参数，合并移动采样，约每 8 ms 提交一批，抬笔时提交尾点。展示使用只读的 Skia 位图，和 JNI 传输缓存分离。主画布和导航器录制命令时借用瓦片，替换时释放旧位图句柄，显式快照继续保留引用。事件线程忙时只排队一帧笔画预览，后续脏区合并至下一次绘制。JNI 接口集中在 `desktop/core/ReverieCoreBridge.kt` 与 `reverie_jni_*.cpp`。混色盘直接编译 Android 现有的 `ReverieCoreMixingPalette.cpp`，桌面液化使用相同的逆位移场与双三次采样头文件。色彩调整与仿射变换共用预览队列和原生合成逻辑，复用 Android 的变换吸附算法与预览尺寸策略，长边上限取 512。预览由引擎按目标像素中心采样，在合成前计算效果，不消耗画布脏区。
 
 ```bash
 ./gradlew :workspace-core:desktopTest :document-core:desktopTest :studio-ui:desktopTest :desktop:test
 ./gradlew :workspace-core:testAndroidHostTest :document-core:testAndroidHostTest :studio-ui:testAndroidHostTest
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ./scripts/check_desktop_native.sh --classes desktop/build/classes/kotlin/main linux
+# 在临时目录检查菜单安装、启动和移除，有 desktop-file-validate 和 gio 时额外校验启动参数
+python3 -B scripts/test_desktop_menu.py
 # 生成 Linux 和 Windows 两端库后
 ./scripts/check_desktop_native.sh --classes desktop/build/classes/kotlin/main
 ```
