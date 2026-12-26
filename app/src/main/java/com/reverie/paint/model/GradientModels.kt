@@ -35,14 +35,6 @@ enum class GradientRepeat(val id: Int, val labelRes: Int) {
 }
 
 /**
- * 单个色标定义 (position: 0f..1f, colorArgb: 32位 ARGB)
- */
-data class GradientColorStop(
-    val position: Float,
-    val colorArgb: Int,
-)
-
-/**
  * 预设渐变数据
  */
 data class GradientPreset(
