@@ -29,13 +29,19 @@ class PsdImportTest {
     fun `PSD imports as a copy and retains both layers in editable projects`() {
         assertTrue("psd" in DocumentFiles.openExtensions)
         assertFalse("psd" in DocumentFiles.projectExtensions)
-        assertFalse("psd" in DocumentFiles.exportExtensions)
+        assertTrue("psd" in DocumentFiles.exportExtensions)
+        assertFalse("psd" in DocumentFiles.imageExtensions)
         input.writeBytes(sample)
         assertFalse(DocumentFiles.open(input))
         assertLayers()
         assertFailsWith<IOException> { DocumentFiles.save(input) }
         assertFailsWith<IOException> { DocumentFiles.export(input) }
         assertContentEquals(sample, input.readBytes())
+        val exported = directory.resolve("分层副本 ⛅.psd")
+        DocumentFiles.export(exported)
+        Core.closeDocument()
+        assertFalse(DocumentFiles.open(exported))
+        assertLayers()
         for (ext in DocumentFiles.projectExtensions) {
             val copy = File(directory, "副本.$ext")
             DocumentFiles.save(copy)

@@ -96,6 +96,45 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun psdExportIsACopyAndTheSourceAndExtraFilesAreProtected() {
+        edit { command(Command.AddLayer) }
+        edit { layer(LayerEdit.Rename(1, "导出🌙")) }
+        edit {
+            state.color = Color(0xff995511)
+            down(44f, 22f, 1f, StudioTool.Brush)
+            up()
+        }
+        val expected = pixel(44, 22)
+        val exported = directory.resolve("静态副本.psd")
+        event { session.save(exported, export = true) }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.document.modified)
+        assertNull(session.source)
+        assertNull(session.target)
+        val bytes = exported.readBytes()
+        assertTrue(bytes.size > 26)
+        event { session.save(exported, export = true) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertContentEquals(bytes, exported.readBytes())
+        event {
+            session.error = null
+            session.open(exported)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(session.target)
+        assertEquals(exported, session.source)
+        assertEquals(expected, pixel(44, 22))
+        assertEquals("导出🌙", state.document.current?.name)
+        event { session.save(exported, export = true) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertContentEquals(bytes, exported.readBytes())
+    }
+
+    @Test
     fun stampSelectionIsCapturedOnPressAndWorksWithEraserUndoAndMirror() {
         val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 0f)
         val batch = StampImport.prepare(listOf(tip))

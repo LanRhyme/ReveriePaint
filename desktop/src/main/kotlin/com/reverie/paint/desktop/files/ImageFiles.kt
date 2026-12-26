@@ -29,7 +29,7 @@ internal fun importImage(file: File, png: Boolean) {
 /** Inserts a flat image above the active layer in a single undoable edit. The save target never changes. */
 internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAGED) {
     val extension = file.extension.lowercase()
-    if (extension !in DocumentFiles.exportExtensions) fail(FileError.EXTENSION)
+    if (extension !in DocumentFiles.imageExtensions) fail(FileError.EXTENSION)
     checkFileSize(file)
     val info = Core.info()
     if (!archiveCodec.limits.fits(info.width, info.height, info.layers.size + 1)) fail(FileError.LIMIT)

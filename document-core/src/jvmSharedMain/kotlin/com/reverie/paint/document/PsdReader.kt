@@ -34,7 +34,7 @@ private data class Record(
     val channels: List<Channel>,
 )
 
-private val psdBlends = mapOf(
+internal val psdBlends = mapOf(
     "norm" to "normal", "mul " to "multiply", "scrn" to "screen", "over" to "overlay",
     "dark" to "darken", "lite" to "lighten", "hLit" to "hard_light", "diff" to "diff", "smud" to "exclusion",
 )

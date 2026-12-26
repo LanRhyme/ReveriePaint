@@ -18,8 +18,9 @@ import java.util.zip.ZipOutputStream
 /** Call on the engine thread. Files are decoded into temporary transfers before the sole document is swapped. */
 object DocumentFiles {
     val projectExtensions = RasterFormat.entries.map { it.extension }
-    val exportExtensions = listOf("png", "jpg", "jpeg")
-    val openExtensions = projectExtensions + exportExtensions + "psd"
+    val imageExtensions = listOf("png", "jpg", "jpeg")
+    val exportExtensions = imageExtensions + "psd"
+    val openExtensions = projectExtensions + exportExtensions
 
     /** True only for a project that can safely become the target of Save. Imports need Save As. */
     @Throws(IOException::class)
@@ -28,7 +29,7 @@ object DocumentFiles {
         val ext = file.extension.lowercase()
         when (ext) {
             in projectExtensions -> importProject(file, format(ext))
-            in exportExtensions -> {
+            in imageExtensions -> {
                 importImage(file, png = ext == "png")
                 false
             }
@@ -69,7 +70,8 @@ object DocumentFiles {
     @Throws(IOException::class)
     fun export(file: File) {
         val ext = file.extension.lowercase()
-        if (ext !in exportExtensions) fail(FileError.EXTENSION)
+        if (ext == "psd") return exportPsd(file)
+        if (ext !in imageExtensions) fail(FileError.EXTENSION)
         val info = Core.info()
         checkCanvas(info.width, info.height, info.layers.size)
         atomicWrite(file) { stream ->

@@ -20,7 +20,7 @@ internal fun readPalette(file: File): ImportedPalette = fileIO(FileError.DAMAGED
     val extension = file.extension.lowercase()
     when (extension) {
         "gpl" -> readGpl(file)
-        in DocumentFiles.exportExtensions -> {
+        in DocumentFiles.imageExtensions -> {
             val image = readRaster(file, png = extension == "png", maxEdge = 240)
             val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
             val colors = ColorQuantizer.extractPalette(pixels, targetCount = 30)

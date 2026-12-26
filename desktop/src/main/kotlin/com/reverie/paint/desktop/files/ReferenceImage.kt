@@ -10,7 +10,7 @@ import java.io.IOException
 @Throws(IOException::class)
 internal fun readReference(file: File): ImageBitmap = fileIO(FileError.DAMAGED) {
     val extension = file.extension.lowercase()
-    if (extension !in DocumentFiles.exportExtensions) fail(FileError.EXTENSION)
+    if (extension !in DocumentFiles.imageExtensions) fail(FileError.EXTENSION)
     checkFileSize(file)
     readRaster(file, png = extension == "png", maxEdge = 2048).toComposeImageBitmap()
 }

@@ -27,7 +27,7 @@ internal fun readRecentPreview(file: File): RecentPreview? = previewOrNull {
     val ext = file.extension.lowercase()
     when (ext) {
         "psd" -> psdDimensions(file)
-        in DocumentFiles.exportExtensions -> {
+        in DocumentFiles.imageExtensions -> {
             if (file.length() > RASTER_BYTES) return@previewOrNull null
             FileImageInputStream(file).use { it.samplePreview(png = ext == "png") }
         }

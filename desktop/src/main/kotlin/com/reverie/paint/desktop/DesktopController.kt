@@ -6,6 +6,8 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.FileError
+import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
@@ -20,6 +22,7 @@ import kotlinx.coroutines.swing.Swing
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
 import java.awt.EventQueue
 import java.awt.Window
 import java.io.File
@@ -160,6 +163,10 @@ internal class DesktopController(
             return
         }
         choose(if (export) Command.Export else Command.SaveAs) { file ->
+            if (export && file.extension.equals("psd", ignoreCase = true) && file.length() > 0) {
+                session.error = SessionError(Res.string.file_error, description = Res.string.psd_new_file)
+                return@choose
+            }
             val write = { session.save(file, export, done) }
             if (file.exists()) modal = Modal.Replace(file, write) else write()
         }
@@ -201,7 +208,7 @@ internal class DesktopController(
     }
 
     fun paletteFile(title: String, extract: Boolean = false, palette: ExportPalette? = null) {
-        val formats = if (extract) DocumentFiles.exportExtensions else listOf("gpl")
+        val formats = if (extract) DocumentFiles.imageExtensions else listOf("gpl")
         assetFile(title, formats, palette != null, { transferPalette(it, palette) }) { result ->
             if (result != null && !state.palettes.create(result.name, result.colors)) {
                 session.error = SessionError(Res.string.palettes_full)
@@ -236,7 +243,7 @@ internal class DesktopController(
                 writeTip(file, tip)
                 null
             }
-        }) { batch ->
+        }, unsupported = Res.string.tip_format_error) { batch ->
             if (batch != null) {
                 if (prefs.stampStore.install(state.stamps, batch)) {
                     state.tool = StudioTool.Brush
@@ -246,7 +253,8 @@ internal class DesktopController(
     }
 
     private fun <T> assetFile(
-        title: String, formats: List<String>, save: Boolean, transfer: (File) -> T, complete: (T) -> Unit,
+        title: String, formats: List<String>, save: Boolean, transfer: (File) -> T,
+        unsupported: StringResource? = null, complete: (T) -> Unit,
     ) {
         if (state.busy || choosing || modal != null) return
         chooseFile({ assetChooser(owner, prefs.directory, title, formats, save) }) { file ->
@@ -258,7 +266,11 @@ internal class DesktopController(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        session.error = SessionError(Res.string.file_error, failure)
+                        val issue = (failure as? FileFailure)?.issue
+                        session.error = if (!save && unsupported != null &&
+                            (issue == FileError.FEATURES || issue == FileError.DAMAGED)
+                        ) SessionError(Res.string.file_error, description = unsupported)
+                        else SessionError(Res.string.file_error, failure)
                     } finally {
                         state.busy = false
                     }
@@ -300,7 +312,7 @@ internal class DesktopController(
         val export = command == Command.Export
         val extensions = when {
             command == Command.Animation -> listOf("gif", "zip")
-            reference || layer -> DocumentFiles.exportExtensions
+            reference || layer -> DocumentFiles.imageExtensions
             open -> DocumentFiles.openExtensions
             export -> DocumentFiles.exportExtensions
             else -> DocumentFiles.projectExtensions
