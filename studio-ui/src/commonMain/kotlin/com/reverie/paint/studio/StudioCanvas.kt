@@ -33,8 +33,8 @@ class DisplayTile(
 internal expect fun androidx.compose.ui.graphics.Canvas.clipDisplayTile(bounds: Rect)
 
 interface CanvasInput {
-    fun down(x: Float, y: Float, pressure: Float, tool: StudioTool)
-    fun move(x: Float, y: Float, pressure: Float)
+    fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
+    fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
     fun up()
     fun cancel()
 }
@@ -186,7 +186,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, hover: 
                         }
                         gesture = if (tool == StudioTool.Hand) Gesture.Pan else {
                             viewport.screenToDoc(point.x, point.y, doc)
-                            input.down(doc[0], doc[1], pressure, tool)
+                            input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density)
                             if (tool == StudioTool.Fill || tool == StudioTool.Picker) Gesture.Tap else Gesture.Draw
                         }
                     } else if (gesture == Gesture.None) continue
@@ -194,7 +194,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, hover: 
                         if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
                         if (gesture == Gesture.Draw) {
                             viewport.screenToDoc(point.x, point.y, doc)
-                            input.move(doc[0], doc[1], pressure)
+                            input.move(doc[0], doc[1], pressure, change.uptimeMillis)
                         }
                         last = point
                     }

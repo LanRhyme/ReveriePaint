@@ -5,7 +5,7 @@ import kotlin.math.exp
 import kotlin.math.hypot
 
 /** 基础防抖与笔刷流线共用。每个输入会话独占一个实例，落笔重置，不预测后续位置。 */
-internal class StrokeStreamline {
+class StrokeStreamline {
     var x = 0.0
         private set
     var y = 0.0

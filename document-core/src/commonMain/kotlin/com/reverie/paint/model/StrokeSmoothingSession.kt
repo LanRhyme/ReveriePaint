@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.model
 
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.sqrt
+
 private const val SMOOTHING_HISTORY_CAPACITY = 128
 
 /** 每个绘制区域独立持有笔画历史，试画不会改变画布的滤波状态。 */
-internal class StrokeSmoothingSession {
+class StrokeSmoothingSession {
     // Krita Gaussian Weighted Smoothing history buffer (zero allocation)
     private val smoothingHistX = FloatArray(SMOOTHING_HISTORY_CAPACITY)
     private val smoothingHistY = FloatArray(SMOOTHING_HISTORY_CAPACITY)
@@ -104,17 +109,17 @@ internal class StrokeSmoothingSession {
                 val count = smoothingHistCount
                 val prevX = smoothingHistX[count - 1]
                 val prevY = smoothingHistY[count - 1]
-                val curDist = Math.hypot((targetX - prevX).toDouble(), (targetY - prevY).toDouble())
+                val curDist = hypot((targetX - prevX).toDouble(), (targetY - prevY).toDouble())
 
                 val lastIdx: Int
                 if (count < SMOOTHING_HISTORY_CAPACITY) {
                     lastIdx = count
                     smoothingHistCount = count + 1
                 } else {
-                    System.arraycopy(smoothingHistX, 1, smoothingHistX, 0, SMOOTHING_HISTORY_CAPACITY - 1)
-                    System.arraycopy(smoothingHistY, 1, smoothingHistY, 0, SMOOTHING_HISTORY_CAPACITY - 1)
-                    System.arraycopy(smoothingHistP, 1, smoothingHistP, 0, SMOOTHING_HISTORY_CAPACITY - 1)
-                    System.arraycopy(smoothingHistDist, 1, smoothingHistDist, 0, SMOOTHING_HISTORY_CAPACITY - 1)
+                    smoothingHistX.copyInto(smoothingHistX, 0, 1, SMOOTHING_HISTORY_CAPACITY)
+                    smoothingHistY.copyInto(smoothingHistY, 0, 1, SMOOTHING_HISTORY_CAPACITY)
+                    smoothingHistP.copyInto(smoothingHistP, 0, 1, SMOOTHING_HISTORY_CAPACITY)
+                    smoothingHistDist.copyInto(smoothingHistDist, 0, 1, SMOOTHING_HISTORY_CAPACITY)
                     lastIdx = SMOOTHING_HISTORY_CAPACITY - 1
                 }
                 // 严禁把平滑后的输出写回 smoothingHistX/Y (否则 FIR 退化为高滞后 IIR 自回归滤波)
@@ -140,7 +145,7 @@ internal class StrokeSmoothingSession {
                     val sigma = maxOf(baseSigma, minSigma * (effDist / 40.0).coerceIn(0.3, 1.8))
 
                     if (sigma > 0.001) {
-                        val gaussianWeight = 1.0 / (Math.sqrt(2.0 * Math.PI) * sigma)
+                        val gaussianWeight = 1.0 / (sqrt(2.0 * PI) * sigma)
                         val gaussianWeight2 = sigma * sigma
 
                         val w0 = gaussianWeight
@@ -163,7 +168,7 @@ internal class StrokeSmoothingSession {
                             accumulatedDist += segDist
 
                             val rate = gaussianWeight *
-                                Math.exp(-accumulatedDist * accumulatedDist / (2.0 * gaussianWeight2))
+                                exp(-accumulatedDist * accumulatedDist / (2.0 * gaussianWeight2))
                             if (scaleSum > w0 && (rate <= 0.0 || (baseRate / rate) > 100.0)) {
                                 break
                             }

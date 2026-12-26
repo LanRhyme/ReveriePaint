@@ -196,6 +196,7 @@ fun StudioBrushPanel(state: StudioState) {
         RevoSlider(state.diameter, { state.diameter = it }, valueRange = 1f..512f)
         Text(stringResource(Res.string.opacity) + "   ${(state.opacity * 100).roundToInt()}%", fontSize = 12.sp)
         RevoSlider(state.opacity, { state.opacity = it }, valueRange = .01f..1f)
+        StudioSmoothing(state)
     }
 }
 

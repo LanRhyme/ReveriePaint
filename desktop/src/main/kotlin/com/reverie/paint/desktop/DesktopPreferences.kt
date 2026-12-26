@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.studioPanels
 import com.reverie.paint.model.workspace.WorkspaceCodec
@@ -83,17 +85,33 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         }
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.dark = read("dark")?.toBooleanStrictOrNull() ?: state.dark
+        fun unit(key: String, default: Double) = read(key)?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: default
+        val distance = read("smoothing_distance")?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 } ?: 30.0
+        state.smoothing = BrushSmoothing(
+            mode = read("smoothing_mode")?.toIntOrNull()?.takeIf { it in BrushSmoothing.OFF..BrushSmoothing.PIXEL }
+                ?: BrushSmoothing.OFF,
+            strength = unit("smoothing_strength", .5),
+            minDistance = distance,
+            maxDistance = distance,
+            options = StrokeFilterOptions(
+                mass = unit("smoothing_mass", .01),
+                drag = unit("smoothing_drag", .98),
+                samples = read("smoothing_samples")?.toIntOrNull()?.takeIf { it in 1..300 } ?: 20,
+                finishCurve = read("smoothing_finish")?.toBooleanStrictOrNull() ?: true,
+            ),
+        )
+        state.pressureSmoothing = unit("pressure_smoothing", 0.0).toFloat()
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
         state.diameter = read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter
         state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in .01f..1f } ?: state.opacity
         read("color")?.toIntOrNull()?.let { state.color = Color(it) }
-        read("previousColor")?.toIntOrNull()?.let { state.previousColor = Color(it) }
+        (read("previous_color") ?: read("previousColor"))?.toIntOrNull()?.let { state.previousColor = Color(it) }
         windowWidth = read("width")?.toIntOrNull()?.takeIf { it in 320..32768 } ?: windowWidth
         windowHeight = read("height")?.toIntOrNull()?.takeIf { it in 240..32768 } ?: windowHeight
         maximized = read("maximized")?.toBooleanStrictOrNull() ?: maximized
         directory = path("directory")
-        recent = (0 until MAX_RECENT).mapNotNull { path("recent.$it") }
+        recent = (0 until MAX_RECENT).mapNotNull { path("recent_$it") ?: path("recent.$it") }
     }
 
     @Throws(IOException::class)
@@ -104,15 +122,25 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)
             setProperty("tip", state.tip.name)
+            with(state.smoothing) {
+                setProperty("smoothing_mode", mode.toString())
+                setProperty("smoothing_strength", strength.toString())
+                setProperty("smoothing_distance", minDistance.toString())
+                setProperty("smoothing_mass", options.mass.toString())
+                setProperty("smoothing_drag", options.drag.toString())
+                setProperty("smoothing_samples", options.samples.toString())
+                setProperty("smoothing_finish", options.finishCurve.toString())
+            }
+            setProperty("pressure_smoothing", state.pressureSmoothing.toString())
             setProperty("diameter", state.diameter.toString())
             setProperty("opacity", state.opacity.toString())
             setProperty("color", state.color.toArgb().toString())
-            setProperty("previousColor", state.previousColor.toArgb().toString())
+            setProperty("previous_color", state.previousColor.toArgb().toString())
             setProperty("width", windowWidth.toString())
             setProperty("height", windowHeight.toString())
             setProperty("maximized", maximized.toString())
             directory?.let { setProperty("directory", it.absolutePath) }
-            recent.forEachIndexed { i, entry -> setProperty("recent.$i", entry.path) }
+            recent.forEachIndexed { i, entry -> setProperty("recent_$i", entry.path) }
         }
         val bytes = ByteArrayOutputStream()
         bytes.writer(Charsets.UTF_8).use { values.store(it, null) }

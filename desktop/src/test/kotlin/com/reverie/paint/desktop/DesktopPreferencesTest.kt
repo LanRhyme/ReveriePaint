@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.Color
+import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.studio.BrushTip
@@ -27,6 +29,11 @@ class DesktopPreferencesTest {
             tool = StudioTool.Eraser
             tip = BrushTip.Soft
             diameter = 325.75f
+            pressureSmoothing = .45f
+            smoothing = BrushSmoothing(
+                BrushSmoothing.STABILIZER, .75,
+                StrokeFilterOptions(mass = .21, drag = .89, samples = 101, finishCurve = false),
+            )
             opacity = .32f
             color = Color(0xFFAA8822)
             previousColor = Color(0xFF123456)
@@ -56,6 +63,8 @@ class DesktopPreferencesTest {
         assertEquals(state.tool, loaded.tool)
         assertEquals(state.tip, loaded.tip)
         assertEquals(state.diameter, loaded.diameter)
+        assertEquals(state.smoothing, loaded.smoothing)
+        assertEquals(state.pressureSmoothing, loaded.pressureSmoothing)
         assertEquals(state.opacity, loaded.opacity)
         assertEquals(state.color, loaded.color)
         assertEquals(state.previousColor, loaded.previousColor)

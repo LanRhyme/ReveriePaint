@@ -1,14 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.json.JSONObject
+import kotlin.math.IEEErem
+import kotlin.math.pow
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 
 /** Reused for every sample of one pointer. Distances are in document pixels. */
-internal class StrokeFilters {
+class StrokeFilters {
     var x = 0f
         private set
     var y = 0f
@@ -90,7 +91,7 @@ internal class StrokeFilters {
         val duration = dtMs.coerceIn(1, 32) / 4.0
         val steps = ceil(duration).toInt()
         val dt = duration / steps
-        val retain = Math.pow(1.0 - damping, dt)
+        val retain = (1.0 - damping).pow(dt)
         for (i in 1..steps) {
             val t = i.toDouble() / steps
             val targetX = previousX + (px - previousX) * t
@@ -112,7 +113,7 @@ internal class StrokeFilters {
         if (delay > 0 && hypot((px - x).toDouble(), (py - y).toDouble()) <= delay) return false
         val old = window[head]
         // Unwrap across +180° / -180° before averaging barrel rotation.
-        previousAngle += Math.IEEEremainder(angle - previousAngle, 360.0)
+        previousAngle += (angle - previousAngle).IEEErem(360.0)
         sumX += px.toDouble() - old.x
         sumY += py.toDouble() - old.y
         sumP += p - old.p
@@ -163,7 +164,7 @@ internal class StrokeFilters {
     }
 }
 
-internal data class StrokeFilterOptions(
+data class StrokeFilterOptions(
     val mass: Double = 0.01,
     val drag: Double = 0.98,
     val samples: Int = 20,
@@ -180,28 +181,5 @@ internal data class StrokeFilterOptions(
         weightedSpeed = if (weightedSpeed.isFinite()) weightedSpeed.coerceIn(0.1, 10.0) else 2.5,
     )
 
-    fun writeTo(json: JSONObject) {
-        json.put("stroke_mass", mass)
-        json.put("stroke_drag", drag)
-        json.put("stroke_samples", samples)
-        json.put("stroke_delay", delay)
-        json.put("stroke_finish_curve", finishCurve)
-        json.put("stroke_stabilize_sensors", stabilizeSensors)
-        json.put("stroke_weighted_speed", weightedSpeed)
-    }
-
-    companion object {
-        fun readFrom(json: JSONObject): StrokeFilterOptions {
-            val defaults = StrokeFilterOptions()
-            return StrokeFilterOptions(
-                mass = json.optDouble("stroke_mass", defaults.mass),
-                drag = json.optDouble("stroke_drag", defaults.drag),
-                samples = json.optInt("stroke_samples", defaults.samples),
-                delay = json.optDouble("stroke_delay", defaults.delay),
-                finishCurve = json.optBoolean("stroke_finish_curve", defaults.finishCurve),
-                stabilizeSensors = json.optBoolean("stroke_stabilize_sensors", defaults.stabilizeSensors),
-                weightedSpeed = json.optDouble("stroke_weighted_speed", defaults.weightedSpeed),
-            ).bounded()
-        }
-    }
+    companion object
 }

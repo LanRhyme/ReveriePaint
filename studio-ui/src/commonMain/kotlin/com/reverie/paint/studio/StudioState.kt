@@ -132,6 +132,8 @@ class StudioState {
     var dark by mutableStateOf(true)
     var tool by mutableStateOf(StudioTool.Brush)
     var tip by mutableStateOf(BrushTip.Round)
+    var smoothing by mutableStateOf(BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5))
+    var pressureSmoothing by mutableFloatStateOf(0f)
     var diameter by mutableFloatStateOf(BrushTip.Round.diameter)
     var opacity by mutableFloatStateOf(1f)
     var color by mutableStateOf(Color(0xFF344D80))

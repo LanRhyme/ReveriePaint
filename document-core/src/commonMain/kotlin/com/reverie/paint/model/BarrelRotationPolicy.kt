@@ -30,7 +30,7 @@ object BarrelRotationPolicy {
 
     fun fromRadians(rzRadians: Double): Double {
         if (!rzRadians.isFinite()) return 0.0
-        return normalizeDegrees(Math.toDegrees(rzRadians) + 180.0)
+        return normalizeDegrees(rzRadians * (180.0 / kotlin.math.PI) + 180.0)
     }
 
     /**

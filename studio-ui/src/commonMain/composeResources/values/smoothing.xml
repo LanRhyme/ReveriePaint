@@ -1,0 +1,17 @@
+<resources>
+    <string name="smoothing">Stroke smoothing</string>
+    <string name="smoothing_strength">Strength</string>
+    <string name="pressure_smoothing">Pressure smoothing</string>
+    <string name="smoothing_none">Off</string>
+    <string name="smoothing_basic">Streamline</string>
+    <string name="smoothing_weighted">Weighted</string>
+    <string name="smoothing_dynamic">Dynamic</string>
+    <string name="smoothing_stabilizer">Stabilizer</string>
+    <string name="smoothing_pixel">Pixel centers</string>
+    <string name="smoothing_distance">Distance</string>
+    <string name="smoothing_samples">Samples</string>
+    <string name="smoothing_mass">Mass</string>
+    <string name="smoothing_drag">Drag</string>
+    <string name="smoothing_finish">Finish stroke</string>
+    <string name="smoothing_reset">Reset smoothing</string>
+</resources>

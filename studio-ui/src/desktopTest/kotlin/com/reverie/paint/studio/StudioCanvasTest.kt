@@ -24,11 +24,11 @@ class StudioCanvasTest {
     private val points = mutableListOf<Offset>()
     private var ended = false
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
             points.add(Offset(x, y))
         }
 
-        override fun move(x: Float, y: Float, pressure: Float) {
+        override fun move(x: Float, y: Float, pressure: Float, time: Long) {
             points.add(Offset(x, y))
         }
 

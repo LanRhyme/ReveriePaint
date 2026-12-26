@@ -18,6 +18,8 @@ import com.reverie.paint.model.PLUGIN_SHORTCUT_ID_PREFIX
 import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_TOOL
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.model.StrokeFilterOptions
+import com.reverie.paint.model.readFrom
+import com.reverie.paint.model.writeTo
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
 import com.reverie.paint.model.ShortcutRepeat

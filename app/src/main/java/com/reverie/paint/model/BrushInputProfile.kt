@@ -5,64 +5,30 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-/** A complete filter snapshot. Only the legacy global path merges Basic strength with Streamline. */
-internal data class BrushSmoothing(
-    val mode: Int = BASIC,
-    val strength: Double = 0.0,
-    val options: StrokeFilterOptions = StrokeFilterOptions(),
-    val minDistance: Double = 30.0,
-    val maxDistance: Double = 30.0,
-    val linked: Boolean = true,
-    val pressure: Boolean = true,
-    val scalable: Boolean = true,
-    val tail: Double = 0.5,
-) {
-    val enabled get() = mode != OFF && (mode != BASIC || strength > 0.0)
+private fun BrushSmoothing.encode(): JSONObject = JSONObject().apply {
+    put("mode", mode)
+    put("strength", strength)
+    put("min_distance", minDistance)
+    put("max_distance", maxDistance)
+    put("linked", linked)
+    put("pressure", pressure)
+    put("scalable", scalable)
+    put("tail", tail)
+    options.writeTo(this)
+}
 
-    val shouldFinish get() = enabled && (mode != STABILIZER || options.finishCurve)
-
-    fun resolve(custom: BrushSmoothing?, streamline: Double): BrushSmoothing {
-        if (custom != null) return custom
-        if (mode != BASIC || !streamline.isFinite() || streamline <= strength) return this
-        return copy(strength = streamline.coerceAtMost(1.0))
-    }
-
-    fun encode(): JSONObject = JSONObject().apply {
-        put("mode", mode)
-        put("strength", strength)
-        put("min_distance", minDistance)
-        put("max_distance", maxDistance)
-        put("linked", linked)
-        put("pressure", pressure)
-        put("scalable", scalable)
-        put("tail", tail)
-        options.writeTo(this)
-    }
-
-    companion object {
-        const val OFF = 0
-        const val BASIC = 1
-        const val WEIGHTED = 2
-        const val DYNAMIC = 3
-        const val STABILIZER = 4
-        const val PIXEL = 5
-        const val MIN_DISTANCE = 1.0
-        const val MAX_DISTANCE = 300.0
-
-        fun decode(o: JSONObject): BrushSmoothing? {
-            val mode = o.optInt("mode", -1)
-            if (mode !in OFF..PIXEL) return null
-            fun number(key: String, default: Double) = o.optDouble(key, default).takeIf { it.isFinite() } ?: default
-            val min = number("min_distance", 30.0).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
-            val linked = o.optBoolean("linked", true)
-            return BrushSmoothing(
-                mode, number("strength", 0.0).coerceIn(0.0, 1.0), StrokeFilterOptions.readFrom(o),
-                min, if (linked) min else number("max_distance", min).coerceIn(MIN_DISTANCE, MAX_DISTANCE),
-                linked, o.optBoolean("pressure", true), o.optBoolean("scalable", true),
-                number("tail", 0.5).coerceIn(0.0, 1.0),
-            )
-        }
-    }
+private fun BrushSmoothing.Companion.decode(o: JSONObject): BrushSmoothing? {
+    val mode = o.optInt("mode", -1)
+    if (mode !in OFF..PIXEL) return null
+    fun number(key: String, default: Double) = o.optDouble(key, default).takeIf { it.isFinite() } ?: default
+    val min = number("min_distance", 30.0).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+    val linked = o.optBoolean("linked", true)
+    return BrushSmoothing(
+        mode, number("strength", 0.0).coerceIn(0.0, 1.0), StrokeFilterOptions.readFrom(o),
+        min, if (linked) min else number("max_distance", min).coerceIn(MIN_DISTANCE, MAX_DISTANCE),
+        linked, o.optBoolean("pressure", true), o.optBoolean("scalable", true),
+        number("tail", 0.5).coerceIn(0.0, 1.0),
+    )
 }
 
 internal enum class PresetSlider(val key: String) { SIZE("size"), OPACITY("opacity"), FLOW("flow") }

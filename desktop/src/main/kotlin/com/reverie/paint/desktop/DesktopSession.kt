@@ -7,6 +7,7 @@ import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -36,6 +37,7 @@ internal class DesktopSession(
     }.apply { removeOnCancelPolicy = true }
     private val display = DesktopTiles()
     private val layers = DesktopLayers()
+    private val samples = StrokeSamples()
     private var selection: SelectionDrag? = null
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
     private var savedRevision = 0L
@@ -304,7 +306,8 @@ internal class DesktopSession(
         }
     }
 
-    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool) {
+    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        if (!pressure.isFinite() || !density.isFinite() || density <= 0f) return
         if (disposed || state.busy || drawing || error != null) return
         val doc = state.document
         if (x < 0 || y < 0 || x >= doc.width || y >= doc.height || !x.isFinite() || !y.isFinite()) return
@@ -351,16 +354,23 @@ internal class DesktopSession(
             }
             else -> return
         }
+        val freehand = tool == StudioTool.Brush || tool == StudioTool.Eraser
+        val smoothing = if (freehand) state.smoothing else noSmoothing
+        val pressureLevel = if (freehand) state.pressureSmoothing else 0f
+        samples.begin(x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density)
+        val initialX = samples.x
+        val initialY = samples.y
         val next = Stroke()
         stroke = next
-        engine.execute { next.begin(x, y, pressure, ink, size, brush) }
+        engine.execute { next.begin(initialX, initialY, pressure, ink, size, brush) }
         next.start()
     }
 
-    override fun move(x: Float, y: Float, pressure: Float) {
+    override fun move(x: Float, y: Float, pressure: Float, time: Long) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
         selection?.let { state.selectionPreview = it.preview(x, y) }
-        stroke?.append(x, y, pressure)
+        val current = stroke ?: return
+        if (samples.sample(x, y, pressure, time)) current.append(samples.x, samples.y, samples.p)
     }
 
     override fun up() = finish(false)
@@ -383,6 +393,7 @@ internal class DesktopSession(
         }
         val last = stroke ?: return
         stroke = null
+        if (!cancel) samples.finish { x, y, p -> last.append(x, y, p) }
         last.stop(cancel)
     }
 
@@ -470,6 +481,7 @@ internal class DesktopSession(
     }
 
     private companion object {
+        val noSmoothing = BrushSmoothing(mode = BrushSmoothing.OFF)
         val expensive = setOf(
             Command.Invert, Command.Blur, Command.Grayscale, Command.CanvasCW, Command.CanvasCCW, Command.MergeDown,
         )

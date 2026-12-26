@@ -1,0 +1,17 @@
+<resources>
+    <string name="smoothing">笔画防抖</string>
+    <string name="smoothing_strength">强度</string>
+    <string name="pressure_smoothing">压感平滑</string>
+    <string name="smoothing_none">关闭</string>
+    <string name="smoothing_basic">基础流线</string>
+    <string name="smoothing_weighted">加权</string>
+    <string name="smoothing_dynamic">动态</string>
+    <string name="smoothing_stabilizer">稳定器</string>
+    <string name="smoothing_pixel">像素中心</string>
+    <string name="smoothing_distance">距离</string>
+    <string name="smoothing_samples">采样数</string>
+    <string name="smoothing_mass">惯性</string>
+    <string name="smoothing_drag">阻尼</string>
+    <string name="smoothing_finish">收笔补线</string>
+    <string name="smoothing_reset">重置防抖</string>
+</resources>
