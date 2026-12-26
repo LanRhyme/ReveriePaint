@@ -64,8 +64,9 @@ fun StudioTools(state: StudioState, flow: RailFlow) {
     val tools = StudioTool.entries
     val buttons: @Composable (StudioTool) -> Unit = { tool ->
         val label = stringResource(tool.title)
+        val hotkey = state.shortcuts.primary(tool)
         ActionIcon(
-            tool.icon, "$label  (${tool.key})", selected = state.tool == tool,
+            tool.icon, if (hotkey.isEmpty()) label else "$label  ($hotkey)", selected = state.tool == tool,
             placement = if (flow.vertical) RevoTooltipPlacement.End else RevoTooltipPlacement.Below,
         ) { state.tool = tool }
     }
@@ -163,7 +164,7 @@ private fun CommandMenu(title: String, state: StudioState, commands: List<Comman
             commands.forEach { command ->
                 RevoDropdownMenuItem(
                     text = stringResource(command.title), enabled = state.available(command),
-                    trailingIcon = { Text(command.shortcut, color = RevoTheme.colors.subText, fontSize = 11.sp) },
+                    trailingIcon = { Text(state.shortcuts.primary(command), color = RevoTheme.colors.subText, fontSize = 11.sp) },
                     onClick = { open = false
                         execute(command)
                     },
@@ -233,7 +234,7 @@ fun StudioTopBar(
     @Composable
     fun button(icon: ImageVector, cmd: Command) {
         ActionIcon(
-            icon, stringResource(cmd.title) + "  " + cmd.shortcut, state.available(cmd),
+            icon, stringResource(cmd.title) + "  " + state.shortcuts.primary(cmd), state.available(cmd),
             placement = RevoTooltipPlacement.Below,
         ) { onCommand(cmd) }
     }

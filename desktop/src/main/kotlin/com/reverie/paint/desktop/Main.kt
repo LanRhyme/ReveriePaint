@@ -108,7 +108,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
     val dismiss = { controller.modal = null }
     when (val dialog = controller.modal) {
         null -> Unit
-        Modal.Shortcuts -> ShortcutsDialog(dismiss)
+        Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
         Modal.Reference -> RevoDialogSurface(dismiss, maxWidth = 660.dp) {
             Box(Modifier.fillMaxWidth().height(420.dp)) {
                 StudioReference(session.state) {

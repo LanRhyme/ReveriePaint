@@ -13,6 +13,7 @@ import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.studioPanels
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.StudioShortcuts
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.io.ByteArrayOutputStream
@@ -84,6 +85,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             null
         }
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
+        state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
         state.dark = read("dark")?.toBooleanStrictOrNull() ?: state.dark
         fun unit(key: String, default: Double) = read(key)?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: default
         val distance = read("smoothing_distance")?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 } ?: 30.0
@@ -121,6 +123,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("workspace", WorkspaceCodec.encode(state.workspace.forDesktop()))
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)
+            setProperty("shortcuts", state.shortcuts.encode())
             setProperty("tip", state.tip.name)
             with(state.smoothing) {
                 setProperty("smoothing_mode", mode.toString())

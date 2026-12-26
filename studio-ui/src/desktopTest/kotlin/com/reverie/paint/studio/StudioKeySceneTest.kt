@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.semantics.*
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import kotlin.test.*
+
+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+class StudioKeySceneTest {
+    private fun press(key: Key, ctrl: Boolean = false, shift: Boolean = false) =
+        KeyEvent(key, KeyEventType.KeyDown, isCtrlPressed = ctrl, isShiftPressed = shift)
+
+    @Test fun textAndDrawingSuppressAcceleratorsButReleaseAndEscapeCannotGetStuck() {
+        val state = StudioState()
+        val executed = mutableListOf<Command>()
+        var cancels = 0
+        fun send(event: KeyEvent, drawing: Boolean = false) =
+            studioKey(state, event, drawing, { cancels++ }, executed::add)
+
+        assertTrue(send(press(Key.Spacebar)))
+        assertTrue(state.handHeld)
+        state.editingText = true
+        assertFalse(send(press(Key.E)))
+        assertFalse(send(press(Key.Z, ctrl = true)))
+        assertTrue(send(KeyEvent(Key.Spacebar, KeyEventType.KeyUp)))
+        assertFalse(state.handHeld)
+        state.editingText = false
+        assertFalse(send(press(Key.E), drawing = true))
+        assertTrue(send(press(Key.Escape), drawing = true))
+        assertEquals(1, cancels)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertTrue(executed.isEmpty())
+        assertTrue(send(press(Key.Z, ctrl = true)))
+        assertTrue(send(press(Key.Y, ctrl = true)))
+        assertTrue(send(press(Key.Z, ctrl = true, shift = true)))
+        assertEquals(listOf(Command.Undo, Command.Redo, Command.Redo), executed)
+        state.shortcuts = state.shortcuts.assign(StudioTool.Eraser, 0, "Shift+V")
+        assertFalse(send(press(Key.E)))
+        assertTrue(send(press(Key.V, shift = true)))
+        assertEquals(StudioTool.Eraser, state.tool)
+        assertEquals("Ctrl+=", press(Key.NumPadAdd, ctrl = true).studioChord())
+        assertEquals("Ctrl+=", press(Key.Equals, ctrl = true, shift = true).studioChord())
+    }
+
+    @Test fun recordShortcutConfirmConflictAndApplyThroughTheComposeFocusPath() {
+        var saved: StudioShortcuts? = null
+        var transfer = ""
+        var apply = ""
+        val scene = ImageComposeScene(520, 410) {
+            transfer = stringResource(Res.string.keys_move)
+            apply = stringResource(Res.string.keys_apply)
+            Column(Modifier.fillMaxSize()) {
+                ShortcutEditor(StudioShortcuts.Default, { fail("Unexpected dismiss") }) { saved = it }
+            }
+        }
+        var time = 0L
+        fun render() {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                time += 16_000_000
+                scene.render(time).close()
+            }
+        }
+        fun click(label: String) {
+            fun find(node: SemanticsNode): SemanticsNode? {
+                val text = node.config.getOrNull(SemanticsProperties.Text)
+                if (text?.any { it.text == label } == true) return node
+                return node.children.firstNotNullOfOrNull(::find)
+            }
+            val labelNode = assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }, label)
+            val node = generateSequence(labelNode) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            assertTrue(node.boundsInRoot.center.y in 0f..410f)
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true)
+            render()
+        }
+        try {
+            render()
+            click("B")
+            assertTrue(scene.sendKeyEvent(press(Key.Escape)))
+            render()
+            click("B")
+            assertTrue(scene.sendKeyEvent(press(Key.E)))
+            render()
+            assertNull(saved)
+            click(transfer)
+            assertNull(saved)
+            click(apply)
+            val result = assertNotNull(saved)
+            assertEquals(StudioTool.Brush, result.owner("E"))
+            assertTrue(result.keys(StudioTool.Eraser).isEmpty())
+            assertNull(result.owner("B"))
+        } finally {
+            scene.close()
+        }
+    }
+}

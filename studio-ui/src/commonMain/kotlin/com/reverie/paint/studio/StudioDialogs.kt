@@ -126,33 +126,3 @@ fun StudioMessage(title: String, message: String?, dismiss: () -> Unit) {
         RevoButton(dismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(Res.string.confirm)) }
     }
 }
-
-@Composable
-fun ShortcutsDialog(dismiss: () -> Unit) {
-    val labels = RevoTheme.colors
-    @Composable
-    fun Binding(name: String, keys: String) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, color = labels.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text(keys, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = labels.accentHi)
-        }
-    }
-    RevoDialogSurface(dismiss) {
-        Heading(stringResource(Res.string.shortcuts))
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.heightIn(max = 420.dp).weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            val drag = stringResource(Res.string.drag)
-            Binding(stringResource(Res.string.use_space), "Space + $drag")
-            Binding(stringResource(Res.string.sample_shortcut), "Alt + $drag")
-            Binding(stringResource(Res.string.free_drag), "Shift + $drag")
-            Binding(stringResource(Res.string.use_scroll), stringResource(Res.string.wheel))
-            Binding(stringResource(Res.string.resize_brush), "[   ]")
-            Binding(stringResource(Res.string.palette_swap), "X")
-            for (tool in StudioTool.entries) Binding(stringResource(tool.title), tool.key)
-            for (cmd in Command.entries) if (cmd.shortcut.isNotEmpty()) {
-                Binding(stringResource(cmd.title), cmd.shortcut)
-            }
-        }
-        RevoButton(dismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(Res.string.confirm)) }
-    }
-}

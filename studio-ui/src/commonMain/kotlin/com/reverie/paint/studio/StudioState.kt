@@ -10,17 +10,24 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import kotlin.math.roundToInt
 
-enum class StudioTool(val title: StringResource, val key: String) {
-    Brush(Res.string.tool_brush, "B"),
-    Eraser(Res.string.tool_eraser, "E"),
-    Fill(Res.string.tool_fill, "F"),
-    Picker(Res.string.tool_picker, "I"),
-    Line(Res.string.tool_line, "L"),
-    Rectangle(Res.string.tool_rectangle, "R"),
-    Ellipse(Res.string.tool_ellipse, "O"),
-    Select(Res.string.tool_select, "S"),
-    Move(Res.string.tool_move, "V"),
-    Hand(Res.string.tool_hand, "H"),
+enum class StudioTool(
+    override val bindingId: String,
+    override val title: StringResource,
+    vararg keys: String,
+) : StudioAction {
+    Brush("tool_brush", Res.string.tool_brush, "B"),
+    Eraser("tool_eraser", Res.string.tool_eraser, "E"),
+    Fill("tool_fill", Res.string.tool_fill, "F"),
+    Picker("tool_picker", Res.string.tool_picker, "I"),
+    Line("tool_line", Res.string.tool_line, "L"),
+    Rectangle("tool_rectangle", Res.string.tool_rectangle, "R"),
+    Ellipse("tool_ellipse", Res.string.tool_ellipse, "O"),
+    Select("tool_select_rect", Res.string.tool_select, "S"),
+    Move("tool_move", Res.string.tool_move, "V"),
+    Hand("tool_pan", Res.string.tool_hand, "H"),
+    ;
+
+    override val defaults = keys.toList()
 }
 
 enum class BrushTip(val title: StringResource, val diameter: Float) {
@@ -32,46 +39,53 @@ enum class BrushTip(val title: StringResource, val diameter: Float) {
     Pigment(Res.string.tip_pigment, 48f),
 }
 
-enum class Command(val title: StringResource, val shortcut: String = "") {
-    New(Res.string.file_new, "Ctrl+N"),
-    Open(Res.string.file_open, "Ctrl+O"),
-    Recent(Res.string.open_recent),
-    Reference(Res.string.reference_open),
-    Recovery(Res.string.recovery_open),
-    Save(Res.string.file_save, "Ctrl+S"),
-    SaveAs(Res.string.file_save_as, "Ctrl+Shift+S"),
-    Export(Res.string.file_export, "Ctrl+Shift+E"),
-    Close(Res.string.close_window, "Ctrl+Q"),
-    Undo(Res.string.undo, "Ctrl+Z"),
-    Redo(Res.string.redo, "Ctrl+Shift+Z"),
-    AddLayer(Res.string.add_layer, "Ctrl+Shift+N"),
-    Clear(Res.string.clear_layer, "Del"),
-    SelectAll(Res.string.selection_all, "Ctrl+A"),
-    Deselect(Res.string.selection_none, "Ctrl+D"),
-    Copy(Res.string.copy, "Ctrl+C"),
-    Cut(Res.string.cut, "Ctrl+X"),
-    Paste(Res.string.paste, "Ctrl+V"),
-    Duplicate(Res.string.layer_duplicate, "Ctrl+J"),
-    MergeDown(Res.string.layer_merge_down, "Ctrl+E"),
-    FlipLayerH(Res.string.layer_flip_h),
-    FlipLayerV(Res.string.layer_flip_v),
-    Invert(Res.string.filter_invert, "Ctrl+I"),
-    Grayscale(Res.string.filter_gray),
-    Blur(Res.string.filter_blur),
-    CanvasCW(Res.string.canvas_cw),
-    CanvasCCW(Res.string.canvas_ccw),
-    Crop(Res.string.canvas_crop),
-    ZoomIn(Res.string.zoom_in, "Ctrl++"),
-    ZoomOut(Res.string.zoom_out, "Ctrl+-"),
-    Fit(Res.string.fit_canvas, "Ctrl+0"),
-    ActualSize(Res.string.actual_size, "Ctrl+1"),
-    RotateLeft(Res.string.rotate_left, "4"),
-    RotateRight(Res.string.rotate_right, "6"),
-    Mirror(Res.string.mirror, "M"),
-    FullScreen(Res.string.full_screen, "F11"),
-    Layouts(Res.string.layout_presets),
-    ResetLayout(Res.string.reset_layout),
-    Shortcuts(Res.string.shortcuts, "F1"),
+enum class Command(
+    override val bindingId: String,
+    override val title: StringResource,
+    vararg keys: String,
+) : StudioAction {
+    New("new_document", Res.string.file_new, "Ctrl+N"),
+    Open("open_document", Res.string.file_open, "Ctrl+O"),
+    Recent("open_recent", Res.string.open_recent),
+    Reference("open_reference", Res.string.reference_open),
+    Recovery("open_recovery", Res.string.recovery_open),
+    Save("save_document", Res.string.file_save, "Ctrl+S"),
+    SaveAs("save_document_as", Res.string.file_save_as, "Ctrl+Shift+S"),
+    Export("export_image", Res.string.file_export, "Ctrl+Shift+E"),
+    Close("close_window", Res.string.close_window, "Ctrl+Q"),
+    Undo("undo", Res.string.undo, "Ctrl+Z"),
+    Redo("redo", Res.string.redo, "Ctrl+Shift+Z", "Ctrl+Y"),
+    AddLayer("layer_new", Res.string.add_layer, "Ctrl+Shift+N"),
+    Clear("layer_clear", Res.string.clear_layer, "Delete"),
+    SelectAll("select_all", Res.string.selection_all, "Ctrl+A"),
+    Deselect("deselect", Res.string.selection_none, "Ctrl+D"),
+    Copy("copy", Res.string.copy, "Ctrl+C"),
+    Cut("cut", Res.string.cut, "Ctrl+X"),
+    Paste("paste", Res.string.paste, "Ctrl+V"),
+    Duplicate("layer_duplicate", Res.string.layer_duplicate, "Ctrl+J"),
+    MergeDown("layer_merge_down", Res.string.layer_merge_down, "Ctrl+E"),
+    FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
+    FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
+    Invert("filter_invert", Res.string.filter_invert, "Ctrl+I"),
+    Grayscale("filter_desaturate", Res.string.filter_gray),
+    Blur("filter_blur", Res.string.filter_blur),
+    CanvasCW("image_rotate_cw", Res.string.canvas_cw),
+    CanvasCCW("image_rotate_ccw", Res.string.canvas_ccw),
+    Crop("canvas_crop", Res.string.canvas_crop),
+    ZoomIn("zoom_in", Res.string.zoom_in, "Ctrl+="),
+    ZoomOut("zoom_out", Res.string.zoom_out, "Ctrl+-"),
+    Fit("fit_canvas", Res.string.fit_canvas, "Ctrl+0"),
+    ActualSize("zoom_100", Res.string.actual_size, "Ctrl+1"),
+    RotateLeft("rotate_canvas_ccw", Res.string.rotate_left, "4"),
+    RotateRight("rotate_canvas", Res.string.rotate_right, "6"),
+    Mirror("flip_canvas", Res.string.mirror, "M"),
+    FullScreen("fullscreen", Res.string.full_screen, "F11"),
+    Layouts("workspace_layouts", Res.string.layout_presets),
+    ResetLayout("reset_layout", Res.string.reset_layout),
+    Shortcuts("shortcut_editor", Res.string.shortcuts, "F1"),
+    ;
+
+    override val defaults = keys.toList()
 }
 
 enum class LayerMode(val id: String, val title: StringResource) {
@@ -130,6 +144,7 @@ class StudioState {
     var document by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
     var workspace by mutableStateOf(Workspace.default())
     var dark by mutableStateOf(true)
+    var shortcuts by mutableStateOf(StudioShortcuts.Default)
     var tool by mutableStateOf(StudioTool.Brush)
     var tip by mutableStateOf(BrushTip.Round)
     var smoothing by mutableStateOf(BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5))

@@ -7,6 +7,7 @@ import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.io.IOException
@@ -26,6 +27,7 @@ class DesktopPreferencesTest {
         val state = StudioState().apply {
             workspace = Workspace.default().hide(BRUSH).copy(locked = true)
             dark = false
+            shortcuts = shortcuts.assign(Command.Undo, 1, "Ctrl+U").assign(StudioTool.Brush, 0, null)
             tool = StudioTool.Eraser
             tip = BrushTip.Soft
             diameter = 325.75f
@@ -60,6 +62,9 @@ class DesktopPreferencesTest {
         assertTrue(restored.maximized)
         assertEquals(state.workspace, loaded.workspace)
         assertFalse(loaded.dark)
+        assertEquals(state.shortcuts.encode(), loaded.shortcuts.encode())
+        assertEquals(Command.Undo, loaded.shortcuts.owner("Ctrl+U"))
+        assertNull(loaded.shortcuts.owner("B"))
         assertEquals(state.tool, loaded.tool)
         assertEquals(state.tip, loaded.tip)
         assertEquals(state.diameter, loaded.diameter)

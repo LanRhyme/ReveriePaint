@@ -1,0 +1,16 @@
+<resources>
+    <string name="keys_smaller">减小笔径</string>
+    <string name="keys_larger">增大笔径</string>
+    <string name="keys_restore">恢复默认</string>
+    <string name="keys_apply">应用</string>
+    <string name="keys_actions">命令</string>
+    <string name="keys_gestures">手势</string>
+    <string name="keys_hint">点击按键栏，录入主快捷键或备用快捷键。</string>
+    <string name="keys_listen">按下按键，可组合 Ctrl 或 Shift。按 Esc 取消录入。</string>
+    <string name="keys_conflict">%1$s 已用于「%2$s」。</string>
+    <string name="keys_move">转移按键</string>
+    <string name="keys_clear">取消绑定</string>
+    <string name="keys_empty">未绑定</string>
+    <string name="keys_alternate">备用键</string>
+    <string name="keys_unsupported">请选择字母、数字、功能键或标点键。</string>
+</resources>

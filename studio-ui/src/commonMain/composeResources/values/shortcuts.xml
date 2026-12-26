@@ -1,0 +1,16 @@
+<resources>
+    <string name="keys_smaller">Decrease brush size</string>
+    <string name="keys_larger">Increase brush size</string>
+    <string name="keys_restore">Restore defaults</string>
+    <string name="keys_apply">Apply</string>
+    <string name="keys_actions">Commands</string>
+    <string name="keys_gestures">Gestures</string>
+    <string name="keys_hint">Choose a slot to record a primary or alternate shortcut.</string>
+    <string name="keys_listen">Press a key, optionally with Ctrl or Shift. Esc cancels.</string>
+    <string name="keys_conflict">%1$s is assigned to %2$s.</string>
+    <string name="keys_move">Reassign</string>
+    <string name="keys_clear">Unbind</string>
+    <string name="keys_empty">Unbound</string>
+    <string name="keys_alternate">Alternate</string>
+    <string name="keys_unsupported">Use a letter, digit, function key or punctuation key.</string>
+</resources>

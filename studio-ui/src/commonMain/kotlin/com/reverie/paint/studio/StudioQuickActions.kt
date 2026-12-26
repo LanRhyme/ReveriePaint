@@ -68,7 +68,8 @@ fun StudioQuickActions(state: StudioState, onCommand: (Command) -> Unit) {
                         Text(title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
-                    val hint = if (command.shortcut.isEmpty()) title else "$title  (${command.shortcut})"
+                    val hotkey = state.shortcuts.primary(command)
+                    val hint = if (hotkey.isEmpty()) title else "$title  ($hotkey)"
                     Box(contentAlignment = Alignment.Center) {
                         ActionIcon(icon, hint, enabled, selected = active.takeIf { command == Command.Mirror }) {
                             onCommand(command)
