@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopPreview.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace reverie::desktop {
+namespace {
+
+struct Corner {
+    double x, y;
+};
+
+// Clip a convex quad to [0,width] x [0,height]. Used for both the canvas
+// intersection and the fractional coverage of rotated boundary pixels.
+int clipToBox(Corner *points, double width, double height)
+{
+    int count = 4;
+    const auto clip = [&](bool vertical, double boundary, int sign) {
+        if (!count) return;
+        const auto distance = [&](Corner p) { return sign * ((vertical ? p.x : p.y) - boundary); };
+        Corner output[12]; // Each half-plane adds at most one vertex to a convex polygon.
+        int size = 0;
+        Corner a = points[count - 1];
+        double da = distance(a);
+        for (int i = 0; i < count; ++i) {
+            const auto b = points[i];
+            const double db = distance(b);
+            if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+                const double t = da / (da - db);
+                output[size++] = vertical ? Corner{boundary, a.y + t * (b.y - a.y)}
+                                          : Corner{a.x + t * (b.x - a.x), boundary};
+            }
+            if (db >= 0) output[size++] = b;
+            a = b;
+            da = db;
+        }
+        count = size;
+        std::copy_n(output, count, points);
+    };
+    clip(true, 0, 1);
+    clip(true, width, -1);
+    clip(false, 0, 1);
+    clip(false, height, -1);
+    return count;
+}
+
+double area(const Corner *points, int count)
+{
+    if (count < 3) return 0;
+    double sum = 0;
+    const auto anchor = points[0];
+    for (int i = 1; i + 1 < count; ++i) {
+        const auto p = points[i];
+        const auto q = points[i + 1];
+        sum += (p.x - anchor.x) * (q.y - anchor.y) - (p.y - anchor.y) * (q.x - anchor.x);
+    }
+    return std::abs(sum) * .5;
+}
+
+// A rotated corner of the bounding box may overlap the canvas even when
+// the transformed rectangle itself is entirely outside it.
+DirtyRect clippedBounds(Corner *points, int width, int height)
+{
+    const int count = clipToBox(points, width, height);
+    if (area(points, count) < 1e-12) return {};
+    double minX = width, minY = height, maxX = 0, maxY = 0;
+    for (int i = 0; i < count; ++i) {
+        const auto p = points[i];
+        minX = std::min(minX, p.x);
+        minY = std::min(minY, p.y);
+        maxX = std::max(maxX, p.x);
+        maxY = std::max(maxY, p.y);
+    }
+    const int left = std::max(0, int(std::floor(minX))), top = std::max(0, int(std::floor(minY)));
+    const int right = std::min(width, int(std::ceil(maxX))), bottom = std::min(height, int(std::ceil(maxY)));
+    return {left, top, right - left, bottom - top};
+}
+
+bool contains(DirtyRect r, int x, int y)
+{
+    return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+}
+
+// Normalized weights along one local axis. Shrinking integrates the footprint
+// instead of skipping narrow features. Enlargement interpolates between centers.
+struct Weights {
+    int first, last;
+    double head, step = 0, tail = 0;
+
+    Weights(double p, double scale, int length)
+    {
+        if (scale < 1) {
+            const double radius = .5 / scale;
+            const double start = std::max(0., p - radius), end = std::min(double(length), p + radius);
+            if (start >= end) {
+                // Only a rotated pixel corner overlaps the source.
+                first = last = p < 0 ? 0 : length - 1;
+                head = 1;
+                return;
+            }
+            first = int(start);
+            last = int(std::ceil(end)) - 1;
+            step = 1 / (end - start);
+            head = (std::min(end, first + 1.) - start) * step;
+            tail = (end - last) * step;
+        } else {
+            const double center = std::clamp(p - .5, 0., length - 1.);
+            first = int(center);
+            last = int(std::ceil(center));
+            tail = center - first;
+            head = 1 - tail;
+        }
+    }
+
+    double at(int i) const { return i == first ? head : i == last ? tail : step; }
+};
+
+Pixel smooth(const Raster &image, DirtyRect rect, double u, double v, double sx, double sy, double coverage)
+{
+    const Weights horizontal(u, sx, rect.w);
+    const Weights vertical(v, sy, rect.h);
+    double alpha = 0, red = 0, green = 0, blue = 0;
+    for (int y = vertical.first; y <= vertical.last; ++y) {
+        const double weight = vertical.at(y);
+        for (int x = horizontal.first; x <= horizontal.last; ++x) {
+            const auto color = image.pixel(rect.x + x, rect.y + y);
+            const double a = (color >> 24) * weight * horizontal.at(x);
+            alpha += a;
+            red += a * ((color >> 16) & 255);
+            green += a * ((color >> 8) & 255);
+            blue += a * (color & 255);
+        }
+    }
+    // At 1% scale thousands of samples can contribute. Allow for roundoff at half a channel unit.
+    const auto rounded = [](double value) { return Pixel(value + .5 + 1e-9); };
+    const auto opacity = rounded(alpha * coverage);
+    if (!opacity) return 0;
+    return (opacity << 24) | (rounded(red / alpha) << 16) | (rounded(green / alpha) << 8) | rounded(blue / alpha);
+}
+} // namespace
+
+bool LayerTransform::valid() const
+{
+    return std::abs(tx) <= 32768 && std::abs(ty) <= 32768 && std::abs(rotation) <= 180 &&
+           std::abs(scaleX) >= .01f && std::abs(scaleX) <= 16 && std::abs(scaleY) >= .01f && std::abs(scaleY) <= 16;
+}
+
+struct DesktopRaster::Transform {
+    DirtyRect source, target;
+    double cx, cy, cosine, sine, sx, sy, halfWidth, halfHeight, reach;
+    bool nearest, identity;
+
+    Transform(DirtyRect rect, int width, int height, const LayerTransform &t)
+        : source(rect), cx(rect.x + rect.w * .5 + t.tx), cy(rect.y + rect.h * .5 + t.ty),
+          sx(t.scaleX), sy(t.scaleY), nearest(t.nearest)
+    {
+        // Exact cardinal angles keep aligned pixel centers and selection edges on the grid.
+        if (t.rotation == 0 || std::abs(t.rotation) == 180) {
+            cosine = t.rotation == 0 ? 1 : -1;
+            sine = 0;
+        } else if (std::abs(t.rotation) == 90) {
+            cosine = 0;
+            sine = t.rotation < 0 ? -1 : 1;
+        } else {
+            const double radians = t.rotation * (3.14159265358979323846 / 180);
+            cosine = std::cos(radians);
+            sine = std::sin(radians);
+        }
+        identity = !t.tx && !t.ty && !sine && cosine * sx == 1 && cosine * sy == 1;
+        const auto corner = [&](double x, double y) {
+            return Corner{cx + x * cosine - y * sine, cy + x * sine + y * cosine};
+        };
+        const double w = rect.w * std::abs(sx) * .5, h = rect.h * std::abs(sy) * .5;
+        halfWidth = w;
+        halfHeight = h;
+        reach = (std::abs(cosine) + std::abs(sine)) * .5;
+        Corner points[12] = {corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)};
+        if ((!cosine || !sine) && std::abs(sx) == 1 && std::abs(sy) == 1 &&
+            points[0].x == std::floor(points[0].x) && points[0].y == std::floor(points[0].y)) nearest = true;
+        target = clippedBounds(points, width, height);
+    }
+
+    double coverage(double x, double y) const
+    {
+        const double dx = halfWidth - std::abs(x), dy = halfHeight - std::abs(y);
+        if (dx >= reach && dy >= reach) return 1;
+        if (dx <= -reach || dy <= -reach) return 0;
+        if (!cosine || !sine) {
+            return std::min({1., dx + .5, 2 * halfWidth}) * std::min({1., dy + .5, 2 * halfHeight});
+        }
+        // Rotate the unit output pixel back into the scaled rectangle's axes.
+        // Only edge pixels need polygon clipping, including a rotated 1x1 selection.
+        const double u = x + halfWidth, v = y + halfHeight;
+        const double a = (cosine + sine) * .5, b = (cosine - sine) * .5;
+        Corner points[12] = {{u - a, v - b}, {u + b, v - a}, {u + a, v + b}, {u - b, v + a}};
+        const int count = clipToBox(points, 2 * halfWidth, 2 * halfHeight);
+        return area(points, count);
+    }
+
+    Pixel compose(const Raster &image, Pixel before, int x, int y) const
+    {
+        if (identity) return before;
+        const auto base = contains(source, x, y) ? 0 : before;
+        if (!contains(target, x, y)) return base;
+        const double dx = x + .5 - cx, dy = y + .5 - cy;
+        const double localX = dx * cosine + dy * sine, localY = dy * cosine - dx * sine;
+        const double u = localX / sx + source.w * .5;
+        const double v = localY / sy + source.h * .5;
+        Pixel sample;
+        if (nearest) {
+            // Use the positive side of an exact texel boundary. At e.g. 45°
+            // the sine and cosine can differ by one ulp across math libraries.
+            const double col = u + 1e-9, row = v + 1e-9;
+            if (col < 0 || col >= source.w || row < 0 || row >= source.h) return base;
+            sample = image.pixel(source.x + int(col), source.y + int(row));
+        } else {
+            const double fraction = coverage(localX, localY);
+            if (!fraction) return base;
+            sample = smooth(image, source, u, v, std::abs(sx), std::abs(sy), fraction);
+        }
+        return over(base, sample, sample >> 24);
+    }
+};
+
+bool DesktopRaster::renderTransformPreviewRow(int w, int h, int y, const LayerTransform &t, uint8_t *out) const
+{
+    if (!editable() || alphaLocked() || !t.valid()) return false;
+    const Transform plan(editBounds(), m_current.width, m_current.height, t);
+    const auto &image = *m_current.layers[m_current.active].image;
+    return renderPreviewRow(w, h, y, out, [&](Pixel before, int col, int row) {
+        return plan.compose(image, before, col, row);
+    });
+}
+
+bool DesktopRaster::applyTransform(const LayerTransform &t)
+{
+    if (!editable() || alphaLocked() || !t.valid()) return false;
+    const Transform plan(editBounds(), m_current.width, m_current.height, t);
+    if (plan.identity) return true;
+    const auto from = plan.source, to = plan.target;
+    if (dirtyRectEmpty(to)) return false;
+    const auto &image = *m_current.layers[m_current.active].image;
+    std::shared_ptr<Raster> output;
+    const auto write = [&](int x, int y, Pixel color) {
+        if (!output) output = std::make_shared<Raster>(image);
+        output->setPixel(x, y, color);
+    };
+    // The destination loop covers the overlap. Clear only the remaining
+    // source strips so widely separated small rectangles stay inexpensive.
+    for (int y = from.y; y < from.y + from.h; ++y) {
+        const auto clear = [&](int start, int end) {
+            for (int x = start; x < end; ++x) {
+                if (image.pixel(x, y)) write(x, y, 0);
+            }
+        };
+        if (y < to.y || y >= to.y + to.h) {
+            clear(from.x, from.x + from.w);
+        } else {
+            clear(from.x, std::min(from.x + from.w, to.x));
+            clear(std::max(from.x, to.x + to.w), from.x + from.w);
+        }
+    }
+    for (int y = to.y; y < to.y + to.h; ++y) {
+        for (int x = to.x; x < to.x + to.w; ++x) {
+            const auto before = image.pixel(x, y);
+            const auto after = plan.compose(image, before, x, y);
+            if (before != after) write(x, y, after);
+        }
+    }
+    const bool selected = !dirtyRectEmpty(m_current.selection);
+    if (output) commitLayer(std::move(output), selected ? &to : nullptr);
+    else if (selected) m_current.selection = to;
+    return true;
+}
+} // namespace reverie::desktop

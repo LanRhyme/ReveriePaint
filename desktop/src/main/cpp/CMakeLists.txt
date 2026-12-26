@@ -17,6 +17,7 @@ add_library(reverie_desktop SHARED
     DesktopLiquify.cpp
     DesktopEdits.cpp
     DesktopTone.cpp
+    DesktopTransform.cpp
     DesktopResize.cpp
     DesktopSelection.cpp
     DesktopComposite.cpp

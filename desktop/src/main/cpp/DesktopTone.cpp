@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "DesktopRaster.h"
-#include "PixelAlpha.h"
+#include "DesktopPreview.h"
 
 #include <algorithm>
 
@@ -82,44 +81,12 @@ bool DesktopRaster::applyTone(const ToneTable &tone)
 
 bool DesktopRaster::renderTonePreviewRow(int width, int height, int y, const ToneTable &tone, uint8_t *out) const
 {
-    if (!out || !editable() || !tone.valid() || width < 1 || width > MaxThumbnailSide ||
-        height < 1 || height > MaxThumbnailSide || y < 0 || y >= height) return false;
-    // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
+    if (!editable() || !tone.valid()) return false;
     const auto rect = editBounds();
-    const int row = (2 * y + 1) * m_current.height / (2 * height);
-    int cols[MaxThumbnailSide];
-    Pixel pixels[MaxThumbnailSide]{};
-    for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
-    for (int i = 0; i < int(m_current.layers.size()); ++i) {
-        const auto &layer = m_current.layers[i];
-        if (!layer.visible || !layer.opacity) continue;
-        const bool active = i == m_current.active && row >= rect.y && row < rect.y + rect.h;
-        const Pixel *span = nullptr;
-        int first = 0, end = 0;
-        for (int x = 0; x < width; ++x) {
-            const int col = cols[x];
-            if (col >= end) {
-                first = col;
-                end = first + Raster::Side - first % Raster::Side;
-                span = layer.image->span(first, row);
-            }
-            if (!span) continue;
-            Pixel src = span[col - first];
-            if (active && col >= rect.x && col < rect.x + rect.w) src = adjust(src, tone, layer.alphaLocked);
-            if (!(src >> 24)) continue;
-            const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
-            pixels[x] = layer.blendMode == BlendMode::Normal
-                ? over(pixels[x], src, alpha) : blend(pixels[x], src, alpha, layer.blendMode);
-        }
-    }
-    for (int x = 0; x < width; ++x) {
-        const auto color = pixels[x];
-        const unsigned alpha = color >> 24;
-        out[4 * x] = PixelAlpha::premultiply(color & 255, alpha);
-        out[4 * x + 1] = PixelAlpha::premultiply((color >> 8) & 255, alpha);
-        out[4 * x + 2] = PixelAlpha::premultiply((color >> 16) & 255, alpha);
-        out[4 * x + 3] = uint8_t(alpha);
-    }
-    return true;
+    const bool locked = alphaLocked();
+    return renderPreviewRow(width, height, y, out, [&](Pixel src, int col, int row) {
+        if (col < rect.x || col >= rect.x + rect.w || row < rect.y || row >= rect.y + rect.h) return src;
+        return adjust(src, tone, locked);
+    });
 }
 } // namespace reverie::desktop

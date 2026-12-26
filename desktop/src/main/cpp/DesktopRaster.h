@@ -90,6 +90,12 @@ struct ToneTable {
     bool valid() const { return opacity >= 0 && opacity <= 255; }
 };
 
+struct LayerTransform {
+    float tx, ty, scaleX, scaleY, rotation;
+    bool nearest;
+    bool valid() const;
+};
+
 class DesktopRaster {
 public:
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
@@ -116,6 +122,8 @@ public:
     bool filterLayer(int filter);
     bool renderTonePreviewRow(int width, int height, int y, const ToneTable &tone, uint8_t *out) const;
     bool applyTone(const ToneTable &tone);
+    bool renderTransformPreviewRow(int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
+    bool applyTransform(const LayerTransform &transform);
     bool rotateCanvas(bool clockwise);
     bool cropCanvas(int x, int y, int width, int height);
     bool resizeImage(int width, int height, bool nearest);
@@ -225,8 +233,11 @@ private:
     void commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection = nullptr);
     void commitResize(Document next);
     void refresh();
+    template<class Adjust>
+    bool renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust) const;
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
+    struct Transform;
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
     Pixel strokePixel(Pixel dst, int at) const;
     bool gradient() const { return m_brush == LinearGradient || m_brush == RadialGradient; }

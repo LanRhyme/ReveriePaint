@@ -164,6 +164,19 @@ object ReverieCoreBridge {
      */
     external fun applyTone(table: IntArray, luminance: Boolean, opacity: Int): Boolean
 
+    /** Read-only premultiplied BGRA projection, 1..512 per side. An off-canvas transform can still be previewed. */
+    external fun renderTransformPreview(
+        width: Int, height: Int, tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
+    ): ByteArray?
+
+    /**
+     * Cut the selection (or entire active layer), scale about its center, rotate clockwise in degrees
+     * and translate in document pixels. Negative scales mirror the image. Reject fully off-canvas results.
+     */
+    external fun applyTransform(
+        tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
+    ): Boolean
+
     external fun rotateCanvas(clockwise: Boolean): Boolean
     external fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean
 

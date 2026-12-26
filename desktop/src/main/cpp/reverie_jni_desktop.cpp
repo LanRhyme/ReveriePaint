@@ -61,6 +61,25 @@ bool readTone(JNIEnv *env, jintArray table, jboolean luminance, jint opacity, To
     return !env->ExceptionCheck();
 }
 
+template<class Render>
+jbyteArray renderPreview(JNIEnv *env, int width, int height, Render render)
+{
+    if (width < 1 || width > MaxThumbnailSide || height < 1 || height > MaxThumbnailSide) return nullptr;
+    // Only the JVM result needs a full buffer. Never pin managed memory during compositing.
+    uint8_t row[MaxThumbnailSide * 4];
+    jbyteArray result = nullptr;
+    for (int y = 0; y < height; ++y) {
+        if (!render(y, row)) return nullptr;
+        if (!result) {
+            result = env->NewByteArray(width * height * 4);
+            if (!result) return nullptr;
+        }
+        env->SetByteArrayRegion(result, y * width * 4, width * 4, reinterpret_cast<const jbyte *>(row));
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    return result;
+}
+
 std::shared_ptr<Raster> importArgb(JNIEnv *env, jintArray pixels, int width, int height)
 {
     if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height) return {};
@@ -272,27 +291,32 @@ JNIEXPORT jbyteArray BRIDGE(renderTonePreview)(JNIEnv *env, jobject, jint width,
                                               jboolean luminance, jint opacity)
 {
     ToneTable tone;
-    if (width < 1 || width > MaxThumbnailSide || height < 1 || height > MaxThumbnailSide ||
-        !readTone(env, table, luminance, opacity, tone)) return nullptr;
-    // Only the JVM result needs a full buffer. Never pin managed memory during compositing.
-    uint8_t row[MaxThumbnailSide * 4];
-    jbyteArray result = nullptr;
-    for (int y = 0; y < height; ++y) {
-        if (!g_core.renderTonePreviewRow(width, height, y, tone, row)) return nullptr;
-        if (!result) {
-            result = env->NewByteArray(width * height * 4);
-            if (!result) return nullptr;
-        }
-        env->SetByteArrayRegion(result, y * width * 4, width * 4, reinterpret_cast<const jbyte *>(row));
-        if (env->ExceptionCheck()) return nullptr;
-    }
-    return result;
+    if (!readTone(env, table, luminance, opacity, tone)) return nullptr;
+    return renderPreview(env, width, height, [&](int y, uint8_t *row) {
+        return g_core.renderTonePreviewRow(width, height, y, tone, row);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(applyTone)(JNIEnv *env, jobject, jintArray table, jboolean luminance, jint opacity)
 {
     ToneTable tone;
     return readTone(env, table, luminance, opacity, tone) && edit([&] { return g_core.applyTone(tone); });
+}
+
+JNIEXPORT jbyteArray BRIDGE(renderTransformPreview)(JNIEnv *env, jobject, jint width, jint height, jfloat tx,
+                                                   jfloat ty, jfloat scaleX, jfloat scaleY, jfloat rotation,
+                                                   jboolean nearest)
+{
+    const LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE};
+    return renderPreview(env, width, height, [&](int y, uint8_t *row) {
+        return g_core.renderTransformPreviewRow(width, height, y, transform, row);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(applyTransform)(JNIEnv *, jobject, jfloat tx, jfloat ty, jfloat scaleX, jfloat scaleY,
+                                          jfloat rotation, jboolean nearest)
+{
+    return edit([&] { return g_core.applyTransform({tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE}); });
 }
 
 JNIEXPORT jboolean BRIDGE(rotateCanvas)(JNIEnv *, jobject, jboolean clockwise)
