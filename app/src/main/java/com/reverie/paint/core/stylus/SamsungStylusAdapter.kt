@@ -21,7 +21,7 @@ import com.reverie.paint.core.executeStylusActionId
 import com.reverie.paint.core.isStylusHoldActionId
 
 /**
- * Dedicated Stylus Adapter for Samsung Galaxy S Pen and Wacom EMR digitizers.
+ * Dedicated Stylus Adapter for Samsung Galaxy S Pen.
  * Supports side button single-click, double-click, and long-press event detection.
  */
 class SamsungStylusAdapter : StylusBrandAdapter {
@@ -73,7 +73,9 @@ class SamsungStylusAdapter : StylusBrandAdapter {
                     val name = dev.name.lowercase()
 
                     if (hasStylusSource || name.contains("pen") || name.contains("stylus")) {
-                        if (name.contains("spen") || name.contains("s-pen") || name.contains("samsung") || name.contains("wacom")) {
+                        if (name.contains("spen") || name.contains("s-pen") ||
+                            name.startsWith("s pen") || name.contains("samsung")
+                        ) {
                             samsungStylusConnected = true
                             break
                         }

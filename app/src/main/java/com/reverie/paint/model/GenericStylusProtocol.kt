@@ -361,12 +361,17 @@ class GenericSideButtonTracker(
         clickCount = 0
     }
 
-    fun resetAll() {
+    /** Discard a provisional press without losing an earlier pending single click. */
+    internal fun cancelPress() {
         isDown = false
         downTime = 0L
         downX = Float.NaN
         downY = Float.NaN
         strokeHappened = false
+    }
+
+    fun resetAll() {
+        cancelPress()
         lastReleaseTime = 0L
         clickCount = 0
     }

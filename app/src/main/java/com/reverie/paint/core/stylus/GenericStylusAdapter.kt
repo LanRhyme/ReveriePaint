@@ -25,6 +25,7 @@ import com.reverie.paint.model.GenericStylusProtocol
 import com.reverie.paint.model.GenericStylusSlot
 import com.reverie.paint.model.BUTTON_DOUBLE_MS
 import com.reverie.paint.model.Tool
+import com.reverie.paint.model.WacomPenButtons
 import java.util.EnumMap
 import java.util.EnumSet
 
@@ -47,6 +48,9 @@ class GenericStylusAdapter : StylusBrandAdapter {
     }
     private val pending = EnumMap<GenericButtonKind, Runnable>(GenericButtonKind::class.java)
     private val keyDown = EnumSet.noneOf(GenericButtonKind::class.java)
+    private val wacom = WacomPenButtons()
+    private var wacomDeviceId = Int.MIN_VALUE
+    private var isWacomPen = false
     private var hoverExit: Runnable? = null
     private var lastStylusChannelDeviceId: Int = Int.MIN_VALUE
     private var rememberedStylusChannel: Boolean = false
@@ -54,6 +58,14 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
     companion object {
         private const val DOUBLE_TAP_KEY_DEDUP_MS = 180L
+    }
+
+    private fun usesWacomButtons(id: Int): Boolean {
+        if (id != wacomDeviceId) {
+            wacomDeviceId = id
+            isWacomPen = WacomPenButtons.matches(InputDevice.getDevice(id)?.name, Build.MODEL)
+        }
+        return isWacomPen
     }
 
     override val isSideButtonPressed: Boolean
@@ -118,6 +130,15 @@ class GenericStylusAdapter : StylusBrandAdapter {
             GenericStylusSlot.TERTIARY -> GenericButtonKind.TERTIARY
             GenericStylusSlot.DOUBLE_TAP -> return false
         }
+        if ((event.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY ||
+                event.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY) && usesWacomButtons(event.deviceId)
+        ) {
+            if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
+            val previous = wacom.active
+            if (event.isCanceled) wacom.reset()
+            else wacom.onKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN)
+            return updateWacom(previous, null, event.isCanceled, vm, feedbackManager)
+        }
         val tracker = trackerFor(kind)
         if (!shouldIntercept(kind, tracker, vm)) return false
 
@@ -147,6 +168,52 @@ class GenericStylusAdapter : StylusBrandAdapter {
         }
     }
 
+    private fun updateWacom(
+        previous: GenericButtonKind?,
+        event: MotionEvent?,
+        canceled: Boolean,
+        vm: PaintViewModel,
+        feedbackManager: StylusFeedbackManager,
+    ): Boolean {
+        val current = wacom.active
+        val now = SystemClock.uptimeMillis()
+        var handled = false
+        if (previous != null && previous != current) {
+            val tracker = trackerFor(previous)
+            if (tracker.isDown) {
+                if (canceled || current == GenericButtonKind.TERTIARY) {
+                    // The first edge was part of the chord. Never dispatch its release binding.
+                    vm.endStylusHoldActionId("stylus:generic_${previous.name}")
+                    tracker.cancelPress()
+                    handled = true
+                } else {
+                    handled = handleButtonReleased(previous, tracker, now, vm, feedbackManager)
+                }
+            }
+        }
+        if (current == null) return handled
+        val tracker = trackerFor(current)
+        if (current != previous && shouldIntercept(current, tracker, vm) && tracker.onPressed(now)) {
+            val actionId = actionIdForKind(current, vm)
+            if (vm.isStylusHoldActionId(actionId)) {
+                vm.beginStylusHoldActionId(actionId, "stylus:generic_${current.name}")
+            }
+        }
+        if (event != null && event.pointerCount > 0 && tracker.isDown) {
+            val action = event.actionMasked
+            if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_DOWN) {
+                val tool = event.getToolType(0)
+                val contact = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+                tracker.recordTouchMove(event.x, event.y, event.pressure, contact)
+            }
+            if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) &&
+                event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_STYLUS
+            ) tracker.markToolContact()
+        }
+        // Let continuous hover and contact events reach the canvas between button edges.
+        return handled || (tracker.isDown && (event == null || current != previous))
+    }
+
     override fun onStylusMotionEvent(
         event: MotionEvent,
         vm: PaintViewModel,
@@ -159,6 +226,16 @@ class GenericStylusAdapter : StylusBrandAdapter {
         val buttonState = event.buttonState
         val action = event.actionMasked
         val actionBtn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) event.actionButton else 0
+
+        if (usesWacomButtons(event.deviceId)) {
+            val bits = WacomPenButtons.motionBits(buttonState, action, actionBtn)
+            val previous = wacom.active
+            if (bits != 0 || previous != null) {
+                val canceled = action == MotionEvent.ACTION_CANCEL
+                if (canceled) wacom.reset() else wacom.onMotion(bits)
+                return updateWacom(previous, event, canceled, vm, feedbackManager)
+            }
+        }
 
         if (event.deviceId != lastStylusChannelDeviceId) {
             lastStylusChannelDeviceId = event.deviceId
@@ -183,6 +260,7 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
         for (kind in GenericButtonKind.entries) {
             val tracker = trackerFor(kind)
+            if (kind == wacom.active) continue
             val isBtnDown = kind in keyDown || GenericStylusProtocol.isMotionButtonDown(
                 kind = kind,
                 buttonState = buttonState,
@@ -284,6 +362,10 @@ class GenericStylusAdapter : StylusBrandAdapter {
     }
 
     internal fun heldTool(event: MotionEvent, vm: PaintViewModel): Tool? {
+        if (usesWacomButtons(event.deviceId)) {
+            val bits = WacomPenButtons.motionBits(event.buttonState, event.actionMasked, event.actionButton)
+            wacom.preview(bits)?.let { return vm.physicalButtons.hold(it) }
+        }
         val stylus = GenericStylusProtocol.isStylusSpecificChannel(
             event.buttonState, 0, rememberedStylusChannel && event.deviceId == lastStylusChannelDeviceId,
         )
@@ -352,11 +434,15 @@ class GenericStylusAdapter : StylusBrandAdapter {
     override fun onStylusHoverExited(vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {
         // Android also sends HOVER_EXIT immediately before tip-down.
         hoverExit?.let { handler.removeCallbacks(it) }
-        if (!isSideButtonPressed) return
+        if (!isSideButtonPressed && wacom.active == null) return
         val task = Runnable {
             hoverExit = null
+            wacom.active?.let { previous ->
+                wacom.onMotion(0)
+                updateWacom(previous, null, false, vm, feedbackManager)
+            }
             for (kind in GenericButtonKind.entries) {
-                if (kind !in keyDown) {
+                if (kind !in keyDown && kind != wacom.active) {
                     handleButtonReleased(kind, trackerFor(kind), SystemClock.uptimeMillis(), vm, feedbackManager)
                 }
             }
@@ -374,6 +460,8 @@ class GenericStylusAdapter : StylusBrandAdapter {
     private fun resetState() {
         hoverExit?.let { handler.removeCallbacks(it) }
         hoverExit = null
+        wacom.reset()
+        wacomDeviceId = Int.MIN_VALUE
         keyDown.clear()
         GenericButtonKind.entries.forEach(::cancelPending)
         trackers.values.forEach { it.resetAll() }
