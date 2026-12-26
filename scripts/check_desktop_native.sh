@@ -8,7 +8,8 @@
 #   OBJDUMP=/path/to/llvm-objdump scripts/check_desktop_native.sh file.so file.dll
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-export LC_ALL=C
+# Keep objdump diagnostics in English and let javap resolve checkouts with non-ASCII paths.
+export LC_ALL=C.UTF-8
 exec python3 -B - "$root" "$@" <<'PY'
 import argparse
 import os
