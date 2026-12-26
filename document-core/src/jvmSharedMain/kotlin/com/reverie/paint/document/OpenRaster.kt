@@ -21,6 +21,8 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val stack = image.children("stack").singleOrNull() ?: fail(ProjectIssue.FEATURES)
     supported(stack.attr("composite-op", "svg:src-over") == "svg:src-over")
     supported(stack.attr("opacity", "1").toDoubleOrNull() == 1.0 && stack.attr("visibility", "visible") == "visible")
+    // A container lock is independent of the individual layers' edit locks.
+    supported(stack.attr("edit-locked", "false") == "false")
     supported(stack.int("x", 0) == 0 && stack.int("y", 0) == 0)
     var editable = image.onlyAttributes(setOf("version", "w", "h", "xmlns:reverie")) &&
         image.attr("xmlns:reverie", EXTENSION) == EXTENSION &&

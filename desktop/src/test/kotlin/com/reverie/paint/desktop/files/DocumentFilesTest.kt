@@ -462,6 +462,7 @@ class DocumentFilesTest {
         for (xml in listOf(
             doctype + stack.replace("test", "&external;"),
             stack.replace(layer, "<stack>$layer</stack>"),
+            stack.replace("<stack>", """<stack edit-locked="true">"""),
             stack.replace("test", "x".repeat(Core.MAX_NAME_LENGTH + 1)),
             stack.replace("/>", """ composite-op="svg:hue"/>"""),
             stack.replace("/>", """ x="-1"/>"""),
@@ -475,6 +476,61 @@ class DocumentFilesTest {
             file.archive(mime, "stack.xml" to stack.toByteArray(), "ink.png" to data)
             assertReject(file)
         }
+    }
+
+    @Test
+    fun `archive and entry comments must survive opening an imported project`() {
+        assertTrue(Core.newDocument(2, 2))
+        for (ext in DocumentFiles.projectExtensions) {
+            val original = File(directory, "original.$ext")
+            val imported = File(directory, "signed.$ext")
+            DocumentFiles.save(original)
+            for (archiveComment in listOf(true, false)) {
+                ZipOutputStream(imported.outputStream()).use { out ->
+                    if (archiveComment) out.setComment("保留署名")
+                    ZipFile(original).use { zip ->
+                        for (entry in zip.entries()) {
+                            val copy = ZipEntry(entry.name)
+                            if (!archiveComment && entry.name.endsWith(".png")) copy.comment = "原图层作者"
+                            out.putNextEntry(copy)
+                            out.write(zip.readEntry(entry.name))
+                            out.closeEntry()
+                        }
+                    }
+                }
+                assertFalse(DocumentFiles.open(imported))
+                assertSaveProtected(imported)
+            }
+        }
+    }
+
+    @Test
+    fun `a PNG with valid checksums but no decodable scanlines cannot be overwritten`() {
+        assertTrue(Core.newDocument(2, 2))
+        val image = png(2, 2, -1)
+        // Drop IDAT or damage its zlib header while retaining structurally valid chunks and matching CRCs.
+        val empty = image.copyOfRange(0, 33) + image.copyOfRange(image.size - 12, image.size)
+        val invalid = image.copyOf().apply {
+            val buffer = ByteBuffer.wrap(this)
+            val length = buffer.getInt(33)
+            assertEquals("IDAT", decodeToString(37, 41))
+            this[41] = 0
+            val crc = CRC32().apply { update(buffer.array(), 37, length + 4) }
+            buffer.putInt(41 + length, crc.value.toInt())
+        }
+        for (ext in DocumentFiles.projectExtensions) {
+            val file = File(directory, "损坏.$ext")
+            DocumentFiles.save(file)
+            val entries = ZipFile(file).use { zip ->
+                zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+            }
+            val path = if (ext == "revp") "layer_001.png" else "data/layer0.png"
+            for (data in listOf(empty, invalid)) {
+                file.archive(*(entries + (path to data)).toList().toTypedArray())
+                assertReject(file)
+            }
+        }
+        assertTrue(directory.listFiles()!!.none { it.extension == "tmp" })
     }
 
     @Test

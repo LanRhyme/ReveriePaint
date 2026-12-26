@@ -39,7 +39,9 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     fun readManifest(zip: ZipFile, format: RasterFormat): RasterProject {
         if (zip.size() > maxEntries) fail(ProjectIssue.LIMIT)
         val files = mutableSetOf<String>()
+        var hasComments = !zip.comment.isNullOrEmpty()
         for (entry in zip.entries()) {
+            if (!entry.comment.isNullOrEmpty()) hasComments = true
             if (entry.isDirectory) {
                 valid(entry.size == 0L)
                 continue
@@ -67,7 +69,8 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         valid(files.containsAll(paths) && paths.none { it in known })
         // No silent flattening of animations, selections, vector ink, masks or scripts.
         supported(files.all { it in paths || it in known })
-        return project
+        // Our writer does not reproduce ZIP comments, which can contain author or license details.
+        return if (hasComments) project.copy(editable = false) else project
     }
 
     /** Write MIME, metadata and tree first, then let the platform stream the PNGs. */

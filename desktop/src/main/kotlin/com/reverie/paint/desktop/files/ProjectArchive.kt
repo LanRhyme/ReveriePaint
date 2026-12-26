@@ -73,7 +73,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
     private val height = project.document.height
     private val revp = format == RasterFormat.REVP
 
-    /** With no transfer target, preflight Save As without decompressing any user layer into pixels. */
+    /** With no transfer target, verify that replacing an existing archive will not destroy unreadable data. */
     fun read(target: Array<IntArray>?): Boolean {
         checkCanvas(width, height, project.sources.size)
         var writable = project.editable
@@ -86,7 +86,15 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
         for ((index, source) in project.sources.withIndex()) {
             layerInput(source.path).use { input ->
                 writable = input.checkPng(width, height) && writable
-                if (target != null) {
+                if (target == null) {
+                    if (!writable) return false
+                    // Chunk CRCs alone cannot tell us whether IDAT contains a decodable zlib stream.
+                    // Read every scanline from the same in-memory PNG but retain just one column.
+                    withImageReader(input, png = true) { reader, w, _ ->
+                        val params = reader.defaultReadParam.apply { setSourceSubsampling(w, 1, 0, 0) }
+                        reader.read(0, params)
+                    }
+                } else {
                     val pixels = decodeLayer(input, source.x, source.y)
                     val layer = project.document.layers[index]
                     // A visible REVP background also enables a white projection in ReverieCore.
