@@ -44,10 +44,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.reverie.paint.model.ColorCompareBubbleGeometry
@@ -234,7 +237,8 @@ fun CompactHsvSlider(
     onValueChange: (Float) -> Unit,
     showValueText: Boolean = true,
     unitSuffix: String = "",
-    allowDirectInput: Boolean = true
+    allowDirectInput: Boolean = true,
+    trackShape: Shape = RectangleShape,
 ) {
     var showDirectInputDialog by remember { mutableStateOf(false) }
 
@@ -281,8 +285,8 @@ fun CompactHsvSlider(
             modifier = Modifier
                 .weight(1f)
                 .height(9.dp)
-                .clip(Theme.cornerShape(4.5.dp))
-                .background(Brush.horizontalGradient(colors))
+                .clip(trackShape)
+                .background(remember(colors) { Brush.horizontalGradient(colors) })
                 .pointerInput(max) {
                     awaitEachGesture {
                         val down = awaitFirstDown().also { it.consume() }
@@ -1193,8 +1197,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(Theme.cornerShape(10.dp))
-                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                            .clipToBounds()
+                            .border(1.dp, Morandi.hairline)
                             .pointerInput(hue) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }
@@ -1213,30 +1217,12 @@ fun CompactColorPickerPopup(
                                 }
                             }
                     ) {
-                        val pureHueColor = remember(hue) { hueToPureColor(hue) }
+                        val plane = remember { SvPlane() }
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val w = size.width
                             val h = size.height
 
-                            // Layer 1: Horizontal gradient from White to Pure Hue
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(Color.White, pureHueColor),
-                                    startX = 0f,
-                                    endX = w
-                                ),
-                                size = size
-                            )
-
-                            // Layer 2: Vertical gradient from Transparent to Black
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black),
-                                    startY = 0f,
-                                    endY = h
-                                ),
-                                size = size
-                            )
+                            plane.draw(this, hue)
 
                             // High-contrast Reticle indicator ring at (sat, 1 - valB)
                             val cursorX = sat * w
@@ -1263,8 +1249,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(22.dp)
-                            .clip(Theme.cornerShape(6.dp))
-                            .border(1.dp, Morandi.hairline, Theme.cornerShape(6.dp))
+                            .clipToBounds()
+                            .border(1.dp, Morandi.hairline)
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }
@@ -1280,17 +1266,11 @@ fun CompactColorPickerPopup(
                                 }
                             }
                     ) {
+                        val spectrum = remember { Brush.horizontalGradient(RainbowHueColors) }
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val w = size.width
                             val h = size.height
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    listOf(
-                                        Color.Red, Color.Yellow, Color.Green,
-                                        Color.Cyan, Color.Blue, Color.Magenta, Color.Red
-                                    )
-                                )
-                            )
+                            drawRect(spectrum)
                             // Hue indicator line / thumb
                             val thumbX = (hue / 360f).coerceIn(0f, 1f) * w
                             drawCircle(

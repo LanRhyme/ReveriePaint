@@ -136,9 +136,11 @@ fun SlidersNumericPage(
 
         Spacer(Modifier.height(2.dp))
 
+        val channelTrack = Theme.cornerShape(4.5.dp)
         // 2. RGB Sliders
         CompactHsvSlider(
             label = "R",
+            trackShape = channelTrack,
             value = r.toFloat(),
             max = 255f,
             colors = listOf(Color.Black, Color.Red),
@@ -148,6 +150,7 @@ fun SlidersNumericPage(
         )
         CompactHsvSlider(
             label = "G",
+            trackShape = channelTrack,
             value = g.toFloat(),
             max = 255f,
             colors = listOf(Color.Black, Color.Green),
@@ -157,6 +160,7 @@ fun SlidersNumericPage(
         )
         CompactHsvSlider(
             label = "B",
+            trackShape = channelTrack,
             value = b.toFloat(),
             max = 255f,
             colors = listOf(Color.Black, Color.Blue),
@@ -252,6 +256,7 @@ fun SlidersNumericPage(
         // 4. CMYK Sliders
         CompactHsvSlider(
             label = "C",
+            trackShape = channelTrack,
             value = cVal * 100f,
             max = 100f,
             colors = listOf(Color.Black, Color.Cyan),
@@ -262,6 +267,7 @@ fun SlidersNumericPage(
         )
         CompactHsvSlider(
             label = "M",
+            trackShape = channelTrack,
             value = mVal * 100f,
             max = 100f,
             colors = listOf(Color.Black, Color.Magenta),
@@ -272,6 +278,7 @@ fun SlidersNumericPage(
         )
         CompactHsvSlider(
             label = "Y",
+            trackShape = channelTrack,
             value = yVal * 100f,
             max = 100f,
             colors = listOf(Color.Black, Color.Yellow),
@@ -282,6 +289,7 @@ fun SlidersNumericPage(
         )
         CompactHsvSlider(
             label = "K",
+            trackShape = channelTrack,
             value = kVal * 100f,
             max = 100f,
             colors = listOf(Color.Red, Color.Black),

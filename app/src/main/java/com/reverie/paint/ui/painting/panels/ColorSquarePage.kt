@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -13,20 +12,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
-import kotlin.math.abs
 
 /**
  * Tab 1: Square / HSB Color Page with:
@@ -51,18 +42,11 @@ fun SquareHsbColorPage(
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
     embedded: Boolean = false,
 ) {
-    // Reusable buffers for non-HSV color models to eliminate GC churn
-    val res = 80
-    var cachedBmp by remember { mutableStateOf<Bitmap?>(null) }
-    val pixelBuffer = remember { IntArray(res * res) }
-    var lastHueForBmp by remember { mutableFloatStateOf(-1f) }
-    var lastModelForBmp by remember { mutableStateOf("") }
-
+    val plane = remember { SvPlane() }
     // Tap tracking for double-tap snap
     var lastTapTime by remember { mutableLongStateOf(0L) }
     var lastTapOffset by remember { mutableStateOf(Offset.Zero) }
     var isDraggingSv by remember { mutableStateOf(false) }
-    val clipRoundPath = remember { Path() }
 
     val compareProgress by animateFloatAsState(
         targetValue = if (vm.colorWheelCompareEnabled && isDraggingSv) 1f else 0f,
@@ -93,6 +77,7 @@ fun SquareHsbColorPage(
                     .pointerInput(vm.colorModel) {
                         awaitEachGesture {
                             val down = awaitFirstDown().also { it.consume() }
+                            if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
                             isDraggingSv = true
                             currentOnInteractionStart()
 
@@ -153,59 +138,7 @@ fun SquareHsbColorPage(
             ) {
                 val w = size.width
                 val h = size.height
-                val corner = 10.dp.toPx()
-                clipRoundPath.rewind()
-                clipRoundPath.addRoundRect(
-                    RoundRect(0f, 0f, w, h, CornerRadius(corner, corner))
-                )
-
-                clipPath(clipRoundPath) {
-                    if (vm.colorModel == "hsv") {
-                        // --- GPU Hardware-Accelerated Zero-Allocation Dual Gradient ---
-                        // Layer 1: Horizontal gradient from pure White to pure Hue color
-                        val pureHueColor = hueToPureColor(hue)
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.White, pureHueColor),
-                                startX = 0f,
-                                endX = w
-                            ),
-                            size = size
-                        )
-                        // Layer 2: Vertical gradient from Transparent to Black (alpha multiplies brightness)
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black),
-                                startY = 0f,
-                                endY = h
-                            ),
-                            size = size
-                        )
-                    } else {
-                        // --- Non-linear Color Models (v-HSV, HSL, HSY') with Reusable Buffer ---
-                        val bmp = cachedBmp ?: Bitmap.createBitmap(res, res, Bitmap.Config.ARGB_8888).also {
-                            cachedBmp = it
-                        }
-
-                        if (abs(lastHueForBmp - hue) > 0.8f || lastModelForBmp != vm.colorModel) {
-                            for (y in 0 until res) {
-                                val vy = 1.0f - (y / (res - 1.0f))
-                                for (x in 0 until res) {
-                                    val sx = x / (res - 1.0f)
-                                    pixelBuffer[y * res + x] = hsvModelToRgb(hue, sx, vy, vm.colorModel)
-                                }
-                            }
-                            bmp.setPixels(pixelBuffer, 0, res, 0, 0, res, res)
-                            lastHueForBmp = hue
-                            lastModelForBmp = vm.colorModel
-                        }
-
-                        drawImage(
-                            image = bmp.asImageBitmap(),
-                            dstSize = IntSize(w.toInt(), h.toInt())
-                        )
-                    }
-                }
+                plane.draw(this, hue, vm.colorModel)
 
                 // Selector Reticle
                 val selX = sat * w

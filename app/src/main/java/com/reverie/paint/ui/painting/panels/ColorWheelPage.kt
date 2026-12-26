@@ -25,12 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -155,7 +155,7 @@ fun WheelColorPage(
                             Box(
                                 modifier = Modifier
                                     .size(11.dp)
-                                    .background(if (isSquare) Morandi.onAccent else Morandi.icon, Theme.cornerShape(2.dp))
+                                    .background(if (isSquare) Morandi.onAccent else Morandi.icon)
                             )
                         }
 
@@ -353,6 +353,8 @@ internal fun WheelPickerCanvas(
     onInteractionStart: () -> Unit,
     onInteractionEnd: () -> Unit,
 ) {
+    val plane = remember { SvPlane() }
+    val spectrum = remember { Brush.sweepGradient(RainbowHueColors) }
     val bmpRes = 192
     var cachedShapeBmp by remember { mutableStateOf<Bitmap?>(null) }
     var shapeShader by remember { mutableStateOf<BitmapShader?>(null) }
@@ -392,14 +394,15 @@ internal fun WheelPickerCanvas(
             .pointerInput(shape, colorModel) {
                 awaitEachGesture {
                     val down = awaitFirstDown().also { it.consume() }
-                    currentOnInteractionStart()
-
                     val cx = size.width / 2f
                     val cy = size.height / 2f
                     val ringSize = minOf(size.width, size.height).toFloat()
                     val strokeWidth = 16.dp.toPx()
                     val R = (ringSize - strokeWidth) / 2f
                     val innerR = R - strokeWidth / 2f - 4.dp.toPx()
+
+                    if (innerR <= 0f) return@awaitEachGesture
+                    currentOnInteractionStart()
 
                     val dx = down.position.x - cx
                     val dy = down.position.y - cy
@@ -519,10 +522,12 @@ internal fun WheelPickerCanvas(
         val R = (ringSize - strokeWidth) / 2f
         val innerR = R - strokeWidth / 2f - 4.dp.toPx()
 
+        if (innerR <= 0f) return@Canvas
+
         // 1. Hue Ring Sweep Gradient
         rotate(180f, pivot = Offset(cx, cy)) {
             drawCircle(
-                brush = Brush.sweepGradient(RainbowHueColors, center = Offset(cx, cy)),
+                brush = spectrum,
                 radius = R,
                 center = Offset(cx, cy),
                 style = Stroke(width = strokeWidth)
@@ -544,31 +549,7 @@ internal fun WheelPickerCanvas(
             val side = 2f * innerR / sqrt(2f)
             val left = cx - side / 2f
             val top = cy - side / 2f
-            val cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-            val pureHueColor = hueToPureColor(hue)
-
-            // Layer 1: Horizontal gradient White -> Pure Hue
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.White, pureHueColor),
-                    startX = left,
-                    endX = left + side
-                ),
-                topLeft = Offset(left, top),
-                size = Size(side, side),
-                cornerRadius = cornerRadius
-            )
-            // Layer 2: Vertical gradient Transparent -> Black
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color.Black),
-                    startY = top,
-                    endY = top + side
-                ),
-                topLeft = Offset(left, top),
-                size = Size(side, side),
-                cornerRadius = cornerRadius
-            )
+            inset(left, top) { plane.draw(this, hue) }
 
             selX = left + sat * side
             selY = top + (1f - valB) * side
@@ -668,7 +649,6 @@ internal fun WheelPickerCanvas(
                     val side = 2f * innerR / sqrt(2f)
                     val left = cx - side / 2f
                     val top = cy - side / 2f
-                    val cornerRadius = 6.dp.toPx()
 
                     drawIntoCanvas { canvas ->
                         val shader = shapeShader ?: return@drawIntoCanvas
@@ -677,7 +657,7 @@ internal fun WheelPickerCanvas(
                         shaderMatrix.postTranslate(left, top)
                         shader.setLocalMatrix(shaderMatrix)
                         shapePaint.shader = shader
-                        canvas.nativeCanvas.drawRoundRect(left, top, left + side, top + side, cornerRadius, cornerRadius, shapePaint)
+                        canvas.nativeCanvas.drawRect(left, top, left + side, top + side, shapePaint)
                     }
 
                     selX = left + sat * side
