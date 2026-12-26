@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+app=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+exec "$app/runtime/bin/java" -Dfile.encoding=UTF-8 -cp "$app/lib/*" com.reverie.paint.desktop.MainKt "$@"

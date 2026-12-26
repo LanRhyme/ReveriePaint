@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopRaster.h"
+#include "PixelAlpha.h"
+
+#include <algorithm>
+
+namespace reverie::desktop {
+
+bool validDimensions(int width, int height, int count)
+{
+    return width > 0 && width <= MaxSide && height > 0 && height <= MaxSide &&
+           count > 0 && count <= MaxLayers && width * height <= MaxPixels &&
+           width * height <= MaxTotalPixels / count;
+}
+
+Raster::Raster(int w, int h, Pixel background)
+    : m_width(w), m_height(h), m_cols((w + Side - 1) / Side),
+      m_tiles(m_cols * ((h + Side - 1) / Side))
+{
+    if (background) {
+        auto solid = std::make_shared<Tile>(Side * Side, background);
+        std::fill(m_tiles.begin(), m_tiles.end(), solid);
+    }
+}
+
+int Raster::tileWidth(int x) const
+{
+    return std::min(Side, m_width - x / Side * Side);
+}
+
+const Pixel *Raster::span(int x, int y) const
+{
+    const auto &tile = m_tiles[index(x, y)];
+    return tile ? tile->data() + offset(x, y) : nullptr;
+}
+
+Pixel *Raster::detach(int x, int y)
+{
+    auto &tile = m_tiles[index(x, y)];
+    if (!tile || tile.use_count() != 1) {
+        const int length = tileWidth(x) * std::min(Side, m_height - y / Side * Side);
+        tile = tile ? std::make_shared<Tile>(tile->begin(), tile->begin() + length)
+                    : std::make_shared<Tile>(length);
+    }
+    return tile->data() + offset(x, y);
+}
+
+Pixel Raster::pixel(int x, int y) const
+{
+    const auto *value = span(x, y);
+    return value ? *value : 0;
+}
+
+void Raster::setPixel(int x, int y, Pixel color)
+{
+    *detach(x, y) = color;
+}
+
+void Raster::fillSpan(int left, int right, int y, Pixel color)
+{
+    for (int x = left; x < right;) {
+        const int end = std::min(right, x + Side - x % Side);
+        std::fill_n(detach(x, y), end - x, color);
+        x = end;
+    }
+}
+
+void Raster::readRow(int y, Pixel *out) const
+{
+    for (int x = 0; x < m_width; x += Side) {
+        if (const auto *src = span(x, y)) std::copy_n(src, tileWidth(x), out + x);
+        else std::fill_n(out + x, tileWidth(x), 0u);
+    }
+}
+
+void Raster::putRow(int y, const Pixel *in)
+{
+    for (int x = 0; x < m_width; x += Side) {
+        const int length = tileWidth(x);
+        if (std::any_of(in + x, in + x + length, [](Pixel value) { return value != 0; })) {
+            std::copy_n(in + x, length, detach(x, y));
+        }
+    }
+}
+
+size_t Raster::changeCost(const Raster &other) const
+{
+    size_t total = 0;
+    for (size_t i = 0; i < m_tiles.size(); ++i) {
+        if (m_tiles[i] == other.m_tiles[i]) continue;
+        const size_t a = m_tiles[i] ? m_tiles[i]->size() : 0;
+        const size_t b = other.m_tiles[i] ? other.m_tiles[i]->size() : 0;
+        total += std::max(a, b) * sizeof(Pixel) + sizeof(Tile);
+    }
+    return total ? total + m_tiles.size() * sizeof(m_tiles[0]) : 0;
+}
+
+bool DesktopRaster::create(int width, int height, Pixel background,
+                           std::u16string layerName, std::u16string backgroundName)
+{
+    if (!validDimensions(width, height, background ? 2 : 1)) return false;
+    Document next;
+    next.width = width;
+    next.height = height;
+    if (background) {
+        next.layers.push_back({0, std::move(backgroundName), true, false, 255,
+                               std::make_shared<Raster>(width, height, background)});
+    }
+    next.active = int(next.layers.size());
+    next.layers.push_back({0, std::move(layerName), true, false, 255, std::make_shared<Raster>(width, height)});
+    return replace(std::move(next));
+}
+
+bool DesktopRaster::replace(Document next)
+{
+    if (!validDimensions(next.width, next.height, int(next.layers.size())) ||
+        next.active < 0 || next.active >= int(next.layers.size())) return false;
+    for (const auto &layer : next.layers) {
+        if (!layer.image || !layer.image->fits(next.width, next.height) ||
+            layer.blendMode < BlendMode::Normal || layer.blendMode >= BlendMode::Count ||
+            layer.name.size() > MaxNameLength || layer.opacity < 0 || layer.opacity > 255) return false;
+    }
+    // Prepare everything before replacing any state, so a failed import is non-destructive.
+    const int count = next.width * next.height;
+    std::vector<Pixel> composite(count);
+    std::vector<uint8_t> coverage(count);
+    std::vector<uint8_t> frame(count * 4);
+    for (auto &layer : next.layers) layer.id = m_nextId++;
+    next.revision = m_nextRevision++;
+    next.selection = {};
+    close();
+    m_current = std::move(next);
+    m_composite.swap(composite);
+    m_coverage.swap(coverage);
+    m_frame.swap(frame);
+    markFull();
+    return true;
+}
+
+void DesktopRaster::close()
+{
+    m_current = {};
+    m_undo.clear();
+    m_redo.clear();
+    m_undoBytes = 0;
+    m_dirty = {};
+    m_damage = {};
+    m_brush = -1;
+    m_extent = {};
+    std::vector<Pixel>().swap(m_composite);
+    std::vector<uint8_t>().swap(m_frame);
+    std::vector<uint8_t>().swap(m_thumbnail);
+    std::vector<uint8_t>().swap(m_coverage);
+}
+
+void DesktopRaster::markFull()
+{
+    m_dirty = {};
+    m_damage = {};
+    appendOrCoalesce(m_dirty, {0, 0, m_current.width, m_current.height});
+}
+
+void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
+{
+    constexpr size_t maxHistoryBytes = 128u * 1024 * 1024;
+    constexpr size_t maxEntries = 128;
+    for (const auto &layer : m_current.layers) {
+        cost += sizeof(Layer) + layer.name.size() * sizeof(char16_t);
+    }
+    // Allocate the history slot first. Moving the existing document then cannot fail.
+    m_undo.emplace_back();
+    m_undo.back() = {std::move(m_current), cost, restoreSelection};
+    m_undoBytes += cost;
+    next.revision = m_nextRevision++;
+    m_current = std::move(next);
+    m_redo.clear();
+    // One all-layer transformation can exceed the soft limit. Keep its inverse
+    // even then. The document limit bounds the extra data to at most 256 MiB.
+    while (m_undo.size() > 1 && (m_undo.size() > maxEntries || m_undoBytes > maxHistoryBytes)) {
+        m_undoBytes -= m_undo.front().bytes;
+        m_undo.pop_front();
+    }
+    // During a stroke only the preview's dirty pixels matter, and it becomes the final frame.
+    if (!painting()) markFull();
+}
+
+void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection)
+{
+    const size_t bytes = image->changeCost(*m_current.layers[m_current.active].image);
+    if (!bytes) {
+        if (selection) m_current.selection = *selection;
+        return;
+    }
+    auto next = m_current;
+    next.layers[next.active].image = std::move(image);
+    if (selection) next.selection = *selection;
+    commit(std::move(next), bytes, selection != nullptr);
+}
+
+bool DesktopRaster::undo()
+{
+    if (!canUndo()) return false;
+    m_redo.emplace_back();
+    const auto &step = m_undo.back();
+    m_redo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
+    m_undoBytes -= m_undo.back().bytes;
+    m_current = std::move(m_undo.back().state);
+    if (!step.restoreSelection) m_current.selection = m_redo.back().state.selection;
+    m_undo.pop_back();
+    markFull();
+    return true;
+}
+
+bool DesktopRaster::redo()
+{
+    if (!canRedo()) return false;
+    m_undo.emplace_back();
+    const auto &step = m_redo.back();
+    m_undo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
+    m_undoBytes += m_redo.back().bytes;
+    m_current = std::move(m_redo.back().state);
+    if (!step.restoreSelection) m_current.selection = m_undo.back().state.selection;
+    m_redo.pop_back();
+    markFull();
+    return true;
+}
+
+bool DesktopRaster::editable() const
+{
+    if (!hasLayer(m_current.active) || painting()) return false;
+    const auto &layer = m_current.layers[m_current.active];
+    return layer.visible && !layer.locked;
+}
+
+bool DesktopRaster::addLayer(std::u16string name)
+{
+    if (painting() || name.size() > MaxNameLength ||
+        !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
+    auto next = m_current;
+    auto image = std::make_shared<Raster>(next.width, next.height);
+    ++next.active;
+    next.layers.insert(next.layers.begin() + next.active, {m_nextId++, std::move(name), true, false, 255, image});
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::removeLayer(int index)
+{
+    if (painting() || !hasLayer(index) || m_current.layers.size() == 1 || m_current.layers[index].locked) return false;
+    auto next = m_current;
+    next.layers.erase(next.layers.begin() + index);
+    if (next.active > index || next.active == int(next.layers.size())) --next.active;
+    commit(std::move(next), size_t(m_current.width) * m_current.height * sizeof(Pixel));
+    return true;
+}
+
+bool DesktopRaster::moveLayer(int from, int to)
+{
+    if (painting() || !hasLayer(from) || !hasLayer(to)) return false;
+    if (from == to) return true;
+    auto next = m_current;
+    auto &layers = next.layers;
+    const auto selected = layers[next.active].id;
+    auto layer = std::move(layers[from]);
+    layers.erase(layers.begin() + from);
+    layers.insert(layers.begin() + to, std::move(layer));
+    for (int i = 0; i < int(layers.size()); ++i) {
+        if (layers[i].id == selected) next.active = i;
+    }
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::selectLayer(int index)
+{
+    if (painting() || !hasLayer(index)) return false;
+    m_current.active = index;
+    return true;
+}
+
+bool DesktopRaster::setLayerVisible(int index, bool visible)
+{
+    if (painting() || !hasLayer(index)) return false;
+    if (m_current.layers[index].visible == visible) return true;
+    auto next = m_current;
+    next.layers[index].visible = visible;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setLayerLocked(int index, bool locked)
+{
+    if (painting() || !hasLayer(index)) return false;
+    if (m_current.layers[index].locked == locked) return true;
+    auto next = m_current;
+    next.layers[index].locked = locked;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setLayerOpacity(int index, int opacity)
+{
+    if (painting() || !hasLayer(index) || opacity < 0 || opacity > 255) return false;
+    if (m_current.layers[index].opacity == opacity) return true;
+    auto next = m_current;
+    next.layers[index].opacity = opacity;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setLayerAlphaLocked(int index, bool locked)
+{
+    if (painting() || !hasLayer(index)) return false;
+    if (m_current.layers[index].alphaLocked == locked) return true;
+    auto next = m_current;
+    next.layers[index].alphaLocked = locked;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setLayerBlendMode(int index, BlendMode mode)
+{
+    if (painting() || !hasLayer(index) || mode < BlendMode::Normal || mode >= BlendMode::Count) return false;
+    if (m_current.layers[index].blendMode == mode) return true;
+    auto next = m_current;
+    next.layers[index].blendMode = mode;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::renameLayer(int index, std::u16string name)
+{
+    if (painting() || !hasLayer(index) || name.size() > MaxNameLength) return false;
+    if (m_current.layers[index].name == name) return true;
+    auto next = m_current;
+    next.layers[index].name = std::move(name);
+    commit(std::move(next));
+    return true;
+}
+
+// Straight source-over. Keep the denominator exact until the final channel rounding.
+Pixel DesktopRaster::over(Pixel dst, Pixel src, unsigned alpha)
+{
+    if (!alpha) return dst;
+    if (alpha == 255 || !(dst >> 24)) return (src & 0xffffffu) | (alpha << 24);
+    const unsigned a = alpha * 255;
+    const unsigned b = (dst >> 24) * (255 - alpha);
+    const unsigned sum = a + b;
+    const auto channel = [=](int shift) {
+        return ((((src >> shift) & 255) * a + ((dst >> shift) & 255) * b + sum / 2) / sum) << shift;
+    };
+    return (((sum + 127) / 255) << 24) | channel(16) | channel(8) | channel(0);
+}
+
+void DesktopRaster::refresh()
+{
+    for (int i = 0; i < m_dirty.count; ++i) {
+        const auto &rect = m_dirty.rects[i];
+        appendOrCoalesce(m_damage, rect);
+        for (int y = rect.y; y < rect.y + rect.h; ++y) {
+            const int row = y * m_current.width;
+            std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
+            for (int l = 0; l < int(m_current.layers.size()); ++l) {
+                const auto &layer = m_current.layers[l];
+                if (!layer.visible || layer.opacity == 0) continue;
+                const bool live = painting() && l == m_current.active;
+                for (int x = rect.x; x < rect.x + rect.w;) {
+                    const Pixel *src = layer.image->span(x, y);
+                    const int end = std::min(rect.x + rect.w, x + Raster::Side - x % Raster::Side);
+                    if (src || live) {
+                        for (int column = x; column < end; ++column) {
+                            const int at = row + column;
+                            Pixel color = src ? src[column - x] : 0;
+                            if (live) color = strokePixel(color, at);
+                            if (color >> 24) {
+                                const auto alpha = PixelAlpha::premultiply(color >> 24, layer.opacity);
+                                const auto dst = m_composite[at];
+                                m_composite[at] = layer.blendMode == BlendMode::Normal
+                                    ? over(dst, color, alpha) : blend(dst, color, alpha, layer.blendMode);
+                            }
+                        }
+                    }
+                    x = end;
+                }
+            }
+            for (int x = rect.x; x < rect.x + rect.w; ++x) {
+                const int at = row + x;
+                const Pixel color = m_composite[at];
+                const unsigned alpha = color >> 24;
+                auto *out = m_frame.data() + at * 4;
+                out[0] = PixelAlpha::premultiply(color & 255, alpha);
+                out[1] = PixelAlpha::premultiply((color >> 8) & 255, alpha);
+                out[2] = PixelAlpha::premultiply((color >> 16) & 255, alpha);
+                out[3] = uint8_t(alpha);
+            }
+        }
+    }
+    m_dirty.count = 0;
+}
+
+const Pixel *DesktopRaster::render()
+{
+    refresh();
+    return m_composite.data();
+}
+
+const uint8_t *DesktopRaster::renderFrame()
+{
+    refresh();
+    return m_frame.data();
+}
+
+DirtyRectList DesktopRaster::beginRenderTiles(bool forceFull)
+{
+    refresh();
+    DirtyRectList result = m_damage;
+    if (forceFull) {
+        result = {};
+        appendOrCoalesce(result, {0, 0, m_current.width, m_current.height});
+    }
+    m_damage.count = 0;
+    return result;
+}
+
+Pixel DesktopRaster::pick(int x, int y)
+{
+    return inside(x, y) ? render()[y * m_current.width + x] : 0;
+}
+
+} // namespace reverie::desktop

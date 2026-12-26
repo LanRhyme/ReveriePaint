@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.core
+
+import java.nio.file.Files
+
+data class LayerInfo(
+    val id: Long,
+    val name: String,
+    val visible: Boolean,
+    val opacity: Int,
+    val locked: Boolean = false,
+    val blendMode: String = "normal",
+    val alphaLocked: Boolean = false,
+)
+
+data class SelectionRect(val x: Int, val y: Int, val width: Int, val height: Int)
+
+/** Layers are bottom-first. A revision identifies a committed edit, including after undo/redo. */
+data class DocumentInfo(
+    val width: Int,
+    val height: Int,
+    val layers: List<LayerInfo>,
+    val active: Int,
+    val revision: Long,
+    val canUndo: Boolean,
+    val canRedo: Boolean,
+    val selection: SelectionRect? = null,
+)
+
+/**
+ * Desktop raster backend. All calls, including snapshots, run on the same engine thread.
+ * The native document owns its layers, open stroke and history. Pixel arrays are transfers only.
+ */
+object ReverieCoreBridge {
+    const val MAX_SIDE = 8192
+    const val MAX_PIXELS = 16_777_216
+    const val MAX_LAYERS = 128
+    const val MAX_TOTAL_PIXELS = 67_108_864
+    const val MAX_NAME_LENGTH = 1024
+    const val MAX_BATCH = 256
+    const val MAX_THUMBNAIL_SIDE = 512
+
+    /** Android/Krita composite operation IDs, in the order of the native BlendMode enum. */
+    val BLEND_MODES: List<String> = listOf(
+        "normal", "darken", "multiply", "lighten", "screen", "overlay", "hard_light", "diff", "exclusion",
+    )
+
+    const val ROUND = 0
+    const val SOFT = 1
+    const val PENCIL = 2
+    const val ERASER = 3
+    const val LINE = 4
+    const val RECT = 5
+    const val ELLIPSE = 6
+    const val CALLIGRAPHY = 7
+    const val SPRAY = 8
+    const val PIGMENT = 9
+
+    const val INVERT = 0
+    const val GRAYSCALE = 1
+    const val BLUR = 2
+
+    private const val VISIBLE = 1 shl 8
+    private const val LOCKED = 1 shl 9
+    private const val ALPHA_LOCKED = 1 shl 10
+    private const val BLEND_SHIFT = 11
+
+    private fun blendIndex(mode: String) = BLEND_MODES.indexOf(if (mode == "difference") "diff" else mode)
+
+    init {
+        val filename = System.mapLibraryName("reverie_desktop")
+        val source = javaClass.getResourceAsStream("/$filename")
+        if (source == null) {
+            System.loadLibrary("reverie_desktop")
+        } else {
+            // A fresh directory and a non-replacing copy avoid reusing an untrusted temp file.
+            val library = source.use {
+                val directory = Files.createTempDirectory("reverie-native-")
+                directory.toFile().deleteOnExit()
+                val file = directory.resolve(filename)
+                file.toFile().deleteOnExit()
+                Files.copy(it, file)
+                file.toAbsolutePath()
+            }
+            System.load(library.toString())
+        }
+    }
+
+    fun newDocument(
+        width: Int,
+        height: Int,
+        background: Int = -1,
+        layerName: String = "Layer 1",
+        backgroundName: String = "Background",
+    ): Boolean = create(width, height, background, layerName, backgroundName)
+
+    private external fun create(
+        width: Int, height: Int, background: Int, layerName: String, backgroundName: String,
+    ): Boolean
+
+    external fun closeDocument()
+
+    /** Replaces the current document only after every layer and its straight ARGB pixels validate. */
+    fun replaceDocument(
+        width: Int,
+        height: Int,
+        layers: List<LayerInfo>,
+        pixels: Array<IntArray>,
+        active: Int,
+    ): Boolean {
+        if (layers.size !in 1..MAX_LAYERS || layers.size != pixels.size || active !in layers.indices) return false
+        val flags = IntArray(layers.size) { index ->
+            val layer = layers[index]
+            val mode = blendIndex(layer.blendMode)
+            if (layer.opacity !in 0..255 || mode < 0) return false
+            layer.opacity or (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
+                (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT)
+        }
+        return replace(width, height, Array(layers.size) { layers[it].name }, flags, pixels, active)
+    }
+
+    private external fun replace(
+        width: Int, height: Int, names: Array<String>, flags: IntArray, pixels: Array<IntArray>, active: Int,
+    ): Boolean
+
+    fun info(): DocumentInfo {
+        val data = metadata()
+        val selection = if (data[8] > 0) {
+            SelectionRect(data[6].toInt(), data[7].toInt(), data[8].toInt(), data[9].toInt())
+        } else null
+        val layers = List((data.size - 10) / 2) { index ->
+            val flags = data[11 + index * 2].toInt()
+            LayerInfo(
+                data[10 + index * 2], layerName(index), flags and VISIBLE != 0,
+                flags and 255, flags and LOCKED != 0,
+                BLEND_MODES[flags ushr BLEND_SHIFT], flags and ALPHA_LOCKED != 0,
+            )
+        }
+        return DocumentInfo(
+            data[0].toInt(), data[1].toInt(), layers, data[2].toInt(), data[3],
+            data[4] != 0L, data[5] != 0L, selection,
+        )
+    }
+
+    private external fun metadata(): LongArray
+    private external fun layerName(index: Int): String
+    external fun addLayer(name: String): Boolean
+    external fun removeLayer(index: Int): Boolean
+    external fun moveLayer(from: Int, to: Int): Boolean
+    external fun selectLayer(index: Int): Boolean
+    external fun setLayerVisible(index: Int, visible: Boolean): Boolean
+    external fun setLayerLocked(index: Int, locked: Boolean): Boolean
+    external fun setLayerAlphaLocked(index: Int, locked: Boolean): Boolean
+    fun setLayerBlendMode(index: Int, mode: String): Boolean = setBlendMode(index, blendIndex(mode))
+    private external fun setBlendMode(index: Int, mode: Int): Boolean
+    external fun setLayerOpacity(index: Int, opacity: Int): Boolean
+    external fun renameLayer(index: Int, name: String): Boolean
+    external fun clearLayer(): Boolean
+    external fun duplicateLayer(index: Int, name: String): Boolean
+    external fun mergeDown(index: Int): Boolean
+    external fun flipLayer(horizontal: Boolean): Boolean
+    external fun filterLayer(filter: Int): Boolean
+    external fun rotateCanvas(clockwise: Boolean): Boolean
+    external fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean
+
+    /** A selection clips painting, fill, clear, filters and flips across layer switches. */
+    external fun setSelection(x: Int, y: Int, width: Int, height: Int): Boolean
+    external fun deselect(): Boolean
+
+    /** Move selected pixels on the active layer. The destination must fit inside the canvas. */
+    external fun moveSelection(dx: Int, dy: Int): Boolean
+
+    /** Straight ARGB for the selected rectangle or the entire active layer when no selection exists. */
+    external fun copySelection(argb: IntArray): Boolean
+
+    /** Paste over the active layer and select the intersection of the pasted image and the canvas. */
+    external fun pasteSelection(x: Int, y: Int, width: Int, height: Int, argb: IntArray): Boolean
+
+    external fun undo(): Boolean
+    external fun redo(): Boolean
+
+    /** Color includes stroke opacity. Size is a diameter in document pixels. */
+    external fun beginStroke(x: Float, y: Float, pressure: Float, color: Int, size: Float, brush: Int): Boolean
+
+    /** The first count triples in the reused buffer are x, y, pressure. */
+    external fun moveStroke(points: FloatArray, count: Int): Boolean
+    external fun endStroke(): Boolean
+    external fun cancelStroke()
+    external fun fill(x: Int, y: Int, color: Int): Boolean
+    external fun pick(x: Int, y: Int): Int
+
+    /** File transfers use straight ARGB, one entry per document pixel. */
+    external fun readLayer(index: Int, argb: IntArray): Boolean
+    external fun render(argb: IntArray): Boolean
+
+    /** Display transfer uses premultiplied BGRA bytes. Do not write into a published front buffer. */
+    external fun renderFrame(bgra: ByteArray): Boolean
+
+    /** Centered and aspect-fitted, with transparent padding. Samples the raw committed layer. */
+    external fun renderLayerThumbnail(index: Int, bgra: ByteArray, width: Int, height: Int): Boolean
+
+    /**
+     * Consume up to eight x/y/width/height dirty rectangles (outRects.size >= 32).
+     * Returns -1 for an invalid request. A dropped frame must be retried with forceFull.
+     * Complete all tile reads in the same engine dispatch, before the next edit.
+     */
+    external fun beginRenderTiles(outRects: IntArray, forceFull: Boolean = false): Int
+
+    /** Premultiplied BGRA, tightly packed. Pass the actual size of partial edge tiles. */
+    external fun renderTile(bgra: ByteArray, left: Int, top: Int, width: Int, height: Int): Boolean
+}

@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.22)
+project(ReverieDesktop LANGUAGES CXX)
+
+# PigmentMix.h uses GCC/Clang vector extensions. On Windows use LLVM-MinGW
+# (clang++) or the ClangCL toolset, not the MSVC compiler.
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    message(FATAL_ERROR "Reverie desktop requires GCC or Clang. Use LLVM-MinGW or ClangCL on Windows.")
+endif()
+
+# This target has no Android/Qt runtime dependency. Reuse the portable rendering helpers.
+add_library(reverie_desktop SHARED
+    DesktopRaster.cpp
+    DesktopStroke.cpp
+    DesktopEdits.cpp
+    DesktopSelection.cpp
+    DesktopComposite.cpp
+    reverie_jni_desktop.cpp
+)
+target_compile_features(reverie_desktop PRIVATE cxx_std_17)
+set_target_properties(reverie_desktop PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+if(MSVC)
+    set_property(TARGET reverie_desktop PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+    target_compile_options(reverie_desktop PRIVATE -Wall -Wextra)
+endif()
+if(WIN32)
+    set_target_properties(reverie_desktop PROPERTIES PREFIX "")
+    if(MINGW)
+        # Keep libc++, libunwind and MinGW runtime archives inside the DLL.
+        target_link_options(reverie_desktop PRIVATE -static)
+    endif()
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(reverie_desktop PRIVATE "LINKER:--no-undefined")
+endif()
+
+# Only the JNI headers are needed. Linux JDK headers are also suitable for win64
+# cross builds (64-bit target uses a uniform calling convention).
+if(NOT JAVA_HOME)
+    set(JAVA_HOME "$ENV{JAVA_HOME}")
+endif()
+if(NOT EXISTS "${JAVA_HOME}/include/jni.h")
+    message(FATAL_ERROR "Set JAVA_HOME to a JDK 17 installation with JNI headers")
+endif()
+if(EXISTS "${JAVA_HOME}/include/win32/jni_md.h")
+    set(jni_md win32)
+else()
+    set(jni_md linux)
+    if(WIN32)
+        if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+            message(FATAL_ERROR "Cross-building with Linux JNI headers requires a 64-bit Windows target")
+        endif()
+        target_compile_definitions(reverie_desktop PRIVATE REVERIE_WIN64_CROSS)
+    endif()
+endif()
+target_include_directories(reverie_desktop PRIVATE
+    "${JAVA_HOME}/include"
+    "${JAVA_HOME}/include/${jni_md}"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../app/src/main/cpp"
+)
+
+if(WIN32)
+    add_executable(ReveriePaint WIN32 ../launcher/Windows.cpp)
+    target_compile_features(ReveriePaint PRIVATE cxx_std_17)
+    target_compile_definitions(ReveriePaint PRIVATE UNICODE _UNICODE)
+    if(MINGW)
+        target_link_options(ReveriePaint PRIVATE -municode -static)
+    elseif(MSVC)
+        set_property(TARGET ReveriePaint PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+endif()

@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "DirtyRectList.h"
+#include <cstdint>
+#include <deque>
+#include <memory>
+#include <string>
+#include <vector>
+
+// Small standalone desktop backend for environments without a desktop build of Krita.
+// No UI state, JNI objects or platform handles survive a call into the renderer.
+namespace reverie::desktop {
+using Pixel = uint32_t; // straight ARGB
+constexpr int MaxSide = 8192;
+constexpr int MaxPixels = 16 * 1024 * 1024;
+constexpr int MaxLayers = 128;
+constexpr int MaxTotalPixels = 64 * 1024 * 1024;
+constexpr int MaxNameLength = 1024;
+constexpr int MaxBatch = 256;
+constexpr int MaxThumbnailSide = 512;
+
+// Keep in sync with ReverieCoreBridge.BLEND_MODES.
+enum class BlendMode { Normal, Darken, Multiply, Lighten, Screen, Overlay, HardLight, Difference, Exclusion, Count };
+
+bool validDimensions(int width, int height, int count);
+
+// Committed layers and history share tiles. A mutable copy detaches touched tiles only.
+class Raster {
+public:
+    Raster(int w, int h, Pixel background = 0);
+    Pixel pixel(int x, int y) const;
+    void setPixel(int x, int y, Pixel color);
+    void fillSpan(int left, int right, int y, Pixel color);
+    void readRow(int y, Pixel *out) const;
+    void putRow(int y, const Pixel *in);
+
+    static constexpr int Side = 64;
+    // Pointer into a single tile row, valid up to the next tile boundary.
+    const Pixel *span(int x, int y) const;
+    bool fits(int w, int h) const { return m_width == w && m_height == h; }
+    int width() const { return m_width; }
+    int height() const { return m_height; }
+    size_t changeCost(const Raster &other) const;
+private:
+    using Tile = std::vector<Pixel>;
+    int index(int x, int y) const { return y / Side * m_cols + x / Side; }
+    int tileWidth(int x) const;
+    int offset(int x, int y) const { return y % Side * tileWidth(x) + x % Side; }
+    Pixel *detach(int x, int y);
+    int m_width;
+    int m_height;
+    int m_cols;
+    std::vector<std::shared_ptr<Tile>> m_tiles;
+};
+
+struct Layer {
+    int64_t id = 0;
+    std::u16string name;
+    bool visible = true;
+    bool locked = false;
+    int opacity = 255;
+    std::shared_ptr<const Raster> image;
+    BlendMode blendMode = BlendMode::Normal;
+    bool alphaLocked = false;
+};
+
+struct Document {
+    int width = 0;
+    int height = 0;
+    std::vector<Layer> layers;
+    int active = -1;
+    int64_t revision = 0;
+    DirtyRect selection; // Empty means the entire canvas is editable.
+};
+
+class DesktopRaster {
+public:
+    bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
+    bool replace(Document next);
+    void close();
+    const Document &document() const { return m_current; }
+    bool painting() const { return m_brush >= 0; }
+    bool addLayer(std::u16string name);
+    bool removeLayer(int index);
+    bool moveLayer(int from, int to);
+    bool selectLayer(int index);
+    bool setLayerVisible(int index, bool visible);
+    bool setLayerLocked(int index, bool locked);
+    bool setLayerAlphaLocked(int index, bool locked);
+    bool setLayerBlendMode(int index, BlendMode mode);
+    bool setLayerOpacity(int index, int opacity);
+    bool renameLayer(int index, std::u16string name);
+    bool clearLayer();
+    bool duplicateLayer(int index, std::u16string name);
+    bool mergeDown(int index);
+    bool flipLayer(bool horizontal);
+    bool filterLayer(int filter);
+    bool rotateCanvas(bool clockwise);
+    bool cropCanvas(int x, int y, int width, int height);
+    DirtyRect editBounds() const;
+    bool setSelection(int x, int y, int width, int height);
+    bool deselect();
+    bool moveSelection(int dx, int dy);
+    bool pasteSelection(int x, int y, const Raster &source);
+    bool canUndo() const { return !m_undo.empty() && !painting(); }
+    bool canRedo() const { return !m_redo.empty() && !painting(); }
+    bool undo();
+    bool redo();
+
+    bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush);
+    bool moveStroke(const float *samples, int count);
+    bool endStroke();
+    void cancelStroke();
+    bool fill(int x, int y, Pixel color);
+    Pixel pick(int x, int y);
+    const Pixel *render();
+    const uint8_t *renderFrame();
+    const uint8_t *renderLayerThumbnail(int index, int width, int height);
+    DirtyRectList beginRenderTiles(bool forceFull);
+private:
+    struct History {
+        Document state;
+        size_t bytes;
+        bool restoreSelection;
+    };
+    struct Point {
+        float x;
+        float y;
+        float pressure;
+    };
+
+    bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
+    bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
+    bool editable() const;
+    bool alphaLocked() const { return m_current.layers[m_current.active].alphaLocked; }
+    void markFull();
+    void commit(Document next, size_t cost = 0, bool restoreSelection = false);
+    void commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection = nullptr);
+    void refresh();
+    static Pixel over(Pixel dst, Pixel src, unsigned alpha);
+    static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
+    Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
+    Pixel strokePixel(Pixel dst, int at) const;
+    void trace(Point a, Point b);
+    void ellipse(Point a, Point b);
+    void clearMask();
+    void maskBounds(DirtyRect rect);
+    void cover(int x, int y, float distance, float pressure);
+
+    Document m_current;
+    int64_t m_nextId = 1;
+    int64_t m_nextRevision = 1;
+    std::deque<History> m_undo;
+    std::deque<History> m_redo;
+    size_t m_undoBytes = 0;
+    DirtyRectList m_dirty; // pending recomposition
+    DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
+    std::vector<Pixel> m_composite;
+    std::vector<uint8_t> m_frame;
+    std::vector<uint8_t> m_thumbnail;
+    std::vector<uint8_t> m_coverage;
+    DirtyRect m_extent;
+    Point m_last{};
+    int m_brush = -1;
+    float m_radius = 0;
+    Pixel m_color = 0;
+};
+} // namespace reverie::desktop

@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopRaster.h"
+#include "PigmentMix.h"
+#include "PixelAlpha.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace reverie::desktop {
+namespace {
+enum Brush { Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment };
+
+bool isShape(int brush)
+{
+    return brush == Line || brush == Rectangle || brush == Ellipse;
+}
+
+bool validPoint(float x, float y, float pressure)
+{
+    // Pointer capture can legally deliver coordinates outside the viewport.
+    return std::abs(x) <= 1048576 && std::abs(y) <= 1048576 && pressure >= 0 && pressure <= 1;
+}
+
+float grain(int x, int y, unsigned seed = 0)
+{
+    unsigned v = unsigned(x) * 0x8da6b343u ^ unsigned(y) * 0xd8163841u ^ seed * 0x9e3779b9u;
+    v ^= v >> 13;
+    v *= 0x85ebca6bu;
+    return float((v ^ (v >> 16)) & 255) / 255.f;
+}
+
+Pixel coatPigment(Pixel dst, Pixel src, unsigned alpha)
+{
+    // The mixing palette's half-strength coat. Coverage still controls opacity,
+    // but a full-pressure dab on opaque paint picks up half of the old color.
+    const float coverage = float(alpha) / 255.f;
+    const float base = float(dst >> 24) / 255.f;
+    const float flow = coverage * .5f;
+    const float ratio = flow / (flow + base * (1.f - flow));
+    const auto unpack = [](Pixel color) {
+        return pigment::RgbVec{float((color >> 16) & 255), float((color >> 8) & 255),
+                               float(color & 255)} * (1.f / 255.f);
+    };
+    const auto x = unpack(dst);
+    const auto y = unpack(src);
+    const auto rgb = pigment::mix(x, y, ratio, pigment::bend(pigment::encode(x), pigment::encode(y)));
+    const unsigned opacity = pigment::channel(base + coverage * (1.f - base));
+    return (opacity << 24) | (pigment::channel(rgb[0]) << 16) |
+           (pigment::channel(rgb[1]) << 8) | pigment::channel(rgb[2]);
+}
+} // namespace
+
+void DesktopRaster::maskBounds(DirtyRect rect)
+{
+    if (dirtyRectEmpty(rect)) return;
+    appendOrCoalesce(m_dirty, rect);
+    m_extent = dirtyRectUnited(m_extent, rect);
+}
+
+void DesktopRaster::clearMask()
+{
+    for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
+        std::fill_n(m_coverage.data() + y * m_current.width + m_extent.x, m_extent.w, 0);
+    }
+    m_extent = {};
+}
+
+void DesktopRaster::cover(int x, int y, float distance, float pressure)
+{
+    const float radius = m_radius * (.15f + .85f * pressure);
+    float amount = std::min(1.f, radius + .5f - distance);
+    if (amount <= 0 || pressure <= 0) return;
+    if (m_brush == Soft) {
+        const float k = std::max(0.f, 1.f - distance / (radius + .5f));
+        amount *= k * k * (3.f - 2.f * k);
+    } else if (m_brush == Pencil) {
+        amount *= (.12f + .88f * grain(x, y)) * (1.f - .55f * distance / (radius + .5f));
+    } else if (m_brush == Spray) {
+        // Stable grain during a stroke, fresh droplets on subsequent passes.
+        const float density = .42f * (1.f - distance / (radius + .5f));
+        if (grain(x, y, unsigned(m_current.revision)) >= density) return;
+    }
+    // Single-stroke opacity is independent of packet rate, pauses and overlapping segments.
+    const auto alpha = uint8_t(amount * std::sqrt(pressure) * 255.f + .5f);
+    auto &pixel = m_coverage[y * m_current.width + x];
+    pixel = std::max(pixel, alpha);
+}
+
+void DesktopRaster::trace(Point a, Point b)
+{
+    // Rasterize a continuous capsule. Restrict each scan line to a projected pointer interval
+    // to avoid a full-image loop on a diagonal move between sparse input events.
+    const float pad = m_radius + .5f;
+    const float dx = b.x - a.x;
+    const float dy = b.y - a.y;
+    // Stretch the diagonal normal of the calligraphy nib by 3 in tip space.
+    // Use the same metric for the projection and for the distance to the tip.
+    const float skew = m_brush == Calligraphy ? 4.f : 0.f;
+    const float ux = dx + skew * (dx + dy);
+    const float uy = dy + skew * (dx + dy);
+    const float squared = dx * ux + dy * uy;
+    const auto rect = editBounds();
+    const int top = std::max(rect.y, int(std::floor(std::min(a.y, b.y) - pad)));
+    const int bottom = std::min(rect.y + rect.h, int(std::ceil(std::max(a.y, b.y) + pad)));
+    int left = m_current.width;
+    int right = 0;
+    for (int y = top; y < bottom; ++y) {
+        const float py = y + .5f - a.y;
+        const float t0 = dy ? std::clamp((py - pad) / dy, 0.f, 1.f) : 0.f;
+        const float t1 = dy ? std::clamp((py + pad) / dy, 0.f, 1.f) : 1.f;
+        const float x0 = a.x + dx * t0;
+        const float x1 = a.x + dx * t1;
+        const int start = std::max(rect.x, int(std::floor(std::min(x0, x1) - pad)));
+        const int end = std::min(rect.x + rect.w, int(std::ceil(std::max(x0, x1) + pad)));
+        if (start >= end) continue;
+        left = std::min(left, start);
+        right = std::max(right, end);
+        for (int x = start; x < end; ++x) {
+            const float px = x + .5f - a.x;
+            const float t = squared ? std::clamp((px * ux + py * uy) / squared, 0.f, 1.f) : 1.f;
+            const float ox = px - t * dx;
+            const float oy = py - t * dy;
+            const float pressure = std::clamp(a.pressure + t * (b.pressure - a.pressure), 0.f, 1.f);
+            cover(x, y, std::sqrt(ox * ox + oy * oy + skew * (ox + oy) * (ox + oy)), pressure);
+        }
+    }
+    maskBounds({left, top, right - left, bottom - top});
+}
+
+void DesktopRaster::ellipse(Point a, Point b)
+{
+    const float rx = std::abs(b.x - a.x) * .5f;
+    const float ry = std::abs(b.y - a.y) * .5f;
+    if (rx < .5f || ry < .5f) {
+        trace(a, b);
+        return;
+    }
+    const float cx = (a.x + b.x) * .5f;
+    const float cy = (a.y + b.y) * .5f;
+    const float pad = m_radius + .5f;
+    const auto rect = editBounds();
+    const int left = std::max(rect.x, int(std::floor(cx - rx - pad)));
+    const int top = std::max(rect.y, int(std::floor(cy - ry - pad)));
+    const int right = std::min(rect.x + rect.w, int(std::ceil(cx + rx + pad)));
+    const int bottom = std::min(rect.y + rect.h, int(std::ceil(cy + ry + pad)));
+    for (int y = top; y < bottom; ++y) {
+        const float v = (y + .5f - cy) / ry;
+        const float gv = v / ry;
+        for (int x = left; x < right; ++x) {
+            const float u = (x + .5f - cx) / rx;
+            const float gu = u / rx;
+            const float norm = std::sqrt(u * u + v * v);
+            const float gradient = std::sqrt(gu * gu + gv * gv);
+            const float distance = gradient ? std::abs(norm - 1.f) * norm / gradient : std::min(rx, ry);
+            cover(x, y, distance, 1);
+        }
+    }
+    maskBounds({left, top, right - left, bottom - top});
+}
+
+Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
+{
+    const unsigned alpha = PixelAlpha::premultiply(m_color >> 24, m_coverage[at]);
+    if (!alpha) return dst;
+    if (m_brush == Eraser) {
+        const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
+        return remaining ? (remaining << 24) | (dst & 0xffffffu) : 0;
+    }
+    if (m_brush == Pigment && dst >> 24) {
+        if (!alphaLocked()) return coatPigment(dst, m_color, alpha);
+        const auto color = coatPigment(dst | 0xff000000u, m_color, alpha);
+        return (dst & 0xff000000u) | (color & 0xffffffu);
+    }
+    return paintOver(dst, m_color, alpha);
+}
+
+bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, float size, int brush)
+{
+    if (!editable() || !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
+        !(size >= .5f && size <= 1024.f) || brush < Round || brush > Pigment ||
+        (brush == Eraser && alphaLocked())) return false;
+    m_brush = brush;
+    m_color = color;
+    m_radius = size * .5f;
+    m_last = {x, y, isShape(brush) ? 1.f : pressure};
+    trace(m_last, m_last);
+    return true;
+}
+
+bool DesktopRaster::moveStroke(const float *samples, int count)
+{
+    if (!painting() || !samples || count <= 0 || count > MaxBatch) return false;
+    // Reject invalid batches atomically.
+    for (int i = 0; i < count; ++i) {
+        const auto *p = samples + 3 * i;
+        if (!validPoint(p[0], p[1], p[2])) return false;
+    }
+    if (isShape(m_brush)) {
+        // The anchor stays fixed. Only the last pointer in the batch controls the preview.
+        appendOrCoalesce(m_dirty, m_extent);
+        clearMask();
+        const auto *p = samples + 3 * (count - 1);
+        Point end{p[0], p[1], 1};
+        if (m_brush == Ellipse) {
+            ellipse(m_last, end);
+        } else if (m_brush == Rectangle) {
+            const Point horizontal{end.x, m_last.y, 1};
+            const Point vertical{m_last.x, end.y, 1};
+            trace(m_last, horizontal);
+            trace(horizontal, end);
+            trace(end, vertical);
+            trace(vertical, m_last);
+        } else {
+            trace(m_last, end);
+        }
+        return true;
+    }
+    for (int i = 0; i < count; ++i) {
+        const auto *p = samples + 3 * i;
+        const Point next{p[0], p[1], p[2]};
+        trace(m_last, next);
+        m_last = next;
+    }
+    return true;
+}
+
+bool DesktopRaster::endStroke()
+{
+    if (!painting()) return false;
+    auto image = std::make_shared<Raster>(*m_current.layers[m_current.active].image);
+    for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
+        for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
+            const int at = y * m_current.width + x;
+            if (!m_coverage[at]) continue;
+            const Pixel prev = image->pixel(x, y);
+            const Pixel next = strokePixel(prev, at);
+            if (prev != next) image->setPixel(x, y, next);
+        }
+    }
+    commitLayer(std::move(image));
+    clearMask();
+    m_brush = -1;
+    return true;
+}
+
+void DesktopRaster::cancelStroke()
+{
+    if (!painting()) return;
+    appendOrCoalesce(m_dirty, m_extent);
+    clearMask();
+    m_brush = -1;
+}
+
+bool DesktopRaster::fill(int x, int y, Pixel color)
+{
+    const auto rect = editBounds();
+    if (!editable() || x < rect.x || y < rect.y || x >= rect.x + rect.w || y >= rect.y + rect.h) return false;
+    const auto &base = m_current.layers[m_current.active].image;
+    const Pixel old = base->pixel(x, y);
+    const Pixel replacement = paintOver(old, color, color >> 24);
+    if (old == replacement) return true;
+    auto image = std::make_shared<Raster>(*base);
+    // Mark each horizontal run on insertion. The common case requires only
+    // one pending entry per scanline, not millions of isolated pixel offsets.
+    struct Run { uint16_t left, right, row; };
+    static_assert(MaxSide <= UINT16_MAX);
+    std::vector<Run> pending;
+    const auto matches = [&](int column, int row) {
+        const auto target = image->pixel(column, row);
+        return target == old || !((target | old) >> 24);
+    };
+    const auto visit = [&](int column, int row) {
+        int left = column;
+        int right = column + 1;
+        while (left > rect.x && matches(left - 1, row)) --left;
+        while (right < rect.x + rect.w && matches(right, row)) ++right;
+        image->fillSpan(left, right, row, replacement);
+        pending.push_back({uint16_t(left), uint16_t(right), uint16_t(row)});
+        return right;
+    };
+    visit(x, y);
+    while (!pending.empty()) {
+        const auto run = pending.back();
+        pending.pop_back();
+        for (const int row : {run.row - 1, run.row + 1}) {
+            if (row < rect.y || row >= rect.y + rect.h) continue;
+            for (int column = run.left; column < run.right;) {
+                column = matches(column, row) ? visit(column, row) : column + 1;
+            }
+        }
+    }
+    commitLayer(std::move(image));
+    return true;
+}
+
+} // namespace reverie::desktop

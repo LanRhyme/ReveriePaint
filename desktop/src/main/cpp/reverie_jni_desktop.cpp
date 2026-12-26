@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifdef REVERIE_WIN64_CROSS
+#define JNIEXPORT __declspec(dllexport)
+#endif
+#include <jni.h>
+
+#include "DesktopRaster.h"
+#include <algorithm>
+
+using namespace reverie::desktop;
+
+namespace {
+DesktopRaster g_core; // All calls are serialized by the desktop engine dispatcher.
+constexpr int Visible = 1 << 8;
+constexpr int Locked = 1 << 9;
+constexpr int AlphaLocked = 1 << 10;
+constexpr int BlendShift = 11;
+static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
+
+// Edits prepare their data before committing. Report any native exception
+// as a failed operation without unwinding through the JVM or terminating it.
+template<class Work>
+jboolean edit(Work work) noexcept
+{
+    try {
+        return work() ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
+bool readName(JNIEnv *env, jstring name, std::u16string &out)
+{
+    if (!name) return false;
+    const jsize count = env->GetStringLength(name);
+    if (count > MaxNameLength) return false;
+    jchar value[MaxNameLength];
+    env->GetStringRegion(name, 0, count, value);
+    if (env->ExceptionCheck()) return false;
+    out.assign(value, value + count);
+    return true;
+}
+
+int canvasSize()
+{
+    const auto &doc = g_core.document();
+    return doc.width * doc.height;
+}
+
+bool validBuffer(JNIEnv *env, jarray array, int length)
+{
+    return length > 0 && array && env->GetArrayLength(array) >= length;
+}
+
+std::shared_ptr<Raster> importArgb(JNIEnv *env, jintArray pixels, int width, int height)
+{
+    if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height) return {};
+    auto image = std::make_shared<Raster>(width, height);
+    Pixel row[MaxSide];
+    for (int y = 0; y < height; ++y) {
+        env->GetIntArrayRegion(pixels, y * width, width, reinterpret_cast<jint *>(row));
+        if (env->ExceptionCheck()) return {};
+        image->putRow(y, row);
+    }
+    return image;
+}
+
+jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect rect)
+{
+    const auto &doc = g_core.document();
+    if (g_core.painting() || index < 0 || index >= int(doc.layers.size()) ||
+        !validBuffer(env, pixels, rect.w * rect.h)) return JNI_FALSE;
+    Pixel row[MaxSide];
+    for (int y = 0; y < rect.h; ++y) {
+        doc.layers[index].image->readRow(rect.y + y, row);
+        env->SetIntArrayRegion(pixels, y * rect.w, rect.w, reinterpret_cast<const jint *>(row + rect.x));
+        if (env->ExceptionCheck()) return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+} // namespace
+
+#define BRIDGE(name) JNICALL Java_com_reverie_paint_desktop_core_ReverieCoreBridge_##name
+
+extern "C" {
+
+JNIEXPORT jboolean BRIDGE(create)(JNIEnv *env, jobject, jint w, jint h, jint color, jstring layer, jstring base)
+{
+    return edit([&] {
+        std::u16string first, second;
+        return readName(env, layer, first) && readName(env, base, second) &&
+               g_core.create(w, h, Pixel(color), std::move(first), std::move(second));
+    });
+}
+
+JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
+{
+    g_core.close();
+}
+
+JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
+                                   jintArray flags, jobjectArray pixels, jint active)
+{
+    if (!names || !flags || !pixels) return JNI_FALSE;
+    const int count = env->GetArrayLength(names);
+    if (!validDimensions(w, h, count) || active < 0 || active >= count ||
+        env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count) return JNI_FALSE;
+    return edit([&] {
+        Document next;
+        next.width = w;
+        next.height = h;
+        next.active = active;
+        jint attrs[MaxLayers];
+        env->GetIntArrayRegion(flags, 0, count, attrs);
+        if (env->ExceptionCheck()) return false;
+        for (int i = 0; i < count; ++i) {
+            auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
+            if (!name) return false;
+            std::u16string text;
+            if (!readName(env, name, text)) return false;
+            env->DeleteLocalRef(name);
+            auto plane = static_cast<jintArray>(env->GetObjectArrayElement(pixels, i));
+            auto image = importArgb(env, plane, w, h);
+            if (!image) return false;
+            env->DeleteLocalRef(plane);
+            next.layers.push_back({0, std::move(text), (attrs[i] & Visible) != 0, (attrs[i] & Locked) != 0,
+                                   attrs[i] & 255, std::move(image), BlendMode(attrs[i] >> BlendShift),
+                                   (attrs[i] & AlphaLocked) != 0});
+        }
+        return g_core.replace(std::move(next));
+    });
+}
+
+JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
+{
+    const auto &doc = g_core.document();
+    jlong values[10 + MaxLayers * 2] = {
+        doc.width, doc.height, doc.active, doc.revision, g_core.canUndo(), g_core.canRedo(),
+        doc.selection.x, doc.selection.y, doc.selection.w, doc.selection.h
+    };
+    int count = 10;
+    for (const auto &layer : doc.layers) {
+        values[count++] = layer.id;
+        values[count++] = layer.opacity | (layer.visible ? Visible : 0) | (layer.locked ? Locked : 0) |
+                          (layer.alphaLocked ? AlphaLocked : 0) | (int(layer.blendMode) << BlendShift);
+    }
+    auto array = env->NewLongArray(count);
+    if (array) env->SetLongArrayRegion(array, 0, count, values);
+    return array;
+}
+
+JNIEXPORT jstring BRIDGE(layerName)(JNIEnv *env, jobject, jint index)
+{
+    const auto &layers = g_core.document().layers;
+    if (index < 0 || index >= int(layers.size())) return nullptr;
+    const auto &s = layers[index].name;
+    jchar value[MaxNameLength];
+    std::copy(s.begin(), s.end(), value);
+    return env->NewString(value, jsize(s.size()));
+}
+
+JNIEXPORT jboolean BRIDGE(addLayer)(JNIEnv *env, jobject, jstring name)
+{
+    return edit([&] {
+        std::u16string value;
+        return readName(env, name, value) && g_core.addLayer(std::move(value));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(renameLayer)(JNIEnv *env, jobject, jint index, jstring name)
+{
+    return edit([&] {
+        std::u16string value;
+        return readName(env, name, value) && g_core.renameLayer(index, std::move(value));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(removeLayer)(JNIEnv *, jobject, jint index)
+{
+    return edit([&] { return g_core.removeLayer(index); });
+}
+
+JNIEXPORT jboolean BRIDGE(moveLayer)(JNIEnv *, jobject, jint from, jint to)
+{
+    return edit([&] { return g_core.moveLayer(from, to); });
+}
+
+JNIEXPORT jboolean BRIDGE(selectLayer)(JNIEnv *, jobject, jint index)
+{
+    return g_core.selectLayer(index);
+}
+
+JNIEXPORT jboolean BRIDGE(setLayerVisible)(JNIEnv *, jobject, jint index, jboolean value)
+{
+    return edit([&] { return g_core.setLayerVisible(index, value); });
+}
+
+JNIEXPORT jboolean BRIDGE(setLayerLocked)(JNIEnv *, jobject, jint index, jboolean value)
+{
+    return edit([&] { return g_core.setLayerLocked(index, value); });
+}
+
+JNIEXPORT jboolean BRIDGE(setLayerAlphaLocked)(JNIEnv *, jobject, jint index, jboolean value)
+{
+    return edit([&] { return g_core.setLayerAlphaLocked(index, value); });
+}
+
+JNIEXPORT jboolean BRIDGE(setBlendMode)(JNIEnv *, jobject, jint index, jint mode)
+{
+    return edit([&] { return g_core.setLayerBlendMode(index, BlendMode(mode)); });
+}
+
+JNIEXPORT jboolean BRIDGE(setLayerOpacity)(JNIEnv *, jobject, jint index, jint value)
+{
+    return edit([&] { return g_core.setLayerOpacity(index, value); });
+}
+
+JNIEXPORT jboolean BRIDGE(clearLayer)(JNIEnv *, jobject)
+{
+    return edit([] { return g_core.clearLayer(); });
+}
+
+JNIEXPORT jboolean BRIDGE(duplicateLayer)(JNIEnv *env, jobject, jint index, jstring name)
+{
+    return edit([&] {
+        std::u16string value;
+        return readName(env, name, value) && g_core.duplicateLayer(index, std::move(value));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(mergeDown)(JNIEnv *, jobject, jint index)
+{
+    return edit([&] { return g_core.mergeDown(index); });
+}
+
+JNIEXPORT jboolean BRIDGE(flipLayer)(JNIEnv *, jobject, jboolean horizontal)
+{
+    return edit([&] { return g_core.flipLayer(horizontal); });
+}
+
+JNIEXPORT jboolean BRIDGE(filterLayer)(JNIEnv *, jobject, jint filter)
+{
+    return edit([&] { return g_core.filterLayer(filter); });
+}
+
+JNIEXPORT jboolean BRIDGE(rotateCanvas)(JNIEnv *, jobject, jboolean clockwise)
+{
+    return edit([&] { return g_core.rotateCanvas(clockwise); });
+}
+
+JNIEXPORT jboolean BRIDGE(cropCanvas)(JNIEnv *, jobject, jint x, jint y, jint width, jint height)
+{
+    return edit([&] { return g_core.cropCanvas(x, y, width, height); });
+}
+
+JNIEXPORT jboolean BRIDGE(setSelection)(JNIEnv *, jobject, jint x, jint y, jint width, jint height)
+{
+    return g_core.setSelection(x, y, width, height);
+}
+
+JNIEXPORT jboolean BRIDGE(deselect)(JNIEnv *, jobject)
+{
+    return g_core.deselect();
+}
+
+JNIEXPORT jboolean BRIDGE(moveSelection)(JNIEnv *, jobject, jint dx, jint dy)
+{
+    return edit([&] { return g_core.moveSelection(dx, dy); });
+}
+
+JNIEXPORT jboolean BRIDGE(copySelection)(JNIEnv *env, jobject, jintArray pixels)
+{
+    return exportArgb(env, pixels, g_core.document().active, g_core.editBounds());
+}
+
+JNIEXPORT jboolean BRIDGE(pasteSelection)(JNIEnv *env, jobject, jint x, jint y, jint w, jint h, jintArray pixels)
+{
+    return edit([&] {
+        auto source = importArgb(env, pixels, w, h);
+        return source && g_core.pasteSelection(x, y, *source);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(undo)(JNIEnv *, jobject)
+{
+    return edit([] { return g_core.undo(); });
+}
+
+JNIEXPORT jboolean BRIDGE(redo)(JNIEnv *, jobject)
+{
+    return edit([] { return g_core.redo(); });
+}
+
+JNIEXPORT jboolean BRIDGE(beginStroke)(JNIEnv *, jobject, jfloat x, jfloat y, jfloat pressure,
+                                       jint color, jfloat size, jint brush)
+{
+    return g_core.beginStroke(x, y, pressure, Pixel(color), size, brush);
+}
+
+JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, jint count)
+{
+    if (count <= 0 || count > MaxBatch || !validBuffer(env, input, count * 3)) return JNI_FALSE;
+    jfloat samples[MaxBatch * 3];
+    env->GetFloatArrayRegion(input, 0, count * 3, samples);
+    return !env->ExceptionCheck() && g_core.moveStroke(samples, count);
+}
+
+JNIEXPORT jboolean BRIDGE(endStroke)(JNIEnv *, jobject)
+{
+    const auto committed = edit([] { return g_core.endStroke(); });
+    if (!committed) g_core.cancelStroke();
+    return committed;
+}
+
+JNIEXPORT void BRIDGE(cancelStroke)(JNIEnv *, jobject)
+{
+    g_core.cancelStroke();
+}
+
+JNIEXPORT jboolean BRIDGE(fill)(JNIEnv *, jobject, jint x, jint y, jint color)
+{
+    return edit([&] { return g_core.fill(x, y, Pixel(color)); });
+}
+
+JNIEXPORT jint BRIDGE(pick)(JNIEnv *, jobject, jint x, jint y)
+{
+    return jint(g_core.pick(x, y));
+}
+
+JNIEXPORT jboolean BRIDGE(readLayer)(JNIEnv *env, jobject, jint index, jintArray pixels)
+{
+    const auto &doc = g_core.document();
+    return exportArgb(env, pixels, index, {0, 0, doc.width, doc.height});
+}
+
+JNIEXPORT jboolean BRIDGE(render)(JNIEnv *env, jobject, jintArray pixels)
+{
+    const int count = canvasSize();
+    if (!validBuffer(env, pixels, count)) return JNI_FALSE;
+    env->SetIntArrayRegion(pixels, 0, count, reinterpret_cast<const jint *>(g_core.render()));
+    return !env->ExceptionCheck();
+}
+
+JNIEXPORT jboolean BRIDGE(renderFrame)(JNIEnv *env, jobject, jbyteArray pixels)
+{
+    const int count = canvasSize() * 4;
+    if (!validBuffer(env, pixels, count)) return JNI_FALSE;
+    env->SetByteArrayRegion(pixels, 0, count, reinterpret_cast<const jbyte *>(g_core.renderFrame()));
+    return !env->ExceptionCheck();
+}
+
+JNIEXPORT jboolean BRIDGE(renderLayerThumbnail)(JNIEnv *env, jobject, jint index, jbyteArray pixels,
+                                                jint width, jint height)
+{
+    if (width < 1 || width > MaxThumbnailSide || height < 1 || height > MaxThumbnailSide ||
+        !validBuffer(env, pixels, width * height * 4)) return JNI_FALSE;
+    return edit([&] {
+        const auto *frame = g_core.renderLayerThumbnail(index, width, height);
+        if (!frame) return false;
+        env->SetByteArrayRegion(pixels, 0, width * height * 4, reinterpret_cast<const jbyte *>(frame));
+        return !env->ExceptionCheck();
+    });
+}
+
+JNIEXPORT jint BRIDGE(beginRenderTiles)(JNIEnv *env, jobject, jintArray out, jboolean forceFull)
+{
+    constexpr int capacity = reverie::DirtyRectList::kCapacity * 4;
+    if (!canvasSize() || !validBuffer(env, out, capacity)) return -1;
+    const auto result = g_core.beginRenderTiles(forceFull);
+    jint rects[capacity];
+    for (int i = 0; i < result.count; ++i) {
+        const auto &rect = result.rects[i];
+        rects[i * 4] = rect.x;
+        rects[i * 4 + 1] = rect.y;
+        rects[i * 4 + 2] = rect.w;
+        rects[i * 4 + 3] = rect.h;
+    }
+    if (result.count) env->SetIntArrayRegion(out, 0, result.count * 4, rects);
+    return result.count;
+}
+
+JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, jint left, jint top,
+                                      jint width, jint height)
+{
+    const auto &doc = g_core.document();
+    if (left < 0 || top < 0 || width < 1 || height < 1 ||
+        left > doc.width - width || top > doc.height - height ||
+        !validBuffer(env, pixels, width * height * 4)) return JNI_FALSE;
+    const auto *frame = reinterpret_cast<const jbyte *>(g_core.renderFrame());
+    for (int y = 0; y < height; ++y) {
+        const auto *src = frame + ((top + y) * doc.width + left) * 4;
+        env->SetByteArrayRegion(pixels, y * width * 4, width * 4, src);
+        if (env->ExceptionCheck()) return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+
+} // extern "C"
