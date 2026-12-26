@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
+import com.reverie.paint.desktop.files.archiveCodec
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -51,6 +52,7 @@ fun main(args: Array<String>) {
             stringResource(Res.string.file_open), stringResource(Res.string.save_project),
             stringResource(Res.string.image_export), stringResource(Res.string.untitled),
             stringResource(Res.string.recovery_label), stringResource(Res.string.reference_open),
+            stringResource(Res.string.layer_import), stringResource(Res.string.flipbook_export),
         )
         val session = remember {
             DesktopSession(state, layer, background, copy) { file ->
@@ -111,7 +113,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
         Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
         Modal.Reference -> RevoDialogSurface(dismiss, maxWidth = 660.dp) {
             Box(Modifier.fillMaxWidth().height(420.dp)) {
-                StudioReference(session.state) {
+                StudioOverview(session.state, { session.frame }) {
                     dismiss()
                     controller.execute(Command.Reference)
                 }
@@ -140,6 +142,10 @@ internal fun DesktopDialogs(controller: DesktopController) {
             dismiss()
             session.create(area.width, area.height, transparent)
         }
+        is Modal.Size -> ResizeDialog(session.state.document, dialog.canvas, archiveCodec.limits, dismiss) {
+            dismiss()
+            session.resize(it)
+        }
         Modal.Crop -> CanvasDialog(session.state.document, dismiss) { area, _ ->
             dismiss()
             session.crop(area.x, area.y, area.width, area.height)
@@ -164,6 +170,25 @@ internal fun DesktopDialogs(controller: DesktopController) {
             },
             onDismissRequest = dismiss, isDestructive = true,
         )
+        is Modal.Preview -> FlipbookDialog(
+            session.state, dialog.book,
+            reload = {
+                dismiss()
+                controller.execute(Command.Animation)
+            },
+            export = { controller.exportFrames(dialog) },
+            dismiss = dismiss,
+        )
+        is Modal.ImportLayer -> {
+            val file = dialog.file
+            ImportLayerDialog(
+                RecentArtwork(file.path, file.name, file.parent.orEmpty()), session.state.document,
+                controller::preview, dismiss,
+            ) { fit ->
+                dismiss()
+                session.importLayer(file, fit)
+            }
+        }
         Modal.Recent -> {
             val files = controller.prefs.recent
             val entries = remember(files) {

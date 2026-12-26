@@ -87,7 +87,7 @@ class DesktopPreferencesTest {
         assertEquals(0f, loaded.viewport.view.panX)
     }
 
-    @Test fun unsupportedMobileTabsFloatingWindowsAndRestoreAnchorsAreFilteredEvenWhenLocked() {
+    @Test fun filtersUnsupportedTabsAndRestoreAnchorsButKeepsFloatingTimelineEvenWhenLocked() {
         val mobile = Workspace(
             main = Tabs(listOf(CANVAS, PLUGINS, BRUSH), PLUGINS),
             windows = listOf(DockWindow(TIMELINE.single(), DockRect(25f, 40f, 620f, 240f))),
@@ -108,7 +108,7 @@ class DesktopPreferencesTest {
         val restored = state.workspace
         assertTrue(restored.locked)
         assertEquals(Tabs(listOf(CANVAS, BRUSH)), restored.main)
-        assertTrue(restored.windows.isEmpty())
+        assertEquals(mobile.windows, restored.windows)
         assertEquals(listOf(LAYERS, MIXING, QUICK_OKLCH), restored.hidden.map { it.item })
         val slot = restored.hidden.first()
         assertEquals(LAYERS, slot.item)

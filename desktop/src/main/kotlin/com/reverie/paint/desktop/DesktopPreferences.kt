@@ -89,6 +89,10 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
         state.fadeToTransparent = read("gradient_fade")?.toBooleanStrictOrNull() ?: false
+        state.flipbook.pin = read("frames_background")?.toBooleanStrictOrNull() ?: false
+        state.flipbook.setSpeed(read("frames_fps")?.toIntOrNull() ?: 12)
+        state.flipbook.mode = com.reverie.paint.model.AnimationPlaybackMode.entries
+            .firstOrNull { it.name == read("frames_mode") } ?: state.flipbook.mode
         state.mixing.pigment = read("mixing_pigment")?.toBooleanStrictOrNull() ?: true
         state.mixing.radius = read("mixing_radius")?.toFloatOrNull()?.takeIf { it in 3f..56f } ?: 24f
         state.dark = read("dark")?.toBooleanStrictOrNull() ?: state.dark
@@ -138,6 +142,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("tool", state.tool.name)
             setProperty("shortcuts", state.shortcuts.encode())
             setProperty("gradient_fade", state.fadeToTransparent.toString())
+            setProperty("frames_background", state.flipbook.pin.toString())
+            setProperty("frames_fps", state.flipbook.fps.toString())
+            setProperty("frames_mode", state.flipbook.mode.name)
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("tip", state.tip.name)

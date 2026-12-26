@@ -87,18 +87,7 @@ fun StudioCanvas(
             // Keep the checker squares constant in screen space.
             scale(1f / scale, 1f / scale, Offset.Zero) { drawRect(checker, size = extent * scale) }
             val sampling = if (scale >= 2f) FilterQuality.None else FilterQuality.Low
-            val frame = tiles()
-            for (i in frame.indices) {
-                val tile = frame[i]
-                val canvas = drawContext.canvas
-                canvas.save()
-                try {
-                    canvas.clipDisplayTile(tile.bounds)
-                    drawImage(tile.bitmap, dstOffset = tile.origin, filterQuality = sampling)
-                } finally {
-                    canvas.restore()
-                }
-            }
+            drawDisplayTiles(tiles(), sampling)
             val start = state.gradientStart
             val end = state.gradientEnd
             if (start.isSpecified && end.isSpecified) {
@@ -128,10 +117,24 @@ fun StudioCanvas(
     }
 }
 
+internal fun DrawScope.drawDisplayTiles(frame: List<DisplayTile>, sampling: FilterQuality) {
+    for (i in frame.indices) {
+        val tile = frame[i]
+        val canvas = drawContext.canvas
+        canvas.save()
+        try {
+            canvas.clipDisplayTile(tile.bounds)
+            drawImage(tile.bitmap, dstOffset = tile.origin, filterQuality = sampling)
+        } finally {
+            canvas.restore()
+        }
+    }
+}
+
 private val brushTools = setOf(StudioTool.Brush, StudioTool.Eraser, StudioTool.Liquify)
 
 @Composable
-private fun rememberChecker(): Brush {
+internal fun rememberChecker(): Brush {
     val side = with(LocalDensity.current) { 10.dp.roundToPx().coerceAtLeast(1) }
     return remember(side) {
         val image = ImageBitmap(side * 2, side * 2)

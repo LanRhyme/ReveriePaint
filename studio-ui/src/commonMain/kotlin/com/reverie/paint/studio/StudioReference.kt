@@ -59,7 +59,22 @@ class ReferenceState {
 }
 
 @Composable
-fun StudioReference(state: StudioState, open: () -> Unit) {
+fun StudioOverview(state: StudioState, tiles: () -> List<DisplayTile>, open: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().padding(6.dp)) {
+            RevoSegmentedBar(
+                listOf(stringResource(Res.string.panel_reference), stringResource(Res.string.panel_navigator)),
+                if (state.showNavigator) 1 else 0, { state.showNavigator = it == 1 },
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (state.showNavigator) StudioNavigator(state, tiles) else StudioReference(state, open)
+        }
+    }
+}
+
+@Composable
+private fun StudioReference(state: StudioState, open: () -> Unit) {
     val reference = state.reference
     val viewport = reference.viewport
     val image = reference.image

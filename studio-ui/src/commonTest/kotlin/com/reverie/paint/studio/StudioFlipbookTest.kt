@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import com.reverie.paint.model.AnimationPlaybackMode.*
+import kotlin.test.*
+
+class StudioFlipbookTest {
+    private fun document(vararg visible: Boolean) = StudioDocument(
+        32, 48,
+        visible.mapIndexed { index, show -> StudioLayer(index + 1L, "Layer", show, false, 255) },
+        0, false, false, false,
+    )
+
+    @Test fun sequenceSkipsHiddenArtAndDoesNotPinTheWrongLayer() {
+        val layers = document(true, true, false, true)
+        assertEquals(FrameSequence(listOf(0, 1, 3), -1), FrameSequence.from(layers, false))
+        assertEquals(FrameSequence(listOf(1, 3), 0), FrameSequence.from(layers, true))
+        assertEquals(
+            FrameSequence(listOf(1, 2), -1), FrameSequence.from(document(false, true, true), true),
+        )
+        assertEquals(FrameSequence(listOf(0), -1), FrameSequence.from(document(true, false), true))
+        assertFalse(FrameSequence.from(document(false, false), false).playable)
+    }
+
+    @Test fun pingPongExportReflectsThePlaybackSequenceWithNoDoubleHold() {
+        val frames = FrameSequence(listOf(2, 4, 5, 6), 1)
+        assertEquals(listOf(2, 4, 5, 6), frames.playbackOrder(ONCE))
+        assertEquals(listOf(2, 4, 5, 6), frames.playbackOrder(LOOP))
+        val expected = listOf(2, 4, 5, 6, 5, 4)
+        assertEquals(expected, frames.playbackOrder(PING_PONG))
+        val cursor = PlaybackCursor(frames.layers.size)
+        repeat(2) {
+            for (frame in expected) {
+                assertEquals(frame, frames.layers[cursor.position])
+                cursor.advance(PING_PONG)
+            }
+        }
+    }
+
+    @Test fun scrubPausesAndOnceModeCanReplayFromTheStart() {
+        val cursor = PlaybackCursor(3)
+        cursor.jump(-2)
+        assertFalse(cursor.playing)
+        assertEquals(0, cursor.position)
+        cursor.toggle(ONCE)
+        repeat(3) { cursor.advance(ONCE) }
+        assertEquals(2, cursor.position)
+        assertFalse(cursor.playing)
+        cursor.toggle(ONCE)
+        assertEquals(0, cursor.position)
+        assertTrue(cursor.playing)
+        assertFalse(PlaybackCursor(1).playing)
+        val options = FlipbookOptions()
+        options.setSpeed(0)
+        assertEquals(1, options.fps)
+        options.setSpeed(300)
+        assertEquals(30, options.fps)
+    }
+}

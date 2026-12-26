@@ -25,9 +25,12 @@ import kotlin.math.roundToInt
 internal sealed interface Modal {
     data object New : Modal
     data object Crop : Modal
+    data class Size(val canvas: Boolean) : Modal
     data object Shortcuts : Modal
     data object Recent : Modal
     data object Reference : Modal
+    data class Preview(val book: Flipbook) : Modal
+    data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
     data class Recovery(val files: List<File>) : Modal
     data class DiscardRecovery(val file: File, val previous: Recovery) : Modal
@@ -37,7 +40,7 @@ internal sealed interface Modal {
 
 internal data class FileLabels(
     val open: String, val save: String, val export: String, val untitled: String, val recovered: String,
-    val reference: String,
+    val reference: String, val importLayer: String = open, val animation: String = export,
 )
 
 internal class DesktopController(
@@ -79,7 +82,10 @@ internal class DesktopController(
             Command.New -> guard { modal = Modal.New }
             Command.Open -> choose(command) { open(it) }
             Command.Recent -> modal = Modal.Recent
+            Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
+            Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
             Command.Reference -> if (!state.reference.loading) choose(command, ::loadReference)
+            Command.Navigator -> showOverview(navigate = true)
             Command.Recovery -> recoveryCopies()
             Command.Copy, Command.Cut, Command.Paste -> session.transfer(command)
             Command.Save -> save()
@@ -93,7 +99,10 @@ internal class DesktopController(
             Command.RotateLeft -> view.rotate(false)
             Command.RotateRight -> view.rotate(true)
             Command.Mirror -> view.mirror()
-            Command.Crop -> modal = Modal.Crop
+            Command.Crop -> session.settled { modal = Modal.Crop }
+            Command.ResizeImage, Command.ResizeCanvas -> session.settled {
+                modal = Modal.Size(canvas = command == Command.ResizeCanvas)
+            }
             Command.FullScreen -> {
                 if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = previousPlacement
                 else {
@@ -146,6 +155,14 @@ internal class DesktopController(
         }
     }
 
+    fun exportFrames(preview: Modal.Preview) {
+        modal = null
+        choose(Command.Animation) { file ->
+            val write = { session.writeFrames(file, preview.book) }
+            if (file.exists()) modal = Modal.Replace(file, write) else write()
+        }
+    }
+
     private fun choose(command: Command, selected: (File) -> Unit) {
         // Run after Compose has dismissed the menu or save prompt that opened this dialog.
         choosing = true
@@ -170,6 +187,12 @@ internal class DesktopController(
         tasks.cancel()
     }
 
+    private fun showOverview(navigate: Boolean) {
+        state.showNavigator = navigate
+        state.workspace = state.workspace.focus(DockItem.REFERENCE)
+        if (!state.workspace.visible(DockItem.REFERENCE)) modal = Modal.Reference
+    }
+
     private fun loadReference(file: File) {
         val reference = state.reference
         reference.loading = true
@@ -177,11 +200,7 @@ internal class DesktopController(
             try {
                 val image = withContext(Dispatchers.IO) { readReference(file) }
                 reference.install(file.name, image)
-                val workspace = state.workspace
-                state.workspace = workspace.focus(DockItem.REFERENCE)
-                if (!state.workspace.visible(DockItem.REFERENCE)) {
-                    modal = Modal.Reference
-                }
+                showOverview(navigate = false)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -194,17 +213,21 @@ internal class DesktopController(
 
     private fun selectFile(command: Command): File? {
         val reference = command == Command.Reference
-        val open = command == Command.Open || reference
+        val layer = command == Command.ImportLayer
+        val open = command == Command.Open || reference || layer
         val export = command == Command.Export
         val extensions = when {
-            reference -> DocumentFiles.exportExtensions
+            command == Command.Animation -> listOf("gif", "zip")
+            reference || layer -> DocumentFiles.exportExtensions
             open -> DocumentFiles.openExtensions
             export -> DocumentFiles.exportExtensions
             else -> DocumentFiles.projectExtensions
         }
         val chooser = JFileChooser(prefs.directory).apply {
             dialogTitle = when {
+                command == Command.Animation -> labels.animation
                 reference -> labels.reference
+                layer -> labels.importLayer
                 open -> labels.open
                 export -> labels.export
                 else -> labels.save

@@ -159,6 +159,7 @@ private val panelTitles = mapOf(
     DockItem.QUICK_OKLCH to Res.string.quick_oklch,
     DockItem.QUICK_LAYER to Res.string.quick_layers,
     DockItem.MIXING to Res.string.panel_mixing,
+    DockItem.TIMELINE to Res.string.flipbook,
 )
 
 val studioPanels: Set<DockItem> get() = panelTitles.keys
@@ -320,6 +321,7 @@ fun StudioTopBar(
                 stringResource(Res.string.file_menu), state,
                 listOf(
                     Command.New, Command.Open, Command.Recent, Command.Recovery, Command.Reference,
+                    Command.ImportLayer, Command.Animation,
                     Command.Save, Command.SaveAs, Command.Export, Command.Close,
                 ),
                 onCommand,
@@ -338,14 +340,15 @@ fun StudioTopBar(
             CommandMenu(
                 stringResource(Res.string.image_menu), state,
                 listOf(
-                    Command.Invert, Command.Grayscale, Command.Blur, Command.CanvasCW, Command.CanvasCCW, Command.Crop,
+                    Command.Invert, Command.Grayscale, Command.Blur, Command.CanvasCW, Command.CanvasCCW,
+                    Command.ResizeImage, Command.ResizeCanvas, Command.Crop,
                 ), onCommand,
             )
             CommandMenu(
                 stringResource(Res.string.view_menu), state,
                 listOf(
                     Command.ZoomIn, Command.ZoomOut, Command.ActualSize, Command.Fit, Command.RotateLeft,
-                    Command.RotateRight, Command.Mirror, Command.FullScreen, Command.Shortcuts,
+                    Command.RotateRight, Command.Mirror, Command.Navigator, Command.FullScreen, Command.Shortcuts,
                 ), onCommand,
             )
             Spacer(Modifier.width(4.dp))

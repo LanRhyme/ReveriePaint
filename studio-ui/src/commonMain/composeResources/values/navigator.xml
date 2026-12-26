@@ -1,0 +1,4 @@
+<resources>
+    <string name="panel_navigator">Navigator</string>
+    <string name="navigator_area">Click or drag to move the canvas view. Scroll to zoom.</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="flipbook">图层动画</string>
+    <string name="flipbook_open">预览图层动画…</string>
+    <string name="flipbook_help">从下到上依次播放可见图层，每层一帧</string>
+    <string name="flipbook_base">底层作为固定背景</string>
+    <string name="flipbook_empty">请先显示至少一个图层</string>
+    <string name="flipbook_fps">%1$d 帧/秒</string>
+    <string name="flipbook_position">第 %1$d 帧，共 %2$d 帧</string>
+    <string name="flipbook_play">播放</string>
+    <string name="flipbook_pause">暂停</string>
+    <string name="flipbook_back">上一帧</string>
+    <string name="flipbook_next">下一帧</string>
+    <string name="flipbook_once">单次</string>
+    <string name="flipbook_loop">循环</string>
+    <string name="flipbook_pingpong">往返</string>
+    <string name="flipbook_export">导出动画…</string>
+    <string name="flipbook_format">GIF 使用白色底纸，长边最多 1280 像素。ZIP 包含原始尺寸、保留透明度的 PNG 帧序列</string>
+</resources>

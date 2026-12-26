@@ -46,13 +46,14 @@ fun StudioWorkspace(
                 DockItem.SLIDERS -> StudioSliders(state, flow)
                 DockItem.COLOR -> StudioColorPanel(state)
                 DockItem.BRUSH -> StudioBrushPanel(state)
-                DockItem.REFERENCE -> StudioReference(state) { onCommand(Command.Reference) }
+                DockItem.REFERENCE -> StudioOverview(state, tiles) { onCommand(Command.Reference) }
                 DockItem.LAYERS -> StudioLayers(state, { onCommand(Command.AddLayer) }, onLayerEdit)
                 DockItem.QUICK_ACTION -> StudioQuickActions(state, onCommand)
                 DockItem.QUICK_BRUSH -> StudioQuickBrushes(state, flow)
                 DockItem.QUICK_COLOR -> StudioQuickColor(state)
                 DockItem.QUICK_OKLCH -> StudioOklch(state)
                 DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
+                DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit)
                 DockItem.MIXING -> StudioMixing(state)
                 DockItem.CANVAS -> StudioCanvas(state, input, tiles)
                 else -> Unit

@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.*
+import kotlin.math.roundToInt
+
+@Composable
+internal fun StudioTimeline(state: StudioState, execute: (Command) -> Unit, onLayer: (LayerEdit) -> Unit) {
+    val doc = state.document
+    val options = state.flipbook
+    val sequence = remember(doc.layers, options.pin) { FrameSequence.from(doc, options.pin) }
+    val scroll = rememberLazyListState()
+    val colors = RevoTheme.colors
+    LaunchedEffect(doc.active, sequence) {
+        val frame = sequence.layers.indexOf(doc.active)
+        if (frame >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == frame }) {
+            scroll.requestScrollToItem(frame)
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ActionIcon(
+                Icons.Rounded.PlayCircle, stringResource(Res.string.flipbook_open), state.available(Command.Animation),
+            ) { execute(Command.Animation) }
+            ActionIcon(Icons.Rounded.Add, stringResource(Command.AddLayer.title), state.available(Command.AddLayer)) {
+                execute(Command.AddLayer)
+            }
+            ActionIcon(
+                Icons.Rounded.LibraryAdd, stringResource(Command.Duplicate.title), state.available(Command.Duplicate),
+            ) { execute(Command.Duplicate) }
+            Text(stringResource(Res.string.flipbook_fps, options.fps), color = colors.text, fontSize = 13.sp)
+            if (canPin(doc)) PinBackground(options.pin) { options.pin = it }
+        }
+        Text(
+            stringResource(if (sequence.playable) Res.string.flipbook_help else Res.string.flipbook_empty),
+            color = colors.subText, fontSize = 12.sp,
+        )
+        LazyRow(
+            Modifier.fillMaxWidth().height(82.dp), state = scroll,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(sequence.layers.size, key = { doc.layers[sequence.layers[it]].id }) { frame ->
+                val index = sequence.layers[frame]
+                val layer = doc.layers[index]
+                val selected = doc.active == index
+                Column(
+                    Modifier.width(96.dp).clip(RevoTheme.current.cardShape)
+                        .background(if (selected) colors.accent.copy(.18f) else colors.panelHi)
+                        .clickable(enabled = !state.busy) { onLayer(LayerEdit.Select(index)) }.padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.size(52.dp).background(rememberChecker())) {
+                        layer.preview?.let { Image(it, layer.name, Modifier.fillMaxSize()) }
+                    }
+                    Text(
+                        "${frame + 1}  ${layer.name}", color = if (selected) colors.accent else colors.text,
+                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun canPin(document: StudioDocument): Boolean =
+    document.layers.firstOrNull()?.visible == true && document.layers.count { it.visible } >= 2
+
+@Composable
+private fun PinBackground(value: Boolean, update: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.clickable { update(!value) },
+    ) {
+        RevoCheckbox(value, update)
+        Text(stringResource(Res.string.flipbook_base), color = RevoTheme.colors.text, fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun FlipbookDialog(
+    state: StudioState,
+    book: Flipbook,
+    reload: () -> Unit,
+    export: () -> Unit,
+    dismiss: () -> Unit,
+) {
+    val options = state.flipbook
+    val cursor = remember(book) { PlaybackCursor(book.frames.size) }
+    val colors = RevoTheme.colors
+    val doc = state.document
+    PlaybackClock(cursor, options.fps, options.mode)
+    RevoDialogSurface(dismiss, maxWidth = 620.dp) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.flipbook), fontWeight = FontWeight.SemiBold, color = colors.text)
+                Spacer(Modifier.weight(1f))
+                if (canPin(doc)) PinBackground(options.pin) {
+                    options.pin = it
+                    reload()
+                }
+            }
+            Box(
+                Modifier.fillMaxWidth().height(224.dp).background(colors.bg),
+                contentAlignment = Alignment.Center,
+            ) {
+                val frame = book.frames[cursor.position]
+                Image(
+                    frame, null, Modifier.aspectRatio(frame.width.toFloat() / frame.height)
+                        .background(rememberChecker()),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            PlaybackControls(cursor, book, options.mode)
+            Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(Res.string.flipbook_fps, options.fps), fontSize = 13.sp, color = colors.text)
+                RevoSlider(
+                    options.fps.toFloat(), { options.setSpeed(it.roundToInt()) }, Modifier.weight(1f), 1f..30f,
+                )
+            }
+            RevoSegmentedBar(
+                listOf(Res.string.flipbook_loop, Res.string.flipbook_pingpong, Res.string.flipbook_once)
+                    .map { stringResource(it) },
+                options.mode.ordinal, { options.mode = AnimationPlaybackMode.entries[it] },
+            )
+            Text(stringResource(Res.string.flipbook_help), color = colors.subText, fontSize = 12.sp)
+            Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                RevoTextButton(dismiss) { Text(stringResource(Res.string.confirm)) }
+                RevoButton(export) { Text(stringResource(Res.string.flipbook_export)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackClock(cursor: PlaybackCursor, fps: Int, mode: AnimationPlaybackMode) {
+    LaunchedEffect(cursor.playing, fps, mode) {
+        if (!cursor.playing) return@LaunchedEffect
+        var previous = withFrameNanos { it }
+        var remainder = 0L
+        while (cursor.playing) {
+            val now = withFrameNanos { it }
+            // Ignore long suspends such as a sleeping computer. Keep fractional frame time between ticks.
+            remainder += (now - previous).coerceIn(0L, 250_000_000L) * fps
+            previous = now
+            while (remainder >= 1_000_000_000L && cursor.playing) {
+                cursor.advance(mode)
+                remainder -= 1_000_000_000L
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackControls(cursor: PlaybackCursor, book: Flipbook, mode: AnimationPlaybackMode) {
+    val count = book.frames.size
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ActionIcon(Icons.Rounded.SkipPrevious, stringResource(Res.string.flipbook_back), cursor.position > 0) {
+            cursor.jump(cursor.position - 1)
+        }
+        ActionIcon(
+            if (cursor.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            stringResource(if (cursor.playing) Res.string.flipbook_pause else Res.string.flipbook_play), count > 1,
+        ) { cursor.toggle(mode) }
+        ActionIcon(Icons.Rounded.SkipNext, stringResource(Res.string.flipbook_next), cursor.position < count - 1) {
+            cursor.jump(cursor.position + 1)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(Res.string.flipbook_position, cursor.position + 1, count),
+            fontSize = 13.sp, color = RevoTheme.colors.text,
+        )
+    }
+    if (count > 1) {
+        RevoSlider(
+            cursor.position.toFloat(), { cursor.jump(it.roundToInt()) }, Modifier.fillMaxWidth(),
+            0f..(count - 1).toFloat(),
+        )
+    }
+}

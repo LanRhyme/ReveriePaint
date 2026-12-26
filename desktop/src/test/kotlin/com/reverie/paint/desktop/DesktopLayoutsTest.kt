@@ -30,7 +30,8 @@ class DesktopLayoutsTest {
     @Test fun androidLayoutWithUtf8BomFiltersUnsupportedPanesAndRetainsLockAndRestoreSlots() {
         val original = Workspace.default().hide(BRUSH).focus(PLUGINS).focus(TIMELINE).copy(locked = true)
         file.writeText("\uFEFF" + WorkspaceCodec.encode(original) + "\r\n")
-        assertEquals(Workspace.default().hide(BRUSH).copy(locked = true), DesktopLayouts.read(file))
+        val expected = Workspace.default().hide(BRUSH).focus(TIMELINE).copy(locked = true)
+        assertEquals(expected, DesktopLayouts.read(file))
     }
 
     @Test fun rejectsInvalidFilesTruncatedJsonTrailingDataAndNonUtf8() {

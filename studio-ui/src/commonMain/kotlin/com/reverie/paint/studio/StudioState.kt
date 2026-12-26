@@ -52,6 +52,7 @@ enum class Command(
     New("new_document", Res.string.file_new, "Ctrl+N"),
     Open("open_document", Res.string.file_open, "Ctrl+O"),
     Recent("open_recent", Res.string.open_recent, "Ctrl+Shift+O"),
+    ImportLayer("layer_import", Res.string.layer_import),
     Reference("open_reference", Res.string.reference_open),
     Recovery("open_recovery", Res.string.recovery_open),
     Save("save_document", Res.string.file_save, "Ctrl+S"),
@@ -77,6 +78,8 @@ enum class Command(
     CanvasCW("image_rotate_cw", Res.string.canvas_cw),
     CanvasCCW("image_rotate_ccw", Res.string.canvas_ccw),
     Crop("canvas_crop", Res.string.canvas_crop),
+    ResizeImage("resize_image", Res.string.resize_image),
+    ResizeCanvas("resize_canvas", Res.string.resize_canvas),
     ZoomIn("zoom_in", Res.string.zoom_in, "Ctrl+="),
     ZoomOut("zoom_out", Res.string.zoom_out, "Ctrl+-"),
     Fit("fit_canvas", Res.string.fit_canvas, "Ctrl+0"),
@@ -84,6 +87,8 @@ enum class Command(
     RotateLeft("rotate_canvas_ccw", Res.string.rotate_left, "4"),
     RotateRight("rotate_canvas", Res.string.rotate_right, "6"),
     Mirror("flip_canvas", Res.string.mirror, "M"),
+    Animation("layer_animation", Res.string.flipbook_open),
+    Navigator("navigator", Res.string.panel_navigator),
     FullScreen("fullscreen", Res.string.full_screen, "F11"),
     Layouts("workspace_layouts", Res.string.layout_presets),
     ResetLayout("reset_layout", Res.string.reset_layout),
@@ -168,7 +173,9 @@ class StudioState {
     var hasCheckpoint by mutableStateOf(false)
     var handHeld by mutableStateOf(false)
     val viewport = StudioViewport()
+    val flipbook = FlipbookOptions()
     val reference = ReferenceState()
+    var showNavigator by mutableStateOf(false)
     val mixing = StudioMixingState()
 
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
@@ -195,6 +202,7 @@ class StudioState {
         Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
             document.editable && document.current?.alphaLocked == false
         Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
+        Command.Animation -> document.layers.any { it.visible }
         Command.Deselect -> document.selection != null
         Command.MergeDown -> document.editable &&
             listOf(document.current, document.layers.getOrNull(document.active - 1)).all {
@@ -213,8 +221,10 @@ class StudioViewport {
     private val scratch = FloatArray(2)
     private var docWidth = 0
     private var docHeight = 0
-    private var width = 0
-    private var height = 0
+    internal var width by mutableIntStateOf(0)
+        private set
+    internal var height by mutableIntStateOf(0)
+        private set
     var view by mutableStateOf(CanvasViewportTransform(1f, 0f, 0f, 0f))
         private set
     var mirrored by mutableStateOf(false)

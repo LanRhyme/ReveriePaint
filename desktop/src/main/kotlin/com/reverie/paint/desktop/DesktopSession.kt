@@ -8,6 +8,9 @@ import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.desktop.files.importImageLayer
+import com.reverie.paint.desktop.files.exportAnimation
+import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
@@ -216,6 +219,34 @@ internal class DesktopSession(
         }
     }
 
+    fun previewFrames(done: (Flipbook) -> Unit) {
+        val pin = state.flipbook.pin
+        submit(true) {
+            val plan = FrameSequence.from(checkNotNull(workerDocument), pin)
+            val preview = if (plan.playable) prepareFlipbook(plan) else null
+            publish {
+                state.busy = false
+                if (preview != null) done(preview)
+            }
+        }
+    }
+
+    fun writeFrames(file: File, preview: Flipbook) {
+        val speed = state.flipbook.fps
+        val mode = state.flipbook.mode
+        val indices = preview.sequence.playbackOrder(mode)
+        val background = preview.sequence.background
+        submit(true) {
+            exportAnimation(file, indices, background, speed, mode != AnimationPlaybackMode.ONCE)
+            publish { state.busy = false }
+        }
+    }
+
+    fun importLayer(file: File, fit: Boolean) = submit(true) {
+        importImageLayer(file, fit)
+        refresh { state.busy = false }
+    }
+
     fun save(file: File, export: Boolean = false, done: () -> Unit = {}) {
         val imported = source?.takeIf { target == null }
         submit(true) {
@@ -284,6 +315,13 @@ internal class DesktopSession(
     }
 
     fun crop(x: Int, y: Int, width: Int, height: Int) = edit(true) { Core.cropCanvas(x, y, width, height) }
+
+    fun resize(plan: Resize) = edit(true) {
+        when (plan) {
+            is Resize.Image -> Core.resizeImage(plan.width, plan.height, plan.nearest)
+            is Resize.Canvas -> Core.resizeCanvas(plan.width, plan.height, plan.x, plan.y)
+        }
+    }
 
     fun transfer(command: Command) = submit(true) {
         val ok = try {

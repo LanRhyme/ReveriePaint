@@ -1,0 +1,4 @@
+<resources>
+    <string name="panel_navigator">导航器</string>
+    <string name="navigator_area">点击或拖动定位画布视图，滚动鼠标滚轮缩放</string>
+</resources>

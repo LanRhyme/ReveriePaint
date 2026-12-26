@@ -1,0 +1,19 @@
+<resources>
+    <string name="resize_image">图像大小…</string>
+    <string name="resize_canvas">画布大小…</string>
+    <string name="resize_original">当前大小 %1$d × %2$d 像素</string>
+    <string name="keep_proportions">保持宽高比</string>
+    <string name="canvas_anchor">锚点</string>
+    <string name="anchor_left">靠左</string>
+    <string name="anchor_center">水平居中</string>
+    <string name="anchor_right">靠右</string>
+    <string name="anchor_top">靠上</string>
+    <string name="anchor_middle">垂直居中</string>
+    <string name="anchor_bottom">靠下</string>
+    <string name="resize_smooth">平滑</string>
+    <string name="resize_nearest">最近邻</string>
+    <string name="resize_limit">请检查尺寸和所有图层的总像素数是否超出限制</string>
+    <string name="canvas_shrink">所有图层超出新画布的部分将被裁掉</string>
+    <string name="canvas_extend">新增区域透明，已有内容大小不变</string>
+    <string name="resize_hint">所有图层将一起缩放，包括锁定和隐藏的图层</string>
+</resources>

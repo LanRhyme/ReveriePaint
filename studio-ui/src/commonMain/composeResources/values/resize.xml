@@ -1,0 +1,19 @@
+<resources>
+    <string name="resize_image">Image size…</string>
+    <string name="resize_canvas">Canvas size…</string>
+    <string name="resize_original">Current size %1$d × %2$d px</string>
+    <string name="keep_proportions">Keep proportions</string>
+    <string name="canvas_anchor">Anchor</string>
+    <string name="anchor_left">Left</string>
+    <string name="anchor_center">Center</string>
+    <string name="anchor_right">Right</string>
+    <string name="anchor_top">Top</string>
+    <string name="anchor_middle">Middle</string>
+    <string name="anchor_bottom">Bottom</string>
+    <string name="resize_smooth">Smooth</string>
+    <string name="resize_nearest">Nearest pixel</string>
+    <string name="resize_limit">Check the dimensions and total pixel count across all layers.</string>
+    <string name="canvas_shrink">Pixels outside the new canvas will be cropped on all layers.</string>
+    <string name="canvas_extend">New areas will be transparent. Existing pixels stay at their original size.</string>
+    <string name="resize_hint">Resize all layers, including locked and hidden layers.</string>
+</resources>

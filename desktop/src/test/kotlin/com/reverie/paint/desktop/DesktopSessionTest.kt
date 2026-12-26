@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
 import com.reverie.paint.desktop.files.RecoveryStore
 import java.awt.EventQueue
@@ -87,6 +88,150 @@ class DesktopSessionTest {
         }
         assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun flipbookSnapshotsSurviveFurtherRenderingAndExportWithoutMutatingThePainting() {
+        edit {
+            state.color = Color.Red
+            down(280f, 290f, 1f, StudioTool.Brush)
+            up()
+            command(Command.AddLayer)
+        }
+        edit {
+            state.color = Color.Blue
+            down(280f, 290f, 1f, StudioTool.Brush)
+            up()
+        }
+        val before = state.document
+        event { controller.execute(Command.Animation) }
+        waitForIo()
+        assertNull(session.error)
+        val preview = assertIs<Modal.Preview>(controller.modal).book
+        assertEquals(2, preview.frames.size)
+        val x = 280 * preview.frames.first().width / before.width
+        val y = preview.frames.first().height / 2
+        assertEquals(Color.Red.toArgb(), preview.frames[0].toPixelMap()[x, y].toArgb())
+        assertEquals(Color.Blue.toArgb(), preview.frames[1].toPixelMap()[x, y].toArgb())
+        val archive = File(directory, "sequence.zip")
+        event {
+            controller.modal = null
+            session.writeFrames(archive, preview)
+        }
+        waitForIo()
+        assertNull(session.error)
+        java.util.zip.ZipFile(archive).use { zip ->
+            assertEquals(2, zip.size())
+            val first = zip.getInputStream(zip.getEntry("0001.png")).use { ImageIO.read(it) }
+            assertEquals(before.width, first.width)
+            assertEquals(Color.Red.toArgb(), first.getRGB(280, 290))
+        }
+        assertSame(before, state.document)
+        assertNull(session.target)
+        assertEquals(Color.Blue.toArgb(), pixel(280, 290))
+        edit { controller.execute(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(280, 290))
+    }
+
+    @Test
+    fun importLayerFitsOrClipsWithoutChangingTheSaveTarget() {
+        val project = File(directory, "layers.ora")
+        val photo = File(directory, "image 帧.png")
+        val red = Color.Red.toArgb()
+        val green = Color.Green.toArgb()
+        val pixels = BufferedImage(1500, 64, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+            pixels.setRGB(x, y, if (x < 125) red else green)
+        }
+        ImageIO.write(pixels, "png", photo)
+        event { session.save(project) }
+        waitForIo()
+        val stack = state.document.layers
+        event { session.importLayer(photo, fit = true) }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.document.modified)
+        assertEquals(project, session.target)
+        assertEquals("image 帧", state.document.current?.name)
+        assertEquals(stack.size + 1, state.document.layers.size)
+        assertEquals(red, pixel(0, 290))
+        assertEquals(green, pixel(1049, 290))
+        assertEquals(0, pixel(512, 261))
+        edit { controller.execute(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertEquals(stack.size, state.document.layers.size)
+        event { session.importLayer(photo, fit = false) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(green, pixel(0, 290))
+        assertEquals(green, pixel(512, 261))
+        val before = state.document
+        photo.writeText("damaged")
+        event { session.importLayer(photo, fit = true) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertSame(before, state.document)
+        assertEquals(project, session.target)
+    }
+
+    @Test
+    fun resizeWaitsForQueuedEditsAndRefreshesTilesAcrossUndo() {
+        edit {
+            down(42f, 12f, 1f, StudioTool.Brush)
+            up()
+        }
+        event { controller.execute(Command.ResizeImage) }
+        waitForIo()
+        assertFalse(assertIs<Modal.Size>(controller.modal).canvas)
+        event {
+            controller.modal = null
+            session.resize(Resize.Image(2100, 1160, true))
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(2100, state.document.width)
+        assertEquals(15, session.frame.size)
+        assertEquals(state.ink, pixel(84, 24))
+        event { controller.execute(Command.ResizeCanvas) }
+        waitForIo()
+        assertTrue(assertIs<Modal.Size>(controller.modal).canvas)
+        event {
+            controller.modal = null
+            session.resize(Resize.Canvas(712, 130, 500, 20))
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(2, session.frame.size)
+        assertEquals(0, pixel(84, 24))
+        assertEquals(state.ink, pixel(584, 44))
+        edit { controller.execute(Command.Undo) }
+        assertEquals(15, session.frame.size)
+        assertEquals(state.ink, pixel(84, 24))
+        edit { controller.execute(Command.Undo) }
+        assertEquals(6, session.frame.size)
+        assertEquals(state.ink, pixel(42, 12))
+        edit { controller.execute(Command.Redo) }
+        assertEquals(2100, state.document.width)
+        assertEquals(state.ink, pixel(84, 24))
+    }
+
+    @Test
+    fun navigatorUsesTheReferenceSlotAndHonorsLockedHiddenPanels() {
+        val reference = DockItem.REFERENCE
+        event {
+            val hidden = state.workspace.hide(reference).copy(locked = true)
+            state.workspace = hidden
+            controller.execute(Command.Navigator)
+            assertTrue(state.showNavigator)
+            assertSame(hidden, state.workspace)
+            assertSame(Modal.Reference, controller.modal)
+            controller.modal = null
+            state.workspace = hidden.copy(locked = false)
+            controller.execute(Command.Navigator)
+            assertNull(controller.modal)
+            assertTrue(state.workspace.visible(reference))
+            assertFalse(state.document.modified)
+        }
     }
 
     @Test

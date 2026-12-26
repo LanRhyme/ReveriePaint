@@ -1,0 +1,18 @@
+<resources>
+    <string name="flipbook">Layer animation</string>
+    <string name="flipbook_open">Preview layer animation…</string>
+    <string name="flipbook_help">Each visible layer is a frame, starting from the bottom.</string>
+    <string name="flipbook_base">Hold bottom layer as background</string>
+    <string name="flipbook_empty">Show a layer to start.</string>
+    <string name="flipbook_fps">%1$d fps</string>
+    <string name="flipbook_position">Frame %1$d of %2$d</string>
+    <string name="flipbook_play">Play</string>
+    <string name="flipbook_pause">Pause</string>
+    <string name="flipbook_back">Previous frame</string>
+    <string name="flipbook_next">Next frame</string>
+    <string name="flipbook_once">Once</string>
+    <string name="flipbook_loop">Loop</string>
+    <string name="flipbook_pingpong">Ping-pong</string>
+    <string name="flipbook_export">Export animation…</string>
+    <string name="flipbook_format">GIF uses white paper, up to 1280 px. ZIP contains full-size PNG frames with alpha.</string>
+</resources>

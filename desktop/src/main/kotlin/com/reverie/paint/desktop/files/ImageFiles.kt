@@ -26,6 +26,22 @@ internal fun importImage(file: File, png: Boolean) {
     transfer(Core.replaceDocument(image.width, image.height, listOf(layer), arrayOf(pixels), 0))
 }
 
+/** Inserts a flat image above the active layer in a single undoable edit. The save target never changes. */
+internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAGED) {
+    val extension = file.extension.lowercase()
+    if (extension !in DocumentFiles.exportExtensions) fail(FileError.EXTENSION)
+    checkFileSize(file)
+    val info = Core.info()
+    if (!archiveCodec.limits.fits(info.width, info.height, info.layers.size + 1)) fail(FileError.LIMIT)
+    val source = readRaster(file, png = extension == "png")
+    val image = if (fit) source.fittedTo(info.width, info.height) else source
+    val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
+    val x = (info.width - image.width) / 2
+    val y = (info.height - image.height) / 2
+    val name = file.nameWithoutExtension.ifBlank { file.name }
+    transfer(Core.importLayer(name, pixels, image.width, image.height, x, y))
+}
+
 /** Apply the same image validation and orientation rules to documents and reference previews. */
 internal fun readRaster(file: File, png: Boolean, maxEdge: Int = Core.MAX_SIDE): BufferedImage {
     val (image, orientation) = FileImageInputStream(file).use { input ->
@@ -131,8 +147,10 @@ internal fun writeJpeg(out: OutputStream, image: BufferedImage) {
     }
 }
 
-internal fun BufferedImage.thumbnail(edge: Int): BufferedImage {
-    val scale = edge.toDouble() / maxOf(width, height)
+internal fun BufferedImage.thumbnail(edge: Int): BufferedImage = fittedTo(edge, edge)
+
+private fun BufferedImage.fittedTo(maxWidth: Int, maxHeight: Int): BufferedImage {
+    val scale = minOf(maxWidth.toDouble() / width, maxHeight.toDouble() / height)
     if (scale >= 1) return this
     val w = (width * scale).roundToInt().coerceAtLeast(1)
     val h = (height * scale).roundToInt().coerceAtLeast(1)
