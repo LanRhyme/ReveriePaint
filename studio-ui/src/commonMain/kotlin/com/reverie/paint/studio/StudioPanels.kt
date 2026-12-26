@@ -83,6 +83,14 @@ private fun Modifier.planeInput(onStart: () -> Unit, change: (Float, Float) -> U
 
 @Composable
 fun StudioColorPanel(state: StudioState) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val controls = if (state.tool.gradient) 222.dp else 170.dp
+        ColorControls(state, (maxHeight - controls).coerceIn(66.dp, 260.dp))
+    }
+}
+
+@Composable
+private fun ColorControls(state: StudioState, fieldHeight: androidx.compose.ui.unit.Dp) {
     var hsv by remember { mutableStateOf(Hsv.from(state.color, 0f)) }
     LaunchedEffect(state.color) {
         if (state.color.toArgb() != hsv.color.toArgb()) hsv = Hsv.from(state.color, hsv.hue)
@@ -121,7 +129,7 @@ fun StudioColorPanel(state: StudioState) {
         }
         val shape = RevoSmoothCornerShape(RevoTheme.corners.sm)
         Canvas(
-            Modifier.fillMaxWidth().height(132.dp).clip(shape)
+            Modifier.fillMaxWidth().height(fieldHeight).clip(shape)
                 .planeInput({ state.previousColor = state.color }) { x, y -> select(hsv.copy(saturation = x, value = 1 - y)) },
         ) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hsv.hue, 1f, 1f))))
@@ -212,6 +220,18 @@ fun StudioLayers(
     add: () -> Unit,
     onEdit: (LayerEdit) -> Unit,
 ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        LayerControls(state, add, onEdit, compact = maxHeight < 225.dp)
+    }
+}
+
+@Composable
+private fun LayerControls(
+    state: StudioState,
+    add: () -> Unit,
+    onEdit: (LayerEdit) -> Unit,
+    compact: Boolean,
+) {
     val doc = state.document
     val active = doc.active
     val current = doc.current ?: return
@@ -241,7 +261,10 @@ fun StudioLayers(
         val at = doc.layers.lastIndex - active
         if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.scrollToItem(at)
     }
-    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             ActionIcon(Icons.Rounded.Add, stringResource(Res.string.add_layer), onClick = add)
             ActionIcon(Icons.Rounded.Edit, renameTitle) { rename = true }
@@ -256,7 +279,7 @@ fun StudioLayers(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             var choosing by remember { mutableStateOf(false) }
             Box(Modifier.weight(1f)) {
-                RevoTextButton({ choosing = true }, Modifier.fillMaxWidth()) {
+                RevoTextButton({ choosing = true }, Modifier.fillMaxWidth().height(34.dp)) {
                     Text(stringResource(current.blend.title), fontSize = 12.sp)
                     Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(16.dp))
                 }
@@ -282,7 +305,7 @@ fun StudioLayers(
         RevoQuickSlider(
             opacity / 255f, { opacity = (it * 255).roundToInt() },
             stringResource(Res.string.opacity), "${(opacity * 100f / 255).roundToInt()}%",
-            modifier = Modifier.fillMaxWidth().height(26.dp),
+            modifier = Modifier.fillMaxWidth().height(if (compact) 18.dp else 26.dp),
             onValueChangeFinished = {
                 if (current.opacity != opacity) onEdit(LayerEdit.Opacity(active, opacity))
             },
@@ -295,7 +318,7 @@ fun StudioLayers(
                 Row(
                     Modifier.fillMaxWidth().clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                         .background(if (selected) colors.accent.copy(.2f) else colors.panelHi.copy(.55f))
-                        .clickable { onEdit(LayerEdit.Select(index)) }.padding(4.dp),
+                        .clickable { onEdit(LayerEdit.Select(index)) }.padding(if (compact) 0.dp else 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ActionIcon(

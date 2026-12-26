@@ -88,7 +88,11 @@ data class Placement(val node: DockNode, val bounds: DockRect, val window: DockW
 data class RailFlow(val vertical: Boolean, val lanes: Int)
 
 /** The saved rail orientation and lane count are initial sizing hints, never limits on the live grid. */
-data class RailMetrics(val toolCount: Int = 6, val sliderLength: Int = 175) {
+data class RailMetrics(
+    val toolCount: Int = 6,
+    val sliderLength: Int = 175,
+    val wrapTools: Boolean = false,
+) {
     private val tools get() = toolCount.coerceAtLeast(1)
 
     fun flow(rail: Rail, bounds: DockRect): RailFlow {
@@ -116,7 +120,19 @@ data class RailMetrics(val toolCount: Int = 6, val sliderLength: Int = 175) {
             val a = preferred(node.first, axis, cross)
             val b = preferred(node.second, axis, cross)
             if (a == null && b == null) return null
-            return maxOf(a ?: node.first.minimum(axis), b ?: node.second.minimum(axis))
+            val thickness = maxOf(a ?: node.first.minimum(axis), b ?: node.second.minimum(axis))
+            if (wrapTools && axis && node.autoSize && node.first is Rail && node.second is Rail &&
+                node.first.vertical && node.second.vertical && DockItem.TOOLS in node.items && DockItem.SLIDERS in node.items
+            ) {
+                // A short window can fit the tools beside one another above the two sliders.
+                // Do this only for the automatic stack. Preserve user-sized splits and saved rail hints.
+                val sliders = if (node.first.item == DockItem.SLIDERS) node.first else node.second
+                val available = cross - sliders.minimum(across = false, cross = thickness) - GUTTER - TAB_GRIP
+                val rows = (available / 32f).toInt().coerceAtLeast(1)
+                val lanes = (1 + (tools - 1) / rows).coerceAtMost(DockItem.TOOLS.maxLanes)
+                return maxOf(thickness, BAR_SIZE + 36f * (lanes - 1))
+            }
+            return thickness
         }
         if (node.isBrushStrip) return BRUSH_STRIP_SIZE
         if (node !is Rail) return null

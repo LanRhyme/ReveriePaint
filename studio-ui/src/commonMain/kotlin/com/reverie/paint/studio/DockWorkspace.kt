@@ -55,7 +55,9 @@ fun DockWorkspace(
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
         val geometry = remember(workspace, maxWidth, maxHeight, toolCount) {
-            DockGeometry(workspace, maxWidth.value, maxHeight.value, rails = RailMetrics(toolCount))
+            DockGeometry(
+                workspace, maxWidth.value, maxHeight.value, rails = RailMetrics(toolCount, wrapTools = true),
+            )
         }
         val input = remember(geometry, scale, focused, cursors) {
             DockInteraction(geometry, focused, cursors) { latestChange(it) }
