@@ -2,10 +2,6 @@
 package com.reverie.paint.ui.painting.workspace
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -16,10 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import com.reverie.paint.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.R
+import com.reverie.paint.studio.DockBrushStrip
+import com.reverie.paint.studio.DockQuickGrid
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -33,7 +31,7 @@ internal fun StudioQuickGrid(
     feedback: String?,
     content: @Composable (Int) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().padding(6.dp)) {
+    DockQuickGrid(count, cell, header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 feedback ?: editLabel, Modifier.weight(1f).padding(horizontal = 5.dp),
@@ -44,17 +42,7 @@ internal fun StudioQuickGrid(
                 Icon(Icons.Rounded.Settings, null, Modifier.size(size), tint)
             }
         }
-        LazyVerticalGrid(
-            GridCells.Adaptive(cell), Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
-        ) {
-            items(count) { index ->
-                Box(contentAlignment = Alignment.Center) { content(index) }
-            }
-        }
-    }
+    }, content = content)
 }
 
 @Composable
@@ -77,22 +65,5 @@ internal fun StudioBrushStrip(
             onClick = onEdit, size = 34.dp, iconSize = 17.dp,
         ) { tint, size -> Icon(Icons.Rounded.Settings, null, Modifier.size(size), tint) }
     }
-    val spacing = Arrangement.spacedBy(3.dp)
-    if (vertical) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            library()
-            LazyColumn(
-                Modifier.weight(1f), verticalArrangement = spacing, horizontalAlignment = Alignment.CenterHorizontally,
-            ) { items(count) { content(it) } }
-            edit()
-        }
-    } else {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            library()
-            LazyRow(
-                Modifier.weight(1f), horizontalArrangement = spacing, verticalAlignment = Alignment.CenterVertically,
-            ) { items(count) { content(it) } }
-            edit()
-        }
-    }
+    DockBrushStrip(vertical, count, library, edit, content)
 }

@@ -2,8 +2,6 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
@@ -48,33 +46,23 @@ private val shortcuts = listOf(
 fun StudioQuickActions(state: StudioState, onCommand: (Command) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val labels = maxWidth >= 312.dp && maxHeight >= 260.dp
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(if (labels) 142.dp else 36.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(shortcuts.size) { index ->
-                val (command, icon) = shortcuts[index]
-                val title = stringResource(command.title)
-                val enabled = state.available(command)
-                val active = command == Command.Mirror && state.viewport.mirrored
-                if (labels) {
-                    RevoTextButton(
-                        { onCommand(command) }, primary = active, enabled = enabled,
-                    ) {
-                        Icon(icon, null, Modifier.size(16.dp))
-                        Text(title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } else {
-                    val hotkey = state.shortcuts.primary(command)
-                    val hint = if (hotkey.isEmpty()) title else "$title  ($hotkey)"
-                    Box(contentAlignment = Alignment.Center) {
-                        ActionIcon(icon, hint, enabled, selected = active.takeIf { command == Command.Mirror }) {
-                            onCommand(command)
-                        }
-                    }
+        DockQuickGrid(shortcuts.size, if (labels) 142.dp else 36.dp) { index ->
+            val (command, icon) = shortcuts[index]
+            val title = stringResource(command.title)
+            val enabled = state.available(command)
+            val active = command == Command.Mirror && state.viewport.mirrored
+            if (labels) {
+                RevoTextButton(
+                    { onCommand(command) }, Modifier.fillMaxWidth(), primary = active, enabled = enabled,
+                ) {
+                    Icon(icon, null, Modifier.size(16.dp))
+                    Text(title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                val hotkey = state.shortcuts.primary(command)
+                val hint = if (hotkey.isEmpty()) title else "$title  ($hotkey)"
+                ActionIcon(icon, hint, enabled, selected = active.takeIf { command == Command.Mirror }) {
+                    onCommand(command)
                 }
             }
         }

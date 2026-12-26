@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -54,61 +53,48 @@ fun StudioQuickBrushes(state: StudioState, flow: RailFlow) {
                 state.tool = if (selected) StudioTool.Brush else StudioTool.Eraser
             }
         }
-        val choices = @Composable {
-            eraser()
-            for (tip in BrushTip.entries) {
-                val active = state.tool == StudioTool.Brush && state.tip == tip
-                ActionIcon(tip.icon, stringResource(tip.title), !state.busy, active) { state.chooseQuickBrush(tip) }
-            }
-        }
-        when {
-            narrow && (flow.vertical || maxHeight > maxWidth) -> {
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    library()
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { choices() }
+        if (narrow) {
+            DockBrushStrip(flow.vertical || maxHeight > maxWidth, BrushTip.entries.size + 1, library) { index ->
+                if (index == 0) eraser() else {
+                    val tip = BrushTip.entries[index - 1]
+                    val active = state.tool == StudioTool.Brush && state.tip == tip
+                    ActionIcon(tip.icon, stringResource(tip.title), !state.busy, active) { state.chooseQuickBrush(tip) }
                 }
             }
-            narrow -> {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        } else {
+            val showSliders = maxWidth >= 220.dp
+            val columns = (maxWidth.value / 136f).toInt().coerceIn(1, 3)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     library()
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) { choices() }
+                    Text(
+                        state.diameterText, modifier = Modifier.weight(1f), color = RevoTheme.colors.subText,
+                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    eraser()
                 }
-            }
-            else -> {
-                val showSliders = maxWidth >= 220.dp
-                val columns = (maxWidth.value / 136f).toInt().coerceIn(1, 3)
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        library()
-                        Text(
-                            state.diameterText, modifier = Modifier.weight(1f), color = RevoTheme.colors.subText,
-                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        eraser()
-                    }
-                    for (row in BrushTip.entries.chunked(columns)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (tip in row) {
-                                RevoTextButton(
-                                    { state.chooseQuickBrush(tip) }, Modifier.weight(1f),
-                                    primary = state.tool == StudioTool.Brush && state.tip == tip, enabled = !state.busy,
-                                ) {
-                                    Icon(tip.icon, null, Modifier.size(16.dp))
-                                    Text(
-                                        stringResource(tip.title), fontSize = 12.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                for (row in BrushTip.entries.chunked(columns)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (tip in row) {
+                            RevoTextButton(
+                                { state.chooseQuickBrush(tip) }, Modifier.weight(1f),
+                                primary = state.tool == StudioTool.Brush && state.tip == tip, enabled = !state.busy,
+                            ) {
+                                Icon(tip.icon, null, Modifier.size(16.dp))
+                                Text(
+                                    stringResource(tip.title), fontSize = 12.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
-                    if (showSliders) {
-                        Box(Modifier.fillMaxWidth().height(42.dp)) {
-                            StudioSliders(state, RailFlow(vertical = false, lanes = 1))
-                        }
+                }
+                if (showSliders) {
+                    Box(Modifier.fillMaxWidth().height(42.dp)) {
+                        StudioSliders(state, RailFlow(vertical = false, lanes = 1))
                     }
                 }
             }

@@ -3,16 +3,18 @@
 
 package com.reverie.paint.studio
 
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoIconButton
 import kotlin.test.*
 
 class StudioQuickPanelsSceneTest {
@@ -62,6 +64,16 @@ class StudioQuickPanelsSceneTest {
             render()
         }
 
+        fun scrollTo(index: Int) {
+            fun find(node: SemanticsNode): SemanticsNode? {
+                if (SemanticsActions.ScrollToIndex in node.config) return node
+                return node.children.firstNotNullOfOrNull(::find)
+            }
+            val list = assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) })
+            assertTrue(list.config[SemanticsActions.ScrollToIndex].action?.invoke(index) == true)
+            render()
+        }
+
         override fun close() = scene.close()
     }
 
@@ -88,6 +100,58 @@ class StudioQuickPanelsSceneTest {
                 state.busy = true
                 panel.render()
                 assertTrue(SemanticsProperties.Disabled in panel.control(Command.Undo.title).config)
+            }
+        }
+    }
+
+    @Test fun anEmptyEditableGridCanPopulateAndScrollWithoutMovingItsHeader() {
+        var count by mutableIntStateOf(0)
+        var chosen = -1
+        Panel(260, 170) {
+            DockQuickGrid(count, 38.dp, header = {
+                RevoIconButton("edit $count", { count = 120 }, size = 28.dp) { _, _ -> }
+            }) { index ->
+                RevoIconButton("item $index", { chosen = index }, size = 38.dp) { _, _ -> }
+            }
+        }.use { panel ->
+            val edit = panel.control("edit 0")
+            val bounds = edit.boundsInRoot
+            assertEquals(6f, bounds.top)
+            panel.click(edit)
+            val first = panel.control("item 0").boundsInRoot
+            assertEquals(bounds.bottom + 4f, first.top)
+            assertEquals(first.right + 4f, panel.control("item 1").boundsInRoot.left)
+            panel.scrollTo(119)
+            panel.click(panel.control("item 119"))
+            assertEquals(119, chosen)
+            assertEquals(bounds, panel.control("edit 120").boundsInRoot)
+        }
+    }
+
+    @Test fun scrollingLongBrushStripsKeepsBothManagementButtonsPinned() {
+        for (vertical in listOf(true, false)) {
+            val clicks = mutableListOf<Int>()
+            Panel(if (vertical) 48 else 220, if (vertical) 220 else 48) {
+                DockBrushStrip(
+                    vertical, count = 100,
+                    library = { RevoIconButton("open", { clicks += -1 }, size = 38.dp) { _, _ -> } },
+                    manage = { RevoIconButton("edit", { clicks += -2 }, size = 34.dp) { _, _ -> } },
+                ) { index ->
+                    RevoIconButton("brush $index", { clicks += index }, size = 34.dp) { _, _ -> }
+                }
+            }.use { panel ->
+                val start = panel.control("open").boundsInRoot
+                val end = panel.control("edit").boundsInRoot
+                val first = panel.control("brush 0").boundsInRoot
+                val next = panel.control("brush 1").boundsInRoot
+                assertEquals(3f, if (vertical) next.top - first.bottom else next.left - first.right)
+                panel.scrollTo(99)
+                panel.click(panel.control("brush 99"))
+                assertEquals(start, panel.control("open").boundsInRoot)
+                assertEquals(end, panel.control("edit").boundsInRoot)
+                panel.click(panel.control("open"))
+                panel.click(panel.control("edit"))
+                assertEquals(listOf(99, -1, -2), clicks)
             }
         }
     }
