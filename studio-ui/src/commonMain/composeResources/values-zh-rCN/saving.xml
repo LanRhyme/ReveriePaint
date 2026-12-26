@@ -1,0 +1,5 @@
+<resources>
+    <string name="file_issue_changed">磁盘上的文件已发生变化，请另存为其他文件以保留两个版本</string>
+    <string name="settings_issue">工作区、色板或其他偏好保存失败。取消后可以继续编辑或在退出前导出色板</string>
+    <string name="settings_close">仍然关闭</string>
+</resources>

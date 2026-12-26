@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
@@ -46,6 +47,7 @@ internal class DesktopSession(
     private var selection: SelectionDrag? = null
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
     private var savedRevision = 0L
+    private var savedFile: FileVersion? = null
     private var checkpointRevision: Long? = null
     private var recoveredFile: File? = null
     private var recoveryWarning = false
@@ -199,6 +201,7 @@ internal class DesktopSession(
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         clearRecovery(includeRestored = true)
         savedRevision = Core.info().revision
+        savedFile = null
         refresh(reset = true) {
             recovered = false
             target = null
@@ -209,7 +212,9 @@ internal class DesktopSession(
     }
 
     fun open(file: File, restore: Boolean = false) = submit(true) {
+        val beforeOpen = FileVersion.observe(file)
         val writable = DocumentFiles.open(file)
+        savedFile = beforeOpen.takeIf { writable && !restore }
         clearRecovery(includeRestored = recoveredFile != file)
         recoveredFile = file.takeIf { restore }
         savedRevision = if (restore) -1L else Core.info().revision
@@ -269,7 +274,7 @@ internal class DesktopSession(
                     done()
                 }
             } else {
-                DocumentFiles.save(file)
+                savedFile = DocumentFiles.saveProject(file, savedFile)
                 clearRecovery(includeRestored = true)
                 savedRevision = Core.info().revision
                 refresh {

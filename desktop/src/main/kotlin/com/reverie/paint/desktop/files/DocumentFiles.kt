@@ -42,7 +42,16 @@ object DocumentFiles {
 
     @Throws(IOException::class)
     fun save(file: File) {
+        saveProject(file, null)
+    }
+
+    internal fun saveProject(file: File, previous: FileVersion?): FileVersion = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
+        val expected = FileVersion.observe(file)
+        // A deleted destination may be recreated. A replacement that appears during encoding still wins.
+        if (expected.exists && previous != null && previous.path.normalize() == expected.path.normalize()) {
+            previous.checkCurrent()
+        }
         // Save As can point back at an imported project. Never strip its extra data by accident.
         val createdTime = if (file.exists() && file.length() != 0L) {
             reading {
@@ -52,7 +61,7 @@ object DocumentFiles {
         } else null
         val info = Core.info()
         checkCanvas(info.width, info.height, info.layers.size)
-        atomicWrite(file) { stream ->
+        replace(expected) { stream ->
             ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, createdTime) }
         }
     }
@@ -100,7 +109,7 @@ internal fun supported(condition: Boolean) {
 }
 
 internal enum class FileError {
-    EXTENSION, DAMAGED, LIMIT, FEATURES, PSD_FEATURES, SAVE_COPY, TRANSFER, WRITE, RECOVERY,
+    EXTENSION, DAMAGED, LIMIT, FEATURES, PSD_FEATURES, SAVE_COPY, TRANSFER, WRITE, CHANGED, RECOVERY,
 }
 
 internal class FileFailure(val issue: FileError, cause: Throwable?) : IOException(issue.name, cause)
@@ -126,14 +135,21 @@ internal fun <T> fileIO(error: FileError, block: () -> T): T = try {
 private fun <T> reading(block: () -> T): T = fileIO(FileError.DAMAGED, block)
 
 internal fun atomicWrite(file: File, write: (OutputStream) -> Unit): Unit = fileIO(FileError.WRITE) {
-    val path = file.toPath().toAbsolutePath()
+    replace(FileVersion.observe(file), write)
+}
+
+private fun replace(target: FileVersion, write: (OutputStream) -> Unit): FileVersion {
+    val path = target.path
     if (Files.isSymbolicLink(path) || Files.isDirectory(path)) fail(FileError.WRITE)
     val temp = Files.createTempFile(path.parent, ".reverie-", ".tmp")
     try {
         Files.newOutputStream(temp).buffered().use(write)
         FileChannel.open(temp, WRITE).use { it.force(true) }
+        val replacement = target.replacement(temp)
+        target.checkCurrent()
         // If the filesystem lacks atomic replacement, leave the original alone.
         Files.move(temp, path, ATOMIC_MOVE, REPLACE_EXISTING)
+        return replacement
     } finally {
         Files.deleteIfExists(temp)
     }

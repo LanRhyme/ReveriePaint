@@ -325,6 +325,22 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun preferencesFailureAlwaysRequiresAnExplicitDecisionEvenOnRetry() {
+        File(directory, "settings.properties").mkdir()
+        repeat(2) {
+            event {
+                controller.modal = null
+                controller.execute(Command.Close)
+            }
+            waitForIo()
+            assertSame(Modal.SettingsFailure, controller.modal)
+            assertFalse(exited)
+        }
+        event { controller.discardSettingsAndClose() }
+        assertTrue(closed.await(10, TimeUnit.SECONDS))
+    }
+
+    @Test
     fun savingBeforeCloseRunsTheContinuationOnlyOnSuccess() {
         val project = File(directory, "draft.ora")
         event { session.save(project) }
@@ -645,6 +661,45 @@ class DesktopSessionTest {
         waitForIo()
         assertFalse(state.document.modified)
         assertEquals(0, pixel(100, 100))
+    }
+
+    @Test
+    fun savingRejectsExternalChangesButASeparateCopyCanStillBeSaved() {
+        fun save(file: File) {
+            event { session.save(file) }
+            waitForIo()
+            assertNull(session.error)
+        }
+        val original = File(directory, "工作.ora")
+        val external = File(directory, "other.ora")
+        val copy = File(directory, "copy.ora")
+        save(original)
+        save(original)
+        edit { command(Command.AddLayer) }
+        save(external)
+        event { session.open(original) }
+        waitForIo()
+        assertNull(session.error)
+        edit {
+            down(77f, 89f, 1f, StudioTool.Brush)
+            up()
+        }
+        external.copyTo(original, overwrite = true)
+        var completed = false
+        event { session.save(original) { completed = true } }
+        waitForIo()
+        assertNotNull(session.error)
+        assertFalse(completed)
+        assertTrue(state.document.modified)
+        assertEquals(original, session.target)
+        assertContentEquals(external.readBytes(), original.readBytes())
+        event { session.error = null }
+        save(copy)
+        assertContentEquals(external.readBytes(), original.readBytes())
+        assertFalse(state.document.modified)
+        event { session.open(copy) }
+        waitForIo()
+        assertEquals(state.ink, pixel(77, 89))
     }
 
     @Test

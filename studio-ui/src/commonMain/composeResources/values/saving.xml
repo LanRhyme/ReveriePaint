@@ -1,0 +1,5 @@
+<resources>
+    <string name="file_issue_changed">The file changed on disk. Save to a different file to keep both versions.</string>
+    <string name="settings_issue">Could not save your workspace, palettes or other preferences. Cancel to keep editing or export your colors before closing.</string>
+    <string name="settings_close">Close anyway</string>
+</resources>

@@ -27,5 +27,6 @@ private fun fileMessage(issue: FileError) = when (issue) {
     FileError.SAVE_COPY -> Res.string.file_issue_save_copy
     FileError.TRANSFER -> Res.string.file_issue_transfer
     FileError.WRITE -> Res.string.file_issue_write
+    FileError.CHANGED -> Res.string.file_issue_changed
     FileError.RECOVERY -> Res.string.file_issue_recovery
 }

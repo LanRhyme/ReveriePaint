@@ -154,7 +154,6 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)
             setProperty("shortcuts", state.shortcuts.encode())
-            state.palettes.selectedId?.let { setProperty("palette_id", it) }
             setProperty("recent_colors", state.palettes.recent.joinToString(","))
             setProperty("gradient_fade", state.fadeToTransparent.toString())
             setProperty("frames_background", state.flipbook.pin.toString())
@@ -191,12 +190,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             directory?.let { setProperty("directory", it.absolutePath) }
             recent.forEachIndexed { i, entry -> setProperty("recent_$i", entry.path) }
         }
-        val bytes = ByteArrayOutputStream()
-        bytes.writer(Charsets.UTF_8).use { values.store(it, null) }
-        if (bytes.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
         try {
             Files.createDirectories(file.toPath().parent)
             paletteStore.save(state.palettes)
+            state.palettes.selectedId?.let { values.setProperty("palette_id", it) }
+            val bytes = ByteArrayOutputStream()
+            bytes.writer(Charsets.UTF_8).use { values.store(it, null) }
+            if (bytes.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             atomicWrite(file) { bytes.writeTo(it) }
         } catch (error: SecurityException) {
             throw IOException(error)

@@ -229,6 +229,58 @@ class DesktopPreferencesTest {
         assertNull(next.palettes.current)
     }
 
+    @Test fun twoInstancesKeepIndependentAdditionsAndResolveLocalSelectionAfterAnIdCollision() {
+        val first = DesktopPreferences(root)
+        val second = DesktopPreferences(root)
+        val a = StudioState().also { first.restore(it) }
+        val b = StudioState().also { second.restore(it) }
+        assertTrue(a.palettes.create("A", listOf("#000000")))
+        assertTrue(b.palettes.create("B", listOf("#FFFFFF")))
+        assertEquals(a.palettes.selectedId, b.palettes.selectedId)
+        first.save(a)
+        second.save(b)
+        val restored = StudioState()
+        DesktopPreferences(root).restore(restored)
+        assertEquals(listOf("A", "B"), restored.palettes.users.map { it.name })
+        assertEquals("#FFFFFF", restored.palettes.current?.colors?.single())
+        assertEquals(2, restored.palettes.users.map { it.id }.distinct().size)
+        second.save(b)
+        assertEquals(2, b.palettes.users.size)
+    }
+
+    @Test fun concurrentPaletteEditsSurviveEachOtherAndUnrelatedDeletionsDoNotReappear() {
+        val original = StudioState()
+        assertTrue(original.palettes.create("Remove"))
+        assertTrue(original.palettes.create("Edit"))
+        DesktopPreferences(root).save(original)
+        val first = DesktopPreferences(root)
+        val second = DesktopPreferences(root)
+        val a = StudioState().also { first.restore(it) }
+        val b = StudioState().also { second.restore(it) }
+        assertTrue(a.palettes.add(Color.Red))
+        assertTrue(a.palettes.select(a.palettes.users.first().id))
+        assertTrue(a.palettes.delete())
+        assertTrue(b.palettes.add(Color.Blue))
+        first.save(a)
+        second.save(b)
+        val restored = StudioState()
+        DesktopPreferences(root).restore(restored)
+        assertEquals(listOf("#FF0000", "#0000FF"), restored.palettes.users.map { it.colors.single() })
+        assertEquals("#0000FF", restored.palettes.current?.colors?.single())
+    }
+
+    @Test fun aCorruptLibraryCreatedWhileRunningCannotBeReplaced() {
+        val preferences = DesktopPreferences(root)
+        val state = StudioState().also { preferences.restore(it) }
+        val archive = root.resolve("palettes.properties")
+        val bad = "version=1\ncount=1\nid_0=a\ncolors_0=\nname_0=".encodeToByteArray() + 0xff.toByte()
+        archive.writeBytes(bad)
+        assertTrue(state.palettes.create("Blue", listOf("#0000FF")))
+        assertFailsWith<IOException> { preferences.save(state) }
+        assertContentEquals(bad, archive.readBytes())
+        assertEquals("Blue", state.palettes.current?.name)
+    }
+
     @Test fun unknownPaletteVersionsCannotBeOverwrittenByAnOlderSession() {
         val archive = root.resolve("palettes.properties")
         val original = "version=9\ncount=1\n"

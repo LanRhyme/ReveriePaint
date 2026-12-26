@@ -534,6 +534,23 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `a different program updating or creating the destination during encoding wins`() {
+        for (exists in listOf(true, false)) {
+            val target = File(directory, "更新 $exists.png")
+            if (exists) target.writeText("old")
+            val error = assertFailsWith<FileFailure> {
+                atomicWrite(target) {
+                    it.write(ByteArray(20))
+                    target.writeText("external edit")
+                }
+            }
+            assertEquals(FileError.CHANGED, error.issue)
+            assertEquals("external edit", target.readText())
+        }
+        assertTrue(directory.listFiles()!!.none { it.extension == "tmp" })
+    }
+
+    @Test
     fun `a failed write does not change the target or leave temporary files`() {
         val file = File(directory, "稿.ora")
         file.writeText("unchanged")

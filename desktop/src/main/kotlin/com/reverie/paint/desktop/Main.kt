@@ -133,6 +133,11 @@ internal fun DesktopDialogs(controller: DesktopController) {
     val dismiss = { controller.modal = null }
     when (val dialog = controller.modal) {
         null -> Unit
+        Modal.SettingsFailure -> RevoConfirmDialog(
+            stringResource(Res.string.workspace_error), stringResource(Res.string.settings_issue),
+            stringResource(Res.string.settings_close), stringResource(Res.string.cancel),
+            onConfirm = controller::discardSettingsAndClose, onDismissRequest = dismiss, isDestructive = true,
+        )
         Modal.Guides -> StudioGuidesDialog(session.state, dismiss)
         Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
         Modal.Reference -> RevoDialogSurface(dismiss, maxWidth = 660.dp) {

@@ -27,6 +27,7 @@ import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.math.roundToInt
 
 internal sealed interface Modal {
+    data object SettingsFailure : Modal
     data object New : Modal
     data object Crop : Modal
     data object Guides : Modal
@@ -63,7 +64,6 @@ internal class DesktopController(
     var choosing by mutableStateOf(false)
         private set
     private var previousPlacement = WindowPlacement.Floating
-    private var settingsFailed = false
     val name get() = if (session.recovered) labels.recovered else session.source?.name ?: labels.untitled
     val title get() = if (state.document.modified) "$name *" else name
     private val blocked get() = modal != null || choosing || session.error != null ||
@@ -356,13 +356,16 @@ internal class DesktopController(
             windowState.placement == WindowPlacement.Fullscreen && previousPlacement == WindowPlacement.Maximized
         try {
             prefs.save(state)
-        } catch (failure: IOException) {
-            if (!settingsFailed) {
-                settingsFailed = true
-                session.error = SessionError(Res.string.workspace_error, failure)
-                return
-            }
+        } catch (_: IOException) {
+            modal = Modal.SettingsFailure
+            return
         }
+        session.prepareClose(exit)
+    }
+
+    fun discardSettingsAndClose() {
+        if (modal != Modal.SettingsFailure) return
+        modal = null
         session.prepareClose(exit)
     }
 }
