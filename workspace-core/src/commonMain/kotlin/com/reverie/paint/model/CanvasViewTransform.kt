@@ -4,23 +4,13 @@
 
 package com.reverie.paint.model
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
-/**
- * 画布视图变换: 文档坐标 / 渲染位图坐标 <-> 视图(屏幕)坐标。
- *
- * 与 ui 层 [imageToWidget] / [widgetToImage] 使用同一套公式 (见 CanvasView.kt),
- * 区别在于:
- *  - 视图参数缓存在对象里, 三角函数只在参数变化时算一次;
- *  - 结果通过 `out` 数组写出, 调用方每帧批量变换点 (镜像笔迹 / 对称光标 /
- *    脏区失效) 时不产生任何分配 (AGENTS.md §4 热路径零分配)。
- *
- * 纯 Kotlin 实现, 无 Android 依赖, 可 JVM 单测。
- */
 /**
  * 视图翻转时补偿平移量, 使翻转**前后视图中心看到的是同一处内容** (CSP 的行为)。
  *
@@ -67,7 +57,7 @@ fun viewFlipMirroredPan(
 ) {
     val sx = if (flipX) -1f else 1f
     val sy = if (flipY) -1f else 1f
-    val twoTheta = Math.toRadians((rotationDeg * 2.0))
+    val twoTheta = rotationDeg * 2.0 * (PI / 180.0)
     val cos2 = cos(twoTheta).toFloat()
     val sin2 = sin(twoTheta).toFloat()
     // cos²θ = (1 + cos2θ)/2, sin²θ = (1 - cos2θ)/2, cosθ·sinθ = sin2θ/2
@@ -80,6 +70,10 @@ fun viewFlipMirroredPan(
     out[1] = m01 * panX + m11 * panY
 }
 
+/**
+ * 画布视图变换。文档、渲染位图和视口均以各自的像素为单位。
+ * 缓存旋转、缩放和镜像矩阵，调用方复用输出数组，避免逐采样点分配。
+ */
 class CanvasViewTransform {
 
     // ---- 输入参数 (上一次 update 的值) ----
@@ -175,7 +169,7 @@ class CanvasViewTransform {
         scale = (zoom * fitScale).coerceAtLeast(0.001f)
         signX = if (flipX) -1f else 1f
         signY = if (flipY) -1f else 1f
-        val radians = Math.toRadians(rotation.toDouble())
+        val radians = rotation * (PI / 180.0)
         cosR = cos(radians).toFloat()
         sinR = sin(radians).toFloat()
         bmpPerDocX = bw.toFloat() / dw

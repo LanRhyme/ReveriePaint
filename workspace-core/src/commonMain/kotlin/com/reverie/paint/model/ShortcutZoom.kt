@@ -2,7 +2,7 @@
 package com.reverie.paint.model
 
 /** View-local coordinates, before cursor prediction. A repeat belongs to the original key press. */
-internal class ShortcutZoom {
+class ShortcutZoom {
     private var x = Float.NaN
     private var y = Float.NaN
     private var liftedAt = 0L

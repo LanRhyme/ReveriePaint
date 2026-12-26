@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -26,7 +27,7 @@ enum class CanvasViewportStep(val command: String, private val factor: Float, pr
         // 与 CanvasTouchView 的手势范围一致，边界处必须用实际倍率补偿平移。
         val nextZoom = if (factor == 1f) zoom else (zoom * factor).coerceIn(minimumZoom, 128f)
         val ratio = nextZoom / zoom
-        val radians = Math.toRadians(degrees.toDouble())
+        val radians = degrees * (PI / 180.0)
         val c = cos(radians).toFloat()
         val s = sin(radians).toFloat()
         val nextPanX = ratio * (panX * c - panY * s)

@@ -77,7 +77,13 @@ data class Divider(val split: Split, val area: DockRect, val grip: DockRect, val
     }
 }
 
-data class Placement(val node: DockNode, val bounds: DockRect, val window: DockWindow?)
+data class Placement(val node: DockNode, val bounds: DockRect, val window: DockWindow?) {
+    /** The area below a tab header, in workspace dp. A tiny viewport can have no body yet. */
+    val tabBody: DockRect get() {
+        val header = min(HANDLE_HEIGHT, bounds.h)
+        return bounds.copy(y = bounds.y + header, h = bounds.h - header)
+    }
+}
 
 data class RailFlow(val vertical: Boolean, val lanes: Int)
 
@@ -149,6 +155,17 @@ class DockGeometry(
     }
 
     fun preview(next: Workspace) = DockGeometry(next, width, height, floatingArea, rails)
+
+    /** The viewport keeps its place even when another tab in its group is active. */
+    val viewport: Placement get() = cells.single { DockItem.CANVAS in it.node.items }
+
+    /** The main dock has level zero. Floating windows are ordered back to front. */
+    fun level(window: DockWindow?): Float =
+        if (window == null) 0f else (workspace.windows.indexOf(window) + 1).toFloat()
+
+    /** Use the same occluders for hit testing, color drops and native canvas clipping. */
+    fun windowsInFrontOf(window: DockWindow?): List<Placement> =
+        if (window == null) floating else floating.subList(workspace.windows.indexOf(window) + 1, floating.size)
 
     private fun place(node: DockNode, rect: DockRect, window: DockWindow?) {
         if (node !is Split) {

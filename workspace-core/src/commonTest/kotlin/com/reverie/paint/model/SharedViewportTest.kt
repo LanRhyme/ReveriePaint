@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.model
+
+import kotlin.test.*
+
+class SharedViewportTest {
+    private val width = 1235
+    private val height = 729
+    private val fit = checkNotNull(CanvasFit.scale(width, height, 1920, 1080, toEdges = false))
+
+    private fun projection(view: CanvasViewportTransform, mirrored: Boolean) = CanvasViewTransform().apply {
+        update(width, height, view.panX, view.panY, view.zoom, fit, view.rotation, 1920, 1080, 1920, 1080, mirrored)
+    }
+
+    @Test fun zoomStaysUnderThePointerInRotatedAndMirroredViews() {
+        val x = 433.25f
+        val y = 273.75f
+        for (mirror in listOf(false, true)) {
+            val original = CanvasViewportTransform(1.7f, -37f, 132f, -42f)
+            val point = FloatArray(2)
+            projection(original, mirror).screenToDoc(x, y, point)
+            val keys = ShortcutZoom()
+            keys.point(x, y, width, height)
+            val next = with(original) {
+                assertNotNull(keys.step(zoom, rotation, panX, panY, width, height, 0L, increase = true, repeat = false))
+            }
+            projection(next, mirror).docToScreen(point[0], point[1], point)
+            assertEquals(x, point[0], .001f)
+            assertEquals(y, point[1], .001f)
+        }
+    }
+
+    @Test fun shortcutResetsAfterFocusLossOrAChangeOfCanvasBounds() {
+        val keys = ShortcutZoom()
+        keys.point(20f, 20f, width + 1, height)
+        fun zoom(repeat: Boolean) = keys.step(1f, 0f, 0f, 0f, width, height, 0L, true, repeat)
+        assertEquals(CanvasViewportTransform(1.2f, 0f, 0f, 0f), zoom(false))
+        keys.reset()
+        assertNull(zoom(true))
+    }
+
+    @Test fun quickRotationAndMirrorKeepTheSameDocumentPointAtTheCenter() {
+        val original = CanvasViewportTransform(1.7f, 37f, -42f, 99f)
+        val point = FloatArray(2)
+        projection(original, false).screenToDoc(width / 2f, height / 2f, point)
+        val rotated = with(original) {
+            assertNotNull(CanvasViewportStep.ROTATE_CW.apply(zoom, rotation, panX, panY, locked = false))
+        }
+        val pan = FloatArray(2)
+        viewFlipMirroredPan(rotated.panX, rotated.panY, rotated.rotation, true, false, pan)
+        projection(rotated.copy(panX = pan[0], panY = pan[1]), true).docToScreen(point[0], point[1], point)
+        assertEquals(width / 2f, point[0], .001f)
+        assertEquals(height / 2f, point[1], .001f)
+        assertNull(CanvasFit.scale(0, height, 1920, 1080, toEdges = false))
+    }
+}

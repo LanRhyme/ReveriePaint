@@ -4,7 +4,7 @@
 
 package com.reverie.paint.model
 
-internal object CanvasFit {
+object CanvasFit {
     private const val INSET_FACTOR = 0.88f
 
     /** Zoom is relative to fit. On infinite canvases keep at least one screen pixel per eight

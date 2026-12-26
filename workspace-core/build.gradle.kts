@@ -13,7 +13,19 @@ kotlin {
     }
     jvm("desktop")
 
+    applyDefaultHierarchyTemplate()
     sourceSets {
+        // Android supplies org.json at runtime. Desktop adds it only to the JVM target.
+        val jvmSharedMain by creating {
+            dependsOn(commonMain.get())
+        }
+        val androidMain by getting {
+            dependsOn(jvmSharedMain)
+        }
+        val desktopMain by getting {
+            dependsOn(jvmSharedMain)
+            dependencies { implementation("org.json:json:20240303") }
+        }
         commonTest.dependencies { implementation(kotlin("test")) }
     }
 }

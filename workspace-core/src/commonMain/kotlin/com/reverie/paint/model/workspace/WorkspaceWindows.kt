@@ -2,24 +2,11 @@
 package com.reverie.paint.model.workspace
 
 /** A hidden brush library can still be used without changing the locked dock tree. */
-internal val Workspace.needsBrushPopup: Boolean
+val Workspace.needsBrushPopup: Boolean
     get() = locked && DockItem.BRUSH !in items
 
-/** The opening ID is a one-shot navigation request. The popup stays open until dismissed. */
-internal sealed interface LayerPanelRoute {
-    data object Closed : LayerPanelRoute
-    data object Layers : LayerPanelRoute
-    data class Detail(val pendingId: Long?) : LayerPanelRoute
-    data class Filters(val indices: List<Int>, val category: String? = null) : LayerPanelRoute
-
-    fun showsPopup(studio: Boolean): Boolean = this != Closed && (!studio || this != Layers)
-
-    fun consumeDetail(id: Long): LayerPanelRoute =
-        if (this is Detail && pendingId == id) Detail(null) else this
-}
-
 /** Capture the pointer once at activation. Subsequent stylus moves must not move the picker. */
-internal data class PaletteAnchor(val xPx: Float? = null, val yPx: Float? = null) {
+data class PaletteAnchor(val xPx: Float? = null, val yPx: Float? = null) {
     fun bounds(canvas: DockRect, area: DockRect, density: Float): DockRect {
         val scale = density.takeIf { it.isFinite() && it > 0f } ?: 1f
         val cx = canvas.x + (xPx?.takeIf { it.isFinite() }?.div(scale) ?: (canvas.w / 2))
@@ -29,7 +16,7 @@ internal data class PaletteAnchor(val xPx: Float? = null, val yPx: Float? = null
 }
 
 /** Only [layout] is saved in the studio JSON. Legacy preferences and held shortcuts are independent. */
-internal data class WorkspaceWindows(
+data class WorkspaceWindows(
     val layout: Workspace = Workspace.default(),
     private val legacyOpen: Set<DockItem> = emptySet(),
     val temporaryColor: PaletteAnchor? = null,
@@ -61,7 +48,7 @@ internal data class WorkspaceWindows(
 }
 
 /** Document changes can add/remove the timeline even when manual layout editing is locked. */
-internal fun Workspace.forAnimationDocument(animated: Boolean): Workspace {
+fun Workspace.forAnimationDocument(animated: Boolean): Workspace {
     if (animated == (DockItem.TIMELINE in items)) return this
     val editable = if (locked) copy(locked = false) else this
     val next = if (animated) editable.focus(DockItem.TIMELINE) else editable.hide(DockItem.TIMELINE)

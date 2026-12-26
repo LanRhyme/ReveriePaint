@@ -47,16 +47,15 @@ internal class StudioFrame(
     var moving by mutableStateOf<DockNode?>(null)
     var source = DockRect(0f, 0f, 0f, 0f)
     var travel by mutableStateOf(source)
-    val viewport = geometry.cells.single { DockItem.CANVAS in it.node.items }
+    val viewport = geometry.viewport
+    private val foreground = geometry.windowsInFrontOf(viewport.window)
     val canvasVisible = layout.visible(DockItem.CANVAS)
-    val body = viewport.bounds.run {
-        copy(y = y + HANDLE_HEIGHT, h = (h - HANDLE_HEIGHT).coerceAtLeast(1f))
-    }
+    // The native canvas needs a non-zero size even during a transient collapse.
+    val body = viewport.tabBody.run { if (h < 1f) copy(h = 1f) else this }
 
     val paletteBounds = temporaryColor?.bounds(body, geometry.floatingArea, scale)
 
-    fun level(window: DockWindow?): Float =
-        if (window == null) 0f else (layout.windows.indexOf(window) + 1).toFloat()
+    fun level(window: DockWindow?) = geometry.level(window)
 
     fun origin(rect: DockRect) = IntOffset(
         (inset.x + rect.x * scale).roundToInt(),
@@ -72,8 +71,8 @@ internal class StudioFrame(
         val local = toCanvas(p)
         if (!canvasVisible || local.x !in 0f..(body.w * scale) || local.y !in 0f..(body.h * scale)) return false
         if (paletteBounds?.contains(local.x / scale + body.x, local.y / scale + body.y) == true) return false
-        return geometry.floating.none {
-            level(it.window) > canvasLevel && it.bounds.contains(local.x / scale + body.x, local.y / scale + body.y)
+        return foreground.none {
+            it.bounds.contains(local.x / scale + body.x, local.y / scale + body.y)
         }
     }
 
@@ -88,7 +87,7 @@ internal class StudioFrame(
             clips[i++] = root.y + inset.y + (rect.y + rect.h + pad) * scale
         }
         // Docked siblings and our own title bar are outside the viewport, including when floated.
-        geometry.floating.forEach { if (level(it.window) > canvasLevel) add(it.bounds, 8f) }
+        foreground.forEach { add(it.bounds, 8f) }
         paletteBounds?.let { add(it, 8f) }
         return UiClipSnapshot.copyOf(clips, i / 4, MAX_WORKSPACE_CLIPS)
     }
