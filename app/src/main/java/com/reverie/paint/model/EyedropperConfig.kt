@@ -86,9 +86,29 @@ fun computeEyedropperOffsetYDp(
     }
 }
 
+private const val RED_WEIGHT = 0.2126f
+private const val GREEN_WEIGHT = 0.7152f
+private const val BLUE_WEIGHT = 0.0722f
+private const val CROSSHAIR_THRESHOLD = 0.5f
+
 /** 根据下方采样色感知亮度决定中心准星使用黑色(true)还是白色(false); 透明像素默认用黑色 */
 fun shouldUseDarkEyedropperCrosshair(r: Float, g: Float, b: Float, a: Float): Boolean {
     if (a <= 0.05f) return true
-    val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
-    return luminance > 0.5f
+    val luminance = RED_WEIGHT * r + GREEN_WEIGHT * g + BLUE_WEIGHT * b
+    return luminance > CROSSHAIR_THRESHOLD
+}
+
+/** Apply the crosshair threshold to opaque, composited pixels. Output clamps to black/white within one 8-bit step. */
+internal fun crosshairContrastMatrix(): FloatArray {
+    val gain = 255f
+    val r = -gain * RED_WEIGHT
+    val g = -gain * GREEN_WEIGHT
+    val b = -gain * BLUE_WEIGHT
+    val bias = 255f * (0.5f + gain * CROSSHAIR_THRESHOLD)
+    return floatArrayOf(
+        r, g, b, 0f, bias,
+        r, g, b, 0f, bias,
+        r, g, b, 0f, bias,
+        0f, 0f, 0f, 1f, 0f,
+    )
 }

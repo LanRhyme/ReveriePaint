@@ -1407,6 +1407,8 @@
     <string name="reference_clear_image">Clear Image</string>
     <string name="reference_canvas_empty">Canvas has no content</string>
     <string name="reference_grayscale">Grayscale</string>
+    <string name="reference_show_viewport">Show viewport frame</string>
+    <string name="reference_center_preview">Straighten and center preview</string>
     <string name="reference_allow_rotate">Allow Rotation</string>
     <string name="reference_flip_h">Flip Horizontal</string>
     <string name="reference_album_title">Album</string>

@@ -337,8 +337,15 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         (bmp.width != v.renderW || bmp.height != v.renderH)
     val sceneW = tiles?.grid?.width ?: if (proxyPlayback) v.renderW else (bmp?.width ?: 0)
     val sceneH = tiles?.grid?.height ?: if (proxyPlayback) v.renderH else (bmp?.height ?: 0)
+    if (sceneW > 0 && sceneH > 0 && v.isInfiniteCanvas) constrainInfiniteCenter()
+    v.referenceViewport?.let { viewport ->
+        if (viewport.updateMain(
+                viewW, viewH, sceneW, sceneH, canvasZoom * canvasFitScale, canvasRotation,
+                canvasPanX, canvasPanY, canvasFlipX, canvasFlipY,
+            )
+        ) v.referenceViewportRevision = System.nanoTime()
+    }
     if (sceneW > 0 && sceneH > 0) {
-        if (v.isInfiniteCanvas) constrainInfiniteCenter()
         val imgW = sceneW.toFloat()
         val imgH = sceneH.toFloat()
         val scale = (canvasZoom * canvasFitScale).coerceAtLeast(0.001f)

@@ -615,6 +615,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         referenceWindowWidth = prefs.getFloat("ref_window_w", 260f)
         referenceWindowHeight = prefs.getFloat("ref_window_h", 300f)
         referenceAllowRotation = prefs.getBoolean("ref_allow_rotation", true)
+        referenceShowViewport = prefs.getBoolean("ref_show_viewport", true)
         hasLegacyReferenceImages = prefs.getInt("ref_images_count", 0) > 0 &&
             File(appContext.filesDir, "ref_images").isDirectory
 

@@ -1383,6 +1383,8 @@
     <string name="reference_clear_image">清除图片</string>
     <string name="reference_canvas_empty">画布暂无内容</string>
     <string name="reference_grayscale">去色</string>
+    <string name="reference_show_viewport">显示视口框</string>
+    <string name="reference_center_preview">预览回正并居中</string>
     <string name="reference_allow_rotate">允许旋转</string>
     <string name="reference_flip_h">水平翻转</string>
     <string name="reference_album_title">相册</string>

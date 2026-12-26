@@ -475,6 +475,10 @@ class PaintViewModel : ViewModel() {
     var referenceAlbumSelectedUris by mutableStateOf<List<android.net.Uri>>(emptyList())
     var referenceIsGrayscale by mutableStateOf(false)
     var referenceAllowRotation by mutableStateOf(true)
+    internal var referenceShowViewport by mutableStateOf(true)
+    // Only the mounted canvas preview subscribes. Panning must not trigger another bitmap snapshot.
+    internal var referenceViewport: ReferenceViewport? = null
+    internal var referenceViewportRevision by mutableLongStateOf(0L)
     var referenceIsFlipped by mutableStateOf(false)
     var referenceActiveTab by mutableIntStateOf(0) // 0: 图片, 1: 画布
     var referenceBarsCollapsed by mutableStateOf(false)

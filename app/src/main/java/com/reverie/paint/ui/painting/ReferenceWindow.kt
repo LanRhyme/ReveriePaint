@@ -21,6 +21,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -416,12 +419,18 @@ fun ReferenceWindow(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clipToBounds()
                 .background(Morandi.canvasBg)
                 .onSizeChanged { viewportSize = it }
                 .pointerInput(vm.referenceAllowRotation, vm.longPressEyedropperEnabled, vm.eyedropperSensitivity) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val canvasTab = vm.referenceActiveTab == 1
+                        val viewport = vm.referenceViewport?.takeIf {
+                            canvasTab && vm.referenceShowViewport && it.beginDrag(down.position.x, down.position.y)
+                        }
+                        var draggingViewport = false
+                        var firstMovement: androidx.compose.ui.input.pointer.PointerEvent? = null
                         var localZoom = if (canvasTab) vm.referenceCanvasZoom else vm.referenceZoom
                         var localRotation = if (canvasTab) vm.referenceCanvasRotation else vm.referenceRotation
                         var localPanX = if (canvasTab) vm.referenceCanvasPanX else vm.referencePanX
@@ -454,11 +463,13 @@ fun ReferenceWindow(
                                         return@withTimeoutOrNull "UP"
                                     }
                                     if (pressed.size >= 2) {
+                                        firstMovement = event
                                         return@withTimeoutOrNull "MULTI"
                                     }
                                     val change = pressed.first()
                                     val dist = (change.position - down.position).getDistance()
                                     if (dist > touchSlop) {
+                                        firstMovement = event
                                         return@withTimeoutOrNull "MOVE"
                                     }
                                 }
@@ -570,9 +581,11 @@ fun ReferenceWindow(
                         }
 
                         while (true) {
-                            val event = awaitPointerEvent()
+                            val event = firstMovement ?: awaitPointerEvent()
+                            firstMovement = null
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) {
+                                if (draggingViewport && !transformStarted) break
                                 val duration = System.currentTimeMillis() - downTime
                                 if (!transformStarted && maxMovement < 12f && duration < 300L) {
                                     val now = System.currentTimeMillis()
@@ -656,6 +669,22 @@ fun ReferenceWindow(
 
                             // Single finger drag
                             val point = pressed.first()
+                            if (viewport != null) {
+                                if (viewport !== vm.referenceViewport || vm.referenceActiveTab != 1) break
+                                if (!draggingViewport && (point.position - down.position).getDistance() <= touchSlop) {
+                                    continue
+                                }
+                                draggingViewport = true
+                                lastTapTimeMs = 0L
+                                val host = vm.canvasHost
+                                if (host != null && viewport.dragTo(point.position.x, point.position.y)) {
+                                    host.applyViewTransform(
+                                        host.canvasZoom, host.canvasRotation, viewport.targetPanX, viewport.targetPanY,
+                                    )
+                                }
+                                point.consume()
+                                continue
+                            }
                             val delta = point.position - previousSinglePoint
                             previousSinglePoint = point.position
                             maxMovement += kotlin.math.hypot(delta.x, delta.y)
@@ -721,6 +750,7 @@ fun ReferenceWindow(
                 val rev = vm.referenceCanvasRevision
                 if (canvasBmp != null && !canvasBmp.isRecycled) {
                     ReferenceSingleBitmapView(
+                        vm = vm,
                         bitmap = canvasBmp,
                         revision = rev,
                         zoom = vm.referenceCanvasZoom,
@@ -1316,6 +1346,7 @@ private fun ReferenceImagesView(
 
 @Composable
 private fun ReferenceSingleBitmapView(
+    vm: PaintViewModel,
     bitmap: Bitmap,
     revision: Long,
     zoom: Float,
@@ -1390,6 +1421,9 @@ private fun ReferenceSingleBitmapView(
             nativeCanvas.drawBitmap(targetBmp, null, pixelBounds, paint)
             nativeCanvas.restore()
         }
+    }
+    if (vm.referenceShowViewport && drawBmp != null && !drawBmp.isRecycled) {
+        ReferenceViewportOverlay(vm, drawBmp, revision)
     }
 }
 
@@ -1477,8 +1511,31 @@ private fun ReferenceSettingsPopup(
                 modifier = Modifier
                     .width(IntrinsicSize.Max)
                     .widthIn(min = 190.dp, max = 240.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp)
             ) {
+                if (vm.referenceActiveTab == 1) {
+                    RevoDropdownMenuItem(
+                        text = stringResource(R.string.reference_show_viewport),
+                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_crop_frame) },
+                        selected = vm.referenceShowViewport,
+                        onClick = {
+                            vm.referenceShowViewport = !vm.referenceShowViewport
+                            vm.persistReferenceState()
+                        },
+                    )
+                    RevoDropdownMenuItem(
+                        text = stringResource(R.string.reference_center_preview),
+                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_focus_view) },
+                        onClick = {
+                            vm.referenceCanvasRotation = 0f
+                            vm.referenceCanvasPanX = 0f
+                            vm.referenceCanvasPanY = 0f
+                            vm.persistReferenceState()
+                            onDismiss()
+                        },
+                    )
+                }
                 RevoDropdownMenuItem(
                     text = stringResource(R.string.reference_grayscale),
                     leadingIcon = { PaintingMenuIcon(R.drawable.ic_contrast) },

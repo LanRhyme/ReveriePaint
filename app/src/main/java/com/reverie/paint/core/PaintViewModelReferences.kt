@@ -128,6 +128,7 @@ internal fun PaintViewModel.persistProjectReferenceState(updateAnchor: Boolean =
     prefs.edit {
         putFloat("ref_window_w", referenceWindowWidth); putFloat("ref_window_h", referenceWindowHeight)
         putBoolean("ref_allow_rotation", referenceAllowRotation)
+        putBoolean("ref_show_viewport", referenceShowViewport)
         putBoolean("ref_window_collapsed", referenceWindowCollapsed)
         putFloat("ref_window_x", referenceWindowX)
         putFloat("ref_window_y", referenceWindowY)

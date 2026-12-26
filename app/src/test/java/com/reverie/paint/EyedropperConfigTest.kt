@@ -10,6 +10,7 @@ import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
+import com.reverie.paint.model.crosshairContrastMatrix
 import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +18,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EyedropperConfigTest {
+
+    @Test
+    fun `viewport contrast follows crosshair on both sides of the brightness threshold`() {
+        val m = crosshairContrastMatrix()
+        for (rgb in listOf(0x000000, 0xffffff, 0x7f7f7f, 0x808080, 0xff0000, 0x00ff00, 0x0000ff)) {
+            val r = (rgb shr 16).toFloat()
+            val g = (rgb shr 8 and 255).toFloat()
+            val b = (rgb and 255).toFloat()
+            val dark = shouldUseDarkEyedropperCrosshair(r / 255f, g / 255f, b / 255f, 1f)
+            for (i in 0..10 step 5) {
+                val result = m[i] * r + m[i + 1] * g + m[i + 2] * b + m[i + 3] * 255f + m[i + 4]
+                assertEquals(if (dark) 0f else 255f, result.coerceIn(0f, 255f), 0.01f)
+            }
+        }
+    }
 
     @Test
     fun `picker choice applies to toolbar and temporary picks alike`() {
