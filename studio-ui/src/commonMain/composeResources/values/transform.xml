@@ -1,0 +1,24 @@
+<resources>
+    <string name="transform_title">Transform</string>
+    <string name="transform_apply">Apply</string>
+    <string name="transform_reset">Reset transform</string>
+    <string name="transform_layer">Layer · %1$d × %2$d px</string>
+    <string name="transform_selection">Selection · %1$d × %2$d px</string>
+    <string name="transform_preview">Transform preview</string>
+    <string name="transform_hint">Drag to move, corners to scale, circle to rotate.</string>
+    <string name="transform_x">Move X (px)</string>
+    <string name="transform_y">Move Y (px)</string>
+    <string name="transform_scale_x">Scale X (%)</string>
+    <string name="transform_scale_y">Scale Y (%)</string>
+    <string name="transform_rotation">Clockwise (°)</string>
+    <string name="transform_flip_x">Flip horizontally</string>
+    <string name="transform_flip_y">Flip vertically</string>
+    <string name="transform_ccw">Rotate 90° left</string>
+    <string name="transform_cw">Rotate 90° right</string>
+    <string name="transform_snap">Snap to axes, center and 15° turns</string>
+    <string name="transform_grid">Snap to grid and 15° turns</string>
+    <string name="transform_invalid">Move ±32768 px, scale ±1–1600%, rotate ±180°.</string>
+    <string name="transform_outside">Move the frame back onto the canvas to apply.</string>
+    <string name="transform_clip">Anything outside the canvas will be cropped.</string>
+    <string name="transform_bounds">New selection follows the transformed bounds.</string>
+</resources>

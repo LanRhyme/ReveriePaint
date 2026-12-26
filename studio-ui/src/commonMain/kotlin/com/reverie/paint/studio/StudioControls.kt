@@ -333,7 +333,7 @@ fun StudioTopBar(
                 stringResource(Res.string.edit_menu), state,
                 listOf(
                     Command.Undo, Command.Redo, Command.AddLayer, Command.Duplicate, Command.MergeDown,
-                    Command.Clear, Command.FlipLayerH, Command.FlipLayerV,
+                    Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV,
                 ), onCommand,
             )
             CommandMenu(

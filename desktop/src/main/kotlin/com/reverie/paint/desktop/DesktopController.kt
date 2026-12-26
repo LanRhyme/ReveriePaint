@@ -40,7 +40,11 @@ internal sealed interface Modal {
     data object Shortcuts : Modal
     data object Recent : Modal
     data object Reference : Modal
-    class Tone(val preview: DesktopTonePreview) : Modal
+    sealed interface Adjustment : Modal {
+        val preview: DesktopEditPreview<*>
+    }
+    class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
+    class Transform(override val preview: DesktopEditPreview<StudioTransform>) : Adjustment
     data class Preview(val book: Flipbook) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
@@ -70,7 +74,7 @@ internal class DesktopController(
     var modal: Modal?
         get() = activeModal
         set(value) {
-            if (activeModal !== value) (activeModal as? Modal.Tone)?.preview?.close()
+            if (activeModal !== value) (activeModal as? Modal.Adjustment)?.preview?.close()
             activeModal = value
         }
     var choosing by mutableStateOf(false)
@@ -119,12 +123,10 @@ internal class DesktopController(
             Command.RotateLeft -> view.rotate(false)
             Command.RotateRight -> view.rotate(true)
             Command.Mirror -> view.mirror()
-            Command.Tone -> session.settled {
-                if (state.document.editable) {
-                    modal = Modal.Tone(session.tonePreview { failure ->
-                        modal = null
-                        session.error = SessionError(Res.string.engine_rejected, failure)
-                    })
+            Command.Tone, Command.Transform -> session.settled {
+                if (state.available(command)) {
+                    modal = if (command == Command.Tone) Modal.Tone(session.tonePreview(::previewFailure))
+                    else Modal.Transform(session.transformPreview(::previewFailure))
                 }
             }
             Command.Crop -> session.settled { modal = Modal.Crop }
@@ -143,6 +145,11 @@ internal class DesktopController(
             Command.Shortcuts -> modal = Modal.Shortcuts
             else -> session.command(command)
         }
+    }
+
+    private fun previewFailure(failure: Throwable) {
+        modal = null
+        session.error = SessionError(Res.string.engine_rejected, failure)
     }
 
     suspend fun preview(entry: RecentArtwork): ArtworkPreview? = withContext(previewIO) {

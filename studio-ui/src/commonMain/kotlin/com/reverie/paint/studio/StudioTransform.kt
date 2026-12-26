@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.model.DrawingGuideConfig
+import com.reverie.paint.model.TransformSnap
+import kotlin.math.*
+
+/** Signed scale around the center of the selection or canvas, then clockwise rotation and translation in pixels. */
+data class StudioTransform(
+    val tx: Float = 0f,
+    val ty: Float = 0f,
+    val scaleX: Float = 1f,
+    val scaleY: Float = 1f,
+    val rotation: Float = 0f,
+    val nearest: Boolean = false,
+) {
+    val valid: Boolean get() = abs(tx) <= 32768f && abs(ty) <= 32768f && rotation in -180f..180f &&
+        abs(scaleX) in .01f..16f && abs(scaleY) in .01f..16f
+
+    /** Edge contact alone has zero area. Test both pairs of separating axes, including the rotated pair. */
+    fun intersects(document: StudioDocument): Boolean {
+        val width = document.width
+        val height = document.height
+        val source = document.transformSource
+        if (!valid || width <= 0 || height <= 0 || source.width !in 1..width || source.height !in 1..height ||
+            source.x !in 0..width - source.width || source.y !in 0..height - source.height
+        ) return false
+        val w = width * .5
+        val h = height * .5
+        val x = source.x + source.width * .5 + tx - w
+        val y = source.y + source.height * .5 + ty - h
+        val a = source.width * .5 * abs(scaleX)
+        val b = source.height * .5 * abs(scaleY)
+        val radians = rotation * (PI / 180.0)
+        val c = if (abs(rotation) == 90f) 0.0 else cos(radians)
+        val s = if (abs(rotation) == 180f) 0.0 else sin(radians)
+        return abs(x) < w + a * abs(c) + b * abs(s) &&
+            abs(y) < h + a * abs(s) + b * abs(c) &&
+            abs(x * c + y * s) < a + w * abs(c) + h * abs(s) &&
+            abs(y * c - x * s) < b + w * abs(s) + h * abs(c)
+    }
+}
+
+internal val StudioDocument.transformSource get() = selection ?: CanvasArea(0, 0, width, height)
+
+internal fun wrappedRotation(degrees: Float): Float {
+    val result = degrees % 360f
+    return when {
+        result > 180f -> result - 360f
+        result < -180f -> result + 360f
+        else -> result
+    }
+}
+
+/** Immutable placement shared by the painted frame and the gesture that starts on that frame. */
+internal class TransformFrame(
+    private val width: Int,
+    private val height: Int,
+    private val source: CanvasArea,
+    private val value: StudioTransform,
+    size: IntSize,
+    private val dp: Float,
+) {
+    private val margin = min(32f * dp, min(size.width, size.height) * .22f)
+    val fit = min((size.width - 2 * margin) / width, (size.height - 2 * margin) / height)
+    private val extent = Size(width * fit, height * fit)
+    val canvas = Rect(Offset((size.width - extent.width) / 2, (size.height - extent.height) / 2), extent)
+    private val pivot = Offset(source.x + source.width * .5f, source.y + source.height * .5f)
+    val center = canvas.topLeft + (pivot + Offset(value.tx, value.ty)) * fit
+    private val radians = value.rotation * (PI / 180.0)
+    private val u = Offset(cos(radians).toFloat(), sin(radians).toFloat())
+    private val v = Offset(-u.y, u.x)
+    private val half = Offset(source.width * fit / 2, source.height * fit / 2)
+    private val x = u * (half.x * value.scaleX)
+    private val y = v * (half.y * value.scaleY)
+    val corners = listOf(center - x - y, center + x - y, center + x + y, center - x + y)
+    val top = center - v * abs(half.y * value.scaleY)
+    val knob = top - v * min(21f * dp, (margin - 8f * dp).coerceAtLeast(0f))
+    val showCorners = (corners[0] - center).getDistance() >= 15f * dp
+    val showKnob = margin >= 15f * dp && (knob - center).getDistance() >= 15f * dp
+
+    // Source corners stay in this order even when the image is mirrored.
+    enum class Handle { TopLeft, TopRight, BottomRight, BottomLeft, Move, Rotate }
+
+    fun hit(at: Offset): Handle {
+        val radius = 11f * dp
+        if (showKnob && (at - knob).getDistance() <= radius) return Handle.Rotate
+        if (showCorners) {
+            val corner = corners.indices.minBy { (corners[it] - at).getDistanceSquared() }
+            if ((corners[corner] - at).getDistance() <= radius) return Handle.entries[corner]
+        }
+        // Empty preview space stays draggable, even after moving the source out of view.
+        return Handle.Move
+    }
+
+    fun drag(
+        handle: Handle, start: Offset, at: Offset, locked: Boolean, snap: Boolean, grid: DrawingGuideConfig?,
+    ): StudioTransform {
+        val delta = at - start
+        if (delta == Offset.Zero || fit <= 0f) return value
+        return when (handle) {
+            Handle.Move -> {
+                val d = delta / fit
+                val result = if (!snap) null else TransformSnap.snapTranslation(
+                    value.tx, value.ty, d.x, d.y, pivot.x, pivot.y, width, height, 6f * dp / fit, grid,
+                )
+                value.copy(
+                    tx = (result?.tx ?: (value.tx + d.x)).coerceIn(-32768f, 32768f),
+                    ty = (result?.ty ?: (value.ty + d.y)).coerceIn(-32768f, 32768f),
+                )
+            }
+            Handle.Rotate -> {
+                val a = start - center
+                val b = at - center
+                if (b.getDistance() < dp) return value
+                val turn = atan2(a.x * b.y - a.y * b.x, a.dot(b)) * (180 / PI).toFloat()
+                val raw = wrappedRotation(value.rotation + turn)
+                value.copy(rotation = if (snap) TransformSnap.snapRotationDeg(raw) else raw)
+            }
+            else -> scale(handle, delta, locked)
+        }
+    }
+
+    private fun scale(handle: Handle, delta: Offset, locked: Boolean): StudioTransform {
+        fun bounded(next: Float, previous: Float): Float {
+            val sign = if (next == 0f) previous.sign else next.sign
+            return sign * abs(next).coerceIn(.01f, 16f)
+        }
+        val index = handle.ordinal
+        if (locked) {
+            val radius = corners[index] - center
+            val factor = 1f + delta.dot(radius) / radius.getDistanceSquared()
+            return value.copy(
+                scaleX = bounded(value.scaleX * factor, value.scaleX),
+                scaleY = bounded(value.scaleY * factor, value.scaleY),
+            )
+        }
+        val sx = if (index == 0 || index == 3) -1 else 1
+        val sy = if (index < 2) -1 else 1
+        return value.copy(
+            scaleX = bounded(value.scaleX + sx * delta.dot(u) / half.x, value.scaleX),
+            scaleY = bounded(value.scaleY + sy * delta.dot(v) / half.y, value.scaleY),
+        )
+    }
+
+    private fun Offset.dot(other: Offset) = x * other.x + y * other.y
+}
+
+internal enum class TransformField { X, Y, ScaleX, ScaleY, Rotation }
+
+/** Keep intermediate text (e.g. a minus sign) separate from the last usable preview. */
+@Stable
+internal class TransformDraft {
+    private val text = mutableStateMapOf<TransformField, String>()
+    var value by mutableStateOf(StudioTransform())
+        private set
+    var locked by mutableStateOf(true)
+        private set
+    var snap by mutableStateOf(false)
+    val valid get() = text.all { (field, raw) -> parse(field, raw) != null }
+
+    private fun parse(field: TransformField, raw: String): Float? {
+        val input = raw.trim().replace(',', '.')
+        if (input.isEmpty() || input.any { it !in "0123456789+-." }) return null
+        val n = input.toDoubleOrNull() ?: return null
+        return when (field) {
+            TransformField.X, TransformField.Y -> n.takeIf { abs(it) <= 32768 }
+            TransformField.Rotation -> n.takeIf { abs(it) <= 180 }
+            else -> n.takeIf { abs(it) in 1.0..1600.0 }?.div(100)
+        }?.toFloat()
+    }
+
+    fun display(field: TransformField): String {
+        text[field]?.let { return it }
+        val number = when (field) {
+            TransformField.X -> value.tx
+            TransformField.Y -> value.ty
+            TransformField.Rotation -> value.rotation
+            TransformField.ScaleX -> value.scaleX * 100
+            TransformField.ScaleY -> value.scaleY * 100
+        }
+        // Avoid scientific notation near the origin and long float tails while dragging.
+        val fixed = (abs(number).toDouble() * 1000).roundToInt()
+        val sign = if (fixed > 0 && number < 0) "-" else ""
+        val fraction = (fixed % 1000).toString().padStart(3, '0').trimEnd('0')
+        return sign + (fixed / 1000) + if (fraction.isEmpty()) "" else ".$fraction"
+    }
+
+    fun edit(field: TransformField, raw: String) {
+        if (raw.length > 24) return
+        text[field] = raw
+        val n = parse(field, raw) ?: return
+        val t = value
+        value = when (field) {
+            TransformField.X -> t.copy(tx = n)
+            TransformField.Y -> t.copy(ty = n)
+            TransformField.Rotation -> t.copy(rotation = n)
+            TransformField.ScaleX -> if (!locked) t.copy(scaleX = n) else {
+                text.remove(TransformField.ScaleY)
+                t.copy(scaleX = n, scaleY = t.scaleY.sign * abs(n))
+            }
+            TransformField.ScaleY -> if (!locked) t.copy(scaleY = n) else {
+                text.remove(TransformField.ScaleX)
+                t.copy(scaleX = t.scaleX.sign * abs(n), scaleY = n)
+            }
+        }
+    }
+
+    fun update(next: StudioTransform) {
+        if (next.tx != value.tx) text.remove(TransformField.X)
+        if (next.ty != value.ty) text.remove(TransformField.Y)
+        if (next.scaleX != value.scaleX) text.remove(TransformField.ScaleX)
+        if (next.scaleY != value.scaleY) text.remove(TransformField.ScaleY)
+        if (next.rotation != value.rotation) text.remove(TransformField.Rotation)
+        value = next
+    }
+
+    fun constrain(enabled: Boolean) {
+        locked = enabled
+        if (enabled) update(value.copy(scaleY = value.scaleY.sign * abs(value.scaleX)))
+    }
+
+    fun reset() {
+        text.clear()
+        value = StudioTransform()
+        locked = true
+        snap = false
+    }
+}

@@ -187,6 +187,17 @@ internal fun DesktopDialogs(controller: DesktopController) {
             dismiss()
             session.resize(it)
         }
+        is Modal.Transform -> {
+            val preview = dialog.preview
+            StudioTransformDialog(
+                session.state, preview.image, preview::request,
+                apply = {
+                    dismiss()
+                    session.transform(preview.original, it)
+                },
+                dismiss = dismiss,
+            )
+        }
         is Modal.Tone -> {
             val preview = dialog.preview
             StudioToneDialog(

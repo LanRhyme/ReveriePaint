@@ -135,6 +135,61 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun transformPreviewAndDragUseTheSameDocumentCoordinatesAndOnlyCommitOnce() {
+        event { session.create(32, 18, transparent = true) }
+        waitForIo()
+        edit {
+            state.diameter = 4f
+            state.color = Color(0xffff5500)
+            down(8f, 6f, 1f, StudioTool.Brush)
+            up()
+        }
+        val color = pixel(7, 5)
+        assertEquals(0xffff5500.toInt(), color)
+        edit {
+            down(4f, 2f, 1f, StudioTool.Select)
+            move(14f, 10f, 1f)
+            up()
+        }
+        val area = assertNotNull(state.document.selection)
+        event { controller.execute(Command.Transform) }
+        waitForIo()
+        val preview = assertIs<Modal.Transform>(controller.modal).preview
+        val plan = StudioTransform(tx = 10f, ty = 3f)
+        event { preview.request(plan) }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            var ready = false
+            event { ready = !preview.rendering || session.error != null }
+            if (ready) break
+            Thread.sleep(5)
+        }
+        assertNull(session.error)
+        val expected = assertNotNull(preview.image).toPixelMap()
+        assertEquals(0, expected[7, 5].toArgb())
+        assertEquals(color, expected[17, 8].toArgb())
+        assertEquals(color, pixel(7, 5))
+        assertEquals(area, state.document.selection)
+        event {
+            controller.modal = null
+            session.transform(preview.original, plan)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(0, pixel(7, 5))
+        assertEquals(color, pixel(17, 8))
+        assertEquals(area.copy(x = area.x + 10, y = area.y + 3), state.document.selection)
+        edit { command(Command.Undo) }
+        assertEquals(color, pixel(7, 5))
+        assertEquals(0, pixel(17, 8))
+        assertEquals(area, state.document.selection)
+        edit { layer(LayerEdit.AlphaLock(0, true)) }
+        assertFalse(state.available(Command.Transform))
+        event { controller.execute(Command.Transform) }
+        assertNull(controller.modal)
+    }
+
+    @Test
     fun previewUsesLatestRequestAndOnlyApplyTouchesPixelsAndHistory() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()
@@ -157,7 +212,7 @@ class DesktopSessionTest {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (System.nanoTime() < deadline) {
             var ready = false
-            event { ready = preview.image != null || session.error != null }
+            event { ready = !preview.rendering || session.error != null }
             if (ready) break
             Thread.sleep(5)
         }

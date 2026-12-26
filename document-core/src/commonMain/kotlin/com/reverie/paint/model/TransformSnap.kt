@@ -4,6 +4,7 @@
 
 package com.reverie.paint.model
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -59,7 +60,7 @@ object TransformSnap {
             val rawCy = boundsCenterY + startTy + rawDy
             val ox = gridGuide.gridOffsetX.coerceIn(0f, 1f) * docWidth
             val oy = gridGuide.gridOffsetY.coerceIn(0f, 1f) * docHeight
-            val rad = Math.toRadians(gridGuide.gridRotationDeg.toDouble())
+            val rad = gridGuide.gridRotationDeg.toDouble() * (PI / 180.0)
             val cosA = cos(rad)
             val sinA = sin(rad)
             val rx = (rawCx - ox).toDouble()
@@ -84,9 +85,9 @@ object TransformSnap {
             return TransformSnapResult(tx = startTx, ty = startTy)
         }
 
-        val rawDeg = Math.toDegrees(atan2(rawDy.toDouble(), rawDx.toDouble()))
+        val rawDeg = atan2(rawDy.toDouble(), rawDx.toDouble()) * (180.0 / PI)
         val snappedDeg = round(rawDeg / 45.0) * 45.0
-        val snappedRad = Math.toRadians(snappedDeg)
+        val snappedRad = snappedDeg * (PI / 180.0)
         val ux = cos(snappedRad).toFloat()
         val uy = sin(snappedRad).toFloat()
         val proj = rawDx * ux + rawDy * uy

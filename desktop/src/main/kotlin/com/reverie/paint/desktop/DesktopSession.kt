@@ -324,11 +324,24 @@ internal class DesktopSession(
     }
 
     fun tonePreview(onFailure: (Throwable) -> Unit) =
-        DesktopTonePreview(state.document, engine, ::publish, onFailure)
+        DesktopEditPreview<StudioTone>(state.document, engine, ::publish, onFailure) { w, h, tone ->
+            Core.renderTonePreview(w, h, tone.table(), tone.luminance, tone.opacity)
+        }
+
+    fun transformPreview(onFailure: (Throwable) -> Unit) =
+        DesktopEditPreview<StudioTransform>(state.document, engine, ::publish, onFailure) { w, h, plan ->
+            with(plan) { Core.renderTransformPreview(w, h, tx, ty, scaleX, scaleY, rotation, nearest) }
+        }
 
     fun adjust(original: StudioDocument, tone: StudioTone) = edit(true) {
         // Target only the settled document and layer shown in the dialog.
         workerDocument == original && Core.applyTone(tone.table(), tone.luminance, tone.opacity)
+    }
+
+    fun transform(original: StudioDocument, plan: StudioTransform) = edit(true) {
+        workerDocument == original && plan.intersects(original) && with(plan) {
+            Core.applyTransform(tx, ty, scaleX, scaleY, rotation, nearest)
+        }
     }
 
     fun crop(x: Int, y: Int, width: Int, height: Int) = edit(true) { Core.cropCanvas(x, y, width, height) }

@@ -4,39 +4,39 @@ package com.reverie.paint.desktop
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
-import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.TransformPreviewPolicy
 import com.reverie.paint.studio.StudioDocument
-import com.reverie.paint.studio.StudioTone
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 import java.util.concurrent.Executor
-import kotlin.math.roundToInt
 
 /** Requests are made on the EDT. At most one in-flight preview and one replacement are retained. */
-internal class DesktopTonePreview(
+internal class DesktopEditPreview<T : Any>(
     val original: StudioDocument,
     private val engine: Executor,
     private val publish: (() -> Unit) -> Unit,
     private val failed: (Throwable) -> Unit,
+    private val renderPixels: (Int, Int, T) -> ByteArray?,
 ) : AutoCloseable {
     var image by mutableStateOf<ImageBitmap?>(null)
         private set
-    private var queued: StudioTone? = null
-    private var rendering = false
+    private var queued: T? = null
+    var rendering = false
+        private set
     private var closed = false
 
-    fun request(tone: StudioTone) {
+    fun request(plan: T) {
         if (closed) return
         if (rendering) {
-            queued = tone
+            queued = plan
             return
         }
         rendering = true
         engine.execute {
             val result = try {
-                Result.success(render(tone))
+                Result.success(render(plan))
             } catch (failure: Exception) {
                 Result.failure(failure)
             } catch (failure: LinkageError) {
@@ -46,29 +46,28 @@ internal class DesktopTonePreview(
                 rendering = false
                 val replacement = queued
                 queued = null
-                if (closed || (replacement != null && replacement != tone)) {
+                if (closed) {
                     result.getOrNull()?.close()
-                    if (!closed && replacement != null) request(replacement)
                 } else {
+                    // Even when rendering takes longer than the input interval, a continuous drag
+                    // must still show progress. Only the most recent waiting request is started.
                     result.fold({ image = it.asComposeImageBitmap() }, failed)
+                    if (replacement != null && replacement != plan) request(replacement)
                 }
             }
         }
     }
 
     /** Always sample the unmodified document. Only Apply writes pixels or pushes an undo record. */
-    private fun render(tone: StudioTone): Bitmap {
-        val scale = minOf(1f, 512f / maxOf(original.width, original.height))
-        val width = (original.width * scale).roundToInt().coerceAtLeast(1)
-        val height = (original.height * scale).roundToInt().coerceAtLeast(1)
-        val pixels = checkNotNull(
-            Core.renderTonePreview(width, height, tone.table(), tone.luminance, tone.opacity),
-        )
+    private fun render(plan: T): Bitmap {
+        val (width, height) = TransformPreviewPolicy.previewSize(original.width, original.height, maxDim = 512)
+        val pixels = checkNotNull(renderPixels(width, height, plan))
+        check(pixels.size == width * height * 4)
         val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
         val bitmap = Bitmap()
         if (!bitmap.installPixels(info, pixels, width * 4)) {
             bitmap.close()
-            error("Tone preview failed")
+            error("Edit preview failed")
         }
         return bitmap.setImmutable()
     }

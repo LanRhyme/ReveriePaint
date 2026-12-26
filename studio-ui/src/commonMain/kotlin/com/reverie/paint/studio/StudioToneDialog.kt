@@ -99,7 +99,7 @@ fun StudioToneDialog(
             ActionIcon(Icons.Rounded.Close, stringResource(Res.string.cancel), onClick = dismiss)
             Text(
                 stringResource(Res.string.tones_title), Modifier.weight(1f), color = RevoTheme.colors.text,
-                fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             RevoTextButton({ apply(tone) }, primary = true, enabled = !state.busy) {
                 Text(stringResource(Res.string.tones_apply))

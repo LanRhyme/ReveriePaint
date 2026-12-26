@@ -70,6 +70,7 @@ enum class Command(
     Paste("paste", Res.string.paste, "Ctrl+V"),
     Duplicate("layer_duplicate", Res.string.layer_duplicate, "Ctrl+J"),
     MergeDown("layer_merge_down", Res.string.layer_merge_down, "Ctrl+E"),
+    Transform("tool_transform", Res.string.transform_title, "Ctrl+T"),
     FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
     Tone("filter_curves", Res.string.tones_title, "Ctrl+M"),
@@ -217,7 +218,7 @@ class StudioState {
     fun available(command: Command): Boolean = !busy && when (command) {
         Command.Undo -> document.canUndo
         Command.Redo -> document.canRedo
-        Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
+        Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
             document.editable && document.current?.alphaLocked == false
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
         Command.Animation -> document.layers.any { it.visible }

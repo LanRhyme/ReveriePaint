@@ -1,0 +1,24 @@
+<resources>
+    <string name="transform_title">变换</string>
+    <string name="transform_apply">应用</string>
+    <string name="transform_reset">重置变换</string>
+    <string name="transform_layer">图层 · %1$d × %2$d 像素</string>
+    <string name="transform_selection">选区 · %1$d × %2$d 像素</string>
+    <string name="transform_preview">变换预览</string>
+    <string name="transform_hint">拖动预览可平移，拖动角点可缩放，拖动圆点可旋转</string>
+    <string name="transform_x">平移 X (px)</string>
+    <string name="transform_y">平移 Y (px)</string>
+    <string name="transform_scale_x">缩放 X (%)</string>
+    <string name="transform_scale_y">缩放 Y (%)</string>
+    <string name="transform_rotation">顺时针旋转 (°)</string>
+    <string name="transform_flip_x">水平翻转</string>
+    <string name="transform_flip_y">垂直翻转</string>
+    <string name="transform_ccw">向左旋转 90°</string>
+    <string name="transform_cw">向右旋转 90°</string>
+    <string name="transform_snap">吸附到轴线、中线和 15° 旋转角度</string>
+    <string name="transform_grid">吸附到网格和 15° 旋转角度</string>
+    <string name="transform_invalid">平移 ±32768 px，缩放绝对值 1–1600%，角度 ±180°</string>
+    <string name="transform_outside">变换区域完全在画布外，请移回画布再应用</string>
+    <string name="transform_clip">超出画布的部分将被裁掉</string>
+    <string name="transform_bounds">应用后将选择变换区域的矩形外框</string>
+</resources>

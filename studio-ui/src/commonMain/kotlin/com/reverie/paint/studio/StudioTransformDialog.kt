@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isFinite
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toIntSize
+import com.reverie.paint.model.DrawingGuideConfig
+import com.reverie.paint.model.GuideMode
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.*
+
+@Composable
+fun StudioTransformDialog(
+    state: StudioState,
+    preview: ImageBitmap?,
+    requestPreview: (StudioTransform) -> Unit,
+    apply: (StudioTransform) -> Unit,
+    dismiss: () -> Unit,
+) {
+    val document = state.document
+    val source = document.transformSource
+    val draft = remember(state, document.width, document.height, document.current?.id, source) { TransformDraft() }
+    val transform = draft.value
+    val intersects = transform.intersects(document)
+    val grid = state.guides.config.takeIf { it.mode == GuideMode.GRID_2D }
+    val request by rememberUpdatedState(requestPreview)
+    // A published image must never request another preview or invalidate the active gesture.
+    LaunchedEffect(draft, transform) {
+        if (document.width > 0 && document.height > 0) request(transform)
+    }
+    DisposableEffect(state) {
+        state.editingText = true
+        onDispose { state.editingText = false }
+    }
+    val colors = RevoTheme.colors
+    RevoDialogSurface(dismiss, maxWidth = 892.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ActionIcon(Icons.Rounded.Close, stringResource(Res.string.cancel), onClick = dismiss)
+            Text(
+                stringResource(Res.string.transform_title), Modifier.weight(1f).padding(start = 4.dp),
+                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = colors.text,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            ActionIcon(Icons.Rounded.Restore, stringResource(Res.string.transform_reset), onClick = draft::reset)
+            Spacer(Modifier.width(4.dp))
+            RevoTextButton(
+                { apply(transform) }, primary = true,
+                enabled = !state.busy && document.editable && draft.valid && intersects,
+            ) { Text(stringResource(Res.string.transform_apply)) }
+        }
+        Spacer(Modifier.height(12.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            val height = maxHeight.coerceAtMost(446.dp)
+            if (maxWidth >= 584.dp) {
+                Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    TransformPreview(document, draft, preview, grid, Modifier.weight(1.28f).fillMaxHeight())
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        TransformControls(document, draft, grid != null)
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    val previewHeight = height.coerceIn(84.dp, 228.dp)
+                    TransformPreview(document, draft, preview, grid, Modifier.fillMaxWidth().height(previewHeight))
+                    Spacer(Modifier.height(12.dp))
+                    TransformControls(document, draft, grid != null)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val status = when {
+            !draft.valid -> Res.string.transform_invalid
+            !intersects -> Res.string.transform_outside
+            else -> Res.string.transform_clip
+        }
+        Text(
+            stringResource(status), fontSize = 12.sp, lineHeight = 16.sp,
+            color = if (draft.valid && intersects) colors.subText else colors.error,
+            // Reserve both lines to keep the projection still when dragging across a canvas edge.
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TransformControls(document: StudioDocument, draft: TransformDraft, grid: Boolean) {
+    val colors = RevoTheme.colors
+    val selection = document.selection != null
+    val target = if (selection) Res.string.transform_selection else Res.string.transform_layer
+    val source = document.transformSource
+    val value = draft.value
+    @Composable
+    fun RowScope.Input(field: TransformField, resource: StringResource) {
+        val label = stringResource(resource)
+        RevoTextInput(
+            draft.display(field), { draft.edit(field, it) }, label,
+            Modifier.weight(1f).semantics { contentDescription = label },
+            label = label, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        )
+    }
+    val space = Arrangement.spacedBy(8.dp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = space) {
+        Text(
+            stringResource(target, source.width, source.height), fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold, color = colors.text,
+        )
+        Row(horizontalArrangement = space) {
+            Input(TransformField.X, Res.string.transform_x)
+            Input(TransformField.Y, Res.string.transform_y)
+        }
+        Row(horizontalArrangement = space) {
+            Input(TransformField.ScaleX, Res.string.transform_scale_x)
+            Input(TransformField.ScaleY, Res.string.transform_scale_y)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TransformToggle(
+                Res.string.keep_proportions, draft.locked, Modifier.weight(1f), draft::constrain,
+            )
+            ActionIcon(Icons.Rounded.SwapHoriz, stringResource(Res.string.transform_flip_x)) {
+                draft.update(value.copy(scaleX = -value.scaleX))
+            }
+            ActionIcon(Icons.Rounded.SwapVert, stringResource(Res.string.transform_flip_y)) {
+                draft.update(value.copy(scaleY = -value.scaleY))
+            }
+        }
+        Row(horizontalArrangement = space, verticalAlignment = Alignment.CenterVertically) {
+            Input(TransformField.Rotation, Res.string.transform_rotation)
+            ActionIcon(Icons.Rounded.Rotate90DegreesCcw, stringResource(Res.string.transform_ccw)) {
+                draft.update(value.copy(rotation = wrappedRotation(value.rotation - 90f)))
+            }
+            ActionIcon(Icons.Rounded.Rotate90DegreesCw, stringResource(Res.string.transform_cw)) {
+                draft.update(value.copy(rotation = wrappedRotation(value.rotation + 90f)))
+            }
+        }
+        TransformToggle(if (grid) Res.string.transform_grid else Res.string.transform_snap, draft.snap) {
+            draft.snap = it
+        }
+        RevoSegmentedBar(
+            listOf(stringResource(Res.string.resize_smooth), stringResource(Res.string.resize_nearest)),
+            if (value.nearest) 1 else 0, { draft.update(value.copy(nearest = it == 1)) },
+        )
+        Text(stringResource(Res.string.transform_hint), fontSize = 12.sp, lineHeight = 16.sp, color = colors.subText)
+        if (selection) {
+            Text(
+                stringResource(Res.string.transform_bounds), fontSize = 12.sp,
+                lineHeight = 16.sp, color = colors.subText,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransformToggle(
+    title: StringResource, checked: Boolean, modifier: Modifier = Modifier, change: (Boolean) -> Unit,
+) {
+    Row(
+        modifier.heightIn(min = 32.dp).toggleable(checked, role = Role.Checkbox, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RevoCheckbox(checked, null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(title), fontSize = 13.sp, color = RevoTheme.colors.text)
+    }
+}
+
+@Composable
+internal fun TransformPreview(
+    document: StudioDocument,
+    draft: TransformDraft,
+    preview: ImageBitmap?,
+    grid: DrawingGuideConfig?,
+    modifier: Modifier,
+) {
+    val width = document.width
+    val height = document.height
+    val source = document.transformSource
+    val enabled = LocalWindowInfo.current.isWindowFocused && width > 0 && height > 0
+    val label = stringResource(Res.string.transform_preview)
+    val colors = RevoTheme.colors
+    val checker = rememberChecker()
+    Box(
+        modifier.clip(RevoTheme.current.smoothCardShape).background(colors.panelHi)
+            .semantics { contentDescription = label }
+            .pointerHoverIcon(PointerIcon.Hand)
+            .pointerInput(draft, grid, enabled) {
+                if (!enabled) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (!draft.valid || event.type != PointerEventType.Press) continue
+                        val down = event.changes.firstOrNull { it.changedToDown() } ?: continue
+                        if (down.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
+                        val start = down.position
+                        if (!start.isFinite) continue
+                        val initial = draft.value
+                        val area = size
+                        val frame = TransformFrame(width, height, source, initial, area, density)
+                        val handle = frame.hit(start)
+                        down.consume()
+                        var last = initial
+                        var released = false
+                        try {
+                            while (true) {
+                                val next = awaitPointerEvent()
+                                val p = next.changes.firstOrNull { it.id == down.id } ?: break
+                                if (p.isConsumed || !p.position.isFinite || area != size || last != draft.value) break
+                                p.consume()
+                                last = frame.drag(handle, start, p.position, draft.locked, draft.snap, grid)
+                                draft.update(last)
+                                if (!p.pressed) {
+                                    released = true
+                                    break
+                                }
+                            }
+                        } finally {
+                            if (!released && last == draft.value) draft.update(initial)
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (width <= 0 || height <= 0) return@Box
+        Canvas(Modifier.matchParentSize()) {
+            if (size.minDimension <= 0f) return@Canvas
+            val frame = TransformFrame(width, height, source, draft.value, size.toIntSize(), density)
+            val rect = frame.canvas
+            drawRect(checker, rect.topLeft, rect.size)
+            if (preview != null && preview.width > 0 && preview.height > 0) {
+                withTransform({
+                    translate(rect.left, rect.top)
+                    scale(rect.width / preview.width, rect.height / preview.height, Offset.Zero)
+                }) {
+                    val quality = if (draft.value.nearest) FilterQuality.None else FilterQuality.Low
+                    drawImage(preview, filterQuality = quality)
+                }
+            }
+            drawFrame(frame, colors.accent)
+        }
+        if (preview == null) RevoCircularProgressIndicator(modifier = Modifier.size(24.dp))
+    }
+}
+
+private fun DrawScope.drawFrame(frame: TransformFrame, accent: Color) {
+    val shadow = Color.Black.copy(.7f)
+    fun line(a: Offset, b: Offset) {
+        drawLine(shadow, a, b, 3.dp.toPx())
+        drawLine(Color.White, a, b, 1.3.dp.toPx())
+    }
+    val points = frame.corners
+    for (i in points.indices) line(points[i], points[(i + 1) % 4])
+    if (frame.showCorners) {
+        val radius = 4.dp.toPx()
+        val side = Size(radius * 2, radius * 2)
+        for (p in points) {
+            val start = p - Offset(radius, radius)
+            drawRect(accent, start, side)
+            drawRect(Color.White, start, side, style = Stroke(1.5.dp.toPx()))
+        }
+    }
+    if (frame.showKnob) {
+        line(frame.top, frame.knob)
+        drawCircle(shadow, 7.dp.toPx(), frame.knob)
+        drawCircle(Color.White, 6.dp.toPx(), frame.knob)
+        drawCircle(accent, 4.dp.toPx(), frame.knob)
+    }
+}
