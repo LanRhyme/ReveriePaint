@@ -66,7 +66,6 @@
     <string name="transparent">Transparent background</string>
     <string name="width">Width</string>
     <string name="height">Height</string>
-    <string name="new_dimensions">Use 1–8192 px per side and at most 16,777,216 pixels.</string>
     <string name="untitled">Untitled</string>
     <string name="layer_name">Layer</string>
     <string name="background_name">Background</string>

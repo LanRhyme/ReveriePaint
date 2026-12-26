@@ -1,0 +1,21 @@
+<resources>
+    <string name="create_drawing">Drawing</string>
+    <string name="create_square">Square</string>
+    <string name="create_hd">Full HD</string>
+    <string name="create_uhd">4K UHD</string>
+    <string name="create_a4">A4</string>
+    <string name="create_letter">US Letter</string>
+    <string name="create_preset">%1$s · %2$s × %3$s %4$s</string>
+    <string name="create_custom">Custom size</string>
+    <string name="create_px">Pixels</string>
+    <string name="create_mm">mm</string>
+    <string name="create_cm">cm</string>
+    <string name="create_in">Inches</string>
+    <string name="create_dpi">Resolution (72–1200 DPI)</string>
+    <string name="create_dpi_error">Enter a whole number from 72 to 1200 DPI.</string>
+    <string name="create_size_error">Use 8–8192 px per side. Pixel values must be whole numbers.</string>
+    <string name="create_pixel_error">Reduce the size to 16,777,216 pixels or fewer.</string>
+    <string name="create_preview">Canvas preview</string>
+    <string name="create_pixels">%1$d × %2$d px</string>
+    <string name="create_print">%1$s × %2$s mm at %3$d DPI</string>
+</resources>

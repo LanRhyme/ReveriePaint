@@ -11,6 +11,7 @@ import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
+import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
@@ -47,6 +48,7 @@ internal class DesktopSession(
     private val samples = StrokeSamples()
     private var selection: SelectionDrag? = null
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
+    private val stats = DesktopProjectStats()
     private var savedRevision = 0L
     private var savedFile: FileVersion? = null
     private var checkpointRevision: Long? = null
@@ -73,6 +75,7 @@ internal class DesktopSession(
 
     init {
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
+        engine.scheduleWithFixedDelay({ stats.tick() }, 1, 1, TimeUnit.SECONDS)
         engine.scheduleWithFixedDelay({
             if (!inStroke && workerDocument != null) checkpoint()
         }, 60, 60, TimeUnit.SECONDS)
@@ -88,7 +91,7 @@ internal class DesktopSession(
         try {
             val revision = Core.info().revision
             if (checkpointRevision == revision || revision == savedRevision) return
-            recovery.checkpoint()
+            recovery.checkpoint(stats.snapshot())
             checkpointRevision = revision
             recoveryWarning = false
             publish { state.hasCheckpoint = true }
@@ -107,6 +110,14 @@ internal class DesktopSession(
         }
         if (includeRestored) recoveredFile = null
         publish { state.hasCheckpoint = false }
+    }
+
+    fun properties(done: (RasterMetadata) -> Unit) = submit(true) {
+        val metadata = stats.snapshot()
+        publish {
+            state.busy = false
+            done(metadata)
+        }
     }
 
     fun recoveryCopies(done: (List<File>) -> Unit) = submit(true) {
@@ -145,6 +156,7 @@ internal class DesktopSession(
 
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: () -> Unit = {}) {
         val info = Core.info()
+        if (!reset) stats.changed(info.revision, stroke)
         val doc = snapshot(info, reset, stroke)
         workerDocument = doc
         if (!doc.modified && checkpointRevision != null) clearRecovery()
@@ -198,11 +210,15 @@ internal class DesktopSession(
         }
     }
 
-    fun create(width: Int, height: Int, transparent: Boolean = false, done: () -> Unit = {}) = submit(true) {
+    fun create(
+        width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300, done: () -> Unit = {},
+    ) = submit(true) {
+        val metadata = RasterMetadata(dpi = dpi)
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         clearRecovery(includeRestored = true)
         savedRevision = Core.info().revision
         savedFile = null
+        stats.load(metadata, savedRevision)
         refresh(reset = true) {
             recovered = false
             target = null
@@ -214,11 +230,13 @@ internal class DesktopSession(
 
     fun open(file: File, restore: Boolean = false) = submit(true) {
         val beforeOpen = FileVersion.observe(file)
-        val writable = DocumentFiles.open(file)
+        val (writable, metadata) = DocumentFiles.load(file)
         savedFile = beforeOpen.takeIf { writable && !restore }
         clearRecovery(includeRestored = recoveredFile != file)
         recoveredFile = file.takeIf { restore }
-        savedRevision = if (restore) -1L else Core.info().revision
+        val revision = Core.info().revision
+        stats.load(metadata, revision)
+        savedRevision = if (restore) -1L else revision
         refresh(reset = true) {
             recovered = restore
             source = file.takeUnless { restore }
@@ -269,13 +287,13 @@ internal class DesktopSession(
                 return@submit
             }
             if (export) {
-                DocumentFiles.export(file)
+                DocumentFiles.export(file, stats.dpi)
                 publish {
                     state.busy = false
                     done()
                 }
             } else {
-                savedFile = DocumentFiles.saveProject(file, savedFile)
+                savedFile = DocumentFiles.saveProject(file, savedFile, stats.snapshot())
                 clearRecovery(includeRestored = true)
                 savedRevision = Core.info().revision
                 refresh {

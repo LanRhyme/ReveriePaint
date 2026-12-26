@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import com.reverie.paint.model.CanvasUnit.*
+import kotlin.test.*
+
+class StudioCreateTest {
+    private fun area(w: Int, h: Int) = CanvasArea(0, 0, w, h)
+
+    @Test fun defaultAndCommonPresetsAreValidAndLeaveTheBackgroundAlone() {
+        val options = CreateOptions()
+        assertEquals(area(1600, 1100), options.area)
+        assertEquals(300, options.dpi)
+        assertFalse(options.transparent)
+        options.transparent = true
+        for (preset in CreatePreset.entries) {
+            options.choose(preset)
+            assertNotNull(options.area)
+            assertEquals(preset.dpi, options.dpi)
+            assertEquals(preset.unit, options.unit)
+            assertTrue(options.transparent)
+        }
+        options.choose(CreatePreset.Letter)
+        assertEquals(area(2550, 3300), options.area)
+        options.choose(CreatePreset.A4)
+        assertEquals(area(2480, 3508), options.area)
+        options.swap()
+        assertEquals(area(3508, 2480), options.area)
+        assertEquals("297", options.width)
+        assertEquals("210", options.height)
+    }
+
+    @Test fun changingTheDisplayUnitNeverConvertsFromRoundedText() {
+        val options = CreateOptions()
+        options.editDpi("1200")
+        options.editWidth("8")
+        options.editHeight("8191")
+        repeat(100) {
+            for (unit in listOf(MM, INCH, CM, PX)) {
+                options.selectUnit(unit)
+                assertEquals(unit, options.unit)
+                assertEquals(area(8, 8191), options.area)
+            }
+        }
+        assertEquals("8", options.width)
+        assertEquals("8191", options.height)
+    }
+
+    @Test fun editingOneAxisAfterSwitchingUnitsDoesNotQuantizeTheOther() {
+        val options = CreateOptions()
+        options.selectUnit(INCH)
+        options.editWidth("5.123456789")
+        options.selectUnit(PX)
+        options.editHeight("1080")
+        options.selectUnit(MM)
+        options.swap()
+        options.selectUnit(INCH)
+        assertEquals("5.123456789", options.height)
+        assertEquals(area(1080, 1537), options.area)
+        options.editDpi("150")
+        assertEquals(area(540, 769), options.area)
+    }
+
+    @Test fun changingDpiKeepsPixelsInPixelModeAndLengthsInPrintMode() {
+        val options = CreateOptions()
+        options.editDpi("600")
+        assertEquals(area(1600, 1100), options.area)
+        options.selectUnit(MM)
+        val mm = options.width
+        options.editDpi("")
+        assertNull(options.area)
+        options.editDpi("300")
+        assertEquals(mm, options.width)
+        assertEquals(area(800, 550), options.area)
+        options.choose(CreatePreset.A4)
+        options.editDpi("600")
+        assertEquals(area(4961, 7016), options.dimensions)
+        assertEquals(CreateProblem.Pixels, options.problem)
+        assertNull(options.area)
+        options.selectUnit(PX)
+        options.editDpi("300")
+        assertEquals(area(4961, 7016), options.dimensions)
+        options.selectUnit(CM)
+        options.editDpi("150")
+        assertEquals(area(2480, 3508), options.area)
+    }
+
+    @Test fun malformedOrOverlongEntriesNeverBecomeValidPrefixes() {
+        val options = CreateOptions()
+        for (raw in listOf("", "12.5", "-10", "1234a", "1e3", "12 45", "1".repeat(1000), "10240")) {
+            options.editWidth(raw)
+            assertEquals(raw, options.width)
+            assertEquals(CreateProblem.Dimensions, options.problem)
+            assertNull(options.area)
+        }
+        options.editWidth("12x34")
+        options.selectUnit(MM)
+        assertEquals(PX, options.unit)
+        assertEquals("12x34", options.width)
+        options.editWidth("1024")
+        options.selectUnit(MM)
+        for (raw in listOf(".", "-12", "1.2.3", "12,3,", "NaN", "Infinity", "2e1", "0")) {
+            options.editHeight(raw)
+            assertEquals(raw, options.height)
+            assertNull(options.area)
+        }
+        options.editHeight("25,4")
+        assertEquals(area(1024, 300), options.area)
+    }
+
+    @Test fun invalidDpiBlocksCreationAndUnitChangesUntilRepaired() {
+        val options = CreateOptions()
+        for (raw in listOf("", "-90", "71", "1201", "3000", "300dpi", "96.5", "300".repeat(20))) {
+            options.editDpi(raw)
+            assertEquals(raw, options.dpiText)
+            assertNull(options.dpi)
+            assertNull(options.area)
+            assertEquals(CreateProblem.Density, options.problem)
+            options.selectUnit(INCH)
+            assertEquals(PX, options.unit)
+        }
+        for (raw in listOf("72", "1200")) {
+            options.editDpi(raw)
+            assertEquals(area(1600, 1100), options.area)
+            assertEquals(raw.toInt(), options.dpi)
+        }
+    }
+
+    @Test fun sizeBoundariesAndTotalPixelsAreCheckedSeparately() {
+        val options = CreateOptions()
+        options.editWidth("7")
+        assertEquals(CreateProblem.Dimensions, options.problem)
+        options.editWidth("8")
+        options.editHeight("8")
+        assertEquals(area(8, 8), options.area)
+        options.editHeight("8193")
+        assertNull(options.area)
+        options.editHeight("8192")
+        options.editWidth("2048")
+        assertEquals(area(2048, 8192), options.area)
+        options.editWidth("2049")
+        assertEquals(CreateProblem.Pixels, options.problem)
+        assertNull(options.area)
+        options.editWidth("8192")
+        assertNull(options.area)
+    }
+}

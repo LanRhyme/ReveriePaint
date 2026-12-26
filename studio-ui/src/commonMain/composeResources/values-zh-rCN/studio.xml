@@ -66,7 +66,6 @@
     <string name="transparent">透明背景</string>
     <string name="width">宽度</string>
     <string name="height">高度</string>
-    <string name="new_dimensions">单边 1 至 8192 像素，总像素不超过 16777216</string>
     <string name="untitled">未命名</string>
     <string name="layer_name">图层</string>
     <string name="background_name">背景</string>

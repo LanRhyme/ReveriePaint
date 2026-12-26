@@ -179,9 +179,13 @@ internal fun DesktopDialogs(controller: DesktopController) {
                 { controller.layoutFile(read, null) }, { controller.layoutFile(write, it) }, dismiss,
             )
         }
-        Modal.New -> CanvasDialog(null, dismiss) { area, transparent ->
+        is Modal.Properties -> {
+            val created = dialog.metadata.createdTime?.let { java.text.DateFormat.getDateTimeInstance().format(it) }
+            StudioPropertiesDialog(session.state.document, dialog.metadata, created, dismiss)
+        }
+        Modal.New -> StudioCreateDialog(dismiss) { area, transparent, dpi ->
             dismiss()
-            session.create(area.width, area.height, transparent)
+            session.create(area.width, area.height, transparent, dpi)
         }
         is Modal.Size -> ResizeDialog(session.state.document, dialog.canvas, archiveCodec.limits, dismiss) {
             dismiss()
@@ -209,7 +213,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
                 dismiss = dismiss,
             )
         }
-        Modal.Crop -> CanvasDialog(session.state.document, dismiss) { area, _ ->
+        Modal.Crop -> CropDialog(session.state.document, dismiss) { area ->
             dismiss()
             session.crop(area.x, area.y, area.width, area.height)
         }

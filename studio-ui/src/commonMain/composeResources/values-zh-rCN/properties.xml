@@ -1,0 +1,10 @@
+<resources>
+    <string name="document_properties">作品信息</string>
+    <string name="properties_pixels">画布尺寸</string>
+    <string name="properties_print">印刷尺寸</string>
+    <string name="properties_layers">图层数</string>
+    <string name="properties_created">创建时间</string>
+    <string name="properties_strokes">笔画数</string>
+    <string name="properties_active">绘画时长</string>
+    <string name="properties_activity_hint">停止操作一分钟后暂停计时，撤销不会减少笔画数</string>
+</resources>

@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.PaintingActivityClock
+
+/** Accessed only by the engine queue. Statistics describe work performed, including work later undone. */
+internal class DesktopProjectStats {
+    private val clock = PaintingActivityClock()
+    private var created = 0L
+    private var seconds = 0L
+    private var strokes = 0
+    private var lastRevision = 0L
+    var dpi = 300
+        private set
+
+    fun load(input: RasterMetadata, revision: Long, now: Long = System.currentTimeMillis()) {
+        clock.reset()
+        dpi = input.dpi ?: 300
+        created = input.createdTime ?: now
+        strokes = input.strokeCount ?: 0
+        seconds = input.elapsedSeconds ?: 0L
+        lastRevision = revision
+    }
+
+    fun changed(revision: Long, stroke: Boolean, now: Long = System.currentTimeMillis()) {
+        if (lastRevision == revision) return
+        lastRevision = revision
+        if (stroke && strokes < Int.MAX_VALUE) strokes++
+        clock.activity(now)
+    }
+
+    fun tick(now: Long = System.currentTimeMillis()) {
+        val delta = clock.tick(now)
+        seconds += minOf(delta, Long.MAX_VALUE - seconds)
+    }
+
+    fun snapshot() = RasterMetadata(dpi, created, strokes, seconds)
+}

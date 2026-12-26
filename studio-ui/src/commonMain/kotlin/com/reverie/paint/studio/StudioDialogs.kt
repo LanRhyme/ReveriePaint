@@ -29,66 +29,45 @@ private fun Heading(label: String) {
 }
 
 @Composable
-fun CanvasDialog(
-    crop: StudioDocument?,
+fun CropDialog(
+    document: StudioDocument,
     dismiss: () -> Unit,
-    confirm: (CanvasArea, Boolean) -> Unit,
+    confirm: (CanvasArea) -> Unit,
 ) {
-    var width by remember { mutableStateOf((crop?.width ?: 1600).toString()) }
-    var height by remember { mutableStateOf((crop?.height ?: 1100).toString()) }
+    var width by remember { mutableStateOf(document.width.toString()) }
+    var height by remember { mutableStateOf(document.height.toString()) }
     var x by remember { mutableStateOf("0") }
     var y by remember { mutableStateOf("0") }
-    var transparent by remember { mutableStateOf(false) }
-    val area = CanvasArea(x.toIntOrNull() ?: -1, y.toIntOrNull() ?: -1,
-        width.toIntOrNull() ?: 0, height.toIntOrNull() ?: 0)
-    val valid = if (crop == null) area.valid() else area.valid(crop.width, crop.height)
-    fun number(value: String) = value.take(4).filter { it in '0'..'9' }
+    fun pixels(text: String) = text.takeIf { it.length in 1..4 && it.all { c -> c in '0'..'9' } }?.toInt() ?: -1
+    val area = CanvasArea(pixels(x), pixels(y), pixels(width), pixels(height))
     RevoDialogSurface(dismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Heading(stringResource(if (crop == null) Res.string.file_new else Res.string.canvas_crop))
-            if (crop != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val left = stringResource(Res.string.crop_left)
-                    val top = stringResource(Res.string.crop_top)
-                    RevoTextInput(x, { x = number(it) }, left, Modifier.weight(1f), label = left)
-                    RevoTextInput(y, { y = number(it) }, top, Modifier.weight(1f), label = top)
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((w, h) in listOf(1024 to 1024, 1920 to 1080, 2480 to 3508)) {
-                        RevoTextButton({
-                            width = w.toString()
-                            height = h.toString()
-                        }) { Text("$w × $h", fontSize = 12.sp) }
-                    }
-                }
+            Heading(stringResource(Res.string.canvas_crop))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val left = stringResource(Res.string.crop_left)
+                val top = stringResource(Res.string.crop_top)
+                RevoTextInput(x, { x = it }, left, Modifier.weight(1f), label = left)
+                RevoTextInput(y, { y = it }, top, Modifier.weight(1f), label = top)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val w = stringResource(Res.string.width)
                 val h = stringResource(Res.string.height)
-                RevoTextInput(width, { width = number(it) }, w, Modifier.weight(1f), label = "$w (px)")
+                RevoTextInput(width, { width = it }, w, Modifier.weight(1f), label = "$w (px)")
                 ActionIcon(Icons.Rounded.SwapHoriz, stringResource(Res.string.swap_dimensions)) {
                     val swap = width
                     width = height
                     height = swap
                 }
-                RevoTextInput(height, { height = number(it) }, h, Modifier.weight(1f), label = "$h (px)")
-            }
-            if (crop == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RevoCheckbox(transparent, { transparent = it })
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(Res.string.transparent), color = RevoTheme.colors.text)
-                }
+                RevoTextInput(height, { height = it }, h, Modifier.weight(1f), label = "$h (px)")
             }
             Text(
-                if (crop == null) stringResource(Res.string.new_dimensions) else "${crop.width} × ${crop.height} px",
+                stringResource(Res.string.create_pixels, document.width, document.height),
                 color = RevoTheme.colors.subText, fontSize = 12.sp,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 RevoTextButton(dismiss) { Text(stringResource(Res.string.cancel)) }
-                RevoButton({ confirm(area, transparent) }, enabled = valid) {
-                    Text(stringResource(if (crop == null) Res.string.create else Res.string.confirm))
+                RevoButton({ confirm(area) }, enabled = area.valid(document.width, document.height)) {
+                    Text(stringResource(Res.string.confirm))
                 }
             }
         }

@@ -96,6 +96,62 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun metadataFollowsTheDocumentAcrossSaveAsAndAnOpenFailure() {
+        fun properties(): com.reverie.paint.document.RasterMetadata {
+            event { controller.execute(Command.Properties) }
+            waitForIo()
+            val result = assertIs<Modal.Properties>(controller.modal).metadata
+            event { controller.modal = null }
+            return result
+        }
+        event { session.create(100, 60, dpi = 600) }
+        waitForIo()
+        val initial = properties()
+        assertEquals(600, initial.dpi)
+        assertNotNull(initial.createdTime)
+        edit { down(10f, 10f, 1f, StudioTool.Brush); cancel() }
+        assertEquals(0, properties().strokeCount)
+        edit { down(10f, 10f, 1f, StudioTool.Brush); up() }
+        edit { command(Command.Undo) }
+        edit { command(Command.Redo) }
+        assertEquals(1, properties().strokeCount)
+
+        for (extension in listOf("revp", "ora", "revp")) {
+            val file = directory.resolve("分辨率.$extension")
+            event { session.save(file) }
+            waitForIo()
+            assertNull(session.error)
+            event { session.create(5, 7, dpi = 96) }
+            waitForIo()
+            assertEquals(96, properties().dpi)
+            event { session.open(file) }
+            waitForIo()
+            assertNull(session.error)
+            assertEquals(file, session.target)
+            val restored = properties()
+            assertEquals(initial.createdTime, restored.createdTime)
+            assertEquals(600, restored.dpi)
+            assertEquals(1, restored.strokeCount)
+        }
+        event { session.open(directory.resolve("missing.revp")) }
+        waitForIo()
+        assertNotNull(session.error)
+        event { session.error = null }
+        assertEquals(600, properties().dpi)
+        for (extension in listOf("png", "jpg", "psd")) {
+            val file = directory.resolve("export.$extension")
+            event { session.save(file, export = true) }
+            waitForIo()
+            assertNull(session.error)
+            event { session.open(file) }
+            waitForIo()
+            assertNull(session.error)
+            assertEquals(600, properties().dpi)
+            assertEquals(0, properties().strokeCount)
+        }
+    }
+
+    @Test
     fun psdExportIsACopyAndTheSourceAndExtraFilesAreProtected() {
         edit { command(Command.AddLayer) }
         edit { layer(LayerEdit.Rename(1, "导出🌙")) }

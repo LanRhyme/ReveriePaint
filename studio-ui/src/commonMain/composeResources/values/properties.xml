@@ -1,0 +1,10 @@
+<resources>
+    <string name="document_properties">Document properties</string>
+    <string name="properties_pixels">Canvas size</string>
+    <string name="properties_print">Print size</string>
+    <string name="properties_layers">Layers</string>
+    <string name="properties_created">Created</string>
+    <string name="properties_strokes">Strokes</string>
+    <string name="properties_active">Active time</string>
+    <string name="properties_activity_hint">Drawing time pauses after one minute of inactivity. Undo keeps the stroke count.</string>
+</resources>

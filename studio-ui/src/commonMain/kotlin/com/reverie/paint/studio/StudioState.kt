@@ -51,6 +51,7 @@ enum class Command(
 ) : StudioAction {
     New("new_document", Res.string.file_new, "Ctrl+N"),
     Open("open_document", Res.string.file_open, "Ctrl+O"),
+    Properties("document_properties", Res.string.document_properties),
     Recent("open_recent", Res.string.open_recent, "Ctrl+Shift+O"),
     ImportLayer("layer_import", Res.string.layer_import),
     Reference("open_reference", Res.string.reference_open),

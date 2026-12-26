@@ -15,6 +15,7 @@ import com.reverie.paint.desktop.files.readReference
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
+import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.workspace.DockItem
 import kotlinx.coroutines.*
@@ -34,6 +35,7 @@ import kotlin.math.roundToInt
 internal sealed interface Modal {
     data object SettingsFailure : Modal
     data object New : Modal
+    data class Properties(val metadata: RasterMetadata) : Modal
     data object Crop : Modal
     data object Guides : Modal
     data class Size(val canvas: Boolean) : Modal
@@ -105,6 +107,7 @@ internal class DesktopController(
             Command.New -> guard { modal = Modal.New }
             Command.Open -> choose(command) { open(it) }
             Command.Recent -> modal = Modal.Recent
+            Command.Properties -> session.properties { modal = Modal.Properties(it) }
             Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
             Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
             Command.Reference -> if (!state.reference.loading) choose(command, ::loadReference)

@@ -325,7 +325,7 @@ fun StudioTopBar(
                 listOf(
                     Command.New, Command.Open, Command.Recent, Command.Recovery, Command.Reference,
                     Command.ImportLayer, Command.Animation,
-                    Command.Save, Command.SaveAs, Command.Export, Command.Close,
+                    Command.Save, Command.SaveAs, Command.Export, Command.Properties, Command.Close,
                 ),
                 onCommand,
             )
