@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.model.workspace
 
+/** A hidden brush library can still be used without changing the locked dock tree. */
+internal val Workspace.needsBrushPopup: Boolean
+    get() = locked && DockItem.BRUSH !in items
+
 /** The opening ID is a one-shot navigation request. The popup stays open until dismissed. */
 internal sealed interface LayerPanelRoute {
     data object Closed : LayerPanelRoute

@@ -395,10 +395,7 @@ private fun PaintViewModel.executePanelShortcutAction(id: String, ephemeral: Boo
             persistQuickActionsState()
         }
 
-        "toggle_quick_brush" -> {
-            quickBrushWindowOpen = !quickBrushWindowOpen
-            persistQuickBrushState()
-        }
+        "toggle_quick_brush" -> toggleQuickBrush()
 
         "toggle_quick_color" -> toggleQuickColor(atPointer = true, ephemeral = ephemeral)
         "toggle_quick_oklch" -> toggleQuickOklch(atPointer = true)

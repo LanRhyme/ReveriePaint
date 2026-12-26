@@ -6,6 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WorkspaceWindowsTest {
+    @Test fun onlyLockedLayoutsWithoutABrushTabNeedATemporaryPicker() {
+        val layout = Workspace.default()
+        val hidden = layout.hide(BRUSH)
+        assertFalse(hidden.needsBrushPopup)
+        assertFalse(layout.copy(locked = true).needsBrushPopup)
+        val locked = hidden.copy(locked = true)
+        assertTrue(locked.needsBrushPopup)
+        assertSame(locked, locked.focus(BRUSH))
+        assertEquals(layout.items.toSet(), hidden.focus(BRUSH).items.toSet())
+    }
+
     private val anchor = PaletteAnchor(150f, 200f)
 
     @Test fun consumingDetailIdDoesNotDismissThePopupOrReopenAfterClose() {
@@ -65,6 +76,23 @@ class WorkspaceWindowsTest {
         assertTrue(released.visible(QUICK_COLOR, studio = false))
         assertTrue(released.visible(QUICK_ACTION, studio = false))
         assertSame(state.layout, released.layout)
+    }
+
+    @Test fun rotatingDockingAndLockingQuickBrushPreserveFloatingVisibilityAcrossRestore() {
+        for (visible in listOf(true, false)) {
+            val original = WorkspaceWindows().setOpen(QUICK_BRUSH, visible, studio = false)
+            val opened = original.setOpen(QUICK_BRUSH, true, studio = true)
+            val rotated = opened.layout.rotateBrushStrip()
+            val window = rotated.windows.single()
+            val docked = rotated.move(window.root, DockTarget(rotated.main, Side.BELOW), window.bounds)
+            val locked = docked.copy(locked = true)
+            val restored = opened.withLayout(checkNotNull(WorkspaceCodec.decode(WorkspaceCodec.encode(locked))))
+            assertEquals(visible, restored.visible(QUICK_BRUSH, studio = false))
+            assertTrue(restored.visible(QUICK_BRUSH, studio = true))
+            val toggled = restored.setOpen(QUICK_BRUSH, !visible, studio = false)
+            assertEquals(locked, toggled.layout)
+            assertEquals(!visible, toggled.visible(QUICK_BRUSH, studio = false))
+        }
     }
 
     @Test fun legacySettingsNeverOpenOrCloseStudioPanels() {

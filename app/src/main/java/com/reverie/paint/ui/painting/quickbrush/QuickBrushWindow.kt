@@ -54,6 +54,11 @@ import com.reverie.paint.core.BrushPresetInfo
 import com.reverie.paint.core.BrushGroupIds
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.applyTool
+import com.reverie.paint.core.UI_CMD_OPEN_BRUSH_PANEL
+import com.reverie.paint.core.requestUiCommand
+import com.reverie.paint.core.showActionToast
+import com.reverie.paint.ui.painting.workspace.StudioBrushStrip
+import com.reverie.paint.ui.painting.workspace.StudioQuickGrid
 import com.reverie.paint.core.selectBrushPreset
 import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.FloatingCollapseAnchorMode
@@ -106,6 +111,7 @@ fun QuickBrushWindow(
     opacity: Float = 0.94f,
     onClose: () -> Unit,
     embedded: Boolean = false,
+    stripVertical: Boolean? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -135,17 +141,19 @@ fun QuickBrushWindow(
 
     val isCollapsed = vm.quickBrushCollapsed
     val isVertical = vm.quickBrushOrientation == "vertical"
-    val uiScale = vm.quickBrushUiScale.coerceIn(0.7f, 1.35f)
+    val uiScale = if (embedded) 1f else vm.quickBrushUiScale.coerceIn(0.7f, 1.35f)
     val favoritePresets = remember(vm.brushPresets, vm.favoriteBrushIds, vm.quickBrushOrder) {
         vm.getOrderedFavoriteBrushes()
     }
     if (embedded) {
-        com.reverie.paint.ui.painting.workspace.StudioQuickGrid(
-            count = favoritePresets.size, cell = (38f * uiScale).dp,
-            editLabel = stringResource(R.string.quick_brush_manage_title),
-            onEdit = { showManageDialog = true },
-            feedback = toastText,
-        ) { index ->
+        fun feedback(message: String) {
+            if (stripVertical != null) vm.showActionToast(message, R.drawable.ic_brush)
+            else {
+                toastText = message
+                toastRevision++
+            }
+        }
+        val item: @Composable (Int) -> Unit = { index ->
             val preset = favoritePresets[index]
             val group = brushCategoryDisplayName(preset.group.ifBlank { BrushGroupIds.FAVORITE })
             QuickBrushItem(
@@ -156,17 +164,32 @@ fun QuickBrushWindow(
                     vm.applyTool(Tool.BRUSH.id)
                     vm.selectBrushPreset(preset.index)
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    toastText = preset.name
-                    toastRevision++
+                    feedback(preset.name)
                 },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    toastText = "$group · ${preset.name}"
-                    toastRevision++
+                    feedback("$group · ${preset.name}")
                 },
             )
         }
-        if (showManageDialog) QuickBrushManageDialog(vm, onDismiss = { showManageDialog = false })
+        if (stripVertical != null) {
+            StudioBrushStrip(
+                vertical = stripVertical,
+                count = favoritePresets.size,
+                openBrush = { vm.requestUiCommand(UI_CMD_OPEN_BRUSH_PANEL) },
+                onEdit = { showManageDialog = true },
+                content = item,
+            )
+        } else {
+            StudioQuickGrid(
+                count = favoritePresets.size, cell = (38f * uiScale).dp,
+                editLabel = stringResource(R.string.quick_brush_manage_title),
+                onEdit = { showManageDialog = true },
+                feedback = toastText,
+                content = item,
+            )
+        }
+        if (showManageDialog) QuickBrushManageDialog(vm, embedded = true, onDismiss = { showManageDialog = false })
         return
     }
 

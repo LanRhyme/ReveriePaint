@@ -72,7 +72,7 @@ internal fun StudioContent(
             lanes = lanes,
             moreToolsOpen = moreToolsOpen,
             onToggleMoreTools = toggleMore,
-            onOpenBrush = { focus(DockItem.BRUSH) },
+            onOpenBrush = { vm.requestUiCommand(UI_CMD_OPEN_BRUSH_PANEL) },
             isHorizontal = !vertical,
             embedded = true,
         )

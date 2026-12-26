@@ -11,6 +11,7 @@ import com.reverie.paint.model.InfiniteCanvasViewport
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.LayerPanelRoute
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.model.workspace.needsBrushPopup
 import com.reverie.paint.ui.painting.workspace.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -398,7 +399,8 @@ fun PaintingPage(
             vm.studioQuickActive = false
         }
     }
-    var brushPanelOpen by remember { mutableStateOf(false) }
+    val useBrushPopup = !studioMode || vm.studioLayout.needsBrushPopup
+    var brushPanelOpen by remember(studioMode, useBrushPopup) { mutableStateOf(false) }
     var layerRoute by remember { mutableStateOf<LayerPanelRoute>(LayerPanelRoute.Closed) }
     val layerPanelOpen = layerRoute.showsPopup(studioMode)
     val detailId = (layerRoute as? LayerPanelRoute.Detail)?.pendingId
@@ -427,8 +429,8 @@ fun PaintingPage(
     // Routes from quick windows, plugins and commands focus existing tabs. Deep links to
     // layer details/filters retain their temporary modal host and its back-stack behavior.
     if (studioMode) {
-        LaunchedEffect(brushPanelOpen, layerRoute, colorPanelOpen) {
-            if (brushPanelOpen) {
+        LaunchedEffect(brushPanelOpen, useBrushPopup, layerRoute, colorPanelOpen) {
+            if (brushPanelOpen && !useBrushPopup) {
                 vm.setStudioWorkspace(vm.studioLayout.focus(DockItem.BRUSH))
                 brushPanelOpen = false
             }
@@ -487,9 +489,14 @@ fun PaintingPage(
     // 快捷键触发的视口/面板命令 (VM 不持有视口状态, 只发一次性命令 token)
     LaunchedEffect(vm.uiCommandTick) {
         val cmd = vm.pendingUiCommand ?: return@LaunchedEffect
+        if (cmd == UI_CMD_OPEN_BRUSH_PANEL) {
+            brushPanelOpen = true
+            vm.consumeUiCommand()
+            return@LaunchedEffect
+        }
         if (studioMode) {
             val panel = when (cmd) {
-                "toggle_brush_panel" -> DockItem.BRUSH
+                UI_CMD_TOGGLE_BRUSH_PANEL -> if (useBrushPopup) null else DockItem.BRUSH
                 "toggle_layer_panel" -> DockItem.LAYERS
                 "toggle_color_panel" -> DockItem.COLOR
                 else -> null
@@ -548,7 +555,7 @@ fun PaintingPage(
                 flashIndicator()
             }
             // ---- 面板开关 (快捷键目录 PANELS) ----
-            "toggle_brush_panel" -> {
+            UI_CMD_TOGGLE_BRUSH_PANEL -> {
                 if (brushPanelOpen) {
                     brushPanelOpen = false
                 } else {
@@ -1394,8 +1401,7 @@ fun PaintingPage(
                             moreToolsOpen = false
                         }
                         Tool.QUICK_BRUSH -> {
-                            vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
-                            vm.persistQuickBrushState()
+                            vm.toggleQuickBrush()
                             moreToolsOpen = false
                         }
                         Tool.QUICK_COLOR -> {
@@ -2973,7 +2979,7 @@ fun PaintingPage(
 
         // ---- Popup panels (topmost, must stay above timeline panel zIndex 20f) ----
         AnimatedVisibility(
-            visible = brushPanelOpen && !studioMode,
+            visible = brushPanelOpen && useBrushPopup,
             enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
             exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) 40 else -40 },
             modifier = Modifier.fillMaxSize().zIndex(100f),
@@ -3106,8 +3112,7 @@ fun PaintingPage(
                             moreToolsOpen = false
                         }
                         Tool.QUICK_BRUSH -> {
-                            vm.quickBrushWindowOpen = !vm.quickBrushWindowOpen
-                            vm.persistQuickBrushState()
+                            vm.toggleQuickBrush()
                             moreToolsOpen = false
                         }
                         Tool.QUICK_COLOR -> {

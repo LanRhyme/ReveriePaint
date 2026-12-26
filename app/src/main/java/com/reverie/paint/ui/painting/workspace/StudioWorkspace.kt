@@ -33,6 +33,7 @@ import com.reverie.paint.core.setStudioWorkspace
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.quickcolor.QuickColorWindow
+import com.reverie.paint.ui.painting.quickbrush.QuickBrushWindow
 import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTheme
@@ -133,7 +134,28 @@ internal fun StudioWorkspace(
                     }
                 }
             }
-            is Tabs -> {
+            is Tabs -> if (node.isBrushStrip && minOf(box.w, box.h) < BRUSH_GRID_MIN) {
+                key("brushStrip") {
+                    val vertical = box.h > box.w
+                    val shell = Modifier.studioAt(frame, box, z).followDrag(frame, node, win, box)
+                        .clipToBounds().background(colors.panel).panelInput(vm, win)
+                    val inset = if (win?.root == node && !frame.layout.locked) 22.dp else 0.dp
+                    val strip = @Composable {
+                        QuickBrushWindow(vm, onClose = {}, embedded = true, stripVertical = vertical)
+                    }
+                    if (vertical) {
+                        Column(shell.padding(bottom = inset)) {
+                            StudioGrip(vm, drag, node, box, files, Modifier.fillMaxWidth().height(TAB_GRIP.dp))
+                            strip()
+                        }
+                    } else {
+                        Row(shell.padding(end = inset)) {
+                            StudioGrip(vm, drag, node, box, files, Modifier.fillMaxHeight().width(TAB_GRIP.dp))
+                            strip()
+                        }
+                    }
+                }
+            } else {
                 key("header", node.items) { StudioTabs(vm, drag, node, placement, files) }
                 if (node.active != DockItem.CANVAS) key("panel", node.active) {
                     val body = box.copy(y = box.y + HANDLE_HEIGHT, h = (box.h - HANDLE_HEIGHT).coerceAtLeast(0f))
@@ -189,6 +211,7 @@ internal fun StudioWorkspace(
             val thickness = if (divider.split.across) Modifier.width(GUTTER.dp).fillMaxHeight()
             else Modifier.height(GUTTER.dp).fillMaxWidth()
             Box(thickness.background(colors.bg), contentAlignment = Alignment.Center) {
+                if (frame.layout.locked) return@Box
                 val grip = if (divider.split.across) Modifier.size(2.dp, 32.dp) else Modifier.size(32.dp, 2.dp)
                 Box(grip.background(colors.subText.copy(alpha = .4f)))
             }

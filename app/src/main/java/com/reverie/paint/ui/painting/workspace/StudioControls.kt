@@ -112,18 +112,23 @@ internal fun StudioGrip(
 ) {
     val frame = drag.frame
     val layout = frame.layout
+    // The canvas tab group is unique and remains mounted even when a sibling tab is selected.
+    if (layout.locked && node != frame.viewport.node) return
     var expanded by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
     val label = stringResource(if (layout.locked) R.string.studio_unlock else R.string.studio_layout)
     Box(
-        with(drag) { modifier.move(node, bounds) }.studioTap(label) { expanded = true },
+        with(drag) { modifier.move(node, bounds) }.studioTap(label) {
+            if (layout.locked) vm.setStudioWorkspace(layout.copy(locked = false)) else expanded = true
+        },
         contentAlignment = Alignment.Center,
     ) {
         val tint = RevoTheme.colors.subText
         if (layout.locked) {
             Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(14.dp), tint)
         } else {
-            val horizontal = node is Rail && frame.geometry.rails.flow(node, bounds).vertical
+            val horizontal = (node is Rail && frame.geometry.rails.flow(node, bounds).vertical) ||
+                (node.isBrushStrip && bounds.h > bounds.w)
             val grip = if (horizontal) Modifier.size(15.dp, 3.dp) else Modifier.size(3.dp, 14.dp)
             Box(grip.background(tint.copy(alpha = .5f), CircleShape))
         }
@@ -144,9 +149,13 @@ internal fun StudioGrip(
                     })
                 } else if (node is Rail) {
                     RevoDropdownMenuItem(stringResource(R.string.studio_rotate), { apply(layout.rotate(node)) })
+                } else if (node.isBrushStrip) {
+                    RevoDropdownMenuItem(stringResource(R.string.studio_rotate), { apply(layout.rotateBrushStrip()) })
                 }
-                if (node is Rail) {
-                    RevoDropdownMenuItem(stringResource(R.string.studio_hide), { apply(layout.hide(node.item)) })
+                if (node is Rail || node.isBrushStrip) {
+                    RevoDropdownMenuItem(stringResource(R.string.studio_hide), {
+                        apply(layout.hide(node.items.single()))
+                    })
                 }
                 RevoDropdownMenuItem(stringResource(R.string.studio_layout), {
                     expanded = false

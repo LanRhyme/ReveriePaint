@@ -3,6 +3,9 @@ package com.reverie.paint.model.workspace
 
 import kotlin.math.min
 
+const val BRUSH_STRIP_SIZE = 48f
+const val BRUSH_GRID_MIN = 112f
+private const val BRUSH_STRIP_LENGTH = 168f
 const val BAR_SIZE = 42f
 const val HANDLE_HEIGHT = 26f
 const val GUTTER = 6f
@@ -25,9 +28,13 @@ data class DockRect(val x: Float, val y: Float, val w: Float, val h: Float) {
     fun contains(px: Float, py: Float) = px >= x && px < x + w && py >= y && py < y + h
 
     fun fit(node: DockNode, area: DockRect): DockRect {
-        val mw = if (node is Rail && node.item == DockItem.TOP && node.vertical) BAR_SIZE
+        // Shrinking both axes together must not turn the strip back into a square grid.
+        val compact = node.isBrushStrip && min(w, h) < BRUSH_GRID_MIN
+        val mw = if (compact) w.coerceAtLeast(if (w > h) BRUSH_STRIP_LENGTH else BRUSH_STRIP_SIZE)
+        else if (node is Rail && node.item == DockItem.TOP && node.vertical) BAR_SIZE
         else w.coerceAtLeast(node.minimum(true, h))
-        val mh = if (node is Rail && node.item == DockItem.TOP && !node.vertical) BAR_SIZE
+        val mh = if (compact) h.coerceAtLeast(if (w > h) BRUSH_STRIP_SIZE else BRUSH_STRIP_LENGTH)
+        else if (node is Rail && node.item == DockItem.TOP && !node.vertical) BAR_SIZE
         else h.coerceAtLeast(node.minimum(false, w))
         val fw = min(mw, area.w)
         val fh = min(mh, area.h)
@@ -48,6 +55,7 @@ private fun DockNode.minimum(across: Boolean, cross: Float = 0f): Float = when (
         else -> BAR_SIZE
     }
     is Tabs -> when {
+        isBrushStrip -> if (cross > 0f && cross < BRUSH_GRID_MIN) BRUSH_STRIP_LENGTH else BRUSH_STRIP_SIZE
         across -> if (items.all { it == DockItem.QUICK_LAYER }) 190f else 260f
         DockItem.COLOR in items -> 300f
         items.any { it == DockItem.QUICK_OKLCH || it == DockItem.QUICK_COLOR } -> 240f
@@ -104,6 +112,7 @@ data class RailMetrics(val toolCount: Int = 6, val sliderLength: Int = 175) {
             if (a == null && b == null) return null
             return maxOf(a ?: node.first.minimum(axis), b ?: node.second.minimum(axis))
         }
+        if (node.isBrushStrip) return BRUSH_STRIP_SIZE
         if (node !is Rail) return null
         if (node.vertical == axis) return node.thickness
         return when (node.item) {
@@ -166,6 +175,8 @@ class DockGeometry(
         val preferred = when {
             fixedA -> a
             fixedB -> room - b
+            first != null && node.first.isBrushStrip -> first
+            second != null && node.second.isBrushStrip -> room - second
             second != null && node.second is Rail && node.second.item == DockItem.TOOLS ->
                 if (node.autoSize) room - second else maxOf(requested, room - second)
             first != null -> if (node.autoSize) first else minOf(requested, first)

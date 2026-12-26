@@ -35,6 +35,10 @@ sealed interface DockNode {
     val items: List<DockItem>
 }
 
+/** A standalone quick brush can shrink to one strip, but remains a normal tab when grouped. */
+val DockNode.isBrushStrip: Boolean
+    get() = this is Tabs && items.size == 1 && active == DockItem.QUICK_BRUSH
+
 data object EmptyDock : DockNode {
     override val items = emptyList<DockItem>()
 }
@@ -127,7 +131,7 @@ private fun DockNode.graft(moving: DockNode, target: DockTarget): DockNode? {
         !across && part is Tabs && part.active == DockItem.TIMELINE -> .32f
         else -> .25f
     }
-    val adaptive = part is Rail || this is Rail
+    val adaptive = part is Rail || this is Rail || part.isBrushStrip
     return if (start) Split(across, part, this, fraction, adaptive)
     else Split(across, this, part, 1f - fraction, adaptive)
 }
@@ -259,7 +263,8 @@ data class Workspace(
                 DockItem.TOP -> DockRect(offset, offset, 440f, BAR_SIZE)
                 DockItem.TOOLS, DockItem.SLIDERS -> DockRect(offset, offset, BAR_SIZE, 440f)
                 DockItem.REFERENCE -> DockRect(offset, offset, 380f, 344f)
-                DockItem.QUICK_ACTION, DockItem.QUICK_BRUSH -> DockRect(offset, offset, 266f, 228f)
+                DockItem.QUICK_ACTION -> DockRect(offset, offset, 266f, 228f)
+                DockItem.QUICK_BRUSH -> DockRect(offset, offset, BRUSH_STRIP_SIZE, 336f)
                 DockItem.QUICK_COLOR, DockItem.QUICK_OKLCH -> DockRect(offset, offset, 280f, 390f)
                 DockItem.QUICK_LAYER -> DockRect(offset, offset, 212f, 400f)
                 DockItem.MIXING -> DockRect(offset, offset, 330f, 364f)
@@ -287,6 +292,15 @@ data class Workspace(
         val rail = find(item) as? Rail ?: return this
         if (locked || lanes !in 1..item.maxLanes) return this
         return replace(rail, rail.copy(lanes = lanes))
+    }
+
+    fun rotateBrushStrip(): Workspace {
+        val win = windows.find { it.root.isBrushStrip } ?: return this
+        val b = win.bounds
+        // A pre-strip floating grid should also become compact when the user chooses an orientation.
+        val thickness = minOf(b.w, b.h).takeIf { it < BRUSH_GRID_MIN } ?: BRUSH_STRIP_SIZE
+        val rotated = if (b.h > b.w) b.copy(w = b.h, h = thickness) else b.copy(w = thickness, h = b.w)
+        return resize(win, rotated)
     }
 
     fun rotate(rail: Rail): Workspace {

@@ -6,6 +6,7 @@ package com.reverie.paint.core
 
 import com.reverie.paint.model.*
 import com.reverie.paint.model.workspace.PaletteAnchor
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.core.PaintViewModel.FloatingGrip
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
@@ -52,6 +53,24 @@ internal fun PaintViewModel.persistQuickActionsState(updateAnchor: Boolean = fal
         p.putString("quick_action_actions", actionsStr)
         p.apply()
     } catch (_: Exception) {}
+}
+
+internal fun PaintViewModel.toggleQuickBrush() {
+    if (studioQuickActive && studioLayout.locked && DockItem.QUICK_BRUSH !in studioLayout.items) {
+        // A locked layout cannot insert the missing strip. Keep brush selection accessible.
+        requestUiCommand(UI_CMD_TOGGLE_BRUSH_PANEL)
+        return
+    }
+    quickBrushWindowOpen = !quickBrushWindowOpen
+    if (!studioQuickActive) persistQuickBrushState()
+}
+
+internal fun PaintViewModel.persistQuickBrushOrder() {
+    if (!isAppContextReady() || !brushIdPrefsLoaded) return
+    prefs.edit().putString(
+        com.reverie.paint.core.brushstore.BrushIdPrefs.QUICK_IDS,
+        com.reverie.paint.core.brushstore.BrushIdPrefs.encodeList(quickBrushOrder),
+    ).apply()
 }
 
 internal fun PaintViewModel.persistQuickBrushState(updateAnchor: Boolean = false) {
