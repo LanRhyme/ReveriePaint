@@ -23,7 +23,7 @@ enum class CompositionGuide(
 }
 
 /** Persistence codec for [CompositionGuide] selections. Unknown ids are ignored. */
-internal object CompositionGuidesCodec {
+object CompositionGuidesCodec {
     fun encode(enabled: Set<CompositionGuide>): String =
         CompositionGuide.entries.filter { it in enabled }.joinToString(",") { it.id }
 
@@ -37,7 +37,7 @@ internal object CompositionGuidesCodec {
  * Pure geometry in bitmap space with the origin at the top-left.
  * [forEachLine] avoids allocating a line list every frame.
  */
-internal object CompositionGuideGeometry {
+object CompositionGuideGeometry {
     const val GOLDEN_LOW = 0.382f
     const val GOLDEN_HIGH = 0.618f
     const val SAFE_OUTER_INSET = 0.05f
