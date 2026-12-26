@@ -1511,61 +1511,6 @@ private fun OpItem(
     }
 }
 
-@Composable
-private fun OpToggle(
-    resId: Int,
-    text: String,
-    on: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .noRippleClickable { if (enabled) onClick() }
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            painterResource(resId),
-            contentDescription = null,
-            tint =
-                if (enabled && on) {
-                    Morandi.accent
-                } else if (enabled) {
-                    Morandi.icon
-                } else {
-                    Morandi.subText.copy(alpha = 0.4f)
-                },
-            modifier = Modifier.size(17.dp),
-        )
-        Text(
-            text,
-            color = if (enabled) Morandi.text else Morandi.subText.copy(alpha = 0.5f),
-            fontSize = 13.sp,
-        )
-        Spacer(Modifier.weight(1f))
-        Box(
-            Modifier
-                .width(34.dp)
-                .height(18.dp)
-                .clip(Theme.cornerShape(9.dp))
-                .background(if (on && enabled) Morandi.accent else Morandi.panel),
-        ) {
-            Box(
-                Modifier
-                    .size(14.dp)
-                    .clip(Theme.cornerShape(7.dp))
-                    .background(if (on && enabled) Morandi.onAccent else Morandi.subText)
-                    .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
-                    .padding(2.dp),
-            )
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Blend modes sub page
 // ---------------------------------------------------------------------------
