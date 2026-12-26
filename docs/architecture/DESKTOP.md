@@ -8,7 +8,7 @@
 
 Linux 便携包可以手动加入当前用户的应用菜单。在解压目录执行 `./install-menu`，移动目录后重新执行。移除菜单项用 `./install-menu --remove`。菜单项保存在 `$XDG_DATA_HOME/applications/com.reverie.paint.Portable.desktop`，未设置时使用 `~/.local/share/applications`。此脚本不修改默认文件关联。Linux 安装目录请避开 Java 类路径分隔符 `:`。
 
-安装目录可含空格。Windows 便携包内的 Java 要求安装路径可用系统代码页表示，且不能包含类路径分隔符 `;`。简体中文环境支持中文安装目录，西欧代码页下的中文目录可能会报找不到 `java.dll`。部分 JDK 在类路径包含表情等补充平面字符时会报 `Error decoding percent encoded characters`。遇到这些问题请将整个程序移到只含英文字母和数字的目录，例如 `C:\ReveriePaint`。作品文件名仍可使用中文或表情，Windows 便携版启动器按 UTF-16 传递作品路径。
+安装目录可含空格。Windows 便携包内的 Java 要求安装路径可用系统代码页表示，且不能包含类路径分隔符 `;`。简体中文环境支持中文安装目录，西欧代码页下的中文目录可能会报找不到 `java.dll`。部分 JDK 在类路径包含表情等补充平面字符时会报 `Error decoding percent encoded characters`。遇到这些问题请将整个程序移到只含英文字母和数字的目录，例如 `C:\ReveriePaint`。作品文件名仍可使用中文或表情，Windows 的 .exe 和 .bat 启动器均通过 UTF-16 环境变量传递第一个作品路径，避免 Java 17 按系统代码页转换启动参数。
 
 - 选择“文件 → 打开”或向窗口拖入一份作品，也可以在程序路径后附带文件路径。默认新建 1600 × 1100 像素、300 DPI 的白底画布。`Ctrl+N` 可选 A4、美国信纸、正方形、全高清等预设，也可自定义宽高、方向和透明底。
 - 画布内滚轮以光标为中心缩放，按空格拖动或中键拖动平移。Alt 点击或右键取色。键盘 `[` 与 `]` 调整笔径，`X` 交换前后景色，`B` 画笔、`E` 橡皮、`F` 填充、`I` 取色、`H` 平移。防抖、收笔和压感平滑复用 Android 的滤波算法。
@@ -124,7 +124,7 @@ Linux 上交叉编译 Windows 包需提供解压好的 LLVM-MinGW 和 Windows JR
     -PdesktopRuntime=/absolute/path/to/windows-x64-jre :desktop:distZip :desktop:portableZip
 ```
 
-产物位于 `desktop/build/distributions`。普通包和带 `-portable` 后缀的便携包分别生成。后者要求提供对应系统、x64 架构的可分发完整 JRE 17 以上目录，保留运行时的许可证和声明。构建任务读取 `release` 校验系统与架构，不会自行下载 JRE。Windows 启动器只查找解压目录下的 `runtime\bin\javaw.exe`。交叉构建无法代替 Windows 实机对高 DPI、触笔、剪贴板和文件对话框的验证。
+产物位于 `desktop/build/distributions`。普通包和带 `-portable` 后缀的便携包分别生成。后者要求提供对应系统、x64 架构的可分发完整 JRE 17 以上目录，保留运行时的许可证和声明。构建任务读取 `release` 校验系统与架构，不会自行下载 JRE。Windows 便携版只查找解压目录下的 `runtime\bin\javaw.exe`。普通版使用 `JAVA_HOME` 下的 Java，未设置时从 `PATH` 查找。交叉构建无法代替 Windows 实机对高 DPI、触笔、剪贴板和文件对话框的验证。
 
 ## 架构与回归
 
@@ -143,5 +143,7 @@ python3 -B scripts/test_desktop_menu.py
 # 生成 Linux 和 Windows 两端库后
 ./scripts/check_desktop_native.sh --classes desktop/build/classes/kotlin/main
 ```
+
+在 Windows 上分别从普通包和便携包所在目录以外的位置启动，传入一份带空格、中文和表情的 ORA 相对路径。核对窗口标题、画面和退出状态，再不带参数启动，确认显示未命名画布。
 
 原生检查脚本在 Linux 上使用 Python 3、JDK 的 javap 及 GNU 或 LLVM objdump。检查编译后 JVM 描述符、C++ JNI 签名、导出、架构和依赖，不加载目标 DLL。Android 预编译验证仍按 [AGENTS.md](../../AGENTS.md) 执行。更多背景见[移植计划](../plans/DESKTOP-KMP.md)。

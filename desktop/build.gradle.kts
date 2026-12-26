@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import java.io.File
 import java.util.Properties
+import org.gradle.jvm.application.scripts.ScriptGenerator
 
 plugins {
     kotlin("jvm")
@@ -70,6 +71,13 @@ tasks.processResources {
     dependsOn(buildDesktopNative)
     from(nativeOut.file(libraryName))
     from(rootProject.file("art/icon.png"))
+}
+tasks.startScripts {
+    val batch = layout.projectDirectory.file("src/main/launcher/ReveriePaint.bat").asFile
+    inputs.file(batch)
+    windowsStartScriptGenerator = ScriptGenerator { _, writer ->
+        writer.write(batch.readLines().joinToString("\r\n", postfix = "\r\n"))
+    }
 }
 distributions.main {
     contents {
