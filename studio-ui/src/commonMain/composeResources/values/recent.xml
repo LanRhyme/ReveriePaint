@@ -1,0 +1,6 @@
+<resources>
+    <string name="recent_remove">Remove %1$s from recent files</string>
+    <string name="recent_unavailable">Preview unavailable</string>
+    <string name="recent_layers">Layers %1$d</string>
+    <string name="recent_empty">Open a project or image to see it here.</string>
+</resources>

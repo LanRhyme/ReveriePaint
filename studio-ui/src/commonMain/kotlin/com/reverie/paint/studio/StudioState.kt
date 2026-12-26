@@ -51,7 +51,7 @@ enum class Command(
 ) : StudioAction {
     New("new_document", Res.string.file_new, "Ctrl+N"),
     Open("open_document", Res.string.file_open, "Ctrl+O"),
-    Recent("open_recent", Res.string.open_recent),
+    Recent("open_recent", Res.string.open_recent, "Ctrl+Shift+O"),
     Reference("open_reference", Res.string.reference_open),
     Recovery("open_recovery", Res.string.recovery_open),
     Save("save_document", Res.string.file_save, "Ctrl+S"),

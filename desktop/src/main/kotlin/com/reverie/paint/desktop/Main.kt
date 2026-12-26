@@ -2,8 +2,6 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,9 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.*
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
@@ -165,29 +161,24 @@ internal fun DesktopDialogs(controller: DesktopController) {
             },
             onDismissRequest = dismiss, isDestructive = true,
         )
-        Modal.Recent -> RevoDialogSurface(dismiss) {
-            Text(stringResource(Res.string.open_recent), color = RevoTheme.colors.text, fontSize = 18.sp)
-            Spacer(Modifier.height(12.dp))
-            Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                if (controller.prefs.recent.isEmpty()) {
-                    Text(stringResource(Res.string.no_recent), color = RevoTheme.colors.subText)
-                }
-                controller.prefs.recent.forEach { file ->
-                    RevoTextButton({
-                        dismiss()
-                        controller.open(file)
-                    }, Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(file.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                file.parent.orEmpty(), fontSize = 11.sp, maxLines = 1,
-                                color = RevoTheme.colors.subText, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+        Modal.Recent -> {
+            val files = controller.prefs.recent
+            val entries = remember(files) {
+                files.map { RecentArtwork(it.path, it.name, it.parent.orEmpty()) }
             }
-            RevoTextButton(dismiss, Modifier.align(Alignment.End)) { Text(stringResource(Res.string.cancel)) }
+            StudioRecentDialog(
+                entries, controller::preview,
+                onOpen = {
+                    dismiss()
+                    controller.open(File(it.key))
+                },
+                onRemove = { controller.prefs.recent = files - File(it.key) },
+                onBrowse = {
+                    dismiss()
+                    controller.execute(Command.Open)
+                },
+                dismiss = dismiss,
+            )
         }
     }
 }

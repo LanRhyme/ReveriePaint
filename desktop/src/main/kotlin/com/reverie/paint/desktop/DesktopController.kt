@@ -7,6 +7,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.readReference
+import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.model.workspace.DockItem
 import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
@@ -47,6 +48,7 @@ internal class DesktopController(
     private val exit: () -> Unit,
 ) {
     private val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
+    private val previewIO = Dispatchers.IO.limitedParallelism(2)
     val state = session.state
     var owner: Window? = null
     var modal by mutableStateOf<Modal?>(null)
@@ -104,6 +106,10 @@ internal class DesktopController(
             Command.Shortcuts -> modal = Modal.Shortcuts
             else -> session.command(command)
         }
+    }
+
+    suspend fun preview(entry: RecentArtwork): ArtworkPreview? = withContext(previewIO) {
+        readRecentPreview(File(entry.key))?.let { ArtworkPreview(it.image, it.width, it.height, it.layers) }
     }
 
     fun recoveryCopies(startup: Boolean = false) {

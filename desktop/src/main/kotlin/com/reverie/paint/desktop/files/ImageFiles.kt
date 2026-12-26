@@ -12,6 +12,7 @@ import java.io.File
 import java.io.OutputStream
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
+import javax.imageio.ImageReader
 import javax.imageio.ImageWriteParam
 import javax.imageio.stream.FileImageInputStream
 import javax.imageio.stream.ImageInputStream
@@ -28,12 +29,19 @@ internal fun importImage(file: File, png: Boolean) {
 /** Apply the same image validation and orientation rules to documents and reference previews. */
 internal fun readRaster(file: File, png: Boolean, maxEdge: Int = Core.MAX_SIDE): BufferedImage {
     val (image, orientation) = FileImageInputStream(file).use { input ->
-        val orientation = if (png) {
-            input.checkPng()
-            1
-        } else input.jpegOrientation()
+        val orientation = input.checkRaster(png)
         readImage(input, png).thumbnail(maxEdge) to orientation
     }
+    return orientImage(image, orientation)
+}
+
+internal fun ImageInputStream.checkRaster(png: Boolean): Int {
+    if (!png) return jpegOrientation()
+    checkPng()
+    return 1
+}
+
+internal fun orientImage(image: BufferedImage, orientation: Int): BufferedImage {
     if (orientation == 1) return image
     // Transpose and reflect integer coordinates so a phone photo needs no interpolation.
     val swap = orientation >= 5
@@ -63,7 +71,15 @@ internal fun readImage(
     png: Boolean,
     maxWidth: Int = Core.MAX_SIDE,
     maxHeight: Int = Core.MAX_SIDE,
-): BufferedImage {
+): BufferedImage = withImageReader(input, png, maxWidth, maxHeight) { reader, _, _ -> reader.read(0) }
+
+internal fun <T> withImageReader(
+    input: ImageInputStream,
+    png: Boolean,
+    maxWidth: Int = Core.MAX_SIDE,
+    maxHeight: Int = Core.MAX_SIDE,
+    decode: (reader: ImageReader, width: Int, height: Int) -> T,
+): T {
     val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: fail(FileError.DAMAGED)
     try {
         valid(reader.formatName.equals(if (png) "png" else "jpeg", ignoreCase = true))
@@ -75,7 +91,7 @@ internal fun readImage(
         supported(w <= maxWidth && h <= maxHeight)
         val model = reader.getRawImageType(0)?.sampleModel
         supported(model == null || model.sampleSize.all { it <= 8 })
-        return reader.read(0)
+        return decode(reader, w, h)
     } finally {
         reader.dispose()
     }
