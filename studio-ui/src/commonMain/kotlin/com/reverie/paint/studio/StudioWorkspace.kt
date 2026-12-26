@@ -27,7 +27,7 @@ fun StudioWorkspace(
     title: String,
     logo: Painter,
     input: CanvasInput,
-    tiles: () -> List<DisplayTile>,
+    tiles: TileRenderer,
     onCommand: (Command) -> Unit,
     onLayerEdit: (LayerEdit) -> Unit,
     modifier: Modifier = Modifier,

@@ -83,7 +83,7 @@ class DesktopStudioSceneTest {
             RevoTheme(RevoStyle(dark = state.dark, accent = Color(0xff94ade2), radius = 14.dp)) {
                 CompositionLocalProvider(LocalWindowInfo provides window) {
                     StudioWorkspace(
-                        state, "Landscape.revp *", logo, input, { tiles }, commands::add, {},
+                        state, "Landscape.revp *", logo, input, { drawDisplayTiles(tiles, it) }, commands::add, {},
                         cursors = DesktopDockCursors,
                     )
                 }

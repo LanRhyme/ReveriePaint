@@ -32,6 +32,9 @@ class DisplayTile(
 // Smooth clips at internal edges leave translucent seams. Use the platform's hard clip.
 internal expect fun androidx.compose.ui.graphics.Canvas.clipDisplayTile(bounds: Rect)
 
+/** Tiles are borrowed only while recording a draw. Hosts can then retire obsolete image handles. */
+typealias TileRenderer = DrawScope.(FilterQuality) -> Unit
+
 interface CanvasInput {
     fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
     fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
@@ -43,7 +46,7 @@ interface CanvasInput {
 fun StudioCanvas(
     state: StudioState,
     input: CanvasInput,
-    tiles: () -> List<DisplayTile>,
+    tiles: TileRenderer,
     modifier: Modifier = Modifier,
 ) {
     val viewport = state.viewport
@@ -88,7 +91,7 @@ fun StudioCanvas(
             // Keep the checker squares constant in screen space.
             scale(1f / scale, 1f / scale, Offset.Zero) { drawRect(checker, size = extent * scale) }
             val sampling = if (scale >= 2f) FilterQuality.None else FilterQuality.Low
-            drawDisplayTiles(tiles(), sampling)
+            tiles(sampling)
             guides.draw(this, scale)
             val start = state.gradientStart
             val end = state.gradientEnd
@@ -119,7 +122,7 @@ fun StudioCanvas(
     }
 }
 
-internal fun DrawScope.drawDisplayTiles(frame: List<DisplayTile>, sampling: FilterQuality) {
+fun DrawScope.drawDisplayTiles(frame: List<DisplayTile>, sampling: FilterQuality) {
     for (i in frame.indices) {
         val tile = frame[i]
         val canvas = drawContext.canvas

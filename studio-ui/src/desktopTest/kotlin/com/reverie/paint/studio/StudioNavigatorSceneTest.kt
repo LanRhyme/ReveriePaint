@@ -51,7 +51,9 @@ class StudioNavigatorSceneTest {
         private var label = ""
         private val scene = ImageComposeScene(width, height, Density(density)) {
             label = stringResource(Res.string.navigator_area)
-            CompositionLocalProvider(LocalWindowInfo provides window) { StudioNavigator(state, { tiles }) }
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                StudioNavigator(state, { drawDisplayTiles(tiles, it) })
+            }
         }
 
         init { render() }

@@ -56,8 +56,11 @@ internal class DesktopSession(
     private var disposed = false
     private var stroke: Stroke? = null
     var error by mutableStateOf<SessionError?>(null)
-    var frame by mutableStateOf<List<DisplayTile>>(emptyList())
-        private set
+    private val frames = DesktopFrames()
+    val frame: List<DisplayTile> get() = frames.snapshot()
+    val drawTiles: TileRenderer = { quality -> frames.draw(this, quality) }
+
+    @Volatile private var previewPending = false
     var source by mutableStateOf<File?>(null)
         private set
     var target by mutableStateOf<File?>(null)
@@ -136,10 +139,6 @@ internal class DesktopSession(
         info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height) },
     )
 
-    private fun render() {
-        val next = display.update() ?: return
-        publish { frame = next }
-    }
 
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: () -> Unit = {}) {
         val info = Core.info()
@@ -150,7 +149,7 @@ internal class DesktopSession(
         val tiles = display.update(info.width, info.height, reset)
         publish {
             if (reset) state.viewport.reset()
-            if (tiles != null) frame = tiles
+            if (tiles != null) frames.present(tiles)
             state.document = doc
             state.hasCheckpoint = checkpointIsCurrent
             done()
@@ -498,6 +497,7 @@ internal class DesktopSession(
         private var working = FloatArray(Core.MAX_BATCH * 3)
         private var count = 0
         private var valid = false // worker only
+        private var needsPreview = false
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
         fun sample(x: Float, y: Float, pressure: Float, time: Long) {
@@ -531,7 +531,21 @@ internal class DesktopSession(
             check(accepted)
             valid = true
             inStroke = true
-            render()
+            needsPreview = true
+            preview()
+        }
+
+        // Keep at most one preview waiting on a busy event thread. Native dirty regions accumulate
+        // until the next tick. Pen-up and cancel always flush the final frame through refresh().
+        private fun preview() {
+            if (!needsPreview || previewPending) return
+            needsPreview = false
+            val tiles = display.update() ?: return
+            previewPending = true
+            publish {
+                frames.present(tiles)
+                previewPending = false
+            }
         }
 
         fun start() {
@@ -572,7 +586,10 @@ internal class DesktopSession(
         }
 
         override fun run() = guarded {
-            if (valid && drain()) render()
+            if (valid) {
+                if (drain()) needsPreview = true
+                preview()
+            }
         }
 
         fun stop(cancel: Boolean) {
@@ -607,6 +624,7 @@ internal class DesktopSession(
         if (disposed) return
         cancel()
         disposed = true
+        frames.present(emptyList())
         state.mixing.dispatch = null
         engine.execute {
             runCatching { recovery.close() }

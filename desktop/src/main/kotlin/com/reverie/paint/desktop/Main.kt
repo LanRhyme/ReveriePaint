@@ -89,7 +89,7 @@ fun main(args: Array<String>) {
             }
             RevoTheme(RevoStyle(dark = state.dark, accent = Color(0xff94ade2), radius = 14.dp)) {
                 StudioWorkspace(
-                    state, controller.title, logo, session, { session.frame }, controller::execute,
+                    state, controller.title, logo, session, session.drawTiles, controller::execute,
                     session::layer, cursors = DesktopDockCursors,
                 )
                 DesktopDialogs(controller)
@@ -126,7 +126,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
         Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
         Modal.Reference -> RevoDialogSurface(dismiss, maxWidth = 660.dp) {
             Box(Modifier.fillMaxWidth().height(420.dp)) {
-                StudioOverview(session.state, { session.frame }) {
+                StudioOverview(session.state, session.drawTiles) {
                     dismiss()
                     controller.execute(Command.Reference)
                 }

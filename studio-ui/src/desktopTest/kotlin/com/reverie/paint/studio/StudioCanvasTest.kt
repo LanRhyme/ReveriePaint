@@ -45,7 +45,7 @@ class StudioCanvasTest {
 
     @Test fun fractionalScaleAndRotationHaveNoCheckerSeams() {
         ImageComposeScene(893, 697, Density(1.25f)) {
-            StudioCanvas(state, input, { tiles })
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
         }.withScene { scene ->
             scene.render(0L).close()
             state.viewport.pan(.37f, .52f)
@@ -64,7 +64,7 @@ class StudioCanvasTest {
 
     @Test fun mouseUsesInverseViewportAndForwardsReleasePositionEvenWithoutAMoveEvent() {
         ImageComposeScene(900, 700, Density(1.5f)) {
-            StudioCanvas(state, input, { tiles })
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
         }.withScene { scene ->
             scene.render(0L).close()
             state.viewport.apply {

@@ -59,7 +59,7 @@ class ReferenceState {
 }
 
 @Composable
-fun StudioOverview(state: StudioState, tiles: () -> List<DisplayTile>, open: () -> Unit) {
+fun StudioOverview(state: StudioState, tiles: TileRenderer, open: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().padding(6.dp)) {
             RevoSegmentedBar(

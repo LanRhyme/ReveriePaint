@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 
 /** An upright, unmirrored overview of the published tiles. Only the outline follows the main view. */
 @Composable
-fun StudioNavigator(state: StudioState, tiles: () -> List<DisplayTile>, modifier: Modifier = Modifier) {
+fun StudioNavigator(state: StudioState, tiles: TileRenderer, modifier: Modifier = Modifier) {
     val view = state.viewport
     val colors = RevoTheme.colors
     val width = state.document.width
@@ -85,7 +85,7 @@ fun StudioNavigator(state: StudioState, tiles: () -> List<DisplayTile>, modifier
                     withTransform({
                         translate(origin.x, origin.y)
                         scale(fit, fit, Offset.Zero)
-                    }) { drawDisplayTiles(tiles(), FilterQuality.Low) }
+                    }) { tiles(FilterQuality.Low) }
                 }
                 val outline = remember { Path() }
                 val shade = remember { Path() }
