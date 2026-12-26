@@ -12,8 +12,11 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -349,7 +352,10 @@ internal fun DrawScope.drawTransformHandles(
                     val scX = if (vm.docWidth > 0) bmp.width.toFloat() / vm.docWidth else 1f
                     val scY = if (vm.docHeight > 0) bmp.height.toFloat() / vm.docHeight else 1f
                     val bx = { p: Offset -> Offset(p.x * scX - bmp.width / 2f, p.y * scY - bmp.height / 2f) }
-                    val handles = tfHandles(tfState).map { bx(it) }
+                    val handles = when (tfState.mode) {
+                        TransformMode.DISTORT, TransformMode.PERSPECTIVE -> tfHandles(tfState).map { bx(it) }
+                        else -> emptyList()
+                    }
                     val currentScale = zoom * fitScale
 
                     if (tfState.handle >= 0) {
@@ -602,120 +608,65 @@ internal fun DrawScope.drawTransformHandles(
                                 drawCircle(Color(0xDCE8ECF2), radius = 2.5.dp.toPx() / currentScale, center = h)
                             }
                         }
-                    } else {
-                        // Standard / Free 4-Corner Bounding Box (edges are directly draggable)
-                        val frame = androidx.compose.ui.graphics.Path()
-                        if (handles.size >= 4) {
-                            frame.moveTo(handles[0].x, handles[0].y)
-                            for (i in 1..3) {
-                                frame.lineTo(handles[i].x, handles[i].y)
-                            }
-                            frame.close()
-
-                            // 1. Lightweight semi-transparent dual-layer bounding frame
-                            drawPath(
-                                frame,
-                                color = Color(0x4D181B22),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx() / currentScale),
-                            )
-                            drawPath(
-                                frame,
-                                color = Color(0xB8D8DEE8),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx() / currentScale),
-                            )
-
-                            // Highlight active edge when dragging an edge (handles 4..7)
-                            if (tfState.handle in 4..7) {
-                                val edgeStart = handles[tfState.handle - 4]
-                                val edgeEnd = handles[(tfState.handle - 3) % 4]
-                                drawLine(
-                                    color = Morandi.accent.copy(alpha = 0.9f),
-                                    start = edgeStart,
-                                    end = edgeEnd,
-                                    strokeWidth = 2.dp.toPx() / currentScale,
-                                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                                )
-                            }
-
-                            // 2. Center Pivot Indicator
-                            val centerDoc = tfState.bounds.center + Offset(tfState.tx, tfState.ty)
-                            val centerBmp = bx(centerDoc)
-                            val cr = 4.5.dp.toPx() / currentScale
-                            drawLine(Color(0x4D181B22), centerBmp - Offset(cr, 0f), centerBmp + Offset(cr, 0f), strokeWidth = 2.dp.toPx() / currentScale)
-                            drawLine(Color(0x4D181B22), centerBmp - Offset(0f, cr), centerBmp + Offset(0f, cr), strokeWidth = 2.dp.toPx() / currentScale)
-                            drawLine(Morandi.accent.copy(alpha = 0.75f), centerBmp - Offset(cr, 0f), centerBmp + Offset(cr, 0f), strokeWidth = 1.2.dp.toPx() / currentScale)
-                            drawLine(Morandi.accent.copy(alpha = 0.75f), centerBmp - Offset(0f, cr), centerBmp + Offset(0f, cr), strokeWidth = 1.2.dp.toPx() / currentScale)
-
-                            // 3. 4 Translucent Corner Handle Badges
-                            val handleRadius = 8.dp.toPx() / currentScale
-                            val badgeStrokeW = 1.1.dp.toPx() / currentScale
-                            val outerContrastW = 1.6.dp.toPx() / currentScale
-                            val glyphSize = handleRadius * 0.52f
-                            val glyphColor = Color(0xDCE8ECF2)
-                            val glyphShadowColor = Color(0x38181B22)
-                            val glyphStroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = 1.3.dp.toPx() / currentScale,
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                                join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                            )
-                            val glyphShadowStroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = 2.1.dp.toPx() / currentScale,
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                                join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                            )
-
-                            for (i in 0..3) {
-                                val h = handles[i]
-                                val isActive = (tfState.handle == i)
-                                drawCircle(Color(if (isActive) 0x80D8DEE8 else 0x55C8CFD8), radius = handleRadius, center = h)
-                                drawCircle(Color(0x44181B22), radius = handleRadius, center = h, style = androidx.compose.ui.graphics.drawscope.Stroke(width = outerContrastW))
-                                drawCircle(
-                                    if (i == 1 || i == 3 || isActive) Morandi.accent.copy(alpha = if (isActive) 0.95f else 0.85f) else Color(0xBBE2E6EE),
-                                    radius = handleRadius,
-                                    center = h,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = badgeStrokeW),
-                                )
-                                when (i) {
-                                    0, 2 -> {
-                                        val ah = glyphSize * 0.45f
-                                        val p1 = h - Offset(glyphSize, glyphSize)
-                                        val p2 = h + Offset(glyphSize, glyphSize)
-                                        drawLine(glyphShadowColor, p1, p2, strokeWidth = glyphShadowStroke.width, cap = glyphStroke.cap)
-                                        drawLine(glyphColor, p1, p2, strokeWidth = glyphStroke.width, cap = glyphStroke.cap)
-                                        drawLine(glyphColor, p1, h - Offset(glyphSize - ah, glyphSize), strokeWidth = glyphStroke.width, cap = glyphStroke.cap)
-                                        drawLine(glyphColor, p1, h - Offset(glyphSize, glyphSize - ah), strokeWidth = glyphStroke.width, cap = glyphStroke.cap)
-                                        drawLine(glyphColor, p2, h + Offset(glyphSize - ah, glyphSize), strokeWidth = glyphStroke.width, cap = glyphStroke.cap)
-                                        drawLine(glyphColor, p2, h + Offset(glyphSize, glyphSize - ah), strokeWidth = glyphStroke.width, cap = glyphStroke.cap)
-                                    }
-                                    1, 3 -> {
-                                        val arcRect = androidx.compose.ui.geometry.Rect(h - Offset(glyphSize, glyphSize), h + Offset(glyphSize, glyphSize))
-                                        val accentGlyph = Morandi.accent.copy(alpha = 0.9f)
-                                        drawArc(
-                                            color = glyphShadowColor,
-                                            startAngle = 40f,
-                                            sweepAngle = 260f,
-                                            useCenter = false,
-                                            topLeft = arcRect.topLeft,
-                                            size = arcRect.size,
-                                            style = glyphShadowStroke,
-                                        )
-                                        drawArc(
-                                            color = accentGlyph,
-                                            startAngle = 40f,
-                                            sweepAngle = 260f,
-                                            useCenter = false,
-                                            topLeft = arcRect.topLeft,
-                                            size = arcRect.size,
-                                            style = glyphStroke,
-                                        )
-                                        val rad = Math.toRadians(300.0)
-                                        val tip = h + Offset((glyphSize * kotlin.math.cos(rad)).toFloat(), (glyphSize * kotlin.math.sin(rad)).toFloat())
-                                        drawLine(accentGlyph, tip, tip + Offset(-glyphSize * 0.35f, -glyphSize * 0.2f), strokeWidth = glyphStroke.width, cap = glyphStroke.cap)
-                                        drawLine(accentGlyph, tip, tip + Offset(-glyphSize * 0.15f, glyphSize * 0.35f), strokeWidth = glyphStroke.width, cap = glyphStroke.cap)
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
+}
+
+/** Screen-space controls keep the same size and hit position at every zoom level. */
+internal fun DrawScope.drawTransformControls(frame: TransformFrame, active: Int) {
+    val accent = Morandi.accent
+    val shadow = Color(0x55181B22)
+    val light = Color(0xDCE8ECF2)
+    val thin = 1.dp.toPx()
+    val thick = 2.dp.toPx()
+    val corners = frame.corners
+    for (i in 0..3) {
+        val a = corners[i]
+        val b = corners[(i + 1) % 4]
+        drawLine(shadow, a, b, thick)
+        if (active == i + 4) drawLine(accent, a, b, thick) else drawLine(light, a, b, thin)
+    }
+    val pivot = minOf(4.5.dp.toPx(), frame.cornerRadius)
+    for (i in 0..1) {
+        val axis = if (i == 0) Offset(pivot, 0f) else Offset(0f, pivot)
+        drawLine(shadow, frame.center - axis, frame.center + axis, thick)
+        drawLine(accent, frame.center - axis, frame.center + axis, thin)
+    }
+
+    val radius = frame.cornerRadius
+    for (i in 0..3) {
+        val h = corners[i]
+        drawCircle(if (active == i) accent else Color(0x55C8CFD8), radius, h)
+        drawCircle(shadow, radius, h, style = Stroke(thick))
+        drawCircle(light, radius, h, style = Stroke(thin))
+        if (radius < 5.dp.toPx()) continue
+        val diagonal = frame.center - h
+        val arrow = diagonal * (radius * 0.68f / diagonal.getDistance())
+        val cross = Offset(-arrow.y, arrow.x) * 0.4f
+        drawLine(shadow, h - arrow, h + arrow, thick)
+        drawLine(light, h - arrow, h + arrow, thin)
+        for (sign in -1..1 step 2) {
+            val tip = h + arrow * sign.toFloat()
+            val base = h + arrow * (0.6f * sign)
+            drawLine(light, tip, base + cross, thin)
+            drawLine(light, tip, base - cross, thin)
+        }
+    }
+
+    val knob = frame.rotationCenter
+    val r = 11.dp.toPx()
+    drawLine(shadow, frame.rotationAnchor, knob, thick)
+    drawLine(light, frame.rotationAnchor, knob, thin)
+    drawCircle(shadow, r + thin, knob)
+    drawCircle(if (active == frame.rotationHandle) accent else light, r, knob)
+    val ink = if (active == frame.rotationHandle) light else Morandi.accent
+    val arc = r * 0.52f
+    drawArc(
+        ink, 0f, 270f, false, knob - Offset(arc, arc), Size(arc * 2, arc * 2),
+        style = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round),
+    )
+    val tip = knob + Offset(0f, -arc)
+    val wing = arc * 0.47f
+    drawLine(ink, tip, tip + Offset(-wing, -wing), thick, StrokeCap.Round)
+    drawLine(ink, tip, tip + Offset(-wing, wing), thick, StrokeCap.Round)
 }

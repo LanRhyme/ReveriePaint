@@ -357,6 +357,19 @@ internal fun CanvasOverlay(
             }
         }
 
+        if (isTransform && tfState.active &&
+            (tfState.mode == TransformMode.STANDARD || tfState.mode == TransformMode.FREE)
+        ) {
+            val corners = tfHandles(tfState).map { point ->
+                imageToWidget(
+                    point, size.width.toInt(), size.height.toInt(), panX.value, panY.value,
+                    zoom.value, fitScale, rotationDeg, bmpW, bmpH, vm.docWidth, vm.docHeight, flipX, flipY,
+                )
+            }
+            val frame = TransformFrame(corners, this.density, size.width, size.height, tfState.handle)
+            drawTransformControls(frame, tfState.handle)
+        }
+
         if (pickerAnimProgress > 0.001f) {
             drawColorLoupe(
                 pickerActive = true,

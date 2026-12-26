@@ -869,57 +869,9 @@ internal fun CanvasTouchView.handleToolDown(
                     }
                     state.handle = if (best in 0..15) best else 99
                 } else {
-                    val c = state.bounds.center
-                    val dx = docPos.x - c.x - state.tx
-                    val dy = docPos.y - c.y - state.ty
-                    val rad = Math.toRadians(-state.rotation.toDouble())
-                    val cosR = cos(rad).toFloat()
-                    val sinR = sin(rad).toFloat()
-                    val ux = (dx * cosR - dy * sinR) / state.scaleX
-                    val uy = (dx * sinR + dy * cosR) / state.scaleY
-
-                    val halfW = state.bounds.width / 2f
-                    val halfH = state.bounds.height / 2f
-                    val inBox = ux >= -halfW && ux <= halfW && uy >= -halfH && uy <= halfH
-
-                    val scaledHalfW = halfW * abs(state.scaleX)
-                    val scaledHalfH = halfH * abs(state.scaleY)
-                    val maxHandleRadius = minOf(scaledHalfW, scaledHalfH) * 0.4f
-                    val hitThresholdDoc = minOf(baseThresholdDoc, maxOf(1f, maxHandleRadius))
-
-                    var bestCorner = -1
-                    var bestCornerD = hitThresholdDoc
-                    for (i in 0 until minOf(4, handles.size)) {
-                        val d = hypot(handles[i].x - docPos.x, handles[i].y - docPos.y)
-                        if (d < bestCornerD) {
-                            bestCornerD = d
-                            bestCorner = i
-                        }
-                    }
-
-                    var bestEdge = -1
-                    var bestEdgeD = baseThresholdDoc * 0.85f
-                    if (bestCorner < 0 && handles.size >= 4) {
-                        for (e in 0..3) {
-                            val d = distanceToSegment(docPos, handles[e], handles[(e + 1) % 4])
-                            if (d < bestEdgeD) {
-                                bestEdgeD = d
-                                bestEdge = 4 + e
-                            }
-                        }
-                    }
-
-                    // 框内核心平移区保护：落点在矩形中央安全区优先判定为平移，杜绝误触缩放手柄
-                    val inInnerSafetyZone = inBox && halfW > 0f && halfH > 0f &&
-                        (abs(ux) < halfW * 0.65f && abs(uy) < halfH * 0.65f)
-
-                    state.handle = when {
-                        inInnerSafetyZone -> 8
-                        bestCorner >= 0 -> bestCorner
-                        bestEdge >= 0 -> bestEdge
-                        inBox -> 8
-                        else -> 9
-                    }
+                    state.handle = TransformFrame(
+                        handles.map { docToScreen(it) }, density, viewW.toFloat(), viewH.toFloat(),
+                    ).hit(screenPos)
                 }
             }
         }
@@ -1818,14 +1770,14 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                             state.quadCorners = state.startQuadCorners.map { it + finalDelta }
                         }
                     }
-                    state.handle == 1 || state.handle == 3 || state.handle == 9 -> {
+                    state.handle in TransformFrame.rotationHandles -> {
                         val a1 = atan2(state.dragStart.y - c.y - state.startTy, state.dragStart.x - c.x - state.startTx)
                         val a2 = atan2(imagePos.y - c.y - state.startTy, imagePos.x - c.x - state.startTx)
                         val d = Math.toDegrees((a2 - a1).toDouble()).toFloat()
                         val rawRot = state.startRotation + d
                         state.rotation = if (snapActive) TransformSnap.snapRotationDeg(rawRot) else rawRot
                     }
-                    state.handle == 0 || state.handle == 2 -> {
+                    state.handle in 0..3 -> {
                         val rad = Math.toRadians(-state.startRotation.toDouble())
                         val cosR = cos(rad).toFloat()
                         val sinR = sin(rad).toFloat()
@@ -1881,7 +1833,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                         val kx = if (abs(sux) > 1f) ux / sux else 1f
                         state.scaleX = clampTransformScale(state.startScaleX * kx)
                     }
-                    state.handle == 8 -> {
+                    state.handle == TransformFrame.MOVE -> {
                         val rawDx = imagePos.x - state.dragStart.x
                         val rawDy = imagePos.y - state.dragStart.y
                         if (snapActive) {
