@@ -53,6 +53,7 @@ fun StudioWorkspace(
                 DockItem.QUICK_COLOR -> StudioQuickColor(state)
                 DockItem.QUICK_OKLCH -> StudioOklch(state)
                 DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
+                DockItem.MIXING -> StudioMixing(state)
                 DockItem.CANVAS -> StudioCanvas(state, input, tiles)
                 else -> Unit
             }

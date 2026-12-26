@@ -167,6 +167,7 @@ class StudioState {
     var handHeld by mutableStateOf(false)
     val viewport = StudioViewport()
     val reference = ReferenceState()
+    val mixing = StudioMixingState()
 
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
     val gradientInk: Int get() = if (fadeToTransparent) ink and 0x00ffffff else previousColor.copy(alpha = opacity).toArgb()

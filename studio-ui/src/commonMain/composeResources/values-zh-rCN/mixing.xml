@@ -1,0 +1,11 @@
+<resources>
+    <string name="panel_mixing">调色板</string>
+    <string name="mixing_normal">普通混色</string>
+    <string name="mixing_pigment">真实混色</string>
+    <string name="mixing_area">上色、混合或拾取颜色</string>
+    <string name="mixing_smudge">混合涂抹</string>
+    <string name="mixing_radius">半径</string>
+    <string name="mixing_clear">清空调色板</string>
+    <string name="mixing_undo">撤销调色板操作</string>
+    <string name="mixing_redo">重做调色板操作</string>
+</resources>

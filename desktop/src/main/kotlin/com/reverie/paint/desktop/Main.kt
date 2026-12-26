@@ -102,7 +102,8 @@ internal fun DesktopDialogs(controller: DesktopController) {
     val session = controller.session
     val failure = session.error
     if (failure != null) {
-        StudioMessage(stringResource(failure.title), failure.detail) { session.error = null }
+        val message = failure.description?.let { stringResource(it) } ?: failure.detail
+        StudioMessage(stringResource(failure.title), message) { session.error = null }
         return
     }
     val dismiss = { controller.modal = null }

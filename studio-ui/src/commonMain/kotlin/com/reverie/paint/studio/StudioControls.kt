@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,6 +147,7 @@ private val panelTitles = mapOf(
     DockItem.QUICK_COLOR to Res.string.quick_color,
     DockItem.QUICK_OKLCH to Res.string.quick_oklch,
     DockItem.QUICK_LAYER to Res.string.quick_layers,
+    DockItem.MIXING to Res.string.panel_mixing,
 )
 
 val studioPanels: Set<DockItem> get() = panelTitles.keys
@@ -161,12 +163,18 @@ fun studioPanelLabels(): Map<DockItem, String> {
 private fun CommandMenu(title: String, state: StudioState, commands: List<Command>, execute: (Command) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        RevoTextButton(onClick = { open = true }) { Text(title, fontSize = 13.sp) }
+        RevoTextButton(
+            onClick = { open = true }, modifier = Modifier.height(34.dp),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = RevoTheme.colors.text,
+        ) { Text(title, fontSize = 13.sp) }
         RevoDropdownMenu(open, { open = false }, minWidth = 232.dp) {
             commands.forEach { command ->
                 RevoDropdownMenuItem(
                     text = stringResource(command.title), enabled = state.available(command),
-                    trailingIcon = { Text(state.shortcuts.primary(command), color = RevoTheme.colors.subText, fontSize = 11.sp) },
+                    trailingIcon = {
+                        Text(state.shortcuts.primary(command), color = RevoTheme.colors.subText, fontSize = 11.sp)
+                    },
                     onClick = { open = false
                         execute(command)
                     },
@@ -336,16 +344,17 @@ fun StudioTopBar(
             }
             buttons()
             if (normal) {
-                Spacer(Modifier.weight(.3f))
                 Text(
-                    title, modifier = Modifier.weight(1f, fill = false), color = RevoTheme.colors.subText,
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    title, modifier = Modifier.weight(1f), color = RevoTheme.colors.subText,
+                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.weight(.5f))
             }
             layoutButtons()
             if (wide) {
-                RevoTextButton(onClick = { onCommand(Command.Export) }, primary = true, enabled = !state.busy) {
+                RevoTextButton(
+                    onClick = { onCommand(Command.Export) }, modifier = Modifier.height(34.dp),
+                    primary = true, enabled = !state.busy,
+                ) {
                     Text(stringResource(Res.string.file_export), fontSize = 12.sp)
                 }
             }

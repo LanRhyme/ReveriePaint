@@ -11,14 +11,11 @@ import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
-import org.jetbrains.compose.resources.StringResource
 import java.awt.EventQueue
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-
-internal data class SessionError(val title: StringResource, val detail: String? = null)
 
 /**
  * Single-window controller. Public mutations run on the event thread. Every JNI call, display
@@ -62,6 +59,7 @@ internal class DesktopSession(
     val drawing get() = stroke != null || selection != null
 
     init {
+        state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
         engine.scheduleWithFixedDelay({
             if (!inStroke && workerDocument != null) checkpoint()
         }, 60, 60, TimeUnit.SECONDS)
@@ -70,7 +68,7 @@ internal class DesktopSession(
     private fun warnRecovery(cause: Exception) {
         if (recoveryWarning) return
         recoveryWarning = true
-        publish { error = SessionError(Res.string.recovery_failed, cause.localizedMessage) }
+        publish { error = SessionError(Res.string.recovery_failed, cause) }
     }
 
     private fun checkpoint() {
@@ -154,9 +152,9 @@ internal class DesktopSession(
 
     private fun fail(cause: Throwable, exclusive: Boolean) {
         val message = when (cause) {
-            is LinkageError -> SessionError(Res.string.engine_failure, cause.cause?.localizedMessage ?: cause.localizedMessage)
-            is IOException -> SessionError(Res.string.file_error, cause.localizedMessage)
-            else -> SessionError(Res.string.engine_rejected, cause.localizedMessage)
+            is LinkageError -> SessionError(Res.string.engine_failure, cause.cause ?: cause)
+            is IOException -> SessionError(Res.string.file_error, cause)
+            else -> SessionError(Res.string.engine_rejected, cause)
         }
         publish {
             if (exclusive) state.busy = false
@@ -515,6 +513,7 @@ internal class DesktopSession(
         if (disposed) return
         cancel()
         disposed = true
+        state.mixing.dispatch = null
         engine.execute {
             runCatching { recovery.close() }
             closeDocument()

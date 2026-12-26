@@ -13,7 +13,6 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
-import java.util.Locale
 import java.util.zip.ZipOutputStream
 
 /** Call on the engine thread. Files are decoded into temporary transfers before the sole document is swapped. */
@@ -100,29 +99,13 @@ internal fun supported(condition: Boolean) {
     if (!condition) fail(FileError.FEATURES)
 }
 
-internal enum class FileError(val english: String, val chinese: String) {
-    EXTENSION("Choose a supported file extension.", "请选择支持的文件扩展名"),
-    DAMAGED("Incomplete or invalid image or project.", "图像或工程文件不完整或已损坏"),
-    LIMIT("File, canvas or layer count exceeds desktop limits.", "文件、画布或图层数量超出桌面端上限"),
-    FEATURES(
-        "Unsupported project or image feature. Use static RGB8 paint layers with supported blend modes.",
-        "文件含有桌面端不支持的功能，请使用支持的混合模式和 RGB8 静态像素图层",
-    ),
-    PSD_FEATURES(
-        "Unsupported PSD feature. Use PSD v1 with plain RGB8 layers, no profile, and Raw or PackBits compression.",
-        "PSD 含有不支持的功能，请使用无色彩配置文件的 PSD v1 普通 RGB8 像素图层和 Raw 或 PackBits 压缩",
-    ),
-    SAVE_COPY("This project contains extra data. Save a new copy.", "工程含有额外数据，请另存为新副本"),
-    TRANSFER("Could not transfer the document to or from the engine.", "无法与绘画引擎交换文档数据"),
-    WRITE("Could not encode the image or replace the file safely.", "无法编码图像或安全替换原文件"),
-    RECOVERY("Cannot safely access the recovery copy.", "无法安全访问恢复副本"),
+internal enum class FileError {
+    EXTENSION, DAMAGED, LIMIT, FEATURES, PSD_FEATURES, SAVE_COPY, TRANSFER, WRITE, RECOVERY,
 }
 
-internal fun fail(error: FileError, cause: Throwable? = null): Nothing {
-    throw FileFailure(if (Locale.getDefault().language == "zh") error.chinese else error.english, cause)
-}
+internal class FileFailure(val issue: FileError, cause: Throwable?) : IOException(issue.name, cause)
 
-private class FileFailure(message: String, cause: Throwable?) : IOException(message, cause)
+internal fun fail(error: FileError, cause: Throwable? = null): Nothing = throw FileFailure(error, cause)
 
 internal fun <T> fileIO(error: FileError, block: () -> T): T = try {
     block()

@@ -1,0 +1,11 @@
+<resources>
+    <string name="panel_mixing">Mixing palette</string>
+    <string name="mixing_normal">Normal</string>
+    <string name="mixing_pigment">Pigment mixing</string>
+    <string name="mixing_area">Paint, blend or pick a color</string>
+    <string name="mixing_smudge">Smudge</string>
+    <string name="mixing_radius">Radius</string>
+    <string name="mixing_clear">Clear palette</string>
+    <string name="mixing_undo">Undo palette stroke</string>
+    <string name="mixing_redo">Redo palette stroke</string>
+</resources>

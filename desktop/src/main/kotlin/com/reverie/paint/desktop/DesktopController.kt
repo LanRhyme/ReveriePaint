@@ -148,7 +148,7 @@ internal class DesktopController(
             val file = try {
                 selectFile(command)
             } catch (failure: Exception) {
-                session.error = SessionError(Res.string.file_error, failure.localizedMessage)
+                session.error = SessionError(Res.string.file_error, failure)
                 null
             } finally {
                 choosing = false
@@ -179,7 +179,7 @@ internal class DesktopController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                session.error = SessionError(Res.string.reference_error, failure.localizedMessage)
+                session.error = SessionError(Res.string.reference_error, failure)
             } finally {
                 reference.loading = false
             }
@@ -245,14 +245,14 @@ internal class DesktopController(
                         try {
                             DesktopLayouts.write(file, layout)
                         } catch (failure: IOException) {
-                            session.error = SessionError(Res.string.layout_export_failed, failure.localizedMessage)
+                            session.error = SessionError(Res.string.layout_export_failed, failure)
                         }
                     }
                     if (file.exists()) modal = Modal.Replace(file, write) else write()
                 }
             } catch (failure: Exception) {
                 val message = if (layout == null) Res.string.layout_import_failed else Res.string.layout_export_failed
-                session.error = SessionError(message, failure.localizedMessage)
+                session.error = SessionError(message, failure)
             } finally {
                 choosing = false
             }
@@ -271,7 +271,7 @@ internal class DesktopController(
         } catch (failure: IOException) {
             if (!settingsFailed) {
                 settingsFailed = true
-                session.error = SessionError(Res.string.workspace_error, failure.localizedMessage)
+                session.error = SessionError(Res.string.workspace_error, failure)
                 return
             }
         }

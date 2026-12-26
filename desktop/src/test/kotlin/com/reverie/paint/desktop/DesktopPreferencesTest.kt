@@ -28,6 +28,8 @@ class DesktopPreferencesTest {
             workspace = Workspace.default().hide(BRUSH).copy(locked = true)
             dark = false
             fadeToTransparent = true
+            mixing.pigment = false
+            mixing.radius = 42f
             shortcuts = shortcuts.assign(Command.Undo, 1, "Ctrl+U").assign(StudioTool.Brush, 0, null)
             tool = StudioTool.Eraser
             tip = BrushTip.Soft
@@ -64,6 +66,8 @@ class DesktopPreferencesTest {
         assertEquals(state.workspace, loaded.workspace)
         assertFalse(loaded.dark)
         assertTrue(loaded.fadeToTransparent)
+        assertFalse(loaded.mixing.pigment)
+        assertEquals(42f, loaded.mixing.radius)
         assertEquals(state.shortcuts.encode(), loaded.shortcuts.encode())
         assertEquals(Command.Undo, loaded.shortcuts.owner("Ctrl+U"))
         assertNull(loaded.shortcuts.owner("B"))
@@ -102,7 +106,7 @@ class DesktopPreferencesTest {
         assertTrue(restored.locked)
         assertEquals(Tabs(listOf(CANVAS, BRUSH)), restored.main)
         assertTrue(restored.windows.isEmpty())
-        assertEquals(listOf(LAYERS, QUICK_OKLCH), restored.hidden.map { it.item })
+        assertEquals(listOf(LAYERS, MIXING, QUICK_OKLCH), restored.hidden.map { it.item })
         val slot = restored.hidden.first()
         assertEquals(LAYERS, slot.item)
         assertEquals(listOf(BRUSH, CANVAS), slot.neighbours)

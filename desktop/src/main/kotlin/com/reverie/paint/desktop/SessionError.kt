@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.desktop.files.FileError
+import com.reverie.paint.desktop.files.FileFailure
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
+
+/** File decoders report structured errors. Only the host chooses a user-facing translation. */
+internal data class SessionError(
+    val title: StringResource,
+    val detail: String? = null,
+    val description: StringResource? = null,
+) {
+    constructor(title: StringResource, cause: Throwable) : this(
+        title, cause.localizedMessage.takeUnless { cause is FileFailure },
+        (cause as? FileFailure)?.issue?.let(::fileMessage),
+    )
+}
+
+private fun fileMessage(issue: FileError) = when (issue) {
+    FileError.EXTENSION -> Res.string.file_issue_extension
+    FileError.DAMAGED -> Res.string.file_issue_damaged
+    FileError.LIMIT -> Res.string.file_issue_limit
+    FileError.FEATURES -> Res.string.file_issue_features
+    FileError.PSD_FEATURES -> Res.string.file_issue_psd_features
+    FileError.SAVE_COPY -> Res.string.file_issue_save_copy
+    FileError.TRANSFER -> Res.string.file_issue_transfer
+    FileError.WRITE -> Res.string.file_issue_write
+    FileError.RECOVERY -> Res.string.file_issue_recovery
+}
