@@ -62,6 +62,29 @@ class ProjectArchiveCodecTest {
     }
 
     @Test
+    fun `manifest pixel budget counts every real layer but excludes the reserved paper`() {
+        val format = RasterFormat.REVP
+        val document = RasterDocument(1024, 1024, List(5) { RasterLayer("层 $it", false, 255) }, 4)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, format, document)
+            for (index in 0..document.layers.size) {
+                zip.putNextEntry(ZipEntry(format.layerPath(index)))
+                zip.write(0)
+                zip.closeEntry()
+            }
+        }
+        codec.open(file).use { zip ->
+            val result = codec.readManifest(zip, format)
+            assertTrue(result.syntheticPaper)
+            assertEquals(document, result.document)
+            // Keep layer count and dimensions valid but lower the total pixel budget by one.
+            val smaller = ProjectArchiveCodec(limits.copy(maxTotalPixels = limits.maxTotalPixels - 1), JdkProjectXml)
+            val error = assertFailsWith<ProjectFormatException> { smaller.readManifest(zip, format) }
+            assertEquals(ProjectIssue.LIMIT, error.issue)
+        }
+    }
+
+    @Test
     fun `conflicting XML and JSON never replace a raster stack but library inspection stays available`() {
         val text = """
             {"version":1,"width":10,"height":20,"layers":[{"name":"paper","locked":true,"background":true}]}

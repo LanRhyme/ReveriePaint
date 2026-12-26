@@ -13,6 +13,9 @@ import org.w3c.dom.Element
 // Android protects index 0 unconditionally. Reserve an invisible white background so every real
 // desktop layer, including a transparent bottom one, stays editable when opened in ReverieCore.
 private const val DESKTOP_APP = "ReveriePaint Desktop"
+// Android rewrites appName on save, but preserves an existing XML layer UUID across syncLayersFromImage.
+// Reserve this UUID only for the temporary paper, never for a user layer.
+private const val PAPER_UUID = "6cf2fefb-b438-524f-a94a-dbbb50472d71"
 private val paper = RasterLayer("Background", false, 255, locked = true, alphaLocked = true)
 
 private val desktopFields = setOf(
@@ -26,6 +29,10 @@ private val layerFields = setOf(
 private val nodeAttributes = setOf(
     "name", "filename", "visible", "opacity", "compositeop", "locked", "alpha_locked",
     "background", "x", "y", "clipped", "inherit_alpha",
+)
+private val paperAttributes = nodeAttributes + "uuid"
+private val androidPaperFields = layerFields + setOf(
+    "colorLabel", "strokeSize", "strokeColor", "strokePosition", "strokeOpacity",
 )
 
 /** org.json parses nested arrays recursively. Bound depth before invoking it on an archive entry. */
@@ -117,6 +124,34 @@ private fun checkPaintNode(node: Element, layer: RasterLayer, index: Int) {
     valid(node.int("locked", 0) == layer.locked.bit())
 }
 
+/** Metadata is only a candidate. The image reader also verifies every pixel before removing this layer. */
+private fun reservedPaper(
+    meta: JSONObject,
+    nodes: List<Element>?,
+    layers: List<RasterLayer>,
+    selected: Int,
+    canonicalDesktop: Boolean,
+): Boolean {
+    if (nodes == null || selected !in 1..layers.lastIndex || layers.first() != paper) return false
+    val first = nodes.first()
+    if (!nodeAttributes.all { first.hasAttribute(it) }) return false
+    // Pre-marker desktop projects had no UUIDs. Never infer paper in an Android file by name.
+    if (!first.hasAttribute("uuid")) return canonicalDesktop
+    if (first.getAttribute("uuid") != PAPER_UUID) return false
+    val duplicate = nodes.drop(1).any {
+        it.getAttribute("uuid").trim().removeSurrounding("{", "}").equals(PAPER_UUID, ignoreCase = true)
+    }
+    if (duplicate) return false
+    if (canonicalDesktop) return true
+    if (meta.optString("appName") != "ReveriePaint") return false
+    val json = meta.getJSONArray("layers").getJSONObject(0)
+    val keys = json.keys().asSequence().toSet()
+    return keys.containsAll(layerFields) && androidPaperFields.containsAll(keys) && json.int("colorLabel", 0) == 0 &&
+        first.onlyAttributes(paperAttributes + "color_label") && meta.int("layerCount", layers.size) == layers.size &&
+        first.int("x") == 0 && first.int("y") == 0 && first.int("color_label", 0) == 0 &&
+        listOf("selectedLayerIndex", "activeLayerIndex", "currentLayerIndex").all { meta.int(it, selected) == selected }
+}
+
 internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val manifest = RevpManifest(parseMeta(zip.readEntry(RevpManifest.ENTRY)))
     val meta = manifest.json
@@ -139,12 +174,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             // before restoring those pixels, so translating the PNG here would move it twice.
             val x = nodes[i].int("x", 0)
             val y = nodes[i].int("y", 0)
-            editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(nodeAttributes) &&
+            val keys = if (i == 0 && nodes[i].getAttribute("uuid") == PAPER_UUID) paperAttributes else nodeAttributes
+            editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(keys) &&
                 json.keys().asSequence().toSet() == layerFields
         }
         layer
     }
-    val synthetic = desktop && layers.size > 1 && layers.first() == paper
     // Older projects without selection metadata open on the first paint layer in ReverieCore.
     val requested = manifest.selectedLayerIndex(default = 1)
     val selected = if (desktop) requested else requested.coerceIn(layers.indices)
@@ -152,6 +187,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         valid(meta.int("selectedLayerIndex") == selected && meta.int("activeLayerIndex") == selected)
         valid(meta.int("layerCount") == layers.size)
     }
+    val synthetic = reservedPaper(meta, nodes, layers, selected, editable)
     val start = synthetic.bit()
     val created = manifest.createdTime.takeIf { it > 0L }
     return RasterProject(
@@ -205,6 +241,7 @@ internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDoc
             child("paintlayer") {
                 setLayerName(layer.name)
                 setAttribute("filename", REVP.layerPath(index))
+                if (index == 0) setAttribute("uuid", PAPER_UUID)
                 setAttribute("visible", layer.visible.bit().toString())
                 setAttribute("opacity", layer.opacity.toString())
                 setAttribute("compositeop", blendMode(layer.blendMode))

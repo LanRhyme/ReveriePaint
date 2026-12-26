@@ -64,6 +64,84 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `Android resaves keep the marked paper out of the stack even at the layer and width limits`() {
+        val layers = List(Core.MAX_LAYERS) { LayerInfo(0, "纸 $it", true, it) }
+        val pixels = Array(layers.size) { i -> IntArray(Core.MAX_SIDE) { 0xff000000.toInt() + i } }
+        assertTrue(Core.replaceDocument(Core.MAX_SIDE, 1, layers, pixels, layers.lastIndex))
+        val copy = File(directory, "桌面.revp")
+        val android = File(directory, "安卓.revp")
+        repeat(2) {
+            DocumentFiles.save(copy)
+            val (meta, xml) = copy.revpManifest()
+            val tree = JdkProjectXml.read(xml.toByteArray(), "layers").nodes("paintlayer")
+            assertEquals(layers.size + 1, tree.size)
+            val marker = tree.first().getAttribute("uuid")
+            assertTrue(marker.isNotEmpty())
+            assertTrue(tree.drop(1).none { node -> node.hasAttribute("uuid") })
+            meta.put("appName", "ReveriePaint")
+            val paper = meta.getJSONArray("layers").getJSONObject(0)
+            paper.put("colorLabel", 0).put("strokeSize", 6)
+            val updated = xml.replace("filename=", "color_label=\"0\" filename=")
+                .replace("filename=\"layer_001.png\"", "uuid=\"ink-id\" filename=\"layer_001.png\"")
+            android.rewriteRevp(copy, meta, updated)
+            assertFalse(DocumentFiles.open(android))
+            val result = Core.info()
+            assertEquals(layers.lastIndex, result.active)
+            assertEquals(layers, result.layers.map { layer -> layer.copy(id = 0) })
+            assertContentEquals(pixels.last(), readPixels(result.active))
+            assertSaveProtected(android)
+            // Removing the marker makes the first layer real. Refuse 129 layers instead of silently dropping one.
+            android.rewriteRevp(copy, meta, updated.replace("uuid=\"$marker\"", ""))
+            assertReject(android)
+        }
+    }
+
+    @Test
+    fun `keep ambiguous Android backgrounds and never discard a changed pixel in the marked layer`() {
+        assertTrue(Core.replaceDocument(2, 2, listOf(LayerInfo(0, "绘画", true, 255)), arrayOf(IntArray(4)), 0))
+        val copy = File(directory, "桌面.revp")
+        val android = File(directory, "安卓.revp")
+        DocumentFiles.save(copy)
+        val (meta, xml) = copy.revpManifest()
+        val marker = JdkProjectXml.read(xml.toByteArray(), "layers").nodes("paintlayer").first().getAttribute("uuid")
+        val legacy = xml.replace("uuid=\"$marker\"", "")
+        android.rewriteRevp(copy, meta, legacy) // Earlier desktop versions did not yet write UUIDs.
+        assertTrue(DocumentFiles.open(android))
+        assertEquals(1, Core.info().layers.size)
+
+        meta.put("appName", "ReveriePaint")
+        val duplicate = xml.replace("filename=\"layer_001.png\"", "uuid=\"$marker\" filename=\"layer_001.png\"")
+        for (tree in listOf(
+            legacy, duplicate, xml.replace(marker, "other"), xml.replaceFirst("x=\"0\"", "x=\"3\""),
+            xml.replaceFirst("filename=", "color_label=\"1\" filename="),
+        )) {
+            android.rewriteRevp(copy, meta, tree)
+            assertFalse(DocumentFiles.open(android))
+            assertEquals(listOf("Background", "绘画"), Core.info().layers.map { it.name })
+            assertEquals(1, Core.info().active)
+            assertContentEquals(IntArray(4) { -1 }, readPixels(0))
+            assertSaveProtected(android)
+        }
+        val altered = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
+        altered.setRGB(0, 0, 2, 2, intArrayOf(-1, -1, -1, -2), 0, 2)
+        val encoded = ByteArrayOutputStream().apply { ImageIO.write(altered, "png", this) }.toByteArray()
+        android.rewriteRevp(copy, meta, xml, encoded)
+        assertReject(android)
+        val gray = BufferedImage(2, 2, BufferedImage.TYPE_BYTE_GRAY)
+        gray.raster.setSamples(0, 0, 2, 2, 0, intArrayOf(255, 255, 255, 254))
+        val grayPng = ByteArrayOutputStream().apply { ImageIO.write(gray, "png", this) }.toByteArray()
+        android.rewriteRevp(copy, meta, xml, grayPng)
+        assertReject(android)
+        meta.put("selectedLayerIndex", 0).put("activeLayerIndex", 0)
+        android.rewriteRevp(copy, meta, xml, encoded)
+        assertFalse(DocumentFiles.open(android))
+        assertEquals(0, Core.info().active)
+        assertEquals(2, Core.info().layers.size)
+        assertContentEquals(intArrayOf(-1, -1, -1, -2), readPixels(0))
+        assertSaveProtected(android)
+    }
+
+    @Test
     fun `layer count limits are symmetric even with the Android paper layer`() {
         val layers = List(Core.MAX_LAYERS) { LayerInfo(0, "Layer $it", true, it) }
         val pixels = Array(layers.size) { intArrayOf(it) }
@@ -445,6 +523,25 @@ class DocumentFilesTest {
         val original = file.readBytes()
         assertFailsWith<IOException> { DocumentFiles.save(file) }
         assertContentEquals(original, file.readBytes())
+    }
+
+    private fun File.revpManifest() = ZipFile(this).use { zip ->
+        JSONObject(zip.readEntry("meta.json").decodeToString()) to zip.readEntry("layers.xml").decodeToString()
+    }
+
+    private fun File.rewriteRevp(source: File, meta: JSONObject, xml: String, paper: ByteArray? = null) {
+        ZipFile(source).use { zip ->
+            val entries = zip.entries().asSequence().map { entry ->
+                val data = when (entry.name) {
+                    "meta.json" -> meta.toString().toByteArray()
+                    "layers.xml" -> xml.toByteArray()
+                    "layer_000.png" -> paper ?: zip.readEntry(entry.name)
+                    else -> zip.readEntry(entry.name)
+                }
+                entry.name to data
+            }.toList()
+            archive(*entries.toTypedArray())
+        }
     }
 
     private fun File.archive(vararg entries: Pair<String, ByteArray>) {

@@ -79,7 +79,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
         var writable = project.editable
         if (project.syntheticPaper) {
             layerInput(RasterFormat.REVP.layerPath(0)).use {
-                writable = it.checkPng(width, height) && writable
+                writable = it.checkPng(width, height, reservedPaper = true) && writable
                 supported(decodeLayer(it, 0, 0).all { pixel -> pixel == -1 })
             }
         }
