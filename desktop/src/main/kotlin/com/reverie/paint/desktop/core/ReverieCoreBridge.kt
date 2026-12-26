@@ -184,6 +184,14 @@ object ReverieCoreBridge {
     ): Boolean
 
     /**
+     * Additional rigid transforms, 1..71 groups of `[a, b, tx, c, d, ty]` in document coordinates.
+     * All branches share one stroke mask. Continue with the regular move, cancel and end methods.
+     */
+    external fun beginSymmetricStroke(
+        x: Float, y: Float, pressure: Float, color: Int, size: Float, brush: Int, copies: FloatArray,
+    ): Boolean
+
+    /**
      * CPU liquify on the current layer. Android modes 0..6 are push, bloat, pucker,
      * clockwise, counterclockwise, push left and push right. Size is 8..1024 pixels.
      * Pressure, strength and hardness are 0..1. Continue with the regular stroke methods.

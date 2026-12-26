@@ -68,20 +68,28 @@ void DesktopRaster::clearMask()
     m_extent = {};
 }
 
-void DesktopRaster::cover(int x, int y, float distance, float pressure)
+void DesktopRaster::cover(int x, int y, float distance, float pressure, const StrokeCopy *copy)
 {
     const float radius = m_radius * (.15f + .85f * pressure);
     float amount = std::min(1.f, radius + .5f - distance);
     if (amount <= 0 || pressure <= 0) return;
+    int grainX = x, grainY = y;
+    if (copy && (m_brush == Pencil || m_brush == Spray)) {
+        // Texture is anchored in the original branch, even when reflected.
+        float u, v;
+        copy->local(x + .5f - copy->tx, y + .5f - copy->ty, u, v);
+        grainX = int(std::floor(u));
+        grainY = int(std::floor(v));
+    }
     if (m_brush == Soft) {
         const float k = std::max(0.f, 1.f - distance / (radius + .5f));
         amount *= k * k * (3.f - 2.f * k);
     } else if (m_brush == Pencil) {
-        amount *= (.12f + .88f * grain(x, y)) * (1.f - .55f * distance / (radius + .5f));
+        amount *= (.12f + .88f * grain(grainX, grainY)) * (1.f - .55f * distance / (radius + .5f));
     } else if (m_brush == Spray) {
         // Stable grain during a stroke, fresh droplets on subsequent passes.
         const float density = .42f * (1.f - distance / (radius + .5f));
-        if (grain(x, y, unsigned(m_current.revision)) >= density) return;
+        if (grain(grainX, grainY, unsigned(m_current.revision)) >= density) return;
     }
     // Single-stroke opacity is independent of packet rate, pauses and overlapping segments.
     const auto alpha = uint8_t(amount * std::sqrt(pressure) * 255.f + .5f);
@@ -89,8 +97,18 @@ void DesktopRaster::cover(int x, int y, float distance, float pressure)
     pixel = std::max(pixel, alpha);
 }
 
-void DesktopRaster::trace(Point a, Point b)
+void DesktopRaster::traceAll(Point a, Point b)
 {
+    trace(a, b);
+    for (int i = 0; i < m_copyCount; ++i) trace(a, b, &m_copies[i]);
+}
+
+void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
+{
+    if (copy) {
+        a = copy->map(a);
+        b = copy->map(b);
+    }
     // Rasterize a continuous capsule. Restrict each scan line to a projected pointer interval
     // to avoid a full-image loop on a diagonal move between sparse input events.
     const float pad = m_radius + .5f;
@@ -99,9 +117,15 @@ void DesktopRaster::trace(Point a, Point b)
     // Stretch the diagonal normal of the calligraphy nib by 3 in tip space.
     // Use the same metric for the projection and for the distance to the tip.
     const float skew = m_brush == Calligraphy ? 4.f : 0.f;
-    const float ux = dx + skew * (dx + dy);
-    const float uy = dy + skew * (dx + dy);
+    const float nx = copy ? copy->a + copy->b : 1.f;
+    const float ny = copy ? copy->c + copy->d : 1.f;
+    const float along = skew * (dx * nx + dy * ny);
+    const float ux = dx + along * nx;
+    const float uy = dy + along * ny;
     const float squared = dx * ux + dy * uy;
+    // A preceding branch can already have reached this segment's maximum
+    // coverage. Keep normal (non-symmetric) strokes on their existing path.
+    const int saturated = m_copyCount ? int(std::ceil(std::sqrt(std::max(a.pressure, b.pressure)) * 255)) : 256;
     const auto rect = editBounds();
     const int top = std::max(rect.y, int(std::floor(std::min(a.y, b.y) - pad)));
     const int bottom = std::min(rect.y + rect.h, int(std::ceil(std::max(a.y, b.y) + pad)));
@@ -118,40 +142,85 @@ void DesktopRaster::trace(Point a, Point b)
         if (start >= end) continue;
         left = std::min(left, start);
         right = std::max(right, end);
+        const auto *coverage = m_coverage.data() + y * m_current.width;
         for (int x = start; x < end; ++x) {
+            if (saturated <= 255 && coverage[x] >= saturated) continue;
             const float px = x + .5f - a.x;
             const float t = squared ? std::clamp((px * ux + py * uy) / squared, 0.f, 1.f) : 1.f;
             const float ox = px - t * dx;
             const float oy = py - t * dy;
             const float pressure = std::clamp(a.pressure + t * (b.pressure - a.pressure), 0.f, 1.f);
-            cover(x, y, std::sqrt(ox * ox + oy * oy + skew * (ox + oy) * (ox + oy)), pressure);
+            const float normal = ox * nx + oy * ny;
+            cover(x, y, std::sqrt(ox * ox + oy * oy + skew * normal * normal), pressure, copy);
         }
     }
     maskBounds({left, top, right - left, bottom - top});
 }
 
-void DesktopRaster::ellipse(Point a, Point b)
+void DesktopRaster::ellipse(Point a, Point b, const StrokeCopy *copy)
 {
     const float rx = std::abs(b.x - a.x) * .5f;
     const float ry = std::abs(b.y - a.y) * .5f;
     if (rx < .5f || ry < .5f) {
-        trace(a, b);
+        trace(a, b, copy);
         return;
     }
-    const float cx = (a.x + b.x) * .5f;
-    const float cy = (a.y + b.y) * .5f;
+    Point center{(a.x + b.x) * .5f, (a.y + b.y) * .5f, 1};
+    if (copy) center = copy->map(center);
+    // Rotating the two drag endpoints alone would change the ellipse's radii.
+    const float extentX = copy ? std::hypot(copy->a * rx, copy->b * ry) : rx;
+    const float extentY = copy ? std::hypot(copy->c * rx, copy->d * ry) : ry;
     const float pad = m_radius + .5f;
     const auto rect = editBounds();
-    const int left = std::max(rect.x, int(std::floor(cx - rx - pad)));
-    const int top = std::max(rect.y, int(std::floor(cy - ry - pad)));
-    const int right = std::min(rect.x + rect.w, int(std::ceil(cx + rx + pad)));
-    const int bottom = std::min(rect.y + rect.h, int(std::ceil(cy + ry + pad)));
+    const int left = std::max(rect.x, int(std::floor(center.x - extentX - pad)));
+    const int top = std::max(rect.y, int(std::floor(center.y - extentY - pad)));
+    const int right = std::min(rect.x + rect.w, int(std::ceil(center.x + extentX + pad)));
+    const int bottom = std::min(rect.y + rect.h, int(std::ceil(center.y + extentY + pad)));
+    if (left >= right || top >= bottom) return;
+    // In local ellipse space a visible pixel must satisfy
+    // |length((u,v)) - 1| <= pad / min(rx, ry). Intersect this annulus with
+    // each scanline before iterating a rotated copy. Include a rounding margin.
+    double slope = 0, spanScale = 0;
+    if (copy) {
+        const double nx = double(copy->d) / rx, ny = -double(copy->c) / ry;
+        const double norm = nx * nx + ny * ny;
+        slope = (nx * copy->b / rx - ny * copy->a / ry) / norm;
+        spanScale = 1.0 / (std::abs(copy->inverseDet) * std::sqrt(norm));
+    }
+    const double margin = (pad + 1.0) / std::min(rx, ry);
+    const double inner = std::max(0.0, 1 - margin), outer = 1 + margin;
     for (int y = top; y < bottom; ++y) {
-        const float v = (y + .5f - cy) / ry;
-        const float gv = v / ry;
-        for (int x = left; x < right; ++x) {
-            const float u = (x + .5f - cx) / rx;
+        int start = left, end = right, holeLeft = left, holeRight = left;
+        if (copy) {
+            const double delta = y + .5 - center.y;
+            const double normal = delta / extentY;
+            const double rem = outer * outer - normal * normal;
+            if (rem <= 0) continue;
+            const double middle = center.x + slope * delta;
+            const auto clip = [&](double x) { return int(std::clamp(x, double(left), double(right))); };
+            const double halfWidth = spanScale * std::sqrt(rem);
+            start = clip(std::floor(middle - halfWidth));
+            end = clip(std::ceil(middle + halfWidth));
+            const double gap = inner * inner - normal * normal;
+            if (gap > 0) {
+                const double halfGap = spanScale * std::sqrt(gap);
+                holeLeft = clip(std::ceil(middle - halfGap));
+                holeRight = clip(std::floor(middle + halfGap));
+            }
+        }
+        const auto *coverage = m_coverage.data() + y * m_current.width;
+        for (int x = start; x < end; ++x) {
+            if (x == holeLeft && holeRight > holeLeft) {
+                x = holeRight;
+                if (x >= end) break;
+            }
+            if (copy && coverage[x] == 255) continue;
+            float dx = x + .5f - center.x, dy = y + .5f - center.y;
+            if (copy) copy->local(dx, dy, dx, dy);
+            const float u = dx / rx;
+            const float v = dy / ry;
             const float gu = u / rx;
+            const float gv = v / ry;
             const float norm = std::sqrt(u * u + v * v);
             const float gradient = std::sqrt(gu * gu + gv * gv);
             const float distance = gradient ? std::abs(norm - 1.f) * norm / gradient : std::min(rx, ry);
@@ -183,11 +252,41 @@ bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, f
         !(size >= .5f && size <= 1024.f) || brush < Round || brush > RadialGradient ||
         (brush == Eraser && alphaLocked())) return false;
     m_brush = brush;
+    m_copyCount = 0;
     m_color = color;
     m_radius = size * .5f;
     m_last = {x, y, isShape(brush) ? 1.f : pressure};
     if (gradient()) beginGradient(endColor);
     else trace(m_last, m_last);
+    return true;
+}
+
+bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
+                                         const float *copies, int count)
+{
+    if (painting() || !copies || count < 1 || count > MaxStrokeCopies || brush < Round || brush > Pigment) {
+        return false;
+    }
+    // Validate before starting the original dab. No transform can mutate an
+    // existing stroke or leave coverage behind after a malformed request.
+    int used = 0;
+    for (int i = 0; i < count; ++i) {
+        const auto *m = copies + 6 * i;
+        const float a = m[0], b = m[1], tx = m[2], c = m[3], d = m[4], ty = m[5];
+        constexpr float tolerance = .002f;
+        if (!(std::abs(tx) <= 32768 && std::abs(ty) <= 32768 &&
+              std::abs(a * a + c * c - 1) <= tolerance && std::abs(b * b + d * d - 1) <= tolerance &&
+              std::abs(a * b + c * d) <= tolerance)) return false;
+        bool duplicate = a == 1 && b == 0 && tx == 0 && c == 0 && d == 1 && ty == 0;
+        for (int j = 0; j < used && !duplicate; ++j) {
+            const auto &p = m_copies[j];
+            duplicate = a == p.a && b == p.b && tx == p.tx && c == p.c && d == p.d && ty == p.ty;
+        }
+        if (!duplicate) m_copies[used++] = {a, b, tx, c, d, ty, 1.f / (a * d - b * c)};
+    }
+    if (!beginStroke(x, y, pressure, color, size, brush)) return false;
+    m_copyCount = used;
+    for (int i = 0; i < m_copyCount; ++i) trace(m_last, m_last, &m_copies[i]);
     return true;
 }
 
@@ -213,22 +312,23 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
         Point end{p[0], p[1], 1};
         if (m_brush == Ellipse) {
             ellipse(m_last, end);
+            for (int i = 0; i < m_copyCount; ++i) ellipse(m_last, end, &m_copies[i]);
         } else if (m_brush == Rectangle) {
             const Point horizontal{end.x, m_last.y, 1};
             const Point vertical{m_last.x, end.y, 1};
-            trace(m_last, horizontal);
-            trace(horizontal, end);
-            trace(end, vertical);
-            trace(vertical, m_last);
+            traceAll(m_last, horizontal);
+            traceAll(horizontal, end);
+            traceAll(end, vertical);
+            traceAll(vertical, m_last);
         } else {
-            trace(m_last, end);
+            traceAll(m_last, end);
         }
         return true;
     }
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         const Point next{p[0], p[1], p[2]};
-        trace(m_last, next);
+        traceAll(m_last, next);
         m_last = next;
     }
     return true;

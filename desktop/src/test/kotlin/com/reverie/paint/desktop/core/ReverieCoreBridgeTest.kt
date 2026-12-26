@@ -1301,4 +1301,126 @@ class ReverieCoreBridgeTest {
         assertFalse(Core.importLayer("Overflow", data, 1, 1, 0, 0))
         assertEquals(full, Core.info())
     }
+
+    @Test
+    fun reflectedBrushesSharePressureTextureNibOrientationAndOneHistoryStep() {
+        val brushes = listOf(
+            Core.ROUND, Core.SOFT, Core.PENCIL, Core.ERASER, Core.CALLIGRAPHY, Core.SPRAY, Core.PIGMENT,
+        )
+        val mirror = floatArrayOf(-1f, 0f, 128f, 0f, 1f, 0f)
+        for (brush in brushes) {
+            assertTrue(Core.newDocument(128, 64, 0))
+            assertTrue(Core.fill(0, 0, blue))
+            val original = Core.info().revision
+            val copies = mirror.copyOf()
+            assertTrue(Core.beginSymmetricStroke(17.5f, 12.5f, .35f, red, 11f, brush, copies))
+            copies.fill(Float.NaN)
+            assertTrue(Core.moveStroke(floatArrayOf(28.5f, 23.5f, .6f, 39.5f, 38.5f, 1f), 2))
+            val preview = pixels()
+            assertTrue(preview.any { it != blue }, "No preview for brush $brush")
+            for (y in 0 until 64) for (x in 0 until 64) {
+                assertEquals(preview[y * 128 + x], preview[y * 128 + 127 - x], "brush $brush at $x, $y")
+            }
+            assertTrue(Core.endStroke())
+            assertContentEquals(preview, layer(0))
+            assertTrue(Core.undo())
+            assertEquals(original, Core.info().revision)
+            assertTrue(pixels().all { it == blue })
+            assertTrue(Core.redo())
+            assertContentEquals(preview, pixels())
+        }
+    }
+
+    @Test
+    fun symmetricShapeCopiesTransformCornersAndEllipseAxesAndReplaceTheOldPreview() {
+        // Rotate a 20 x 10 shape centered at (20.5, 20.5) to (80.5, 40.5).
+        val rotated = floatArrayOf(.6f, -.8f, 84.6f, .8f, .6f, 11.8f)
+        for (brush in listOf(Core.LINE, Core.RECT, Core.ELLIPSE)) {
+            assertTrue(Core.newDocument(112, 80, 0))
+            assertTrue(Core.beginSymmetricStroke(10.5f, 15.5f, 1f, red, 2f, brush, rotated))
+            assertTrue(Core.moveStroke(floatArrayOf(45.5f, 15.5f, 1f), 1))
+            assertEquals(red, Core.pick(45, 15))
+            assertTrue(Core.moveStroke(floatArrayOf(30.5f, 25.5f, 1f), 1))
+            assertEquals(0, Core.pick(45, 15))
+            assertEquals(if (brush == Core.LINE) red else 0, Core.pick(80, 40))
+            if (brush == Core.ELLIPSE) {
+                assertEquals(red, Core.pick(86, 48))
+                assertEquals(red, Core.pick(74, 32))
+                assertEquals(red, Core.pick(76, 43))
+                assertEquals(red, Core.pick(84, 37))
+            } else {
+                assertEquals(red, Core.pick(78, 29))
+                assertEquals(red, Core.pick(82, 51))
+                if (brush == Core.RECT) {
+                    assertEquals(red, Core.pick(90, 45))
+                    assertEquals(red, Core.pick(70, 35))
+                }
+            }
+            val preview = pixels()
+            assertTrue(Core.endStroke())
+            assertContentEquals(preview, layer(0))
+            assertTrue(Core.undo())
+            assertTrue(pixels().all { it == 0 })
+        }
+    }
+
+    @Test
+    fun symmetryClipsEachBranchAndNeverDoubleCoatsOverlapsOrLeaksIntoTheNextStroke() {
+        val mirror = floatArrayOf(-1f, 0f, 65f, 0f, 1f, 0f)
+        val ink = 0x80ff0000.toInt()
+        assertTrue(Core.newDocument(65, 32, 0))
+        assertTrue(Core.beginSymmetricStroke(32.5f, 4.5f, 1f, ink, 3f, Core.ROUND, mirror + mirror))
+        assertTrue(Core.moveStroke(floatArrayOf(32.5f, 14.5f, 1f), 1))
+        assertEquals(ink, Core.pick(32, 10))
+        assertTrue(Core.endStroke())
+        assertTrue(Core.setSelection(57, 0, 8, 32))
+        val before = Core.info()
+        val original = pixels()
+        assertTrue(Core.beginSymmetricStroke(4.5f, 4.5f, 1f, blue, 3f, Core.ROUND, mirror))
+        assertTrue(Core.moveStroke(floatArrayOf(15.5f, 4.5f, 1f), 1))
+        assertEquals(blue, Core.pick(60, 4))
+        assertEquals(0, Core.pick(4, 4))
+        assertEquals(0, Core.pick(56, 4))
+        assertFalse(Core.beginSymmetricStroke(1f, 1f, 1f, red, 3f, Core.ROUND, mirror))
+        Core.cancelStroke()
+        assertEquals(before, Core.info())
+        assertContentEquals(original, pixels())
+        assertTrue(Core.deselect())
+        line(Core.ROUND, 4.5f, 4.5f, 4.5f, 8.5f)
+        assertEquals(0, Core.pick(60, 4))
+    }
+
+    @Test
+    fun symmetryValidatesAllTransformsBeforeDrawingAndSupportsSeventyOneCopies() {
+        assertTrue(Core.newDocument(72, 1, 0))
+        val original = Core.info()
+        fun shift(x: Float) = floatArrayOf(1f, 0f, x, 0f, 1f, 0f)
+        fun begin(copies: FloatArray, brush: Int = Core.ROUND) =
+            Core.beginSymmetricStroke(.5f, .5f, 1f, red, 1f, brush, copies)
+        val copies = FloatArray(71 * 6)
+        repeat(71) { shift(it + 1f).copyInto(copies, it * 6) }
+        for (bad in listOf(
+            FloatArray(0), FloatArray(5), FloatArray(7), copies + shift(1f), shift(Float.NaN),
+            shift(32769f), shift(-32769f), floatArrayOf(2f, 0f, 1f, 0f, 1f, 0f),
+            floatArrayOf(1f, 1f, 1f, 0f, 0f, 0f), shift(2f) + FloatArray(6),
+            floatArrayOf(1f, 0f, 2f, 0f, Float.POSITIVE_INFINITY, 0f),
+        )) assertFalse(begin(bad))
+        for (brush in listOf(-1, Core.LINEAR_GRADIENT, Core.RADIAL_GRADIENT, 12, Int.MAX_VALUE)) {
+            assertFalse(begin(shift(1f), brush))
+        }
+        assertFalse(Core.beginSymmetricStroke(0f, 0f, Float.NaN, red, 2f, Core.ROUND, copies))
+        assertEquals(original, Core.info())
+        assertTrue(pixels().all { it == 0 })
+        assertTrue(begin(shift(-32768f) + shift(32768f)))
+        Core.cancelStroke()
+        assertTrue(begin(copies))
+        assertTrue(Core.endStroke())
+        assertTrue(pixels().all { it == red })
+        assertTrue(Core.undo())
+        assertTrue(pixels().all { it == 0 })
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        assertFalse(begin(shift(1f), Core.ERASER))
+        assertTrue(Core.setLayerLocked(0, true))
+        assertFalse(begin(shift(1f)))
+    }
 }

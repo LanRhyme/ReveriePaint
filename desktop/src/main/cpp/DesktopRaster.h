@@ -19,6 +19,7 @@ constexpr int MaxLayers = 128;
 constexpr int MaxTotalPixels = 64 * 1024 * 1024;
 constexpr int MaxNameLength = 1024;
 constexpr int MaxBatch = 256;
+constexpr int MaxStrokeCopies = 71;
 constexpr int MaxThumbnailSide = 512;
 
 // Keep in sync with ReverieCoreBridge.BLEND_MODES.
@@ -118,6 +119,8 @@ public:
     bool redo();
 
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
+    bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
+                              const float *copies, int count);
     bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness);
     bool moveStroke(const float *samples, int count);
     bool endStroke();
@@ -139,6 +142,18 @@ private:
         float x;
         float y;
         float pressure;
+    };
+    struct StrokeCopy {
+        float a, b, tx, c, d, ty, inverseDet;
+        Point map(Point p) const
+        {
+            return {a * p.x + b * p.y + tx, c * p.x + d * p.y + ty, p.pressure};
+        }
+        void local(float x, float y, float &u, float &v) const
+        {
+            u = (d * x - b * y) * inverseDet;
+            v = (a * y - c * x) * inverseDet;
+        }
     };
     struct Gradient {
         static constexpr int Steps = 4096;
@@ -172,11 +187,12 @@ private:
     bool moveLiquify(const float *samples, int count, bool tap = false);
     const Pixel *liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out);
     void commitLiquify();
-    void trace(Point a, Point b);
-    void ellipse(Point a, Point b);
+    void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
+    void traceAll(Point a, Point b);
+    void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);
     void clearMask();
     void maskBounds(DirtyRect rect);
-    void cover(int x, int y, float distance, float pressure);
+    void cover(int x, int y, float distance, float pressure, const StrokeCopy *copy = nullptr);
 
     Document m_current;
     int64_t m_nextId = 1;
@@ -192,6 +208,8 @@ private:
     std::vector<uint8_t> m_coverage;
     DirtyRect m_extent;
     Point m_last{};
+    StrokeCopy m_copies[MaxStrokeCopies]{};
+    int m_copyCount = 0;
     Gradient m_gradient;
     std::shared_ptr<LiquifyState> m_liquify;
     int m_brush = -1;
