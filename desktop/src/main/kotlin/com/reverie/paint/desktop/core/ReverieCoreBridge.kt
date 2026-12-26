@@ -192,6 +192,14 @@ object ReverieCoreBridge {
     ): Boolean
 
     /**
+     * Kinds 0..4 are linear, radial, conical, symmetric and diamond. Repeat 0..2 is pad, loop or mirror.
+     * Supply 2..64 strictly increasing positions in 0..1 and straight ARGB colors including opacity.
+     */
+    external fun beginGradientStroke(
+        x: Float, y: Float, kind: Int, repeat: Int, positions: FloatArray, colors: IntArray,
+    ): Boolean
+
+    /**
      * CPU liquify on the current layer. Android modes 0..6 are push, bloat, pucker,
      * clockwise, counterclockwise, push left and push right. Size is 8..1024 pixels.
      * Pressure, strength and hardness are 0..1. Continue with the regular stroke methods.

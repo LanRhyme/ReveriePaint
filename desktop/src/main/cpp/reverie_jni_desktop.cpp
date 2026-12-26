@@ -335,6 +335,20 @@ JNIEXPORT jboolean BRIDGE(beginSymmetricStroke)(JNIEnv *env, jobject, jfloat x, 
            g_core.beginSymmetricStroke(x, y, pressure, Pixel(color), size, brush, matrices, length / 6);
 }
 
+JNIEXPORT jboolean BRIDGE(beginGradientStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint kind, jint repeat,
+                                               jfloatArray positions, jintArray colors)
+{
+    if (!positions || !colors) return JNI_FALSE;
+    const int count = env->GetArrayLength(positions);
+    if (count < 2 || count > MaxGradientStops || env->GetArrayLength(colors) != count) return JNI_FALSE;
+    jfloat stops[MaxGradientStops];
+    Pixel values[MaxGradientStops];
+    env->GetFloatArrayRegion(positions, 0, count, stops);
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    env->GetIntArrayRegion(colors, 0, count, reinterpret_cast<jint *>(values));
+    return !env->ExceptionCheck() && g_core.beginGradientStroke(x, y, kind, repeat, stops, values, count);
+}
+
 JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *, jobject, jfloat x, jfloat y, jfloat pressure,
                                         jfloat size, jint mode, jfloat strength, jfloat hardness)
 {

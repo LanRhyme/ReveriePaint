@@ -20,6 +20,7 @@ constexpr int MaxTotalPixels = 64 * 1024 * 1024;
 constexpr int MaxNameLength = 1024;
 constexpr int MaxBatch = 256;
 constexpr int MaxStrokeCopies = 71;
+constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
 
 // Keep in sync with ReverieCoreBridge.BLEND_MODES.
@@ -121,6 +122,8 @@ public:
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                               const float *copies, int count);
+    bool beginGradientStroke(float x, float y, int kind, int repeat,
+                             const float *positions, const Pixel *colors, int count);
     bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness);
     bool moveStroke(const float *samples, int count);
     bool endStroke();
@@ -156,12 +159,26 @@ private:
         }
     };
     struct Gradient {
+        enum Kind { Linear, Radial, Conical, Symmetric, Diamond };
+        enum Spread { Pad, Loop, Mirror };
         static constexpr int Steps = 4096;
         Pixel ramp[Steps + 1]{};
+        uint8_t stopAt[Steps + 1]{};
+        Pixel colors[MaxGradientStops]{};
+        float positions[MaxGradientStops]{};
+        int stopCount = 0;
+        Kind kind = Linear;
+        Spread repeat = Pad;
         float dx = 0;
         float dy = 0;
         float radius = 0;
         float scale = 0;
+        double denominator = 0;
+        double angle = 0;
+
+        void prepare(Kind shape, Spread spread, const float *stops, const Pixel *values, int count);
+        Pixel colorAt(float t) const;
+        float position(float x, float y) const;
     };
 
     bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
