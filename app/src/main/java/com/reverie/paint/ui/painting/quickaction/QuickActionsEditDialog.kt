@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.quickaction
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -1139,12 +1140,9 @@ private fun QuickActionsStyleSection(
                     color = colors.text,
                     fontSize = 12.sp,
                 )
-                Text(
-                    text = "${(uiScale * 100).toInt()}%",
-                    color = colors.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                SliderReadout("${(uiScale * 100).toInt()}%", uiScale * 100f, 70f..135f, "%", 0) {
+                    onUiScaleChange(it / 100f)
+                }
             }
             RevoSlider(
                 value = uiScale,

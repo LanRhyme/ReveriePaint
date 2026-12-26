@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -514,12 +515,10 @@ fun FloatingLayoutConfigDialog(
                                                 .background(colors.accent.copy(alpha = 0.15f))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
-                                            Text(
-                                                text = "${marginDp.roundToInt()} dp",
-                                                color = colors.accent,
+                                            SliderReadout(
+                                                "${marginDp.roundToInt()} dp", marginDp, 8f..48f, "dp", 0,
                                                 fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
+                                            ) { marginDp = it }
                                         }
                                     }
                                     Spacer(Modifier.height(3.dp))
@@ -563,12 +562,10 @@ fun FloatingLayoutConfigDialog(
                                                 .background(colors.accent.copy(alpha = 0.15f))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
-                                            Text(
-                                                text = "${(floatingScale * 100).roundToInt()}%",
-                                                color = colors.accent,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
+                                            SliderReadout(
+                                                "${(floatingScale * 100).roundToInt()}%",
+                                                floatingScale * 100f, 70f..140f, "%", 0, fontSize = 11.5.sp,
+                                            ) { floatingScale = it / 100f }
                                         }
                                     }
                                     Spacer(Modifier.height(3.dp))

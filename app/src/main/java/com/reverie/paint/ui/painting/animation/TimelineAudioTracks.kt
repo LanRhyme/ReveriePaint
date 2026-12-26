@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.animation
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -536,12 +537,10 @@ private fun AudioTrackOptionsPopup(
                     color = Morandi.subText,
                     fontSize = 11.sp,
                 )
-                Text(
-                    text = "${(localVol * 100f).roundToInt()}%",
-                    color = Morandi.text,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                SliderReadout("${(localVol * 100f).roundToInt()}%", localVol, 0f..1f, "%", fontSize = 11.sp) {
+                    localVol = it
+                    onVolumeChange(it)
+                }
             }
             RevoSlider(
                 value = localVol,

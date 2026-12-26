@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.create
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberField
+import com.reverie.paint.ui.components.paintNumberPad
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -975,10 +978,10 @@ private fun CanvasDimensionsCard(
         ) {
             SizeInputField(
                 label = stringResource(R.string.create_width),
-                unit = unit.symbol,
+                unit = unit,
+                dpi = ppi.toIntOrNull() ?: 300,
                 value = width,
                 onValueChange = onWidthChange,
-                allowDecimal = (unit != CanvasUnit.PX),
                 modifier = Modifier.weight(1f)
             )
             RevoIconButton(
@@ -993,10 +996,10 @@ private fun CanvasDimensionsCard(
             }
             SizeInputField(
                 label = stringResource(R.string.create_height),
-                unit = unit.symbol,
+                unit = unit,
+                dpi = ppi.toIntOrNull() ?: 300,
                 value = height,
                 onValueChange = onHeightChange,
-                allowDecimal = (unit != CanvasUnit.PX),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1029,7 +1032,12 @@ private fun CanvasDimensionsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                BasicTextField(
+                if (paintNumberPad != null) {
+                    PaintNumberField(
+                        NumberInputSpec(ppi, MIN_CANVAS_DPI.toDouble()..MAX_CANVAS_DPI.toDouble(), unit = "DPI"),
+                        Modifier.width(46.dp).heightIn(min = 24.dp),
+                    ) { onPpiChange(it.toInt().toString()) }
+                } else BasicTextField(
                     value = ppi,
                     onValueChange = { v ->
                         val filtered = v.filter { it.isDigit() }.take(4)
@@ -1363,17 +1371,30 @@ private fun SegmentedTabSwitcher(
 @Composable
 private fun SizeInputField(
     label: String,
-    unit: String,
+    unit: CanvasUnit,
+    dpi: Int,
     value: String,
     onValueChange: (String) -> Unit,
-    allowDecimal: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val allowDecimal = unit != CanvasUnit.PX
     val colors = RevoTheme.colors
     Column(modifier = modifier) {
-        Text("$label · $unit", color = colors.subText, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+        Text(
+            "$label · ${unit.symbol}", color = colors.subText, fontSize = 11.sp,
+            modifier = Modifier.padding(start = 4.dp),
+        )
         Spacer(Modifier.height(4.dp))
-        RevoTextInput(
+        if (paintNumberPad != null) {
+            val min = pxToUnit(MIN_CANVAS_SIZE.toDouble(), unit, dpi)
+            val max = pxToUnit(MAX_CANVAS_SIZE.toDouble(), unit, dpi)
+            PaintNumberField(
+                NumberInputSpec(value, min..max, if (allowDecimal) 5 else 0, unit.symbol),
+                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                fontSize = 16.sp,
+                filled = true,
+            ) { onValueChange(it.toBigDecimal().stripTrailingZeros().toPlainString()) }
+        } else RevoTextInput(
             value = value,
             placeholder = "",
             onValueChange = { v ->

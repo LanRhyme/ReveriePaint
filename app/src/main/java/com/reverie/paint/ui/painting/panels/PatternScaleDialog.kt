@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -72,12 +73,11 @@ internal fun PatternScaleDialog(
                     .clip(Theme.cornerShape(10.dp)),
                 filterQuality = if (smooth) FilterQuality.Low else FilterQuality.None,
             )
-            Text(
+            SliderReadout(
                 stringResource(R.string.pattern_scale_value, percent.roundToInt(), width, height),
-                color = Morandi.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            )
+                percent, PatternScale.MIN_PERCENT..PatternScale.maxPercent(pattern.width, pattern.height),
+                "%", enabled = !busy, fontSize = 13.sp,
+            ) { percent = it }
             RevoSlider(
                 value = percent,
                 onValueChange = { percent = it },

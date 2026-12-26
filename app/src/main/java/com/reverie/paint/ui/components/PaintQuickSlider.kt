@@ -72,6 +72,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.ui.theme.Glass
 import dev.chrisbanes.haze.HazeState
@@ -99,7 +100,9 @@ internal fun PaintQuickSlider(
     onRelease: (Float) -> Unit,
     onStep: (Boolean) -> Unit,
     presets: List<Double?>,
-    onSelectPreset: (Double) -> Unit,
+    input: QuickSliderInput,
+    parameter: Double,
+    onCommitValue: (Double) -> Unit,
     onSavePreset: (Int) -> Unit,
     onDeletePreset: (Int) -> Unit,
     formatPreset: (Double) -> String,
@@ -161,7 +164,9 @@ internal fun PaintQuickSlider(
                     onRelease = onRelease,
                     onStep = onStep,
                     presets = presets,
-                    onSelectPreset = onSelectPreset,
+                    input = input,
+                    parameter = parameter,
+                    onCommitValue = onCommitValue,
                     onSavePreset = onSavePreset,
                     onDeletePreset = onDeletePreset,
                     formatPreset = formatPreset,
@@ -237,7 +242,9 @@ private fun SliderFineTunePopup(
     onStep: (Boolean) -> Unit,
     onRelease: (Float) -> Unit,
     presets: List<Double?>,
-    onSelectPreset: (Double) -> Unit,
+    input: QuickSliderInput,
+    parameter: Double,
+    onCommitValue: (Double) -> Unit,
     onSavePreset: (Int) -> Unit,
     onDeletePreset: (Int) -> Unit,
     formatPreset: (Double) -> String,
@@ -264,7 +271,7 @@ private fun SliderFineTunePopup(
 
     val savePreset by rememberUpdatedState(onSavePreset)
     val deletePreset by rememberUpdatedState(onDeletePreset)
-    val selectPreset by rememberUpdatedState(onSelectPreset)
+    val selectPreset by rememberUpdatedState(onCommitValue)
     var lastDrag by remember { mutableFloatStateOf(fraction) }
     val leftInteraction = remember { MutableInteractionSource() }
     val rightInteraction = remember { MutableInteractionSource() }
@@ -325,6 +332,7 @@ private fun SliderFineTunePopup(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -342,21 +350,7 @@ private fun SliderFineTunePopup(
                             )
                         }
 
-                        // Value Pill
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.md))
-                                .background(colors.panelHi)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = valueText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.text,
-                            )
-                        }
+                        QuickSliderValue(input, parameter, valueText, onCommitValue)
                     }
 
                     // Micro Adjustment Stepper + Horizontal Mini Slider

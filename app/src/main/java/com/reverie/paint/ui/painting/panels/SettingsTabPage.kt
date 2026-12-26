@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -408,7 +409,7 @@ internal fun SettingsTabPage(
                                         color = colors.text,
                                         fontSize = 13.sp,
                                     )
-                                    Text(
+                                    SliderReadout(
                                         if (vm.canvasRotationSnapDegrees <= 0f) {
                                             stringResource(R.string.settings_canvas_rotation_snap_off)
                                         } else {
@@ -417,8 +418,9 @@ internal fun SettingsTabPage(
                                                 vm.canvasRotationSnapDegrees.roundToInt(),
                                             )
                                         },
-                                        color = colors.accent,
-                                        fontSize = 12.sp,
+                                        vm.canvasRotationSnapDegrees,
+                                        0f..RotationSnap.MAX_THRESHOLD_DEGREES, "°",
+                                        onConfirm = vm::updateCanvasRotationSnapDegrees,
                                     )
                                 }
 
@@ -1219,11 +1221,10 @@ internal fun SettingsTabPage(
                                         color = colors.subText,
                                         fontSize = 12.sp,
                                     )
-                                    Text(
+                                    SliderReadout(
                                         "${(vm.speedPressureInfluence * 100).toInt()}%",
-                                        color = colors.accent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        vm.speedPressureInfluence, 0.05f..1f, "%",
+                                        onConfirm = vm::updateSpeedPressureInfluence,
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))

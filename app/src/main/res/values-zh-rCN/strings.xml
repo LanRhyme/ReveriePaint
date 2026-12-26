@@ -2504,6 +2504,9 @@
     <string name="slider_save_preset">保存预设</string>
     <string name="slider_save_current">存入当前</string>
     <string name="slider_add_preset">添加预设</string>
+    <string name="number_backspace">退格</string>
+    <string name="number_cursor_left">光标左移</string>
+    <string name="number_cursor_right">光标右移</string>
     <string name="slider_fine_tune">数值微调</string>
 
     <!-- Typography Panel -->

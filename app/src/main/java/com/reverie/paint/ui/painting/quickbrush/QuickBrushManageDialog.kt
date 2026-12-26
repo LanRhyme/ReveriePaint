@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.quickbrush
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -494,12 +495,12 @@ private fun QuickBrushStyleSection(
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                 )
-                Text(
-                    text = "${(vm.quickBrushUiScale * 100).toInt()}%",
-                    color = colors.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                SliderReadout(
+                    "${(vm.quickBrushUiScale * 100).toInt()}%", vm.quickBrushUiScale * 100f, 70f..135f, "%", 0,
+                ) {
+                    vm.quickBrushUiScale = it / 100f
+                    vm.persistQuickBrushState()
+                }
             }
             RevoSlider(
                 value = vm.quickBrushUiScale.coerceIn(0.7f, 1.35f),

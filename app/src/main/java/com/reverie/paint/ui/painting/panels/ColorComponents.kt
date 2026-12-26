@@ -4,6 +4,10 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.model.QuickSliderInput
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberDialog
+import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 
@@ -363,6 +367,23 @@ fun NumericValueInputDialog(
     onValueConfirmed: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    if (paintNumberPad != null) {
+        val input = remember(min, max, unitSuffix) { QuickSliderInput.slider(min, max, unitSuffix) }
+        PaintNumberDialog(
+            stringResource(R.string.color_num_dialog_title, label),
+            NumberInputSpec(input.text(currentValue.toDouble()), input.range, input.decimals, unitSuffix),
+            onDismiss,
+            hint = stringResource(
+                R.string.color_num_dialog_range, input.text(min.toDouble()), input.text(max.toDouble()), unitSuffix,
+            ),
+        ) { value ->
+            input.toParameter(value)?.let {
+                onValueConfirmed(it.toFloat().coerceIn(min, max))
+                onDismiss()
+            }
+        }
+        return
+    }
     val isIntegerOnly = remember(min, max, currentValue) {
         min == min.roundToInt().toFloat() && max == max.roundToInt().toFloat() && currentValue == currentValue.roundToInt().toFloat()
     }

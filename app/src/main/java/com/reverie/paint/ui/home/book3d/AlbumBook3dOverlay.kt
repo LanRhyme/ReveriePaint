@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.home.book3d
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberField
+import com.reverie.paint.ui.components.paintNumberPad
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -396,7 +399,12 @@ private fun Book3dToolbar(
                     .background(colors.panelHi, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicTextField(
+                if (paintNumberPad != null) {
+                    PaintNumberField(
+                        NumberInputSpec(pageInput, 1.0..openingCount.coerceAtLeast(1).toDouble()),
+                        Modifier.fillMaxWidth().height(28.dp),
+                    ) { onJump(it.toInt() - 1) }
+                } else BasicTextField(
                     value = pageInput,
                     onValueChange = { pageInput = it.filter(Char::isDigit).take(4) },
                     singleLine = true,

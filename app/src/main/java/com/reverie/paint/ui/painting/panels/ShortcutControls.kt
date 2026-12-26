@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -161,7 +162,13 @@ internal fun ShortcutModifierPage(vm: PaintViewModel) {
         ShortcutGlobalOptions(vm.shortcutAutoRepeatEnabled, { vm.updateShortcutAutoRepeat(it) },
             vm.shortcutHoldTemporaryTools, { vm.updateShortcutHoldTemporaryTools(it) })
         if (vm.shortcutHoldTemporaryTools) {
-            Text(stringResource(R.string.shortcut_threshold, input.threshold), color = colors.text, fontSize = 12.sp)
+            SliderReadout(
+                stringResource(R.string.shortcut_threshold, input.threshold),
+                input.threshold.toFloat(), 120f..600f, "ms", 0,
+            ) {
+                input.threshold = it.toInt()
+                vm.saveShortcutInput()
+            }
             RevoSlider(value = input.threshold.toFloat(), onValueChange = { input.threshold = it.toInt() },
                 modifier = Modifier.height(20.dp), valueRange = 120f..600f,
                 onValueChangeFinished = { vm.saveShortcutInput() })

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -172,12 +173,11 @@ fun JointOffsetPanel(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.width(110.dp),
                 )
-                Text(
-                    text = "%s = %+.1f".format(if (axis == 0) "x" else "y", current),
-                    color = if (current == 0f) Morandi.subText else Morandi.accent,
-                    fontSize = 12.sp,
+                SliderReadout(
+                    "%s = %+.1f".format(if (axis == 0) "x" else "y", current),
+                    current, -JointOffsetSpec.RANGE..JointOffsetSpec.RANGE, decimals = 1,
                     modifier = Modifier.width(96.dp),
-                )
+                ) { apply((it * 2f).roundToInt() / 2f) }
                 RevoSlider(
                     value = current.coerceIn(-JointOffsetSpec.RANGE, JointOffsetSpec.RANGE),
                     onValueChange = { apply((it * 2f).roundToInt() / 2f) },

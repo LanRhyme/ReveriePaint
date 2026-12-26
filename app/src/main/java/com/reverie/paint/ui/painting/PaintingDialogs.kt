@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -373,7 +374,11 @@ private fun ToolbarSizeSlider(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = RevoTheme.colors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Text(valueText, color = RevoTheme.colors.subText, fontSize = 13.sp)
+        if (valueText.endsWith("%")) {
+            SliderReadout(valueText, value * 100f, 70f..130f, "%", 0) { onValueChange(it / 100f) }
+        } else {
+            SliderReadout(valueText, value, range, "dp", 0, onConfirm = onValueChange)
+        }
     }
     Spacer(Modifier.height(6.dp))
     RevoSlider(value, onValueChange, Modifier.height(24.dp), valueRange = range)
@@ -468,7 +473,9 @@ fun TextInputDialog(
                     onValueChange = { frac -> fontSize = 8f + frac * 192f },
                     modifier = Modifier.weight(1f).height(20.dp),
                 )
-                Text("${fontSize.roundToInt()}", color = Morandi.text, fontSize = 12.sp, modifier = Modifier.widthIn(min = 36.dp))
+                SliderReadout(
+                    "${fontSize.roundToInt()}", fontSize, 8f..200f, modifier = Modifier.widthIn(min = 36.dp),
+                ) { fontSize = it }
             }
         }
         Spacer(Modifier.height(20.dp))

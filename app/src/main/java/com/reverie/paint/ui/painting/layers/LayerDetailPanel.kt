@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.ui.components.SliderReadout
 import com.reverie.paint.model.AdjustmentConfigCodec
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import androidx.compose.animation.AnimatedContent
@@ -659,12 +660,16 @@ internal fun LayerDetailPage(
                             color = Morandi.subText,
                             fontSize = 12.sp,
                         )
-                        Text(
-                            "${displayedSize} px",
-                            color = Morandi.text,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+                        SliderReadout(
+                            "$displayedSize px", displayedSize.toFloat(), 1f..100f, "px", 0, enabled = canModifyProps,
+                        ) {
+                            if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
+                            localStrokeSizeFraction = (it - 1f) / 99f
+                            vm.updateLayerStrokeParams(
+                                index, it.toInt(), currentStrokeColor, currentStrokePos,
+                                effectiveOpacity, preview = false,
+                            )
+                        }
                     }
                     RevoSlider(
                         value = localStrokeSizeFraction,
@@ -838,12 +843,16 @@ internal fun LayerDetailPage(
                             color = Morandi.subText,
                             fontSize = 12.sp,
                         )
-                        Text(
-                            "${displayedOpacity}%",
-                            color = Morandi.text,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+                        SliderReadout(
+                            "$displayedOpacity%", displayedOpacity.toFloat(), 0f..100f, "%", 0,
+                            enabled = canModifyProps,
+                        ) {
+                            if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
+                            localStrokeOpacityFraction = it / 100f
+                            vm.updateLayerStrokeParams(
+                                index, effectiveSize, currentStrokeColor, currentStrokePos, it.toInt(), preview = false,
+                            )
+                        }
                     }
                     RevoSlider(
                         value = localStrokeOpacityFraction,
@@ -1015,7 +1024,14 @@ internal fun LayerDetailPage(
             val opacityTitle = if (isMaskLayer) stringResource(R.string.layer_mask_opacity) else stringResource(R.string.layer_opacity)
             Text(opacityTitle, color = Morandi.text, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
-            Text("${(localOpacity * 100).roundToInt()}%", color = Morandi.subText, fontSize = 13.sp)
+            SliderReadout(
+                "${(localOpacity * 100).roundToInt()}%", localOpacity, 0f..1f, "%", fontSize = 13.sp,
+                enabled = canModifyProps,
+            ) {
+                if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
+                vm.commitLayerOpacityScrub(index, from = localOpacity.toDouble(), to = it.toDouble())
+                localOpacity = it
+            }
         }
         RevoSlider(
             value = localOpacity,
@@ -1951,7 +1967,13 @@ private fun Layer3DDetailPage(
         ) {
             Text(stringResource(R.string.layer_opacity), color = Morandi.text, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
-            Text("${(localOpacity * 100).roundToInt()}%", color = Morandi.subText, fontSize = 13.sp)
+            SliderReadout(
+                "${(localOpacity * 100).roundToInt()}%", localOpacity, 0f..1f, "%", fontSize = 13.sp,
+            ) {
+                if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
+                vm.commitLayerOpacityScrub(index, from = localOpacity.toDouble(), to = it.toDouble())
+                localOpacity = it
+            }
         }
         RevoSlider(
             value = localOpacity,

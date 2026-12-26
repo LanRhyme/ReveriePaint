@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -499,13 +500,10 @@ internal fun BrushDynamicCurveDialog(
                             onValueChange = { onConfigChange(config.copy(strength = it.coerceIn(0.05f, 1f))) },
                             modifier = Modifier.weight(1f).height(20.dp),
                         )
-                        Text(
-                            text = "${(config.strength * 100).toInt()}%",
-                            color = textMain,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.width(36.dp),
-                        )
+                        SliderReadout(
+                            "${(config.strength * 100).toInt()}%", config.strength, 0.05f..1f, "%",
+                            modifier = Modifier.width(36.dp), fontSize = 11.sp,
+                        ) { onConfigChange(config.copy(strength = it)) }
                     }
 
                     // 底部操作栏

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.dialog
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,13 +152,9 @@ fun KritaTextToolDialog(
                     onValueChange = { frac -> fontSize = 12f + frac * 188f },
                     modifier = Modifier.weight(1f).height(20.dp),
                 )
-                Text(
-                    "${fontSize.roundToInt()}pt",
-                    color = Morandi.text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.width(42.dp),
-                )
+                SliderReadout(
+                    "${fontSize.roundToInt()}pt", fontSize, 12f..200f, "pt", modifier = Modifier.width(42.dp),
+                ) { fontSize = it }
             }
 
             // Live Preview Card

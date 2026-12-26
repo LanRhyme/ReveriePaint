@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberField
+import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -117,7 +120,10 @@ fun BrushParamInputDialog(
     onConfirm: (Double) -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val initialDisplayVal = if (unit.isPercent) {
+    val initialDisplayVal = if (paintNumberPad != null) {
+        val display = if (unit.isPercent) currentValue * 100.0 else currentValue
+        String.format(java.util.Locale.US, "%.4f", display).trimEnd('0').trimEnd('.')
+    } else if (unit.isPercent) {
         (currentValue * 100.0).roundToInt().toString()
     } else if (unit == ParamUnit.DEGREE || unit == ParamUnit.PIXEL) {
         currentValue.roundToInt().toString()
@@ -204,7 +210,14 @@ fun BrushParamInputDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    BasicTextField(
+                    if (paintNumberPad != null) {
+                        val scale = if (unit.isPercent) 100.0 else 1.0
+                        PaintNumberField(
+                            NumberInputSpec(textInput, (min * scale)..(max * scale), 4, unit.suffix),
+                            Modifier.weight(1f).height(40.dp),
+                            fontSize = 16.sp,
+                        ) { textInput = it.toBigDecimal().stripTrailingZeros().toPlainString() }
+                    } else BasicTextField(
                         value = textInput,
                         onValueChange = { textInput = it },
                         singleLine = true,

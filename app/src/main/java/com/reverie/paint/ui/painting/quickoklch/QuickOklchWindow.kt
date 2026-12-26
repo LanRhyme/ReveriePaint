@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.quickoklch
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberDialog
+import com.reverie.paint.ui.components.paintNumberPad
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -1335,6 +1338,29 @@ private fun OklchValueInputDialog(
     onDismiss: () -> Unit,
     onConfirm: (OklchColor) -> Unit,
 ) {
+    if (paintNumberPad != null) {
+        val (label, spec) = when (target) {
+            DirectInputTarget.LIGHTNESS -> R.string.oklch_lightness to
+                NumberInputSpec((currentOklch.l * 100f).roundToInt().toString(), 0.0..100.0, 2, "%")
+            DirectInputTarget.CHROMA -> R.string.oklch_chroma to NumberInputSpec(
+                String.format(java.util.Locale.US, "%.4f", currentOklch.c).trimEnd('0').trimEnd('.'),
+                0.0..OklchColor.MAX_CHROMA.toString().toDouble(), 4,
+            )
+            DirectInputTarget.HUE -> R.string.oklch_hue to
+                NumberInputSpec(currentOklch.h.roundToInt().toString(), 0.0..360.0, 2, "°")
+        }
+        PaintNumberDialog(stringResource(label), spec, onDismiss) { value ->
+            val (l, c, h) = currentOklch
+            onConfirm(
+                when (target) {
+                    DirectInputTarget.LIGHTNESS -> OklchColor((value / 100).toFloat(), c, h)
+                    DirectInputTarget.CHROMA -> OklchColor(l, value.toFloat(), h)
+                    DirectInputTarget.HUE -> OklchColor(l, c, value.toFloat())
+                },
+            )
+        }
+        return
+    }
     val initialText = remember(target, currentOklch) {
         when (target) {
             DirectInputTarget.LIGHTNESS -> "${(currentOklch.l * 100f).roundToInt()}"

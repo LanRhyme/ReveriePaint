@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.animation
 
+import com.reverie.paint.ui.components.SliderReadout
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.canvas.activeTouchView
 import androidx.compose.foundation.background
@@ -28,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -207,12 +207,12 @@ private fun CameraSliderRow(
             onValueChangeFinished = onRelease,
             modifier = Modifier.weight(1f).height(18.dp),
         )
-        Text(
-            text = if (max > 10f) "${value.toInt()}" else "%.2f".format(value),
-            color = Morandi.subText,
-            fontSize = 12.sp,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(44.dp),
-        )
+        SliderReadout(
+            if (max > 10f) "${value.toInt()}" else "%.2f".format(value),
+            value, min..max, modifier = Modifier.width(44.dp),
+        ) {
+            onValue(it)
+            onRelease()
+        }
     }
 }

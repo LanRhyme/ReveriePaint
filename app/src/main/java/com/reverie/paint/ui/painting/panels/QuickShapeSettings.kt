@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -288,12 +289,10 @@ private fun QuickShapeHoldDelaySlider(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Text(
-                text = stringResource(R.string.quick_shape_hold_delay_ms, delayMs),
-                color = Morandi.accent,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            SliderReadout(
+                stringResource(R.string.quick_shape_hold_delay_ms, delayMs),
+                delayMs.toFloat(), 150f..1200f, "ms", 0, fontSize = 11.5.sp,
+            ) { onDelayChange((it / 50f).roundToInt() * 50) }
         }
         RevoSlider(
             value = delayMs.toFloat(),

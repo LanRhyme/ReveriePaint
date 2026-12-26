@@ -71,6 +71,7 @@ import com.reverie.paint.model.ToolGroup
 import androidx.compose.foundation.horizontalScroll
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.OpacityTarget
+import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
@@ -1115,7 +1116,9 @@ private fun BrushSizeGroup(
             onBrushSize(newSize, true)
         },
         presets = vm.brushSizePresets,
-        onSelectPreset = { onBrushSize(it, true) },
+        input = remember(minL, maxL) { QuickSliderInput.size(minL, maxL) },
+        parameter = current,
+        onCommitValue = { onBrushSize(it, true) },
         onSavePreset = { idx -> vm.saveSizePreset(brushSize, idx) },
         onDeletePreset = { idx -> vm.removeSizePreset(idx) },
         formatPreset = { p ->
@@ -1164,7 +1167,9 @@ private fun OpacityGroup(
             onOpacity(newOpacity, true)
         },
         presets = vm.brushOpacityPresets,
-        onSelectPreset = { onOpacity(it, true) },
+        input = remember(vm.opacityTarget) { QuickSliderInput.percent(vm.opacityTarget.clamp(0.0)) },
+        parameter = opacity,
+        onCommitValue = { onOpacity(it, true) },
         onSavePreset = { idx -> vm.saveOpacityPreset(opacity, idx) },
         onDeletePreset = { idx -> vm.removeOpacityPreset(idx) },
         formatPreset = { p -> "${(p * 100).roundToInt()}%" },
@@ -1204,7 +1209,9 @@ private fun FlowGroup(
             onFlow(newFlow, true)
         },
         presets = vm.brushFlowPresets,
-        onSelectPreset = { onFlow(it, true) },
+        input = remember { QuickSliderInput.percent() },
+        parameter = flow,
+        onCommitValue = { onFlow(it, true) },
         onSavePreset = { idx -> vm.saveFlowPreset(flow, idx) },
         onDeletePreset = { idx -> vm.removeFlowPreset(idx) },
         formatPreset = { p -> "${(p * 100).roundToInt()}%" },

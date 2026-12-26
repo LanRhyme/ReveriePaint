@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -526,12 +527,10 @@ private fun SymmetryGuideControls(vm: PaintViewModel) {
                 } else {
                     pluralStringResource(R.plurals.guide_symmetry_rays_mirrored_format, guide.symmetryRayCount, guide.symmetryRayCount, guide.symmetryRayCount * 2)
                 }
-                Text(
-                    text = raysText,
-                    color = Morandi.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                SliderReadout(
+                    raysText, guide.symmetryRayCount.toFloat(),
+                    SYMMETRY_RAY_COUNT_MIN.toFloat()..SYMMETRY_RAY_COUNT_MAX.toFloat(), decimals = 0,
+                ) { vm.drawingGuide = guide.copy(symmetryRayCount = it.roundToInt()) }
             }
 
             Row(
@@ -1127,12 +1126,15 @@ private fun CompactSliderItem(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
-            Text(
-                text = valueText,
-                color = Morandi.accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+            val unit = when {
+                valueText.endsWith("%") -> "%"
+                valueText.endsWith("°") -> "°"
+                valueText.endsWith("px") -> "px"
+                else -> ""
+            }
+            SliderReadout(
+                valueText, value, range, unit, decimals = if (unit.isEmpty()) 0 else 2,
+                fontSize = 11.sp, onConfirm = onValue,
             )
         }
         RevoSlider(

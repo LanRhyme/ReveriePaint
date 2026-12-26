@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -190,7 +191,12 @@ private fun FilterSlider(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(label), Modifier.weight(1f), color = RevoTheme.colors.text, fontSize = 12.sp)
-            Text(display, color = RevoTheme.colors.accent, fontSize = 12.sp)
+            val unit = when {
+                display.endsWith("%") -> "%"
+                display.endsWith("px") -> "px"
+                else -> ""
+            }
+            SliderReadout(display, value.toFloat(), range, unit) { onValue(it.toDouble()) }
         }
         RevoSlider(
             value = value.toFloat(),

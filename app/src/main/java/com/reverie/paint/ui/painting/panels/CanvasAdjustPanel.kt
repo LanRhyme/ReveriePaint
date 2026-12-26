@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberField
+import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -667,7 +670,13 @@ private fun DimensionInputField(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(end = 3.dp),
         )
-        BasicTextField(
+        if (paintNumberPad != null) {
+            PaintNumberField(
+                NumberInputSpec(value.toString(), 1.0..16384.0, unit = "px"),
+                Modifier.weight(1f).height(30.dp),
+                fontSize = 12.sp,
+            ) { onValueCommitted(it.toInt()) }
+        } else BasicTextField(
             value = textFieldValue,
             onValueChange = { input ->
                 val filteredDigits = input.text.filter { it.isDigit() }

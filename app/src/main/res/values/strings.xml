@@ -2536,6 +2536,9 @@
     <string name="slider_save_preset">Save Preset</string>
     <string name="slider_save_current">Save Current</string>
     <string name="slider_add_preset">Add Preset</string>
+    <string name="number_backspace">Backspace</string>
+    <string name="number_cursor_left">Move cursor left</string>
+    <string name="number_cursor_right">Move cursor right</string>
     <string name="slider_fine_tune">Fine Tune</string>
 
     <!-- Typography Panel -->

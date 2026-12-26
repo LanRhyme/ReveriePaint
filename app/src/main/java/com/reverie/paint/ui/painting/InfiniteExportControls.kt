@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.ui.painting
 
+import com.reverie.paint.ui.components.NumberInputSpec
+import com.reverie.paint.ui.components.PaintNumberField
+import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -196,7 +199,15 @@ private fun ExportNumber(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(label), color = RevoTheme.colors.subText, fontSize = 11.sp)
-        RevoTextInput(
+        if (paintNumberPad != null) {
+            val limit = InfiniteTileWindow.LIMIT.toDouble()
+            val range = if (signed) -limit..(limit - 1) else 1.0..(2 * limit)
+            PaintNumberField(
+                NumberInputSpec(value, range, unit = "px"),
+                Modifier.fillMaxWidth().height(42.dp),
+                filled = true,
+            ) { change(it.toInt().toString()) }
+        } else RevoTextInput(
             value = value,
             onValueChange = {
                 val digits = if (signed) it.removePrefix("-") else it
