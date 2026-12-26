@@ -28,7 +28,10 @@ fun main(args: Array<String>) {
     val preferences = DesktopPreferences()
     val state = StudioState().also { preferences.restore(it) }
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
-    val initial = args.firstOrNull()?.let { File(it).absoluteFile }
+    val path = if (args.singleOrNull() == "--windows-launcher") {
+        System.getenv("REVERIEPAINT_OPEN_DOCUMENT")
+    } else args.firstOrNull()
+    val initial = path?.let { File(it).absoluteFile }
     application {
         val logo = remember {
             val bytes = checkNotNull(DesktopSession::class.java.getResourceAsStream("/icon.png")).use { it.readBytes() }

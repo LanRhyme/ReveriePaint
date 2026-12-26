@@ -4,7 +4,9 @@
 
 ## 使用
 
-便携 ZIP 包含 Java 运行时。完整解压后，Windows 运行 `ReveriePaint.exe`，Linux 运行 `./ReveriePaint`。普通 ZIP 需要安装 Java 17 以上版本，运行解压目录下的 `bin/ReveriePaint.bat` 或 `bin/ReveriePaint`。Linux 需要图形桌面、支持 X11 或 XWayland 的显示服务、可用字体和系统图形运行库。安装目录支持中文和空格。部分 JDK 在类路径包含表情等补充平面字符时无法启动，遇到 `Error decoding percent encoded characters` 请移动整个安装目录。作品可使用中文或表情文件名。
+便携 ZIP 包含 Java 运行时。完整解压后，Windows 运行 `ReveriePaint.exe`，Linux 运行 `./ReveriePaint`。普通 ZIP 需要安装 Java 17 以上版本，运行解压目录下的 `bin/ReveriePaint.bat` 或 `bin/ReveriePaint`。Linux 需要图形桌面、支持 X11 或 XWayland 的显示服务、可用字体和系统图形运行库。
+
+安装目录可含空格。Windows 便携包内的 Java 要求安装路径可用系统代码页表示。简体中文环境支持中文安装目录，西欧代码页下的中文目录可能会报找不到 `java.dll`。部分 JDK 在类路径包含表情等补充平面字符时会报 `Error decoding percent encoded characters`。遇到这些问题请将整个程序移到只含英文字母和数字的目录，例如 `C:\ReveriePaint`。作品文件名仍可使用中文或表情，Windows 便携版启动器按 UTF-16 传递作品路径。
 
 - 选择“文件 → 打开”或向窗口拖入一份作品，也可以在程序路径后附带文件路径。默认新建 1600 × 1100 的白底画布，新建对话框可调整尺寸或使用透明底。
 - 画布内滚轮以光标为中心缩放，按空格拖动或中键拖动平移。Alt 点击或右键取色。键盘 `[` 与 `]` 调整笔径，`X` 交换前后景色，`B` 画笔、`E` 橡皮、`F` 填充、`I` 取色、`H` 平移。防抖、收笔和压感平滑复用 Android 的滤波算法。当前桌面 AWT 输入把笔设备当成鼠标，使用满压，不提供硬件压感或倾斜。
