@@ -39,7 +39,7 @@
 | 文件 | 职责 |
 |---|---|
 | `core/stylus/ZuiPenHapticClient.kt` | 纯反射客户端, 缓存 `Method`, 校验参数, 捕获全部反射/跨进程异常 |
-| `core/stylus/LenovoStylusAdapter.kt` | 探测服务、注册反馈钩子、同步设置、监听系统等级、生命周期停止 |
+| `core/stylus/LenovoStylusAdapter.kt` | 探测服务、注册反馈钩子、按需解析笔型、同步设置、监听系统等级、生命周期停止 |
 | `core/stylus/LenovoPenHapticType.kt` | 连续触觉笔型枚举与稳定 ID |
 | `core/stylus/LenovoPenTypeMapper.kt` | 纯 Kotlin 笔刷/工具 → ZUI 笔型映射 |
 | `core/stylus/StylusFeedbackManager.kt` | 增加 ZUI 落笔/抬笔、`CLICK`、`BRUSH_CHANGE` 并行钩子 |
@@ -48,7 +48,8 @@
 | `core/stylus/StylusModels.kt` | 新增 `StylusBrand.LENOVO` |
 | `PaintViewModel*.kt`, `BackupPreferenceKeys.kt`, `PluginHostStylus.kt` | 状态、持久化、备份键与插件快照 |
 
-笔型映射优先级 (仅落笔时计算一次, 不在移动热路径调用):
+笔型映射优先级 (仅落笔时计算一次, 不在移动热路径调用; 且由适配器在确认 ZUI 服务可用、
+总开关与联想开关均开启后才执行, 非 ZUI 设备或关闭反馈时不遍历预设与匹配字符串):
 
 1. 橡皮工具、橡皮模式、橡皮组或橡皮名称 → `ERASER (35)`
 2. 书法笔关键词 → `CALLIGRAPHY_PEN (44)`
@@ -63,7 +64,8 @@
 
 ## 4. 触发点与门控
 
-- 落笔: `CanvasTouchViewToolGesture` 两个笔画启动点 (正常落笔与迟到首帧) 传入生效工具与笔型;
+- 落笔: `CanvasTouchViewToolGesture` 两个笔画启动点 (正常落笔与迟到首帧) 传入生效工具;
+  笔型由 `LenovoStylusAdapter` 在确认 ZUI 服务可用与门控开启后解析,
   橡皮判断同时覆盖工具、临时/物理橡皮与 `isEraserMode` / `brushEraserMode`
 - 抬笔与取消: 复用既有 `setWritingHapticsEnabled(false)` 全部调用点 (抬笔、取消、长按取色、
   历史操作、多指接管、收起/销毁视图、工具设置同步), 保证连续触觉成对停止
@@ -81,17 +83,20 @@
   适配器不挂接任何钩子, 现有 OPPO OCS、vivo 书写振动、通用马达与纸面音效保持不变
 - 方法缺失、跨进程异常、隐藏 API 限制均被 `try/catch` 吞掉并返回失败, 不崩溃
 - 需要兼容的联想手写笔且系统服务 `isHapticReady()` 为真; 蓝牙断开或系统触觉关闭时静默不触发
+- 设备探测使用 `InputDevice.sources` 完整掩码匹配 `SOURCE_STYLUS` / `SOURCE_BLUETOOTH_STYLUS`,
+  避免联想鼠标、触摸屏等共享 `SOURCE_CLASS_POINTER` 位的设备被误判为已连接手写笔
 - `setUseHaptic(true)` 可能受系统 `pen_haptic_packages` 白名单策略影响, 需真机确认
 - `targetSdk 33` 下反射系统隐藏服务类可能受隐藏 API 限制, 需真机确认
 - 尚未接入: 悬停触觉、`setEraserRect` 区域遮罩、系统内置信件音效与 ZUI 专有笔型细项
 
 ## 6. 验证记录
 
-- 纯 JVM 单测: `LenovoPenTypeMapperTest` (33 项), `ZuiPenHapticClientTest` (7 项, 假服务反射、非公开实现与异常降级)
+- 纯 JVM 单测: `LenovoPenTypeMapperTest` (33 项), `ZuiPenHapticClientTest` (7 项, 假服务反射、非公开实现与异常降级),
+  `LenovoStylusAdapterTest` (4 项, 输入源完整掩码与联想鼠标/触摸屏误判防护)
 - `./scripts/check_i18n.sh`: 非 UI CJK 字面量、中英字符串键与占位符、新增持久化键命名检查通过
 - 更新 `StylusModelsTest` 品牌数量与 `LocalBackupStylusTest` 备份键覆盖
 - `./gradlew :app:compileDebugKotlin`: 通过
-- `./gradlew :app:testDebugUnitTest`: 通过 (全量 3123 项, 0 失败; 新增 `LenovoPenTypeMapperTest` 33 项、`ZuiPenHapticClientTest` 7 项)
+- `./gradlew :app:testDebugUnitTest`: 通过 (全量 3127 项, 33 跳过, 0 失败; 新增 `LenovoPenTypeMapperTest` 33 项、`ZuiPenHapticClientTest` 7 项、`LenovoStylusAdapterTest` 4 项)
 - `./gradlew :app:lintDebug`: 通过, 新增文件与文案无 Lint 报告项
 - 联想 TB378FC (Android 17 / API 37) 真机:
   - 系统存在 `zui_pen_haptic` 服务, `pen_haptic_level=3`, `pen_haptic_feedback=1`, `lenovo_pen_status=4`

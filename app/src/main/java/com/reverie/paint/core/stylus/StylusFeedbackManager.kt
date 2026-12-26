@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.reverie.paint.model.Tool
 
 import java.io.File
 
@@ -89,9 +90,10 @@ class StylusFeedbackManager(private val context: Context) {
 
     /**
      * Lenovo ZUI 系统笔触觉钩子 (由 LenovoStylusAdapter 注册; 内部处理服务可用性、笔型映射与门控)。
-     * 同样必须在 OPPO 系 early-return 之前调用; 调用点只有落笔/抬笔, 不在每帧热路径上。
+     * 只传当前生效工具, 由适配器在确认服务与开关可用后再按需解析笔型。
+     * 必须在 OPPO 系 early-return 之前调用; 调用点只有落笔/抬笔, 不在每帧热路径上。
      */
-    var zuiWritingHapticsHook: ((Boolean, LenovoPenHapticType) -> Unit)? = null
+    var zuiWritingHapticsHook: ((Boolean, Tool?) -> Unit)? = null
 
     /** Lenovo ZUI 单次动作确认冲击触觉钩子 (CLICK)。 */
     var zuiActionConfirmationHook: (() -> Unit)? = null
@@ -107,12 +109,9 @@ class StylusFeedbackManager(private val context: Context) {
     fun setWritingHapticsEnabled(
         enabled: Boolean,
         isEraser: Boolean = false,
-        penType: LenovoPenHapticType? = null,
+        tool: Tool? = null,
     ) {
-        zuiWritingHapticsHook?.invoke(
-            enabled,
-            penType ?: if (isEraser) LenovoPenHapticType.ERASER else LenovoPenHapticType.BALL_POINT_PEN,
-        )
+        zuiWritingHapticsHook?.invoke(enabled, tool)
         vivoWritingVibrateHook?.invoke(enabled)
         if (!hapticsEnabled || !inPenHaptics) {
             if (ocsClient.isAvailable) {

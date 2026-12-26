@@ -16,6 +16,9 @@ import android.util.Log
 import android.view.InputDevice
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.brushEraserMode
+import com.reverie.paint.core.brushPaintOpId
+import com.reverie.paint.model.Tool
 
 /**
  * Dedicated Stylus Adapter for Lenovo ZUI pen haptic feedback (`zui_pen_haptic`).
@@ -63,8 +66,8 @@ class LenovoStylusAdapter : StylusBrandAdapter {
         client = newClient
         hapticLevel = readSystemLevel(appCtx)
 
-        feedbackManager.zuiWritingHapticsHook = { enabled, penType ->
-            applyWritingHaptics(enabled, penType)
+        feedbackManager.zuiWritingHapticsHook = { enabled, tool ->
+            applyWritingHaptics(enabled, tool)
         }
         feedbackManager.zuiActionConfirmationHook = {
             triggerImpact(ZuiPenHapticClient.IMPACT_CLICK)
@@ -93,7 +96,7 @@ class LenovoStylusAdapter : StylusBrandAdapter {
         }
     }
 
-    private fun applyWritingHaptics(enabled: Boolean, penType: LenovoPenHapticType) {
+    private fun applyWritingHaptics(enabled: Boolean, tool: Tool?) {
         val vm = currentVm ?: return
         val hapticClient = client ?: return
         if (!enabled || !vm.stylusHapticsEnabled || !vm.lenovoZuiHapticsEnabled) {
@@ -104,6 +107,7 @@ class LenovoStylusAdapter : StylusBrandAdapter {
             stopContinuous(hapticClient)
             return
         }
+        val penType = resolveLenovoPenHapticType(vm, tool)
         val typeId = penType.id
         if (continuousActive && activeTypeId == typeId) return
         val started = hapticClient.startContinuous(
@@ -196,16 +200,7 @@ class LenovoStylusAdapter : StylusBrandAdapter {
             val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager ?: return false
             for (id in inputManager.inputDeviceIds) {
                 val device = inputManager.getInputDevice(id) ?: continue
-                val sources = device.sources
-                val isStylus = (sources and InputDevice.SOURCE_STYLUS) != 0 ||
-                    (sources and InputDevice.SOURCE_BLUETOOTH_STYLUS) != 0
-                if (!isStylus) continue
-                val name = device.name.lowercase()
-                if (name.contains("lenovo") || name.contains("zui") || name.contains("stylus") ||
-                    name.contains("pen") || name.contains("pencil")
-                ) {
-                    return true
-                }
+                if (isConnectedLenovoStylus(device.sources, device.name)) return true
             }
             false
         } catch (_: Throwable) {
@@ -264,4 +259,37 @@ class LenovoStylusAdapter : StylusBrandAdapter {
         private const val TAG = "ReverieLenovoStylus"
         const val KEY_PEN_HAPTIC_LEVEL = "pen_haptic_level"
     }
+}
+
+/**
+ * 仅当 ZUI 服务可用且总开关/联想开关均开启后才会调用, 解析当前笔刷对应的连续触觉笔型。
+ * 放在适配器侧按需执行, 避免非 ZUI 设备或关闭反馈时每次起笔都遍历预设与匹配字符串。
+ */
+internal fun resolveLenovoPenHapticType(
+    vm: PaintViewModel,
+    tool: Tool?,
+): LenovoPenHapticType {
+    val effectiveTool = tool ?: Tool.fromId(vm.currentToolId)
+    val preset = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }
+    return mapLenovoPenHapticType(
+        isEraser = effectiveTool == Tool.ERASER || vm.isEraserMode,
+        toolId = effectiveTool.id,
+        paintOpId = vm.brushPaintOpId,
+        brushGroup = preset?.group.orEmpty(),
+        brushName = preset?.name.orEmpty(),
+        eraserMode = vm.brushEraserMode,
+    )
+}
+
+/**
+ * InputDevice.sources 完整掩码匹配, 避免 SOURCE_STYLUS 与鼠标/触摸屏共享的
+ * SOURCE_CLASS_POINTER 位导致按位与非零误判。
+ */
+internal fun isConnectedLenovoStylus(sources: Int, deviceName: String): Boolean {
+    val hasStylusSource = (sources and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS ||
+        (sources and InputDevice.SOURCE_BLUETOOTH_STYLUS) == InputDevice.SOURCE_BLUETOOTH_STYLUS
+    if (!hasStylusSource) return false
+    val name = deviceName.lowercase()
+    return name.contains("lenovo") || name.contains("zui") || name.contains("stylus") ||
+        name.contains("pen") || name.contains("pencil")
 }
