@@ -62,7 +62,7 @@ With JDK 17, CMake 3.22+, Ninja and a C++17 compiler on your path, run the follo
 ./gradlew :desktop:distZip
 ```
 
-Open PNG, JPEG or a supported layered RGB8 PSD, draw on layers, and save as OpenRaster or a compatible static `.revp` project. The desktop preview includes gradients, liquify, a mixing palette and configurable shortcuts. The current desktop input path uses mouse pressure. Hardware stylus support, complex Krita brushes, animation, infinite canvases and plugins still require Android. See the [desktop guide](docs/architecture/DESKTOP.md) for supported files, portable packages with a JRE, and cross-compilation.
+Open PNG, JPEG or a supported layered RGB8 PSD, draw on layers, and save as OpenRaster or a compatible static `.revp` project. Resize the canvas, navigate with a live thumbnail, or play visible layers as frames and export a GIF or PNG sequence. The desktop preview includes gradients, liquify, pigment mixing and customizable shortcuts. The current input path treats stylus events as mouse input at full pressure. Hardware pressure, complex Krita brushes, keyframe animation projects, infinite canvases and plugins still require Android. See the [desktop guide](docs/architecture/DESKTOP.md) for supported files, portable packages with a JRE, and cross-compilation.
 
 ### Building with RevoUI
 
