@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Use the existing 48, 72, 96, 144 and 192 px launcher PNGs stored in the ICO container.
+1 ICON "ReveriePaint.ico"

@@ -68,7 +68,9 @@ target_include_directories(reverie_desktop PRIVATE
 )
 
 if(WIN32)
-    add_executable(ReveriePaint WIN32 ../launcher/Windows.cpp)
+    enable_language(RC)
+    add_executable(ReveriePaint WIN32 ../launcher/Windows.cpp ../launcher/Windows.rc)
+    target_include_directories(ReveriePaint PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../../../art")
     target_compile_features(ReveriePaint PRIVATE cxx_std_17)
     target_compile_definitions(ReveriePaint PRIVATE UNICODE _UNICODE)
     if(MINGW)

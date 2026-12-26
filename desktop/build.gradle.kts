@@ -56,7 +56,8 @@ val buildDesktopNative by tasks.registering(Exec::class) {
     dependsOn(configureDesktopNative)
     inputs.dir(cpp)
     if (windows) {
-        inputs.file("src/main/launcher/Windows.cpp")
+        inputs.files("src/main/launcher/Windows.cpp", "src/main/launcher/Windows.rc")
+        inputs.file(rootProject.file("art/ReveriePaint.ico"))
         outputs.file(nativeOut.file("ReveriePaint.exe"))
     }
     inputs.files(rootProject.fileTree("app/src/main/cpp") { include("*.h") })
@@ -119,7 +120,9 @@ tasks.register<Zip>("portableZip") {
             }
         }
         if (windows) from(nativeOut.file("ReveriePaint.exe")) else {
-            from("src/main/launcher/ReveriePaint") {
+            from(rootProject.file("art/icon.png"))
+            from("src/main/launcher") {
+                include("ReveriePaint", "install-menu")
                 filePermissions { unix("755") }
             }
         }

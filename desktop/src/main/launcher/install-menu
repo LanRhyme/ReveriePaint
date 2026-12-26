@@ -1,0 +1,54 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Optional per-user menu entry. Never register file associations or change the user's defaults.
+set -eu
+script=$(realpath -- "$0")
+app=${script%/*}
+data=${XDG_DATA_HOME:-}
+case "$data" in /*) ;; *) data="$HOME/.local/share" ;; esac
+dir="$data/applications"
+entry="$dir/com.reverie.paint.Portable.desktop"
+marker='X-ReveriePaint-Portable=true'
+
+case "$#:$*" in
+    0:|1:--remove) ;;
+    *) echo "Usage: $0 [--remove]" >&2; exit 2 ;;
+esac
+if [ -L "$entry" ] || { [ -e "$entry" ] && { [ ! -f "$entry" ] || ! grep -Fxq "$marker" "$entry"; }; }; then
+    echo "Another file already occupies $entry" >&2
+    exit 1
+fi
+if [ "$#" -eq 1 ]; then
+    if [ -f "$entry" ]; then unlink -- "$entry"; fi
+    exit 0
+fi
+if [ ! -x "$app/ReveriePaint" ] || [ ! -r "$app/icon.png" ]; then
+    echo "Extract the complete portable package before installing the shortcut." >&2
+    exit 1
+fi
+# The Desktop Entry specification has a second escaping pass inside a quoted Exec argument.
+# Reject control characters rather than accidentally adding new fields to the entry.
+clean=$(printf '%s' "$app" | LC_ALL=C tr -d '[:cntrl:]')
+if [ "$clean" != "$app" ]; then
+    echo "The installation path contains a control character." >&2
+    exit 1
+fi
+command=$(printf '%s/ReveriePaint' "$app" | sed -e 's/[\\"`$]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g')
+icon=$(printf '%s/icon.png' "$app" | sed -e 's/\\/\\\\/g')
+mkdir -p -- "$dir"
+temp=$(mktemp "$dir/.reverie.XXXXXXXX")
+trap 'if [ -f "$temp" ]; then unlink -- "$temp"; fi' EXIT
+cat >"$temp" <<EOF
+[Desktop Entry]
+Type=Application
+Name=ReveriePaint
+GenericName=Digital Painting
+GenericName[zh_CN]=数字绘画
+Exec=/bin/sh "$command" %f
+Icon=$icon
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+$marker
+EOF
+mv -fT -- "$temp" "$entry"
+printf '%s\n' "$entry"
