@@ -62,7 +62,7 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 ./gradlew :desktop:distZip
 ```
 
-支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程。可调整画布大小、使用导航器定位、将可见图层作为动画帧播放并导出 GIF 或 PNG 序列。已接入渐变、液化、混色盘和可自定义快捷键。桌面端目前将触笔输入视为满压鼠标。硬件压感、复杂 Krita 笔刷、关键帧动画工程、无限画布和插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包与交叉编译方法。
+支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程。可调整画布大小、使用导航器定位、将可见图层作为动画帧播放并导出 GIF 或 PNG 序列。可使用对称与透视辅助线、渐变、液化、混色盘和自定义快捷键，也可导入 GIMP 色板或从图片提取配色。桌面端目前将触笔输入视为满压鼠标。硬件压感、复杂 Krita 笔刷、关键帧动画工程、无限画布和插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包与交叉编译方法。
 
 ### 使用 RevoUI 构建
 
