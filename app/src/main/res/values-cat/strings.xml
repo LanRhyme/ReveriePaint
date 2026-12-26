@@ -1522,7 +1522,7 @@
     <string name="brush_bundle_description">笔刷包说明（选填）</string>
     <string name="brush_bundle_exporting">正在打包笔刷喵…</string>
     <string name="brush_export_saved">笔刷包藏好啦</string>
-    <string name="brush_export_group_action">叼出去此笔刷组 (.bundle)</string>
+    <string name="brush_export_group_action">叼出去此笔刷组</string>
     <string name="brush_share_group_title">叼出去笔刷组：%s</string>
     <string name="brush_group_empty_export">这个笔刷组里没有能叼出去的喵 (｡•́︿•̀｡)</string>
     <string name="brush_export_group_failed">笔刷组没叼出去喵</string>

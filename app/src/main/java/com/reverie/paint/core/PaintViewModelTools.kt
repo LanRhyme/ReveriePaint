@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.core.brushstore.ControlId
+import com.reverie.paint.core.brushstore.PresetReadback
 import com.reverie.paint.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,10 +69,6 @@ internal fun PaintViewModel.touchStart(
     isStylus: Boolean = true,
 ): Boolean {
     if (!x.isFinite() || !y.isFinite()) return false
-    activeSmoothingType = strokeSmoothingType
-    val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
-    val startX = if (pixel) StrokeFilters.center(x) else x
-    val startY = if (pixel) StrokeFilters.center(y) else y
     val safePressure = if (pressure.isNaN() || pressure < 0.0) 1.0 else pressure.coerceIn(0.0, 1.0)
     val safeTiltX = if (tiltX.isNaN()) 0.0 else tiltX.coerceIn(-60.0, 60.0)
     val safeTiltY = if (tiltY.isNaN()) 0.0 else tiltY.coerceIn(-60.0, 60.0)
@@ -87,10 +85,6 @@ internal fun PaintViewModel.touchStart(
     onPaintingActivity()
     onStylusStrokeStarted()
     strokeStartInputTimeMs = if (inputEventTimeMs > 0L) inputEventTimeMs else android.os.SystemClock.uptimeMillis()
-    smoothedStrokeX = startX
-    smoothedStrokeY = startY
-    lastStrokeX = startX
-    lastStrokeY = startY
     lastStrokeDeltaX = 0f
     lastStrokeDeltaY = 0f
     lastStrokeTimeMs = android.os.SystemClock.uptimeMillis()
@@ -106,7 +100,7 @@ internal fun PaintViewModel.touchStart(
     val effPressure = computeEffectivePressure(inputPressure)
     smoothedMappedPressure = effPressure
     lastStrokeEffectivePressure = effPressure
-    smoothedStrokePressure = effPressure
+    strokeSession.smoothedStrokePressure = effPressure
     val strokeColor = brushColor
     lastDynamicColor = strokeColor
     if (currentToolId == "brush" || currentToolId == "fill" || currentToolId == "gradient") {
@@ -164,6 +158,7 @@ internal fun PaintViewModel.touchStart(
     }
 
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER) 或侧键临时擦除: 独立联动橡皮擦工具参数
+    var smoothing = effectiveSmoothing
     val isEraserOverride = toolOverride == "eraser" && currentToolId != "eraser"
     var eraserPresetIdx = -1
     var effEraserSize = brushSize
@@ -198,6 +193,20 @@ internal fun PaintViewModel.touchStart(
         )?.index ?: defaultEraserIdx
         val eraserPreset = brushPresets.firstOrNull { it.index == eraserPresetIdx }
         val eraserId = eraserPreset?.id ?: ""
+        if (eraserPreset != null) {
+            val custom = brushInputProfiles[eraserId]?.smoothing
+            smoothing = when {
+                custom != null -> custom
+                globalSmoothing.mode != BrushSmoothing.BASIC -> globalSmoothing
+                eraserId == inputBrushId -> effectiveSmoothing
+                else -> {
+                    val controls = BrushStoreVm.exportOverrides(eraserId).controls
+                    val strength = (controls[ControlId.STREAMLINE.key] as? Number)?.toDouble()
+                        ?: PresetReadback.baseline(eraserId).streamline
+                    globalSmoothing.resolve(null, strength)
+                }
+            }
+        }
         if (eraserState == null && eraserPresetIdx >= 0) {
             toolBrushStates = toolBrushStates.toMutableMap().apply {
                 put(
@@ -225,6 +234,13 @@ internal fun PaintViewModel.touchStart(
         activeStrokePresetSwitched = false
     }
 
+    // Resolve once, after any deferred preset switch. All samples and the tail share this snapshot.
+    activeSmoothing = smoothing
+    val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
+    val startX = if (pixel) StrokeFilters.center(x) else x
+    val startY = if (pixel) StrokeFilters.center(y) else y
+    lastStrokeX = startX
+    lastStrokeY = startY
     val isModeEraser = isEraserOverride || (isEraserMode && currentToolId == "brush")
     val mode = if (isModeEraser) 1 else when (currentToolId) {
         "brush" -> 0
@@ -378,31 +394,13 @@ internal fun PaintViewModel.beginStrokeSmoothing(
     safeTiltX: Double, safeTiltY: Double, safeRotation: Double, inputEventTimeMs: Long,
 ) {
     smoothedMappedPressure = effPressure
-    smoothedStrokeX = startX
-    smoothedStrokeY = startY
-    smoothedStrokePressure = effPressure
-    smoothingHistX[0] = startX
-    smoothingHistY[0] = startY
-    smoothingHistP[0] = effPressure
-    smoothingHistDist[0] = 0.0
-    smoothingHistCount = 1
-    if (activeSmoothingType == PaintViewModel.SMOOTHING_BASIC) strokeStreamline.begin(startX, startY)
-    if (activeSmoothingType >= PaintViewModel.SMOOTHING_DYNAMIC) {
-        val samples = if (activeSmoothingType == PaintViewModel.SMOOTHING_STABILIZER) filterOptions.samples else 1
-        strokeFilters.begin(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, samples)
-    }
-    lastInputEventTimeMs = if (activeSmoothingType == PaintViewModel.SMOOTHING_DYNAMIC) inputEventTimeMs else 0L
+    strokeSession.beginStrokeSmoothing(
+        startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs,
+    )
 }
 
-internal fun PaintViewModel.strokeSampleInterval(inputEventTimeMs: Long): Long {
-    // dt 优先用输入事件时间戳: 同一帧内被批处理的多点采样, uptimeMillis 差值会全部坍缩成 1ms,
-    // 速度估计被放大 8~16 倍。拿不到事件时间时按 240Hz 取 4ms。
-    return if (lastInputEventTimeMs > 0L && inputEventTimeMs > lastInputEventTimeMs) {
-        (inputEventTimeMs - lastInputEventTimeMs).coerceIn(1L, 100L)
-    } else {
-        4L
-    }
-}
+internal fun PaintViewModel.strokeSampleInterval(inputEventTimeMs: Long) =
+    strokeSession.strokeSampleInterval(inputEventTimeMs)
 
 internal fun PaintViewModel.smoothMappedPressure(inputPressure: Double, dt: Long): Double {
     val rawEffPressure = computeEffectivePressure(inputPressure)
@@ -421,154 +419,11 @@ internal fun PaintViewModel.smoothStrokeSample(
     safeTiltX: Double, safeTiltY: Double, safeRotation: Double,
     inputEventTimeMs: Long, dt: Long, docToDpScale: Float,
 ): Boolean {
-    val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
-    var effX = targetX
-    var effY = targetY
-    var effP = effPressure
-
-    emittedTiltX = safeTiltX
-    emittedTiltY = safeTiltY
-    emittedRotation = safeRotation
-    when (activeSmoothingType) {
-        PaintViewModel.SMOOTHING_DYNAMIC -> {
-            val options = filterOptions
-            strokeFilters.dynamic(targetX, targetY, dt, options.mass, options.drag)
-            effX = strokeFilters.x
-            effY = strokeFilters.y
-            lastInputEventTimeMs = inputEventTimeMs
-        }
-        PaintViewModel.SMOOTHING_PIXEL, PaintViewModel.SMOOTHING_STABILIZER -> {
-            lastInputEventTimeMs = inputEventTimeMs
-            val emit = if (pixel) {
-                strokeFilters.pixel(targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation)
-            } else {
-                val options = filterOptions
-                val host = canvasHost
-                val zoom = ((host?.canvasZoom ?: 1f) * (host?.canvasFitScale ?: 1f)).coerceAtLeast(0.001f)
-                strokeFilters.stabilize(
-                    targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation,
-                    options.delay / zoom, options.stabilizeSensors,
-                )
-            }
-            if (!emit) return false
-            effX = strokeFilters.x
-            effY = strokeFilters.y
-            effP = strokeFilters.pressure
-            emittedTiltX = strokeFilters.tiltX
-            emittedTiltY = strokeFilters.tiltY
-            emittedRotation = strokeFilters.rotation
-        }
-        PaintViewModel.SMOOTHING_OFF -> {
-            smoothedStrokeX = targetX
-            smoothedStrokeY = targetY
-            smoothedStrokePressure = effPressure
-            lastInputEventTimeMs = inputEventTimeMs
-        }
-        PaintViewModel.SMOOTHING_WEIGHTED -> {
-            val count = smoothingHistCount
-            val prevX = smoothingHistX[count - 1]
-            val prevY = smoothingHistY[count - 1]
-            val curDist = Math.hypot((targetX - prevX).toDouble(), (targetY - prevY).toDouble())
-
-            val lastIdx: Int
-            if (count < PaintViewModel.SMOOTHING_HISTORY_CAPACITY) {
-                lastIdx = count
-                smoothingHistCount = count + 1
-            } else {
-                System.arraycopy(smoothingHistX, 1, smoothingHistX, 0, PaintViewModel.SMOOTHING_HISTORY_CAPACITY - 1)
-                System.arraycopy(smoothingHistY, 1, smoothingHistY, 0, PaintViewModel.SMOOTHING_HISTORY_CAPACITY - 1)
-                System.arraycopy(smoothingHistP, 1, smoothingHistP, 0, PaintViewModel.SMOOTHING_HISTORY_CAPACITY - 1)
-                System.arraycopy(smoothingHistDist, 1, smoothingHistDist, 0, PaintViewModel.SMOOTHING_HISTORY_CAPACITY - 1)
-                lastIdx = PaintViewModel.SMOOTHING_HISTORY_CAPACITY - 1
-            }
-            // 严禁把平滑后的输出写回 smoothingHistX/Y (否则 FIR 退化为高滞后 IIR 自回归滤波)
-            smoothingHistX[lastIdx] = targetX
-            smoothingHistY[lastIdx] = targetY
-            smoothingHistP[lastIdx] = effPressure
-            smoothingHistDist[lastIdx] = curDist
-
-            if (smoothingHistCount >= 2) {
-                lastInputEventTimeMs = inputEventTimeMs
-
-                val tv = canvasHost
-                val effectiveZoom = (tv?.canvasZoom ?: 1f).toDouble() * (tv?.canvasFitScale ?: 1f).toDouble()
-                val zoomCoeff = if (strokeScalableDistance && effectiveZoom > 0.001) 1.0 / effectiveZoom else 1.0
-
-                // Normalized speed in range [0.0, 1.0] (0 = slow/fine lines, 1 = rapid sweep)
-                val travel = curDist * (if (strokeScalableDistance) effectiveZoom else 1.0)
-                val speed = (travel / dt / filterOptions.weightedSpeed).coerceIn(0.0, 1.0)
-                val effDist = zoomCoeff * ((1.0 - speed) * strokeSmoothnessDistanceMax + speed * strokeSmoothnessDistanceMin)
-                val baseSigma = effDist / 3.0
-                // Adaptive sigma floor ensures multi-point smoothing even when stylus moves fast or on high-DPI screens
-                val minSigma = maxOf(2.5, curDist * 0.6)
-                val sigma = maxOf(baseSigma, minSigma * (effDist / 40.0).coerceIn(0.3, 1.8))
-
-                if (sigma > 0.001) {
-                    val gaussianWeight = 1.0 / (Math.sqrt(2.0 * Math.PI) * sigma)
-                    val gaussianWeight2 = sigma * sigma
-
-                    val w0 = gaussianWeight
-                    var scaleSum = w0
-                    var weightedX = w0 * smoothingHistX[lastIdx]
-                    var weightedY = w0 * smoothingHistY[lastIdx]
-                    var weightedP = w0 * smoothingHistP[lastIdx]
-                    val baseRate = w0
-                    var accumulatedDist = 0.0
-
-                    for (i in lastIdx - 1 downTo 0) {
-                        var segDist = smoothingHistDist[i + 1]
-                        if (i < lastIdx - 1) {
-                            val pressureGrad = smoothingHistP[i] - smoothingHistP[i + 1]
-                            val tailAgg = 40.0 * strokeTailAggressiveness
-                            if (pressureGrad > 0.0) {
-                                segDist += pressureGrad * tailAgg * (1.0 - smoothingHistP[i]) * 3.0 * sigma
-                            }
-                        }
-                        accumulatedDist += segDist
-
-                        val rate = gaussianWeight * Math.exp(-accumulatedDist * accumulatedDist / (2.0 * gaussianWeight2))
-                        if (scaleSum > w0 && (rate <= 0.0 || (baseRate / rate) > 100.0)) {
-                            break
-                        }
-
-                        scaleSum += rate
-                        weightedX += rate * smoothingHistX[i]
-                        weightedY += rate * smoothingHistY[i]
-                        if (strokeSmoothPressure) {
-                            weightedP += rate * smoothingHistP[i]
-                        }
-                    }
-
-                    if (scaleSum > 0.0) {
-                        effX = (weightedX / scaleSum).toFloat()
-                        effY = (weightedY / scaleSum).toFloat()
-                        effP = if (strokeSmoothPressure) (weightedP / scaleSum) else effPressure
-                        if (strokeSmoothPressure) {
-                            smoothingHistP[lastIdx] = effP
-                        }
-                    }
-                }
-            }
-            smoothedStrokeX = effX
-            smoothedStrokeY = effY
-            smoothedStrokePressure = effP
-        }
-        else -> {
-            lastInputEventTimeMs = inputEventTimeMs
-            val stabFactor = maxOf(strokeStabilizer.toDouble(), brushStreamline).coerceIn(0.0, 1.0)
-            val base = strokeStreamline.move(targetX, targetY, stabFactor, docToDpScale)
-            effX = strokeStreamline.x.toFloat()
-            effY = strokeStreamline.y.toFloat()
-            if (strokeSmoothPressure && stabFactor > 0.0) {
-                val pressureAlpha = maxOf(base * 3.5f, 0.4f).coerceAtMost(1.0f)
-                effP = smoothedStrokePressure + (effPressure - smoothedStrokePressure) * pressureAlpha
-            }
-        }
-    }
-    smoothedStrokeX = effX
-    smoothedStrokeY = effY
-    smoothedStrokePressure = effP
-    return true
+    val host = canvasHost
+    val zoom = (host?.canvasZoom ?: 1f).toDouble() * (host?.canvasFitScale ?: 1f)
+    return strokeSession.smoothStrokeSample(
+        targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs, dt, docToDpScale, zoom,
+    )
 }
 
 internal fun PaintViewModel.touchEnd(
@@ -622,8 +477,8 @@ internal fun PaintViewModel.touchEnd(
                 tailTiltX, tailTiltY,
             )
         }
-        smoothedStrokeX = lastStrokeX
-        smoothedStrokeY = lastStrokeY
+        strokeSession.smoothedStrokeX = lastStrokeX
+        strokeSession.smoothedStrokeY = lastStrokeY
         tailLastX = lastStrokeX
         tailLastY = lastStrokeY
         tailLastP = StrokeTailMath.tailPressure(tailStartP, tailEndPressure, 1f)

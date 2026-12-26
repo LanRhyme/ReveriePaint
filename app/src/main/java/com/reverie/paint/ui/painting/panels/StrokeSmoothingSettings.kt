@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.StrokeFilters
+import com.reverie.paint.model.BrushSmoothing
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
@@ -50,8 +51,41 @@ private val modes = listOf(
 @Composable
 internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
     val colors = RevoTheme.colors
-    val mode = vm.strokeSmoothingType
-    val options = vm.filterOptions
+    val id = vm.sliderBrushId
+    val custom = id?.let { vm.brushInputProfiles[it]?.smoothing }
+    if (id != null && custom != null) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val mode = stringResource(modes.first { it.first == custom.mode }.second)
+            Text(
+                stringResource(R.string.smoothing_using_brush, mode), Modifier.weight(1f),
+                color = colors.accent, fontSize = 12.sp,
+            )
+            RevoTextButton(onClick = { vm.setBrushSmoothing(id, null) }) {
+                Text(stringResource(R.string.smoothing_follow_global), fontSize = 12.sp)
+            }
+        }
+    }
+    SmoothingControls(vm.globalSmoothing, vm::updateGlobalSmoothing, global = custom != null)
+}
+
+@Composable
+internal fun BrushSmoothingSettings(vm: PaintViewModel, id: String) {
+    val custom = vm.brushInputProfiles[id]?.smoothing
+    FilterSwitch(R.string.smoothing_custom_brush, custom != null) {
+        vm.setBrushSmoothing(id, if (it) vm.globalSmoothing else null)
+    }
+    if (custom == null) {
+        FilterHint(R.string.smoothing_follow_global)
+    } else {
+        SmoothingControls(custom, { vm.setBrushSmoothing(id, it) })
+    }
+}
+
+@Composable
+private fun SmoothingControls(value: BrushSmoothing, update: (BrushSmoothing) -> Unit, global: Boolean = false) {
+    val colors = RevoTheme.colors
+    val mode = value.mode
+    val options = value.options
     var open by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -59,7 +93,7 @@ internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.settings_stroke_stabilizer),
+                stringResource(if (global) R.string.smoothing_global else R.string.settings_stroke_stabilizer),
                 Modifier.weight(1f).padding(end = 8.dp),
                 color = colors.text,
                 fontSize = 13.sp,
@@ -79,7 +113,7 @@ internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
                             selected = mode == id,
                             onClick = {
                                 open = false
-                                vm.updateStrokeSmoothingType(id)
+                                update(value.copy(mode = id))
                             },
                         )
                     }
@@ -88,17 +122,17 @@ internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
         }
         when (mode) {
             PaintViewModel.SMOOTHING_BASIC -> {
-                FilterSlider(R.string.settings_smoothing_strength, vm.strokeStabilizer.toDouble()) {
-                    vm.updateStrokeStabilizer(it.toFloat())
+                FilterSlider(R.string.settings_smoothing_strength, value.strength) {
+                    update(value.copy(strength = it))
                 }
             }
-            PaintViewModel.SMOOTHING_WEIGHTED -> WeightedSettings(vm)
+            PaintViewModel.SMOOTHING_WEIGHTED -> WeightedSettings(value, update)
             PaintViewModel.SMOOTHING_DYNAMIC -> {
                 FilterSlider(R.string.settings_smoothing_mass, options.mass) {
-                    vm.updateFilterOptions(vm.filterOptions.copy(mass = it))
+                    update(value.copy(options = value.options.copy(mass = it)))
                 }
                 FilterSlider(R.string.settings_smoothing_drag, options.drag) {
-                    vm.updateFilterOptions(vm.filterOptions.copy(drag = it))
+                    update(value.copy(options = value.options.copy(drag = it)))
                 }
                 FilterHint(R.string.settings_smoothing_dynamic_hint)
             }
@@ -106,16 +140,16 @@ internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
                 FilterSlider(
                     R.string.settings_smoothing_samples, options.samples.toDouble(),
                     1f..StrokeFilters.MAX_SAMPLES.toFloat(), options.samples.toString(),
-                ) { vm.updateFilterOptions(vm.filterOptions.copy(samples = it.roundToInt())) }
+                ) { update(value.copy(options = value.options.copy(samples = it.roundToInt()))) }
                 FilterSlider(R.string.settings_smoothing_delay, options.delay, 0f..100f, px(options.delay)) {
-                    vm.updateFilterOptions(vm.filterOptions.copy(delay = it.roundToInt().toDouble()))
+                    update(value.copy(options = value.options.copy(delay = it.roundToInt().toDouble())))
                 }
                 FilterHint(R.string.settings_smoothing_delay_hint)
                 FilterSwitch(R.string.settings_smoothing_finish, options.finishCurve) {
-                    vm.updateFilterOptions(vm.filterOptions.copy(finishCurve = it))
+                    update(value.copy(options = value.options.copy(finishCurve = it)))
                 }
                 FilterSwitch(R.string.settings_smoothing_sensors, options.stabilizeSensors) {
-                    vm.updateFilterOptions(vm.filterOptions.copy(stabilizeSensors = it))
+                    update(value.copy(options = value.options.copy(stabilizeSensors = it)))
                 }
             }
             PaintViewModel.SMOOTHING_PIXEL -> FilterHint(R.string.settings_smoothing_pixel_hint)
@@ -124,19 +158,19 @@ internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
 }
 
 @Composable
-private fun WeightedSettings(vm: PaintViewModel) {
-    val linked = vm.strokeSmoothDistanceLocked
+private fun WeightedSettings(value: BrushSmoothing, update: (BrushSmoothing) -> Unit) {
+    val linked = value.linked
     val range = PaintViewModel.SMOOTHING_DISTANCE_MIN.toFloat()..PaintViewModel.SMOOTHING_DISTANCE_MAX.toFloat()
     var expanded by remember { mutableStateOf(false) }
     FilterSlider(
         if (linked) R.string.settings_smoothing_distance else R.string.settings_smoothing_distance_min,
-        vm.strokeSmoothnessDistanceMin, range, px(vm.strokeSmoothnessDistanceMin),
-    ) { vm.updateStrokeSmoothnessDistanceMin(it) }
+        value.minDistance, range, px(value.minDistance),
+    ) { update(value.copy(minDistance = it, maxDistance = if (linked) it else value.maxDistance)) }
     if (!linked) {
         FilterSlider(
-            R.string.settings_smoothing_distance_max, vm.strokeSmoothnessDistanceMax,
-            range, px(vm.strokeSmoothnessDistanceMax),
-        ) { vm.updateStrokeSmoothnessDistanceMax(it) }
+            R.string.settings_smoothing_distance_max, value.maxDistance,
+            range, px(value.maxDistance),
+        ) { update(value.copy(maxDistance = it)) }
     }
     RevoTextButton(onClick = { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -149,29 +183,29 @@ private fun WeightedSettings(vm: PaintViewModel) {
     AnimatedVisibility(expanded, enter = RevoTheme.motion.expandEnter(), exit = RevoTheme.motion.collapseExit()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterSwitch(R.string.settings_smoothing_lock_distance, linked) {
-                vm.updateStrokeSmoothDistanceLocked(it)
+                update(value.copy(linked = it, maxDistance = if (it) value.minDistance else value.maxDistance))
             }
             if (!linked) {
-                val speed = vm.filterOptions.weightedSpeed
+                val speed = value.options.weightedSpeed
                 val speedText = ((speed * 10).roundToInt() / 10.0).toString()
                 FilterSlider(
                     R.string.settings_smoothing_speed, speed, 0.1f..10f,
                     stringResource(R.string.settings_smoothing_speed_value, speedText),
                 ) {
-                    vm.updateFilterOptions(vm.filterOptions.copy(weightedSpeed = (it * 10).roundToInt() / 10.0))
+                    update(value.copy(options = value.options.copy(weightedSpeed = (it * 10).roundToInt() / 10.0)))
                 }
                 FilterHint(R.string.settings_smoothing_speed_hint)
             }
-            FilterSwitch(R.string.settings_smoothing_scalable, vm.strokeScalableDistance) {
-                vm.updateStrokeScalableDistance(it)
+            FilterSwitch(R.string.settings_smoothing_scalable, value.scalable) {
+                update(value.copy(scalable = it))
             }
             FilterHint(R.string.settings_smoothing_scalable_desc)
-            FilterSwitch(R.string.settings_smoothing_pressure, vm.strokeSmoothPressure) {
-                vm.updateStrokeSmoothPressure(it)
+            FilterSwitch(R.string.settings_smoothing_pressure, value.pressure) {
+                update(value.copy(pressure = it))
             }
             FilterHint(R.string.settings_smoothing_pressure_desc)
-            FilterSlider(R.string.settings_smoothing_tail_aggressiveness, vm.strokeTailAggressiveness) {
-                vm.updateStrokeTailAggressiveness(it)
+            FilterSlider(R.string.settings_smoothing_tail_aggressiveness, value.tail) {
+                update(value.copy(tail = it))
             }
             FilterHint(R.string.settings_smoothing_tail_aggressiveness_desc)
         }

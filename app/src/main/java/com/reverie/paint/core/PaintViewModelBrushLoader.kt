@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.ReverieBrushArchive
 import com.reverie.paint.core.brushstore.BrushAssetManifest
 import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.BrushIdentity
@@ -809,7 +810,9 @@ internal fun queryFileName(context: android.content.Context, uri: android.net.Ur
 fun isBrushUri(context: android.content.Context, uri: android.net.Uri): Boolean {
     val name = queryFileName(context, uri) ?: uri.path ?: ""
     val ext = name.substringAfterLast('.', "").substringBefore('?').lowercase()
-    if (ext in com.reverie.paint.core.brushstore.BrushImportPipeline.PRESET_EXTS || ext in listOf("bundle", "abr", "gbr", "gih")) return true
+    if (ext in BrushImportPipeline.PRESET_EXTS ||
+        ext in listOf(ReverieBrushArchive.EXT, "bundle", "abr", "gbr", "gih")
+    ) return true
     if (ext == "zip") {
         try {
             openStreamSafely(context, uri)?.use { inStream ->
@@ -823,6 +826,7 @@ fun isBrushUri(context: android.content.Context, uri: android.net.Uri): Boolean 
                             com.reverie.paint.core.brushstore.BrushImportPipeline.isPreset(eName) ||
                             eName.endsWith(".gbr", ignoreCase = true) ||
                             eName.endsWith(".abr", ignoreCase = true) ||
+                            eName.endsWith(".${ReverieBrushArchive.EXT}", ignoreCase = true) ||
                             eName.endsWith(".bundle", ignoreCase = true) ||
                             eName == "META-INF/manifest.xml"
                         ) {
@@ -835,6 +839,7 @@ fun isBrushUri(context: android.content.Context, uri: android.net.Uri): Boolean 
         } catch (_: Exception) {}
     }
     val mime = try { context.contentResolver.getType(uri) } catch (_: Exception) { null }
+    if (mime == ReverieBrushArchive.MIME) return true
     if (mime != null && (mime.contains("kpp") || mime.contains("myb") || mime.contains("bundle") || mime.contains("photoshop-brush") || mime.contains("paintoppreset"))) {
         return true
     }

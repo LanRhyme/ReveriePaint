@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.core.brushstore.ReverieBrushArchive
+import top.reverienook.revo.ui.RevoSegmentedBar
 import com.reverie.paint.core.brushstore.BrushMetadata
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.ui.components.PaintInputDialog
@@ -172,27 +174,32 @@ internal fun BrushBundleExportDialog(
         }
         return
     }
-    var title by remember { mutableStateOf(groupName) }
+    val single = selection.single
+    var native by remember { mutableStateOf(true) }
+    var title by remember { mutableStateOf(if (single) selection.presets.single().name else groupName) }
     var author by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var exporting by remember { mutableStateOf(false) }
-    val options = BrushExportOptions(title.trim(), author.trim(), description.trim())
+    val options = BrushExportOptions(title.trim(), author.trim(), description.trim(), single, native)
     val complete: (Boolean) -> Unit = { success ->
         exporting = false
         if (success) onDismiss()
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(KritaBundleManager.MIME_TYPE)) {
+    val mime = if (native) ReverieBrushArchive.MIME else KritaBundleManager.MIME_TYPE
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)) {
         if (it != null) {
             exporting = true
-            vm.exportBrushes(context, selection, options, it, complete)
+            // Save always produces the archive requested by the document picker, even for a bare KPP.
+            vm.exportBrushes(context, selection, options.copy(singleFile = false), it, complete)
         }
     }
     RevoDialogSurface(onDismissRequest = { if (!exporting) onDismiss() }) {
         Text(
-            stringResource(R.string.brush_bundle_title, selection.presets.size),
+            if (single) stringResource(R.string.brush_export_single, title)
+            else stringResource(R.string.brush_bundle_title, selection.presets.size),
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
             color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
         )
-        Text(stringResource(R.string.brush_bundle_hint), fontSize = 12.sp, color = colors.subText)
         if (exporting) {
             Text(
                 stringResource(R.string.brush_bundle_exporting), color = colors.accent,
@@ -204,6 +211,20 @@ internal fun BrushBundleExportDialog(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            RevoSegmentedBar(
+                2, if (native) 0 else 1, { native = it == 0 }, Modifier.fillMaxWidth().height(36.dp),
+            ) { index, selected ->
+                Text(
+                    stringResource(if (index == 0) R.string.brush_export_native else R.string.brush_export_krita),
+                    color = if (selected) colors.onAccent else colors.subText, fontSize = 13.sp,
+                )
+            }
+            Text(
+                stringResource(if (native) R.string.brush_native_hint else R.string.brush_krita_hint),
+                fontSize = 12.sp, color = colors.subText,
+            )
+            if (single) return@Column
+            Text(stringResource(R.string.brush_bundle_hint), fontSize = 12.sp, color = colors.subText)
             MetadataField(stringResource(R.string.brush_bundle_name), title, 80) { title = it }
             MetadataField(stringResource(R.string.brush_bundle_author), author, BrushMetadata.AUTHOR_LIMIT) {
                 author = it
@@ -229,7 +250,7 @@ internal fun BrushBundleExportDialog(
             RevoTextButton(
                 primary = true,
                 enabled = title.isNotBlank(),
-                onClick = { save.launch(KritaBundleManager.bundleFileName(title)) },
+                onClick = { save.launch(KritaBundleManager.bundleFileName(title, native)) },
             ) {
                 Text(stringResource(R.string.common_save))
             }

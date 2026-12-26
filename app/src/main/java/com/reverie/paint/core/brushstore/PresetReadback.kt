@@ -124,8 +124,11 @@ object PresetReadback {
         // ABR 导入自带 appBaseline（空 {} 也算带）；kpp/bundle 导入和老快照没有 → 读时按笔刷自己的压感推导（不落盘、无需补写）
         val source = PresetSnapshotStore.source(id)
         val j = source?.optJSONObject("appBaseline")
-        val derived = f?.takeIf { BrushIdentity.isImported(id) }?.let { deriveBaselineJson(it.readBytes()) }
-        val baseJ = if (j != null && j.has("pressureEnabled")) {
+        val native = source?.optBoolean("reverieBrush") == true
+        val derived = f?.takeIf { !native && BrushIdentity.isImported(id) }?.let { deriveBaselineJson(it.readBytes()) }
+        val baseJ = if (native) {
+            j
+        } else if (j != null && j.has("pressureEnabled")) {
             if (!j.optBoolean("pressureEnabled", false) && derived?.optBoolean("pressureEnabled", false) == true) {
                 org.json.JSONObject(j.toString()).put("pressureEnabled", true)
             } else {

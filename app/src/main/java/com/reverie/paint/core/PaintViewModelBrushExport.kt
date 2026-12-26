@@ -4,6 +4,8 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.ReverieBrushArchive
+import com.reverie.paint.model.BrushInputProfile
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -22,8 +24,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Freeze membership when the user opens the dialog, independent of subsequent searches or selections. */
-internal data class BrushExportSelection(val group: String, val presets: List<BrushPresetInfo>) {
+internal data class BrushExportSelection(
+    val group: String, val presets: List<BrushPresetInfo>, val single: Boolean = false,
+) {
     companion object {
+        fun single(preset: BrushPresetInfo) = BrushExportSelection(preset.group, listOf(preset), single = true)
+
         fun fromGroup(
             group: String,
             presets: List<BrushPresetInfo>,
@@ -52,15 +58,9 @@ internal data class BrushExportOptions(
     val author: String = "",
     val description: String = "",
     val singleFile: Boolean = false,
+    val native: Boolean = false,
+    val profiles: Map<String, BrushInputProfile> = emptyMap(),
 )
-
-internal fun PaintViewModel.shareBrushPreset(context: Context, presetId: String) {
-    val preset = brushPresets.firstOrNull { it.id == presetId } ?: return
-    exportBrushes(
-        context, BrushExportSelection(preset.group, listOf(preset)),
-        BrushExportOptions(preset.name, singleFile = true),
-    )
-}
 
 /** A null destination opens the system share sheet. File creation, packing and copying stay off the main thread. */
 internal fun PaintViewModel.exportBrushes(
@@ -75,11 +75,16 @@ internal fun PaintViewModel.exportBrushes(
     val jobDir = File(cache, UUID.randomUUID().toString())
     viewModelScope.launch {
         val success = try {
+            val frozen = if (options.native) {
+                options.copy(profiles = selection.presets.mapNotNull { preset ->
+                    brushInputProfiles[preset.id]?.let { preset.id to it }
+                }.toMap())
+            } else options
             val output = withContext(Dispatchers.IO) {
                 val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
                 cache.listFiles()?.filter { it.isDirectory && it.lastModified() < cutoff }
                     ?.forEach { it.deleteRecursively() }
-                val file = packBrushes(selection, options, app.filesDir, jobDir, BrushExportSource.assetReader(app))
+                val file = packBrushes(selection, frozen, app.filesDir, jobDir, BrushExportSource.assetReader(app))
                 if (destination != null) {
                     checkNotNull(app.contentResolver.openOutputStream(destination, "wt")).use { out ->
                         file.inputStream().use { it.copyTo(out) }
@@ -89,6 +94,7 @@ internal fun PaintViewModel.exportBrushes(
             }
             if (destination == null) {
                 val type = when (output.extension.lowercase()) {
+                    ReverieBrushArchive.EXT -> ReverieBrushArchive.MIME
                     "kpp" -> "application/x-krita-paintoppreset"
                     "myb" -> "application/octet-stream"
                     else -> KritaBundleManager.MIME_TYPE
@@ -155,12 +161,20 @@ internal fun packBrushes(
         val hasCredits = single != null && !single.isBuiltIn &&
             (metadata.getValue(single.name).isAuthorLocked ||
                 BrushOverrideStore.get(single.id).controls.keys.any { it in PresetReadback.METADATA_KEYS })
-        if (single != null && !hasCredits && tips.isEmpty() && patterns.isEmpty() && previews.isEmpty()) {
+        if (!options.native && single != null && !hasCredits &&
+            tips.isEmpty() && patterns.isEmpty() && previews.isEmpty()
+        ) {
             val file = files.single().second
             return file.copyTo(File(outputDir, file.name))
         }
         return KritaBundleManager.exportBundle(
             bundleName = options.title,
+            reverieManifest = if (options.native) {
+                val ids = files.zip(presets).associate { (file, preset) ->
+                    "paintoppresets/${file.second.name}" to preset.id
+                }
+                ReverieBrushArchive.encode(ids, options.profiles)
+            } else null,
             groupName = selection.group,
             presets = files,
             tipAssets = tips.values.toList(),

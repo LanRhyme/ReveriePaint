@@ -80,6 +80,7 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-krita" />
                 <data android:mimeType="application/x-krita-paintoppreset" />
+                <data android:mimeType="application/x-reveriepaint-brush" />
                 <data android:mimeType="application/x-krita-bundle" />
                 <data android:mimeType="application/x-krita-resourcebundle" />
                 <data android:mimeType="application/x-photoshop-brush" />
@@ -119,6 +120,7 @@
                 <data android:scheme="content" />
                 <data android:host="*" />
                 <data android:pathPattern=".*\\.kpp" />
+                <data android:pathPattern=".*\\.revquill" />
                 <data android:pathPattern=".*\\.bundle" />
                 <data android:pathPattern=".*\\.abr" />
                 <data android:pathPattern=".*\\.gbr" />

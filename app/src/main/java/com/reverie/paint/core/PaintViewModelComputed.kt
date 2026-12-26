@@ -314,19 +314,11 @@ internal val PaintViewModel.currentBrushPredictionTier: PredictionFidelityTier
         return tier
     }
 
-private fun PaintViewModel.smoothingActive(mode: Int): Boolean = when (mode) {
-    PaintViewModel.SMOOTHING_OFF -> false
-    PaintViewModel.SMOOTHING_BASIC -> maxOf(strokeStabilizer.toDouble(), brushStreamline) > 0.0
-    PaintViewModel.SMOOTHING_WEIGHTED -> strokeSmoothnessDistanceMin > 0.0 || strokeSmoothnessDistanceMax > 0.0
-    else -> true
-}
-
 internal val PaintViewModel.isStrokeSmoothingActive: Boolean
-    get() = smoothingActive(strokeSmoothingType)
+    get() = if (isStrokeSessionActive) activeSmoothing.enabled else effectiveSmoothing.enabled
 
 internal val PaintViewModel.shouldFinishStroke: Boolean
-    get() = smoothingActive(activeSmoothingType) &&
-        (activeSmoothingType != PaintViewModel.SMOOTHING_STABILIZER || filterOptions.finishCurve)
+    get() = activeSmoothing.shouldFinish
 
 internal val PaintViewModel.shouldTaperStroke: Boolean
     get() = activeSmoothingType != PaintViewModel.SMOOTHING_PIXEL &&

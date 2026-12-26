@@ -113,7 +113,7 @@ fun ExternalBrushImportDialog(
     val recommendedGroup = remember(fileNames) {
         if (isSingle) {
             val name = fileNames.first()
-            if (name.endsWith(".bundle", ignoreCase = true) || name.endsWith(".zip", ignoreCase = true)) {
+            if (BrushFileFormat.of(name) in listOf(BrushFileFormat.BUNDLE, BrushFileFormat.ZIP)) {
                 name.substringBeforeLast('.')
                     .removeSuffix(".bundle")
                     .removeSuffix(".zip")

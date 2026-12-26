@@ -47,7 +47,10 @@ object BrushImportPipeline {
         val skipped: List<String>,
     )
 
-    data class Imported(val name: String, val ext: String, val id: String?, val wantedName: String, val pack: String, val tag: String? = null)
+    data class Imported(
+        val name: String, val ext: String, val id: String?, val wantedName: String, val pack: String,
+        val tag: String? = null, val inputProfile: String? = null,
+    )
 
     data class Result(val imported: List<Imported>, val resourceRenames: Map<String, String>)
 
@@ -56,7 +59,7 @@ object BrushImportPipeline {
     /** 预设文件名判断只有这一份：后缀取 [PRESET_EXTS] */
     fun isPreset(n: String) = PRESET_EXTS.any { n.endsWith(".$it", ignoreCase = true) }
 
-    private fun isArchive(n: String) = n.endsWith(".bundle", true) || n.endsWith(".zip", true)
+    private fun isArchive(n: String) = BrushFileFormat.of(n) == BrushFileFormat.BUNDLE || n.endsWith(".zip", true)
 
     /**
      * 预设条目所属分组：根目录 / `paintoppresets/` 平铺 → ""（无分组），
@@ -591,6 +594,24 @@ object BrushImportPipeline {
 
         try {
             ZipFile(archiveFile).use { zip ->
+                val manifest = zip.getEntry(ReverieBrushArchive.PATH)
+                val native = if (manifest != null || fileName.endsWith(".${ReverieBrushArchive.EXT}", true)) {
+                    val entry = requireNotNull(manifest)
+                    val bytes = requireNotNull(readZipEntryAtMost(zip, entry, ReverieBrushArchive.MAX_BYTES))
+                    val settings = ReverieBrushArchive.decode(bytes)
+                    // Reject incomplete manifests before installing resources or registering any presets.
+                    val paths = mutableSetOf<String>()
+                    for (item in zip.entries()) {
+                        if (item.isDirectory || !isPreset(item.name)) continue
+                        val path = item.name.replace('\\', '/')
+                        val name = path.removePrefix("paintoppresets/")
+                        require(name != path && '/' !in name && paths.add(path))
+                        require(name.substringBeforeLast('.').isNotBlank())
+                        settings.getJSONObject(path).getJSONObject("controls")
+                    }
+                    require(paths.isNotEmpty() && paths.size == settings.length())
+                    settings
+                } else null
                 val metadata = zip.getEntry(BrushMetadata.PATH)?.let {
                     readZipEntryAtMost(zip, it, BrushMetadata.MAX_BYTES)?.let(BrushMetadata::decode)
                 }.orEmpty()
@@ -693,7 +714,8 @@ object BrushImportPipeline {
                         if (e.isDirectory || path.contains("../") || path.startsWith("__MACOSX/")) continue
                         val file = path.substringAfterLast('/')
                         val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
-                        if (file.isBlank() || file.startsWith(".")) continue
+                        // A named preset such as ".Pencil.kpp" is valid when declared in the native manifest.
+                        if (file.isBlank() || (file.startsWith(".") && native?.has(path) != true)) continue
                         val pathGroup = presetGroup(path, parent)
                         val isMyb = file.endsWith(".myb", true)
                         val allowedGroup = if (isMyb) (pathGroup ?: "") else pathGroup
@@ -734,10 +756,17 @@ object BrushImportPipeline {
                             }
                             val raw = if (xml != null) rewriteRefs(xml, renames) else emptyMap()
                             val id = BrushIdentity.newImportedId()
+                            val settings = native?.getJSONObject(path)
                             PresetSnapshotStore.putImported(
                                 id, ext, cleanBytes,
                                 JSONObject().put("provenance", PROVENANCE_IMPORT).put("pack", fileName)
-                                    .put("file", "$wantedName.$ext").put("md5", BrushDiagnostics.md5(cleanBytes)),
+                                    .put("file", "$wantedName.$ext").put("md5", BrushDiagnostics.md5(cleanBytes))
+                                    .apply {
+                                        if (settings != null) {
+                                            put("appBaseline", ReverieBrushArchive.baseline(settings))
+                                            put("reverieBrush", true)
+                                        }
+                                    },
                             )
                             val entry = BrushIdentity.Entry(id, name, ext, BrushIdentity.Kind.IMPORTED, fileName)
                             val overrides = BrushOverrideStore.Overrides(
@@ -781,7 +810,9 @@ object BrushImportPipeline {
                                     }
                                 }
                             }
-                            imported += Imported(name, ext, id, wantedName, fileName, tag)
+                            imported += Imported(
+                                name, ext, id, wantedName, fileName, tag, settings?.optJSONObject("input")?.toString(),
+                            )
                             BrushDiagnostics.log(
                                 "import", "name" to name, "wanted" to wantedName, "pack" to fileName, "id" to id,
                                 "renamed" to (name != wantedName), "rawKeys" to raw.size,
@@ -896,6 +927,13 @@ object BrushImportPipeline {
         return null
     }
 
+    private fun JSONObject.inheritAppBaseline(id: String) {
+        val source = PresetSnapshotStore.source(id) ?: return
+        source.optJSONObject("appBaseline")?.let { put("appBaseline", it) }
+        // A native brush can deliberately disable pressure even if its KPP contains pressure sensors.
+        if (source.optBoolean("reverieBrush")) put("reverieBrush", true)
+    }
+
     /** 复制：新快照 = 源快照，覆盖 = 源覆盖的拷贝；返回新 id */
     fun duplicate(srcId: String, newName: String, presetDir: File, author: String? = null): String? {
         if (BrushStoreBootstrap.readOnly) return null
@@ -906,7 +944,7 @@ object BrushImportPipeline {
             id, src.ext, snap,
             JSONObject().put("provenance", "duplicate").put("from", srcId).put("pack", src.pack).put("md5", BrushDiagnostics.md5(snap))
                 .also { j ->
-                    PresetSnapshotStore.source(srcId)?.optJSONObject("appBaseline")?.let { j.put("appBaseline", it) }
+                    j.inheritAppBaseline(srcId)
                 },
         )
         BrushIdentity.register(BrushIdentity.Entry(id, newName, src.ext, BrushIdentity.Kind.IMPORTED, src.pack))
@@ -975,7 +1013,7 @@ object BrushImportPipeline {
             .put("pack", src.pack)
             .put("md5", md5)
             .also { j ->
-                PresetSnapshotStore.source(baseId)?.optJSONObject("appBaseline")?.let { j.put("appBaseline", it) }
+                j.inheritAppBaseline(baseId)
             }
         PresetSnapshotStore.putImported(id, "kpp", bytes, sourceJson)
         BrushIdentity.register(BrushIdentity.Entry(id, newName, "kpp", BrushIdentity.Kind.IMPORTED, src.pack))

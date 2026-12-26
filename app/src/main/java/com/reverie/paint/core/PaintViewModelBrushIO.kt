@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.core.brushstore.ReverieBrushArchive
 import com.reverie.paint.core.brushstore.BrushFileFormat
 import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.ResourceDirs
@@ -29,19 +30,23 @@ internal data class BrushImportFile(val uri: Uri, val name: String, val size: Lo
 
 private fun PaintViewModel.describeBrush(uri: Uri): BrushImportFile {
     val fallback = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+    val native = runCatching { appContext.contentResolver.getType(uri) }.getOrNull() == ReverieBrushArchive.MIME
+    fun file(name: String, size: Long): BrushImportFile {
+        val suffix = ".${ReverieBrushArchive.EXT}"
+        return BrushImportFile(uri, if (native && !name.endsWith(suffix, true)) name + suffix else name, size)
+    }
     val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     return runCatching {
         appContext.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
             val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             val size = cursor.getColumnIndex(OpenableColumns.SIZE)
-            BrushImportFile(
-                uri,
+            file(
                 if (name >= 0 && !cursor.isNull(name)) cursor.getString(name) else fallback,
                 if (size >= 0 && !cursor.isNull(size)) cursor.getLong(size) else -1L,
             )
         }
-    }.getOrNull() ?: BrushImportFile(uri, fallback, -1L)
+    }.getOrNull() ?: file(fallback, -1L)
 }
 
 private fun PaintViewModel.launchBrushImport(

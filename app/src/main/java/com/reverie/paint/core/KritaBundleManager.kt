@@ -1,5 +1,6 @@
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.ReverieBrushArchive
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -17,11 +18,11 @@ import java.util.zip.ZipOutputStream
 object KritaBundleManager {
     const val MIME_TYPE = "application/x-krita-resourcebundle"
 
-    fun bundleFileName(title: String): String {
-        val base = title.trim().replace(Regex("(?i)\\.bundle$"), "")
+    fun bundleFileName(title: String, native: Boolean = false): String {
+        val base = title.trim().replace(Regex("(?i)\\.(bundle|${ReverieBrushArchive.EXT})$"), "")
             .map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
             .joinToString("").take(80).trim(' ', '.').ifBlank { "bundle" }
-        return "$base.bundle"
+        return if (native) "$base.${ReverieBrushArchive.EXT}" else "$base.bundle"
     }
 
     /**
@@ -40,12 +41,14 @@ object KritaBundleManager {
         presetMetadata: Map<String, BrushMetadata> = emptyMap(),
         presetGroups: Map<String, String> = emptyMap(),
         myPaintPreviews: Map<String, File> = emptyMap(),
+        reverieManifest: ByteArray? = null,
     ): File {
         val outDir = (customOutDir ?: File(context?.cacheDir ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp"), "export_bundles")).apply {
             if (!exists()) mkdirs()
         }
         val safeBundleName = bundleName.trim().ifEmpty { "bundle" }
-        val bundleFile = File(outDir, bundleFileName(safeBundleName))
+        val mime = if (reverieManifest != null) ReverieBrushArchive.MIME else MIME_TYPE
+        val bundleFile = File(outDir, bundleFileName(safeBundleName, reverieManifest != null))
         if (bundleFile.exists()) bundleFile.delete()
 
         val validPresets = presets.filter { it.second.exists() }
@@ -79,7 +82,7 @@ object KritaBundleManager {
 
         ZipOutputStream(FileOutputStream(bundleFile)).use { zos ->
             // 1. First entry MUST be uncompressed 'mimetype' (STORED method) with standard resourcebundle type
-            val mimetypeBytes = MIME_TYPE.toByteArray(Charsets.US_ASCII)
+            val mimetypeBytes = mime.toByteArray(Charsets.US_ASCII)
             val crc = CRC32().apply { update(mimetypeBytes) }
             val mEntry = ZipEntry("mimetype").apply {
                 method = ZipEntry.STORED
@@ -90,6 +93,12 @@ object KritaBundleManager {
             zos.putNextEntry(mEntry)
             zos.write(mimetypeBytes)
             zos.closeEntry()
+
+            if (reverieManifest != null) {
+                zos.putNextEntry(ZipEntry(ReverieBrushArchive.PATH))
+                zos.write(reverieManifest)
+                zos.closeEntry()
+            }
 
             // 2. Preset files in paintoppresets/
             for ((pName, pFile) in validPresets) {
@@ -170,7 +179,7 @@ object KritaBundleManager {
             val manifestSb = StringBuilder()
             manifestSb.append("""<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
-  <manifest:file-entry manifest:media-type="application/x-krita-resourcebundle" manifest:full-path="/"/>
+  <manifest:file-entry manifest:media-type="$mime" manifest:full-path="/"/>
 """)
             for ((pName, _) in validPresets) {
                 val md5 = presetMd5Map[pName] ?: ""

@@ -15,7 +15,7 @@ internal enum class BrushFileFormat {
 
         fun of(name: String): BrushFileFormat = when (name.substringAfterLast('.', "").lowercase()) {
             in BrushImportPipeline.PRESET_EXTS -> PRESET
-            "bundle" -> BUNDLE
+            "bundle", ReverieBrushArchive.EXT -> BUNDLE
             "abr" -> PHOTOSHOP
             "gbr" -> GIMP
             "gih" -> GIMP_PIPE

@@ -12,6 +12,9 @@ import com.reverie.paint.core.BrushPresetInfo
 import com.reverie.paint.core.BrushStoreVm
 import com.reverie.paint.core.KritaBundleManager
 import com.reverie.paint.core.packBrushes
+import com.reverie.paint.model.BrushInputProfile
+import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.PresetSlider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -53,6 +56,75 @@ class BrushBundleMetadataTest {
         BrushStoreBootstrap.resetForTest()
         root.walkBottomUp().forEach { it.setWritable(true) }
         root.deleteRecursively()
+    }
+
+    @Test
+    fun `native archive preserves profiles by path after collisions without leaking local ids`() {
+        val pen = copy("Fine & Ink")
+        val pencil = copy(".Pencil")
+        val settings = BrushInputProfile(
+            smoothing = BrushSmoothing(BrushSmoothing.STABILIZER),
+            useLocalSlots = true,
+            banks = PresetSlider.entries.associateWith { slider ->
+                List(9) { if (it == slider.ordinal) .75 else null }
+            },
+        )
+        val off = BrushInputProfile(smoothing = BrushSmoothing(BrushSmoothing.OFF))
+        val profiles = mapOf(pen.id to settings, pencil.id to off)
+        BrushOverrideStore.replace(pen.id, BrushOverrideStore.Overrides(
+            controls = mapOf("streamline" to .65, "pressureEnabled" to false, "taper" to .4),
+        ))
+        val selection = BrushExportSelection(pen.group, listOf(pen, pencil))
+        val options = BrushExportOptions("Ink.revquill", native = true, profiles = profiles)
+        val out = File(root, "native")
+        val file = packBrushes(selection, options, root, out, assets)
+        assertEquals("Ink.revquill", file.name)
+        assertEquals(BrushFileFormat.BUNDLE, BrushFileFormat.of("INK.REVQUILL"))
+        ZipFile(file).use { zip ->
+            fun text(path: String) = zip.getInputStream(zip.getEntry(path)).bufferedReader().use { it.readText() }
+            assertEquals(ReverieBrushArchive.MIME, text("mimetype"))
+            assertFalse(text(ReverieBrushArchive.PATH).contains(pen.id))
+        }
+        val imported = BrushImportPipeline.importArchive(
+            file, file.name, dir, ResourceDirs.tips(root), ResourceDirs.patterns(root),
+        ).imported.associateBy { it.wantedName }
+        for (brush in selection.presets) {
+            val item = imported.getValue(brush.name)
+            assertNotEquals(brush.id, item.id)
+            assertNotEquals(brush.name, item.name)
+            assertEquals(profiles[brush.id], BrushInputProfile.decode(checkNotNull(item.inputProfile)))
+        }
+        val baseline = PresetReadback.baseline(checkNotNull(imported.getValue(pen.name).id))
+        assertEquals(.65, baseline.streamline, 0.0)
+        assertEquals(.4, baseline.taper, 0.0)
+        assertFalse(baseline.pressureEnabled)
+        val penId = checkNotNull(imported.getValue(pen.name).id)
+        val duplicate = checkNotNull(BrushImportPipeline.duplicate(penId, "Duplicate", dir))
+        val derived = checkNotNull(BrushImportPipeline.create(penId, "New brush", dir))
+        for (id in listOf(duplicate, derived)) {
+            assertTrue(checkNotNull(PresetSnapshotStore.source(id)).getBoolean("reverieBrush"))
+            assertFalse(PresetReadback.baseline(id).pressureEnabled)
+        }
+        val legacy = packBrushes(selection, options.copy(native = false), root, out, assets)
+        assertEquals("Ink.bundle", legacy.name)
+        ZipFile(legacy).use { assertNull(it.getEntry(ReverieBrushArchive.PATH)) }
+    }
+
+    @Test
+    fun `single native share always packs and rejects unknown versions before import`() {
+        val brush = copy("Solo")
+        val options = BrushExportOptions("Solo", native = true, singleFile = true)
+        val file = packBrushes(BrushExportSelection.single(brush), options, root, File(root, "solo"), assets)
+        assertEquals("Solo.revquill", file.name)
+        val imported = BrushImportPipeline.importArchive(
+            file, file.name, dir, ResourceDirs.tips(root), ResourceDirs.patterns(root),
+        ).imported.single()
+        assertNull(imported.inputProfile)
+        val future = """{"version":2,"presets":{}}""".toByteArray()
+        val invalid = """{"version":1.5,"presets":{}}""".toByteArray()
+        assertTrue(runCatching { ReverieBrushArchive.decode(invalid) }.isFailure)
+        assertTrue(runCatching { ReverieBrushArchive.decode(future) }.isFailure)
+        assertTrue(runCatching { ReverieBrushArchive.decode(ByteArray(ReverieBrushArchive.MAX_BYTES + 1)) }.isFailure)
     }
 
     private fun copy(name: String): BrushPresetInfo {

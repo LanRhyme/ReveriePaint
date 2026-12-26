@@ -76,6 +76,7 @@ Point `revoUiPath` at the RevoUI repository root using an absolute path or a pat
 ## Key Capabilities
 
 - **Krita Native Brush Pipeline**: Integrated Krita paintop engine with 240+ presets, custom brush studio, and pressure dynamic curves
+  - Export individual brushes or groups as `.revquill` to keep per-brush stabilization and quick slider presets, or choose Krita for a compatible `.bundle`
 - **Layer & Blending System**: Layer groups, filter layers, clipping masks, alpha lock, and 25 blend modes
 - **Stylus & Touch Gestures**: Low-latency pressure adaptation, hover cursor preview, two-finger pan/zoom/rotate, and two-finger tap undo
 - **Event-Stream Recording & Auto-Save**: Lightweight binary stroke recording with variable-speed time-lapse playback and background auto-save

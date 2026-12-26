@@ -337,7 +337,7 @@ fun BrushStudioPage(
                             leadingIcon = { PaintingMenuIcon(R.drawable.ic_share) },
                             onClick = {
                                 showMenu = false
-                                preset?.let { vm.shareBrushPreset(context, it.id) }
+                                preset?.let { exportSelection = BrushExportSelection.single(it) }
                             },
                         )
                         RevoDropdownMenuItem(

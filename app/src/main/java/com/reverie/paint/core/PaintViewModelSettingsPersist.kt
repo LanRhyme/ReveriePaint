@@ -13,7 +13,6 @@ import com.reverie.paint.perf.PerfHud
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import kotlin.math.roundToInt
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
@@ -559,6 +558,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
         }
 
+        loadBrushInputProfiles()
         brushSizePresets = loadSliderPresets("brushSizePresets")
         brushOpacityPresets = loadSliderPresets("brushOpacityPresets")
         brushFlowPresets = loadSliderPresets("brushFlowPresets")
@@ -829,7 +829,7 @@ internal fun PaintViewModel.loadSliderPresets(key: String): List<Double?> {
             val result = MutableList<Double?>(9) { null }
             for (i in 0 until 9.coerceAtMost(parts.size)) {
                 val p = parts[i].trim()
-                result[i] = if (p == "null" || p.isEmpty()) null else p.toDoubleOrNull()
+                result[i] = if (p == "null" || p.isEmpty()) null else p.toDoubleOrNull()?.takeIf { it.isFinite() }
             }
             return result
         }
@@ -932,71 +932,5 @@ internal fun PaintViewModel.updateColorPickerMode(mode: String) {
             .edit()
             .putString("colorPickerMode", mode)
             .apply()
-    }
-}
-
-internal fun PaintViewModel.saveSizePreset(size: Double, slotIndex: Int = -1) {
-    val list = brushSizePresets.toMutableList()
-    val targetIdx = if (slotIndex in 0..8) {
-        slotIndex
-    } else {
-        val emptyIdx = list.indexOfFirst { it == null }
-        if (emptyIdx != -1) emptyIdx else 0
-    }
-    list[targetIdx] = (size * 100.0).roundToInt() / 100.0
-    brushSizePresets = list
-    persistSliderPresets("brushSizePresets", list)
-}
-
-internal fun PaintViewModel.removeSizePreset(slotIndex: Int) {
-    if (slotIndex in 0..8) {
-        val list = brushSizePresets.toMutableList()
-        list[slotIndex] = null
-        brushSizePresets = list
-        persistSliderPresets("brushSizePresets", list)
-    }
-}
-
-internal fun PaintViewModel.saveOpacityPreset(opacity: Double, slotIndex: Int = -1) {
-    val list = brushOpacityPresets.toMutableList()
-    val targetIdx = if (slotIndex in 0..8) {
-        slotIndex
-    } else {
-        val emptyIdx = list.indexOfFirst { it == null }
-        if (emptyIdx != -1) emptyIdx else 0
-    }
-    list[targetIdx] = (opacity * 100.0).roundToInt() / 100.0
-    brushOpacityPresets = list
-    persistSliderPresets("brushOpacityPresets", list)
-}
-
-internal fun PaintViewModel.removeOpacityPreset(slotIndex: Int) {
-    if (slotIndex in 0..8) {
-        val list = brushOpacityPresets.toMutableList()
-        list[slotIndex] = null
-        brushOpacityPresets = list
-        persistSliderPresets("brushOpacityPresets", list)
-    }
-}
-
-internal fun PaintViewModel.saveFlowPreset(flow: Double, slotIndex: Int = -1) {
-    val list = brushFlowPresets.toMutableList()
-    val targetIdx = if (slotIndex in 0..8) {
-        slotIndex
-    } else {
-        val emptyIdx = list.indexOfFirst { it == null }
-        if (emptyIdx != -1) emptyIdx else 0
-    }
-    list[targetIdx] = (flow * 100.0).roundToInt() / 100.0
-    brushFlowPresets = list
-    persistSliderPresets("brushFlowPresets", list)
-}
-
-internal fun PaintViewModel.removeFlowPreset(slotIndex: Int) {
-    if (slotIndex in 0..8) {
-        val list = brushFlowPresets.toMutableList()
-        list[slotIndex] = null
-        brushFlowPresets = list
-        persistSliderPresets("brushFlowPresets", list)
     }
 }

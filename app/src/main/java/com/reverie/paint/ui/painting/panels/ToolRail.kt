@@ -72,6 +72,7 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.core.*
+import com.reverie.paint.model.PresetSlider
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
@@ -961,12 +962,10 @@ private fun BrushSizeGroup(
             }
             onBrushSize(newSize, true)
         },
-        presets = vm.brushSizePresets,
+        slider = PresetSlider.SIZE,
         input = remember(minL, maxL) { QuickSliderInput.size(minL, maxL) },
         parameter = current,
         onCommitValue = { onBrushSize(it, true) },
-        onSavePreset = { idx -> vm.saveSizePreset(brushSize, idx) },
-        onDeletePreset = { idx -> vm.removeSizePreset(idx) },
         formatPreset = { p ->
             if (p < 10.0) String.format(java.util.Locale.US, "%.1f", p) else "${p.toInt()}"
         },
@@ -1012,12 +1011,10 @@ private fun OpacityGroup(
             val newOpacity = if (increase) (opacity + step).coerceAtMost(1.0) else (opacity - step).coerceAtLeast(0.01)
             onOpacity(newOpacity, true)
         },
-        presets = vm.brushOpacityPresets,
+        slider = PresetSlider.OPACITY,
         input = remember(vm.opacityTarget) { QuickSliderInput.percent(vm.opacityTarget.clamp(0.0)) },
         parameter = opacity,
         onCommitValue = { onOpacity(it, true) },
-        onSavePreset = { idx -> vm.saveOpacityPreset(opacity, idx) },
-        onDeletePreset = { idx -> vm.removeOpacityPreset(idx) },
         formatPreset = { p -> "${(p * 100).roundToInt()}%" },
         hazeState = hazeState,
     )
@@ -1054,12 +1051,10 @@ private fun FlowGroup(
             val newFlow = if (increase) (flow + step).coerceAtMost(1.0) else (flow - step).coerceAtLeast(0.01)
             onFlow(newFlow, true)
         },
-        presets = vm.brushFlowPresets,
+        slider = PresetSlider.FLOW,
         input = remember { QuickSliderInput.percent() },
         parameter = flow,
         onCommitValue = { onFlow(it, true) },
-        onSavePreset = { idx -> vm.saveFlowPreset(flow, idx) },
-        onDeletePreset = { idx -> vm.removeFlowPreset(idx) },
         formatPreset = { p -> "${(p * 100).roundToInt()}%" },
         hazeState = hazeState,
     )

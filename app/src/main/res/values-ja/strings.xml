@@ -1474,7 +1474,7 @@
     <string name="brush_bundle_description">パックの説明（任意）</string>
     <string name="brush_bundle_exporting">ブラシをまとめています…</string>
     <string name="brush_export_saved">ブラシパックを保存しました</string>
-    <string name="brush_export_group_action">このブラシグループをエクスポート (.bundle)</string>
+    <string name="brush_export_group_action">このブラシグループをエクスポート</string>
     <string name="brush_share_group_title">ブラシグループをエクスポート: %s</string>
     <string name="brush_group_empty_export">現在のグループ内にエクスポート可能なブラシがありません</string>
     <string name="brush_export_group_failed">ブラシグループのエクスポートに失敗しました</string>

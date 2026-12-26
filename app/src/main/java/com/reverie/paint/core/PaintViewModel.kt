@@ -18,6 +18,7 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -355,11 +356,11 @@ class PaintViewModel : ViewModel() {
 
     // Stroke stabilizer working set: written every touch sample, read by no
     // composable — plain fields by design (zero allocation, zero recomposition).
-    internal var smoothedStrokeX = 0f
-    internal var smoothedStrokeY = 0f
-    internal var smoothedStrokePressure = 0.0
+    internal val smoothedStrokeX get() = strokeSession.smoothedStrokeX
+    internal val smoothedStrokeY get() = strokeSession.smoothedStrokeY
+    internal val smoothedStrokePressure get() = strokeSession.smoothedStrokePressure
     internal var lastStrokeTimeMs: Long = 0L
-    internal var lastInputEventTimeMs: Long = 0L
+    internal val lastInputEventTimeMs get() = strokeSession.lastInputEventTimeMs
     internal var lastStrokeX: Float = 0f
     internal var lastStrokeY: Float = 0f
     internal var lastStrokeDeltaX: Float = 0f
@@ -367,19 +368,15 @@ class PaintViewModel : ViewModel() {
     internal var strokeDistanceAccumulator: Float = 0f
     internal var lastDynamicColor: String = ""
 
-    // Krita Gaussian Weighted Smoothing history buffer (zero allocation)
-    internal val smoothingHistX = FloatArray(SMOOTHING_HISTORY_CAPACITY)
-    internal val smoothingHistY = FloatArray(SMOOTHING_HISTORY_CAPACITY)
-    internal val smoothingHistP = DoubleArray(SMOOTHING_HISTORY_CAPACITY)
-    internal val smoothingHistDist = DoubleArray(SMOOTHING_HISTORY_CAPACITY)
-    internal var smoothingHistCount = 0
-    internal val strokeFilters = StrokeFilters()
-    internal val strokeStreamline = StrokeStreamline()
-    internal var activeSmoothingType = SMOOTHING_BASIC
+    internal val strokeSession = StrokeSmoothingSession()
+    internal var activeSmoothing
+        get() = strokeSession.activeSmoothing
+        set(value) { strokeSession.activeSmoothing = value }
+    internal val activeSmoothingType get() = activeSmoothing.mode
     internal var emittedStrokeSample = false
-    internal var emittedTiltX = 0.0
-    internal var emittedTiltY = 0.0
-    internal var emittedRotation = 0.0
+    internal val emittedTiltX get() = strokeSession.emittedTiltX
+    internal val emittedTiltY get() = strokeSession.emittedTiltY
+    internal val emittedRotation get() = strokeSession.emittedRotation
 
     data class ToolBrushState(
         val presetIndex: Int = -1,
@@ -890,6 +887,26 @@ class PaintViewModel : ViewModel() {
     var strokeSmoothPressure by mutableStateOf(true)
     var strokeScalableDistance by mutableStateOf(true)
     var strokeTailAggressiveness by mutableDoubleStateOf(0.5)
+
+    internal val brushInputProfiles = mutableStateMapOf<String, BrushInputProfile>()
+    internal var initialBrushSmoothing by mutableStateOf<BrushSmoothing?>(null)
+    internal val inputBrushId by derivedStateOf {
+        brushPresets.firstOrNull { it.index == brushPresetIndex }?.id?.takeIf { it.isNotBlank() }
+    }
+    internal val sliderBrushId get() = when (currentToolId) {
+        "brush", "eraser", "smudge" -> inputBrushId
+        else -> null
+    }
+    internal val globalSmoothing by derivedStateOf {
+        BrushSmoothing(
+            strokeSmoothingType, strokeStabilizer.toDouble(), filterOptions, strokeSmoothnessDistanceMin,
+            strokeSmoothnessDistanceMax, strokeSmoothDistanceLocked, strokeSmoothPressure,
+            strokeScalableDistance, strokeTailAggressiveness,
+        )
+    }
+    internal val effectiveSmoothing by derivedStateOf {
+        globalSmoothing.resolve(sliderBrushId?.let { brushInputProfiles[it]?.smoothing }, brushStreamline)
+    }
 
     // Keyboard Shortcuts (参考图 2)
     // actionId -> 按键列表; 键不存在 = 出厂默认, 空列表 = 用户显式解绑 (见 model/ShortcutCatalog.kt)
@@ -1802,15 +1819,14 @@ class PaintViewModel : ViewModel() {
 
         @Volatile var currentInstance: PaintViewModel? = null
             private set
-        const val SMOOTHING_OFF = 0
-        const val SMOOTHING_BASIC = 1
-        const val SMOOTHING_WEIGHTED = 2
-        const val SMOOTHING_DYNAMIC = 3
-        const val SMOOTHING_STABILIZER = 4
-        const val SMOOTHING_PIXEL = 5
-        const val SMOOTHING_DISTANCE_MIN = 1.0
-        const val SMOOTHING_DISTANCE_MAX = 300.0
-        internal const val SMOOTHING_HISTORY_CAPACITY = 128
+        const val SMOOTHING_OFF = BrushSmoothing.OFF
+        const val SMOOTHING_BASIC = BrushSmoothing.BASIC
+        const val SMOOTHING_WEIGHTED = BrushSmoothing.WEIGHTED
+        const val SMOOTHING_DYNAMIC = BrushSmoothing.DYNAMIC
+        const val SMOOTHING_STABILIZER = BrushSmoothing.STABILIZER
+        const val SMOOTHING_PIXEL = BrushSmoothing.PIXEL
+        const val SMOOTHING_DISTANCE_MIN = BrushSmoothing.MIN_DISTANCE
+        const val SMOOTHING_DISTANCE_MAX = BrushSmoothing.MAX_DISTANCE
 
         val DEFAULT_PINNED_TOOLS = listOf(
             com.reverie.paint.model.Tool.BRUSH,

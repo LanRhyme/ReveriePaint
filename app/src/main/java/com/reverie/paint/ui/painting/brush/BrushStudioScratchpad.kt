@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BarrelRotationPolicy
+import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.StrokeFilters
+import com.reverie.paint.model.StrokeSmoothingSession
 import com.reverie.paint.model.StrokeStreamline
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.PaintCornerShape
@@ -309,8 +312,52 @@ private fun scratchpadHistoricalPoint(
 /** 试画板以屏幕像素采样，独立持有运笔方向，避免干扰主画布。 */
 internal class ScratchpadSmoothSession {
     private val path = StrokeStreamline()
-    val sx get() = path.x
-    val sy get() = path.y
+    private val session = StrokeSmoothingSession()
+    private var custom: BrushSmoothing? = null
+    val sx get() = if (custom == null) path.x else session.smoothedStrokeX.toDouble()
+    val sy get() = if (custom == null) path.y else session.smoothedStrokeY.toDouble()
+    /** Flush the pending pixel center too. The pixel filter deliberately delays adjacent samples. */
+    fun tailPoint(): ScratchPoint? {
+        if (custom?.shouldFinish == false) return null
+        val raw = lastRaw ?: return null
+        if (Math.hypot(raw.x - sx, raw.y - sy) <= 0.5) return null
+        return raw.copy(pressure = maxOf(raw.pressure, SCRATCHPAD_TAIL_PRESSURE_FLOOR))
+    }
+
+    private fun center(p: ScratchPoint) = if (custom?.mode == BrushSmoothing.PIXEL) {
+        p.copy(x = StrokeFilters.center(p.x), y = StrokeFilters.center(p.y))
+    } else p
+
+    fun begin(raw: ScratchPoint, smoothing: BrushSmoothing?): ScratchPoint {
+        custom = smoothing
+        if (smoothing == null) {
+            start(raw.x, raw.y)
+            return raw
+        }
+        lastRaw = null
+        val p = center(raw)
+        session.activeSmoothing = smoothing
+        session.beginStrokeSmoothing(
+            p.x, p.y, p.pressure.toDouble(), p.tiltX.toDouble(), p.tiltY.toDouble(), p.rotation.toDouble(), p.timeMs,
+        )
+        return p
+    }
+
+    fun sample(raw: ScratchPoint, streamline: Double, pxToDp: Float): ScratchPoint? {
+        if (custom == null) return move(raw, streamline, pxToDp)
+        val p = center(raw)
+        lastRaw = p
+        val emit = session.smoothStrokeSample(
+            p.x, p.y, p.pressure.toDouble(), p.tiltX.toDouble(), p.tiltY.toDouble(), p.rotation.toDouble(),
+            p.timeMs, session.strokeSampleInterval(p.timeMs), pxToDp, 1.0,
+        )
+        if (!emit) return null
+        return ScratchPoint(
+            session.smoothedStrokeX, session.smoothedStrokeY, session.smoothedStrokePressure.toFloat(),
+            session.emittedTiltX.toFloat(), session.emittedTiltY.toFloat(), session.emittedRotation.toFloat(), p.timeMs,
+        )
+    }
+
     var lastRaw: ScratchPoint? = null
         private set
 
@@ -923,9 +970,14 @@ internal fun BrushStudioScratchpadPanel(
                 vm = vm,
                 scratchBitmap = publishedBitmap,
                 renderTick = renderTick,
-                onStrokeStart = { p ->
+                onStrokeStart = { raw ->
                     isDrawing = true
-                    smoothSession.start(p.x, p.y)
+                    val custom = vm.inputBrushId?.let { vm.brushInputProfiles[it]?.smoothing }
+                    // Preserve the original Streamline preview when global Basic has no added smoothing.
+                    val smoothing = custom ?: vm.globalSmoothing
+                        .takeIf { it.mode != BrushSmoothing.BASIC || it.enabled }
+                        ?.resolve(null, vm.brushStreamline)
+                    val p = smoothSession.begin(raw, smoothing)
                     currentStroke.clear()
                     currentStroke.add(p)
                     val color = session.scratchColor
@@ -945,7 +997,7 @@ internal fun BrushStudioScratchpadPanel(
                 },
                 onStrokeAddPoints = { pts ->
                     val s = vm.brushStreamline
-                    val ptsCopy = pts.map { smoothSession.move(it, s, pxToDp) }
+                    val ptsCopy = pts.mapNotNull { smoothSession.sample(it, s, pxToDp) }
                     currentStroke.addAll(ptsCopy)
                     vm.runCore(render = false) {
                         for (p in ptsCopy) {
@@ -961,26 +1013,7 @@ internal fun BrushStudioScratchpadPanel(
                 onStrokeEnd = {
                     isDrawing = false
                     // 收尾：把平滑点直接推到最终目标点（补 1 个点）。
-                    val tailPt = if (vm.brushStreamline > 0.001) {
-                        val raw = smoothSession.lastRaw
-                        // 0.5px 收尾补点去抖阈值：最终点与平滑点距离不足半像素时不补点，避免亚像素抖动触发补点
-                        if (raw != null &&
-                            Math.hypot(
-                                raw.x - smoothSession.sx, raw.y - smoothSession.sy,
-                            ) > 0.5
-                        ) {
-                            // R4-B: 收尾补点压感与主画布同口径 — 抬笔真实末端压感, 下限 0.05
-                            val tailP = maxOf(
-                                raw.pressure,
-                                SCRATCHPAD_TAIL_PRESSURE_FLOOR,
-                            )
-                            ScratchPoint(raw.x, raw.y, tailP, raw.tiltX, raw.tiltY, raw.rotation, raw.timeMs)
-                        } else {
-                            null
-                        }
-                    } else {
-                        null
-                    }
+                    val tailPt = smoothSession.tailPoint()
                     smoothSession.reset()
                     if (tailPt != null) {
                         currentStroke.add(tailPt)

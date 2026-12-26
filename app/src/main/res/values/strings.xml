@@ -2250,6 +2250,11 @@
     <string name="brush_metadata_edit">Edit Brush Info</string>
     <string name="brush_metadata_author_locked">Author (locked)</string>
     <string name="brush_metadata_save_failed">Could not save brush information</string>
+    <string name="brush_export_single">Export %1$s</string>
+    <string name="brush_native_hint">Save as .revquill to keep brush stabilization, quick slider presets and other ReveriePaint settings.</string>
+    <string name="brush_krita_hint">Saves a Krita .bundle without ReveriePaint settings. Sharing a standalone brush may use .kpp or .myb.</string>
+    <string name="brush_export_native">ReveriePaint</string>
+    <string name="brush_export_krita">Krita</string>
     <string name="brush_bundle_title">Export Brush Bundle (%d)</string>
     <string name="brush_bundle_hint">Leave the bundle author blank to use the brush authors. Each brush keeps its own credits.</string>
     <string name="brush_bundle_name">Bundle name</string>
@@ -2257,7 +2262,7 @@
     <string name="brush_bundle_description">Bundle description (optional)</string>
     <string name="brush_bundle_exporting">Packing brushes…</string>
     <string name="brush_export_saved">Brush bundle saved</string>
-    <string name="brush_export_group_action">Export Brush Group (.bundle)</string>
+    <string name="brush_export_group_action">Export Brush Group</string>
     <string name="brush_share_group_title">Export Brush Group: %s</string>
     <string name="brush_group_empty_export">No brushes found in the current group to export</string>
     <string name="brush_export_group_failed">Failed to export brush group</string>
@@ -2535,6 +2540,12 @@
     <!-- Slider Presets in ReComponents -->
     <string name="slider_fine_step_down">Step Down</string>
     <string name="slider_fine_step_up">Step Up</string>
+    <string name="slider_scope_global">Global</string>
+    <string name="slider_scope_brush">Brush</string>
+    <string name="smoothing_custom_brush">Customize stabilization for this brush</string>
+    <string name="smoothing_follow_global">Follow global</string>
+    <string name="smoothing_using_brush">Using brush setting · %1$s</string>
+    <string name="smoothing_global">Global stabilizer</string>
     <string name="slider_common_presets">Presets</string>
     <string name="slider_save_preset">Save Preset</string>
     <string name="slider_save_current">Save Current</string>

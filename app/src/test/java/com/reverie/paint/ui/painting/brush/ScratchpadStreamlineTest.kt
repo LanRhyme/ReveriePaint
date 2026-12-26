@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.StrokeFilterOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +19,27 @@ import kotlin.math.hypot
 class ScratchpadStreamlineTest {
 
     private val session = ScratchpadSmoothSession()
+
+    @Test
+    fun `brush overrides snap pixels and suppress delayed points without inheriting streamline`() {
+        val origin = ScratchPoint(1.1f, 3.8f, .5f)
+        val pixel = session.begin(origin, BrushSmoothing(BrushSmoothing.PIXEL))
+        assertEquals(1.5f, pixel.x, 0f)
+        assertEquals(3.5f, pixel.y, 0f)
+        assertEquals(null, session.tailPoint())
+        val neighbor = origin.copy(x = 2.2f)
+        assertEquals(null, session.sample(neighbor, 1.0, 1f))
+        assertEquals(neighbor.copy(x = 2.5f, y = 3.5f), session.tailPoint())
+        val delayed = BrushSmoothing(
+            BrushSmoothing.STABILIZER, options = StrokeFilterOptions(delay = 15.0, finishCurve = false),
+        )
+        session.begin(origin, delayed)
+        val next = origin.copy(x = 8f)
+        assertEquals(null, session.sample(next, .8, 1f))
+        assertEquals(null, session.tailPoint())
+        session.begin(origin, BrushSmoothing(BrushSmoothing.OFF))
+        assertEquals(next, session.sample(next, 1.0, 1f))
+    }
 
     private fun singleStep(
         s: Double,

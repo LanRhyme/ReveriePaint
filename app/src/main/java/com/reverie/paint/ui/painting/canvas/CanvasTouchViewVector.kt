@@ -70,7 +70,7 @@ internal class VectorInkGesture {
         cancel()
         layer = current.id
         mode = if (erasing) VectorInkMode.ERASE else vm.vectorInkMode
-        if (mode == VectorInkMode.DRAW) vm.activeSmoothingType = vm.strokeSmoothingType
+        if (mode == VectorInkMode.DRAW) vm.activeSmoothing = vm.effectiveSmoothing
         docW = vm.docWidth.coerceAtLeast(1)
         docH = vm.docHeight.coerceAtLeast(1)
         val renderW = vm.displayTiles.drawable()?.grid?.width ?: vm.displayBitmap?.width ?: docW
@@ -161,7 +161,7 @@ internal class VectorInkGesture {
         if (active && !cancelled) {
             val last = length - STRIDE
             // Respect "finish curve" even when the stabilizer suppressed all moves.
-            if (mode.appendVectorEndpoint(vm.activeSmoothingType, vm.filterOptions.finishCurve)) {
+            if (mode.appendVectorEndpoint(vm.activeSmoothingType, vm.activeSmoothing.options.finishCurve)) {
                 val target = strokeTarget(mode.vectorSmoothingType(vm.activeSmoothingType), end)
                 append(
                     target, samples[last + 2], samples[last + 3].toDouble(), samples[last + 4].toDouble(),

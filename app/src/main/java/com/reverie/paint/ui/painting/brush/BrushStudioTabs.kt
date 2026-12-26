@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.ui.painting.panels.BrushSmoothingSettings
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.ui.components.noRippleClickable
@@ -154,15 +155,19 @@ internal fun GeneralTabContent(
 
     // 3. 笔触辅助 (防抖平滑 / 收尖)
     StudioGroupCard(stringResource(R.string.brush_studio_stroke_assist)) {
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_dynamics_streamline),
-            value = vm.brushStreamline,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushStreamline(it) }
+        val id = vm.inputBrushId
+        if (id != null) BrushSmoothingSettings(vm, id)
+        if (id == null || vm.brushInputProfiles[id]?.smoothing == null) {
+            StudioSliderItem(
+                label = stringResource(R.string.brush_studio_dynamics_streamline),
+                value = vm.brushStreamline,
+                min = 0.0,
+                max = 1.0,
+                isPercent = true,
+                textMain = textMain,
+                textSub = textSub,
+            ) { vm.updateBrushStreamline(it) }
+        }
         StudioSliderItem(
             label = stringResource(R.string.brush_studio_dynamics_taper),
             value = vm.brushTaper,

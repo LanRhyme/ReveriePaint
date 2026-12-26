@@ -2218,6 +2218,11 @@
     <string name="brush_metadata_edit">编辑笔刷信息</string>
     <string name="brush_metadata_author_locked">笔刷作者（已锁定）</string>
     <string name="brush_metadata_save_failed">笔刷信息保存失败</string>
+    <string name="brush_export_single">导出笔刷「%1$s」</string>
+    <string name="brush_native_hint">保存为 .revquill，保留笔刷防抖、快捷滑块预设和其他 ReveriePaint 专属设置</string>
+    <string name="brush_krita_hint">保存为 Krita .bundle，不含 ReveriePaint 专属设置。分享单支笔刷时可自动使用 .kpp 或 .myb</string>
+    <string name="brush_export_native">ReveriePaint</string>
+    <string name="brush_export_krita">Krita</string>
     <string name="brush_bundle_title">导出笔刷包（%d 支）</string>
     <string name="brush_bundle_hint">整包作者留空时使用笔刷作者，单支笔刷的署名会分别保留</string>
     <string name="brush_bundle_name">笔刷包名称</string>
@@ -2225,7 +2230,7 @@
     <string name="brush_bundle_description">笔刷包说明（选填）</string>
     <string name="brush_bundle_exporting">正在打包笔刷…</string>
     <string name="brush_export_saved">笔刷包已保存</string>
-    <string name="brush_export_group_action">导出此笔刷组 (.bundle)</string>
+    <string name="brush_export_group_action">导出此笔刷组</string>
     <string name="brush_share_group_title">导出笔刷组：%s</string>
     <string name="brush_group_empty_export">当前笔刷组内没有可导出的笔刷</string>
     <string name="brush_export_group_failed">笔刷组导出失败</string>
@@ -2503,6 +2508,12 @@
     <!-- Slider Presets in ReComponents -->
     <string name="slider_fine_step_down">微调减少</string>
     <string name="slider_fine_step_up">微调增加</string>
+    <string name="slider_scope_global">全局</string>
+    <string name="slider_scope_brush">笔刷</string>
+    <string name="smoothing_custom_brush">为当前笔刷单独设置防抖</string>
+    <string name="smoothing_follow_global">跟随全局</string>
+    <string name="smoothing_using_brush">使用笔刷设置 · %1$s</string>
+    <string name="smoothing_global">全局防抖</string>
     <string name="slider_common_presets">常用预设</string>
     <string name="slider_save_preset">保存预设</string>
     <string name="slider_save_current">存入当前</string>

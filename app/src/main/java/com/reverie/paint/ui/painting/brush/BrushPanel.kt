@@ -2050,7 +2050,7 @@ fun BrushPanel(
                 draggingPresetGridName = null
             },
             onToggleFavorite = { vm.toggleFavoriteBrush(preset.id) },
-            onShare = { vm.shareBrushPreset(context, preset.id) },
+            onShare = { exportSelection = BrushExportSelection.single(preset) },
             onReset = { pendingAction = BrushPresetAction.Reset(preset) },
             onUp = { vm.moveBrushUp(rp) },
             onDown = { vm.moveBrushDown(rp) },

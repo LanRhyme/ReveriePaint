@@ -1474,7 +1474,7 @@
     <string name="brush_bundle_description">筆刷包說明（選填）</string>
     <string name="brush_bundle_exporting">正在打包筆刷…</string>
     <string name="brush_export_saved">筆刷包已儲存</string>
-    <string name="brush_export_group_action">匯出此筆刷組 (.bundle)</string>
+    <string name="brush_export_group_action">匯出此筆刷組</string>
     <string name="brush_share_group_title">匯出筆刷組：%s</string>
     <string name="brush_group_empty_export">當前筆刷組內沒有可匯出的筆刷</string>
     <string name="brush_export_group_failed">筆刷組匯出失敗</string>
