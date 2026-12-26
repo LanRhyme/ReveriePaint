@@ -86,6 +86,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         }
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
+        state.fadeToTransparent = read("gradient_fade")?.toBooleanStrictOrNull() ?: false
         state.dark = read("dark")?.toBooleanStrictOrNull() ?: state.dark
         fun unit(key: String, default: Double) = read(key)?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: default
         val distance = read("smoothing_distance")?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 } ?: 30.0
@@ -124,6 +125,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)
             setProperty("shortcuts", state.shortcuts.encode())
+            setProperty("gradient_fade", state.fadeToTransparent.toString())
             setProperty("tip", state.tip.name)
             with(state.smoothing) {
                 setProperty("smoothing_mode", mode.toString())

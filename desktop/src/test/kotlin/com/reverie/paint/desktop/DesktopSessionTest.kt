@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -187,6 +188,41 @@ class DesktopSessionTest {
         assertEquals(survivor.id, state.document.layers.first().id)
         assertEquals(survivor.name, state.document.layers.first().name)
         assertFalse(state.document.layers.first().locked)
+    }
+
+    @Test
+    fun gradientFreezesBothColorsAtPressAndCancelsWithoutPainting() {
+        edit {
+            state.color = Color.Red
+            state.previousColor = Color.Blue
+            down(200f, 20f, 1f, StudioTool.LinearGradient)
+            state.previousColor = Color.Green
+            state.fadeToTransparent = true
+            move(400f, 20f, 1f)
+            assertTrue(state.gradientEnd.isSpecified)
+            up()
+        }
+        assertFalse(state.gradientStart.isSpecified)
+        assertFalse(state.gradientEnd.isSpecified)
+        assertEquals(Color.Red.toArgb(), pixel(100, 20))
+        assertEquals(Color.Blue.toArgb(), pixel(501, 20))
+        edit {
+            command(Command.Undo)
+            down(100f, 100f, 1f, StudioTool.RadialGradient)
+            move(220f, 100f, 1f)
+            cancel()
+        }
+        assertFalse(state.gradientStart.isSpecified)
+        assertEquals(0, pixel(100, 100))
+        assertFalse(state.document.modified)
+        edit {
+            down(100.5f, 100.5f, 1f, StudioTool.RadialGradient)
+            move(220.5f, 100.5f, 1f)
+            up()
+        }
+        assertEquals(Color.Red.toArgb(), pixel(100, 100))
+        assertEquals(0, pixel(400, 100))
+        assertTrue((pixel(160, 100) ushr 24) in 126..129)
     }
 
     @Test

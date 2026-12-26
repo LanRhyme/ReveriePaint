@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.*
@@ -18,6 +19,8 @@ enum class StudioTool(
     Brush("tool_brush", Res.string.tool_brush, "B"),
     Eraser("tool_eraser", Res.string.tool_eraser, "E"),
     Fill("tool_fill", Res.string.tool_fill, "F"),
+    LinearGradient("tool_linear_gradient", Res.string.tool_linear_gradient, "G"),
+    RadialGradient("tool_radial_gradient", Res.string.tool_radial_gradient, "Shift+G"),
     Picker("tool_picker", Res.string.tool_picker, "I"),
     Line("tool_line", Res.string.tool_line, "L"),
     Rectangle("tool_rectangle", Res.string.tool_rectangle, "R"),
@@ -28,6 +31,7 @@ enum class StudioTool(
     ;
 
     override val defaults = keys.toList()
+    val gradient get() = this == LinearGradient || this == RadialGradient
 }
 
 enum class BrushTip(val title: StringResource, val diameter: Float) {
@@ -153,6 +157,9 @@ class StudioState {
     var opacity by mutableFloatStateOf(1f)
     var color by mutableStateOf(Color(0xFF344D80))
     var previousColor by mutableStateOf(Color.White)
+    var fadeToTransparent by mutableStateOf(false)
+    var gradientStart by mutableStateOf(Offset.Unspecified)
+    var gradientEnd by mutableStateOf(Offset.Unspecified)
     var busy by mutableStateOf(false)
     var editingText by mutableStateOf(false)
     var selectionPreview by mutableStateOf<CanvasArea?>(null)
@@ -162,6 +169,7 @@ class StudioState {
     val reference = ReferenceState()
 
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
+    val gradientInk: Int get() = if (fadeToTransparent) ink and 0x00ffffff else previousColor.copy(alpha = opacity).toArgb()
     val diameterText: String get() = diameter.roundToInt().toString() + " px"
 
     fun selectColor(next: Color) {

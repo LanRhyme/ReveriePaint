@@ -82,7 +82,16 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
             label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
         } else {
             val tool = if (state.tool == StudioTool.Brush) state.tip.title else state.tool.title
-            label(stringResource(tool) + "   " + state.diameterText, Modifier.weight(1f))
+            val description = when (state.tool) {
+                StudioTool.Brush, StudioTool.Eraser, StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse ->
+                    stringResource(tool) + "   " + state.diameterText
+                StudioTool.LinearGradient, StudioTool.RadialGradient ->
+                    stringResource(tool) + "   " + stringResource(
+                        if (state.fadeToTransparent) Res.string.gradient_to_alpha else Res.string.gradient_to_color,
+                    )
+                else -> stringResource(tool)
+            }
+            label(description, Modifier.weight(1f))
         }
         if (state.hasCheckpoint) label(stringResource(Res.string.recovery_saved))
         label(stringResource(Res.string.draft_mode))

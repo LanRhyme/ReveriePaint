@@ -113,6 +113,12 @@ fun StudioColorPanel(state: StudioState) {
             Spacer(Modifier.weight(1f))
             RevoTextButton(onClick = { edit = true }) { Text("#$hex", fontSize = 12.sp) }
         }
+        if (state.tool.gradient) {
+            RevoSegmentedBar(
+                listOf(stringResource(Res.string.gradient_to_color), stringResource(Res.string.gradient_to_alpha)),
+                if (state.fadeToTransparent) 1 else 0, { state.fadeToTransparent = it == 1 },
+            )
+        }
         val shape = RevoSmoothCornerShape(RevoTheme.corners.sm)
         Canvas(
             Modifier.fillMaxWidth().height(132.dp).clip(shape)

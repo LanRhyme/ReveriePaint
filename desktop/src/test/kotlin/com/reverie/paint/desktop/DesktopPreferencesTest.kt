@@ -27,6 +27,7 @@ class DesktopPreferencesTest {
         val state = StudioState().apply {
             workspace = Workspace.default().hide(BRUSH).copy(locked = true)
             dark = false
+            fadeToTransparent = true
             shortcuts = shortcuts.assign(Command.Undo, 1, "Ctrl+U").assign(StudioTool.Brush, 0, null)
             tool = StudioTool.Eraser
             tip = BrushTip.Soft
@@ -62,6 +63,7 @@ class DesktopPreferencesTest {
         assertTrue(restored.maximized)
         assertEquals(state.workspace, loaded.workspace)
         assertFalse(loaded.dark)
+        assertTrue(loaded.fadeToTransparent)
         assertEquals(state.shortcuts.encode(), loaded.shortcuts.encode())
         assertEquals(Command.Undo, loaded.shortcuts.owner("Ctrl+U"))
         assertNull(loaded.shortcuts.owner("B"))

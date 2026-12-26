@@ -99,14 +99,25 @@ fun StudioCanvas(
                     canvas.restore()
                 }
             }
+            val start = state.gradientStart
+            val end = state.gradientEnd
+            if (start.isSpecified && end.isSpecified) {
+                val unit = 1.dp.toPx() / scale
+                drawLine(Color.Black, start, end, 3f * unit)
+                drawLine(Color.White, start, end, unit)
+                drawCircle(Color.Black, 5f * unit, start)
+                drawCircle(Color.White, 4f * unit, start)
+                drawCircle(Color.Black, 5f * unit, end)
+                drawCircle(Color.White, 4f * unit, end)
+            }
             val selection = state.selectionPreview ?: state.document.selection
             if (selection != null) {
-                val start = Offset(selection.x.toFloat(), selection.y.toFloat())
+                val corner = Offset(selection.x.toFloat(), selection.y.toFloat())
                 val extent = Size(selection.width.toFloat(), selection.height.toFloat())
                 val stroke = 1.dp.toPx() / scale
-                drawRect(Color.White, start, extent, style = Stroke(stroke * 1.5f))
+                drawRect(Color.White, corner, extent, style = Stroke(stroke * 1.5f))
                 val dash = PathEffect.dashPathEffect(floatArrayOf(5 * stroke, 4 * stroke))
-                drawRect(Color.Black, start, extent, style = Stroke(stroke, pathEffect = dash))
+                drawRect(Color.Black, corner, extent, style = Stroke(stroke, pathEffect = dash))
             }
         }
         if (hover.isSpecified && !hand && state.tool in brushTools && !state.busy) {

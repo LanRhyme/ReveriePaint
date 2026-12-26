@@ -118,7 +118,7 @@ fun StudioOklch(state: StudioState) {
     LaunchedEffect(state.color) { editor.sync() }
     var picker by remember { mutableStateOf(Picker.Slice) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fieldHeight = (maxHeight - 180.dp).coerceIn(100.dp, 320.dp)
+        val fieldHeight = (maxHeight - 184.dp).coerceIn(100.dp, 320.dp)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -218,7 +218,7 @@ private fun ColorField(editor: OklchEditor, wheel: Boolean, modifier: Modifier) 
 private fun BoxScope.SliceBackground(hue: Float) {
     val shape = RevoSmoothCornerShape(RevoTheme.corners.sm)
     Spacer(Modifier.matchParentSize().clip(shape).drawWithCache {
-        val rows = 112
+        val rows = size.height.roundToInt().coerceIn(2, 256)
         val step = size.height / rows
         val edge = FloatArray(rows)
         val strips = List(rows) { i ->
@@ -243,7 +243,7 @@ private fun BoxScope.WheelBackground(lightness: Float) {
     Spacer(Modifier.matchParentSize().drawWithCache {
         val radius = (size.minDimension / 2f - 8.dp.toPx()).coerceAtLeast(0f)
         val lut = OklchColor.computeMaxChromaLUT(lightness, 72)
-        val rings = 48
+        val rings = radius.roundToInt().coerceIn(2, 96)
         val step = radius / rings
         val brushes = List(rings) { i ->
             val ratio = i.toFloat() / (rings - 1)
@@ -323,7 +323,10 @@ private fun ChannelSlider(editor: OklchEditor, channel: Channel, relative: Boole
                 )
             }
         }
-        Spacer(Modifier.fillMaxWidth().height(6.dp).clip(RevoSmoothCornerShape(3.dp)).background(gradient))
+        Spacer(
+            Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp)
+                .clip(RevoSmoothCornerShape(RevoTheme.corners.xs)).background(gradient),
+        )
         RevoQuickSlider(
             value, ::change, label, text + channel.unit,
             onInteractionEnd = { _, cancelled -> editor.finish(cancelled) }, tooltip = {},

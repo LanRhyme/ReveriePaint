@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
@@ -356,6 +357,8 @@ internal class DesktopSession(
         val size = state.diameter
         val brush = when (tool) {
             StudioTool.Fill -> return edit { Core.fill(x.toInt(), y.toInt(), ink) }
+            StudioTool.LinearGradient -> Core.LINEAR_GRADIENT
+            StudioTool.RadialGradient -> Core.RADIAL_GRADIENT
             StudioTool.Eraser -> Core.ERASER
             StudioTool.Line -> Core.LINE
             StudioTool.Rectangle -> Core.RECT
@@ -376,9 +379,14 @@ internal class DesktopSession(
         samples.begin(x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density)
         val initialX = samples.x
         val initialY = samples.y
-        val next = Stroke()
+        val endInk = if (tool.gradient) state.gradientInk else 0
+        if (tool.gradient) {
+            state.gradientStart = Offset(x, y)
+            state.gradientEnd = state.gradientStart
+        }
+        val next = Stroke(tool.gradient)
         stroke = next
-        engine.execute { next.begin(initialX, initialY, pressure, ink, size, brush) }
+        engine.execute { next.begin(initialX, initialY, pressure, ink, size, brush, endInk) }
         next.start()
     }
 
@@ -386,7 +394,10 @@ internal class DesktopSession(
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
         selection?.let { state.selectionPreview = it.preview(x, y) }
         val current = stroke ?: return
-        if (samples.sample(x, y, pressure, time)) current.append(samples.x, samples.y, samples.p)
+        if (current.gradient) {
+            state.gradientEnd = Offset(x, y)
+            current.append(x, y, pressure)
+        } else if (samples.sample(x, y, pressure, time)) current.append(samples.x, samples.y, samples.p)
     }
 
     override fun up() = finish(false)
@@ -409,20 +420,23 @@ internal class DesktopSession(
         }
         val last = stroke ?: return
         stroke = null
-        if (!cancel) samples.finish { x, y, p -> last.append(x, y, p) }
+        if (last.gradient) {
+            state.gradientStart = Offset.Unspecified
+            state.gradientEnd = Offset.Unspecified
+        } else if (!cancel) samples.finish { x, y, p -> last.append(x, y, p) }
         last.stop(cancel)
     }
 
     /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
-    private inner class Stroke : Runnable {
+    private inner class Stroke(val gradient: Boolean) : Runnable {
         private var pending = FloatArray(Core.MAX_BATCH * 3)
         private var working = FloatArray(Core.MAX_BATCH * 3)
         private var count = 0
         private var valid = false // worker only
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
-        fun begin(x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int) = guarded {
-            check(Core.beginStroke(x, y, pressure, ink, size, brush))
+        fun begin(x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, endInk: Int) = guarded {
+            check(Core.beginStroke(x, y, pressure, ink, size, brush, endInk))
             valid = true
             inStroke = true
             render()

@@ -33,6 +33,8 @@ internal val StudioTool.icon: ImageVector
         StudioTool.Brush -> Icons.Rounded.Brush
         StudioTool.Eraser -> Icons.Rounded.AutoFixNormal
         StudioTool.Fill -> Icons.Rounded.FormatColorFill
+        StudioTool.LinearGradient -> Icons.Rounded.Gradient
+        StudioTool.RadialGradient -> Icons.Rounded.BlurCircular
         StudioTool.Picker -> Icons.Rounded.Colorize
         StudioTool.Line -> Icons.AutoMirrored.Rounded.ShowChart
         StudioTool.Rectangle -> Icons.Rounded.CropSquare
