@@ -7,12 +7,15 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
 import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import com.reverie.paint.document.ProjectArchiveCodec
+import com.reverie.paint.document.ProjectFormatException
+import com.reverie.paint.document.ProjectIssue
 import com.reverie.paint.document.RasterDocument
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterLayer
 import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterProject
 import com.reverie.paint.document.readEntry
+import com.reverie.paint.document.readPsd
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.io.ByteArrayInputStream
@@ -38,11 +41,25 @@ internal fun importProject(file: File, format: RasterFormat): Boolean {
         val editable = LayerReader(zip, format, project).read(target)
         Triple(project.document, target, editable)
     }
+    installDocument(document, pixels)
+    return writable
+}
+
+internal fun importPsd(file: File) {
+    val raster = try {
+        readPsd(file, archiveCodec.limits) { checkCanvas(it.width, it.height, it.layers.size) }
+    } catch (cause: ProjectFormatException) {
+        if (cause.issue == ProjectIssue.FEATURES) fail(FileError.PSD_FEATURES, cause)
+        throw cause
+    }
+    installDocument(raster.document, raster.pixels)
+}
+
+private fun installDocument(document: RasterDocument, pixels: Array<IntArray>) {
     val layers = document.layers.map {
         LayerInfo(0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked)
     }
     transfer(Core.replaceDocument(document.width, document.height, layers, pixels, document.active))
-    return writable
 }
 
 internal fun checkTarget(file: File, format: RasterFormat): Long? = archiveCodec.open(file).use { zip ->

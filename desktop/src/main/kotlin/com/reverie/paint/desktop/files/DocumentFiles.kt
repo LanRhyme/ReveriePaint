@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DocumentFiles {
     val projectExtensions = RasterFormat.entries.map { it.extension }
     val exportExtensions = listOf("png", "jpg", "jpeg")
-    val openExtensions = projectExtensions + exportExtensions
+    val openExtensions = projectExtensions + exportExtensions + "psd"
 
     /** True only for a project that can safely become the target of Save. Imports need Save As. */
     @Throws(IOException::class)
@@ -31,6 +31,10 @@ object DocumentFiles {
             in projectExtensions -> importProject(file, format(ext))
             in exportExtensions -> {
                 importImage(file, png = ext == "png")
+                false
+            }
+            "psd" -> {
+                importPsd(file)
                 false
             }
             else -> fail(FileError.EXTENSION)
@@ -103,6 +107,10 @@ internal enum class FileError(val english: String, val chinese: String) {
     FEATURES(
         "Unsupported project or image feature. Use static RGB8 paint layers with supported blend modes.",
         "文件含有桌面端不支持的功能，请使用支持的混合模式和 RGB8 静态像素图层",
+    ),
+    PSD_FEATURES(
+        "Unsupported PSD feature. Use PSD v1 with plain RGB8 layers, no profile, and Raw or PackBits compression.",
+        "PSD 含有不支持的功能，请使用无色彩配置文件的 PSD v1 普通 RGB8 像素图层和 Raw 或 PackBits 压缩",
     ),
     SAVE_COPY("This project contains extra data. Save a new copy.", "工程含有额外数据，请另存为新副本"),
     TRANSFER("Could not transfer the document to or from the engine.", "无法与绘画引擎交换文档数据"),
