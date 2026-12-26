@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
-import java.nio.file.Files
-
 data class LayerInfo(
     val id: Long,
     val name: String,
@@ -68,22 +66,7 @@ object ReverieCoreBridge {
     private fun blendIndex(mode: String) = BLEND_MODES.indexOf(if (mode == "difference") "diff" else mode)
 
     init {
-        val filename = System.mapLibraryName("reverie_desktop")
-        val source = javaClass.getResourceAsStream("/$filename")
-        if (source == null) {
-            System.loadLibrary("reverie_desktop")
-        } else {
-            // A fresh directory and a non-replacing copy avoid reusing an untrusted temp file.
-            val library = source.use {
-                val directory = Files.createTempDirectory("reverie-native-")
-                directory.toFile().deleteOnExit()
-                val file = directory.resolve(filename)
-                file.toFile().deleteOnExit()
-                Files.copy(it, file)
-                file.toAbsolutePath()
-            }
-            System.load(library.toString())
-        }
+        DesktopNativeLibrary.load(javaClass)
     }
 
     fun newDocument(
