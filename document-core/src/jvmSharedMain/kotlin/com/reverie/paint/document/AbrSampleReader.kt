@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import java.io.File
+import java.nio.ByteBuffer
+
+/**
+ * Shared sampled masks only. Android keeps its descriptor, pattern and preview handling, including
+ * recovery of short or mislabeled PackBits rows. Standalone imports reject incomplete collections.
+ */
+class AbrSampleReader private constructor(private val source: AbrSampleInput, private val strict: Boolean) {
+    constructor(source: AbrSampleInput) : this(source, false)
+
+    class Sample(
+        val uuid: String,
+        val index: Int,
+        val width: Int,
+        val height: Int,
+        val depth: Int,
+        val data: ByteArray,
+        val name: String,
+        val spacing: Double,
+    )
+
+    private var tipCount = 0
+    private var totalPixels = 0L
+
+    fun readLegacy(version: Int, basePackName: String, emit: (Sample) -> Unit) {
+        val count = source.u16(2L)
+        var cursor = 4L
+        for (index in 1..count) {
+            if (strict) valid(cursor + 6 <= source.size)
+            if (cursor + 6 > source.size) break
+            val type = source.i16(cursor).toInt()
+            val size = source.i32(cursor + 2)
+            val next = cursor + 6 + size
+            if (strict) {
+                supported(type == 1 || type == 2)
+                valid(size > 0 && next <= source.size)
+            }
+            if (next <= cursor) break
+            cursor += 6
+            if (type == 2) {
+                if (strict) valid(cursor + 6 <= next)
+                if (cursor + 6 > source.size) {
+                    cursor = next
+                    continue
+                }
+                val percent = source.i16(cursor + 4).toInt()
+                val spacing = if (percent > 0) (percent / 100.0).coerceIn(0.01, 5.0) else 0.25
+                cursor += 6
+                val fallback = "$basePackName $index"
+                var name = fallback
+                if (version == 2) {
+                    if (strict) valid(cursor + 4 <= next)
+                    if (cursor + 4 <= minOf(next, source.size)) {
+                        val length = source.i32(cursor)
+                        cursor += 4
+                        if (strict) valid(length in 0..4096 && cursor + length * 2L <= next)
+                        if (length in 1..4096 && cursor + length * 2L <= minOf(next, source.size)) {
+                            val decoded = if (strict) {
+                                val bytes = ByteBuffer.wrap(source.sliceBytes(cursor, length * 2))
+                                Charsets.UTF_16BE.newDecoder().decode(bytes).toString()
+                            } else source.readString(cursor, length * 2, Charsets.UTF_16BE)
+                            name = decoded.trimEnd('\u0000')
+                            cursor += length * 2L
+                        }
+                    }
+                }
+                // Antialias flag and short bounds precede the 32-bit bounds.
+                val start = cursor + 9
+                val uuid = "v${version}_tip_$index"
+                if (strict) valid(start + 19 <= next)
+                if (start + 19 <= source.size) {
+                    sample(start, next, source.size, uuid, index, name.ifBlank { fallback }, spacing)?.let(emit)
+                }
+            }
+            cursor = next
+        }
+        if (strict) valid(cursor == source.size)
+    }
+
+    fun readSection(start: Long, end: Long, subversion: Int, emit: (Sample) -> Unit) {
+        val skip = if (subversion == 1) 47 else 301
+        var cursor = start
+        var index = 1
+        while (cursor + 4 < end) {
+            val length = source.u32(cursor)
+            val data = cursor + 4
+            val next = data + ((length + 3L) and -4L)
+            val bounds = data + skip
+            val entryEnd = data + length
+            if (strict) valid(entryEnd <= end && bounds + 19 <= entryEnd)
+            val uuidLength = source.u8(data)
+            if (strict) valid(uuidLength < skip)
+            val uuid = if (uuidLength > 0 && data + 1 + uuidLength <= end) {
+                source.readString(data + 1, uuidLength, Charsets.US_ASCII)
+            } else "tip_$index"
+            if (bounds + 19 <= minOf(end, next)) {
+                val tip = sample(bounds, if (strict) entryEnd else minOf(next, end), end, uuid, index, "", 0.25)
+                if (tip != null) {
+                    emit(tip)
+                    index++
+                }
+            }
+            // The last record of a section need not include its alignment padding.
+            cursor = minOf(next, end)
+        }
+        if (strict) valid(cursor == end)
+    }
+
+    private fun sample(
+        bounds: Long,
+        limit: Long,
+        legacyRawLimit: Long,
+        uuid: String,
+        index: Int,
+        name: String,
+        spacing: Double,
+    ): Sample? {
+        val top = source.i32(bounds)
+        val left = source.i32(bounds + 4)
+        val bottom = source.i32(bounds + 8)
+        val right = source.i32(bounds + 12)
+        val depth = source.i16(bounds + 16).toInt()
+        val compression = source.u8(bounds + 18)
+        val w = right - left
+        val h = bottom - top
+        if (strict) {
+            valid(right > left && bottom > top)
+            supported(depth == 8 || depth == 16)
+            supported(compression == 0 || compression == 1)
+            if (++tipCount > MAX_TIPS || !plausibleTipDimensions(w, h)) fail(ProjectIssue.LIMIT)
+            val pixels = w.toLong() * h
+            totalPixels += pixels
+            if (pixels > MAX_SAMPLE_PIXELS || totalPixels > MAX_TOTAL_PIXELS) fail(ProjectIssue.LIMIT)
+        }
+        if (!plausibleTipDimensions(w, h)) return null
+        val offset = bounds + 19
+        val data = if (compression == 1) {
+            val rowBytes = if (depth == 16) w * 2 else w
+            val packed = decodePackBitsRaw(source, offset, limit, h, rowBytes, depth == 16 || strict, strict)
+            when {
+                depth != 16 -> packed
+                packed != null -> be16DensityTo8(packed)
+                strict -> null
+                else -> decodePackBitsRaw(source, offset, limit, h, w)
+            }
+        } else {
+            val size = w * h * (depth / 8).coerceAtLeast(1)
+            val rawLimit = if (strict) limit else legacyRawLimit
+            if (offset + size <= rawLimit) {
+                val raw = source.sliceBytes(offset, size)
+                if (depth == 16) be16DensityTo8(raw) else raw
+            } else null
+        }
+        if (strict) valid(data != null)
+        return if (data == null) null else Sample(uuid, index, w, h, depth, data, name, spacing)
+    }
+
+    private fun readFile(basePackName: String, emit: (Sample) -> Unit) {
+        valid(source.size >= 4)
+        val version = source.u16(0)
+        if (version == 1 || version == 2) {
+            readLegacy(version, basePackName, emit)
+        } else {
+            val subversion = source.u16(2)
+            supported(version in 6..MAX_SUPPORTED_VERSION && subversion in 1..2)
+            var cursor = 4L
+            var sections = 0
+            while (cursor < source.size) {
+                if (++sections > 4096) fail(ProjectIssue.LIMIT)
+                valid(cursor + 12 <= source.size && source.readString(cursor, 4, Charsets.US_ASCII) == "8BIM")
+                val key = source.readString(cursor + 4, 4, Charsets.US_ASCII)
+                val length = source.u32(cursor + 8)
+                val start = cursor + 12
+                val end = start + length
+                valid(end <= source.size)
+                if (key == "samp") readSection(start, end, subversion, emit)
+                // Never expand desc, patt or other resources in a mask-only import.
+                cursor = if ((length and 1L) == 1L && end < source.size) end + 1 else end
+            }
+        }
+        supported(tipCount > 0)
+    }
+
+    companion object {
+        const val MAX_SUPPORTED_VERSION = 10
+        const val MAX_TIPS = 64
+        private const val MAX_SAMPLE_PIXELS = 16L * 1024 * 1024
+        private const val MAX_TOTAL_PIXELS = 128L * 1024 * 1024
+
+        /** Buffers one tip at a time and leaves no mapped file behind on Windows. */
+        fun readFile(file: File, basePackName: String, emit: (Sample) -> Unit) {
+            file.inputStream().channel.use { channel ->
+                val source = AbrSampleInput.paged(channel, channel.size())
+                AbrSampleReader(source, strict = true).readFile(basePackName, emit)
+            }
+        }
+
+        /**
+         * Sanity check for tip bitmap dimensions.
+         *
+         * **A per-side limit alone is not enough**: `width * height * (depth / 8)` decides how big
+         * a ByteArray gets allocated, and a corrupt or maliciously crafted ABR can declare
+         * 16384x16384 — each side within bounds, yet a single 268MB allocation. On a device with a
+         * 256MB per-app heap that is an instant crash, and because it is an `OutOfMemoryError`
+         * (an `Error`, not an `Exception`) no caller-side try/catch can recover from it.
+         *
+         * The thresholds are deliberately loose so real tips are never rejected: the largest tip in
+         * the biggest pack we measured (375 sampled tips) is 3480x3426 ≈ 11.9M pixels, and
+         * Photoshop itself caps brushes at roughly 5000px. Per-side 8192 plus 64M total pixels
+         * leaves more than a 5x margin over real-world data.
+         */
+        fun plausibleTipDimensions(w: Int, h: Int): Boolean =
+            w in 1..MAX_TIP_SIDE && h in 1..MAX_TIP_SIDE &&
+                w.toLong() * h.toLong() <= MAX_TIP_PIXELS
+
+        private const val MAX_TIP_SIDE = 8192
+        private const val MAX_TIP_PIXELS = 64L * 1024 * 1024
+
+        /**
+         * 16-bit 大端密度流 → 8-bit：PS 16-bit 灰度满量程 32768，
+         * `alpha8 = (v*255 + 16384) / 32768`（纯整型运算，四舍五入）。
+         */
+        fun be16DensityTo8(raw: ByteArray): ByteArray {
+            val pixels = raw.size / 2
+            val out = ByteArray(pixels)
+            for (i in 0 until pixels) {
+                val v = ((raw[2 * i].toInt() and 0xFF) shl 8) or (raw[2 * i + 1].toInt() and 0xFF)
+                out[i] = ((v * 255 + 16384) / 32768).coerceAtMost(255).toByte()
+            }
+            return out
+        }
+
+        /**
+         * PackBits 按行解压，每行解压目标 [bytesPerLine] 字节，输出 `height*bytesPerLine` 字节。
+         * [requireFullLines]=false（8-bit 老路径）保持既有鲁棒行为：行声明越界即止、短行以 0 补齐；
+         * =true（16-bit 校验）时任一行解压不满即判失败返回 null。
+         */
+        fun decodePackBitsRaw(
+            source: AbrSampleInput,
+            offset: Long,
+            limit: Long,
+            height: Int,
+            bytesPerLine: Int,
+            requireFullLines: Boolean = false,
+            strict: Boolean = false,
+        ): ByteArray? {
+            if (height !in 1..MAX_TIP_SIDE || bytesPerLine !in 1..MAX_TIP_SIDE * 2) return null
+            val safeLimit = minOf(limit, source.size)
+            var cursor = offset
+            if (cursor < 0L || cursor > safeLimit - height * 2L) return null
+
+            val scanlineLengths = IntArray(height)
+            for (i in 0 until height) {
+                scanlineLengths[i] = source.u16(cursor)
+                cursor += 2L
+            }
+
+            if (strict) {
+                // Even a run of identical pixels needs two encoded bytes per 128 output bytes.
+                val minLine = ((bytesPerLine + 127) / 128) * 2
+                if (scanlineLengths.any { it < minLine } || scanlineLengths.sum() > safeLimit - cursor) return null
+            }
+            val output = ByteArray(height * bytesPerLine)
+            var linesComplete = 0
+            for (h in 0 until height) {
+                val lineLen = scanlineLengths[h].toLong()
+                val lineEnd = cursor + lineLen
+                if (lineEnd > safeLimit) break
+
+                val lineStartOut = h * bytesPerLine
+                val lineEndOut = lineStartOut + bytesPerLine
+                var lineOutPos = lineStartOut
+
+                while (cursor < lineEnd && lineOutPos < lineEndOut) {
+                    val n = source.get(cursor++).toInt()
+                    if (n in 0..127) {
+                        val count = n + 1
+                        val take = minOf(count.toLong(), lineEnd - cursor, (lineEndOut - lineOutPos).toLong()).toInt()
+                        if (strict && take != count) return null
+                        if (take > 0) {
+                            source.copyTo(cursor, output, lineOutPos, take)
+                            cursor += take.toLong()
+                            lineOutPos += take
+                        }
+                    } else if (n in -127..-1) {
+                        val count = -n + 1
+                        if (strict && (cursor >= lineEnd || count > lineEndOut - lineOutPos)) return null
+                        if (cursor < lineEnd) {
+                            val byteVal = source.get(cursor++)
+                            val take = minOf(count, lineEndOut - lineOutPos)
+                            if (take > 0) {
+                                java.util.Arrays.fill(output, lineOutPos, lineOutPos + take, byteVal)
+                                lineOutPos += take
+                            }
+                        }
+                    }
+                    // n == -128 is nop
+                }
+                if (strict) {
+                    while (cursor < lineEnd) if (source.get(cursor++).toInt() != -128) return null
+                }
+                cursor = lineEnd
+                if (lineOutPos < lineEndOut && requireFullLines) return null
+                linesComplete++
+            }
+            if (requireFullLines && linesComplete < height) return null
+
+            return output
+        }
+    }
+}

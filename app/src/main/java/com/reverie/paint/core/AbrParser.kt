@@ -4,6 +4,10 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.document.AbrSampleReader
+import com.reverie.paint.document.AbrSampleReader.Companion.be16DensityTo8
+import com.reverie.paint.document.AbrSampleReader.Companion.decodePackBitsRaw
+import com.reverie.paint.document.AbrSampleReader.Companion.plausibleTipDimensions
 import java.io.EOFException
 import java.io.File
 import java.io.InputStream
@@ -207,8 +211,6 @@ object AbrParser {
     @Deprecated("Use AbrSource or File/FileChannel overloads without memory limit")
     const val MAX_IMPORT_BYTES = 64L * 1024 * 1024
 
-    private val SUBVERSION_HEADER_SKIP = mapOf(1 to 47, 2 to 301)
-
     /**
      * Highest ABR version this parser accepts.
      *
@@ -218,28 +220,7 @@ object AbrParser {
      * and the earlier `6 ->` branch rejected all of them outright. A genuinely incompatible
      * version still yields an empty result (the caller falls back) rather than throwing.
      */
-    const val MAX_SUPPORTED_VERSION = 10
-
-    /**
-     * Sanity check for tip bitmap dimensions.
-     *
-     * **A per-side limit alone is not enough**: `width * height * (depth / 8)` decides how big
-     * a ByteArray gets allocated, and a corrupt or maliciously crafted ABR can declare
-     * 16384x16384 — each side within bounds, yet a single 268MB allocation. On a device with a
-     * 256MB per-app heap that is an instant crash, and because it is an `OutOfMemoryError`
-     * (an `Error`, not an `Exception`) no caller-side try/catch can recover from it.
-     *
-     * The thresholds are deliberately loose so real tips are never rejected: the largest tip in
-     * the biggest pack we measured (375 sampled tips) is 3480x3426 ≈ 11.9M pixels, and
-     * Photoshop itself caps brushes at roughly 5000px. Per-side 8192 plus 64M total pixels
-     * leaves more than a 5x margin over real-world data.
-     */
-    private fun plausibleTipDimensions(w: Int, h: Int): Boolean =
-        w in 1..MAX_TIP_SIDE && h in 1..MAX_TIP_SIDE &&
-            w.toLong() * h.toLong() <= MAX_TIP_PIXELS
-
-    private const val MAX_TIP_SIDE = 8192
-    private const val MAX_TIP_PIXELS = 64L * 1024 * 1024
+    const val MAX_SUPPORTED_VERSION = AbrSampleReader.MAX_SUPPORTED_VERSION
 
     internal const val MAX_RESYNC_SCAN_BYTES = 64L * 1024L
     internal const val MAX_DESCRIPTOR_STRING_CHARS = 65536
@@ -440,127 +421,23 @@ object AbrParser {
         basePackName: String,
         onTipDecoded: ((AbrDecodedTip) -> Unit)? = null,
     ): AbrParseResult {
-        val count = source.u16(2L)
-
         val tips = mutableListOf<AbrDecodedTip>()
         val presets = mutableListOf<AbrPresetInfo>()
-
-        var cursor = 4L
-        for (i in 0 until count) {
-            if (cursor + 6L > source.size) break
-            val brushType = source.i16(cursor).toInt()
-            val brushSize = source.i32(cursor + 2L)
-            val nextBrush = cursor + 6L + brushSize.toLong()
-            if (nextBrush <= cursor) break
-
-            cursor += 6L
-            if (brushType == 2) { // sampled brush
-                if (cursor + 6L > source.size) {
-                    cursor = nextBrush
-                    continue
-                }
-                // Discard 4 misc bytes, read 2 spacing bytes
-                val spacingVal = source.i16(cursor + 4L).toInt()
-                val spacing = if (spacingVal > 0) (spacingVal / 100.0).coerceIn(0.01, 5.0) else 0.25
-                cursor += 6L
-
-                var brushName = "$basePackName ${i + 1}"
-                if (version == 2) {
-                    if (cursor + 4L <= nextBrush && cursor + 4L <= source.size) {
-                        val nameLen = source.i32(cursor)
-                        cursor += 4L
-                        if (nameLen in 1..4096 && cursor + nameLen * 2L <= nextBrush && cursor + nameLen * 2L <= source.size) {
-                            brushName = source.readString(cursor, nameLen * 2, Charsets.UTF_16BE).trimEnd('\u0000')
-                            cursor += nameLen * 2L
-                        }
-                    }
-                }
-
-                // Discard 1 byte antialias + 8 bytes short bounds (9 bytes total)
-                cursor += 9L
-                if (cursor + 19L <= source.size) {
-                    val top = source.i32(cursor)
-                    val left = source.i32(cursor + 4L)
-                    val bottom = source.i32(cursor + 8L)
-                    val right = source.i32(cursor + 12L)
-                    val depth = source.i16(cursor + 16L).toInt()
-                    val compression = source.get(cursor + 18L).toInt()
-                    cursor += 19L
-
-                    val width = right - left
-                    val height = bottom - top
-
-                    if (plausibleTipDimensions(width, height)) {
-                        val tipLimit = nextBrush.coerceAtMost(source.size)
-                        val tipData = if (compression == 1) {
-                            if (depth == 16) {
-                                // 16-bit 笔尖：每行解压后应为 width*2 字节，大端两两合并转 8-bit；
-                                // 行数/长度校验失败回退 8-bit 老路径（不抛，保持鲁棒）
-                                decodePackBits16To8(source, cursor, tipLimit, height, width)
-                                    ?: decodePackBitsScanlines(source, cursor, tipLimit, height, width)
-                            } else {
-                                decodePackBitsScanlines(source, cursor, tipLimit, height, width)
-                            }
-                        } else {
-                            val bpp = (depth / 8).coerceAtLeast(1)
-                            val dataLen = width * height * bpp
-                            if (cursor + dataLen <= source.size) {
-                                val raw = source.sliceBytes(cursor, dataLen)
-                                // 16-bit 未压缩：每像素 2 字节大端密度流，这里统一转 8-bit 输出口径
-                                if (depth == 16) be16DensityTo8(raw) else raw
-                            } else null
-                        }
-
-                        if (tipData != null) {
-                            val uuid = "v${version}_tip_${i + 1}"
-                            val sha = computeSha256(tipData)
-                            val fullTip = AbrDecodedTip(
-                                uuid = uuid,
-                                index = i + 1,
-                                width = width,
-                                height = height,
-                                depth = depth,
-                                data = tipData,
-                                sha256 = sha,
-                            )
-                            onTipDecoded?.invoke(fullTip)
-
-                            val tipToKeep = if (onTipDecoded != null) {
-                                val (thumb, tw, th) = generateThumbnail(fullTip)
-                                AbrDecodedTip(
-                                    uuid = uuid,
-                                    index = i + 1,
-                                    width = width,
-                                    height = height,
-                                    depth = depth,
-                                    data = ByteArray(0),
-                                    thumbnail = thumb,
-                                    thumbWidth = tw,
-                                    thumbHeight = th,
-                                    sha256 = sha,
-                                )
-                            } else {
-                                fullTip
-                            }
-                            tips.add(tipToKeep)
-                            presets.add(
-                                AbrPresetInfo(
-                                    name = brushName.ifBlank { "$basePackName ${i + 1}" },
-                                    tipUuid = uuid,
-                                    tipIndex = i + 1,
-                                    diameter = maxOf(width, height).toDouble(),
-                                    spacing = spacing,
-                                    angle = 0.0,
-                                    roundness = 1.0,
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-            cursor = nextBrush
+        AbrSampleReader(source).readLegacy(version, basePackName) { sample ->
+            val tip = keepTip(sample, onTipDecoded)
+            tips.add(tip)
+            presets.add(
+                AbrPresetInfo(
+                    name = sample.name,
+                    tipUuid = tip.uuid,
+                    tipIndex = tip.index,
+                    diameter = maxOf(tip.width, tip.height).toDouble(),
+                    spacing = sample.spacing,
+                    angle = 0.0,
+                    roundness = 1.0,
+                )
+            )
         }
-
         return AbrParseResult(version, 0, tips, presets)
     }
 
@@ -668,100 +545,26 @@ object AbrParser {
         onTipDecoded: ((AbrDecodedTip) -> Unit)? = null,
     ): List<AbrDecodedTip> {
         val tips = mutableListOf<AbrDecodedTip>()
-        var cursor = sectionStart
-        var index = 1
-
-        val skipOffset = SUBVERSION_HEADER_SKIP[subversion] ?: 301
-
-        while (cursor + 4L < sectionEnd) {
-            val entryLen = source.u32(cursor)
-            val entryDataStart = cursor + 4L
-            var paddedLen = entryLen
-            if (paddedLen % 4L != 0L) {
-                paddedLen += (4L - (paddedLen % 4L))
-            }
-            val nextEntryPos = entryDataStart + paddedLen
-
-            if (entryDataStart >= sectionEnd) break
-
-            val uuidLen = source.u8(entryDataStart)
-            val uuid = if (uuidLen > 0 && entryDataStart + 1L + uuidLen <= sectionEnd) {
-                source.readString(entryDataStart + 1L, uuidLen, Charsets.US_ASCII)
-            } else "tip_$index"
-
-            val boundsStart = entryDataStart + skipOffset
-            if (boundsStart + 19L <= sectionEnd && boundsStart + 19L <= nextEntryPos) {
-                val top = source.i32(boundsStart)
-                val left = source.i32(boundsStart + 4L)
-                val bottom = source.i32(boundsStart + 8L)
-                val right = source.i32(boundsStart + 12L)
-                val depth = source.i16(boundsStart + 16L).toInt()
-                val compress = source.get(boundsStart + 18L).toInt()
-
-                val width = right - left
-                val height = bottom - top
-
-                if (plausibleTipDimensions(width, height)) {
-                    val pixelDataStart = boundsStart + 19L
-                    val pixelDataLimit = nextEntryPos.coerceAtMost(sectionEnd)
-                    val pixelData = if (compress == 1) {
-                        if (depth == 16) {
-                            // 16-bit 笔尖：每行解压后应为 width*2 字节，大端两两合并转 8-bit；
-                            // 行数/长度校验失败回退 8-bit 老路径（不抛，保持鲁棒）
-                            decodePackBits16To8(source, pixelDataStart, pixelDataLimit, height, width)
-                                ?: decodePackBitsScanlines(source, pixelDataStart, pixelDataLimit, height, width)
-                        } else {
-                            decodePackBitsScanlines(source, pixelDataStart, pixelDataLimit, height, width)
-                        }
-                    } else {
-                        val bpp = (depth / 8).coerceAtLeast(1)
-                        val needed = width * height * bpp
-                        if (pixelDataStart + needed <= sectionEnd) {
-                            val raw = source.sliceBytes(pixelDataStart, needed)
-                            // 16-bit 未压缩：每像素 2 字节大端密度流，这里统一转 8-bit 输出口径
-                            if (depth == 16) be16DensityTo8(raw) else raw
-                        } else null
-                    }
-
-                    if (pixelData != null) {
-                        val sha = computeSha256(pixelData)
-                        val fullTip = AbrDecodedTip(
-                            uuid = uuid,
-                            index = index,
-                            width = width,
-                            height = height,
-                            depth = depth,
-                            data = pixelData,
-                            sha256 = sha,
-                        )
-                        onTipDecoded?.invoke(fullTip)
-
-                        val tipToKeep = if (onTipDecoded != null) {
-                            val (thumb, tw, th) = generateThumbnail(fullTip)
-                            AbrDecodedTip(
-                                uuid = uuid,
-                                index = index,
-                                width = width,
-                                height = height,
-                                depth = depth,
-                                data = ByteArray(0),
-                                thumbnail = thumb,
-                                thumbWidth = tw,
-                                thumbHeight = th,
-                                sha256 = sha,
-                            )
-                        } else {
-                            fullTip
-                        }
-                        tips.add(tipToKeep)
-                        index++
-                    }
-                }
-            }
-
-            cursor = if (nextEntryPos > cursor) nextEntryPos else (cursor + 4L)
+        AbrSampleReader(source).readSection(sectionStart, sectionEnd, subversion) { sample ->
+            tips.add(keepTip(sample, onTipDecoded))
         }
         return tips
+    }
+
+    private fun keepTip(sample: AbrSampleReader.Sample, onTipDecoded: ((AbrDecodedTip) -> Unit)?): AbrDecodedTip {
+        val tip = AbrDecodedTip(
+            uuid = sample.uuid,
+            index = sample.index,
+            width = sample.width,
+            height = sample.height,
+            depth = sample.depth,
+            data = sample.data,
+            sha256 = computeSha256(sample.data),
+        )
+        if (onTipDecoded == null) return tip
+        onTipDecoded(tip)
+        val (thumb, width, height) = generateThumbnail(tip)
+        return tip.copy(data = ByteArray(0), thumbnail = thumb, thumbWidth = width, thumbHeight = height)
     }
 
     private fun isPattSectionKey(key: String): Boolean =
@@ -943,104 +746,6 @@ object AbrParser {
     ): ByteArray? {
         if (height <= 0 || width <= 0 || !plausibleTipDimensions(width, height)) return null
         return decodePackBitsRaw(source, offset, limit, height, width, requireFullLines = false)
-    }
-
-    /**
-     * 16-bit PackBits 笔尖：每行压缩数据解压后应为 `width*2` 字节，大端两两合并转 8-bit。
-     * 行头越界 / 任一行解压不满 `width*2` 视为校验失败返回 null（调用方回退 8-bit 老路径，不抛）。
-     */
-    private fun decodePackBits16To8(
-        source: AbrSource,
-        offset: Long,
-        limit: Long,
-        height: Int,
-        width: Int,
-    ): ByteArray? {
-        if (height <= 0 || width <= 0 || !plausibleTipDimensions(width, height)) return null
-        val raw = decodePackBitsRaw(source, offset, limit, height, width * 2, requireFullLines = true) ?: return null
-        if (raw.size < height * width * 2) return null
-        return be16DensityTo8(raw)
-    }
-
-    /**
-     * 16-bit 大端密度流 → 8-bit：PS 16-bit 灰度满量程 32768，
-     * `alpha8 = (v*255 + 16384) / 32768`（纯整型运算，四舍五入）。
-     */
-    private fun be16DensityTo8(raw: ByteArray): ByteArray {
-        val pixels = raw.size / 2
-        val out = ByteArray(pixels)
-        for (i in 0 until pixels) {
-            val v = ((raw[2 * i].toInt() and 0xFF) shl 8) or (raw[2 * i + 1].toInt() and 0xFF)
-            out[i] = ((v * 255 + 16384) / 32768).coerceAtMost(255).toByte()
-        }
-        return out
-    }
-
-    /**
-     * PackBits 按行解压，每行解压目标 [bytesPerLine] 字节，输出 `height*bytesPerLine` 字节。
-     * [requireFullLines]=false（8-bit 老路径）保持既有鲁棒行为：行声明越界即止、短行以 0 补齐；
-     * =true（16-bit 校验）时任一行解压不满即判失败返回 null。
-     */
-    private fun decodePackBitsRaw(
-        source: AbrSource,
-        offset: Long,
-        limit: Long,
-        height: Int,
-        bytesPerLine: Int,
-        requireFullLines: Boolean = false,
-    ): ByteArray? {
-        val output = ByteArray(height * bytesPerLine)
-        val safeLimit = minOf(limit, source.size)
-
-        var cursor = offset
-        if (cursor < 0L || cursor + height * 2L > safeLimit) return null
-
-        val scanlineLengths = IntArray(height)
-        for (i in 0 until height) {
-            scanlineLengths[i] = source.u16(cursor)
-            cursor += 2L
-        }
-
-        var linesComplete = 0
-        for (h in 0 until height) {
-            val lineLen = scanlineLengths[h].toLong()
-            val lineEnd = cursor + lineLen
-            if (lineEnd > safeLimit) break
-
-            val lineStartOut = h * bytesPerLine
-            val lineEndOut = lineStartOut + bytesPerLine
-            var lineOutPos = lineStartOut
-
-            while (cursor < lineEnd && lineOutPos < lineEndOut) {
-                val n = source.get(cursor++).toInt()
-                if (n in 0..127) {
-                    val count = n + 1
-                    val take = minOf(count.toLong(), lineEnd - cursor, (lineEndOut - lineOutPos).toLong()).toInt()
-                    if (take > 0) {
-                        source.copyTo(cursor, output, lineOutPos, take)
-                        cursor += take.toLong()
-                        lineOutPos += take
-                    }
-                } else if (n in -127..-1) {
-                    val count = -n + 1
-                    if (cursor < lineEnd) {
-                        val byteVal = source.get(cursor++)
-                        val take = minOf(count, lineEndOut - lineOutPos)
-                        if (take > 0) {
-                            java.util.Arrays.fill(output, lineOutPos, lineOutPos + take, byteVal)
-                            lineOutPos += take
-                        }
-                    }
-                }
-                // n == -128 is nop
-            }
-            cursor = lineEnd
-            if (lineOutPos < lineEndOut && requireFullLines) return null
-            linesComplete++
-        }
-        if (requireFullLines && linesComplete < height) return null
-
-        return output
     }
 
     // ---------------------------------------------------------------------------------------------
