@@ -351,6 +351,15 @@ internal class DesktopSession(
             error = SessionError(Res.string.layer_not_editable)
             return
         }
+        if (tool == StudioTool.Liquify) {
+            val warp = state.liquify
+            val mode = warp.modeForView(state.viewport.mirrored)
+            val next = Stroke(tool)
+            stroke = next
+            engine.execute { next.liquify(x, y, pressure, mode, warp) }
+            next.start()
+            return
+        }
         val ink = state.ink
         val size = state.diameter
         val brush = when (tool) {
@@ -382,7 +391,7 @@ internal class DesktopSession(
             state.gradientStart = Offset(x, y)
             state.gradientEnd = state.gradientStart
         }
-        val next = Stroke(tool.gradient)
+        val next = Stroke(tool)
         stroke = next
         engine.execute { next.begin(initialX, initialY, pressure, ink, size, brush, endInk) }
         next.start()
@@ -392,8 +401,8 @@ internal class DesktopSession(
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
         selection?.let { state.selectionPreview = it.preview(x, y) }
         val current = stroke ?: return
-        if (current.gradient) {
-            state.gradientEnd = Offset(x, y)
+        if (current.direct) {
+            if (current.tool.gradient) state.gradientEnd = Offset(x, y)
             current.append(x, y, pressure)
         } else if (samples.sample(x, y, pressure, time)) current.append(samples.x, samples.y, samples.p)
     }
@@ -418,15 +427,16 @@ internal class DesktopSession(
         }
         val last = stroke ?: return
         stroke = null
-        if (last.gradient) {
+        if (last.tool.gradient) {
             state.gradientStart = Offset.Unspecified
             state.gradientEnd = Offset.Unspecified
-        } else if (!cancel) samples.finish { x, y, p -> last.append(x, y, p) }
+        } else if (!cancel && !last.direct) samples.finish { x, y, p -> last.append(x, y, p) }
         last.stop(cancel)
     }
 
     /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
-    private inner class Stroke(val gradient: Boolean) : Runnable {
+    private inner class Stroke(val tool: StudioTool) : Runnable {
+        val direct = tool.gradient || tool == StudioTool.Liquify
         private var pending = FloatArray(Core.MAX_BATCH * 3)
         private var working = FloatArray(Core.MAX_BATCH * 3)
         private var count = 0
@@ -434,7 +444,15 @@ internal class DesktopSession(
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
         fun begin(x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, endInk: Int) = guarded {
-            check(Core.beginStroke(x, y, pressure, ink, size, brush, endInk))
+            opened(Core.beginStroke(x, y, pressure, ink, size, brush, endInk))
+        }
+
+        fun liquify(x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions) = guarded {
+            opened(Core.beginLiquify(x, y, pressure, options.size, mode, options.strength, options.hardness))
+        }
+
+        private fun opened(accepted: Boolean) {
+            check(accepted)
             valid = true
             inStroke = true
             render()

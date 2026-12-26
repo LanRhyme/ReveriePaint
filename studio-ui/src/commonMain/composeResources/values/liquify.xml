@@ -1,0 +1,13 @@
+<resources>
+    <string name="tool_liquify">Liquify</string>
+    <string name="liquify_settings">Liquify settings</string>
+    <string name="liquify_push">Push</string>
+    <string name="liquify_inflate">Expand</string>
+    <string name="liquify_shrink">Pinch</string>
+    <string name="liquify_cw">Twirl clockwise</string>
+    <string name="liquify_ccw">Twirl counterclockwise</string>
+    <string name="liquify_left">Push left</string>
+    <string name="liquify_right">Push right</string>
+    <string name="liquify_strength">Strength</string>
+    <string name="liquify_hardness">Hardness</string>
+</resources>

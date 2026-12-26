@@ -8,6 +8,7 @@ import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.studio.BrushTip
 import com.reverie.paint.studio.Command
+import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.io.IOException
@@ -28,6 +29,7 @@ class DesktopPreferencesTest {
             workspace = Workspace.default().hide(BRUSH).copy(locked = true)
             dark = false
             fadeToTransparent = true
+            liquify = liquify.copy(mode = WarpMode.Left, size = 419.5f, strength = .55f, hardness = .76f)
             mixing.pigment = false
             mixing.radius = 42f
             shortcuts = shortcuts.assign(Command.Undo, 1, "Ctrl+U").assign(StudioTool.Brush, 0, null)
@@ -66,6 +68,7 @@ class DesktopPreferencesTest {
         assertEquals(state.workspace, loaded.workspace)
         assertFalse(loaded.dark)
         assertTrue(loaded.fadeToTransparent)
+        assertEquals(state.liquify, loaded.liquify)
         assertFalse(loaded.mixing.pigment)
         assertEquals(42f, loaded.mixing.radius)
         assertEquals(state.shortcuts.encode(), loaded.shortcuts.encode())

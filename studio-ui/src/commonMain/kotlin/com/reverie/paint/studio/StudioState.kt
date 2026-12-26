@@ -27,6 +27,7 @@ enum class StudioTool(
     Ellipse("tool_ellipse", Res.string.tool_ellipse, "O"),
     Select("tool_select_rect", Res.string.tool_select, "S"),
     Move("tool_move", Res.string.tool_move, "V"),
+    Liquify("tool_liquify", Res.string.tool_liquify, "W"),
     Hand("tool_pan", Res.string.tool_hand, "H"),
     ;
 
@@ -151,6 +152,7 @@ class StudioState {
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
     var tool by mutableStateOf(StudioTool.Brush)
     var tip by mutableStateOf(BrushTip.Round)
+    var liquify by mutableStateOf(LiquifyOptions())
     var smoothing by mutableStateOf(BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5))
     var pressureSmoothing by mutableFloatStateOf(0f)
     var diameter by mutableFloatStateOf(BrushTip.Round.diameter)
@@ -172,6 +174,13 @@ class StudioState {
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
     val gradientInk: Int get() = if (fadeToTransparent) ink and 0x00ffffff else previousColor.copy(alpha = opacity).toArgb()
     val diameterText: String get() = diameter.roundToInt().toString() + " px"
+    val cursorDiameter: Float get() = if (tool == StudioTool.Liquify) liquify.size else diameter
+
+    internal fun resizeTip(factor: Float) {
+        if (tool == StudioTool.Liquify) {
+            liquify = liquify.copy(size = (liquify.size * factor).coerceIn(LiquifyOptions.MIN, LiquifyOptions.MAX))
+        } else diameter = (diameter * factor).coerceIn(1f, 512f)
+    }
 
     fun selectColor(next: Color) {
         if (next != color) {

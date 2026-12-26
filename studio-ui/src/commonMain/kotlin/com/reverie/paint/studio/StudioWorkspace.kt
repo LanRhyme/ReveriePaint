@@ -79,6 +79,7 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
         if (state.busy) label(stringResource(Res.string.working)) else {
             label("${doc.width} × ${doc.height} px")
         }
+        if (state.tool == StudioTool.Liquify) LiquifySettingsButton(state)
         if (doc.current != null && !doc.editable) {
             label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
         } else {
@@ -86,6 +87,7 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
             val description = when (state.tool) {
                 StudioTool.Brush, StudioTool.Eraser, StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse ->
                     stringResource(tool) + "   " + state.diameterText
+                StudioTool.Liquify -> stringResource(state.liquify.mode.title) + "   " + state.liquify.sizeText
                 StudioTool.LinearGradient, StudioTool.RadialGradient ->
                     stringResource(tool) + "   " + stringResource(
                         if (state.fadeToTransparent) Res.string.gradient_to_alpha else Res.string.gradient_to_color,

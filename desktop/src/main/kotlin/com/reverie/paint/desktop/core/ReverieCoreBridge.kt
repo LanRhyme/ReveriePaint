@@ -173,6 +173,16 @@ object ReverieCoreBridge {
         endColor: Int = color and 0x00ffffff,
     ): Boolean
 
+    /**
+     * CPU liquify on the current layer. Android modes 0..6 are push, bloat, pucker,
+     * clockwise, counterclockwise, push left and push right. Size is 8..1024 pixels.
+     * Pressure, strength and hardness are 0..1. Continue with the regular stroke methods.
+     */
+    external fun beginLiquify(
+        x: Float, y: Float, pressure: Float, size: Float, mode: Int = 0,
+        strength: Float = .9f, hardness: Float = .5f,
+    ): Boolean
+
     /** The first count triples in the reused buffer are x, y, pressure. */
     external fun moveStroke(points: FloatArray, count: Int): Boolean
     external fun endStroke(): Boolean

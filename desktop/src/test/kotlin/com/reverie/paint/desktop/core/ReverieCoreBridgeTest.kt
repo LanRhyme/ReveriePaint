@@ -870,4 +870,148 @@ class ReverieCoreBridgeTest {
             assertEquals(initial, Core.info())
         }
     }
+
+    private fun coordinateLayer(): IntArray {
+        val source = IntArray(143 * 137) { i -> 0xff000000.toInt() or ((i % 143) shl 16) or ((i / 143) shl 8) }
+        val layers = listOf(LayerInfo(0, "Coordinates", true, 255))
+        assertTrue(Core.replaceDocument(143, 137, layers, arrayOf(source), 0))
+        return source
+    }
+
+    @Test
+    fun allSevenLiquifyModesUseAndroidDirectionsAndCommitThePreview() {
+        val original = coordinateLayer()
+        val revision = Core.info().revision
+        for (mode in 0..6) {
+            assertTrue(Core.beginLiquify(64.5f, 64.5f, 1f, 64f, mode))
+            if (mode !in 1..4) assertTrue(Core.moveStroke(floatArrayOf(76.5f, 64.5f, 1f), 1))
+            val preview = pixels()
+            val sample = preview[64 * 143 + 72]
+            val x = (sample ushr 16) and 255
+            val y = (sample ushr 8) and 255
+            when (mode) {
+                0, 1 -> assertTrue(x < 72)
+                2 -> assertTrue(x > 72)
+                3, 6 -> assertTrue(y < 64)
+                4, 5 -> assertTrue(y > 64)
+            }
+            assertFalse(Core.readLayer(0, IntArray(original.size)))
+            assertFalse(Core.undo())
+            assertTrue(Core.endStroke())
+            assertContentEquals(preview, layer(0))
+            assertTrue(Core.undo())
+            assertEquals(revision, Core.info().revision)
+            assertContentEquals(original, pixels())
+            assertTrue(Core.redo())
+            assertContentEquals(preview, pixels())
+            assertTrue(Core.undo())
+        }
+    }
+
+    @Test
+    fun liquifyNeverResamplesThePreviewAndCancellationRestoresTheOriginal() {
+        val original = coordinateLayer()
+        val before = Core.info()
+        val points = floatArrayOf(54f, 39f, .6f, 75f, 73f, .7f, 136f, 133f, 1f)
+        assertTrue(Core.beginLiquify(24f, 28f, 1f, 33f))
+        for (i in points.indices step 3) {
+            assertTrue(Core.moveStroke(points.copyOfRange(i, i + 3), 1))
+            assertFalse(original.contentEquals(pixels()))
+        }
+        val incremental = pixels()
+        Core.cancelStroke()
+        assertContentEquals(original, pixels())
+        assertEquals(before, Core.info())
+        assertTrue(Core.beginLiquify(24f, 28f, 1f, 33f))
+        assertTrue(Core.moveStroke(points, 3))
+        assertTrue(Core.endStroke())
+        assertContentEquals(incremental, layer(0))
+        assertContentEquals(incremental, pixels())
+    }
+
+    @Test
+    fun liquifyClipsSourceAndDestinationAtTheSelectionAndPreservesAlphaLock() {
+        val source = IntArray(130 * 80) { i ->
+            val x = i % 130
+            if (x !in 45..81 || i / 130 !in 34..68) red else (if (x == 64) 0 else 128 + x) shl 24 or x
+        }
+        val layers = listOf(LayerInfo(0, "Alpha", true, 255, alphaLocked = true))
+        assertTrue(Core.replaceDocument(130, 80, layers, arrayOf(source), 0))
+        assertTrue(Core.setSelection(45, 34, 37, 35))
+        assertTrue(Core.beginLiquify(40f, 48f, 1f, 96f))
+        assertFalse(Core.deselect())
+        assertTrue(Core.moveStroke(floatArrayOf(70f, 48f, 1f), 1))
+        assertTrue(Core.endStroke())
+        val moved = layer(0)
+        assertFalse(source.contentEquals(moved))
+        source.indices.forEach { i ->
+            assertEquals(source[i] ushr 24, moved[i] ushr 24)
+            if (source[i] == red || source[i] ushr 24 == 0) assertEquals(source[i], moved[i])
+            else assertEquals(0, moved[i] and 0xff0000)
+        }
+        assertTrue(Core.undo())
+        assertEquals(SelectionRect(45, 34, 37, 35), Core.info().selection)
+        assertContentEquals(source, layer(0))
+    }
+
+    @Test
+    fun invalidAndOversizedLiquifyBatchesAreAtomicAndLocksAreRespected() {
+        val source = coordinateLayer()
+        val before = Core.info()
+        assertFalse(Core.beginLiquify(Float.NaN, 2f, 1f, 8f))
+        assertFalse(Core.beginLiquify(2f, 2f, 1f, 7f))
+        assertFalse(Core.beginLiquify(2f, 2f, 1f, 1025f))
+        assertFalse(Core.beginLiquify(2f, 2f, 1f, 16f, mode = 7))
+        assertFalse(Core.beginLiquify(2f, 2f, 1f, 16f, hardness = Float.NaN))
+        assertFalse(Core.beginLiquify(2f, 2f, 1f, 16f, strength = -1f))
+        assertTrue(Core.beginLiquify(2f, 2f, 1f, 8f))
+        assertFalse(Core.moveStroke(floatArrayOf(12f, 12f, 1f, Float.NaN, 0f, 1f), 2))
+        val excessive = FloatArray(Core.MAX_BATCH * 3) { i ->
+            when (i % 3) {
+                0 -> if (i % 6 == 0) 142f else 0f
+                1 -> 2f
+                else -> 1f
+            }
+        }
+        assertFalse(Core.moveStroke(excessive, Core.MAX_BATCH))
+        assertTrue(Core.endStroke())
+        assertContentEquals(source, pixels())
+        assertEquals(before, Core.info())
+        assertTrue(Core.beginLiquify(2f, 2f, 1f, 16f))
+        assertTrue(Core.moveStroke(floatArrayOf(1048576f, -1048576f, 1f), 1))
+        Core.cancelStroke()
+        assertTrue(Core.setLayerLocked(0, true))
+        assertFalse(Core.beginLiquify(2f, 2f, 1f, 16f))
+        assertTrue(Core.setLayerLocked(0, false))
+        assertTrue(Core.setLayerVisible(0, false))
+        assertFalse(Core.beginLiquify(2f, 2f, 1f, 16f))
+    }
+
+    @Test
+    fun liquifyOnOneRowAvoidsHiddenRgbAndLeavesZeroPressureStrokesClean() {
+        val transparentBlue = blue and 0xffffff
+        val source = IntArray(129) { if (it < 64) red else transparentBlue }
+        val layers = listOf(LayerInfo(0, "One row", true, 255))
+        assertTrue(Core.replaceDocument(129, 1, layers, arrayOf(source), 0))
+        val before = Core.info()
+        val damage = IntArray(32)
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertTrue(Core.beginLiquify(63f, 0f, 0f, 20f, mode = 1))
+        assertTrue(Core.moveStroke(floatArrayOf(69f, 0f, 0f), 1))
+        assertTrue(Core.endStroke())
+        assertEquals(before, Core.info())
+        assertEquals(0, Core.beginRenderTiles(damage))
+        assertTrue(Core.beginLiquify(63.5f, .5f, 1f, 20f))
+        assertTrue(Core.moveStroke(floatArrayOf(66.5f, .5f, 1f), 1))
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertTrue(damage[0] > 0 && damage[2] < 40)
+        assertTrue(Core.endStroke())
+        val warped = layer(0)
+        assertTrue(warped[64] ushr 24 > 0)
+        assertTrue(warped.any { it ushr 24 in 1..254 })
+        assertTrue(warped.all { it ushr 24 == 0 || it and 0xffffff == 0xff0000 })
+        assertEquals(transparentBlue, warped.last())
+        assertTrue(Core.undo())
+        assertContentEquals(source, layer(0))
+    }
 }

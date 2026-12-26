@@ -146,6 +146,7 @@ void DesktopRaster::close()
     m_dirty = {};
     m_damage = {};
     m_brush = -1;
+    m_liquify.reset();
     m_extent = {};
     std::vector<Pixel>().swap(m_composite);
     std::vector<uint8_t>().swap(m_frame);
@@ -364,14 +365,17 @@ void DesktopRaster::refresh()
                 const auto &layer = m_current.layers[l];
                 if (!layer.visible || layer.opacity == 0) continue;
                 const bool live = painting() && l == m_current.active;
+                const bool warp = live && m_brush == Liquify;
                 for (int x = rect.x; x < rect.x + rect.w;) {
                     const Pixel *src = layer.image->span(x, y);
                     const int end = std::min(rect.x + rect.w, x + Raster::Side - x % Raster::Side);
-                    if (src || live) {
+                    Pixel warped[Raster::Side];
+                    if (warp) src = liquifySpan(x, y, end - x, src, warped);
+                    if (src || (live && !warp)) {
                         for (int column = x; column < end; ++column) {
                             const int at = row + column;
                             Pixel color = src ? src[column - x] : 0;
-                            if (live) color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
+                            if (live && !warp) color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
                             if (color >> 24) {
                                 const auto alpha = PixelAlpha::premultiply(color >> 24, layer.opacity);
                                 const auto dst = m_composite[at];

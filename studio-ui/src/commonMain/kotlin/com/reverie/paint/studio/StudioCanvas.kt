@@ -121,14 +121,14 @@ fun StudioCanvas(
             }
         }
         if (hover.isSpecified && !hand && state.tool in brushTools && !state.busy) {
-            val radius = (state.diameter * scale / 2f).coerceAtLeast(2.dp.toPx())
+            val radius = (state.cursorDiameter * scale / 2f).coerceAtLeast(2.dp.toPx())
             drawCircle(Color.Black.copy(.75f), radius, hover, style = Stroke(2.dp.toPx()))
             drawCircle(Color.White, radius, hover, style = Stroke(1.dp.toPx()))
         }
     }
 }
 
-private val brushTools = setOf(StudioTool.Brush, StudioTool.Eraser)
+private val brushTools = setOf(StudioTool.Brush, StudioTool.Eraser, StudioTool.Liquify)
 
 @Composable
 private fun rememberChecker(): Brush {

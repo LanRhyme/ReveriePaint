@@ -191,6 +191,37 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun liquifyUsesOneUndoStepAndDoesNotModifyThePreviousPublishedFrame() {
+        edit {
+            state.diameter = 14f
+            state.color = Color.Red
+            down(512f, 230f, 1f, StudioTool.Brush)
+            up()
+        }
+        val before = session.frame
+        val original = (470..555).map { pixel(it, 230) }
+        edit {
+            state.liquify = LiquifyOptions(size = 86f)
+            down(512f, 230f, 1f, StudioTool.Liquify)
+            move(538f, 230f, 1f)
+            up()
+        }
+        val changed = (470..555).map { pixel(it, 230) }
+        assertNotEquals(original, changed)
+        assertEquals(Color.Red, before.first().bitmap.toPixelMap()[510, 230])
+        edit { command(Command.Undo) }
+        assertEquals(original, (470..555).map { pixel(it, 230) })
+        edit {
+            down(512f, 230f, 1f, StudioTool.Liquify)
+            move(496f, 230f, 1f)
+            cancel()
+        }
+        assertEquals(original, (470..555).map { pixel(it, 230) })
+        edit { command(Command.Redo) }
+        assertEquals(changed, (470..555).map { pixel(it, 230) })
+    }
+
+    @Test
     fun gradientFreezesBothColorsAtPressAndCancelsWithoutPainting() {
         edit {
             state.color = Color.Red

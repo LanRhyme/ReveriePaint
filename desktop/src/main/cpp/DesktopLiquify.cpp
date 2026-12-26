@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopRaster.h"
+#include "LiquifyInverseField.h"
+#include "LiquifyPixelSampling.h"
+
+#include <algorithm>
+#include <bitset>
+#include <cmath>
+
+namespace reverie::desktop {
+namespace {
+constexpr int Side = Raster::Side;
+constexpr int Tiles = MaxSide / Side;
+constexpr int tileIndex(int x, int y) { return (y / Side) * Tiles + x / Side; }
+
+// Clip captured pointer motion before subdivision. A captured pointer can be
+// hundreds of thousands of pixels away when the viewport is zoomed out.
+struct Segment {
+    float x, y, toX, toY, strength;
+
+    bool clip(const DirtyRect &bounds, float pad)
+    {
+        const double dx = double(toX) - x, dy = double(toY) - y;
+        double a = 0, b = 1;
+        const auto axis = [&](float p, double delta, float low, float high) {
+            if (!delta) return low <= p && p <= high;
+            const double t0 = (low - p) / delta, t1 = (high - p) / delta;
+            a = std::max(a, std::min(t0, t1));
+            b = std::min(b, std::max(t0, t1));
+            return a < b;
+        };
+        if (!axis(x, dx, bounds.x - pad, bounds.x + bounds.w + pad) ||
+            !axis(y, dy, bounds.y - pad, bounds.y + bounds.h + pad)) return false;
+        toX = float(x + dx * b);
+        toY = float(y + dy * b);
+        x = float(x + dx * a);
+        y = float(y + dy * a);
+        return x != toX || y != toY;
+    }
+};
+
+// The shared Android CPU sampler expects straight BGRA. On our little-endian
+// targets this is the byte representation of a straight ARGB document pixel.
+Pixel sample(const Raster &image, const DirtyRect &bounds, float u, float v)
+{
+    const int right = bounds.x + bounds.w - 1, bottom = bounds.y + bounds.h - 1;
+    u = std::clamp(u, float(bounds.x), float(right));
+    v = std::clamp(v, float(bounds.y), float(bottom));
+    const int x = int(u), y = int(v);
+    const float fx = u - x, fy = v - y;
+    Pixel color = 0;
+    auto *out = reinterpret_cast<uint8_t *>(&color);
+    // Most footprints fit a single tile, including partial canvas-edge tiles.
+    if (x > bounds.x && x + 2 <= right && y > bounds.y && y + 2 <= bottom &&
+        (x - 1) % Side <= Side - 4 && (y - 1) % Side <= Side - 4) {
+        const auto *top = image.span(x - 1, y - 1);
+        if (!top) return 0;
+        const int stride = std::min(Side, image.width() - (x - 1) / Side * Side) * 4;
+        const auto *row = reinterpret_cast<const uint8_t *>(top);
+        LiquifyPixelSampling::bicubic16RowPtr(row, row + stride, row + 2 * stride, row + 3 * stride,
+                                            fx, fy, out);
+    } else {
+        // Across tile seams gather from the original layer. At selection and
+        // document edges replicate the closest selected pixel, never its neighbor.
+        constexpr Pixel empty = 0;
+        const uint8_t *tap[16];
+        for (int j = 0; j < 4; ++j) {
+            const int sy = std::clamp(y + j - 1, bounds.y, bottom);
+            for (int i = 0; i < 4; ++i) {
+                const auto *value = image.span(std::clamp(x + i - 1, bounds.x, right), sy);
+                tap[j * 4 + i] = reinterpret_cast<const uint8_t *>(value ? value : &empty);
+            }
+        }
+        LiquifyPixelSampling::bicubic16(tap, fx, fy, 4, out);
+    }
+    return color;
+}
+} // namespace
+
+struct DesktopRaster::LiquifyState {
+    LiquifyInverseField field;
+    LiquifyInverseField::SamplingCache cache;
+    std::bitset<Tiles * Tiles> touched;
+    DirtyRect bounds;
+    int mode, step;
+    float strength, hardness;
+};
+
+bool DesktopRaster::beginLiquify(float x, float y, float pressure, float size,
+                                 int mode, float strength, float hardness)
+{
+    if (!editable() || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
+        !(pressure >= 0 && pressure <= 1 && strength >= 0 && strength <= 1 &&
+          hardness >= 0 && hardness <= 1 && size >= 8 && size <= 1024) || mode < 0 || mode > 6) return false;
+    auto state = std::make_shared<LiquifyState>();
+    state->bounds = editBounds();
+    state->mode = mode;
+    state->strength = strength;
+    state->hardness = hardness;
+    state->step = LiquifyInverseField::stepForDocument(m_current.width, m_current.height, size);
+    state->field.reset(m_current.width, m_current.height, state->step);
+    m_liquify = std::move(state);
+    m_brush = Liquify;
+    m_radius = size * .5f;
+    m_last = {x, y, pressure};
+    // One short press for radial tools. Ignore duplicate move/release events
+    // instead of making their strength depend on the OS pointer event rate.
+    if (mode >= 1 && mode <= 4 && pressure * strength > 0) {
+        const float tap[] = {x, y, pressure};
+        return moveLiquify(tap, 1, true);
+    }
+    return true;
+}
+
+bool DesktopRaster::moveLiquify(const float *samples, int count, bool tap)
+{
+    auto &state = *m_liquify;
+    const float diameter = m_radius * 2;
+    // Include the inverse-field interpolation footprint in the projection.
+    const float pad = m_radius + state.step + 1;
+    const auto bounds = state.bounds;
+    Segment path[MaxBatch];
+    int length = 0;
+    int64_t dabs = 0;
+    auto last = m_last;
+    for (int i = 0; i < count; ++i) {
+        const auto *p = samples + i * 3;
+        Segment segment{last.x, last.y, p[0], p[1], p[2] * state.strength};
+        last = {p[0], p[1], p[2]};
+        if (!segment.strength || (!tap && !segment.clip(bounds, pad))) continue;
+        if (tap) segment.strength *= .25f;
+        path[length++] = segment;
+        const float distance = std::hypot(segment.toX - segment.x, segment.toY - segment.y);
+        dabs += std::max(1, int(std::ceil(distance / (diameter * .04f))));
+    }
+    // Bound pathological batches bouncing across the entire canvas. Reject
+    // before changing the field, so the caller can resubmit smaller batches.
+    const int nodes = int(std::ceil(diameter / state.step)) + 3;
+    if (dabs * nodes * nodes > 4 * 1024 * 1024) return false;
+    try {
+        state.cache = {};
+        for (int i = 0; i < length; ++i) {
+            const auto &s = path[i];
+            state.field.apply(s.x, s.y, s.toX, s.toY, s.strength, diameter, state.mode, true, state.hardness);
+            // Subdivide long diagonals to avoid resampling their empty corners.
+            const float dx = s.toX - s.x, dy = s.toY - s.y;
+            const int parts = std::clamp(int(std::min(std::abs(dx), std::abs(dy)) / pad),
+                                         1, int(DirtyRectList::kCapacity));
+            for (int k = 0; k < parts; ++k) {
+                const float ax = s.x + dx * k / parts, bx = s.x + dx * (k + 1) / parts;
+                const float ay = s.y + dy * k / parts, by = s.y + dy * (k + 1) / parts;
+                const int left = std::max(bounds.x, int(std::floor(std::min(ax, bx) - pad)));
+                const int top = std::max(bounds.y, int(std::floor(std::min(ay, by) - pad)));
+                const int right = std::min(bounds.x + bounds.w, int(std::ceil(std::max(ax, bx) + pad)));
+                const int bottom = std::min(bounds.y + bounds.h, int(std::ceil(std::max(ay, by) + pad)));
+                if (left >= right || top >= bottom) continue;
+                maskBounds({left, top, right - left, bottom - top});
+                for (int y = top / Side * Side; y < bottom; y += Side) {
+                    for (int x = left / Side * Side; x < right; x += Side) state.touched[tileIndex(x, y)] = true;
+                }
+            }
+        }
+        m_last = last;
+        return true;
+    } catch (...) {
+        // A new field tile could not be allocated. The source is still intact.
+        cancelStroke();
+        return false;
+    }
+}
+
+// Called only for spans within one tile. Preview and commit always sample the
+// same unmodified layer, so a long gesture never filters an earlier preview.
+const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out)
+{
+    auto &state = *m_liquify;
+    const auto bounds = state.bounds;
+    if (!state.touched[tileIndex(x, y)] || y < bounds.y || y >= bounds.y + bounds.h ||
+        x >= bounds.x + bounds.w || x + count <= bounds.x) return source;
+    const auto &image = *m_current.layers[m_current.active].image;
+    const bool keepAlpha = alphaLocked();
+    LiquifyInverseField::Point offsets[Side];
+    state.field.sampleRow(x, y, count, offsets, state.cache);
+    for (int i = 0; i < count; ++i) {
+        const Pixel original = source ? source[i] : 0;
+        out[i] = original;
+        const auto off = offsets[i];
+        if ((off.x == 0 && off.y == 0) || x + i < bounds.x || x + i >= bounds.x + bounds.w ||
+            (keepAlpha && !(original >> 24))) continue;
+        const Pixel warped = sample(image, bounds, x + i - off.x, y - off.y);
+        if (warped >> 24) {
+            out[i] = keepAlpha ? (original & 0xff000000u) | (warped & 0xffffffu) : warped;
+        } else if (!keepAlpha && original >> 24) {
+            out[i] = 0;
+        }
+    }
+    return out;
+}
+
+void DesktopRaster::commitLiquify()
+{
+    if (dirtyRectEmpty(m_extent)) return;
+    const auto &source = *m_current.layers[m_current.active].image;
+    auto image = std::make_shared<Raster>(source);
+    Pixel warped[Side];
+    for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
+        for (int x = m_extent.x; x < m_extent.x + m_extent.w;) {
+            const int end = std::min(m_extent.x + m_extent.w, x + Side - x % Side);
+            const auto *src = source.span(x, y);
+            if (liquifySpan(x, y, end - x, src, warped) == warped) {
+                for (int i = 0; i < end - x; ++i) {
+                    if (warped[i] != (src ? src[i] : 0)) image->setPixel(x + i, y, warped[i]);
+                }
+            }
+            x = end;
+        }
+    }
+    commitLayer(std::move(image));
+}
+} // namespace reverie::desktop

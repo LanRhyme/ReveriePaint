@@ -34,8 +34,8 @@ fun studioKey(
         }
         is StudioTool -> state.tool = action
         InkAction.Swap -> state.selectColor(state.previousColor)
-        InkAction.Smaller -> state.diameter = (state.diameter / 1.2f).coerceAtLeast(1f)
-        InkAction.Larger -> state.diameter = (state.diameter * 1.2f).coerceAtMost(512f)
+        InkAction.Smaller -> state.resizeTip(1f / 1.2f)
+        InkAction.Larger -> state.resizeTip(1.2f)
     }
     return true
 }

@@ -13,6 +13,8 @@ import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.studioPanels
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.LiquifyOptions
+import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioShortcuts
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
@@ -92,6 +94,14 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.dark = read("dark")?.toBooleanStrictOrNull() ?: state.dark
         fun unit(key: String, default: Double) = read(key)?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: default
         val distance = read("smoothing_distance")?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 } ?: 30.0
+        val mode = read("liquify_mode")?.toIntOrNull()
+        val warpSize = read("liquify_size")?.toFloatOrNull()
+        state.liquify = LiquifyOptions(
+            mode = WarpMode.entries.firstOrNull { it.id == mode } ?: WarpMode.Push,
+            size = warpSize?.takeIf { it in LiquifyOptions.MIN..LiquifyOptions.MAX } ?: 128f,
+            strength = unit("liquify_strength", .9).toFloat().coerceAtLeast(.05f),
+            hardness = unit("liquify_hardness", .5).toFloat(),
+        )
         state.smoothing = BrushSmoothing(
             mode = read("smoothing_mode")?.toIntOrNull()?.takeIf { it in BrushSmoothing.OFF..BrushSmoothing.PIXEL }
                 ?: BrushSmoothing.OFF,
@@ -131,6 +141,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("tip", state.tip.name)
+            with(state.liquify) {
+                setProperty("liquify_mode", mode.id.toString())
+                setProperty("liquify_size", size.toString())
+                setProperty("liquify_strength", strength.toString())
+                setProperty("liquify_hardness", hardness.toString())
+            }
             with(state.smoothing) {
                 setProperty("smoothing_mode", mode.toString())
                 setProperty("smoothing_strength", strength.toString())

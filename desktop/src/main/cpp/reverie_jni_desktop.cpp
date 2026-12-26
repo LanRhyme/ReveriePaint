@@ -297,6 +297,12 @@ JNIEXPORT jboolean BRIDGE(beginStroke)(JNIEnv *, jobject, jfloat x, jfloat y, jf
     return g_core.beginStroke(x, y, pressure, Pixel(color), size, brush, Pixel(endColor));
 }
 
+JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *, jobject, jfloat x, jfloat y, jfloat pressure,
+                                        jfloat size, jint mode, jfloat strength, jfloat hardness)
+{
+    return edit([&] { return g_core.beginLiquify(x, y, pressure, size, mode, strength, hardness); });
+}
+
 JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, jint count)
 {
     if (count <= 0 || count > MaxBatch || !validBuffer(env, input, count * 3)) return JNI_FALSE;

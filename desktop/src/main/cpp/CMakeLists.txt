@@ -13,6 +13,7 @@ add_library(reverie_desktop SHARED
     DesktopRaster.cpp
     DesktopStroke.cpp
     DesktopGradient.cpp
+    DesktopLiquify.cpp
     DesktopEdits.cpp
     DesktopSelection.cpp
     DesktopComposite.cpp

@@ -43,6 +43,7 @@ internal val StudioTool.icon: ImageVector
         StudioTool.Select -> Icons.Rounded.SelectAll
         StudioTool.Move -> Icons.Rounded.OpenWith
         StudioTool.Hand -> Icons.Rounded.PanTool
+        StudioTool.Liquify -> Icons.Rounded.Waves
     }
 
 @Composable
@@ -90,18 +91,28 @@ fun StudioTools(state: StudioState, flow: RailFlow) {
 @Composable
 fun StudioSliders(state: StudioState, flow: RailFlow) {
     val orientation = if (flow.vertical) Orientation.Vertical else Orientation.Horizontal
+    val liquify = state.tool == StudioTool.Liquify
     val diameter: @Composable (Modifier) -> Unit = { modifier ->
         RevoQuickSlider(
-            sqrt((state.diameter - 1f).coerceAtLeast(0f) / 511f),
-            { state.diameter = 1f + it * it * 511f },
-            stringResource(Res.string.brush_size), state.diameterText, modifier, orientation,
+            if (liquify) state.liquify.position else sqrt((state.diameter - 1f).coerceAtLeast(0f) / 511f),
+            {
+                if (liquify) state.liquify = state.liquify.adjusted(it)
+                else state.diameter = 1f + it * it * 511f
+            },
+            stringResource(Res.string.brush_size),
+            if (liquify) state.liquify.sizeText else state.diameterText, modifier, orientation,
             tapered = true,
         )
     }
     val opacity: @Composable (Modifier) -> Unit = { modifier ->
+        val value = if (liquify) state.liquify.strength else state.opacity
         RevoQuickSlider(
-            state.opacity, { state.opacity = it.coerceAtLeast(.01f) },
-            stringResource(Res.string.opacity), "${(state.opacity * 100).roundToInt()}%", modifier, orientation,
+            value, {
+                if (liquify) state.liquify = state.liquify.copy(strength = it.coerceAtLeast(.05f))
+                else state.opacity = it.coerceAtLeast(.01f)
+            },
+            stringResource(if (liquify) Res.string.liquify_strength else Res.string.opacity),
+            "${(value * 100).roundToInt()}%", modifier, orientation,
         )
     }
     if (flow.vertical) {

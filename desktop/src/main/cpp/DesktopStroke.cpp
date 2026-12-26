@@ -57,7 +57,8 @@ void DesktopRaster::maskBounds(DirtyRect rect)
 
 void DesktopRaster::clearMask()
 {
-    if (gradient()) {
+    if (gradient() || m_brush == Liquify) {
+        m_liquify.reset();
         m_extent = {};
         return;
     }
@@ -198,6 +199,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
         const auto *p = samples + 3 * i;
         if (!validPoint(p[0], p[1], p[2])) return false;
     }
+    if (m_brush == Liquify) return moveLiquify(samples, count);
     if (gradient()) {
         const auto *p = samples + 3 * (count - 1);
         moveGradient(p[0], p[1]);
@@ -235,6 +237,12 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
 bool DesktopRaster::endStroke()
 {
     if (!painting()) return false;
+    if (m_brush == Liquify) {
+        commitLiquify();
+        clearMask();
+        m_brush = -1;
+        return true;
+    }
     auto image = std::make_shared<Raster>(*m_current.layers[m_current.active].image);
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {

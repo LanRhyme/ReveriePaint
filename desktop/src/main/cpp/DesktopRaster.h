@@ -24,7 +24,7 @@ constexpr int MaxThumbnailSide = 512;
 enum class BlendMode { Normal, Darken, Multiply, Lighten, Screen, Overlay, HardLight, Difference, Exclusion, Count };
 enum Brush {
     Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment,
-    LinearGradient, RadialGradient
+    LinearGradient, RadialGradient, Liquify
 };
 
 bool validDimensions(int width, int height, int count);
@@ -113,6 +113,7 @@ public:
     bool redo();
 
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
+    bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness);
     bool moveStroke(const float *samples, int count);
     bool endStroke();
     void cancelStroke();
@@ -158,6 +159,10 @@ private:
     void beginGradient(Pixel endColor);
     void moveGradient(float x, float y);
     Pixel gradientPixel(Pixel dst, int x, int y) const;
+    struct LiquifyState;
+    bool moveLiquify(const float *samples, int count, bool tap = false);
+    const Pixel *liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out);
+    void commitLiquify();
     void trace(Point a, Point b);
     void ellipse(Point a, Point b);
     void clearMask();
@@ -179,6 +184,7 @@ private:
     DirtyRect m_extent;
     Point m_last{};
     Gradient m_gradient;
+    std::shared_ptr<LiquifyState> m_liquify;
     int m_brush = -1;
     float m_radius = 0;
     Pixel m_color = 0;

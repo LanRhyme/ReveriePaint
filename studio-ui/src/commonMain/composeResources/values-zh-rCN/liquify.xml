@@ -1,0 +1,13 @@
+<resources>
+    <string name="tool_liquify">液化</string>
+    <string name="liquify_settings">液化设置</string>
+    <string name="liquify_push">推动</string>
+    <string name="liquify_inflate">膨胀</string>
+    <string name="liquify_shrink">收缩</string>
+    <string name="liquify_cw">顺时针旋转</string>
+    <string name="liquify_ccw">逆时针旋转</string>
+    <string name="liquify_left">向左推</string>
+    <string name="liquify_right">向右推</string>
+    <string name="liquify_strength">强度</string>
+    <string name="liquify_hardness">硬度</string>
+</resources>
