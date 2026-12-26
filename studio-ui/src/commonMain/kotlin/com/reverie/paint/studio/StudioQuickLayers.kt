@@ -48,7 +48,8 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             ) {
-                ActionIcon(Icons.Rounded.Add, stringResource(Command.AddLayer.title), state.available(Command.AddLayer)) {
+                ActionIcon(Icons.Rounded.Add, stringResource(Command.AddLayer.title),
+                    state.available(Command.AddLayer)) {
                     onCommand(Command.AddLayer)
                 }
                 ActionIcon(
@@ -62,7 +63,8 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                         enabled = !state.busy, selected = current.alphaLocked,
                     ) { onLayerEdit(LayerEdit.AlphaLock(document.active, !current.alphaLocked)) }
                 }
-                QuickEditor(state, DockItem.LAYERS, Icons.Rounded.Layers, stringResource(Res.string.quick_open_layers)) {
+                QuickEditor(state, DockItem.LAYERS, Icons.Rounded.Layers,
+                    stringResource(Res.string.quick_open_layers)) {
                     StudioLayers(state, { onCommand(Command.AddLayer) }, onLayerEdit)
                 }
             }

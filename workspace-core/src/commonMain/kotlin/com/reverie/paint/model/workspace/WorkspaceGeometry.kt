@@ -122,7 +122,8 @@ data class RailMetrics(
             if (a == null && b == null) return null
             val thickness = maxOf(a ?: node.first.minimum(axis), b ?: node.second.minimum(axis))
             if (wrapTools && axis && node.autoSize && node.first is Rail && node.second is Rail &&
-                node.first.vertical && node.second.vertical && DockItem.TOOLS in node.items && DockItem.SLIDERS in node.items
+                node.first.vertical && node.second.vertical &&
+                    DockItem.TOOLS in node.items && DockItem.SLIDERS in node.items
             ) {
                 // A short window can fit the tools beside one another above the two sliders.
                 // Do this only for the automatic stack. Preserve user-sized splits and saved rail hints.

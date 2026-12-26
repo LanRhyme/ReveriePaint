@@ -79,7 +79,8 @@ private fun floatingLayout(width: Float, height: Float): Workspace {
             window(tools, DockRect(gap, top, tools.thickness, toolsHeight)),
             window(
                 SLIDERS.single(),
-                DockRect(gap, top + toolsHeight + gap, tools.thickness, (available - toolsHeight - gap).coerceAtLeast(0f)),
+                DockRect(gap, top + toolsHeight + gap, tools.thickness,
+                    (available - toolsHeight - gap).coerceAtLeast(0f)),
             ),
             window(editors, DockRect(width - gap - panelWidth, top, panelWidth, available)),
         ),

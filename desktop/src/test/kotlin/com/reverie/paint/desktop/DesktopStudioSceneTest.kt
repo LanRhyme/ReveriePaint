@@ -121,7 +121,8 @@ class DesktopStudioSceneTest {
         try {
             render()
             val canvas = DockGeometry(
-                state.workspace, width.toFloat(), height - 36f, rails = RailMetrics(StudioTool.entries.size, wrapTools = true),
+                state.workspace, width.toFloat(), height - 36f,
+                rails = RailMetrics(StudioTool.entries.size, wrapTools = true),
             ).viewport.tabBody
             val center = Offset(canvas.x + canvas.w / 2, canvas.y + canvas.h / 2) * scale
             scene.render((time + 16) * 1_000_000).use { frame ->

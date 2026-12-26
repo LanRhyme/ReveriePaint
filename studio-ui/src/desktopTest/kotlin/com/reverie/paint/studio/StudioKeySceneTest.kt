@@ -76,7 +76,9 @@ class StudioKeySceneTest {
                 if (text?.any { it.text == label } == true) return node
                 return node.children.firstNotNullOfOrNull(::find)
             }
-            val labelNode = assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }, label)
+            val labelNode = assertNotNull(
+                scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }, label,
+            )
             val node = generateSequence(labelNode) { it.parent }.first { SemanticsActions.OnClick in it.config }
             assertTrue(node.boundsInRoot.center.y in 0f..410f)
             assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true)

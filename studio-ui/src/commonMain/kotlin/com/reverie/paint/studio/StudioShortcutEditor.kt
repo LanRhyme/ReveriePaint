@@ -37,7 +37,9 @@ fun ShortcutsDialog(state: StudioState, dismiss: () -> Unit) {
 }
 
 @Composable
-internal fun ColumnScope.ShortcutEditor(initial: StudioShortcuts, dismiss: () -> Unit, apply: (StudioShortcuts) -> Unit) {
+internal fun ColumnScope.ShortcutEditor(
+    initial: StudioShortcuts, dismiss: () -> Unit, apply: (StudioShortcuts) -> Unit,
+) {
     var draft by remember(initial) { mutableStateOf(initial) }
     var target by remember { mutableStateOf<Target?>(null) }
     var section by remember { mutableIntStateOf(0) }
@@ -99,7 +101,9 @@ internal fun ColumnScope.ShortcutEditor(initial: StudioShortcuts, dismiss: () ->
 }
 
 @Composable
-private fun RecordBinding(target: Target, draft: StudioShortcuts, cancel: () -> Unit, accept: (StudioShortcuts) -> Unit) {
+private fun RecordBinding(
+    target: Target, draft: StudioShortcuts, cancel: () -> Unit, accept: (StudioShortcuts) -> Unit,
+) {
     val focus = remember { FocusRequester() }
     val colors = RevoTheme.colors
     var conflict by remember { mutableStateOf<String?>(null) }

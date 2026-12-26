@@ -130,7 +130,9 @@ private fun ColorControls(state: StudioState, fieldHeight: androidx.compose.ui.u
         val shape = RevoSmoothCornerShape(RevoTheme.corners.sm)
         Canvas(
             Modifier.fillMaxWidth().height(fieldHeight).clip(shape)
-                .planeInput({ state.previousColor = state.color }) { x, y -> select(hsv.copy(saturation = x, value = 1 - y)) },
+                .planeInput({ state.previousColor = state.color }) { x, y ->
+                    select(hsv.copy(saturation = x, value = 1 - y))
+                },
         ) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hsv.hue, 1f, 1f))))
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
@@ -149,7 +151,8 @@ private fun ColorControls(state: StudioState, fieldHeight: androidx.compose.ui.u
         }
         RevoColorGrid(
             palette, palette.indexOfFirst { it.toArgb() == state.color.toArgb() },
-            { state.selectColor(palette[it]) }, description = { "#" + palette[it].toArgb().toUInt().toString(16).drop(2) },
+            { state.selectColor(palette[it]) },
+            description = { "#" + palette[it].toArgb().toUInt().toString(16).drop(2) },
         )
     }
 }
@@ -268,13 +271,16 @@ private fun LayerControls(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             ActionIcon(Icons.Rounded.Add, stringResource(Res.string.add_layer), onClick = add)
             ActionIcon(Icons.Rounded.Edit, renameTitle) { rename = true }
-            ActionIcon(Icons.Rounded.KeyboardArrowUp, stringResource(Res.string.layer_up), active < doc.layers.lastIndex) {
+            ActionIcon(Icons.Rounded.KeyboardArrowUp, stringResource(Res.string.layer_up),
+                active < doc.layers.lastIndex) {
                 onEdit(LayerEdit.Move(active, active + 1))
             }
             ActionIcon(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.layer_down), active > 0) {
                 onEdit(LayerEdit.Move(active, active - 1))
             }
-            ActionIcon(Icons.Rounded.DeleteOutline, deleteTitle, doc.layers.size > 1 && !current.locked) { remove = true }
+            ActionIcon(Icons.Rounded.DeleteOutline, deleteTitle, doc.layers.size > 1 && !current.locked) {
+                remove = true
+            }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             var choosing by remember { mutableStateOf(false) }

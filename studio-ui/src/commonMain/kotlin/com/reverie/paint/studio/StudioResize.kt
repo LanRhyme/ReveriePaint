@@ -103,7 +103,8 @@ fun ResizeDialog(
                 val width = stringResource(Res.string.width)
                 val height = stringResource(Res.string.height)
                 RevoTextInput(options.width, options::changeWidth, width, Modifier.weight(1f), label = "$width (px)")
-                RevoTextInput(options.height, options::changeHeight, height, Modifier.weight(1f), label = "$height (px)")
+                RevoTextInput(options.height, options::changeHeight,
+                    height, Modifier.weight(1f), label = "$height (px)")
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RevoCheckbox(options.proportional, options::constrain)

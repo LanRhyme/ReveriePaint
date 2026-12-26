@@ -103,9 +103,13 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
         label("${(view.scale * 100).roundToInt()}%")
         ActionIcon(Icons.Rounded.Add, stringResource(Res.string.zoom_in)) { execute(Command.ZoomIn) }
         ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas)) { execute(Command.Fit) }
-        ActionIcon(Icons.AutoMirrored.Rounded.RotateLeft, stringResource(Res.string.rotate_left)) { execute(Command.RotateLeft) }
+        ActionIcon(Icons.AutoMirrored.Rounded.RotateLeft, stringResource(Res.string.rotate_left)) {
+            execute(Command.RotateLeft)
+        }
         label("${view.view.rotation.roundToInt()}°")
-        ActionIcon(Icons.AutoMirrored.Rounded.RotateRight, stringResource(Res.string.rotate_right)) { execute(Command.RotateRight) }
+        ActionIcon(Icons.AutoMirrored.Rounded.RotateRight, stringResource(Res.string.rotate_right)) {
+            execute(Command.RotateRight)
+        }
         ActionIcon(Icons.Rounded.Flip, stringResource(Res.string.mirror), selected = view.mirrored) {
             execute(Command.Mirror)
         }

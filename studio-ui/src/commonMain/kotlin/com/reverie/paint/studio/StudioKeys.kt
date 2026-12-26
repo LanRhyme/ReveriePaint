@@ -15,7 +15,9 @@ fun studioKey(
         state.handHeld = false
         return true
     }
-    if (state.editingText || event.type != KeyEventType.KeyDown || event.isAltPressed || event.isMetaPressed) return false
+    if (state.editingText || event.type != KeyEventType.KeyDown || event.isAltPressed || event.isMetaPressed) {
+        return false
+    }
     if (event.key == Key.Spacebar && !event.isCtrlPressed) {
         state.handHeld = true
         return true

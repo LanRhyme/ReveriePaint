@@ -82,7 +82,10 @@ fun StudioTools(state: StudioState, flow: RailFlow) {
             tools.chunked(flow.lanes).forEach { row -> Row { row.forEach { buttons(it) } } }
         }
     } else {
-        Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxSize().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             tools.forEach { buttons(it) }
         }
     }

@@ -179,7 +179,8 @@ class StudioState {
     val mixing = StudioMixingState()
 
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
-    val gradientInk: Int get() = if (fadeToTransparent) ink and 0x00ffffff else previousColor.copy(alpha = opacity).toArgb()
+    val gradientInk: Int get() =
+        if (fadeToTransparent) ink and 0x00ffffff else previousColor.copy(alpha = opacity).toArgb()
     val diameterText: String get() = diameter.roundToInt().toString() + " px"
     val cursorDiameter: Float get() = if (tool == StudioTool.Liquify) liquify.size else diameter
 

@@ -208,7 +208,8 @@ class StudioQuickPanelsSceneTest {
         val commands = mutableListOf<Command>()
         val edits = mutableListOf<LayerEdit>()
         val original = state.document
-        Panel(212, 350, Res.string.layer_hidden, Res.string.layer_unlock, Res.string.alpha_lock, Command.AddLayer.title) {
+        Panel(212, 350, Res.string.layer_hidden, Res.string.layer_unlock,
+            Res.string.alpha_lock, Command.AddLayer.title) {
             StudioQuickLayers(state, { commands += it }, { edits += it })
         }.use { panel ->
             panel.click(panel.control("Paper"))
@@ -218,7 +219,8 @@ class StudioQuickPanelsSceneTest {
             panel.click(panel.control(Command.AddLayer.title))
             assertEquals(listOf(Command.AddLayer), commands)
             assertEquals(
-                listOf(LayerEdit.Select(0), LayerEdit.Show(1, false), LayerEdit.Lock(0, false), LayerEdit.AlphaLock(1, true)),
+                listOf(LayerEdit.Select(0), LayerEdit.Show(1, false),
+                    LayerEdit.Lock(0, false), LayerEdit.AlphaLock(1, true)),
                 edits,
             )
             assertSame(original, state.document)

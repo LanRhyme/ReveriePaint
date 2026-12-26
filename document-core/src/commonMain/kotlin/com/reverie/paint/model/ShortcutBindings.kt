@@ -33,7 +33,8 @@ fun normalizeShortcut(shortcut: String): String {
     for (token in tokens) {
         val lower = token.lowercase()
         when (lower) {
-            "ctrl", "leftctrl", "rightctrl", "control", "meta", "leftmeta", "rightmeta", "command", "win" -> hasCtrl = true
+            "ctrl", "leftctrl", "rightctrl", "control",
+                "meta", "leftmeta", "rightmeta", "command", "win" -> hasCtrl = true
             "alt", "leftalt", "rightalt", "option" -> hasAlt = true
             "shift", "leftshift", "rightshift" -> hasShift = true
             else -> mainKeys.add(token.uppercase())

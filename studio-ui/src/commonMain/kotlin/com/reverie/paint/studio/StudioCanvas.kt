@@ -194,7 +194,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, hover: 
                         last = point
                         val tool = when {
                             event.buttons.isTertiaryPressed || state.handHeld -> StudioTool.Hand
-                            event.buttons.isSecondaryPressed || event.keyboardModifiers.isAltPressed -> StudioTool.Picker
+                            event.buttons.isSecondaryPressed || event.keyboardModifiers.isAltPressed ->
+                                StudioTool.Picker
                             change.type == PointerType.Eraser -> StudioTool.Eraser
                             else -> state.tool
                         }

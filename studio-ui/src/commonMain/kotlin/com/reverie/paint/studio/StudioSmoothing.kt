@@ -33,7 +33,9 @@ internal fun StudioSmoothing(state: StudioState) {
     val options = smoothing.options
 
     @Composable
-    fun slider(title: String, value: Double, range: ClosedFloatingPointRange<Float> = 0f..1f, update: (Double) -> Unit) {
+    fun slider(
+        title: String, value: Double, range: ClosedFloatingPointRange<Float> = 0f..1f, update: (Double) -> Unit,
+    ) {
         val display = if (range.endInclusive == 1f) "${(value * 100).roundToInt()}%" else value.roundToInt().toString()
         Text("$title   $display", color = RevoTheme.colors.text, fontSize = 12.sp)
         RevoSlider(value.toFloat(), { update(it.toDouble()) }, valueRange = range)

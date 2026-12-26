@@ -32,7 +32,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     const std::wstring document = argc > 1 ? argv[1] : L"";
     LocalFree(argv);
     if (!document.empty()) {
-        const DWORD length = GetFullPathNameW(document.c_str(), static_cast<DWORD>(buffer.size()), buffer.data(), nullptr);
+        const DWORD length = GetFullPathNameW(document.c_str(), static_cast<DWORD>(buffer.size()),
+                                                     buffer.data(), nullptr);
         if (!length || length >= buffer.size() ||
             !SetEnvironmentVariableW(L"REVERIEPAINT_OPEN_DOCUMENT", buffer.data())) {
             return failure();

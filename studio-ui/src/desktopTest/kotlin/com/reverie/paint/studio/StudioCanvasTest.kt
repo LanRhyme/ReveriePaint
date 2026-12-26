@@ -76,7 +76,8 @@ class StudioCanvasTest {
             val first = Offset(430f, 230f)
             val last = Offset(470f, 250f)
             scene.sendPointerEvent(
-                PointerEventType.Press, first, type = PointerType.Mouse, buttons = PointerButtons(isPrimaryPressed = true),
+                PointerEventType.Press, first, type = PointerType.Mouse,
+                buttons = PointerButtons(isPrimaryPressed = true),
                 button = PointerButton.Primary,
             )
             scene.sendPointerEvent(
