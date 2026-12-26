@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,6 +54,7 @@ import com.reverie.paint.model.QuickShapeType
 import com.reverie.paint.model.quickShapeEditCapabilities
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.glassBorder
@@ -96,7 +96,7 @@ fun QuickShapeTopBar(
     val actionEnabled = !vm.quickShapeCommitting && !reshapeHeld
 
     var expanded by remember { mutableStateOf(false) }
-    val corners = RoundedCornerShape(Theme.corners.panel)
+    val corners = PaintCornerShape(Theme.corners.panel)
     Column(
         modifier = modifier
             .widthIn(max = 370.dp)
@@ -306,7 +306,7 @@ private fun QuickShapeHoldChip(
     onPointer: (PointerId?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.corners.sm)
+    val shape = PaintCornerShape(Theme.corners.sm)
     val bg = if (held) Morandi.accent else Morandi.panelHi
     val fg = if (held) Morandi.onAccent else Morandi.text
     Box(

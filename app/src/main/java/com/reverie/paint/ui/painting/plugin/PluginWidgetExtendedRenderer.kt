@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -75,6 +74,7 @@ import com.reverie.paint.model.plugin.PluginWidgetStepper
 import com.reverie.paint.model.plugin.PluginWidgetTextarea
 import com.reverie.paint.model.plugin.PluginWidgetTreeParser
 import com.reverie.paint.ui.painting.TextInputGuard
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -188,7 +188,7 @@ internal fun PluginWidgetStepperView(
         Spacer(Modifier.width(8.dp))
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .clip(PaintCornerShape(RevoTheme.corners.sm))
                 .background(colors.panelHi)
                 .padding(horizontal = 4.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -417,7 +417,7 @@ internal fun PluginWidgetDropdownView(
         Box {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(colors.panelHi)
                     .then(if (enabled) Modifier.clickable { expanded = true } else Modifier)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -468,7 +468,7 @@ internal fun PluginWidgetCollapsibleView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.45f)),
     ) {
         Row(
@@ -538,7 +538,7 @@ internal fun PluginWidgetCalloutView(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(tint.copy(alpha = 0.12f))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -585,7 +585,7 @@ internal fun PluginWidgetStatView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.55f))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -631,7 +631,7 @@ internal fun PluginWidgetKvView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.4f))
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -701,7 +701,7 @@ internal fun PluginWidgetTextareaView(
                 { Text(node.placeholder, color = colors.subText, fontSize = 12.sp) }
             } else null,
             textStyle = TextStyle(color = colors.text, fontSize = 12.sp),
-            shape = RoundedCornerShape(RevoTheme.corners.sm),
+            shape = PaintCornerShape(RevoTheme.corners.sm),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.accent,
                 unfocusedBorderColor = colors.hairline,
@@ -756,7 +756,7 @@ internal fun PluginWidgetIconButtonView(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+            .clip(PaintCornerShape(RevoTheme.corners.sm))
             .background(bg)
             .then(if (enabled) Modifier.clickable { onAction(node.id, null) } else Modifier)
             .padding(horizontal = if (node.label != null) 10.dp else 8.dp, vertical = 7.dp),
@@ -824,9 +824,9 @@ internal fun PluginWidgetCurveView(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(node.height.dp)
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi.copy(alpha = 0.65f))
-                .border(0.75.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md))
+                .border(0.75.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.md))
                 .then(
                     if (enabled) {
                         Modifier

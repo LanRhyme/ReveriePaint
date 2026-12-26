@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,7 +30,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -258,7 +258,7 @@ fun QuickColorWindow(
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
         // A fixed half-diameter keeps the outgoing rectangular panel from being clipped to an oval.
-        RoundedCornerShape(if (isCollapsed) 23.dp else corners.panel)
+        PaintCornerShape(if (isCollapsed) 23.dp else corners.panel)
     }
 
     val parsedCurrentColor = remember(vm.brushColor) {

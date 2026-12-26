@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -98,6 +97,7 @@ import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
 import com.reverie.paint.ui.home.settingsInputGuard
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoChevronIcon
 import top.reverienook.revo.ui.RevoConfirmDialog
@@ -192,7 +192,7 @@ internal fun PluginManagerContent(
     }
     val cardColor = if (embedded) colors.panel else colors.panelHi
     val innerChipColor = if (embedded) colors.panelHi else colors.panel
-    val pillShape = RoundedCornerShape(RevoTheme.corners.card)
+    val pillShape = PaintCornerShape(RevoTheme.corners.card)
 
     val keyword = query.trim().lowercase()
     val visiblePlugins = plugins.filter { plugin ->
@@ -216,7 +216,7 @@ internal fun PluginManagerContent(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                            .clip(PaintCornerShape(RevoTheme.corners.md))
                             .background(colors.accent.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -291,7 +291,7 @@ internal fun PluginManagerContent(
                 modifier = Modifier
                     .padding(top = 10.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(RevoTheme.corners.card))
+                    .clip(PaintCornerShape(RevoTheme.corners.card))
                     .background(cardColor)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
@@ -520,7 +520,7 @@ private fun PluginActionHeaderCard(
     onToggleSandboxInfo: () -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val cardShape = RoundedCornerShape(RevoTheme.corners.card)
+    val cardShape = PaintCornerShape(RevoTheme.corners.card)
     var moreMenuOpen by remember { mutableStateOf(false) }
 
     Box(
@@ -795,7 +795,7 @@ private fun PluginPermissionDialog(vm: PaintViewModel, plugin: InstalledPlugin) 
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 240.dp)
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(12.dp)
                 .verticalScroll(rememberScrollState()),
@@ -913,7 +913,7 @@ private fun PluginLogDialog(vm: PaintViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(12.dp),
         ) {

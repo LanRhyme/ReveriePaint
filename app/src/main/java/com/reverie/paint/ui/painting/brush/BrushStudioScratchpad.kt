@@ -18,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +44,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.BarrelRotationPolicy
 import com.reverie.paint.model.StrokeStreamline
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 
@@ -750,7 +750,7 @@ internal fun BrushStudioScratchpadPanel(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(PaintCornerShape(RevoTheme.corners.lg))
             .background(colors.panel)
             .padding(12.dp),
     ) {
@@ -893,7 +893,7 @@ internal fun BrushStudioScratchpadPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(if (session.bgMode == 2) Color(0xFF24262B) else Color.White)
                 .onSizeChanged { size ->
                     if (size.width > 0 && size.height > 0 &&
@@ -1092,7 +1092,7 @@ internal fun BrushStudioScratchpadPanel(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.panelHi)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
@@ -1102,7 +1102,7 @@ internal fun BrushStudioScratchpadPanel(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.panelHi)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +52,8 @@ import com.reverie.paint.core.updateTabletAspectMode
 import com.reverie.paint.core.updateTabletDriverMode
 import com.reverie.paint.core.updateTabletMappingScope
 import com.reverie.paint.core.updateTabletRotationMode
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.paintShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -207,7 +208,7 @@ internal fun GraphicsTabletConfigDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .clip(RevoTheme.corners.shape(10.dp))
+                            .clip(RevoTheme.corners.paintShape(10.dp))
                             .background(colors.accent.copy(alpha = 0.14f))
                             .clickable { manager.requestUsbPermission() }
                             .padding(vertical = 10.dp),
@@ -388,7 +389,7 @@ internal fun GraphicsTabletConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

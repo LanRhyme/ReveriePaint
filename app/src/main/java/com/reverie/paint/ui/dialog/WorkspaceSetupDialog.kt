@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -43,6 +42,7 @@ import com.reverie.paint.model.WorkspaceSetupStage
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.painting.FloatingLayoutConfigDialog
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.*
 
@@ -126,7 +126,8 @@ fun WorkspaceSetupDialog(
                             RevoSettingNavigation(
                                 title = stringResource(R.string.panel_dock_dialog_title),
                                 onClick = { editing = true },
-                                modifier = Modifier.clip(RevoTheme.current.cardShape).background(colors.panelHi),
+                                modifier = Modifier.clip(PaintCornerShape(RevoTheme.corners.card))
+                                    .background(colors.panelHi),
                             )
                         }
                     }
@@ -263,7 +264,7 @@ private fun LayoutChoice(
     preview: @Composable (Modifier) -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val shape = RevoTheme.current.cardShape
+    val shape = PaintCornerShape(RevoTheme.corners.card)
     val source = remember { MutableInteractionSource() }
     val surface by animateColorAsState(
         if (selected) lerp(colors.panel, colors.accent, .17f) else colors.panelHi,
@@ -390,7 +391,7 @@ private fun DisplayOptions(
         val sample = Density(density.density * uiRatio, density.fontScale * fontRatio)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 68.dp)
-                .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.md))
+                .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.md))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -398,7 +399,7 @@ private fun DisplayOptions(
             CompositionLocalProvider(LocalDensity provides sample) {
                 Box(
                     Modifier.size(34.dp).background(
-                        colors.accent.copy(alpha = .15f), RoundedCornerShape(RevoTheme.corners.sm),
+                        colors.accent.copy(alpha = .15f), PaintCornerShape(RevoTheme.corners.sm),
                     ),
                     contentAlignment = Alignment.Center,
                 ) { Text("Aa", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp) }

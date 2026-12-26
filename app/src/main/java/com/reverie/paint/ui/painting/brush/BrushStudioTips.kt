@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.core.brushstore.ResourceDirs
 import android.content.Context
 import android.graphics.Bitmap
@@ -52,6 +51,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.painterResource
@@ -419,7 +419,7 @@ internal fun buildPatternItems(context: Context): List<PatternItem> {
 internal fun PatternThumb(filename: String, contentDescription: String?) {
     val context = LocalContext.current
     if (filename.isBlank()) {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
+        Box(Modifier.size(24.dp).clip(PaintCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
         return
     }
     val cached = remember(filename) { BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX) }
@@ -436,7 +436,7 @@ internal fun PatternThumb(filename: String, contentDescription: String?) {
             modifier = Modifier.fillMaxSize().padding(2.dp),
         )
     } else {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
+        Box(Modifier.size(24.dp).clip(PaintCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
     }
 }
 
@@ -484,7 +484,7 @@ internal fun BrushPatternPickerModal(
                     .widthIn(min = 320.dp, max = 560.dp)
                     .fillMaxWidth(0.88f)
                     .fillMaxHeight(0.78f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .clip(PaintCornerShape(RevoTheme.corners.panel))
                     .background(colors.panel)
                     .noRippleClickable {},
             ) {
@@ -507,7 +507,7 @@ internal fun BrushPatternPickerModal(
                         Row(
                             modifier = Modifier
                                 .pressScale(importInteraction)
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panelHi)
                                 .clickable(interactionSource = importInteraction, indication = null) { onImportPattern() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),

@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
@@ -52,7 +53,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -662,7 +662,7 @@ internal fun CustomGradientEditor(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(Theme.corners.sm))
+                                .clip(PaintCornerShape(Theme.corners.sm))
                                 .background(Morandi.panelHi)
                                 .noRippleClickable {
                                     stops.clear()
@@ -739,7 +739,7 @@ internal fun CustomGradientEditor(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(Theme.corners.sm))
+                                    .clip(PaintCornerShape(Theme.corners.sm))
                                     .background(Morandi.panelHi)
                                     .noRippleClickable { applySwatch(swatch) }
                                     .padding(start = 6.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
@@ -749,7 +749,7 @@ internal fun CustomGradientEditor(
                                 Box(
                                     modifier = Modifier
                                         .size(20.dp, 12.dp)
-                                        .clip(RoundedCornerShape(Theme.corners.xs))
+                                        .clip(PaintCornerShape(Theme.corners.xs))
                                         .background(
                                             Brush.horizontalGradient(swatch.stops.map { Color(it.colorArgb) }),
                                         ),

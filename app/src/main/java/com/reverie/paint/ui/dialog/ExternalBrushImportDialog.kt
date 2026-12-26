@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import com.reverie.paint.core.canonicalBrushGroupId
 import com.reverie.paint.core.importBrushesFromUris
 import com.reverie.paint.core.queryFileName
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoConfirmDialog
 import com.reverie.paint.ui.components.PaintInputDialog
@@ -215,7 +215,7 @@ fun ExternalBrushImportDialog(
             Spacer(Modifier.height(14.dp))
 
             // File list preview
-            val previewListShape = RoundedCornerShape(RevoTheme.corners.md)
+            val previewListShape = PaintCornerShape(RevoTheme.corners.md)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

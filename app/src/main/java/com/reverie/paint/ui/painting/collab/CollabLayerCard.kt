@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import com.reverie.paint.core.setCollabLayerPermission
 import com.reverie.paint.model.CollabPermissionPolicy
 import com.reverie.paint.model.CollabTopologyPolicy
 import com.reverie.paint.model.LayerCollabPermission
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoDropdownMenu
@@ -75,7 +75,7 @@ internal fun CollabLayerPermissionCard(
         stringResource(R.string.collab_layer_owner_label, vm.collabOwnerDisplayName(layer.ownerPeerId))
     }
     var showOwnerMenu by remember { mutableStateOf(false) }
-    val cardShape = RoundedCornerShape(RevoTheme.corners.md)
+    val cardShape = PaintCornerShape(RevoTheme.corners.md)
 
     Spacer(Modifier.height(10.dp))
     Column(
@@ -149,7 +149,7 @@ internal fun CollabLayerPermissionCard(
                     isSharedMode,
                 ),
             ).forEach { (perm, label, selected) ->
-                val itemShape = RoundedCornerShape(RevoTheme.corners.sm)
+                val itemShape = PaintCornerShape(RevoTheme.corners.sm)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier

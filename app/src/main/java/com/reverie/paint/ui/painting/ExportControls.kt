@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
+import com.reverie.paint.ui.theme.paintShape
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.liquidHighlight
@@ -68,7 +69,7 @@ internal fun ExportCategoryBar(animation: Boolean, onSelect: (Boolean) -> Unit) 
 @Composable
 internal fun ExportFormatGrid(formats: List<ExportFormatItem>, selected: String, onSelect: (String) -> Unit) {
     val colors = RevoTheme.colors
-    val shape = RevoTheme.corners.shape(10.dp)
+    val shape = RevoTheme.corners.paintShape(10.dp)
     val surface = settingsPanelContainerColor()
     val rows = remember(formats) { formats.chunked(4) }
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -128,7 +129,7 @@ internal fun ExportFileButton(
         modifier = Modifier.fillMaxWidth()
             .pressScale(source, pressedScale = 0.97f)
             .height(44.dp)
-            .clip(RevoTheme.corners.shape(12.dp))
+            .clip(RevoTheme.corners.paintShape(12.dp))
             .liquidHighlight(source, Color.White, radius = 80.dp)
             .background(fill)
             .clickable(
@@ -174,7 +175,7 @@ internal fun ExportSecondaryButton(
         modifier = modifier
             .pressScale(source, pressedScale = 0.97f)
             .height(38.dp)
-            .clip(RevoTheme.corners.shape(10.dp))
+            .clip(RevoTheme.corners.paintShape(10.dp))
             .liquidHighlight(source, Color.White, radius = 60.dp)
             .background(settingsPanelContainerColor(darkAlpha = if (restricted) 0.45f else 1f))
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import com.reverie.paint.core.updateVivoPrimaryClickAction
 import com.reverie.paint.core.updateVivoSecondaryClickAction
 import com.reverie.paint.core.updateVivoWritingVibrateEnabled
 import com.reverie.paint.core.vivoPencilModel
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -83,7 +83,7 @@ internal fun VivoStylusConfigDialog(
                     if (!vm.vivoPencilModel.hasWritingVibrate) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panel)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
@@ -167,7 +167,7 @@ internal fun VivoStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

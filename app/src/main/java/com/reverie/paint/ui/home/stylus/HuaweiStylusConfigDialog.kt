@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import com.reverie.paint.core.updateHuaweiLongPressAction
 import com.reverie.paint.core.updateHuaweiPencilModelMode
 import com.reverie.paint.core.updateHuaweiSingleClickAction
 import com.reverie.paint.core.updateHuaweiSqueezeAction
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -81,7 +81,7 @@ internal fun HuaweiStylusConfigDialog(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .clip(PaintCornerShape(RevoTheme.corners.sm))
                             .background(if (vm.huaweiPencilModel.isNearLink) colors.accent.copy(alpha = 0.2f) else colors.panel)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -161,7 +161,7 @@ internal fun HuaweiStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

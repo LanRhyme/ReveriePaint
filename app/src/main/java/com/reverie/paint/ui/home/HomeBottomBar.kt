@@ -41,12 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
@@ -54,8 +54,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asAndroidPath
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -87,6 +85,7 @@ import androidx.compose.ui.util.lerp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.surfaceRim
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.glassRimBrush
@@ -149,27 +148,22 @@ private fun Modifier.externalShadow(
             }
         }
     }
-    val shapePath = remember { Path() }
-    var cachedSize by remember { mutableStateOf(Size.Zero) }
-
-    return drawBehind {
-        val spotColor = spotColorProvider()
-        if (blurPx <= 0.5f || spotColor.alpha <= 0.001f) return@drawBehind
-        if (cachedSize != size) {
-            cachedSize = size
-            val outline = shape.createOutline(size, layoutDirection, this)
-            shapePath.reset()
-            shapePath.addOutline(outline)
-        }
-        shadowPaint.color = spotColor.toArgb()
-
-        clipPath(shapePath, clipOp = ClipOp.Difference) {
-            drawIntoCanvas { canvas ->
-                val native = canvas.nativeCanvas
-                native.save()
-                native.translate(0f, offsetYPx)
-                native.drawPath(shapePath.asAndroidPath(), shadowPaint)
-                native.restore()
+    if (blurPx <= 0.5f) return this
+    return drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val shapePath = Path().apply { addOutline(outline) }
+        onDrawBehind {
+            val spotColor = spotColorProvider()
+            if (spotColor.alpha <= 0.001f) return@onDrawBehind
+            shadowPaint.color = spotColor.toArgb()
+            clipPath(shapePath, clipOp = ClipOp.Difference) {
+                drawIntoCanvas { canvas ->
+                    val native = canvas.nativeCanvas
+                    native.save()
+                    native.translate(0f, offsetYPx)
+                    native.drawPath(shapePath.asAndroidPath(), shadowPaint)
+                    native.restore()
+                }
             }
         }
     }
@@ -208,16 +202,7 @@ internal fun Modifier.homeLiquidGlassSurface(
                 Modifier.background(colors.panel.copy(alpha = fallbackAlpha))
             },
         )
-        .drawWithContent {
-            drawContent()
-            val strokePx = 0.75.dp.toPx().coerceAtLeast(1f)
-            val outline = shape.createOutline(size, layoutDirection, this)
-            drawOutline(
-                outline = outline,
-                brush = rimBrush,
-                style = Stroke(width = strokePx),
-            )
-        }
+        .surfaceRim(shape, rimBrush)
 }
 
 @Composable

@@ -4,7 +4,6 @@ package com.reverie.paint.ui.painting.layers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
@@ -45,7 +45,7 @@ internal fun RealCurvesGraph(
     }
     var selectedIndex by remember(activeChannel) { mutableIntStateOf(-1) }
     val colors = RevoTheme.colors
-    val tabShape = RoundedCornerShape(RevoTheme.corners.sm)
+    val tabShape = PaintCornerShape(RevoTheme.corners.sm)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -101,7 +101,7 @@ internal fun RealCurvesGraph(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi),
         )
 

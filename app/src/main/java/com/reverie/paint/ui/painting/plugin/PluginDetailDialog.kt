@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -101,6 +100,7 @@ import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.home.settingGroupShape
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoSegmentedBar
@@ -148,7 +148,7 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
     var selectedTab by remember(plugin.id) { mutableStateOf(PluginDetailTab.OVERVIEW) }
     val activeTabIndex = tabs.indexOf(selectedTab).let { if (it >= 0) it else 0 }
     val activeTab = tabs[activeTabIndex]
-    val pillShape = RoundedCornerShape(RevoTheme.corners.card)
+    val pillShape = PaintCornerShape(RevoTheme.corners.card)
     val dialogHeight = (LocalWindowInfo.current.containerDpSize.height * 0.82f).coerceAtMost(560.dp)
     val bodyScroll = remember(plugin.id, activeTab) { ScrollState(0) }
 
@@ -314,7 +314,7 @@ private fun OverviewTabContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.error.copy(alpha = 0.12f))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -342,7 +342,7 @@ private fun OverviewTabContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
@@ -360,7 +360,7 @@ private fun OverviewTabContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(16.dp),
         ) {
@@ -382,7 +382,7 @@ private fun OverviewTabContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
@@ -404,7 +404,7 @@ private fun OverviewTabContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -454,7 +454,7 @@ private fun OverviewTabContent(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                        .clip(PaintCornerShape(RevoTheme.corners.xs))
                         .noRippleClickable {
                             runCatching { uriHandler.openUri(manifest.homepage) }
                         }
@@ -495,7 +495,7 @@ private fun OverviewTabContent(
                     manifest.tags.forEach { tag ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                                .clip(PaintCornerShape(RevoTheme.corners.xs))
                                 .background(colors.panel)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
@@ -564,7 +564,7 @@ private fun ActionsTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.warning.copy(alpha = 0.14f))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -588,7 +588,7 @@ private fun ActionsTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -867,7 +867,7 @@ private fun DetailActionGroup(rows: List<DetailActionRowSpec>) {
                         if (!spec.shortcut.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                                    .clip(PaintCornerShape(RevoTheme.corners.xs))
                                     .background(colors.panel)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
@@ -939,7 +939,7 @@ private fun PermissionsTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.warning.copy(alpha = 0.14f))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -964,7 +964,7 @@ private fun PermissionsTabContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -989,7 +989,7 @@ private fun SettingsTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1015,7 +1015,7 @@ private fun SettingsTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.warning.copy(alpha = 0.14f))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1044,7 +1044,7 @@ private fun SettingsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(h.dp)
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi),
             ) {
                 PluginWebViewHost(
@@ -1128,7 +1128,7 @@ private fun SettingsTabContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi)
                     .padding(12.dp),
             ) {

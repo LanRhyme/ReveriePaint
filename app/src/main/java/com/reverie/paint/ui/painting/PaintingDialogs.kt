@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -55,6 +54,7 @@ import com.reverie.paint.core.updateQuickSliderHeight
 import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoHoldToConfirmButton
@@ -75,7 +75,7 @@ private fun PaintingNotice(
     actions: @Composable FlowRowScope.() -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val shape = RoundedCornerShape(RevoTheme.corners.lg)
+    val shape = PaintCornerShape(RevoTheme.corners.lg)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -401,7 +401,7 @@ internal fun BrushImportProgressDialog(
         Column(
             modifier = Modifier
                 .width(280.dp)
-                .clip(RoundedCornerShape(RevoTheme.corners.lg))
+                .clip(PaintCornerShape(RevoTheme.corners.lg))
                 .background(RevoTheme.colors.panel)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

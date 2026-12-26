@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Brush
@@ -65,6 +64,7 @@ import com.reverie.paint.core.updateHomePaletteMode
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.model.Project
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.hslToColor
 import com.reverie.paint.ui.theme.optimalTextColor
@@ -383,7 +383,7 @@ internal fun ColorInspirationCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -500,7 +500,7 @@ internal fun ColorInspirationCard(
             Spacer(Modifier.height(12.dp))
 
             // Coolors 式无缝紧贴色带：色彩直接相邻贴合，直觉判断冷暖与明度对比
-            val stripShape = RoundedCornerShape(Theme.corners.card)
+            val stripShape = PaintCornerShape(Theme.corners.card)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -601,7 +601,7 @@ internal fun TopBrushesCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -720,7 +720,7 @@ internal fun CreationMilestonesCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp),
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),

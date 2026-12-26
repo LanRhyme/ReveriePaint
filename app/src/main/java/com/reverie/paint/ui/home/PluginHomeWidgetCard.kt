@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import com.reverie.paint.ui.painting.plugin.PluginSurfaceLoadingState
 import com.reverie.paint.ui.painting.plugin.PluginWebViewHost
 import com.reverie.paint.ui.painting.plugin.PluginWidgetTreeView
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 
@@ -67,7 +67,7 @@ internal fun PluginHomeWidgetCard(
     isOnScreen: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.corners.panel)
+    val shape = PaintCornerShape(Theme.corners.panel)
     var htmlReloadTick by remember(entry.key) { mutableIntStateOf(0) }
     val refreshLabel = stringResource(R.string.plugin_home_widget_refresh)
     val onRefresh: () -> Unit = {

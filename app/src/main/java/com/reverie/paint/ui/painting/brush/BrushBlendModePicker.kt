@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -55,6 +54,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
@@ -149,7 +149,7 @@ internal fun BrushBlendModeSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
@@ -294,7 +294,7 @@ internal fun BrushBlendModePickerDialog(
                     .fillMaxWidth()
                     .heightIn(max = 680.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .clip(PaintCornerShape(RevoTheme.corners.panel))
                     .background(colors.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
@@ -329,7 +329,7 @@ internal fun BrushBlendModePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp)
-                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                            .clip(PaintCornerShape(RevoTheme.corners.md))
                             .background(colors.panelHi)
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -623,7 +623,7 @@ private fun BlendBadge(text: String, tint: Color) {
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.xs))
+            .clip(PaintCornerShape(RevoTheme.corners.xs))
             .background(tint.copy(alpha = 0.16f))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )

@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,6 +94,7 @@ import com.reverie.paint.ui.home.homeLiquidGlassSurface
 import com.reverie.paint.ui.home.rememberThumbnail
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -587,7 +587,7 @@ private fun Book3dArrangePanel(
 ) {
     val colors = Theme.current
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(Theme.corners.sm)
+    val shape = PaintCornerShape(Theme.corners.sm)
     val cellBounds = remember { mutableStateMapOf<String, Rect>() }
     var panelOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }

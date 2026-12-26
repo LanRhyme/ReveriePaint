@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +43,7 @@ import com.reverie.paint.model.draggedExportArea
 import com.reverie.paint.ui.painting.canvas.activeTouchView
 import com.reverie.paint.ui.painting.canvas.docToScreen
 import com.reverie.paint.ui.painting.canvas.screenToDoc
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -135,7 +135,7 @@ internal fun InfiniteExportOverlay(vm: PaintViewModel, settings: InfiniteExportS
         Row(
             Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(8.dp)
                 .widthIn(max = 440.dp).fillMaxWidth()
-                .background(colors.panel, RoundedCornerShape(RevoTheme.corners.panel))
+                .background(colors.panel, PaintCornerShape(RevoTheme.corners.panel))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,

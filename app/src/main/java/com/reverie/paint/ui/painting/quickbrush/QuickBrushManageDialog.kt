@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -68,6 +67,7 @@ import com.reverie.paint.core.persistQuickBrushState
 import com.reverie.paint.core.toggleFavoriteBrush
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.brush.rememberPresetThumb
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 import androidx.compose.ui.res.pluralStringResource
@@ -105,7 +105,7 @@ fun QuickBrushManageDialog(
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center,
         ) {
-            val dialogShape = RoundedCornerShape(RevoTheme.corners.panel)
+            val dialogShape = PaintCornerShape(RevoTheme.corners.panel)
             Column(
                 modifier = Modifier
                     .widthIn(max = if (isWideScreen) 660.dp else 460.dp)
@@ -367,9 +367,9 @@ private fun QuickBrushStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
-                .border(1.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md))
+                .border(1.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.md))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -395,7 +395,7 @@ private fun QuickBrushStyleSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.panel)
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
@@ -478,9 +478,9 @@ private fun QuickBrushStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
-                .border(1.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md))
+                .border(1.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.md))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -571,9 +571,9 @@ private fun QuickBrushFavoritesSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi.copy(alpha = 0.45f))
-                    .border(1.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.md)),
+                    .border(1.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.md)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(

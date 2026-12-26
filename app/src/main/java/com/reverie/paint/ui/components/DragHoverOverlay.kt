@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import com.reverie.paint.R
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 
 @Composable
@@ -68,12 +68,12 @@ fun DragHoverOverlay(
                 .border(
                     width = 2.5.dp,
                     color = Morandi.accent,
-                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    shape = PaintCornerShape(Theme.corners.dialog),
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(Theme.corners.card),
+                shape = PaintCornerShape(Theme.corners.card),
                 color = Morandi.panel.copy(alpha = 0.96f),
                 border = BorderStroke(1.dp, Morandi.hairline),
                 shadowElevation = 14.dp,

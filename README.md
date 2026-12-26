@@ -71,7 +71,7 @@ The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central 
 
 Point `revoUiPath` at the RevoUI repository root using an absolute path or a path relative to this repository, then omit the property to return to the published version
 
-The published RevoUI 0.1.0 dependency keeps the existing input controls. To try the in-app keypad for canvas dimensions, brush settings, colors, animation and other numeric fields, use a local RevoUI checkout containing both `RevoNumberInput` and `RevoNumberInputPopup`.
+The published RevoUI 0.1.0 dependency keeps the existing input controls and circular corners. To try the in-app keypad and continuous corners, use a local RevoUI checkout containing `RevoNumberInput`, `RevoNumberInputPopup` and `RevoSmoothCornerShape`.
 
 ---
 

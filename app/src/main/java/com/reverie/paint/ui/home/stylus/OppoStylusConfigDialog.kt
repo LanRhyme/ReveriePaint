@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -34,6 +33,7 @@ import com.reverie.paint.core.updateOppoSlideAction
 import com.reverie.paint.core.updateOppoSlideSensitivity
 import com.reverie.paint.core.updateStylusHapticsEnabled
 import com.reverie.paint.core.updateStylusHapticsIntensity
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -77,7 +77,7 @@ internal fun OppoStylusConfigDialog(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .clip(PaintCornerShape(RevoTheme.corners.sm))
                             .background(colors.accent.copy(alpha = 0.15f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {

@@ -56,7 +56,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import android.os.SystemClock
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -114,6 +113,7 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.optimalTextColor
 import dev.chrisbanes.haze.hazeEffect
@@ -445,7 +445,7 @@ fun ReplayPage(vm: PaintViewModel) {
         ) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.lg))
+                    .clip(PaintCornerShape(Theme.corners.lg))
                     .background(Color.Black.copy(alpha = 0.55f))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -858,7 +858,7 @@ fun ReplayPage(vm: PaintViewModel) {
                     Box {
                         val currentSpeedLabel = if (speed % 1f == 0f) "${speed.toInt()}x" else "${String.format(Locale.US, "%.1f", speed)}x"
                         val speedTriggerInteraction = remember { MutableInteractionSource() }
-                        val speedTriggerShape = RoundedCornerShape(Theme.corners.sm)
+                        val speedTriggerShape = PaintCornerShape(Theme.corners.sm)
                         val speedTriggerBg by animateColorAsState(
                             targetValue = if (showSpeedDropdown) colors.accent.copy(alpha = 0.12f) else colors.panelHi.copy(alpha = 0.85f),
                             animationSpec = Motion.exitTween(160),
@@ -960,7 +960,6 @@ fun ReplayPage(vm: PaintViewModel) {
             val totalBytes = remember(frameFiles) { vm.getTimelapseTotalBytes(project) }
             RevoDialogSurface(
                 onDismissRequest = { showClearConfirmDialog = false },
-                shape = RoundedCornerShape(Theme.corners.dialog),
                 modifier = Modifier.widthIn(max = 420.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1033,7 +1032,6 @@ fun ReplayPage(vm: PaintViewModel) {
             RevoDialogSurface(
                 onDismissRequest = { if (!isCompacting) showCompactConfirmDialog = false },
                 dismissOnBackdropTap = !isCompacting,
-                shape = RoundedCornerShape(Theme.corners.dialog),
                 modifier = Modifier.widthIn(max = 420.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1089,7 +1087,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         if (isCompacting) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(Theme.corners.card))
+                                    .clip(PaintCornerShape(Theme.corners.card))
                                     .background(colors.accent.copy(alpha = 0.7f))
                                     .padding(horizontal = 20.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
@@ -1352,7 +1350,7 @@ private fun TimelapseExportSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(RoundedCornerShape(Theme.corners.xs)),
+                            .clip(PaintCornerShape(Theme.corners.xs)),
                         color = colors.accent,
                         trackColor = colors.panelHi,
                     )
@@ -1706,7 +1704,7 @@ private fun TimelapseExportSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(PaintCornerShape(Theme.corners.sm))
                             .clickable { onTriggerClear() }
                             .padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -1748,7 +1746,6 @@ private fun CustomSpeedDialog(
 
     RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Theme.corners.dialog),
         modifier = Modifier.widthIn(max = 400.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1766,7 +1763,7 @@ private fun CustomSpeedDialog(
                 // 倍速徽章展示
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Theme.corners.sm))
+                        .clip(PaintCornerShape(Theme.corners.sm))
                         .background(colors.accent.copy(alpha = 0.15f))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
@@ -1877,7 +1874,7 @@ private fun CustomSpeedDialog(
                     val isSel = (currentVal == p)
                     val pText = if (p % 1f == 0f) "${p.toInt()}x" else "${p}x"
                     val pillInteraction = remember { MutableInteractionSource() }
-                    val pillShape = RoundedCornerShape(Theme.corners.sm)
+                    val pillShape = PaintCornerShape(Theme.corners.sm)
                     Box(
                         modifier = Modifier
                             .weight(1f)

@@ -61,7 +61,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -172,6 +171,7 @@ import com.reverie.paint.ui.dialog.StudioNewsDialog
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassRimBrush
 import dev.chrisbanes.haze.HazeState
@@ -1210,7 +1210,7 @@ internal fun StudioHomeContent(
                         scaleY = 1.03f
                         alpha = 0.94f
                     }
-                    .shadow(22.dp, RoundedCornerShape(Theme.corners.panel)),
+                    .shadow(22.dp, PaintCornerShape(Theme.corners.panel)),
             ) {
                 renderCardBody(activeDragId)
             }
@@ -1327,7 +1327,7 @@ private fun EditableCardSlot(
         }
 
         if (isEditing) {
-            val shape = RoundedCornerShape(Theme.corners.panel)
+            val shape = PaintCornerShape(Theme.corners.panel)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -1402,7 +1402,7 @@ private fun HiddenCardsTray(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1455,7 +1455,7 @@ private fun HiddenCardsTray(
 internal fun StudioGlassSurface(
     colors: AppColors,
     hazeState: HazeState?,
-    shape: Shape = RoundedCornerShape(Theme.corners.panel),
+    shape: Shape = PaintCornerShape(Theme.corners.panel),
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     emphasized: Boolean = false,
@@ -1561,7 +1561,7 @@ private fun StudioGreetingHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .clip(PaintCornerShape(Theme.corners.md))
                     .clickable(onClick = onClickAuthor)
                     .padding(vertical = 2.dp),
             ) {
@@ -1787,7 +1787,7 @@ private fun EaselSpotlightCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(if (isPhone) 12.dp else 16.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -1842,7 +1842,7 @@ private fun EaselSpotlightCard(
         }
 
         val isDark = colors.panel.luminance() < 0.5f
-        val previewShape = RoundedCornerShape(Theme.corners.card)
+        val previewShape = PaintCornerShape(Theme.corners.card)
         val previewInteraction = remember { MutableInteractionSource() }
         val heroPreview = rememberHeroArtworkPreview(heroProject, heroDecodeEdge)
         val matBg = heroPreview?.edgeMatColor ?: colors.panelHi.copy(alpha = 0.45f)
@@ -2011,7 +2011,7 @@ private fun EaselSpotlightCard(
                         items(recentArtworks, key = { it.filePath }) { item ->
                             val selected = item.filePath == heroProject.filePath
                             val thumb = rememberThumbnail(item.previewPath, item.lastModified)
-                            val slotShape = RoundedCornerShape(Theme.corners.xs)
+                            val slotShape = PaintCornerShape(Theme.corners.xs)
                             Box(
                                 modifier = Modifier
                                     .size(if (isPhone) 32.dp else 36.dp)
@@ -2126,7 +2126,7 @@ private fun DailyQuoteCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = if (!isEditing) onCopy else null,
         modifier = modifier.fillMaxWidth(),
@@ -2236,7 +2236,7 @@ private fun DelicateHeatmapCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = if (playing) null else onClick,
         modifier = modifier.fillMaxWidth(),
@@ -2442,7 +2442,7 @@ private fun QuickCanvasCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -2610,7 +2610,7 @@ private fun ShortcutMiniTile(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.card),
+        shape = PaintCornerShape(Theme.corners.card),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp),
         emphasized = highlighted,
         onClick = if (enabled) onClick else null,

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.BuildConfig
 import com.reverie.paint.R
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTextButton
@@ -86,7 +86,7 @@ fun StarPromptDialog(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(PaintCornerShape(Theme.corners.sm))
                     .background(colors.panelHi)
                     .padding(horizontal = 10.dp, vertical = 3.dp),
             ) {
@@ -120,7 +120,7 @@ fun StarPromptDialog(
 
             Spacer(Modifier.height(18.dp))
 
-            val btnShape = RoundedCornerShape(Theme.corners.md)
+            val btnShape = PaintCornerShape(Theme.corners.md)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -87,6 +87,7 @@ import com.reverie.paint.model.AnimationExportModel
 import com.reverie.paint.model.InfiniteExportArea
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
+import com.reverie.paint.ui.theme.paintShape
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -161,7 +162,7 @@ internal fun ExportTabPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RevoTheme.corners.shape(10.dp))
+                        .clip(RevoTheme.corners.paintShape(10.dp))
                         .background(colors.accent.copy(alpha = 0.14f))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -339,7 +340,7 @@ private fun StaticExportSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RevoTheme.corners.shape(14.dp))
+                .clip(RevoTheme.corners.paintShape(14.dp))
                 .background(settingsPanelContainerColor())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -352,7 +353,7 @@ private fun StaticExportSection(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RevoTheme.corners.shape(6.dp))
+                        .clip(RevoTheme.corners.paintShape(6.dp))
                         .background(colors.accent.copy(alpha = 0.14f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
@@ -581,7 +582,7 @@ private fun StaticExportSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .pressScale(templateInteraction, pressedScale = 0.98f)
-                .clip(RevoTheme.corners.shape(12.dp))
+                .clip(RevoTheme.corners.paintShape(12.dp))
                 .background(settingsPanelContainerColor(darkAlpha = if (saveRestricted) 0.35f else 0.6f))
                 .clickable(interactionSource = templateInteraction, indication = null) {
                     if (saveRestricted) {
@@ -597,7 +598,7 @@ private fun StaticExportSection(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RevoTheme.corners.shape(8.dp))
+                    .clip(RevoTheme.corners.paintShape(8.dp))
                     .background(colors.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -652,7 +653,7 @@ private fun StaticExportSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .pressScale(timelapseInteraction, pressedScale = 0.98f)
-                .clip(RevoTheme.corners.shape(12.dp))
+                .clip(RevoTheme.corners.paintShape(12.dp))
                 .background(settingsPanelContainerColor(darkAlpha = 0.6f))
                 .clickable(interactionSource = timelapseInteraction, indication = null) {
                     onClose()
@@ -665,7 +666,7 @@ private fun StaticExportSection(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RevoTheme.corners.shape(8.dp))
+                    .clip(RevoTheme.corners.paintShape(8.dp))
                     .background(colors.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -755,9 +756,9 @@ private fun SaveAsTemplateDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .clip(RevoTheme.corners.shape(18.dp))
+                    .clip(RevoTheme.corners.paintShape(18.dp))
                     .background(colors.panel)
-                    .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(18.dp))
+                    .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(18.dp))
                     .padding(22.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -781,9 +782,9 @@ private fun SaveAsTemplateDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .clip(RevoTheme.corners.shape(8.dp))
+                                .clip(RevoTheme.corners.paintShape(8.dp))
                                 .background(fieldColor)
-                                .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(8.dp))
+                                .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 13.sp),
@@ -806,7 +807,7 @@ private fun SaveAsTemplateDialog(
                                 val isSel = !isCustomCat && selectedCategory == cat
                                 Box(
                                     modifier = Modifier
-                                        .clip(RevoTheme.corners.shape(6.dp))
+                                        .clip(RevoTheme.corners.paintShape(6.dp))
                                         .background(if (isSel) colors.accent.copy(alpha = 0.18f) else fieldColor)
                                         .clickable {
                                             isCustomCat = false
@@ -825,7 +826,7 @@ private fun SaveAsTemplateDialog(
                             val isCustomSel = isCustomCat
                             Box(
                                 modifier = Modifier
-                                    .clip(RevoTheme.corners.shape(6.dp))
+                                    .clip(RevoTheme.corners.paintShape(6.dp))
                                     .background(if (isCustomSel) colors.accent.copy(alpha = 0.18f) else fieldColor)
                                     .clickable { isCustomCat = true }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -845,9 +846,9 @@ private fun SaveAsTemplateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(34.dp)
-                                    .clip(RevoTheme.corners.shape(8.dp))
+                                    .clip(RevoTheme.corners.paintShape(8.dp))
                                     .background(fieldColor)
-                                    .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(8.dp))
+                                    .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(8.dp))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 singleLine = true,
                                 textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 12.sp),
@@ -879,9 +880,9 @@ private fun SaveAsTemplateDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .clip(RevoTheme.corners.shape(8.dp))
+                                .clip(RevoTheme.corners.paintShape(8.dp))
                                 .background(fieldColor)
-                                .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(8.dp))
+                                .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 13.sp),
@@ -1111,7 +1112,7 @@ private fun AnimationExportSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RevoTheme.corners.shape(14.dp))
+                .clip(RevoTheme.corners.paintShape(14.dp))
                 .background(settingsPanelContainerColor())
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1119,7 +1120,7 @@ private fun AnimationExportSection(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RevoTheme.corners.shape(6.dp))
+                    .clip(RevoTheme.corners.paintShape(6.dp))
                     .background(colors.accent.copy(alpha = 0.14f))
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
@@ -1161,7 +1162,7 @@ private fun AnimationExportSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RevoTheme.corners.shape(14.dp))
+                .clip(RevoTheme.corners.paintShape(14.dp))
                 .background(settingsPanelContainerColor())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1190,7 +1191,7 @@ private fun AnimationExportSection(
                         val isSel = scaleRatio == ratio
                         Box(
                             modifier = Modifier
-                                .clip(RevoTheme.corners.shape(6.dp))
+                                .clip(RevoTheme.corners.paintShape(6.dp))
                                 .background(if (isSel) colors.accent else colors.panel)
                                 .clickable { scaleRatio = ratio }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1256,7 +1257,7 @@ private fun AnimationExportSection(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RevoTheme.corners.shape(6.dp))
+                                .clip(RevoTheme.corners.paintShape(6.dp))
                                 .background(if (isSel) colors.accent else colors.panel)
                                 .clickable { rangeMode = mode }
                                 .padding(horizontal = 4.dp, vertical = 5.dp),
@@ -1278,7 +1279,7 @@ private fun AnimationExportSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RevoTheme.corners.shape(8.dp))
+                            .clip(RevoTheme.corners.paintShape(8.dp))
                             .background(colors.panel)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1323,7 +1324,7 @@ private fun AnimationExportSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RevoTheme.corners.shape(8.dp))
+                        .clip(RevoTheme.corners.paintShape(8.dp))
                         .background(colors.panel.copy(alpha = 0.5f))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1398,7 +1399,7 @@ private fun AnimationExportSection(
                         if (exportBgColor != null) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RevoTheme.corners.shape(6.dp))
+                                    .clip(RevoTheme.corners.paintShape(6.dp))
                                     .background(colors.panel)
                                     .clickable { exportBgColor = null }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1690,9 +1691,9 @@ private fun AnimationExportSection(
             Column(
                 modifier = Modifier
                     .width(260.dp)
-                    .clip(RevoTheme.corners.shape(16.dp))
+                    .clip(RevoTheme.corners.paintShape(16.dp))
                     .background(settingsPanelContainerColor(darkAlpha = 1f))
-                    .border(1.dp, colors.hairline, RevoTheme.corners.shape(16.dp))
+                    .border(1.dp, colors.hairline, RevoTheme.corners.paintShape(16.dp))
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1776,7 +1777,7 @@ private fun FrameStepper(
         Box(
             modifier = Modifier
                 .size(24.dp)
-                .clip(RevoTheme.corners.shape(4.dp))
+                .clip(RevoTheme.corners.paintShape(4.dp))
                 .background(settingsPanelContainerColor(darkAlpha = 1f))
                 .clickable(enabled = value > min) { onValueChange(value - 1) },
             contentAlignment = Alignment.Center,
@@ -1798,7 +1799,7 @@ private fun FrameStepper(
         Box(
             modifier = Modifier
                 .size(24.dp)
-                .clip(RevoTheme.corners.shape(4.dp))
+                .clip(RevoTheme.corners.paintShape(4.dp))
                 .background(settingsPanelContainerColor(darkAlpha = 1f))
                 .clickable(enabled = value < max) { onValueChange(value + 1) },
             contentAlignment = Alignment.Center,

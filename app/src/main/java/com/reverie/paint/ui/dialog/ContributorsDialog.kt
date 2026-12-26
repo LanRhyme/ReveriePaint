@@ -19,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -222,7 +221,7 @@ fun ContributorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .revoDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panel)
+                .revoDialogSurface(containerColor = Morandi.panel)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(

@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.LargeBitmapTilingPolicy
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.optimalTextColor
 import kotlin.math.max
@@ -453,7 +453,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .toggleable(dontRemindAgainChecked, role = Role.Checkbox) { dontRemindAgainChecked = it }
                         .padding(vertical = 4.dp),
                 ) {
@@ -594,7 +594,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
 
         vm.currentFolder?.takeIf { it.isFolder }?.let { folder ->
             Row(
-                modifier = Modifier.background(colors.panel, RoundedCornerShape(RevoTheme.corners.md))
+                modifier = Modifier.background(colors.panel, PaintCornerShape(RevoTheme.corners.md))
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -617,7 +617,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             enter = RevoTheme.motion.expandEnter(),
             exit = RevoTheme.motion.collapseExit(),
         ) {
-            val collabBannerShape = RoundedCornerShape(RevoTheme.corners.lg)
+            val collabBannerShape = PaintCornerShape(RevoTheme.corners.lg)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -836,7 +836,7 @@ private fun PaperCanvasPreview(
     val context = LocalContext.current
     val ratioLabel = remember(widthVal, heightVal, context) { getAspectRatioLabel(widthVal, heightVal, context) }
     Row(
-        Modifier.fillMaxWidth().background(colors.panel, RoundedCornerShape(RevoTheme.corners.card))
+        Modifier.fillMaxWidth().background(colors.panel, PaintCornerShape(RevoTheme.corners.card))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -844,7 +844,7 @@ private fun PaperCanvasPreview(
         PaperThumbnail(
             widthVal, heightVal,
             modifier = Modifier.weight(0.38f).height(110.dp)
-                .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.md)).padding(14.dp),
+                .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.md)).padding(14.dp),
             highlighted = true,
             infinite = infinite,
         )
@@ -910,7 +910,7 @@ private fun PaperThumbnail(width: Int, height: Int, modifier: Modifier, highligh
         val paperHeight by animateDpAsState(
             minOf(maxHeight, maxWidth / ratio), RevoTheme.motion.enterSpring(), label = "paperHeight",
         )
-        val shape = RoundedCornerShape(RevoTheme.corners.xs)
+        val shape = PaintCornerShape(RevoTheme.corners.xs)
         Box(
             Modifier.size(paperWidth.coerceAtLeast(2.dp), paperHeight.coerceAtLeast(2.dp))
                 .background(ink.copy(alpha = if (highlighted) 0.18f else 0.08f), shape)
@@ -937,7 +937,7 @@ private fun CanvasDimensionsCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(PaintCornerShape(RevoTheme.corners.lg))
             .background(colors.panel)
             .padding(16.dp)
     ) {
@@ -1026,7 +1026,7 @@ private fun CanvasDimensionsCard(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(colors.panelHi)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1075,7 +1075,7 @@ private fun CanvasDimensionsCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(if (isSelected) colors.accent else colors.panelHi)
                         .clickable { onPpiChange(ppiOption.toString()) }
                         .padding(vertical = 6.dp),
@@ -1174,7 +1174,7 @@ private fun CanvasPerformanceWarningBanner(
     modifier: Modifier = Modifier
 ) {
     val warnColor = RevoTheme.colors.warning
-    val bannerShape = RoundedCornerShape(RevoTheme.corners.md)
+    val bannerShape = PaintCornerShape(RevoTheme.corners.md)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1230,7 +1230,7 @@ private fun CanvasPresetCard(
             .fillMaxWidth()
             .semantics { selected = isSelected }
             .pressScale(itemSource, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(PaintCornerShape(RevoTheme.corners.lg))
             .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.panel)
             .clickable(interactionSource = itemSource, indication = LocalIndication.current) { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -1239,7 +1239,7 @@ private fun CanvasPresetCard(
         PaperThumbnail(
             item.width, item.height,
             modifier = Modifier.size(44.dp)
-                .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.md)).padding(8.dp),
+                .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.md)).padding(8.dp),
             highlighted = isSelected,
             infinite = item.isInfinite,
         )
@@ -1267,7 +1267,7 @@ private fun CanvasPresetCard(
                 } else if (isLargePreset) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                            .clip(PaintCornerShape(RevoTheme.corners.xs))
                             .background(colors.warning.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {

@@ -7,7 +7,6 @@ package com.reverie.paint.ui.dialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
@@ -60,7 +59,6 @@ fun CrashRecoveryDialog(
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),

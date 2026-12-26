@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.DisposableEffect
 import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,7 +56,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -534,7 +534,7 @@ internal fun LayerRow(
                         .padding(start = 32.dp)
                         .width(3.dp)
                         .height(24.dp)
-                        .clip(RoundedCornerShape(topEnd = Theme.corner(1.5.dp), bottomEnd = Theme.corner(1.5.dp)))
+                        .clip(PaintCornerShape(topEnd = Theme.corner(1.5.dp), bottomEnd = Theme.corner(1.5.dp)))
                         .background(Morandi.accent),
                 )
             }

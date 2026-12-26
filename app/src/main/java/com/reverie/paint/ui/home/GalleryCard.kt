@@ -27,19 +27,16 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -56,8 +53,10 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.surfaceRim
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import kotlinx.coroutines.Dispatchers
@@ -199,7 +198,7 @@ internal fun ArtworkThumbnailBox(
     )
 
     val isDark = colors.isDarkTheme()
-    val artShape = RoundedCornerShape(Theme.corners.md)
+    val artShape = PaintCornerShape(Theme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val backdropColor = if (thumb != null) {
         if (isDark) colors.panelHi else Color.White
@@ -242,18 +241,6 @@ internal fun ArtworkThumbnailBox(
                 .clip(artShape)
                 .liquidSheen(trigger = isSelected)
                 .background(backdropColor)
-                .drawWithContent {
-                    drawContent()
-                    if (!isMergeTarget && !isMergePending && cardRingWidth <= 0.dp) {
-                        val strokePx = 0.75.dp.toPx()
-                        val outline = artShape.createOutline(size, layoutDirection, this)
-                        drawOutline(
-                            outline = outline,
-                            brush = hairlineBrush,
-                            style = Stroke(width = strokePx),
-                        )
-                    }
-                }
                 .then(
                     if (isMergeTarget) {
                         Modifier.border(2.5.dp, colors.accent, artShape)
@@ -262,7 +249,7 @@ internal fun ArtworkThumbnailBox(
                     } else if (cardRingWidth > 0.dp) {
                         Modifier.border(cardRingWidth, colors.accent, artShape)
                     } else {
-                        Modifier
+                        Modifier.surfaceRim(artShape, hairlineBrush)
                     },
                 ),
             contentAlignment = Alignment.Center,
@@ -509,7 +496,7 @@ internal fun FolderThumbnailBox(
     val ratio2 = item2?.previewAspect(thumb2?.width, thumb2?.height, ratio0)?.coerceIn(0.72f, 1.38f) ?: ratio0
 
     val isDark = colors.isDarkTheme()
-    val stackShape = RoundedCornerShape(Theme.corners.md)
+    val stackShape = PaintCornerShape(Theme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val backHairlineColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
     val back1Fill = if (isDark) blendColors(colors.panelHi, Color.White, 0.08f) else blendColors(colors.panel, Color.Black, 0.07f)
@@ -622,18 +609,6 @@ internal fun FolderThumbnailBox(
                 .clip(stackShape)
                 .liquidSheen(trigger = isSelected)
                 .background(frontFill)
-                .drawWithContent {
-                    drawContent()
-                    if (finalRingWidth <= 0.dp) {
-                        val strokePx = 0.75.dp.toPx()
-                        val outline = stackShape.createOutline(size, layoutDirection, this)
-                        drawOutline(
-                            outline = outline,
-                            brush = hairlineBrush,
-                            style = Stroke(width = strokePx),
-                        )
-                    }
-                }
                 .then(
                     if (finalRingWidth > 0.dp) {
                         Modifier.border(
@@ -642,7 +617,7 @@ internal fun FolderThumbnailBox(
                             shape = stackShape,
                         )
                     } else {
-                        Modifier
+                        Modifier.surfaceRim(stackShape, hairlineBrush)
                     },
                 ),
             contentAlignment = Alignment.Center,
@@ -655,7 +630,7 @@ internal fun FolderThumbnailBox(
                     modifier = Modifier.fillMaxSize(item0.thumbnailFraction),
                 )
             } else {
-                val innerFolderShape = RoundedCornerShape(Theme.corners.sm)
+                val innerFolderShape = PaintCornerShape(Theme.corners.sm)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

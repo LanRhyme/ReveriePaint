@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,6 +85,7 @@ import com.reverie.paint.model.plugin.PluginWidgetToggle
 import com.reverie.paint.model.plugin.PluginWidgetTree
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoChip
@@ -266,7 +266,7 @@ internal fun PluginWidgetNodeView(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi.copy(alpha = 0.45f))
                     .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -411,7 +411,7 @@ internal fun PluginWidgetNodeView(
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .then(
                         if (enabled) Modifier.clickable { onPickColor(node) }
                         else Modifier,
@@ -434,9 +434,9 @@ internal fun PluginWidgetNodeView(
                     Spacer(
                         modifier = Modifier
                             .size(20.dp)
-                            .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                            .clip(PaintCornerShape(RevoTheme.corners.xs))
                             .background(parseWidgetColor(node.value) ?: Color.Transparent)
-                            .border(0.75.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.xs)),
+                            .border(0.75.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.xs)),
                     )
                 }
             }
@@ -466,7 +466,7 @@ internal fun PluginWidgetNodeView(
                         Box(
                             modifier = Modifier
                                 .size(22.dp)
-                                .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                                .clip(PaintCornerShape(RevoTheme.corners.xs))
                                 .background(colors.accent.copy(alpha = 0.16f))
                                 .then(
                                     if (enabled) Modifier.clickable { onAction(node.id, draft) }
@@ -539,7 +539,7 @@ internal fun PluginWidgetNodeView(
                 Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(bg)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
@@ -594,12 +594,12 @@ internal fun PluginWidgetNodeView(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(22.dp)
-                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                                         .background(parseWidgetColor(hex) ?: Color.Transparent)
                                         .border(
                                             width = if (isSel) 2.dp else 0.75.dp,
                                             color = if (isSel) colors.accent else colors.hairline,
-                                            shape = RoundedCornerShape(RevoTheme.corners.sm),
+                                            shape = PaintCornerShape(RevoTheme.corners.sm),
                                         )
                                         .then(
                                             if (enabled) Modifier.clickable { onAction(node.id, idx) }

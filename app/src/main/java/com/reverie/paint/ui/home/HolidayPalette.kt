@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -30,6 +29,7 @@ import com.reverie.paint.model.HolidayGiftAction
 import com.reverie.paint.model.StudioHoliday
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -106,7 +106,7 @@ internal fun HolidayPalette(
                 if (!inBoard) {
                     HolidayPixelCanvas(scene, colors, 17, Modifier.fillMaxWidth().height(96.dp))
                 }
-                Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(RevoTheme.corners.md))) {
+                Row(Modifier.fillMaxWidth().height(42.dp).clip(PaintCornerShape(RevoTheme.corners.md))) {
                     scene.inks.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it)) }
                 }
                 if (day == StudioHoliday.CHRISTMAS && vm.uiAnimationSpeed != UiAnimationSpeed.OFF) {

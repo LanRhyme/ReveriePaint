@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +55,7 @@ import com.reverie.paint.core.updatePluginDialogValue
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -95,7 +95,7 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     contentDescription = null,
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.xs)),
+                        .clip(PaintCornerShape(RevoTheme.corners.xs)),
                 )
                 Spacer(Modifier.width(8.dp))
             }

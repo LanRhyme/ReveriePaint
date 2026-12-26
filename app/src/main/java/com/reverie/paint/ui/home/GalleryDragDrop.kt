@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +41,7 @@ import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import kotlinx.coroutines.delay
@@ -67,7 +67,7 @@ internal fun FloatingDragProxy(
     val density = LocalDensity.current
     val halfSizePx = with(density) { (dragCardSize / 2).toPx() }
     val isDark = colors.isDarkTheme()
-    val proxyShape = RoundedCornerShape(Theme.corners.md)
+    val proxyShape = PaintCornerShape(Theme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val aspectRatio = project.previewAspect(thumb?.width, thumb?.height).coerceIn(0.65f, 1.55f)
 

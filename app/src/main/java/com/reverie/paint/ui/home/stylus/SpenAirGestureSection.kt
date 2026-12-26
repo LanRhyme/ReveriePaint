@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import com.reverie.paint.core.resetSpenAirBindings
 import com.reverie.paint.core.spenAirBindingFor
 import com.reverie.paint.core.updateSpenAirBinding
 import com.reverie.paint.model.SpenAirGesture
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 /** 隔空挥动手势标签 (仅 6 个 motion 手势, 笔键类 CLICK/DOUBLE_CLICK 不在此区展示) */
@@ -78,7 +78,7 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.accent.copy(alpha = 0.08f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
@@ -120,7 +120,7 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .clickable { vm.resetSpenAirBindings() }
             .padding(vertical = 11.dp),

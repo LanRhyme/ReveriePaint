@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import com.reverie.paint.core.updateXiaomiSlideAction
 import com.reverie.paint.core.updateXiaomiSlideSensitivity
 import com.reverie.paint.core.updateXiaomiSqueezeAction
 import com.reverie.paint.core.xiaomiPencilModel
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -86,7 +86,7 @@ internal fun XiaomiStylusConfigDialog(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .clip(PaintCornerShape(RevoTheme.corners.sm))
                             .background(if (isPro || isFocus) colors.accent.copy(alpha = 0.2f) else colors.panel)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -218,7 +218,7 @@ internal fun XiaomiStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

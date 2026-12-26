@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -95,6 +94,7 @@ import com.reverie.paint.ui.painting.layers.resolveDisplayDropSlot
 import com.reverie.paint.ui.painting.layers.resolveLayerDropTarget
 import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
@@ -961,7 +961,12 @@ fun QuickLayerWindow(
                                                     .align(Alignment.CenterStart)
                                                     .width(2.5.dp)
                                                     .height(20.dp)
-                                                    .clip(RoundedCornerShape(topEnd = Theme.corner(1.5.dp), bottomEnd = Theme.corner(1.5.dp)))
+                                                    .clip(
+                                                        PaintCornerShape(
+                                                            topEnd = Theme.corner(1.5.dp),
+                                                            bottomEnd = Theme.corner(1.5.dp),
+                                                        ),
+                                                    )
                                                     .background(if (layer.colorLabel > 0) labelColor else Morandi.accent),
                                             )
                                         }

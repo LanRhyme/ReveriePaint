@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -57,6 +56,7 @@ import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.runPluginConsole
 import com.reverie.paint.core.selectPluginConsolePlugin
 import com.reverie.paint.core.showActionToast
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoMotion
@@ -142,7 +142,7 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 96.dp, max = 180.dp)
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(fieldColor)
                     .padding(12.dp),
             ) {
@@ -220,7 +220,7 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 100.dp, max = 240.dp)
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(fieldColor)
                     .padding(12.dp),
             ) {

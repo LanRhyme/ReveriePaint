@@ -10,7 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import com.reverie.paint.model.InlinePart
 import com.reverie.paint.model.InlineStyleType
 import com.reverie.paint.model.MarkdownBlock
 import com.reverie.paint.model.MarkdownParser
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import java.util.Locale
 
@@ -105,7 +105,7 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Theme.corners.xs))
+                        .clip(PaintCornerShape(Theme.corners.xs))
                         .background(colors.accent.copy(alpha = 0.16f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
@@ -130,7 +130,7 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
                     modifier = Modifier
                         .width(3.dp)
                         .height(13.dp)
-                        .clip(RoundedCornerShape(Theme.corners.xs))
+                        .clip(PaintCornerShape(Theme.corners.xs))
                         .background(colors.accent),
                 )
                 Text(
@@ -209,7 +209,7 @@ private fun MarkdownBlockQuote(
             modifier = Modifier
                 .width(3.dp)
                 .height(18.dp)
-                .clip(RoundedCornerShape(Theme.corners.xs))
+                .clip(PaintCornerShape(Theme.corners.xs))
                 .background(colors.subText.copy(alpha = 0.45f)),
         )
         Spacer(Modifier.width(8.dp))
@@ -229,7 +229,7 @@ private fun MarkdownCodeBlock(block: MarkdownBlock.CodeBlock) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.sm))
+            .clip(PaintCornerShape(Theme.corners.sm))
             .background(colors.panel.copy(alpha = 0.7f))
             .padding(8.dp),
     ) {

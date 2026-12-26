@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -58,6 +57,8 @@ import com.reverie.paint.core.UpdateManager
 import com.reverie.paint.ui.dialog.ChangelogDialog
 import com.reverie.paint.ui.dialog.ContributorsDialog
 import com.reverie.paint.ui.dialog.SponsorsDialog
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.sin
 import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoColors
@@ -116,7 +117,7 @@ fun AboutSettingsSubPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (compact) 110.dp else 135.dp)
-                .clip(RevoTheme.corners.shape(22.dp))
+                .clip(RevoTheme.corners.paintShape(22.dp))
                 .background(colors.panel),
         ) {
             // Painterly fluid acrylic & watercolor waves
@@ -420,7 +421,6 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
 
     RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(RevoTheme.corners.dialog),
         containerColor = colors.panel,
         modifier = Modifier.height(520.dp),
     ) {
@@ -507,7 +507,7 @@ private fun OssLibraryRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .clickable(onClick = onOpen)
             .padding(12.dp),
@@ -529,7 +529,7 @@ private fun OssLibraryRow(
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                        .clip(PaintCornerShape(RevoTheme.corners.xs))
                         .background(colors.panel)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -576,7 +576,6 @@ private fun DisclaimerDialog(onDismiss: () -> Unit) {
 
     RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(RevoTheme.corners.dialog),
         containerColor = colors.panel,
         modifier = Modifier.height(520.dp),
     ) {
@@ -607,7 +606,7 @@ private fun DisclaimerDialog(onDismiss: () -> Unit) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                                .clip(PaintCornerShape(RevoTheme.corners.md))
                                 .background(colors.panelHi)
                                 .padding(14.dp),
                         ) {

@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +68,7 @@ import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.painting.panels.ToolFloatSlider
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import java.util.Locale
@@ -263,7 +263,7 @@ private fun PluginParamControl(
                     fontSize = 12.sp,
                 )
                 Spacer(Modifier.width(10.dp))
-                val shape = RoundedCornerShape(RevoTheme.corners.sm)
+                val shape = PaintCornerShape(RevoTheme.corners.sm)
                 Box(
                     modifier = Modifier.size(26.dp).clip(shape)
                         .background(Color(argb))
@@ -354,7 +354,7 @@ private fun PluginPointPad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp)
-                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .onSizeChanged { size = it }
                 .pointerInput(minX, maxX, minY, maxY) {
@@ -492,7 +492,7 @@ internal fun CompactPluginParamList(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .clip(PaintCornerShape(RevoTheme.corners.sm))
                             .clickable { onPickColor(def.key) }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -516,9 +516,9 @@ internal fun CompactPluginParamList(
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                                     .background(Color(argb))
-                                    .border(0.75.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.sm)),
+                                    .border(0.75.dp, colors.hairline, PaintCornerShape(RevoTheme.corners.sm)),
                             )
                         }
                     }
@@ -612,7 +612,7 @@ private fun CompactPluginPointPad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(96.dp)
-                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .clip(PaintCornerShape(RevoTheme.corners.sm))
                 .background(colors.panelHi)
                 .onSizeChanged { size = it }
                 .pointerInput(minX, maxX, minY, maxY) {

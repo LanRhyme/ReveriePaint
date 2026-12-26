@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +48,7 @@ import com.reverie.paint.model.Project
 import com.reverie.paint.model.TimelapseStorage
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -89,7 +89,6 @@ internal fun NewFolderDialog(
                 .width(328.dp)
                 .imePadding()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -106,7 +105,7 @@ internal fun NewFolderDialog(
                     value = folderName,
                     onValueChange = onFolderNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(Theme.corners.md),
+                    shape = PaintCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     placeholder = { Text(stringResource(R.string.home_dialog_folder_name_hint), color = colors.subText) },
@@ -170,7 +169,6 @@ internal fun RenameProjectDialog(
                 .width(328.dp)
                 .imePadding()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -187,7 +185,7 @@ internal fun RenameProjectDialog(
                     value = name,
                     onValueChange = onNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(Theme.corners.md),
+                    shape = PaintCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     isError = errorText != null,
@@ -263,7 +261,6 @@ internal fun MoveProjectDialog(
             modifier = Modifier
                 .width(328.dp)
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -547,7 +544,6 @@ internal fun ChooseFolderCoverDialog(
                         onClick = {},
                     )
                     .revoDialogSurface(
-                        shape = RoundedCornerShape(Theme.corners.dialog),
                         containerColor = colors.panel,
                     )
                     .padding(22.dp),
@@ -614,7 +610,7 @@ internal fun ChooseFolderCoverDialog(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(Theme.corners.md))
+                                        .clip(PaintCornerShape(Theme.corners.md))
                                         .clickable {
                                             onSelectCover(item)
                                             onDismiss()
@@ -792,7 +788,6 @@ internal fun ProjectDetailsDialog(
                 .heightIn(max = 600.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(20.dp),
@@ -807,7 +802,7 @@ internal fun ProjectDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val thumbShape = RoundedCornerShape(Theme.corners.md)
+                    val thumbShape = PaintCornerShape(Theme.corners.md)
                     Box(
                         modifier = Modifier
                             .size(64.dp)
@@ -922,7 +917,7 @@ internal fun ProjectDetailsDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // Detail Items Card
-                val detailCardShape = RoundedCornerShape(Theme.corners.lg)
+                val detailCardShape = PaintCornerShape(Theme.corners.lg)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

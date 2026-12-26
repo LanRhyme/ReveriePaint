@@ -16,7 +16,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -96,9 +98,9 @@ internal fun Modifier.reportUiSlot(vm: PaintViewModel?, slot: UiPanelSlot): Modi
  *
  * 必须在 `.reportUiSlot(vm, slot).shadow(elevation, shape).clip(shape)` 之后调用：
  * - 外层 `.shadow` 不受本修饰符影响，保持 100% 阴影；
- * - `EVADING` 态卸载 `hazeChild` 实时模糊，通过 `drawWithContent` 将面板底色
+ * - `EVADING` 态卸载 `hazeChild` 实时模糊，通过 `drawBehind` 将面板底色
  *   平滑过渡到 50%；
- * - `drawWithContent` 在内容之上以 100% 不透明度绘制 1.dp 面板边框，保留清晰轮廓。
+ * - `surfaceRim` 缓存面板边框轮廓，避让动画只更新透明度。
  *
  * 与 [evadablePanelContent] 共享 [PaintViewModel.slotEvadeAlpha] 同一个 Animatable。
  */
@@ -137,7 +139,8 @@ internal fun Modifier.evadablePanelSurface(
     }
     this
         .then(hazeModifier)
-        .drawWithContent {
+        .then(if (drawBorder) Modifier.surfaceRim(shape, rimBrush) { evadeAlpha.value } else Modifier)
+        .drawBehind {
             val factor = evadeAlpha.value
             if (!useHaze || factor < 0.999f) {
                 val bgAlpha = if (!useHaze) {
@@ -151,18 +154,21 @@ internal fun Modifier.evadablePanelSurface(
                     drawRect(color = panelColor.copy(alpha = bgAlpha))
                 }
             }
-            drawContent()
-            if (drawBorder) {
-                val strokePx = 0.75.dp.toPx().coerceAtLeast(1f)
-                val outline = shape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    brush = rimBrush,
-                    alpha = evadeAlpha.value,
-                    style = Stroke(width = strokePx),
-                )
-            }
         }
+}
+
+/** Cache the outline and stroke while the contents or opacity animate. */
+internal fun Modifier.surfaceRim(
+    shape: Shape,
+    brush: Brush,
+    alpha: () -> Float = { 1f },
+): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val stroke = Stroke(width = 0.75.dp.toPx().coerceAtLeast(1f))
+    onDrawWithContent {
+        drawContent()
+        drawOutline(outline, brush, alpha = alpha(), style = stroke)
+    }
 }
 
 /**

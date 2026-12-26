@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material3.Icon
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.telemetry.TelemetryPrefs
 import com.reverie.paint.core.telemetry.TelemetryReporter
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 
 /**
@@ -64,9 +64,9 @@ fun TelemetryNoticeBar(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.lg))
+            .clip(PaintCornerShape(Theme.corners.lg))
             .background(colors.panel.copy(alpha = 0.9f))
-            .border(1.dp, colors.hairline, RoundedCornerShape(Theme.corners.lg))
+            .border(1.dp, colors.hairline, PaintCornerShape(Theme.corners.lg))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -113,7 +113,7 @@ fun TelemetryNoticeBar(modifier: Modifier = Modifier) {
                 fontSize = 12.sp,
                 color = colors.subText,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(PaintCornerShape(Theme.corners.sm))
                     .clickable { dismiss(disableUpload = true) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )
@@ -123,7 +123,7 @@ fun TelemetryNoticeBar(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Medium,
                 color = colors.accent,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(PaintCornerShape(Theme.corners.sm))
                     .clickable { dismiss(disableUpload = false) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )

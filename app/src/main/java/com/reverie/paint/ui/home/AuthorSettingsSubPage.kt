@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -60,6 +59,7 @@ import com.reverie.paint.core.switchAuthorProfile
 import com.reverie.paint.core.updateAuthorProfile
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.AuthorProfilePreset
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoChevronIcon
@@ -254,7 +254,6 @@ internal fun AuthorSettingsSubPage(
         var newPresetName by remember { mutableStateOf("") }
         RevoDialogSurface(
             onDismissRequest = { showCreatePresetDialog = false },
-            shape = RoundedCornerShape(RevoTheme.corners.dialog),
             modifier = Modifier.widthIn(max = 360.dp),
         ) {
             Text(
@@ -484,7 +483,6 @@ private fun AuthorPresetManageDialog(
 
     RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(RevoTheme.corners.dialog),
         modifier = Modifier.widthIn(max = 420.dp),
     ) {
         Text(
@@ -501,7 +499,7 @@ private fun AuthorPresetManageDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val presetRowShape = RoundedCornerShape(RevoTheme.corners.md)
+            val presetRowShape = PaintCornerShape(RevoTheme.corners.md)
             vm.authorProfilePresets.forEach { preset ->
                 val isActive = preset.id == vm.activeAuthorProfileId
                 Row(
@@ -590,7 +588,6 @@ private fun AuthorPresetManageDialog(
         val target = presetToRename!!
         RevoDialogSurface(
             onDismissRequest = { presetToRename = null },
-            shape = RoundedCornerShape(RevoTheme.corners.dialog),
             modifier = Modifier.widthIn(max = 360.dp),
         ) {
             Text(

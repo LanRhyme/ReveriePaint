@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,6 +58,7 @@ import com.reverie.paint.model.CollabPublicRoom
 import com.reverie.paint.model.CollabRole
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -82,7 +82,7 @@ internal fun CollabCanvasHud(
     val collab = vm.collab
     if (!collab.isActive) return
     val colors = Theme.current
-    val pillShape = RoundedCornerShape(RevoTheme.corners.md)
+    val pillShape = PaintCornerShape(RevoTheme.corners.md)
 
     Column(
         modifier = modifier
@@ -317,7 +317,7 @@ internal fun CollabConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val dialogShape = RoundedCornerShape(RevoTheme.corners.lg)
+    val dialogShape = PaintCornerShape(RevoTheme.corners.lg)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -373,7 +373,7 @@ internal fun CollabLockedRoomPasswordDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val dialogShape = RoundedCornerShape(RevoTheme.corners.lg)
+    val dialogShape = PaintCornerShape(RevoTheme.corners.lg)
     var pw by remember(room.roomCode) { mutableStateOf("") }
     var pwVisible by remember { mutableStateOf(false) }
 

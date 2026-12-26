@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +61,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.launch
 import com.reverie.paint.core.postponeSponsorPrompt
@@ -183,7 +183,7 @@ fun SponsorPromptDialog(
                 )
         )
 
-        val dialogShape = RoundedCornerShape(Theme.corners.dialog)
+        val dialogShape = PaintCornerShape(Theme.corners.dialog)
         BoxWithConstraints(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
@@ -554,7 +554,7 @@ fun SponsorPromptDialog(
                     }
 
                     // Compact Milestone Badges
-                    val compactCardShape = RoundedCornerShape(Theme.corners.md)
+                    val compactCardShape = PaintCornerShape(Theme.corners.md)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

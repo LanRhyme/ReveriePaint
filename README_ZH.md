@@ -71,7 +71,7 @@ Android 应用通过 Kotlin Multiplatform 模块 `:workspace-core` 处理面板�
 
 `revoUiPath` 指向 RevoUI 仓库根目录，支持绝对路径和相对本仓库根目录的路径，移除该参数即可切回发布版
 
-默认依赖 RevoUI 0.1.0，保留原有输入方式。体验画布尺寸、笔刷、颜色、动画等数值输入器时，请使用包含 `RevoNumberInput` 和 `RevoNumberInputPopup` 的 RevoUI 源码联调。
+默认依赖 RevoUI 0.1.0，保留原有输入方式和普通圆角。体验数字键盘和连续圆角时，请使用包含 `RevoNumberInput`、`RevoNumberInputPopup` 和 `RevoSmoothCornerShape` 的 RevoUI 源码联调。
 
 ---
 

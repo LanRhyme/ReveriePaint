@@ -78,6 +78,7 @@ import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginWidgetCanvas
 import com.reverie.paint.model.plugin.PluginWidgetImage
 import com.reverie.paint.model.plugin.PluginWidgetTreeParser
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -99,7 +100,7 @@ internal fun PluginWidgetCanvasView(
     val colors = Theme.current
     val density = LocalDensity.current
     val bgColor = node.background?.let { parseCanvasHexColor(it) } ?: colors.panelHi
-    val shape = RoundedCornerShape(Theme.corners.md)
+    val shape = PaintCornerShape(Theme.corners.md)
 
     val pixelBitmap = remember(node.pixelWidth, node.pixelHeight, node.pixelsBase64) {
         decodeRgbaBitmap(node.pixelWidth, node.pixelHeight, node.pixelsBase64)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -54,6 +53,8 @@ import com.reverie.paint.ui.painting.CustomIconEditorDialog
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.paintShape
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSearchBar
@@ -188,7 +189,7 @@ private fun QuickActionsEditor(
                 .clickable { saveAndDismiss() },
             contentAlignment = Alignment.Center,
         ) {
-            val dialogShape = RoundedCornerShape(RevoTheme.corners.panel)
+            val dialogShape = PaintCornerShape(RevoTheme.corners.panel)
             Column(
                 modifier = Modifier
                     .widthIn(max = if (isWideScreen) 660.dp else 460.dp)
@@ -213,7 +214,7 @@ private fun QuickActionsEditor(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RevoTheme.corners.shape(10.dp))
+                                .clip(RevoTheme.corners.paintShape(10.dp))
                                 .background(colors.accent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -331,7 +332,7 @@ private fun QuickActionsEditor(
                                         color = colors.subText,
                                         fontSize = 11.sp,
                                         modifier = Modifier
-                                            .clip(RevoTheme.corners.shape(6.dp))
+                                            .clip(RevoTheme.corners.paintShape(6.dp))
                                             .background(colors.panelHi)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -347,7 +348,7 @@ private fun QuickActionsEditor(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier
-                                                .clip(RevoTheme.corners.shape(6.dp))
+                                                .clip(RevoTheme.corners.paintShape(6.dp))
                                                 .background(colors.accent.copy(alpha = 0.12f))
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -463,7 +464,7 @@ private fun QuickActionsEditor(
                                         color = colors.subText,
                                         fontSize = 11.sp,
                                         modifier = Modifier
-                                            .clip(RevoTheme.corners.shape(6.dp))
+                                            .clip(RevoTheme.corners.paintShape(6.dp))
                                             .background(colors.panelHi)
                                             .clickable { resetDefaults() }
                                             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -711,9 +712,9 @@ internal fun AdvancedActionsBrowser(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RevoTheme.corners.shape(10.dp))
+                        .clip(RevoTheme.corners.paintShape(10.dp))
                         .background(colors.panelHi)
-                        .glassBorder(RevoTheme.corners.shape(10.dp))
+                        .glassBorder(RevoTheme.corners.paintShape(10.dp))
                         .revoHover()
                         .clickable { onAddActionId(id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -754,7 +755,7 @@ internal fun AdvancedActionsBrowser(
 @Composable
 private fun ActionCategory(title: String, selected: Boolean, onClick: () -> Unit) {
     val colors = RevoTheme.colors
-    val shape = RoundedCornerShape(RevoTheme.corners.sm)
+    val shape = PaintCornerShape(RevoTheme.corners.sm)
     Text(
         text = title,
         color = if (selected) colors.onAccent else colors.subText,
@@ -786,15 +787,15 @@ private fun QuickActionsPreviewCard(
     val corners = RevoTheme.corners
     val windowShape = remember(layoutMode, corners) {
         when (layoutMode) {
-            QuickActionLayoutMode.ROW, QuickActionLayoutMode.COLUMN -> corners.shape(16.dp)
-            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> corners.shape(14.dp)
+            QuickActionLayoutMode.ROW, QuickActionLayoutMode.COLUMN -> corners.paintShape(16.dp)
+            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> corners.paintShape(14.dp)
         }
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RevoTheme.corners.shape(14.dp))
+            .clip(RevoTheme.corners.paintShape(14.dp))
             .background(colors.panelHi)
             .padding(12.dp),
         contentAlignment = Alignment.Center,
@@ -896,7 +897,7 @@ private fun MiniActionItem(
     if (showLabel) {
         Row(
             modifier = Modifier
-                .clip(RevoTheme.corners.shape((5f * uiScale).dp))
+                .clip(RevoTheme.corners.paintShape((5f * uiScale).dp))
                 .background(colors.panelHi)
                 .padding(horizontal = (4f * uiScale).dp, vertical = (2f * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -922,7 +923,7 @@ private fun MiniActionItem(
         Box(
             modifier = Modifier
                 .size((24f * uiScale).dp)
-                .clip(RevoTheme.corners.shape((6f * uiScale).dp))
+                .clip(RevoTheme.corners.paintShape((6f * uiScale).dp))
                 .background(colors.panelHi),
             contentAlignment = Alignment.Center,
         ) {
@@ -980,9 +981,9 @@ private fun QuickActionsStyleSection(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(32.dp)
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(if (isSelected) colors.accent else colors.panelHi)
-                                .glassBorder(RoundedCornerShape(RevoTheme.corners.sm))
+                                .glassBorder(PaintCornerShape(RevoTheme.corners.sm))
                                 .revoHover(enabled = !isSelected)
                                 .clickable { onLayoutModeChange(mode) },
                             contentAlignment = Alignment.Center,
@@ -1004,9 +1005,9 @@ private fun QuickActionsStyleSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RevoTheme.corners.shape(10.dp))
+                    .clip(RevoTheme.corners.paintShape(10.dp))
                     .background(colors.bg.copy(alpha = 0.45f))
-                    .glassBorder(RevoTheme.corners.shape(10.dp))
+                    .glassBorder(RevoTheme.corners.paintShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1032,7 +1033,7 @@ private fun QuickActionsStyleSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .clip(PaintCornerShape(RevoTheme.corners.sm))
                             .background(colors.panelHi)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                     ) {
@@ -1077,7 +1078,7 @@ private fun QuickActionsStyleSection(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RevoTheme.corners.shape(7.dp))
+                                .clip(RevoTheme.corners.paintShape(7.dp))
                                 .background(if (isSel) colors.accent else colors.panelHi)
                                 .clickable { onMaxVisibleCountChange(limit) }
                                 .padding(vertical = 5.dp),
@@ -1099,9 +1100,9 @@ private fun QuickActionsStyleSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RevoTheme.corners.shape(10.dp))
+                .clip(RevoTheme.corners.paintShape(10.dp))
                 .background(colors.bg.copy(alpha = 0.45f))
-                .glassBorder(RevoTheme.corners.shape(10.dp))
+                .glassBorder(RevoTheme.corners.paintShape(10.dp))
                 .toggleable(showLabels, role = Role.Switch, onValueChange = onShowLabelsChange)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1124,9 +1125,9 @@ private fun QuickActionsStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RevoTheme.corners.shape(10.dp))
+                .clip(RevoTheme.corners.paintShape(10.dp))
                 .background(colors.bg.copy(alpha = 0.45f))
-                .glassBorder(RevoTheme.corners.shape(10.dp))
+                .glassBorder(RevoTheme.corners.paintShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1179,9 +1180,9 @@ private fun ActiveActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RevoTheme.corners.shape(10.dp))
+            .clip(RevoTheme.corners.paintShape(10.dp))
             .background(colors.panelHi)
-            .glassBorder(RevoTheme.corners.shape(10.dp))
+            .glassBorder(RevoTheme.corners.paintShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1210,7 +1211,7 @@ private fun ActiveActionRow(
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(RevoTheme.corners.shape(7.dp))
+                    .clip(RevoTheme.corners.paintShape(7.dp))
                     .background(colors.panel)
                     .clickable { onEditIcon() },
                 contentAlignment = Alignment.Center,
@@ -1240,7 +1241,7 @@ private fun ActiveActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            val face = Modifier.background(colors.panel, RevoTheme.corners.shape(6.dp))
+            val face = Modifier.background(colors.panel, RevoTheme.corners.paintShape(6.dp))
             PaintingIconButton(
                 R.drawable.ic_palette,
                 stringResource(R.string.quick_action_edit_icon),
@@ -1309,9 +1310,9 @@ internal fun AvailableActionChip(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+            .clip(PaintCornerShape(RevoTheme.corners.sm))
             .background(colors.panelHi)
-            .glassBorder(RoundedCornerShape(RevoTheme.corners.sm))
+            .glassBorder(PaintCornerShape(RevoTheme.corners.sm))
             .revoHover()
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

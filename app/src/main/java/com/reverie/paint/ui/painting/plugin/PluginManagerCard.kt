@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PowerOff
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import com.reverie.paint.core.requestInstallMarketPlugin
 import com.reverie.paint.core.setPluginEnabled
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
@@ -79,7 +79,7 @@ internal fun PluginCard(
     val colors = RevoTheme.colors
     val localized = vm.pluginTexts[plugin.id]
     val manifest = plugin.manifest
-    val shape = RoundedCornerShape(RevoTheme.corners.card)
+    val shape = PaintCornerShape(RevoTheme.corners.card)
     val interaction = remember { MutableInteractionSource() }
     val marketEntry = remember(vm.pluginMarketCatalog, plugin.id) {
         vm.findMarketEntry(plugin.id)
@@ -211,7 +211,7 @@ internal fun PluginCard(
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .clickable { vm.openPluginDetail(plugin.id) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -235,7 +235,7 @@ internal fun PluginStatusPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(Theme.corners.xs))
+            .clip(PaintCornerShape(Theme.corners.xs))
             .background(tint.copy(alpha = 0.14f))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
@@ -326,7 +326,7 @@ internal fun PluginIconTile(
 ) {
     val colors = Theme.current
     val icon = vm.pluginIcons[plugin.id]
-    val tileShape = RoundedCornerShape(Theme.corners.md)
+    val tileShape = PaintCornerShape(Theme.corners.md)
     val isDisabled = !plugin.enabled && !plugin.isBroken
     val dimAlpha = if (isDisabled) 0.52f else 1f
     val defaultTint = when {
@@ -392,7 +392,7 @@ internal fun PluginIconTile(
                 Box(
                     modifier = Modifier
                         .size(22.dp)
-                        .clip(RoundedCornerShape(Theme.corners.sm))
+                        .clip(PaintCornerShape(Theme.corners.sm))
                         .background(colors.panel.copy(alpha = 0.88f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -429,7 +429,7 @@ internal fun PermissionRow(perm: PluginPermission, granted: Boolean) {
         if (perm.isHighRisk) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.xs))
+                    .clip(PaintCornerShape(Theme.corners.xs))
                     .background(colors.warning.copy(alpha = 0.16f))
                     .padding(horizontal = 6.dp, vertical = 1.dp),
             ) {

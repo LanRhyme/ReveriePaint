@@ -46,6 +46,7 @@ import com.reverie.paint.model.RuntimeMemoryPolicy
 import com.reverie.paint.model.RuntimeMemorySnapshot
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
 import com.reverie.paint.ui.theme.blendColors
+import com.reverie.paint.ui.theme.paintShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -176,7 +177,7 @@ internal fun CanvasTabPage(
             Box(
                 modifier = Modifier
                     .width(320.dp)
-                    .clip(RevoTheme.corners.shape(16.dp))
+                    .clip(RevoTheme.corners.paintShape(16.dp))
                     .background(colors.panel)
                     .padding(20.dp)
             ) {
@@ -279,7 +280,7 @@ internal fun CanvasTabPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RevoTheme.corners.shape(14.dp))
+                .clip(RevoTheme.corners.paintShape(14.dp))
                 .background(settingsPanelContainerColor())
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
@@ -330,7 +331,7 @@ internal fun CanvasTabPage(
                 Column(
                     modifier = Modifier
                         .weight(0.9f)
-                        .clip(RevoTheme.corners.shape(8.dp))
+                        .clip(RevoTheme.corners.paintShape(8.dp))
                         .clickable { showMemoryDialog = true }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
@@ -418,7 +419,7 @@ internal fun CanvasTabPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 6.dp)
-                        .clip(RevoTheme.corners.shape(8.dp))
+                        .clip(RevoTheme.corners.paintShape(8.dp))
                         .background(colors.accent.copy(alpha = 0.12f))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -589,7 +590,7 @@ private fun CanvasActionTile(
 ) {
     val colors = RevoTheme.colors
     val interaction = remember { MutableInteractionSource() }
-    val shape = RevoTheme.corners.shape(10.dp)
+    val shape = RevoTheme.corners.paintShape(10.dp)
     val contentAlpha = if (dimmed) 0.45f else 1f
     val iconTint = (if (active) colors.accent else colors.icon).copy(alpha = contentAlpha)
     val labelColor = (if (active) colors.accent else colors.text).copy(alpha = contentAlpha)

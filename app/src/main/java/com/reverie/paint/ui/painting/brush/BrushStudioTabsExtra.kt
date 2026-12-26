@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import com.reverie.paint.core.brushstore.PaintOpIds
 import com.reverie.paint.core.brushstore.TextureModes
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -73,7 +73,7 @@ private fun StudioOptionPickerDialog(
                     .fillMaxWidth(0.88f)
                     .widthIn(max = 420.dp)
                     .heightIn(max = 540.dp)
-                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .clip(PaintCornerShape(RevoTheme.corners.panel))
                     .background(colors.panel)
                     .noRippleClickable {},
             ) {
@@ -200,7 +200,7 @@ internal fun ColorTabContent(
             Text(stringResource(R.string.brush_studio_color_secondary_mix), color = textMain, fontSize = 13.sp)
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(RevoTheme.colors.panelHi)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
@@ -526,7 +526,7 @@ internal fun TextureTabContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     CheckerboardBackground(
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(RevoTheme.corners.sm)),
+                        modifier = Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)),
                     )
                     PatternThumb(vm.brushTexturePattern, curPattern?.name)
                 }
@@ -555,7 +555,7 @@ internal fun TextureTabContent(
                 Box(
                     modifier = Modifier
                         .pressScale(chooseInteraction)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(RevoTheme.colors.panelHi)
                         .clickable(interactionSource = chooseInteraction, indication = null) { onOpenPatternPicker() }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -737,7 +737,7 @@ internal fun MaskingTabContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     CheckerboardBackground(
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(RevoTheme.corners.sm)),
+                        modifier = Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)),
                     )
                     if (maskTip?.bitmap != null) {
                         Image(bitmap = maskTip.bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp))
@@ -770,7 +770,7 @@ internal fun MaskingTabContent(
                 Box(
                     modifier = Modifier
                         .pressScale(chooseInteraction)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(RevoTheme.colors.panelHi)
                         .clickable(interactionSource = chooseInteraction, indication = null) { onOpenMaskingTipPicker() }
                         .padding(horizontal = 12.dp, vertical = 7.dp),

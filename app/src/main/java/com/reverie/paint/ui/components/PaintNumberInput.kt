@@ -4,7 +4,6 @@ package com.reverie.paint.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.QuickSliderInput
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 internal data class NumberInputSpec(
@@ -49,7 +49,7 @@ internal fun PaintNumberField(
     val colors = RevoTheme.colors
     var open by remember { mutableStateOf(false) }
     val surface = if (filled) {
-        Modifier.clip(RoundedCornerShape(RevoTheme.corners.md)).background(colors.panelHi)
+        Modifier.clip(PaintCornerShape(RevoTheme.corners.md)).background(colors.panelHi)
     } else Modifier
     Box(
         modifier.then(surface)
@@ -92,7 +92,7 @@ internal fun QuickSliderValue(
     if (paintNumberPad == null) {
         Text(
             valueText,
-            Modifier.clip(RoundedCornerShape(RevoTheme.corners.md))
+            Modifier.clip(PaintCornerShape(RevoTheme.corners.md))
                 .background(RevoTheme.colors.panelHi).padding(horizontal = 8.dp, vertical = 3.dp),
             fontSize = 13.sp, fontWeight = FontWeight.Bold, color = RevoTheme.colors.text,
         )

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import com.reverie.paint.model.Project
 import com.reverie.paint.ui.components.*
 import com.reverie.paint.ui.home.book3d.AlbumBook3dOverlay
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -282,7 +282,7 @@ private fun CompRow(
 ) {
     val colors = RevoTheme.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(RevoTheme.corners.card)).background(colors.panel)
+        Modifier.fillMaxWidth().clip(PaintCornerShape(RevoTheme.corners.card)).background(colors.panel)
             .clickable(enabled = enabled, onClickLabel = stringResource(R.string.common_apply), onClick = apply)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.MotionBezier
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoChip
@@ -47,7 +47,7 @@ internal fun MotionCurveDialog(initial: MotionBezier, dismiss: () -> Unit, apply
         Spacer(Modifier.height(10.dp))
         Canvas(
             Modifier.fillMaxWidth().weight(1f, fill = false).height(200.dp)
-                .background(colors.panel, RoundedCornerShape(Theme.corners.card))
+                .background(colors.panel, PaintCornerShape(Theme.corners.card))
                 .pointerInput(Unit) {
                     val pad = 20.dp.toPx()
                     awaitEachGesture {

@@ -182,9 +182,9 @@ android {
     namespace = "com.reverie.paint"
     compileSdk = 36
 
-    // RevoUI 0.1.0 尚无数字键盘。升级依赖后将 revoSource 的数字键盘适配移回 main。
-    val numberAdapter = if (providers.gradleProperty("revoUiPath").isPresent) "revoSource" else "revoPublished"
-    sourceSets.getByName("main").kotlin.directories.add("src/$numberAdapter/kotlin")
+    // RevoUI 0.1.0 尚无数字键盘和连续圆角。升级依赖后将 revoSource 的适配移回 main。
+    val revoAdapter = if (providers.gradleProperty("revoUiPath").isPresent) "revoSource" else "revoPublished"
+    sourceSets.getByName("main").kotlin.directories.add("src/$revoAdapter/kotlin")
 
     ndkVersion = "25.2.9519653"
 

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -70,6 +69,7 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.labelRes
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.monetPrimary
 import com.reverie.paint.ui.theme.parseColor
@@ -341,7 +341,7 @@ private fun BackgroundPreview(vm: PaintViewModel, file: File?) {
     val colors = RevoTheme.colors
     Box(
         Modifier.fillMaxWidth().height(130.dp)
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi),
         contentAlignment = Alignment.Center,
     ) {

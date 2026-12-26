@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
@@ -53,6 +52,7 @@ import com.reverie.paint.model.StudioNewsTone
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -95,7 +95,7 @@ internal fun StudioNewsCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = RoundedCornerShape(Theme.corners.panel),
+        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = { onClickItem(currentItem) },
         modifier = modifier.fillMaxWidth(),
@@ -259,7 +259,7 @@ private fun StudioNewsSlide(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(width = 72.dp, height = 44.dp)
-                        .clip(RoundedCornerShape(Theme.corners.sm))
+                        .clip(PaintCornerShape(Theme.corners.sm))
                         .background(Color.Black.copy(alpha = 0.08f)),
                 )
             }

@@ -6,10 +6,10 @@ package com.reverie.paint.ui.theme
 
 import android.content.Context
 import android.os.Build
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Immutable
@@ -32,6 +32,7 @@ import com.reverie.paint.model.MAX_CORNER_SCALE
 import com.reverie.paint.model.MIN_CORNER_SCALE
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.accentPresets
+import top.reverienook.revo.ui.RevoCorners
 
 /**
  * All UI colors as a data class so a theme system (light / dark / accent /
@@ -697,7 +698,7 @@ data class AppCorners(
 
     fun dp(base: Dp): Dp = (base * safeScale).coerceAtLeast(0.dp)
 
-    fun shape(base: Dp): RoundedCornerShape = RoundedCornerShape(dp(base))
+    fun shape(base: Dp): Shape = PaintCornerShape(dp(base))
 }
 
 /**
@@ -729,8 +730,11 @@ object Theme {
 
     fun corner(base: Dp): Dp = (base * _cornerScale).coerceAtLeast(0.dp)
 
-    fun cornerShape(base: Dp): RoundedCornerShape = RoundedCornerShape(corner(base))
+    fun cornerShape(base: Dp): Shape = corners.shape(base)
 }
+
+/** Apply the RevoUI scale once to custom sizes. Semantic tokens are already scaled. */
+internal fun RevoCorners.paintShape(base: Dp): Shape = PaintCornerShape(base * scale)
 
 /** Backwards-compatible alias so existing call sites can migrate gradually. */
 val Morandi: AppColors

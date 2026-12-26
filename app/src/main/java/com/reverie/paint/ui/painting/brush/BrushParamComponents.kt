@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.components.PaintInputDialog
@@ -189,7 +189,7 @@ fun BrushParamInputDialog(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(fieldColor)
                         .clickable {
                             val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
@@ -204,7 +204,7 @@ fun BrushParamInputDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(fieldColor)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -249,7 +249,7 @@ fun BrushParamInputDialog(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(fieldColor)
                         .clickable {
                             val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
@@ -364,7 +364,7 @@ fun ModernParamSlider(
             // Value pill, clickable to open fine-tuning dialog
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(valuePillBg)
                     .then(if (enabled) Modifier.noRippleClickable { showDialog = true } else Modifier)
                     .padding(horizontal = 9.dp, vertical = 3.dp),

@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -123,6 +122,7 @@ import com.reverie.paint.ui.painting.externalPillTouchWidthDp
 import com.reverie.paint.ui.painting.floatingGripGestures
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
@@ -192,7 +192,7 @@ private fun PluginPanelWindow(
 
     val collapsed = entry.key in vm.pluginPanelCollapsed
     val windowShape = remember(collapsed, corners) {
-        if (collapsed) CircleShape else RoundedCornerShape(corners.panel)
+        if (collapsed) CircleShape else PaintCornerShape(corners.panel)
     }
     var windowSize by remember(entry.key) { mutableStateOf(IntSize.Zero) }
     var closeMenuOpen by remember(entry.key) { mutableStateOf(false) }

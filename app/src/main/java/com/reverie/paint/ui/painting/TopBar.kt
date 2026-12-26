@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +30,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.PaintCornerShape
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import top.reverienook.revo.ui.RevoIconButton
@@ -65,11 +65,11 @@ fun TopBar(
     val shape = if (embedded) {
         androidx.compose.ui.graphics.RectangleShape
     } else if (isFloating) {
-        RoundedCornerShape(corners.card)
+        PaintCornerShape(corners.card)
     } else if (vm.leftHandMode) {
-        RoundedCornerShape(bottomEnd = corners.lg)
+        PaintCornerShape(bottomEnd = corners.lg)
     } else {
-        RoundedCornerShape(bottomStart = corners.lg)
+        PaintCornerShape(bottomStart = corners.lg)
     }
 
     val sizeModifier = if (isFloating) {

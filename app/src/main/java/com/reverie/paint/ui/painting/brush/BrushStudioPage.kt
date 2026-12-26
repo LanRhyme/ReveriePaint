@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,6 +45,7 @@ import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.TextInputGuard
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDropdownMenu
@@ -237,7 +237,7 @@ fun BrushStudioPage(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .clip(PaintCornerShape(RevoTheme.corners.sm))
                             .background(colors.panelHi)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
@@ -546,7 +546,7 @@ fun BrushStudioPage(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .pressScale(navInteraction)
-                                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                                            .clip(PaintCornerShape(RevoTheme.corners.md))
                                             .background(
                                                 if (sel) colors.accent.copy(alpha = 0.14f) else Color.Transparent,
                                             )

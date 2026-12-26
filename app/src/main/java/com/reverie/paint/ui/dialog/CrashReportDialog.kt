@@ -12,7 +12,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
@@ -35,6 +34,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.CrashHandler
 import com.reverie.paint.core.telemetry.TelemetryPrefs
 import com.reverie.paint.core.telemetry.TelemetryReporter
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
@@ -78,7 +78,6 @@ fun CrashReportDialog(
                 .heightIn(max = 680.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -183,7 +182,7 @@ fun CrashReportDialog(
                 }
 
                 // 日志内容预览 / 展开区域
-                val crashLogShape = RoundedCornerShape(Theme.corners.md)
+                val crashLogShape = PaintCornerShape(Theme.corners.md)
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.roundToInt
@@ -160,7 +160,7 @@ fun KritaTextToolDialog(
             // Live Preview Card
             if (text.isNotBlank()) {
                 Text(androidx.compose.ui.res.stringResource(R.string.preview), color = Morandi.subText, fontSize = 11.sp)
-                val previewShape = RoundedCornerShape(Theme.corners.sm)
+                val previewShape = PaintCornerShape(Theme.corners.sm)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -43,6 +43,7 @@ import com.reverie.paint.model.QuickMenuLayout
 import com.reverie.paint.model.QuickMenuSlotOffset
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.glassBorder
@@ -109,7 +110,7 @@ internal fun CanvasEditMenu(
     val morphFraction = popupState.progress.value.coerceIn(0f, 1f)
     val clipHintTargetCorner = Theme.corners.lg
     val clipHintStartCorner = Theme.corners.sm.coerceAtMost(clipHintTargetCorner)
-    val clipHintShape = RoundedCornerShape(lerp(clipHintStartCorner, clipHintTargetCorner, morphFraction))
+    val clipHintShape = PaintCornerShape(lerp(clipHintStartCorner, clipHintTargetCorner, morphFraction))
 
     Popup(
         popupPositionProvider = positionProvider,

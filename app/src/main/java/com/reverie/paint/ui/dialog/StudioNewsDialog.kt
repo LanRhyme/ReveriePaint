@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -60,6 +59,7 @@ import com.reverie.paint.model.StudioNewsActionType
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.StudioNewsTone
 import com.reverie.paint.ui.components.MarkdownView
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoIconButton
@@ -111,7 +111,6 @@ internal fun StudioNewsDialog(
                 .heightIn(max = 660.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(20.dp),
@@ -211,7 +210,7 @@ internal fun StudioNewsDialog(
                         fontSize = 11.5.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(PaintCornerShape(Theme.corners.sm))
                             .background(colors.warning.copy(alpha = 0.12f))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
@@ -259,7 +258,7 @@ internal fun StudioNewsDialog(
                             .weight(1f, fill = false)
                             .heightIn(min = 120.dp, max = 440.dp)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.md))
+                            .clip(PaintCornerShape(Theme.corners.md))
                             .background(colors.panelHi.copy(alpha = 0.55f)),
                     ) {
                         Column(
@@ -277,7 +276,7 @@ internal fun StudioNewsDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = 180.dp)
-                                        .clip(RoundedCornerShape(Theme.corners.sm)),
+                                        .clip(PaintCornerShape(Theme.corners.sm)),
                                 )
                                 Spacer(Modifier.height(12.dp))
                             }

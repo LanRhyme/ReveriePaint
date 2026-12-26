@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -88,6 +87,7 @@ import com.reverie.paint.model.plugin.MarketPluginEntry
 import com.reverie.paint.model.plugin.PluginMarketParser
 import com.reverie.paint.model.plugin.PluginType
 import com.reverie.paint.ui.components.MarkdownView
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoCircularProgressIndicator
 import top.reverienook.revo.ui.RevoDialogSurface
@@ -148,7 +148,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.md))
+                        .clip(PaintCornerShape(RevoTheme.corners.md))
                         .background(colors.accent.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -314,7 +314,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(RevoTheme.corners.card))
+                            .clip(PaintCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(20.dp),
                         contentAlignment = Alignment.Center,
@@ -342,7 +342,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(RevoTheme.corners.card))
+                            .clip(PaintCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(24.dp),
                         contentAlignment = Alignment.Center,
@@ -359,7 +359,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(RevoTheme.corners.card))
+                            .clip(PaintCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(24.dp),
                         contentAlignment = Alignment.Center,
@@ -437,7 +437,7 @@ private fun MarketSquareAction(
         onClick = onClick,
         enabled = enabled,
         size = 34.dp,
-        modifier = Modifier.background(RevoTheme.colors.panelHi, RoundedCornerShape(RevoTheme.corners.card)),
+        modifier = Modifier.background(RevoTheme.colors.panelHi, PaintCornerShape(RevoTheme.corners.card)),
     ) { _, _ -> content() }
 }
 
@@ -451,7 +451,7 @@ private fun MarketPluginCard(
     localeTag: String,
 ) {
     val colors = RevoTheme.colors
-    val cardShape = RoundedCornerShape(RevoTheme.corners.card)
+    val cardShape = PaintCornerShape(RevoTheme.corners.card)
     val hasUpdate = installedVersion != null && entry.hasUpdateFor(installedVersion)
     val isDownloading = vm.pluginMarketDownloadingId == entry.id
     val displayName = entry.localizedName(localeTag)
@@ -478,7 +478,7 @@ private fun MarketPluginCard(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(PaintCornerShape(RevoTheme.corners.md))
                     .background(typeTint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -493,7 +493,7 @@ private fun MarketPluginCard(
                         } else {
                             Modifier
                                 .size(38.dp)
-                                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                                .clip(PaintCornerShape(RevoTheme.corners.md))
                         },
                     )
                 } else {
@@ -710,14 +710,14 @@ private fun PluginMarketInstallConfirmDialog(
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                             .heightIn(max = 160.dp)
-                            .clip(RoundedCornerShape(RevoTheme.corners.card)),
+                            .clip(PaintCornerShape(RevoTheme.corners.card)),
                     )
                 }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(RevoTheme.corners.card))
+                        .clip(PaintCornerShape(RevoTheme.corners.card))
                         .background(colors.panelHi)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -761,7 +761,7 @@ private fun PluginMarketInstallConfirmDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(RevoTheme.corners.card))
+                        .clip(PaintCornerShape(RevoTheme.corners.card))
                         .background(
                             if (hasHighRisk) colors.warning.copy(alpha = 0.10f) else colors.panelHi,
                         )
@@ -791,7 +791,7 @@ private fun PluginMarketInstallConfirmDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(RevoTheme.corners.card))
+                            .clip(PaintCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),

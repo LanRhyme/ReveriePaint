@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -92,6 +91,7 @@ import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import dev.chrisbanes.haze.HazeState
@@ -140,7 +140,7 @@ internal fun artboardHairlineBrush(colors: AppColors): Brush =
 @Composable
 internal fun Modifier.studioDialogSurface(
     colors: AppColors,
-    shape: Shape = RoundedCornerShape(Theme.corners.dialog),
+    shape: Shape = PaintCornerShape(Theme.corners.dialog),
 ): Modifier {
     val isDark = colors.isDarkTheme()
     val enter = remember {
@@ -1177,7 +1177,7 @@ internal fun GalleryEmptyState(
 
                 val backCardColor = if (isDark) blendColors(colors.panelHi, colors.bg, 0.35f) else blendColors(colors.panel, Color.Black, 0.04f)
                 val backCardShape = Theme.cornerShape(14.dp)
-                val frontCardShape = RoundedCornerShape(Theme.corners.card)
+                val frontCardShape = PaintCornerShape(Theme.corners.card)
                 Box(
                     modifier = Modifier
                         .size(56.dp)

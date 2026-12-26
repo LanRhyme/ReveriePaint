@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +74,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.PaintCornerShape
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import top.reverienook.revo.ui.RevoMotion
@@ -300,8 +300,8 @@ private fun SliderFineTunePopup(
                     scaleOut(targetScale = 0.92f, animationSpec = RevoTheme.motion.popupExitSpec())
             },
         ) {
-            val popupCardShape = RoundedCornerShape(RevoTheme.corners.card)
-            val controlShape = RoundedCornerShape(RevoTheme.corners.sm)
+            val popupCardShape = PaintCornerShape(RevoTheme.corners.card)
+            val controlShape = PaintCornerShape(RevoTheme.corners.sm)
             Box(
                 modifier = Modifier
                     .width(224.dp)
@@ -591,7 +591,7 @@ private fun SliderDragTooltipPopup(
                     scaleOut(RevoTheme.motion.popupExitSpec(), targetScale = 0.88f)
             },
         ) {
-            val tooltipShape = RoundedCornerShape(RevoTheme.corners.sm)
+            val tooltipShape = PaintCornerShape(RevoTheme.corners.sm)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),

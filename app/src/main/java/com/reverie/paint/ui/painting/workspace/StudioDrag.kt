@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.model.workspace.*
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 internal class StudioDrag(
@@ -174,7 +175,9 @@ internal class StudioDrag(
                     else -> studioTitle(moving.items.first())
                 }
                 Text(
-                    label, Modifier.background(colors.accent, RevoTheme.current.cardShape).padding(12.dp, 5.dp),
+                    label,
+                    Modifier.background(colors.accent, PaintCornerShape(RevoTheme.corners.card))
+                        .padding(12.dp, 5.dp),
                     color = colors.onAccent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

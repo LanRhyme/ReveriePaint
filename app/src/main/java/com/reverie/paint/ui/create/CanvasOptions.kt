@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
 
@@ -70,7 +70,7 @@ internal fun CanvasOption(
     val colors = RevoTheme.colors
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(PaintCornerShape(RevoTheme.corners.lg))
             .background(colors.panel)
             .clickable { onChecked(!checked) }
             .padding(horizontal = 8.dp, vertical = 10.dp),

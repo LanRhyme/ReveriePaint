@@ -12,7 +12,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
@@ -34,6 +33,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.DiagnosticsManager
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
@@ -76,7 +76,6 @@ fun DiagnosticsDialog(
                 .heightIn(max = 700.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = Morandi.panel,
                 )
                 .padding(22.dp),
@@ -164,7 +163,7 @@ fun DiagnosticsDialog(
                     val lineCount = remember(content) { content.lines().size }
 
                     // 日志内容预览区域
-                    val logBoxShape = RoundedCornerShape(Theme.corners.md)
+                    val logBoxShape = PaintCornerShape(Theme.corners.md)
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)

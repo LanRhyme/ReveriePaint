@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -62,6 +61,7 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import top.reverienook.revo.ui.RevoDialogSurface
@@ -107,7 +107,7 @@ internal fun PluginFilterPickerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(RevoTheme.corners.md))
+                            .clip(PaintCornerShape(RevoTheme.corners.md))
                             .background(colors.panel)
                             .noRippleClickable {
                                 vm.beginPluginFilter(plugin.id, indices.toIntArray())
@@ -181,7 +181,7 @@ internal fun PluginFilterPanel(
     val values = vm.pluginFilterValues
     val localized = vm.pluginTexts[session.pluginId]
     var colorPickerKey by remember { mutableStateOf<String?>(null) }
-    val shape = RoundedCornerShape(Theme.corners.panel)
+    val shape = PaintCornerShape(Theme.corners.panel)
 
     Column(
         modifier = modifier

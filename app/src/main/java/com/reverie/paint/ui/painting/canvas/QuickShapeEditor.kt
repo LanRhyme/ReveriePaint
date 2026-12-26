@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -48,6 +47,7 @@ import com.reverie.paint.model.QuickShapeViewportGesture
 import com.reverie.paint.ui.painting.panels.QuickShapeTopBar
 import com.reverie.paint.ui.painting.panels.labelRes
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.glassBorder
@@ -72,7 +72,7 @@ internal fun QuickShapeEditor(
         }
     }
     if (draft.stage != QuickShapeStage.EDITING) {
-        val corners = RoundedCornerShape(Theme.corners.panel)
+        val corners = PaintCornerShape(Theme.corners.panel)
         Box(modifier) {
             Row(
                 Modifier.align(Alignment.TopCenter).padding(top = topPadding)

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoChevronIcon
 import top.reverienook.revo.ui.RevoDialogSurface
@@ -89,7 +89,7 @@ internal fun StylusDialogCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(PaintCornerShape(RevoTheme.corners.lg))
             .background(colors.panelHi)
             .padding(vertical = 4.dp),
         content = content,
@@ -130,7 +130,7 @@ internal fun StylusDialogHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(colors.accent.copy(alpha = 0.15f))
                     .padding(if (iconRes == null) 8.dp else 7.dp),
                 contentAlignment = Alignment.Center,

@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -110,6 +109,7 @@ import com.reverie.paint.ui.home.thumbnailFraction
 import com.reverie.paint.ui.home.thumbnailScale
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoChip
@@ -954,9 +954,9 @@ private fun CollabCanvasSourceSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.panelHi)
-                        .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(RevoTheme.corners.sm))
+                        .border(1.dp, colors.accent.copy(alpha = 0.45f), PaintCornerShape(RevoTheme.corners.sm))
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1035,7 +1035,7 @@ private fun CollabExistingProjectRow(
 ) {
     val colors = Theme.current
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
-    val rowShape = RoundedCornerShape(RevoTheme.corners.sm)
+    val rowShape = PaintCornerShape(RevoTheme.corners.sm)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2148,7 +2148,7 @@ internal fun CollabRoomSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                                         .background(colors.panel)
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,

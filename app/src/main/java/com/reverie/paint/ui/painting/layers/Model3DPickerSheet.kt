@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -39,6 +38,7 @@ import com.reverie.paint.core.create3DLayer
 import com.reverie.paint.core.create3DLayerFromFile
 import com.reverie.paint.model.BuiltinModel3D
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 
 /**
@@ -83,7 +83,7 @@ fun Model3DPickerSheet(
             contentAlignment = if (isPhone) Alignment.BottomCenter else Alignment.Center,
         ) {
             val sheetShape = if (isPhone) {
-                RoundedCornerShape(topStart = Theme.corner(24.dp), topEnd = Theme.corner(24.dp))
+                PaintCornerShape(topStart = Theme.corner(24.dp), topEnd = Theme.corner(24.dp))
             } else {
                 Theme.cornerShape(20.dp)
             }

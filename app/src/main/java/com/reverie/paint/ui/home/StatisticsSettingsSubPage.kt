@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Icon
@@ -57,6 +56,8 @@ import com.reverie.paint.core.CreationStatsManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.resetCreationStats
 import com.reverie.paint.model.CreationStatsSummary
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.paintShape
 import com.reverie.paint.ui.widget.CreationStatsCompactWidgetReceiver
 import com.reverie.paint.ui.widget.CreationStatsDashboardWidgetReceiver
 import com.reverie.paint.ui.widget.RecentProjectCompactWidgetReceiver
@@ -315,7 +316,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                 // Streak tag
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.accent.copy(alpha = 0.12f))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -434,7 +435,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                                     else -> colors.accent
                                 }
 
-                                val cellShape = RevoTheme.corners.shape(2.5.dp)
+                                val cellShape = RevoTheme.corners.paintShape(2.5.dp)
                                 Box(
                                     modifier = Modifier
                                         .size(12.dp)
@@ -517,7 +518,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                         colors.accent.copy(alpha = 0.78f),
                         colors.accent,
                     )
-                    val legendShape = RevoTheme.corners.shape(2.dp)
+                    val legendShape = RevoTheme.corners.paintShape(2.dp)
                     for (c in legendLevels) {
                         Box(
                             modifier = Modifier
@@ -600,7 +601,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                val barShape = RevoTheme.corners.shape(2.dp)
+                                val barShape = RevoTheme.corners.paintShape(2.dp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -657,7 +658,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                                     .background(colors.bg.copy(alpha = 0.5f))
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,

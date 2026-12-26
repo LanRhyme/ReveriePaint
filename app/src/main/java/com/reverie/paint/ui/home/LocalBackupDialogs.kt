@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import com.reverie.paint.core.backup.BackupCategory
 import com.reverie.paint.core.backup.BackupDataMerge
 import com.reverie.paint.core.backup.ConflictResolution
 import com.reverie.paint.core.executeExportBackup
+import com.reverie.paint.ui.theme.PaintCornerShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,7 +77,6 @@ internal fun LocalBackupExportDialog(
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(0.92f)
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -239,7 +238,6 @@ internal fun LocalBackupRestoreDialog(
                 .widthIn(max = 540.dp)
                 .fillMaxWidth(0.92f)
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -266,7 +264,7 @@ internal fun LocalBackupRestoreDialog(
                 Spacer(Modifier.height(12.dp))
 
                 // 备份文件信息卡片
-                val metaShape = RoundedCornerShape(RevoTheme.corners.md)
+                val metaShape = PaintCornerShape(RevoTheme.corners.md)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -424,7 +422,7 @@ private fun ConflictResolutionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(RevoTheme.corners.md))
+            .clip(PaintCornerShape(RevoTheme.corners.md))
             .background(colors.panelHi)
             .selectableGroup()
             .padding(vertical = 12.dp),
@@ -485,7 +483,6 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
             modifier = Modifier
                 .width(340.dp)
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -627,7 +624,6 @@ internal fun LocalBackupOutcomeDialog(
                 .widthIn(max = 480.dp)
                 .fillMaxWidth(0.9f)
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(24.dp),
@@ -655,7 +651,7 @@ internal fun LocalBackupOutcomeDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp)
-                        .clip(RoundedCornerShape(RevoTheme.corners.md))
+                        .clip(PaintCornerShape(RevoTheme.corners.md))
                         .background(colors.panelHi.copy(alpha = 0.45f))
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp),
@@ -725,7 +721,7 @@ private fun BackupCategoryItemRow(
         summary = summary,
         checked = isChecked,
         onCheckedChange = { onClick() },
-        modifier = Modifier.clip(RoundedCornerShape(RevoTheme.corners.md)).background(RevoTheme.colors.panelHi),
+        modifier = Modifier.clip(PaintCornerShape(RevoTheme.corners.md)).background(RevoTheme.colors.panelHi),
     )
 }
 

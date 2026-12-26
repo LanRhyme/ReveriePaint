@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -48,6 +47,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.LanguageManager
 import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
@@ -99,7 +99,6 @@ fun ChangelogDialog(
                 .heightIn(max = 620.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = Theme.current.panel,
                 )
                 .padding(22.dp),
@@ -168,7 +167,7 @@ fun ChangelogDialog(
                         .weight(1f, fill = false)
                         .heightIn(min = 120.dp, max = 430.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Theme.corners.md))
+                        .clip(PaintCornerShape(Theme.corners.md))
                         .background(Morandi.panelHi),
                 ) {
                     Box(

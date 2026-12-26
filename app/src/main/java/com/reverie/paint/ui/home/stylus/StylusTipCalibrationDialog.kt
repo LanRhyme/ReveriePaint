@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -66,6 +65,8 @@ import com.reverie.paint.core.nudgeStylusTipOffset
 import com.reverie.paint.core.resetStylusTipOffset
 import com.reverie.paint.core.stylusTipOffsetForDisplay
 import com.reverie.paint.model.StylusTipOffset
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.paintShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.revoDialogSurface
 
@@ -114,7 +115,6 @@ internal fun StylusTipCalibrationDialog(
                 .widthIn(max = 720.dp)
                 .fillMaxWidth(0.92f)
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(RevoTheme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(20.dp),
@@ -220,7 +220,7 @@ internal fun StylusTipCalibrationDialog(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panel)
                                 .clickable(enabled = !offset.isZero) { vm.resetStylusTipOffset() }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -297,7 +297,7 @@ private fun CalibrationPad(
     val tapSlopPx = with(LocalDensity.current) { 20.dp.toPx() }
     // 落点记录: 只在"轻点"时取点 —— 用户顺手在校准板上划一笔不该改写已调好的校准值
     val tapAnchor = remember { FloatArray(2) { Float.NaN } }
-    val padShape = RevoTheme.corners.shape(14.dp)
+    val padShape = RevoTheme.corners.paintShape(14.dp)
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -477,7 +477,7 @@ private fun CalibrationTestPad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(170.dp)
-                .clip(RevoTheme.corners.shape(14.dp)),
+                .clip(RevoTheme.corners.paintShape(14.dp)),
             update = { view ->
                 view.onStrokeActiveChanged = onStrokeActive
                 view.accentColor = accentArgb
@@ -492,7 +492,7 @@ private fun CalibrationTestPad(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
-                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .clip(PaintCornerShape(RevoTheme.corners.sm))
                 .background(colors.panel.copy(alpha = 0.9f))
                 .clickable { padView?.resetTestPad() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),

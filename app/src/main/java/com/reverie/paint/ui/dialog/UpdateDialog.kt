@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -39,6 +38,7 @@ import com.reverie.paint.model.DownloadStatus
 import com.reverie.paint.model.ReleaseInfo
 import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
@@ -76,7 +76,6 @@ fun UpdateDialog(
                 .heightIn(max = 620.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 )
                 .padding(22.dp),
@@ -153,7 +152,7 @@ fun UpdateDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Theme.corners.md))
+                        .clip(PaintCornerShape(Theme.corners.md))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -209,7 +208,7 @@ fun UpdateDialog(
                         .weight(1f, fill = false)
                         .heightIn(min = 90.dp, max = 280.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Theme.corners.md))
+                        .clip(PaintCornerShape(Theme.corners.md))
                         .background(Morandi.panelHi),
                 ) {
                     Box(
@@ -281,7 +280,7 @@ fun UpdateDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(Theme.corners.sm))
+                                    .clip(PaintCornerShape(Theme.corners.sm))
                                     .background(colors.error.copy(alpha = 0.15f))
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
@@ -294,7 +293,7 @@ fun UpdateDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(Theme.corners.sm))
+                                    .clip(PaintCornerShape(Theme.corners.sm))
                                     .background(Morandi.accent.copy(alpha = 0.12f))
                                     .clickable { uriHandler.openUri(UpdateManager.MIRRORCHYAN_PROJECT_URL) }
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -332,7 +331,7 @@ fun UpdateDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(Theme.corners.sm))
+                                .clip(PaintCornerShape(Theme.corners.sm))
                                 .background(Morandi.accent.copy(alpha = 0.15f))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
@@ -373,7 +372,7 @@ fun UpdateDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Theme.corners.sm))
+                                .clip(PaintCornerShape(Theme.corners.sm))
                                 .background(Morandi.accent.copy(alpha = 0.14f))
                                 .clickable { uriHandler.openUri(UpdateManager.MIRRORCHYAN_PROJECT_URL) }
                                 .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -400,7 +399,7 @@ fun UpdateDialog(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Theme.corners.sm))
+                                .clip(PaintCornerShape(Theme.corners.sm))
                                 .clickable { uriHandler.openUri(release.htmlUrl) }
                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,

@@ -31,6 +31,10 @@ class PaintRevoThemeTest {
                 assertFalse(style.followWallpaper)
                 assertEquals(corners.card, style.corners.card)
                 assertEquals(corners.md, style.corners.md)
+                assertEquals(PaintCornerShape(corners.md), corners.shape(12.dp))
+                assertEquals(corners.shape(10.dp), style.corners.paintShape(10.dp))
+                assertEquals(PaintCornerShape(0.dp, corners.lg, corners.lg, 0.dp),
+                    PaintCornerShape(topEnd = corners.lg, bottomEnd = corners.lg))
                 assertTrue(style.blurEnabled)
             }
         }

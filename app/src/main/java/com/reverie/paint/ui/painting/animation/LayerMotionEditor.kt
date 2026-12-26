@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -35,6 +34,7 @@ import com.reverie.paint.model.Point2D
 import com.reverie.paint.ui.components.*
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDropdownMenu
@@ -168,7 +168,7 @@ private fun MotionKeyEditor(
                 drawLine(Morandi.accent, p - dy, p + dy, 1.5.dp.toPx())
             }
         }
-        val corners = RoundedCornerShape(Theme.corners.panel)
+        val corners = PaintCornerShape(Theme.corners.panel)
         Column(
             Modifier.align(Alignment.TopCenter).padding(top = top, start = 12.dp, end = 12.dp)
                 .widthIn(max = 470.dp).fillMaxWidth().background(Morandi.panel, corners)

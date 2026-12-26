@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +34,7 @@ import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTheme
@@ -360,7 +360,7 @@ internal fun TipTabContent(
                             contentAlignment = Alignment.Center,
                         ) {
                             CheckerboardBackground(
-                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(RevoTheme.corners.sm)),
+                                modifier = Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)),
                             )
                             if (curTipItem?.bitmap != null) {
                                 Image(
@@ -397,7 +397,7 @@ internal fun TipTabContent(
                         Box(
                             modifier = Modifier
                                 .pressScale(browseInteraction, pressedScale = 0.94f)
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panelHi)
                                 .clickable(interactionSource = browseInteraction, indication = null) { onOpenTipPicker() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -921,7 +921,7 @@ internal fun BrushTipPickerModal(
                     .widthIn(min = 320.dp, max = 560.dp)
                     .fillMaxWidth(0.88f)
                     .fillMaxHeight(0.78f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.panel))
+                    .clip(PaintCornerShape(RevoTheme.corners.panel))
                     .background(colors.panel)
                     .noRippleClickable {},
             ) {
@@ -944,7 +944,7 @@ internal fun BrushTipPickerModal(
                         Row(
                             modifier = Modifier
                                 .pressScale(importInteraction)
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(PaintCornerShape(RevoTheme.corners.sm))
                                 .background(colors.panelHi)
                                 .clickable(interactionSource = importInteraction, indication = null) { onImportTip() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),

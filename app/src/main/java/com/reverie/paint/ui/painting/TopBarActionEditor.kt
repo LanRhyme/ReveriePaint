@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
 import com.reverie.paint.ui.painting.quickaction.AdvancedActionsBrowser
 import com.reverie.paint.ui.painting.quickaction.AvailableActionChip
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoSectionTitle
 import top.reverienook.revo.ui.RevoTextButton
@@ -152,7 +152,7 @@ private fun TopBarActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.panelHi, RoundedCornerShape(RevoTheme.corners.sm))
+            .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.sm))
             .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

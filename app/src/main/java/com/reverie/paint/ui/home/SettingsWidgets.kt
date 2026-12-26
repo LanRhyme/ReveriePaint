@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTheme
 
@@ -41,13 +42,10 @@ fun settingGroupShape(
     total: Int,
     radius: Dp = Theme.corners.card,
     smallRadius: Dp = Theme.corner(6.dp),
-): RoundedCornerShape {
-    return when {
-        total <= 1 -> RoundedCornerShape(radius)
-        index == 0 -> RoundedCornerShape(topStart = radius, topEnd = radius, bottomStart = smallRadius, bottomEnd = smallRadius)
-        index == total - 1 -> RoundedCornerShape(topStart = smallRadius, topEnd = smallRadius, bottomStart = radius, bottomEnd = radius)
-        else -> RoundedCornerShape(smallRadius)
-    }
+): Shape {
+    val top = if (total <= 1 || index == 0) radius else smallRadius
+    val bottom = if (total <= 1 || index == total - 1) radius else smallRadius
+    return PaintCornerShape(top, top, bottom, bottom)
 }
 
 /** 分类分组标题 (莫兰迪强调色) */

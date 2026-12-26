@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -70,7 +69,9 @@ import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
 import com.reverie.paint.model.TopBarActions
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoSegmentedBar
@@ -99,7 +100,7 @@ fun FloatingLayoutConfigDialog(
     val corners = RevoTheme.corners
     val motion = RevoTheme.motion
     val dark = RevoTheme.current.dark
-    val sectionShape = corners.shape(14.dp)
+    val sectionShape = corners.paintShape(14.dp)
     val cardColor = if (dark) colors.panelHi.copy(alpha = 0.38f) else colors.panelHi
     var topPos by remember { mutableStateOf(initial.topBarPosition) }
     var toolPos by remember { mutableStateOf(initial.toolRailPosition) }
@@ -154,9 +155,9 @@ fun FloatingLayoutConfigDialog(
             Column(
                 modifier = Modifier
                     .widthIn(max = 860.dp)
-                    .clip(RoundedCornerShape(corners.panel))
+                    .clip(PaintCornerShape(corners.panel))
                     .background(colors.panel)
-                    .glassBorder(RoundedCornerShape(corners.panel))
+                    .glassBorder(PaintCornerShape(corners.panel))
                     .padding(20.dp),
             ) {
                 // 1. Header
@@ -214,9 +215,9 @@ fun FloatingLayoutConfigDialog(
                 val preview: @Composable (Modifier) -> Unit = { previewModifier ->
                     Box(
                         modifier = previewModifier
-                            .clip(RoundedCornerShape(corners.card))
+                            .clip(PaintCornerShape(corners.card))
                             .background(if (dark) colors.panelHi.copy(alpha = 0.55f) else colors.panelHi)
-                            .glassBorder(RoundedCornerShape(corners.card))
+                            .glassBorder(PaintCornerShape(corners.card))
                             .padding(8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -224,9 +225,9 @@ fun FloatingLayoutConfigDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(corners.md))
+                                .clip(PaintCornerShape(corners.md))
                                 .background(Theme.current.canvasBg)
-                                .border(1.dp, colors.hairline, RoundedCornerShape(corners.md)),
+                                .border(1.dp, colors.hairline, PaintCornerShape(corners.md)),
                         ) {
                             // Camera Notch Dot (Top Center)
                             Box(
@@ -243,9 +244,9 @@ fun FloatingLayoutConfigDialog(
                                 modifier = Modifier
                                     .fillMaxSize(0.62f)
                                     .align(Alignment.Center)
-                                    .clip(RoundedCornerShape(corners.sm))
+                                    .clip(PaintCornerShape(corners.sm))
                                     .background(colors.panel.copy(alpha = 0.35f))
-                                    .border(1.dp, colors.hairline, RoundedCornerShape(corners.sm)),
+                                    .border(1.dp, colors.hairline, PaintCornerShape(corners.sm)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -285,7 +286,7 @@ fun FloatingLayoutConfigDialog(
                                         } == true
 
                                     val slotModifier = resolveSlotAlignmentModifier(slot.edge, slot.alignment, layerIndex = 0)
-                                    val slotShape = RevoTheme.corners.shape(7.dp)
+                                    val slotShape = RevoTheme.corners.paintShape(7.dp)
 
                                     val slotBg by animateColorAsState(
                                         targetValue = when {
@@ -435,7 +436,7 @@ fun FloatingLayoutConfigDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .glassBorder(RoundedCornerShape(corners.md)),
+                                .glassBorder(PaintCornerShape(corners.md)),
                             trackColor = if (dark) colors.panelHi.copy(alpha = 0.5f) else colors.panelHi,
                             pillColor = colors.accent,
                             trackCornerRadius = corners.md,
@@ -511,7 +512,7 @@ fun FloatingLayoutConfigDialog(
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .clip(corners.shape(6.dp))
+                                                .clip(corners.paintShape(6.dp))
                                                 .background(colors.accent.copy(alpha = 0.15f))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
@@ -558,7 +559,7 @@ fun FloatingLayoutConfigDialog(
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .clip(corners.shape(6.dp))
+                                                .clip(corners.paintShape(6.dp))
                                                 .background(colors.accent.copy(alpha = 0.15f))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
@@ -616,7 +617,7 @@ fun FloatingLayoutConfigDialog(
                                             )
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(corners.shape(6.dp))
+                                                    .clip(corners.paintShape(6.dp))
                                                     .background(colors.accent.copy(alpha = 0.15f))
                                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                                             ) {
@@ -645,9 +646,9 @@ fun FloatingLayoutConfigDialog(
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .clip(corners.shape(10.dp))
+                                                        .clip(corners.paintShape(10.dp))
                                                         .background(colors.panel.copy(alpha = 0.7f))
-                                                        .glassBorder(corners.shape(10.dp))
+                                                        .glassBorder(corners.paintShape(10.dp))
                                                         .padding(10.dp),
                                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                                 ) {
@@ -847,7 +848,7 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
             .clickable(onClick = onSelect)
             .width(if (isH) 78.dp else 34.dp)
             .height(if (isH) 28.dp else 60.dp)
-            .clip(RevoTheme.corners.shape(7.dp))
+            .clip(RevoTheme.corners.paintShape(7.dp))
             .background(
                 Brush.linearGradient(
                     colors = if (isSelected || isDragging) {
@@ -859,9 +860,9 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
             )
             .then(
                 if (isSelected || isDragging) {
-                    Modifier.border(1.2.dp, Color.White.copy(alpha = 0.65f), RevoTheme.corners.shape(7.dp))
+                    Modifier.border(1.2.dp, Color.White.copy(alpha = 0.65f), RevoTheme.corners.paintShape(7.dp))
                 } else {
-                    Modifier.border(1.dp, colors.hairline, RevoTheme.corners.shape(7.dp))
+                    Modifier.border(1.dp, colors.hairline, RevoTheme.corners.paintShape(7.dp))
                 }
             )
             .padding(horizontal = 4.dp, vertical = 2.dp),

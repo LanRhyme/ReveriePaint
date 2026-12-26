@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,6 +51,7 @@ import com.reverie.paint.ui.components.*
 import com.reverie.paint.ui.painting.canvas.drawColorLoupe
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -69,7 +69,7 @@ internal fun MixingPaletteWindow(
     val pad = vm.mixingPalette
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val shape = if (pad.collapsed) CircleShape else RoundedCornerShape(Theme.corners.panel)
+    val shape = if (pad.collapsed) CircleShape else PaintCornerShape(Theme.corners.panel)
     val slot = UiPanelSlot.MIXING_PALETTE
     val current = remember(vm.brushColor) { parseColorHexOrDefault(vm.brushColor) }
     val loupe = remember { PaletteLoupe() }
@@ -373,7 +373,7 @@ private fun MixingArea(
     loupe: PaletteLoupe,
     modifier: Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.corners.md)
+    val shape = PaintCornerShape(Theme.corners.md)
     val colors = Theme.current
     val label = stringResource(R.string.mixing_palette_area)
     val color by rememberUpdatedState(current)

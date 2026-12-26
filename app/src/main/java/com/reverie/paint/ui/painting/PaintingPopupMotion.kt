@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -37,6 +36,7 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -221,7 +221,7 @@ internal fun FlClashPopupCard(
     val targetCorner = Theme.corner(targetCornerBase)
     val startCorner = Theme.corner(startCornerBase).coerceAtMost(targetCorner)
     val morphFraction = state.progress.value.coerceIn(0f, 1f)
-    val effectiveShape = RoundedCornerShape(lerp(startCorner, targetCorner, morphFraction))
+    val effectiveShape = PaintCornerShape(lerp(startCorner, targetCorner, morphFraction))
 
     Box(
         modifier = Modifier.padding(horizontal = PaintingPopupShadowPadH, vertical = PaintingPopupShadowPadV),

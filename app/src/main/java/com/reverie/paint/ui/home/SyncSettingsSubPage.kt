@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import com.reverie.paint.core.backup.LocalBackupDirectory
 import com.reverie.paint.core.sync.SyncCredentials
 import com.reverie.paint.core.sync.SyncException
 import com.reverie.paint.core.sync.SyncTimeFormat
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -665,7 +665,7 @@ private fun SyncResultLine(vm: PaintViewModel) {
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                                .clip(PaintCornerShape(RevoTheme.corners.xs))
                                 .background(colors.panelHi)
                                 .clickable {
                                     coroutineScope.launch(Dispatchers.IO) {

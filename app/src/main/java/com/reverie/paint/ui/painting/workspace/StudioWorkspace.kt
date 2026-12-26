@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -34,6 +33,7 @@ import com.reverie.paint.core.setStudioWorkspace
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.quickcolor.QuickColorWindow
+import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -78,7 +78,7 @@ internal fun StudioWorkspace(
         key("window", node.items) {
             Box(
                 Modifier.studioAt(frame, box, z - .05f).followDrag(frame, node, window, box)
-                    .shadow(5.dp, RoundedCornerShape(RevoTheme.corners.sm))
+                    .shadow(5.dp, PaintCornerShape(RevoTheme.corners.sm))
                     .background(colors.panel).panelInput(vm, window),
             )
             if (node is Split) {
@@ -107,7 +107,7 @@ internal fun StudioWorkspace(
             ) {
                 Text(
                     stringResource(R.string.studio_dock_here),
-                    Modifier.background(colors.panelHi, RevoTheme.current.cardShape)
+                    Modifier.background(colors.panelHi, PaintCornerShape(RevoTheme.corners.card))
                         .studioTap { vm.setStudioWorkspace(frame.layout.focus(DockItem.CANVAS)) }
                         .padding(12.dp),
                     color = colors.subText, fontSize = 13.sp,
@@ -213,7 +213,7 @@ internal fun StudioWorkspace(
     }
     // Shortcut palettes never enter the dock tree, even when a layout is saved while the key is down.
     frame.paletteBounds?.let { bounds ->
-        val shape = RoundedCornerShape(RevoTheme.corners.panel)
+        val shape = PaintCornerShape(RevoTheme.corners.panel)
         Box(
             Modifier.studioAt(frame, bounds, 25f).shadow(5.dp, shape, clip = true)
                 .background(colors.panel).panelInput(vm, null),

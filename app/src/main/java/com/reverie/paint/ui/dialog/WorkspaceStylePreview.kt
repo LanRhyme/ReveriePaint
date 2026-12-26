@@ -2,7 +2,6 @@
 package com.reverie.paint.ui.dialog
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,6 +25,7 @@ import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.WorkspacePreview.HEIGHT
 import com.reverie.paint.model.workspace.WorkspacePreview.WIDTH
 import com.reverie.paint.ui.painting.studioActions
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoColors
 import top.reverienook.revo.ui.RevoTheme
@@ -63,7 +63,7 @@ internal fun WorkspaceStylePreview(
     val bars = remember(mode, config, leftHand) {
         WorkspacePreview.bars(mode, config, leftHand, top.size)
     }
-    Canvas(modifier.clip(RoundedCornerShape(RevoTheme.corners.sm))) {
+    Canvas(modifier.clip(PaintCornerShape(RevoTheme.corners.sm))) {
         drawRect(surface)
         scale(size.width / WIDTH, size.height / HEIGHT, Offset.Zero) {
             val area = bars[DockItem.CANVAS] ?: DockRect(0f, 0f, WIDTH, HEIGHT)

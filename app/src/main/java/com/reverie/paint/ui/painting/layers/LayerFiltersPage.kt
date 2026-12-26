@@ -18,7 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.reverie.paint.ui.theme.PaintCornerShape
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import dev.chrisbanes.haze.HazeStyle
@@ -311,7 +311,7 @@ internal fun FiltersPage(
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                                         .background(colors.accent.copy(alpha = 0.12f)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -363,7 +363,7 @@ internal fun FiltersPage(
                             Box(
                                 modifier = Modifier
                                     .size(30.dp)
-                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                                     .background(colors.accent.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {

@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -94,6 +93,8 @@ import com.reverie.paint.model.shortcutKeysOverlap
 import com.reverie.paint.model.shortcutMatchesQuery
 import com.reverie.paint.model.shortcutPresetOverrides
 import com.reverie.paint.ui.home.settingsInputGuard
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.paintShape
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
@@ -383,7 +384,7 @@ private fun ShortcutPageHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RevoTheme.corners.shape(8.dp))
+                .clip(RevoTheme.corners.paintShape(8.dp))
                 .clickable { onBack() }
                 .padding(vertical = 4.dp, horizontal = 2.dp),
         ) {
@@ -402,7 +403,7 @@ private fun ShortcutPageHeader(
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
-                .clip(RevoTheme.corners.shape(8.dp))
+                .clip(RevoTheme.corners.paintShape(8.dp))
                 .background(colors.accent.copy(alpha = 0.12f))
                 .clickable { onReset() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -421,7 +422,7 @@ private fun ShortcutCategoryBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RevoTheme.corners.shape(11.dp))
+            .clip(RevoTheme.corners.paintShape(11.dp))
             .background(colors.panelHi.copy(alpha = 0.4f))
             .horizontalScroll(rememberScrollState())
             .padding(3.dp),
@@ -455,7 +456,7 @@ private fun ShortcutChip(
     val colors = RevoTheme.colors
     Row(
         modifier = Modifier
-            .clip(RevoTheme.corners.shape(8.dp))
+            .clip(RevoTheme.corners.paintShape(8.dp))
             .background(if (selected) colors.panel else Color.Transparent)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -494,7 +495,7 @@ private fun ShortcutSchemeRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .clip(PaintCornerShape(RevoTheme.corners.sm))
                 .background(colors.panelHi.copy(alpha = 0.5f))
                 .clickable { onOpenPresets() }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -522,7 +523,7 @@ private fun ShortcutSchemeRow(
         }
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .clip(PaintCornerShape(RevoTheme.corners.sm))
                 .background(colors.panelHi.copy(alpha = 0.5f))
                 .clickable { onOpenScheme() }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -557,7 +558,7 @@ private fun ShortcutRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RevoTheme.corners.shape(8.dp))
+            .clip(RevoTheme.corners.paintShape(8.dp))
             .background(if (hasConflict) colors.error.copy(alpha = 0.09f) else Color.Transparent)
             .clickable { onRecord() }
             .padding(start = 8.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
@@ -586,7 +587,7 @@ private fun ShortcutRow(
                 tint = colors.accent.copy(alpha = 0.75f),
                 modifier = Modifier
                     .size(18.dp)
-                    .clip(RevoTheme.corners.shape(9.dp))
+                    .clip(RevoTheme.corners.paintShape(9.dp))
                     .clickable { onReset() }
                     .padding(3.dp),
             )
@@ -631,7 +632,7 @@ private fun ShortcutKeyCapsule(
     }
     Box(
         modifier = Modifier
-            .clip(RevoTheme.corners.shape(6.dp))
+            .clip(RevoTheme.corners.paintShape(6.dp))
             .background(background)
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
@@ -834,7 +835,7 @@ private fun ShortcutSlotField(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .clip(RevoTheme.corners.shape(10.dp))
+                .clip(RevoTheme.corners.paintShape(10.dp))
                 .background(
                     if (active) colors.accent.copy(alpha = 0.12f + 0.08f * pulseAlpha)
                     else colors.panelHi.copy(alpha = 0.45f)
@@ -874,7 +875,7 @@ private fun ShortcutSlotField(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .clip(RevoTheme.corners.shape(12.dp))
+                        .clip(RevoTheme.corners.paintShape(12.dp))
                         .clickable { onClear() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1013,7 +1014,7 @@ private fun ShortcutSchemeDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 160.dp)
-                        .clip(RevoTheme.corners.shape(10.dp))
+                        .clip(RevoTheme.corners.paintShape(10.dp))
                         .background(colors.panelHi.copy(alpha = 0.32f))
                         .verticalScroll(rememberScrollState())
                         .padding(10.dp),

@@ -7,6 +7,7 @@ package com.reverie.paint.ui.painting.panels
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import com.reverie.paint.ui.components.PaintQuickSlider
+import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.border
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -129,14 +129,14 @@ fun ToolRail(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val upperShape = if (vm.leftHandMode) {
-        RoundedCornerShape(topStart = Theme.corner(16.dp), bottomStart = Theme.corner(16.dp))
+        PaintCornerShape(topStart = Theme.corner(16.dp), bottomStart = Theme.corner(16.dp))
     } else {
-        RoundedCornerShape(topEnd = Theme.corner(16.dp), bottomEnd = Theme.corner(16.dp))
+        PaintCornerShape(topEnd = Theme.corner(16.dp), bottomEnd = Theme.corner(16.dp))
     }
     val lowerShape = if (vm.leftHandMode) {
-        RoundedCornerShape(topStart = Theme.corner(16.dp))
+        PaintCornerShape(topStart = Theme.corner(16.dp))
     } else {
-        RoundedCornerShape(topEnd = Theme.corner(16.dp))
+        PaintCornerShape(topEnd = Theme.corner(16.dp))
     }
 
     BoxWithConstraints(modifier = modifier.systemHoverIcon(context).fillMaxHeight().width(36.dp)) {

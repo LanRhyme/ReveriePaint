@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
@@ -37,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.R
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoFab
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
@@ -233,7 +233,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .revoDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panelHi),
+                .revoDialogSurface(containerColor = Morandi.panelHi),
         ) {
             when {
                 isLoading -> {
@@ -271,7 +271,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                         Spacer(Modifier.height(4.dp))
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Theme.corners.sm))
+                                .clip(PaintCornerShape(Theme.corners.sm))
                                 .background(Morandi.panel)
                                 .clickable { reloadTrigger++ }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -330,7 +330,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(Theme.corners.md))
+                                    .clip(PaintCornerShape(Theme.corners.md))
                                     .background(Morandi.panel)
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                             ) {
@@ -419,7 +419,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(Theme.corners.md))
+                                    .clip(PaintCornerShape(Theme.corners.md))
                                     .background(Morandi.panel)
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                             ) {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,6 +33,7 @@ import com.reverie.paint.model.MemoryPressureLevel
 import com.reverie.paint.model.RuntimeMemoryPolicy.formatBytes
 import com.reverie.paint.model.RuntimeMemorySnapshot
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.blendColors
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoIconButton
@@ -134,7 +134,7 @@ private fun MemorySummary(snapshot: RuntimeMemorySnapshot, status: String, tint:
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(settingsPanelContainerColor(darkAlpha = 1f), RoundedCornerShape(RevoTheme.corners.card))
+            .background(settingsPanelContainerColor(darkAlpha = 1f), PaintCornerShape(RevoTheme.corners.card))
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

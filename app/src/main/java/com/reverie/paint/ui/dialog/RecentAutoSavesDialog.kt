@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -45,6 +44,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
 import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoChevronIcon
 import top.reverienook.revo.ui.RevoConfirmDialog
@@ -92,7 +92,6 @@ fun RecentAutoSavesDialog(
                 .heightIn(max = 650.dp)
                 .fillMaxWidth()
                 .revoDialogSurface(
-                    shape = RoundedCornerShape(Theme.corners.dialog),
                     containerColor = colors.panel,
                 ),
         ) {
@@ -167,7 +166,7 @@ fun RecentAutoSavesDialog(
                             if (snapshots.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(Theme.corners.sm))
+                                        .clip(PaintCornerShape(Theme.corners.sm))
                                         .background(colors.panelHi)
                                         .clickable { showClearConfirm = true }
                                         .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -244,7 +243,7 @@ fun RecentAutoSavesDialog(
                         if (snapshots.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(Theme.corners.sm))
+                                    .clip(PaintCornerShape(Theme.corners.sm))
                                     .background(colors.panelHi)
                                     .clickable { showClearConfirm = true }
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -276,7 +275,7 @@ fun RecentAutoSavesDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .clip(RoundedCornerShape(Theme.corners.lg))
+                            .clip(PaintCornerShape(Theme.corners.lg))
                             .background(colors.panelHi),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -402,7 +401,7 @@ private fun SnapshotCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.lg))
+            .clip(PaintCornerShape(Theme.corners.lg))
             .background(colors.panelHi)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -452,7 +451,7 @@ private fun SnapshotCard(
                     Spacer(Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Theme.corners.xs))
+                            .clip(PaintCornerShape(Theme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.2f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -535,7 +534,6 @@ private fun RestoreConfirmDialog(
     val colors = Theme.current
     RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Theme.corners.dialog),
         containerColor = colors.panel,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -607,7 +605,7 @@ private fun AutoSaveCapacityDropdown(
     val colors = Theme.current
     var showCapacityMenu by remember { mutableStateOf(false) }
     val capInteraction = remember { MutableInteractionSource() }
-    val triggerShape = RoundedCornerShape(Theme.corners.sm)
+    val triggerShape = PaintCornerShape(Theme.corners.sm)
     val triggerBg by animateColorAsState(
         targetValue = if (showCapacityMenu) colors.accent.copy(alpha = 0.12f) else colors.panelHi,
         animationSpec = Motion.exitTween(160),

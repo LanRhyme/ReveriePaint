@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,6 +49,7 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -65,7 +65,7 @@ internal fun PluginWindow(
     opacity: Float = 0.96f,
 ) {
     val colors = Theme.current
-    val shape = RoundedCornerShape(Theme.corners.panel)
+    val shape = PaintCornerShape(Theme.corners.panel)
     LaunchedEffect(Unit) { vm.refreshInstalledPlugins() }
 
     Column(
@@ -182,7 +182,7 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.md))
+            .clip(PaintCornerShape(Theme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.45f))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -199,13 +199,13 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
                     tint = colors.icon,
                     modifier = Modifier
                         .size(22.dp)
-                        .clip(RoundedCornerShape(Theme.corners.sm)),
+                        .clip(PaintCornerShape(Theme.corners.sm)),
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(22.dp)
-                        .clip(RoundedCornerShape(Theme.corners.sm))
+                        .clip(PaintCornerShape(Theme.corners.sm))
                         .background(colors.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
