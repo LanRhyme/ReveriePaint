@@ -11,11 +11,15 @@ fun studioKey(
     cancel: () -> Unit,
     execute: (Command) -> Unit,
 ): Boolean {
+    if (event.key == Key.Spacebar && event.type == KeyEventType.KeyUp && state.handHeld) {
+        state.handHeld = false
+        return true
+    }
     if (state.editingText) return false
     val key = event.key
     val down = event.type == KeyEventType.KeyDown
-    if (key == Key.Spacebar && (!down || !event.isCtrlPressed && !event.isAltPressed)) {
-        state.handHeld = down
+    if (key == Key.Spacebar && down && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed) {
+        state.handHeld = true
         return true
     }
     if (!down || event.isAltPressed || event.isMetaPressed) return false
@@ -66,7 +70,8 @@ fun studioKey(
         }
     }
     if (command != null) {
-        if (state.available(command)) execute(command)
+        // A pending stroke can produce a new undo entry before the next UI snapshot.
+        if (command == Command.Undo || command == Command.Redo || state.available(command)) execute(command)
         return true
     }
     if (event.isCtrlPressed || event.isShiftPressed) return false

@@ -2,12 +2,18 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.studio.*
 import com.reverie.paint.desktop.files.RecoveryStore
 import java.awt.EventQueue
 import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.DataFlavor
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -18,6 +24,9 @@ import kotlin.test.*
 class DesktopSessionTest {
     private val state = StudioState()
     private lateinit var session: DesktopSession
+    private lateinit var controller: DesktopController
+    private val closed = CountDownLatch(1)
+    private val exited: Boolean get() = closed.count == 0L
     private val directory = createTempDirectory("reverie-studio-").toFile()
     private val recoveryRoot = File(directory, "copies")
     private val clipboard = Clipboard("session-test")
@@ -59,6 +68,10 @@ class DesktopSessionTest {
                 state, "Layer", "Paper", "Copy",
                 DesktopClipboard { clipboard }, RecoveryStore(recoveryRoot),
             )
+            controller = DesktopController(
+                session, DesktopPreferences(directory), WindowState(size = DpSize(1024.dp, 720.dp)),
+                FileLabels("Open", "Save", "Export", "Untitled", "Recovered", "Reference"),
+            ) { closed.countDown() }
             session.create(1050, 580, transparent = true)
         }
         waitForIo()
@@ -67,8 +80,113 @@ class DesktopSessionTest {
 
     @AfterTest
     fun stop() {
-        event { session.close() }
+        event {
+            controller.dispose()
+            session.close()
+        }
+        assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun closeAndNewAccountForTheLastStrokeEvenBeforeItsSnapshotArrives() {
+        event {
+            session.down(80f, 45f, 1f, StudioTool.Brush)
+            session.move(120f, 45f, 1f)
+            controller.execute(Command.Close)
+        }
+        waitForIo()
+        assertTrue(state.document.modified)
+        assertEquals(state.ink, pixel(120, 45))
+        assertIs<Modal.Unsaved>(controller.modal)
+        assertFalse(exited)
+        event {
+            controller.modal = null // Cancel the close.
+            controller.execute(Command.New)
+        }
+        waitForIo()
+        assertIs<Modal.Unsaved>(controller.modal)
+        event {
+            val discard = (controller.modal as Modal.Unsaved).proceed
+            controller.modal = null
+            discard()
+        }
+        assertEquals(Modal.New, controller.modal)
+        assertTrue(state.document.modified) // Cancelling the new document dialog is still safe.
+    }
+
+    @Test
+    fun savingBeforeCloseRunsTheContinuationOnlyOnSuccess() {
+        val project = File(directory, "draft.ora")
+        event { session.save(project) }
+        waitForIo()
+        assertNull(session.error)
+        event {
+            session.down(60f, 50f, 1f, StudioTool.Brush)
+            session.up()
+            controller.execute(Command.Close)
+        }
+        waitForIo()
+        val proceed = assertIs<Modal.Unsaved>(controller.modal).proceed
+        // An externally replaced target must not be overwritten as an empty or damaged project.
+        project.writeText("preserve me")
+        event {
+            controller.modal = null
+            controller.save(done = proceed)
+        }
+        waitForIo()
+        assertNotNull(session.error)
+        assertEquals("preserve me", project.readText())
+        assertTrue(state.document.modified)
+        assertFalse(exited)
+        assertTrue(project.delete())
+        event {
+            session.error = null
+            controller.save(done = proceed)
+        }
+        assertTrue(closed.await(10, TimeUnit.SECONDS))
+        assertTrue(exited)
+        assertFalse(state.document.modified)
+        assertTrue(project.length() > 0)
+    }
+
+    @Test
+    fun undoAndRedoImmediatelyAfterPenUpAreOrderedOnTheWorker() {
+        edit {
+            down(80f, 65f, 1f, StudioTool.Brush)
+            up()
+            assertFalse(state.document.canUndo)
+            controller.execute(Command.Undo)
+        }
+        assertFalse(state.document.modified)
+        assertEquals(0, pixel(80, 65))
+        edit {
+            controller.execute(Command.Redo)
+            controller.execute(Command.Undo)
+            controller.execute(Command.Redo)
+            controller.execute(Command.Redo) // A redundant repeat must not open an error dialog.
+        }
+        assertTrue(state.document.modified)
+        assertEquals(state.ink, pixel(80, 65))
+    }
+
+    @Test
+    fun queuedEditsCannotAffectTheReplacementOfARemovedRow() {
+        edit {
+            command(Command.AddLayer)
+            command(Command.AddLayer)
+        }
+        val survivor = state.document.layers[1]
+        edit {
+            layer(LayerEdit.Remove(0))
+            layer(LayerEdit.Rename(0, "stale row"))
+            layer(LayerEdit.Lock(0, true))
+            layer(LayerEdit.Remove(0))
+        }
+        assertEquals(2, state.document.layers.size)
+        assertEquals(survivor.id, state.document.layers.first().id)
+        assertEquals(survivor.name, state.document.layers.first().name)
+        assertFalse(state.document.layers.first().locked)
     }
 
     @Test
@@ -133,6 +251,24 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun clipboardKeepsStraightColorChannelsAtLowAlpha() {
+        val image = BufferedImage(3, 1, BufferedImage.TYPE_INT_ARGB)
+        val original = intArrayOf(0x01020380, 0x030759e0, 0x7f77abde)
+        image.setRGB(0, 0, 3, 1, original, 0, 3)
+        val file = File(directory, "alpha.png")
+        assertTrue(ImageIO.write(image, "PNG", file))
+        event { session.open(file) }
+        waitForIo()
+        for (command in listOf(Command.Cut, Command.Paste, Command.Copy)) {
+            event { session.transfer(command) }
+            waitForIo()
+            assertNull(session.error)
+        }
+        val copy = assertIs<BufferedImage>(clipboard.getData(DataFlavor.imageFlavor))
+        assertContentEquals(original, copy.getRGB(0, 0, 3, 1, null, 0, 3))
+    }
+
+    @Test
     fun recoveredWorkMustUseANewDestinationAndOnlyCleansUpAfterSuccess() {
         val file = File(recoveryRoot, "session-1234").apply { mkdirs() }
         val saved = File(directory, "recovered.ora")
@@ -155,7 +291,17 @@ class DesktopSessionTest {
         assertNull(session.source)
         assertNull(session.target)
         assertEquals(state.ink, pixel(80, 65))
-        event { session.save(File(directory, "nonexistent/copy.ora")) }
+        event { session.recoveryCopies { offered = it } }
+        waitForIo()
+        assertTrue(offered.isEmpty())
+        event { session.save(recovery) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertTrue(session.recovered)
+        event {
+            session.error = null
+            session.save(File(directory, "nonexistent/copy.ora"))
+        }
         waitForIo()
         assertNotNull(session.error)
         assertTrue(recovery.isFile)

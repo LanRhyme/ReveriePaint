@@ -69,7 +69,8 @@ internal class DesktopController(
     }
 
     fun execute(command: Command) {
-        if (blocked || !state.available(command)) return
+        if (blocked || state.busy) return
+        if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
         if (session.drawing && command != Command.Close) return
         val view = state.viewport
         when (command) {

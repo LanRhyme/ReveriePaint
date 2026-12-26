@@ -45,6 +45,7 @@ internal class DesktopSession(
     private var recoveredFile: File? = null
     private var recoveryWarning = false
     private var inStroke = false
+    private var workerDocument: StudioDocument? = null
     var recovered by mutableStateOf(false)
         private set
     private var disposed = false
@@ -61,7 +62,7 @@ internal class DesktopSession(
 
     init {
         engine.scheduleWithFixedDelay({
-            if (!inStroke) checkpoint()
+            if (!inStroke && workerDocument != null) checkpoint()
         }, 60, 60, TimeUnit.SECONDS)
     }
 
@@ -97,7 +98,7 @@ internal class DesktopSession(
     }
 
     fun recoveryCopies(done: (List<File>) -> Unit) = submit(true) {
-        val copies = recovery.abandoned()
+        val copies = recovery.abandoned().filter { it != recoveredFile }
         publish {
             state.busy = false
             done(copies)
@@ -115,6 +116,7 @@ internal class DesktopSession(
     fun prepareClose(done: () -> Unit) = submit(true) {
         clearRecovery(includeRestored = true)
         recovery.close()
+        closeDocument()
         publish(done)
     }
 
@@ -136,6 +138,7 @@ internal class DesktopSession(
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: () -> Unit = {}) {
         val info = Core.info()
         val doc = snapshot(info, reset, stroke)
+        workerDocument = doc
         if (!doc.modified && checkpointRevision != null) clearRecovery()
         val checkpointIsCurrent = info.revision == checkpointRevision
         val tiles = display.update(info.width, info.height, reset)
@@ -150,7 +153,7 @@ internal class DesktopSession(
 
     private fun fail(cause: Throwable, exclusive: Boolean) {
         val message = when (cause) {
-            is LinkageError -> SessionError(Res.string.engine_failure, cause.localizedMessage)
+            is LinkageError -> SessionError(Res.string.engine_failure, cause.cause?.localizedMessage ?: cause.localizedMessage)
             is IOException -> SessionError(Res.string.file_error, cause.localizedMessage)
             else -> SessionError(Res.string.engine_rejected, cause.localizedMessage)
         }
@@ -217,7 +220,9 @@ internal class DesktopSession(
     fun save(file: File, export: Boolean = false, done: () -> Unit = {}) {
         val imported = source?.takeIf { target == null }
         submit(true) {
-            if (imported != null && imported.canonicalFile == file.canonicalFile) {
+            // A recovery file must not become a normal save destination or be replaced by an export.
+            val protected = imported ?: recoveredFile
+            if (protected != null && protected.canonicalFile == file.canonicalFile) {
                 publish {
                     state.busy = false
                     error = SessionError(Res.string.cannot_replace)
@@ -254,9 +259,19 @@ internal class DesktopSession(
         }
     }
 
-    fun layer(change: LayerEdit) = edit {
+    fun layer(change: LayerEdit) {
+        // The UI may still show the snapshot from before a queued move, removal or undo.
+        // Never reinterpret a click on a stale row as an edit to its new occupant.
+        val id = state.document.layers.getOrNull(change.index)?.id ?: return
+        edit {
+            if (workerDocument?.layers?.getOrNull(change.index)?.id != id) return@edit true
+            applyLayerEdit(change)
+        }
+    }
+
+    private fun applyLayerEdit(change: LayerEdit): Boolean {
         val i = change.index
-        when (change) {
+        return when (change) {
             is LayerEdit.Select -> Core.selectLayer(i)
             is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
             is LayerEdit.AlphaLock -> Core.setLayerAlphaLocked(i, change.locked)
@@ -287,8 +302,9 @@ internal class DesktopSession(
         when (command) {
             Command.SelectAll -> Core.info().run { Core.setSelection(0, 0, width, height) }
             Command.Deselect -> Core.deselect()
-            Command.Undo -> Core.undo()
-            Command.Redo -> Core.redo()
+            // Availability on the EDT may predate the last pen-up or undo in this queue.
+            Command.Undo -> workerDocument?.canUndo != true || Core.undo()
+            Command.Redo -> workerDocument?.canRedo != true || Core.redo()
             Command.AddLayer -> Core.addLayer("$layerLabel ${Core.info().layers.size + 1}")
             Command.Clear -> Core.clearLayer()
             Command.Duplicate -> {
@@ -469,13 +485,25 @@ internal class DesktopSession(
         }
     }
 
+    private fun closeDocument() {
+        if (workerDocument == null) return
+        Core.closeDocument()
+        workerDocument = null
+    }
+
+    /** Hosts that reuse the process must wait off the event thread before opening another session. */
+    fun awaitClosed(timeout: Long, unit: TimeUnit): Boolean {
+        check(!EventQueue.isDispatchThread())
+        return engine.awaitTermination(timeout, unit)
+    }
+
     override fun close() {
         if (disposed) return
         cancel()
         disposed = true
         engine.execute {
             runCatching { recovery.close() }
-            Core.closeDocument()
+            closeDocument()
         }
         engine.shutdown()
     }
