@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import com.reverie.paint.ui.components.PaintQuickSlider
 import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -63,16 +60,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import com.reverie.paint.R
 import com.reverie.paint.model.Tool
-import com.reverie.paint.model.ToolGroup
 import androidx.compose.foundation.horizontalScroll
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.OpacityTarget
 import com.reverie.paint.model.QuickSliderInput
-import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Morandi
@@ -111,22 +104,6 @@ fun ToolRail(
     onColorDropCancel: (() -> Unit)? = null,
 ) {
     val mainTools = vm.pinnedTools
-    val moreTools = Tool.entries.filter {
-        it !in mainTools && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
-    }
-    val groupedTools = ToolGroup.entries.map { g -> g to moreTools.filter { it.group == g } }
-        .filter { it.second.isNotEmpty() }
-        
-    var showCustomizeDialog by remember { mutableStateOf(false) }
-
-    var tooltipTool by remember { mutableStateOf<Tool?>(null) }
-    LaunchedEffect(tooltipTool) {
-        if (tooltipTool != null) {
-            delay(1500)
-            tooltipTool = null
-        }
-    }
-
     val context = androidx.compose.ui.platform.LocalContext.current
     val upperShape = if (vm.leftHandMode) {
         PaintCornerShape(topStart = Theme.corner(16.dp), bottomStart = Theme.corner(16.dp))
@@ -231,6 +208,12 @@ fun ToolButtonsContent(
         vm.activePluginToolKey !in pinnedPluginKeys
     val isMoreToolsActive = moreToolsOpen || (tool != Tool.PLUGIN && tool in moreTools) || isPluginActiveInMore
 
+    fun openCurrentBrush() {
+        // 重推工具态，避免临时橡皮或旧预设令引擎和 UI 状态不一致。
+        vm.reassertToolMode()
+        onOpenBrush()
+    }
+
     var tooltipTool by remember { mutableStateOf<Tool?>(null) }
     LaunchedEffect(tooltipTool) {
         if (tooltipTool != null) {
@@ -302,226 +285,86 @@ fun ToolButtonsContent(
             )
             .glassBorder(shape),
     ) {
-        if (isHorizontal) {
-            ToolButtonStrip(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(horizontal = 4.dp)
-                    .horizontalScroll(scrollState),
-                horizontal = true, lanes = lanes,
-            ) {
-                mainTools.forEach { t ->
-                    val customIcon = vm.customToolIcons[t.id]
-                    val toolName = t.annotatedName(vm)
-                    val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight()) {
-                        RevoIconButton(
-                            description = toolName,
-                            modifier = Modifier.fillMaxHeight().width(32.dp),
-                            onClick = {
-                                if (t.isWindowOrGuideToggle) {
-                                    tooltipTool = null
-                                    onTool(t)
-                                } else if (isLockedOut) {
-                                    tooltipTool = null
-                                    onTool(t)
-                                } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
-                                    tooltipTool = null
-                                    // 再点一次当前绘制工具 = 打开笔刷面板, 顺手把工具态重推给引擎:
-                                    // 引擎可能被临时橡皮快照/失败的预设加载改成了别的模式, 而 UI 仍
-                                    // 认为它已选中, 这时点这个按钮只会开面板, 用户就永远切不过去
-                                    vm.reassertToolMode()
-                                    onOpenBrush()
-                                } else if (tool == t) {
-                                    tooltipTool = null
-                                } else {
-                                    tooltipTool = t
-                                    onTool(t)
-                                }
-                            },
-                            selected = when (t) {
-                                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
-                                Tool.REFERENCE -> vm.referenceWindowOpen
-                                Tool.SHORTCUT -> vm.quickActionWindowOpen
-                                Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
-                                Tool.QUICK_COLOR -> vm.quickColorWindowOpen
-                                Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
-                                Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
-                                Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
-                                Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
-                                Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
-                                else -> tool == t
-                            },
-                            emphasizeColorIconOnSelect = customIcon.usesColorSelectEmphasis(),
-                            size = 32.dp,
-                        ) { tintColor, iconSize ->
-                            ToolIconGlyph(
-                                tool = t,
-                                customIcon = customIcon,
-                                tint = if (isLockedOut) tintColor.copy(alpha = 0.35f) else tintColor,
-                                size = iconSize,
-                                contentDescription = toolName,
-                                resolveFile = { vm.resolveCustomToolIconFile(it) },
-                            )
-                        }
-                    }
-                }
-
-                PinnedPluginRailButtons(
-                    vm = vm,
-                    tool = tool,
-                    boxModifier = Modifier.fillMaxHeight(),
-                    buttonModifier = Modifier.fillMaxHeight().width(32.dp),
-                    onClearTooltip = { tooltipTool = null },
-                )
-
-                // More tools button
-                val moreToolsTint by androidx.compose.animation.animateColorAsState(if (isMoreToolsActive) Morandi.accent else Morandi.icon, androidx.compose.animation.core.tween(200))
-                val moreSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(32.dp)
-                        .pressScale(moreSource, pressedScale = 0.90f)
-                        .liquidLean(moreSource, maxOffset = 2.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .liquidHighlight(
-                            moreSource,
-                            color = if (isMoreToolsActive) Morandi.accent else Color.Unspecified,
-                            radius = 18.dp,
-                            maxAlpha = if (isMoreToolsActive) 0.18f else 0.13f,
-                            drawBehindContent = true,
-                        )
-                        .clickable(interactionSource = moreSource, indication = null) { onToggleMoreTools() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_menu),
-                        contentDescription = stringResource(R.string.tool_rail_more_tools),
-                        tint = moreToolsTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+        val boxModifier = if (isHorizontal) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()
+        val buttonModifier = if (isHorizontal) boxModifier.width(32.dp) else boxModifier.height(32.dp)
+        val strip = if (isHorizontal) {
+            boxModifier.padding(horizontal = 4.dp).horizontalScroll(scrollState)
         } else {
-            ToolButtonStrip(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .verticalScroll(scrollState),
-                horizontal = false, lanes = lanes,
-            ) {
-                mainTools.forEach { t ->
-                    val customIcon = vm.customToolIcons[t.id]
-                    val toolName = t.annotatedName(vm)
-                    val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
-                        RevoIconButton(
-                            description = toolName,
-                            modifier = Modifier.fillMaxWidth().height(32.dp),
-                            onClick = {
-                                if (t.isWindowOrGuideToggle) {
-                                    tooltipTool = null
-                                    onTool(t)
-                                } else if (isLockedOut) {
-                                    tooltipTool = null
-                                    onTool(t)
-                                } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
-                                    tooltipTool = null
-                                    // 再点一次当前绘制工具 = 打开笔刷面板, 顺手把工具态重推给引擎:
-                                    // 引擎可能被临时橡皮快照/失败的预设加载改成了别的模式, 而 UI 仍
-                                    // 认为它已选中, 这时点这个按钮只会开面板, 用户就永远切不过去
-                                    vm.reassertToolMode()
-                                    onOpenBrush()
-                                } else if (tool == t) {
-                                    tooltipTool = null
-                                } else {
+            boxModifier.padding(vertical = 4.dp).verticalScroll(scrollState)
+        }
+        ToolButtonStrip(strip, horizontal = isHorizontal, lanes = lanes) {
+            mainTools.forEach { t ->
+                val customIcon = vm.customToolIcons[t.id]
+                val toolName = t.annotatedName(vm)
+                val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
+                val opensBrush = t == Tool.BRUSH || t == Tool.ERASER || t == Tool.SMUDGE
+                val onHintClick: (() -> Unit)? = if (tooltipTool != t) null else {
+                    {
+                        tooltipTool = null
+                        if (tool == t && opensBrush) openCurrentBrush() else onTool(t)
+                    }
+                }
+                ToolRailAnchor(toolName, boxModifier, vm, isHorizontal, { tooltipTool = null }, onHintClick) {
+                    RevoIconButton(
+                        description = toolName,
+                        modifier = buttonModifier,
+                        onClick = {
+                            tooltipTool = null
+                            when {
+                                t.isWindowOrGuideToggle || isLockedOut -> onTool(t)
+                                tool != t -> {
                                     tooltipTool = t
                                     onTool(t)
                                 }
-                            },
-                            selected = when (t) {
-                                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
-                                Tool.REFERENCE -> vm.referenceWindowOpen
-                                Tool.SHORTCUT -> vm.quickActionWindowOpen
-                                Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
-                                Tool.QUICK_COLOR -> vm.quickColorWindowOpen
-                                Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
-                                Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
-                                Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
-                                Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
-                                Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
-                                else -> tool == t
-                            },
-                            emphasizeColorIconOnSelect = customIcon.usesColorSelectEmphasis(),
-                            size = 32.dp,
-                        ) { tintColor, iconSize ->
-                            ToolIconGlyph(
-                                tool = t,
-                                customIcon = customIcon,
-                                tint = if (isLockedOut) tintColor.copy(alpha = 0.35f) else tintColor,
-                                size = iconSize,
-                                contentDescription = toolName,
-                                resolveFile = { vm.resolveCustomToolIconFile(it) },
-                            )
-                        }
-                        if (tooltipTool == t) {
-                            val tooltipOffsetPx = with(LocalDensity.current) { 48.dp.roundToPx() }
-                            val popupAlpha = vm.popupPanelOpacity
-                            val isLeftHand = vm.leftHandMode
-                            Popup(
-                                alignment = if (isLeftHand) Alignment.CenterEnd else Alignment.CenterStart,
-                                offset = IntOffset(if (isLeftHand) -tooltipOffsetPx else tooltipOffsetPx, 0),
-                                properties = androidx.compose.ui.window.PopupProperties(
-                                    focusable = false,
-                                    dismissOnBackPress = false,
-                                    dismissOnClickOutside = false,
-                                ),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .noRippleClickable {
-                                            tooltipTool = null
-                                            if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
-                                                // 同 316 行: 再点当前绘制工具时自愈工具态
-                                                vm.reassertToolMode()
-                                                onOpenBrush()
-                                            } else {
-                                                onTool(t)
-                                            }
-                                        }
-                                        .clip(Theme.cornerShape(8.dp))
-                                        .background(Morandi.panel.copy(alpha = popupAlpha))
-                                        .glassBorder(Theme.cornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        t.annotatedName(vm),
-                                        color = Morandi.text,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                                opensBrush -> openCurrentBrush()
                             }
-                        }
+                        },
+                        selected = when (t) {
+                            Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
+                            Tool.REFERENCE -> vm.referenceWindowOpen
+                            Tool.SHORTCUT -> vm.quickActionWindowOpen
+                            Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
+                            Tool.QUICK_COLOR -> vm.quickColorWindowOpen
+                            Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
+                            Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
+                            Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
+                            Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
+                            Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
+                            else -> tool == t
+                        },
+                        emphasizeColorIconOnSelect = customIcon.usesColorSelectEmphasis(),
+                        size = 32.dp,
+                    ) { tintColor, iconSize ->
+                        ToolIconGlyph(
+                            tool = t,
+                            customIcon = customIcon,
+                            tint = if (isLockedOut) tintColor.copy(alpha = 0.35f) else tintColor,
+                            size = iconSize,
+                            contentDescription = toolName,
+                            resolveFile = { vm.resolveCustomToolIconFile(it) },
+                        )
                     }
                 }
-                
-                PinnedPluginRailButtons(
-                    vm = vm,
-                    tool = tool,
-                    boxModifier = Modifier.fillMaxWidth(),
-                    buttonModifier = Modifier.fillMaxWidth().height(32.dp),
-                    onClearTooltip = { tooltipTool = null },
-                )
+            }
 
-                // More tools button
-                val moreToolsTint by androidx.compose.animation.animateColorAsState(if (isMoreToolsActive) Morandi.accent else Morandi.icon, androidx.compose.animation.core.tween(200))
-                val moreSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            PinnedPluginRailButtons(
+                vm = vm,
+                tool = tool,
+                boxModifier = boxModifier,
+                buttonModifier = buttonModifier,
+                horizontal = isHorizontal,
+                onClearTooltip = { tooltipTool = null },
+            )
+
+            // More tools button
+            val moreToolsTint by androidx.compose.animation.animateColorAsState(
+                if (isMoreToolsActive) Morandi.accent else Morandi.icon, tween(200),
+            )
+            val moreSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val moreLabel = stringResource(R.string.tool_rail_more_tools)
+            ToolRailAnchor(moreLabel, boxModifier, vm, isHorizontal, { tooltipTool = null }) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(32.dp)
+                    modifier = buttonModifier
                         .pressScale(moreSource, pressedScale = 0.90f)
                         .liquidLean(moreSource, maxOffset = 2.dp)
                         .clip(Theme.cornerShape(10.dp))
@@ -537,13 +380,15 @@ fun ToolButtonsContent(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_menu),
-                        contentDescription = stringResource(R.string.tool_rail_more_tools),
+                        contentDescription = moreLabel,
                         tint = moreToolsTint,
                         modifier = Modifier.size(20.dp),
                     )
                 }
             }
+        }
 
+        if (!isHorizontal) {
             // Top scroll hint (gradient + breathing arrow / dot)
             if (backwardAlpha > 0f) {
                 Box(
@@ -1003,6 +848,7 @@ private fun PinnedPluginRailButtons(
     tool: Tool,
     boxModifier: Modifier,
     buttonModifier: Modifier,
+    horizontal: Boolean,
     onClearTooltip: () -> Unit,
 ) {
     val toolsByKey = remember(vm.pluginTools) { vm.pluginTools.associateBy { it.key } }
@@ -1020,7 +866,7 @@ private fun PinnedPluginRailButtons(
         } else {
             key in vm.openPluginPanelKeys
         }
-        Box(contentAlignment = Alignment.Center, modifier = boxModifier) {
+        ToolRailAnchor(label, boxModifier, vm, horizontal, onClearTooltip) {
             RevoIconButton(
                 description = label,
                 modifier = buttonModifier,
