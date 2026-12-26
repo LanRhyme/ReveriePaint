@@ -62,7 +62,7 @@ The desktop JVM target runs the same workspace logic and tests, with the desktop
 
 ### Building with RevoUI
 
-The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central by default, with the version pinned in `app/build.gradle.kts`
+The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1 from Maven Central by default, with the version pinned in `app/build.gradle.kts`. Both build modes use the same in-app numeric keypad, continuous corners and toolbar tooltips.
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central
@@ -70,8 +70,6 @@ The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central 
 ```
 
 Point `revoUiPath` at the RevoUI repository root using an absolute path or a path relative to this repository, then omit the property to return to the published version
-
-The published RevoUI 0.1.0 dependency keeps the existing input controls and circular corners. To try the in-app keypad and continuous corners, use a local RevoUI checkout containing `RevoNumberInput`, `RevoNumberInputPopup` and `RevoSmoothCornerShape`.
 
 ---
 

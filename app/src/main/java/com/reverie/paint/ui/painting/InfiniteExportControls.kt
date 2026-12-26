@@ -3,13 +3,11 @@ package com.reverie.paint.ui.painting
 
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberField
-import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,7 +21,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -32,10 +29,8 @@ import com.reverie.paint.core.requestInfiniteContentArea
 import com.reverie.paint.model.ExportRectDraft
 import com.reverie.paint.model.InfiniteExportArea
 import com.reverie.paint.model.InfiniteTileWindow
-import com.reverie.paint.ui.home.settingsInputGuard
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTextButton
-import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
 
 internal enum class InfiniteExportRange(val label: Int) {
@@ -148,18 +143,18 @@ internal fun InfiniteExportControls(
             Text(stringResource(R.string.infinite_export_pick))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExportNumber(vm, R.string.guide_grid_offset_x, draft.x, Modifier.weight(1f), true) {
+            ExportNumber(R.string.guide_grid_offset_x, draft.x, Modifier.weight(1f), true) {
                 settings.draft = draft.copy(x = it)
             }
-            ExportNumber(vm, R.string.guide_grid_offset_y, draft.y, Modifier.weight(1f), true) {
+            ExportNumber(R.string.guide_grid_offset_y, draft.y, Modifier.weight(1f), true) {
                 settings.draft = draft.copy(y = it)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExportNumber(vm, R.string.create_width, draft.width, Modifier.weight(1f)) {
+            ExportNumber(R.string.create_width, draft.width, Modifier.weight(1f)) {
                 settings.draft = draft.copy(width = it)
             }
-            ExportNumber(vm, R.string.create_height, draft.height, Modifier.weight(1f)) {
+            ExportNumber(R.string.create_height, draft.height, Modifier.weight(1f)) {
                 settings.draft = draft.copy(height = it)
             }
         }
@@ -190,7 +185,6 @@ internal fun InfiniteExportControls(
 
 @Composable
 private fun ExportNumber(
-    vm: PaintViewModel,
     label: Int,
     value: String,
     modifier: Modifier,
@@ -199,23 +193,12 @@ private fun ExportNumber(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(label), color = RevoTheme.colors.subText, fontSize = 11.sp)
-        if (paintNumberPad != null) {
-            val limit = InfiniteTileWindow.LIMIT.toDouble()
-            val range = if (signed) -limit..(limit - 1) else 1.0..(2 * limit)
-            PaintNumberField(
-                NumberInputSpec(value, range, unit = "px"),
-                Modifier.fillMaxWidth().height(42.dp),
-                filled = true,
-            ) { change(it.toInt().toString()) }
-        } else RevoTextInput(
-            value = value,
-            onValueChange = {
-                val digits = if (signed) it.removePrefix("-") else it
-                if (it.length <= 7 && digits.all { c -> c in '0'..'9' }) change(it)
-            },
-            placeholder = "",
-            keyboardOptions = KeyboardOptions(keyboardType = if (signed) KeyboardType.Text else KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth().settingsInputGuard(vm),
-        )
+        val limit = InfiniteTileWindow.LIMIT.toDouble()
+        val range = if (signed) -limit..(limit - 1) else 1.0..(2 * limit)
+        PaintNumberField(
+            NumberInputSpec(value, range, unit = "px"),
+            Modifier.fillMaxWidth().height(42.dp),
+            filled = true,
+        ) { change(it.toInt().toString()) }
     }
 }

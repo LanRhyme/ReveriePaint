@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberField
-import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -34,9 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,15 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -67,13 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -636,23 +619,6 @@ private fun DimensionInputField(
     onValueCommitted: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    var textFieldValue by remember {
-        mutableStateOf(TextFieldValue(text = value.toString()))
-    }
-
-    // 当非编辑状态且外部 value 改变时，同步更新内部显示
-    LaunchedEffect(value) {
-        if (!isFocused) {
-            val currentParsed = textFieldValue.text.toIntOrNull()
-            if (currentParsed != value) {
-                textFieldValue = TextFieldValue(text = value.toString())
-            }
-        }
-    }
-
-    val focusManager = LocalFocusManager.current
-
     Row(
         modifier = modifier
             .height(30.dp)
@@ -670,78 +636,11 @@ private fun DimensionInputField(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(end = 3.dp),
         )
-        if (paintNumberPad != null) {
-            PaintNumberField(
-                NumberInputSpec(value.toString(), 1.0..16384.0, unit = "px"),
-                Modifier.weight(1f).height(30.dp),
-                fontSize = 12.sp,
-            ) { onValueCommitted(it.toInt()) }
-        } else BasicTextField(
-            value = textFieldValue,
-            onValueChange = { input ->
-                val filteredDigits = input.text.filter { it.isDigit() }
-                if (filteredDigits.length <= 5) {
-                    if (filteredDigits == input.text) {
-                        textFieldValue = input
-                    } else {
-                        // 包含非数字字符被过滤，光标重置到末尾
-                        textFieldValue = TextFieldValue(
-                            text = filteredDigits,
-                            selection = TextRange(filteredDigits.length),
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            textStyle = TextStyle(
-                color = Morandi.text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-            ),
-            cursorBrush = SolidColor(Morandi.accent),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    val parsed = textFieldValue.text.toIntOrNull() ?: value
-                    onValueCommitted(parsed)
-                    focusManager.clearFocus()
-                },
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .onFocusChanged { fs ->
-                    isFocused = fs.isFocused
-                    if (fs.isFocused) {
-                        // 聚焦时全选文本，便于直接输入新数字覆盖
-                        textFieldValue = textFieldValue.copy(
-                            selection = TextRange(0, textFieldValue.text.length),
-                        )
-                    } else {
-                        // 失焦时提交；若文本为空或非法则回退为原有值
-                        val parsed = textFieldValue.text.toIntOrNull()
-                        if (parsed != null && parsed > 0) {
-                            if (parsed != value) {
-                                onValueCommitted(parsed)
-                            }
-                        } else {
-                            textFieldValue = TextFieldValue(text = value.toString())
-                        }
-                    }
-                }
-                // 输入框持有焦点时空格/Esc 会被 IME 吞掉, 这里先释放焦点再交给画布快捷键
-                .onPreviewKeyEvent { ev ->
-                    if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Spacebar || ev.key == Key.Escape)) {
-                        focusManager.clearFocus()
-                        true
-                    } else {
-                        false
-                    }
-                },
-        )
+        PaintNumberField(
+            NumberInputSpec(value.toString(), 1.0..16384.0, unit = "px"),
+            Modifier.weight(1f).height(30.dp),
+            fontSize = 12.sp,
+        ) { onValueCommitted(it.toInt()) }
         Text(
             text = "px",
             color = Morandi.subText.copy(alpha = 0.7f),

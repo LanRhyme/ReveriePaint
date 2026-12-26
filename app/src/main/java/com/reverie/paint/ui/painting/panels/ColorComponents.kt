@@ -7,7 +7,6 @@ package com.reverie.paint.ui.painting.panels
 import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberDialog
-import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 
@@ -27,8 +26,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
@@ -58,8 +55,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -371,146 +366,18 @@ fun NumericValueInputDialog(
     onValueConfirmed: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
-    if (paintNumberPad != null) {
-        val input = remember(min, max, unitSuffix) { QuickSliderInput.slider(min, max, unitSuffix) }
-        PaintNumberDialog(
-            stringResource(R.string.color_num_dialog_title, label),
-            NumberInputSpec(input.text(currentValue.toDouble()), input.range, input.decimals, unitSuffix),
-            onDismiss,
-            hint = stringResource(
-                R.string.color_num_dialog_range, input.text(min.toDouble()), input.text(max.toDouble()), unitSuffix,
-            ),
-        ) { value ->
-            input.toParameter(value)?.let {
-                onValueConfirmed(it.toFloat().coerceIn(min, max))
-                onDismiss()
-            }
-        }
-        return
-    }
-    val isIntegerOnly = remember(min, max, currentValue) {
-        min == min.roundToInt().toFloat() && max == max.roundToInt().toFloat() && currentValue == currentValue.roundToInt().toFloat()
-    }
-    val initialText = remember(currentValue, isIntegerOnly) {
-        if (isIntegerOnly) {
-            currentValue.roundToInt().toString()
-        } else {
-            String.format(Locale.US, "%.2f", currentValue).trimEnd('0').trimEnd('.')
-        }
-    }
-    var text by remember { mutableStateOf(initialText) }
-
-    PaintInputDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Morandi.panel,
-        maxWidth = 360.dp,
-        scrollable = true,
-    ) {
-        Text(
-            text = stringResource(R.string.color_num_dialog_title, label),
-            color = Morandi.text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val rangeHint = if (isIntegerOnly) {
-                stringResource(R.string.color_num_dialog_range, min.roundToInt().toString(), max.roundToInt().toString(), unitSuffix)
-            } else {
-                val minStr = String.format(Locale.US, "%.2f", min).trimEnd('0').trimEnd('.')
-                val maxStr = String.format(Locale.US, "%.2f", max).trimEnd('0').trimEnd('.')
-                stringResource(R.string.color_num_dialog_range, minStr, maxStr, unitSuffix)
-            }
-            Text(
-                text = rangeHint,
-                color = Morandi.subText,
-                fontSize = 11.sp,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (min < 0f) {
-                    Box(
-                        modifier = Modifier
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panelHi)
-                            .noRippleClickable {
-                                text = if (text.startsWith("-")) {
-                                    text.removePrefix("-")
-                                } else if (text.isNotEmpty() && text != "0") {
-                                    "-$text"
-                                } else {
-                                    "-"
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("±", color = Morandi.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { input ->
-                        val allowed = if (min < 0f) {
-                            (input.isEmpty() || input == "-" || input == "-." || input.toFloatOrNull() != null)
-                        } else {
-                            input.all { it.isDigit() || it == '.' }
-                        }
-                        if (allowed && input.length <= 7) {
-                            text = input
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (min < 0f) KeyboardType.Text else if (isIntegerOnly) KeyboardType.Number else KeyboardType.Decimal,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            val v = text.toFloatOrNull()
-                            if (v != null) {
-                                onValueConfirmed(v.coerceIn(min, max))
-                                onDismiss()
-                            }
-                        },
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Morandi.panelHi,
-                        unfocusedContainerColor = Morandi.panelHi,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
-                Text(stringResource(R.string.cancel))
-            }
-            Spacer(Modifier.width(8.dp))
-            RevoTextButton(
-                onClick = {
-                    val v = text.toFloatOrNull()
-                    if (v != null) {
-                        onValueConfirmed(v.coerceIn(min, max))
-                    }
-                    onDismiss()
-                },
-                primary = true,
-            ) {
-                Text(stringResource(R.string.confirm), fontWeight = FontWeight.Bold)
-            }
+    val input = remember(min, max, unitSuffix) { QuickSliderInput.slider(min, max, unitSuffix) }
+    PaintNumberDialog(
+        stringResource(R.string.color_num_dialog_title, label),
+        NumberInputSpec(input.text(currentValue.toDouble()), input.range, input.decimals, unitSuffix),
+        onDismiss,
+        hint = stringResource(
+            R.string.color_num_dialog_range, input.text(min.toDouble()), input.text(max.toDouble()), unitSuffix,
+        ),
+    ) { value ->
+        input.toParameter(value)?.let {
+            onValueConfirmed(it.toFloat().coerceIn(min, max))
+            onDismiss()
         }
     }
 }

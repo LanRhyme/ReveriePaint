@@ -6,7 +6,6 @@ package com.reverie.paint.ui.home.book3d
 
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberField
-import com.reverie.paint.ui.components.paintNumberPad
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -36,9 +35,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,7 +57,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,12 +66,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -343,13 +335,11 @@ private fun Book3dToolbar(
     modifier: Modifier = Modifier,
 ) {
     val colors = Theme.current
-    val focusManager = LocalFocusManager.current
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
-    var pageInput by remember(opening) { mutableStateOf((opening + 1).toString()) }
+    val pageInput = (opening + 1).toString()
     val closeDesc = stringResource(R.string.common_close)
     val prevDesc = stringResource(R.string.book3d_prev)
     val nextDesc = stringResource(R.string.book3d_next)
-    val jumpDesc = stringResource(R.string.book3d_jump)
     val autoPlayDesc = stringResource(R.string.book3d_autoplay)
     val resetDesc = stringResource(R.string.book3d_reset_view)
     val gutterLabel = stringResource(R.string.book3d_gutter)
@@ -399,32 +389,10 @@ private fun Book3dToolbar(
                     .background(colors.panelHi, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (paintNumberPad != null) {
-                    PaintNumberField(
-                        NumberInputSpec(pageInput, 1.0..openingCount.coerceAtLeast(1).toDouble()),
-                        Modifier.fillMaxWidth().height(28.dp),
-                    ) { onJump(it.toInt() - 1) }
-                } else BasicTextField(
-                    value = pageInput,
-                    onValueChange = { pageInput = it.filter(Char::isDigit).take(4) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(
-                        onGo = {
-                            pageInput.toIntOrNull()?.let { onJump(it - 1) }
-                            focusManager.clearFocus()
-                        },
-                    ),
-                    textStyle = TextStyle(
-                        color = colors.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    cursorBrush = SolidColor(colors.accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                PaintNumberField(
+                    NumberInputSpec(pageInput, 1.0..openingCount.coerceAtLeast(1).toDouble()),
+                    Modifier.fillMaxWidth().height(28.dp),
+                ) { onJump(it.toInt() - 1) }
             }
 
             Text(

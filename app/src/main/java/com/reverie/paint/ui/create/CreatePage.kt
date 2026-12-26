@@ -6,7 +6,6 @@ package com.reverie.paint.ui.create
 
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberField
-import com.reverie.paint.ui.components.paintNumberPad
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -26,8 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -46,8 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1032,28 +1026,10 @@ private fun CanvasDimensionsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (paintNumberPad != null) {
-                    PaintNumberField(
-                        NumberInputSpec(ppi, MIN_CANVAS_DPI.toDouble()..MAX_CANVAS_DPI.toDouble(), unit = "DPI"),
-                        Modifier.width(46.dp).heightIn(min = 24.dp),
-                    ) { onPpiChange(it.toInt().toString()) }
-                } else BasicTextField(
-                    value = ppi,
-                    onValueChange = { v ->
-                        val filtered = v.filter { it.isDigit() }.take(4)
-                        onPpiChange(filtered)
-                    },
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        color = colors.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.End
-                    ),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    cursorBrush = SolidColor(colors.accent),
-                    modifier = Modifier.width(46.dp)
-                )
+                PaintNumberField(
+                    NumberInputSpec(ppi, MIN_CANVAS_DPI.toDouble()..MAX_CANVAS_DPI.toDouble(), unit = "DPI"),
+                    Modifier.width(46.dp).heightIn(min = 24.dp),
+                ) { onPpiChange(it.toInt().toString()) }
                 Text(
                     text = "DPI",
                     color = colors.subText,
@@ -1385,40 +1361,13 @@ private fun SizeInputField(
             modifier = Modifier.padding(start = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
-        if (paintNumberPad != null) {
-            val min = pxToUnit(MIN_CANVAS_SIZE.toDouble(), unit, dpi)
-            val max = pxToUnit(MAX_CANVAS_SIZE.toDouble(), unit, dpi)
-            PaintNumberField(
-                NumberInputSpec(value, min..max, if (allowDecimal) 5 else 0, unit.symbol),
-                Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                fontSize = 16.sp,
-                filled = true,
-            ) { onValueChange(it.toBigDecimal().stripTrailingZeros().toPlainString()) }
-        } else RevoTextInput(
-            value = value,
-            placeholder = "",
-            onValueChange = { v ->
-                val filtered = if (allowDecimal) {
-                    var hasDot = false
-                    val sb = StringBuilder()
-                    for (ch in v) {
-                        if (ch.isDigit()) {
-                            sb.append(ch)
-                        } else if (ch == '.' && !hasDot) {
-                            hasDot = true
-                            sb.append(ch)
-                        }
-                    }
-                    sb.toString().take(7)
-                } else {
-                    v.filter { it.isDigit() }.take(5)
-                }
-                onValueChange(filtered)
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = if (allowDecimal) KeyboardType.Decimal else KeyboardType.Number,
-            ),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        )
+        val min = pxToUnit(MIN_CANVAS_SIZE.toDouble(), unit, dpi)
+        val max = pxToUnit(MAX_CANVAS_SIZE.toDouble(), unit, dpi)
+        PaintNumberField(
+            NumberInputSpec(value, min..max, if (allowDecimal) 5 else 0, unit.symbol),
+            Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            fontSize = 16.sp,
+            filled = true,
+        ) { onValueChange(it.toBigDecimal().stripTrailingZeros().toPlainString()) }
     }
 }

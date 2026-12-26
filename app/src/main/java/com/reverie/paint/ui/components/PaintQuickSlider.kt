@@ -350,7 +350,7 @@ private fun SliderFineTunePopup(
                             )
                         }
 
-                        QuickSliderValue(input, parameter, valueText, onCommitValue)
+                        QuickSliderValue(input, parameter, onCommitValue)
                     }
 
                     // Micro Adjustment Stepper + Horizontal Mini Slider

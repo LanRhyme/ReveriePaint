@@ -28,14 +28,6 @@ internal data class NumberInputSpec(
     val brushPreview: Boolean = false,
 )
 
-// null 表示在已有对话框内嵌键盘，布尔值控制锚点浮窗的开关。
-internal typealias PaintNumberPad = @Composable (
-    spec: NumberInputSpec,
-    expanded: Boolean?,
-    dismiss: () -> Unit,
-    commit: (Double) -> Unit,
-) -> Unit
-
 @Composable
 internal fun PaintNumberField(
     spec: NumberInputSpec,
@@ -45,7 +37,6 @@ internal fun PaintNumberField(
     filled: Boolean = false,
     onConfirm: (Double) -> Unit,
 ) {
-    val pad = checkNotNull(paintNumberPad)
     val colors = RevoTheme.colors
     var open by remember { mutableStateOf(false) }
     val surface = if (filled) {
@@ -58,7 +49,7 @@ internal fun PaintNumberField(
         contentAlignment = Alignment.Center,
     ) {
         Text(display, color = colors.accent, fontWeight = FontWeight.SemiBold, fontSize = fontSize, maxLines = 1)
-        pad(spec, open, { open = false }) {
+        PaintNumberPad(spec, open, { open = false }) {
             open = false
             onConfirm(it)
         }
@@ -73,12 +64,11 @@ internal fun PaintNumberDialog(
     hint: String? = null,
     onConfirm: (Double) -> Unit,
 ) {
-    val pad = checkNotNull(paintNumberPad)
     PaintInputDialog(onDismiss, maxWidth = 240.dp, scrollable = true) {
         Text(title, color = RevoTheme.colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         if (hint != null) Text(hint, color = RevoTheme.colors.subText, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
-        pad(spec, null, onDismiss, onConfirm)
+        PaintNumberPad(spec, null, onDismiss, onConfirm)
     }
 }
 
@@ -86,18 +76,8 @@ internal fun PaintNumberDialog(
 internal fun QuickSliderValue(
     input: QuickSliderInput,
     value: Double,
-    valueText: String,
     onCommit: (Double) -> Unit,
 ) {
-    if (paintNumberPad == null) {
-        Text(
-            valueText,
-            Modifier.clip(PaintCornerShape(RevoTheme.corners.md))
-                .background(RevoTheme.colors.panelHi).padding(horizontal = 8.dp, vertical = 3.dp),
-            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = RevoTheme.colors.text,
-        )
-        return
-    }
     val text = input.text(value)
     val unit = if (input.percent) "%" else stringResource(R.string.create_pixel_unit)
     PaintNumberField(
@@ -107,7 +87,6 @@ internal fun QuickSliderValue(
     ) { input.toParameter(it)?.let(onCommit) }
 }
 
-/** A slider's existing readout remains a plain label on RevoUI 0.1.0. */
 @Composable
 internal fun SliderReadout(
     display: String,
@@ -120,7 +99,7 @@ internal fun SliderReadout(
     enabled: Boolean = true,
     onConfirm: (Float) -> Unit,
 ) {
-    if (paintNumberPad == null || !enabled) {
+    if (!enabled) {
         Text(display, modifier, color = RevoTheme.colors.subText, fontSize = fontSize, maxLines = 1)
         return
     }

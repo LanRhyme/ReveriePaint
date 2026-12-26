@@ -182,10 +182,6 @@ android {
     namespace = "com.reverie.paint"
     compileSdk = 36
 
-    // RevoUI 0.1.0 尚无数字键盘和连续圆角。升级依赖后将 revoSource 的适配移回 main。
-    val revoAdapter = if (providers.gradleProperty("revoUiPath").isPresent) "revoSource" else "revoPublished"
-    sourceSets.getByName("main").kotlin.directories.add("src/$revoAdapter/kotlin")
-
     ndkVersion = "25.2.9519653"
 
     buildFeatures {
@@ -419,7 +415,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("io.github.reverienook:revo-ui:0.1.0")
+    implementation("io.github.reverienook:revo-ui:0.1.1")
     implementation("com.materialkolor:material-color-utilities:4.1.1")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.12.4")

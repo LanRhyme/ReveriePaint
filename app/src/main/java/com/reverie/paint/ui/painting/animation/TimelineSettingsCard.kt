@@ -7,7 +7,6 @@ package com.reverie.paint.ui.painting.animation
 import com.reverie.paint.ui.components.SliderReadout
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberDialog
-import com.reverie.paint.ui.components.paintNumberPad
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -39,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,12 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -845,84 +839,12 @@ internal fun FpsInputDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
-    if (paintNumberPad != null) {
-        PaintNumberDialog(
-            stringResource(R.string.anim_fps),
-            NumberInputSpec(initial.toString(), 1.0..240.0, unit = stringResource(R.string.create_fps_label)),
-            onDismiss,
-            hint = stringResource(R.string.anim_fps_dialog_hint),
-        ) { onConfirm(it.toInt()) }
-        return
-    }
-    var text by remember { mutableStateOf(initial.toString()) }
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-
-    val shape = Theme.cornerShape(16.dp)
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .width(300.dp)
-                .clip(shape)
-                .background(Morandi.panel)
-                .glassBorder(shape)
-                .padding(20.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.anim_fps),
-                color = Morandi.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.OutlinedTextField(
-                value = text,
-                onValueChange = { raw ->
-                    text = raw.filter { it.isDigit() }.take(3)
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                colors =
-                    androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Morandi.hairline,
-                        focusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
-                        unfocusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
-                        cursorColor = Morandi.accent,
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                    ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.anim_fps_dialog_hint),
-                color = Morandi.subText,
-                fontSize = 11.sp,
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                RevoTextButton(onClick = onDismiss, contentColor = Morandi.subText) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-                Spacer(Modifier.width(8.dp))
-                RevoTextButton(
-                    onClick = {
-                        val v = text.toIntOrNull() ?: initial
-                        onConfirm(v.coerceIn(1, 240))
-                    },
-                    primary = true,
-                ) {
-                    Text(stringResource(R.string.common_confirm))
-                }
-            }
-        }
-    }
+    PaintNumberDialog(
+        stringResource(R.string.anim_fps),
+        NumberInputSpec(initial.toString(), 1.0..240.0, unit = stringResource(R.string.create_fps_label)),
+        onDismiss,
+        hint = stringResource(R.string.anim_fps_dialog_hint),
+    ) { onConfirm(it.toInt()) }
 }
 
 @Composable

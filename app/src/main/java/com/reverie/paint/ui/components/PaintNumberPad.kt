@@ -13,7 +13,14 @@ import top.reverienook.revo.ui.RevoNumberInputLabels
 import top.reverienook.revo.ui.RevoNumberInputPopup
 import top.reverienook.revo.ui.RevoTheme
 
-internal val paintNumberPad: PaintNumberPad? = { spec, expanded, dismiss, commit ->
+// expanded 为 null 时在已有对话框内嵌键盘，布尔值控制锚点浮窗的开关。
+@Composable
+internal fun PaintNumberPad(
+    spec: NumberInputSpec,
+    expanded: Boolean?,
+    dismiss: () -> Unit,
+    commit: (Double) -> Unit,
+) {
     val labels = RevoNumberInputLabels(
         backspace = stringResource(R.string.number_backspace),
         clear = stringResource(R.string.clear),
