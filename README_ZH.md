@@ -52,7 +52,7 @@ Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 li
 
 ### Windows 和 Linux 桌面预览版
 
-x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI。Android 与桌面在 `:workspace-core` 共用视口变换和停靠布局，在 `:document-core` 共用工程元数据，在 `:studio-ui` 共用工作区控件。桌面使用独立的 C++17 光栅后端，Android 继续使用 Krita。
+x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI。Android 与桌面在 `:workspace-core` 共用视口变换和停靠布局，在 `:document-core` 共用工程元数据、笔画滤波、OKLCH 颜色和快捷键逻辑，在 `:studio-ui` 共用工作区控件。桌面使用独立的 C++17 光栅后端，Android 继续使用 Krita。
 
 准备 JDK 17、CMake 3.22 以上、Ninja 和支持 C++17 的编译器。在仓库根目录运行下列命令。Windows 建议使用 LLVM-MinGW，并将 `./gradlew` 替换为 `.\gradlew.bat`。
 
@@ -62,7 +62,7 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 ./gradlew :desktop:distZip
 ```
 
-支持打开 PNG 和 JPEG、分层绘画、保存 OpenRaster 与兼容的静态 `.revp` 工程。复杂 Krita 笔刷、动画、无限画布和插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包与交叉编译方法。
+支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程。已接入渐变、液化、混色盘和可自定义快捷键。当前桌面输入使用鼠标满压。硬件压感、复杂 Krita 笔刷、动画、无限画布和插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包与交叉编译方法。
 
 ### 使用 RevoUI 构建
 

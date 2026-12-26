@@ -47,19 +47,20 @@
 
 ## 接入桌面端
 
-共享模块有 Android 和 desktop JVM 两个目标，公共代码只依赖 Kotlin 标准库，桌面宿主可以直接依赖 `project(":workspace-core")`
+`:workspace-core` 有 Android 和 desktop JVM 两个目标。commonMain 的几何和状态代码只依赖 Kotlin 标准库，jvmSharedMain 共用版本化工作区 JSON 编解码。`:studio-ui` 通过 Compose Multiplatform 和 RevoUI 提供可复用的工作区控件
 
 1. 将窗口内容区和指针位置换算成相同原点的 dp，创建 `DockGeometry`，按需设置浮窗安全区和工具尺寸
 2. 按下时记录初始坐标，越过拖动阈值后创建 `DockDrag.Move`、`Divide` 或 `Resize`，触摸、笔、鼠标分别使用 `DockPointer` 中的对应类型
 3. 移动时使用 `update` 取得候选布局与高亮区域，移出吸附区时用 `Move.travel` 绘制浮动预览，Shift 对应 `floatOnly`
 4. 抬起时将最终坐标传给 `drop`，只在此时提交结果并持久化，取消、窗口失焦或布局被外部更新时丢弃本次拖拽
 
-当前桌面目标只提供工作区逻辑，桌面窗口、输入事件、存储、画布渲染与引擎接入由后续桌面宿主提供
+[桌面宿主](DESKTOP.md) 已接入窗口、输入、持久化与 C++ 光栅后端。`DockWorkspace` 根据可用高度为自动布局的工具栏折行，手动调整过的比例不变。画布区域是 `DockGeometry.viewport.tabBody`，不含标题栏。`StudioCanvas` 接收局部物理像素，按共享视口逆变换落笔。Android 在原宿主中继续处理前缓冲与遮挡，两端共用标签、分隔、缩放控件和快捷面板布局
 
 ## 回归检查
 
 ```bash
 ./gradlew :workspace-core:desktopTest :workspace-core:testAndroidHostTest
+./gradlew :studio-ui:desktopTest :studio-ui:testAndroidHostTest :desktop:test
 ./gradlew :app:testDebugUnitTest --tests '*Workspace*Test' --tests '*UiPanelOcclusionTrackerTest'
 ```
 
