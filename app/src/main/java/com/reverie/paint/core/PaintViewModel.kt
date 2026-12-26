@@ -114,10 +114,7 @@ class PaintViewModel : ViewModel() {
     var colorMode by mutableStateOf("RGB 8-bit (sRGB)")
 
     // Active drawing duration tracking (1-minute idle threshold)
-    internal var lastActiveTimeMs = 0L
-    internal var lastTickTimeMs = 0L
-    internal var activeMillisAccumulator = 0L
-    internal val IDLE_THRESHOLD_MS = 60_000L
+    internal val activityClock = PaintingActivityClock()
     internal var timerJob: Job? = null
 
     /** ElapsedRealtime of the last stroke end; autosave defers for a quiet window after it. */

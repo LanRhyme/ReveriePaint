@@ -7,61 +7,34 @@ package com.reverie.paint.ui.create
 import android.app.ActivityManager
 import android.content.Context
 import com.reverie.paint.R
-import java.util.Locale
+import com.reverie.paint.model.CanvasUnit as SharedCanvasUnit
+import com.reverie.paint.model.formatUnitValue as sharedFormatUnitValue
+import com.reverie.paint.model.pxToUnit as sharedPxToUnit
+import com.reverie.paint.model.unitToPx as sharedUnitToPx
 import kotlin.math.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val MIN_CANVAS_SIZE = 8
-const val MAX_CANVAS_SIZE = 8192
-const val MIN_CANVAS_DPI = 72
-const val MAX_CANVAS_DPI = 1200
+const val MIN_CANVAS_SIZE = com.reverie.paint.model.MIN_CANVAS_SIZE
+const val MAX_CANVAS_SIZE = com.reverie.paint.model.MAX_CANVAS_SIZE
+const val MIN_CANVAS_DPI = com.reverie.paint.model.MIN_CANVAS_DPI
+const val MAX_CANVAS_DPI = com.reverie.paint.model.MAX_CANVAS_DPI
 
-enum class CanvasUnit(val symbol: String, val labelRes: Int) {
-    PX("PX", R.string.create_unit_px),
-    MM("mm", R.string.create_unit_mm),
-    CM("cm", R.string.create_unit_cm),
-    INCH("in", R.string.create_unit_inch)
+// Keep the saved Android enum type and resource IDs local to the creation screen.
+enum class CanvasUnit(internal val unit: SharedCanvasUnit, val labelRes: Int) {
+    PX(SharedCanvasUnit.PX, R.string.create_unit_px),
+    MM(SharedCanvasUnit.MM, R.string.create_unit_mm),
+    CM(SharedCanvasUnit.CM, R.string.create_unit_cm),
+    INCH(SharedCanvasUnit.INCH, R.string.create_unit_inch);
+
+    val symbol: String get() = unit.symbol
 }
 
-fun pxToUnit(px: Double, unit: CanvasUnit, dpi: Int): Double {
-    val safeDpi = dpi.coerceIn(MIN_CANVAS_DPI, MAX_CANVAS_DPI)
-    return when (unit) {
-        CanvasUnit.PX -> px
-        CanvasUnit.INCH -> px / safeDpi
-        CanvasUnit.MM -> (px / safeDpi) * 25.4
-        CanvasUnit.CM -> (px / safeDpi) * 2.54
-    }
-}
+fun pxToUnit(px: Double, unit: CanvasUnit, dpi: Int): Double = sharedPxToUnit(px, unit.unit, dpi)
 
-fun unitToPx(value: Double, unit: CanvasUnit, dpi: Int): Int {
-    val safeDpi = dpi.coerceIn(MIN_CANVAS_DPI, MAX_CANVAS_DPI)
-    val px = when (unit) {
-        CanvasUnit.PX -> value
-        CanvasUnit.INCH -> value * safeDpi
-        CanvasUnit.MM -> (value / 25.4) * safeDpi
-        CanvasUnit.CM -> (value / 2.54) * safeDpi
-    }
-    return kotlin.math.round(px).toInt()
-}
+fun unitToPx(value: Double, unit: CanvasUnit, dpi: Int): Int = sharedUnitToPx(value, unit.unit, dpi)
 
-fun formatUnitValue(value: Double, unit: CanvasUnit): String {
-    return when (unit) {
-        CanvasUnit.PX -> kotlin.math.round(value).toInt().toString()
-        CanvasUnit.MM -> {
-            val rounded = kotlin.math.round(value * 10) / 10.0
-            if (rounded % 1.0 == 0.0) rounded.toInt().toString() else String.format(Locale.US, "%.1f", rounded)
-        }
-        CanvasUnit.CM -> {
-            val rounded = kotlin.math.round(value * 100) / 100.0
-            if (rounded % 1.0 == 0.0) rounded.toInt().toString() else String.format(Locale.US, "%.2f", rounded)
-        }
-        CanvasUnit.INCH -> {
-            val rounded = kotlin.math.round(value * 100) / 100.0
-            if (rounded % 1.0 == 0.0) rounded.toInt().toString() else String.format(Locale.US, "%.2f", rounded)
-        }
-    }
-}
+fun formatUnitValue(value: Double, unit: CanvasUnit): String = sharedFormatUnitValue(value, unit.unit)
 
 data class CanvasPresetItem(
     val id: String = java.util.UUID.randomUUID().toString(),

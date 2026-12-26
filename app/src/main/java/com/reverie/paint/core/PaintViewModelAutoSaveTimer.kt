@@ -20,42 +20,12 @@ internal fun PaintViewModel.notifyBrushModified() {
 }
 
 internal fun PaintViewModel.onPaintingActivity() {
-    val now = System.currentTimeMillis()
-    if (lastActiveTimeMs == 0L || (now - lastActiveTimeMs) > IDLE_THRESHOLD_MS) {
-        // Start or resume active drawing session
-        lastActiveTimeMs = now
-        lastTickTimeMs = now
-    } else {
-        // Continuously painting within 1-minute window
-        lastActiveTimeMs = now
-    }
+    activityClock.activity(System.currentTimeMillis())
 }
 
 internal fun PaintViewModel.tickPaintingTimer() {
-    val now = System.currentTimeMillis()
-    if (lastActiveTimeMs > 0L) {
-        val deltaFromActive = now - lastActiveTimeMs
-        if (deltaFromActive <= IDLE_THRESHOLD_MS) {
-            // Within 1-minute active window
-            if (lastTickTimeMs > 0L) {
-                val dt = (now - lastTickTimeMs).coerceAtLeast(0L)
-                if (dt in 1..2000) {
-                    activeMillisAccumulator += dt
-                    val addSecs = activeMillisAccumulator / 1000L
-                    if (addSecs > 0) {
-                        elapsedSeconds += addSecs
-                        activeMillisAccumulator %= 1000L
-                    }
-                }
-            }
-            lastTickTimeMs = now
-        } else {
-            // Idle over 1 minute: pause timer
-            lastTickTimeMs = now
-        }
-    } else {
-        lastTickTimeMs = now
-    }
+    val seconds = activityClock.tick(System.currentTimeMillis())
+    if (seconds > 0L) elapsedSeconds += seconds
 }
 
 internal fun PaintViewModel.startPaintingTimer() {
@@ -89,9 +59,7 @@ internal fun PaintViewModel.stopPaintingTimer() {
     tickPaintingTimer()
     timerJob?.cancel()
     timerJob = null
-    lastActiveTimeMs = 0L
-    lastTickTimeMs = 0L
-    activeMillisAccumulator = 0L
+    activityClock.reset()
 }
 
 internal fun PaintViewModel.checkAutoSave() {
