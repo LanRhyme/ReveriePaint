@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.GradientColorStop
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.*
+import kotlin.math.roundToInt
+
+private val gradientShapes = listOf(
+    Res.string.gradients_linear, Res.string.gradients_radial, Res.string.gradients_angle,
+    Res.string.gradients_symmetric, Res.string.gradients_diamond,
+)
+
+private val StudioGradient.direction get() = if (reverse) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+@Composable
+fun StudioGradient.title(): String = stringResource(gradientShapes.getOrElse(kind) { gradientShapes.first() })
+
+@Composable
+fun StudioGradientDialog(
+    state: StudioState,
+    dismiss: () -> Unit,
+    importFile: () -> Unit,
+    exportFile: (List<GradientColorStop>) -> Unit,
+) {
+    val gradient = state.gradient
+    val stops = gradient.effectiveStops(state)
+    val track = remember(stops) { GradientTrack(stops) }
+    var selection by remember(state) { mutableIntStateOf(0) }
+    val index = selection.coerceIn(stops.indices)
+    val selected = stops[index]
+    val scroll = rememberScrollState()
+    var editingHex by remember(state) { mutableStateOf(false) }
+    fun applyColor(argb: Int) {
+        val updated = stops.toMutableList()
+        updated[index] = selected.copy(colorArgb = argb)
+        state.gradient = gradient.copy(stops = updated)
+    }
+    fun rgb(color: Color) {
+        applyColor((color.toArgb() and 0xffffff) or (selected.colorArgb and 0xff000000.toInt()))
+    }
+
+    if (editingHex) {
+        val title = stringResource(Res.string.color_hex)
+        val hex = Color(selected.colorArgb).paletteHex().drop(1)
+        NameDialog(state, title, hex, { editingHex = false }, { it.matches(Regex("#?[a-fA-F0-9]{6}")) }) {
+            rgb(Color(it.removePrefix("#").toInt(16) or 0xff000000.toInt()))
+            editingHex = false
+        }
+        return
+    }
+    // Arrow and Delete keys belong to the focused stop, never to a canvas tool or a layer.
+    DisposableEffect(state) {
+        state.editingText = true
+        onDispose { state.editingText = false }
+    }
+    RevoDialogSurface(dismiss, maxWidth = 540.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.gradients_title), Modifier.weight(1f), color = RevoTheme.colors.text,
+                fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            RevoTextButton(dismiss, primary = true) { Text(stringResource(Res.string.gradients_done)) }
+        }
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll).padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GradientOptions(state)
+            val preview = stringResource(Res.string.gradients_preview)
+            // Revo's RTL track mirrors both the brush and pointer mapping without rounding any stop positions.
+            CompositionLocalProvider(LocalLayoutDirection provides gradient.direction) {
+                RevoGradientEditor(
+                    track.handles, { updates ->
+                        track.edits(updates)?.let { state.gradient = gradient.copy(stops = it) }
+                    },
+                    track.handle(index), { selection = track.index(it) },
+                    Modifier.semantics { contentDescription = preview }, maxStops = track.capacity,
+                )
+            }
+            StopActions(state, track, index) { selection = it }
+            if (gradient.stops.isEmpty()) {
+                Text(stringResource(Res.string.gradients_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
+            } else {
+                StopColor(
+                    state, selected, ::rgb, { editingHex = true },
+                    move = { state.gradient = gradient.copy(stops = track.move(index, it)) },
+                    alpha = { applyColor((selected.colorArgb and 0xffffff) or (it shl 24)) },
+                )
+            }
+            RevoDivider()
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                RevoTextButton(importFile) { Text(stringResource(Res.string.gradients_import), fontSize = 12.sp) }
+                RevoTextButton({ exportFile(stops) }) {
+                    Text(stringResource(Res.string.gradients_export), fontSize = 12.sp)
+                }
+            }
+            Text(stringResource(Res.string.gradients_format), color = RevoTheme.colors.subText, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun GradientOptions(state: StudioState) {
+    val gradient = state.gradient
+    var saved by remember(state) { mutableStateOf<List<GradientColorStop>?>(null) }
+    val sources = listOf(
+        stringResource(Res.string.background_name), stringResource(Res.string.gradient_to_alpha),
+        stringResource(Res.string.gradients_custom),
+    )
+    val source = if (gradient.stops.isNotEmpty()) 2 else if (state.fadeToTransparent) 1 else 0
+    fun switch(mode: Int) {
+        if (mode == source) return
+        if (mode == 2) {
+            state.gradient = gradient.copy(stops = saved ?: gradient.effectiveStops(state))
+        } else {
+            if (source == 2) saved = gradient.stops
+            state.fadeToTransparent = mode == 1
+            state.gradient = gradient.copy(stops = emptyList())
+        }
+    }
+    @Composable
+    fun ShapeChoice() {
+        Text(stringResource(Res.string.gradients_shape), color = RevoTheme.colors.subText, fontSize = 12.sp)
+        RevoSelect(
+            gradientShapes.map { stringResource(it) }, gradient.kind,
+            { state.gradient = gradient.copy(kind = it) }, Modifier.fillMaxWidth(),
+        )
+    }
+    @Composable
+    fun RepeatChoice() {
+        Text(stringResource(Res.string.gradients_repeat), color = RevoTheme.colors.subText, fontSize = 12.sp)
+        val angular = gradient.kind == 2
+        RevoSelect(
+            listOf(stringResource(Res.string.gradients_none), stringResource(Res.string.gradients_loop),
+                stringResource(Res.string.gradients_mirror)),
+            if (angular) 0 else gradient.repeat, { state.gradient = gradient.copy(repeat = it) },
+            Modifier.fillMaxWidth(), enabled = !angular,
+        )
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 312.dp
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (wide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) { ShapeChoice() }
+                    Column(Modifier.weight(1f)) { RepeatChoice() }
+                }
+                RevoSegmentedBar(sources, source, ::switch)
+            } else {
+                Column { ShapeChoice() }
+                Column { RepeatChoice() }
+                RevoSelect(sources, source, ::switch, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopActions(state: StudioState, track: GradientTrack, index: Int, select: (Int) -> Unit) {
+    val gradient = state.gradient
+    val stops = track.stops
+    val insert = track.insertion(index)
+    FlowRow(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val reverse = stringResource(Res.string.gradients_reverse)
+            RevoCheckbox(
+                gradient.reverse, { state.gradient = gradient.copy(reverse = it) },
+                Modifier.semantics { contentDescription = reverse },
+            )
+            Text(reverse, color = RevoTheme.colors.text, fontSize = 12.sp)
+        }
+        Row(
+            Modifier.heightIn(min = 48.dp).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            @Composable
+            fun Navigate(left: Boolean) {
+                val next = left == gradient.reverse
+                val to = if (next) index + 1 else index - 1
+                val title = if (next) Res.string.gradients_next else Res.string.gradients_previous
+                val icon = if (left) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight
+                ActionIcon(icon, stringResource(title), to in stops.indices) { select(to) }
+            }
+            Navigate(left = true)
+            Text("${index + 1} / ${stops.size}", color = RevoTheme.colors.text, fontSize = 12.sp)
+            Navigate(left = false)
+            ActionIcon(Icons.Rounded.Add, stringResource(Res.string.gradients_add), insert != null) {
+                if (insert != null) {
+                    val (at, position) = insert
+                    val updated = stops.toMutableList()
+                    updated.add(at, GradientColorStop(position, state.color.toArgb()))
+                    state.gradient = gradient.copy(stops = updated)
+                    select(at)
+                }
+            }
+            ActionIcon(Icons.Rounded.Remove, stringResource(Res.string.gradients_remove), stops.size > 2) {
+                state.gradient = gradient.copy(stops = stops.toMutableList().also { it.removeAt(index) })
+                select((index - 1).coerceAtLeast(0))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopColor(
+    state: StudioState,
+    selected: GradientColorStop,
+    rgb: (Color) -> Unit,
+    edit: () -> Unit,
+    move: (Float) -> Unit,
+    alpha: (Int) -> Unit,
+) {
+    val color = Color(selected.colorArgb)
+    var hsv by remember { mutableStateOf(RevoHsv.fromColor(color)) }
+    LaunchedEffect(color) {
+        if (hsv.toColor().toArgb() != color.copy(alpha = 1f).toArgb()) hsv = RevoHsv.fromColor(color, hsv.hue)
+    }
+    @Composable
+    fun Picker() {
+        RevoHsvPicker(hsv, { hsv = it; rgb(it.toColor()) }, Modifier.size(150.dp))
+    }
+    @Composable
+    fun Controls() {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            val foreground = stringResource(Res.string.gradients_foreground)
+            val background = stringResource(Res.string.gradients_background)
+            RevoTooltip(foreground) {
+                RevoColorDot(state.color, foreground, { rgb(state.color) }, size = 28.dp)
+            }
+            RevoTooltip(background) {
+                RevoColorDot(state.previousColor, background, { rgb(state.previousColor) }, size = 28.dp)
+            }
+            RevoTextButton(edit) { Text(color.paletteHex(), fontSize = 12.sp) }
+        }
+        val percent = (selected.position * 10000).roundToInt()
+        val value = "${percent / 100}.${(percent % 100).toString().padStart(2, '0')}%"
+        val position = stringResource(Res.string.gradients_position)
+        Text("$position  $value", color = RevoTheme.colors.subText, fontSize = 12.sp)
+        CompositionLocalProvider(LocalLayoutDirection provides state.gradient.direction) {
+            RevoSlider(selected.position, move, Modifier.semantics { contentDescription = position })
+        }
+        val opacity = stringResource(Res.string.opacity)
+        Text("$opacity  ${(color.alpha * 100).roundToInt()}%", color = RevoTheme.colors.subText, fontSize = 12.sp)
+        RevoSlider(color.alpha, { alpha((it * 255).roundToInt()) }, Modifier.semantics { contentDescription = opacity })
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 340.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Picker()
+                Column(Modifier.weight(1f)) { Controls() }
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Picker()
+                Column(Modifier.fillMaxWidth()) { Controls() }
+            }
+        }
+    }
+}

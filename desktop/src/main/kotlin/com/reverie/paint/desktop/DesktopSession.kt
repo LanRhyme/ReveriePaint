@@ -402,12 +402,20 @@ internal class DesktopSession(
             return
         }
         if (tool != StudioTool.Eraser) state.palettes.addRecent(state.color)
+        if (tool.gradient) {
+            val ramp = GradientStroke(state, tool)
+            state.gradientStart = Offset(x, y)
+            state.gradientEnd = state.gradientStart
+            val next = Stroke(tool)
+            stroke = next
+            engine.execute { next.gradient(x, y, ramp) }
+            next.start()
+            return
+        }
         val ink = state.ink
         val size = state.diameter
         val brush = when (tool) {
             StudioTool.Fill -> return edit { Core.fill(x.toInt(), y.toInt(), ink) }
-            StudioTool.LinearGradient -> Core.LINEAR_GRADIENT
-            StudioTool.RadialGradient -> Core.RADIAL_GRADIENT
             StudioTool.Eraser -> Core.ERASER
             StudioTool.Line -> Core.LINE
             StudioTool.Rectangle -> Core.RECT
@@ -425,14 +433,11 @@ internal class DesktopSession(
         val freehand = tool == StudioTool.Brush || tool == StudioTool.Eraser
         val smoothing = if (freehand) state.smoothing else noSmoothing
         val pressureLevel = if (freehand) state.pressureSmoothing else 0f
-        samples.begin(x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density)
+        val speed = if (freehand && state.speedPressure) state.speedPressureInfluence else 0f
+        samples.begin(x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density, speed)
+        val initialPressure = samples.p
         val initialX = samples.x
         val initialY = samples.y
-        val endInk = if (tool.gradient) state.gradientInk else 0
-        if (tool.gradient) {
-            state.gradientStart = Offset(x, y)
-            state.gradientEnd = state.gradientStart
-        }
         val guide = state.guides.resolve(doc.width, doc.height)
         val lock = if ((freehand || tool == StudioTool.Line) &&
             AssistedDrawingGeometry.isDirectionalAssistActive(guide)
@@ -442,8 +447,8 @@ internal class DesktopSession(
         val next = Stroke(tool, lock)
         stroke = next
         engine.execute {
-            val copies = if (tool.gradient) null else guide.symmetryTransforms(doc.width, doc.height)
-            next.begin(initialX, initialY, pressure, ink, size, brush, endInk, copies)
+            val copies = guide.symmetryTransforms(doc.width, doc.height)
+            next.begin(initialX, initialY, initialPressure, ink, size, brush, copies)
         }
         next.start()
     }
@@ -516,11 +521,15 @@ internal class DesktopSession(
         }
 
         fun begin(
-            x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, endInk: Int, copies: FloatArray?,
+            x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, copies: FloatArray?,
         ) = guarded {
-            val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush, endInk)
+            val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush)
             else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies)
             opened(accepted)
+        }
+
+        fun gradient(x: Float, y: Float, ramp: GradientStroke) = guarded {
+            opened(Core.beginGradientStroke(x, y, ramp.kind, ramp.repeat, ramp.positions, ramp.colors))
         }
 
         fun liquify(x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions) = guarded {

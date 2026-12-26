@@ -9,6 +9,7 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.model.DrawingGuideConfig
+import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
@@ -90,6 +91,27 @@ class DesktopSessionTest {
         }
         assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun speedPressureAffectsTheFirstDabAndRemainsFrozenUntilRelease() {
+        edit {
+            state.diameter = 40f
+            state.speedPressure = true
+            state.speedPressureInfluence = 1f
+            down(60f, 90f, 1f, StudioTool.Brush, 100L)
+            state.speedPressure = false
+            repeat(20) { move(75f + it * 15f, 90f, 1f, 108L + it * 8L) }
+            up()
+        }
+        assertTrue(pixel(60, 90) ushr 24 in 130..140)
+        assertEquals(0, pixel(60, 101))
+        assertTrue(pixel(350, 90) ushr 24 in 80..115)
+        edit {
+            down(60f, 175f, 1f, StudioTool.Brush, 500L)
+            up()
+        }
+        assertEquals(state.ink, pixel(60, 186))
     }
 
     @Test
@@ -405,6 +427,33 @@ class DesktopSessionTest {
         assertEquals(original, (470..555).map { pixel(it, 230) })
         edit { command(Command.Redo) }
         assertEquals(changed, (470..555).map { pixel(it, 230) })
+    }
+
+    @Test
+    fun gradientFreezesShapeSpreadRampAndOpacityWhenPressed() {
+        edit {
+            state.tool = StudioTool.LinearGradient
+            state.gradient = StudioGradient(
+                kind = 4, repeat = 2, reverse = true,
+                stops = listOf(
+                    GradientColorStop(0f, Color.Red.toArgb()),
+                    GradientColorStop(.75f, Color.Green.toArgb()),
+                    GradientColorStop(1f, 0x800000ff.toInt()),
+                ),
+            )
+            state.opacity = .5f
+            down(100.5f, 100.5f, 1f, state.tool)
+            state.gradient = StudioGradient(kind = 1)
+            state.opacity = 1f
+            move(300.5f, 100.5f, 1f)
+            up()
+        }
+        assertEquals(0x400000ff, pixel(100, 100))
+        assertEquals(0x8000ff00.toInt(), pixel(125, 125))
+        assertEquals(0x80ff0000.toInt(), pixel(100, 300))
+        assertEquals(0x8000ff00.toInt(), pixel(100, 450))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
     }
 
     @Test

@@ -107,6 +107,17 @@ internal fun DesktopDialogs(controller: DesktopController) {
         StudioMessage(stringResource(failure.title), message) { session.error = null }
         return
     }
+    if (session.state.editingGradient && controller.modal == null && !session.state.busy && !controller.choosing) {
+        val read = stringResource(Res.string.gradients_import)
+        val write = stringResource(Res.string.gradients_export)
+        StudioGradientDialog(
+            session.state,
+            dismiss = { session.state.editingGradient = false },
+            importFile = { controller.gradientFile(read) },
+            exportFile = { controller.gradientFile(write, it) },
+        )
+        return
+    }
     if (session.state.palettes.managing) {
         val read = stringResource(Res.string.palettes_import)
         val write = stringResource(Res.string.palettes_export)

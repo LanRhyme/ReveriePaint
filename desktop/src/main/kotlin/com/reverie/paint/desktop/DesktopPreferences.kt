@@ -126,8 +126,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 finishCurve = read("smoothing_finish")?.toBooleanStrictOrNull() ?: true,
             ),
         )
+        state.speedPressure = read("speed_pressure")?.toBooleanStrictOrNull() ?: false
+        state.speedPressureInfluence = read("speed_pressure_influence")?.toFloatOrNull()?.takeIf { it in .05f..1f }
+            ?: .7f
         state.pressureSmoothing = unit("pressure_smoothing", 0.0).toFloat()
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
+        state.gradient = values.restoreGradient(state.tool)
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
         state.diameter = read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter
         state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in .01f..1f } ?: state.opacity
@@ -145,6 +149,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val values = Properties().apply {
             setProperty("version", "1")
             storeGuides(state.guides)
+            storeGradient(state.gradient)
             setProperty("workspace", WorkspaceCodec.encode(state.workspace.forDesktop()))
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)
@@ -174,6 +179,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("smoothing_finish", options.finishCurve.toString())
             }
             setProperty("pressure_smoothing", state.pressureSmoothing.toString())
+            setProperty("speed_pressure", state.speedPressure.toString())
+            setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())
             setProperty("diameter", state.diameter.toString())
             setProperty("opacity", state.opacity.toString())
             setProperty("color", state.color.toArgb().toString())

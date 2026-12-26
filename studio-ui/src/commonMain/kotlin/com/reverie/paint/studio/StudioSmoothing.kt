@@ -91,11 +91,23 @@ internal fun StudioSmoothing(state: StudioState) {
             }
         }
     }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RevoCheckbox(state.speedPressure, { state.speedPressure = it })
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(Res.string.simulate_pressure), fontSize = 12.sp)
+    }
+    if (state.speedPressure) {
+        slider(
+            stringResource(Res.string.simulate_strength), state.speedPressureInfluence.toDouble(), .05f..1f,
+        ) { state.speedPressureInfluence = it.toFloat() }
+    }
     slider(stringResource(Res.string.pressure_smoothing), state.pressureSmoothing.toDouble()) {
         state.pressureSmoothing = it.toFloat()
     }
     RevoTextButton({
         state.smoothing = BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5)
         state.pressureSmoothing = 0f
+        state.speedPressure = false
+        state.speedPressureInfluence = .7f
     }) { Text(stringResource(Res.string.smoothing_reset), fontSize = 12.sp) }
 }

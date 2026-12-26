@@ -81,6 +81,11 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
             label("${doc.width} × ${doc.height} px")
         }
         if (state.tool == StudioTool.Liquify) LiquifySettingsButton(state)
+        if (state.tool.gradient) {
+            ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.gradients_title), !state.busy) {
+                state.editingGradient = true
+            }
+        }
         if (doc.current != null && !doc.editable) {
             label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
         } else {
@@ -90,8 +95,12 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
                     stringResource(tool) + "   " + state.diameterText
                 StudioTool.Liquify -> stringResource(state.liquify.mode.title) + "   " + state.liquify.sizeText
                 StudioTool.LinearGradient, StudioTool.RadialGradient ->
-                    stringResource(tool) + "   " + stringResource(
-                        if (state.fadeToTransparent) Res.string.gradient_to_alpha else Res.string.gradient_to_color,
+                    state.gradient.title() + "   " + stringResource(
+                        when {
+                            state.gradient.stops.isNotEmpty() -> Res.string.gradients_custom
+                            state.fadeToTransparent -> Res.string.gradient_to_alpha
+                            else -> Res.string.gradient_to_color
+                        },
                     )
                 else -> stringResource(tool)
             }

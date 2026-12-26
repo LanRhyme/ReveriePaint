@@ -122,10 +122,23 @@ private fun ColorControls(state: StudioState, fieldHeight: androidx.compose.ui.u
             RevoTextButton(onClick = { edit = true }) { Text("#$hex", fontSize = 12.sp) }
         }
         if (state.tool.gradient) {
-            RevoSegmentedBar(
-                listOf(stringResource(Res.string.gradient_to_color), stringResource(Res.string.gradient_to_alpha)),
-                if (state.fadeToTransparent) 1 else 0, { state.fadeToTransparent = it == 1 },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.gradient.stops.isEmpty()) {
+                    RevoSegmentedBar(
+                        listOf(
+                            stringResource(Res.string.gradient_to_color),
+                            stringResource(Res.string.gradient_to_alpha),
+                        ),
+                        if (state.fadeToTransparent) 1 else 0, { state.fadeToTransparent = it == 1 },
+                        Modifier.weight(1f),
+                    )
+                } else {
+                    Text(stringResource(Res.string.gradients_custom), Modifier.weight(1f), fontSize = 12.sp)
+                }
+                ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.gradients_title), !state.busy) {
+                    state.editingGradient = true
+                }
+            }
         }
         val shape = RevoSmoothCornerShape(RevoTheme.corners.sm)
         Canvas(

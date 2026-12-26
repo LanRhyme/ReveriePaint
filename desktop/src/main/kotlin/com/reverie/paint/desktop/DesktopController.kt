@@ -6,6 +6,10 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.canExportGradient
+import com.reverie.paint.desktop.files.readGradient
+import com.reverie.paint.desktop.files.writeGradient
+import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.desktop.files.readReference
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.model.workspace.DockItem
@@ -56,12 +60,14 @@ internal class DesktopController(
     val state = session.state
     var owner: Window? = null
     var modal by mutableStateOf<Modal?>(null)
-    private var choosing = false
+    var choosing by mutableStateOf(false)
+        private set
     private var previousPlacement = WindowPlacement.Floating
     private var settingsFailed = false
     val name get() = if (session.recovered) labels.recovered else session.source?.name ?: labels.untitled
     val title get() = if (state.document.modified) "$name *" else name
-    private val blocked get() = modal != null || choosing || session.error != null || state.palettes.managing
+    private val blocked get() = modal != null || choosing || session.error != null ||
+        state.palettes.managing || state.editingGradient
 
     fun key(event: KeyEvent): Boolean {
         if (blocked) return false
@@ -193,15 +199,39 @@ internal class DesktopController(
     }
 
     fun paletteFile(title: String, extract: Boolean = false, palette: ExportPalette? = null) {
-        chooseFile({ paletteChooser(owner, prefs.directory, title, extract, palette) }) { file ->
+        val formats = if (extract) DocumentFiles.exportExtensions else listOf("gpl")
+        colorFile(title, formats, palette != null, { transferPalette(it, palette) }) { result ->
+            if (result != null && !state.palettes.create(result.name, result.colors)) {
+                session.error = SessionError(Res.string.palettes_full)
+            }
+        }
+    }
+
+    fun gradientFile(title: String, stops: List<GradientColorStop>? = null) {
+        if (stops != null && !canExportGradient(stops)) {
+            session.error = SessionError(Res.string.ggr_export_limit)
+            return
+        }
+        colorFile(title, listOf("ggr"), stops != null, { file ->
+            if (stops == null) readGradient(file) else {
+                writeGradient(file, stops)
+                null
+            }
+        }) { imported ->
+            if (imported != null) state.gradient = state.gradient.copy(stops = imported)
+        }
+    }
+
+    private fun <T> colorFile(
+        title: String, formats: List<String>, save: Boolean, transfer: (File) -> T, complete: (T) -> Unit,
+    ) {
+        if (state.busy || choosing || modal != null) return
+        chooseFile({ colorFileChooser(owner, prefs.directory, title, formats, save) }) { file ->
             val perform = {
                 state.busy = true
                 tasks.launch {
                     try {
-                        val result = withContext(Dispatchers.IO) { transferPalette(file, palette) }
-                        if (result != null && !state.palettes.create(result.name, result.colors)) {
-                            session.error = SessionError(Res.string.palettes_full)
-                        }
+                        complete(withContext(Dispatchers.IO) { transfer(file) })
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -212,7 +242,7 @@ internal class DesktopController(
                 }
                 Unit
             }
-            if (palette != null && file.exists()) modal = Modal.Replace(file, perform) else perform()
+            if (save && file.exists()) modal = Modal.Replace(file, perform) else perform()
         }
     }
 

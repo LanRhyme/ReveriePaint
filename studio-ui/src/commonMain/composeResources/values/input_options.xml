@@ -1,0 +1,5 @@
+<resources>
+    <string name="simulate_pressure">Simulate pressure from speed</string>
+    <string name="simulate_strength">Speed influence</string>
+    <string name="ggr_export_limit">GIMP needs stops at 0% and 100%. Allow room for both within 64 stops, separated by at least 0.02%.</string>
+</resources>

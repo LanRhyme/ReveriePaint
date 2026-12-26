@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.PressureSmoothingMath
+import com.reverie.paint.model.SpeedPressureSimulator
 import com.reverie.paint.model.StrokeFilterOptions
 import kotlin.test.*
 
@@ -15,6 +16,28 @@ class StrokeSamplesTest {
         assertEquals(9f, filter.y)
         assertEquals(PressureSmoothingMath.step(.25, 1.0, .5f, 21L).toFloat(), filter.p)
         filter.finish { _, _, _ -> fail("An unfiltered stroke never has a tail") }
+    }
+
+    @Test fun simulatedPressureMatchesAndroidInScreenDpAndResetsOnEachPress() {
+        val baseline = SpeedPressureSimulator()
+        val samples = StrokeSamples()
+        val settings = BrushSmoothing(BrushSmoothing.OFF)
+        for ((zoom, density) in listOf(1f to 1f, 3f to 1.5f, .5f to 2f)) {
+            samples.begin(0f, 0f, 1f, 100L, settings, 0f, zoom, density, 1f)
+            assertEquals(baseline.beginStroke(1.0, 100L).toFloat(), samples.p)
+            var dp = 0f
+            for (step in 1..120) {
+                val time = 100L + step * 8L
+                val delta = if (step < 60) 14f else 1f
+                dp += delta
+                samples.sample(dp * density / zoom, 0f, 1f, time)
+                assertEquals(baseline.onMove(delta.toDouble(), time, 1.0).toFloat(), samples.p, .00001f)
+            }
+        }
+        samples.begin(0f, 0f, .75f, 100L, settings, 0f, 1f, 1f)
+        assertEquals(.75f, samples.p)
+        samples.sample(100f, 50f, 1f, 108L)
+        assertEquals(1f, samples.p)
     }
 
     @Test fun everyFreehandFilterFinishesAtReleaseAndResetsBeforeTheNextContact() {

@@ -10,6 +10,10 @@ import kotlin.math.hypot
  */
 internal class StrokeSamples {
     private val filter = StrokeSmoothingSession()
+    private val speed = SpeedPressureSimulator()
+    private var influence = 0.0
+    private var lastX = 0f
+    private var lastY = 0f
     private var pressureStrength = 0f
     private var pressure = 1.0
     private var scale = 1f
@@ -25,11 +29,17 @@ internal class StrokeSamples {
     fun begin(
         x: Float, y: Float, p: Float, time: Long,
         settings: BrushSmoothing, pressureStrength: Float, zoom: Float, density: Float,
+        speedInfluence: Float = 0f,
     ) {
         this.pressureStrength = pressureStrength
         this.zoom = zoom.toDouble()
         scale = zoom / density
-        pressure = p.toDouble()
+        influence = if (speedInfluence in .05f..1f) speedInfluence.toDouble() else 0.0
+        lastX = x
+        lastY = y
+        pressure = if (influence == 0.0) p.toDouble() else {
+            (p * speed.beginStroke(influence, time)).coerceIn(.02, 1.0)
+        }
         filter.activeSmoothing = settings
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
@@ -40,7 +50,15 @@ internal class StrokeSamples {
     fun sample(x: Float, y: Float, p: Float, time: Long): Boolean {
         val dt = if (previousTime > 0 && time > previousTime) (time - previousTime).coerceAtMost(100L) else 4L
         previousTime = time
-        pressure = PressureSmoothingMath.step(pressure, p.toDouble(), pressureStrength, dt)
+        // Measure screen distance before pixel-centering. Freeze zoom and density at press.
+        val input = if (influence == 0.0) p.toDouble() else {
+            val pixels = hypot((x - lastX).toDouble(), (y - lastY).toDouble())
+            lastX = x
+            lastY = y
+            val dp = if (scale > .0005f) pixels * scale else pixels
+            (p * speed.onMove(dp, time, influence)).coerceIn(.02, 1.0)
+        }
+        pressure = PressureSmoothingMath.step(pressure, input, pressureStrength, dt)
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
         return filter.smoothStrokeSample(rawX, rawY, pressure, 0.0, 0.0, 0.0, time, dt, scale, zoom)

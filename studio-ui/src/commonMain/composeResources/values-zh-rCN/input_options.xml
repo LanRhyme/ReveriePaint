@@ -1,0 +1,5 @@
+<resources>
+    <string name="simulate_pressure">速度模拟压感</string>
+    <string name="simulate_strength">速度影响程度</string>
+    <string name="ggr_export_limit">GIMP 要求色标覆盖从 0% 到 100% 的区间，请为两个端点留出位置，总数不能超过 64 个，间距至少为 0.02%</string>
+</resources>

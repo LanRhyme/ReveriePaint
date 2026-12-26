@@ -3,12 +3,14 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.studio.BrushTip
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.WarpMode
+import com.reverie.paint.studio.StudioGradient
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.io.IOException
@@ -37,6 +39,8 @@ class DesktopPreferencesTest {
             tip = BrushTip.Soft
             diameter = 325.75f
             pressureSmoothing = .45f
+            speedPressure = true
+            speedPressureInfluence = .85f
             smoothing = BrushSmoothing(
                 BrushSmoothing.STABILIZER, .75,
                 StrokeFilterOptions(mass = .21, drag = .89, samples = 101, finishCurve = false),
@@ -79,12 +83,45 @@ class DesktopPreferencesTest {
         assertEquals(state.diameter, loaded.diameter)
         assertEquals(state.smoothing, loaded.smoothing)
         assertEquals(state.pressureSmoothing, loaded.pressureSmoothing)
+        assertTrue(loaded.speedPressure)
+        assertEquals(.85f, loaded.speedPressureInfluence)
         assertEquals(state.opacity, loaded.opacity)
         assertEquals(state.color, loaded.color)
         assertEquals(state.previousColor, loaded.previousColor)
         assertFalse(loaded.busy)
         assertFalse(loaded.handHeld)
         assertEquals(0f, loaded.viewport.view.panX)
+    }
+
+    @Test fun gradientsKeepStopPrecisionAndDefaultToTheOriginalToolForOlderSettings() {
+        val state = StudioState()
+        assertFalse(state.speedPressure)
+        state.tool = StudioTool.LinearGradient
+        state.gradient = StudioGradient(
+            kind = 3, repeat = 2, reverse = true,
+            stops = listOf(GradientColorStop(.12345679f, -1), GradientColorStop(.9f, 0x00112233)),
+        )
+        DesktopPreferences(root).save(state)
+        val loaded = StudioState()
+        DesktopPreferences(root).restore(loaded)
+        assertEquals(state.tool, loaded.tool)
+        assertEquals(state.gradient, loaded.gradient)
+        val values = Properties().apply {
+            setProperty("version", "1")
+            setProperty("tool", "RadialGradient")
+            setProperty("speed_pressure_influence", "NaN")
+            setProperty("gradient_stops", "0.34:-1,0.15:-1")
+        }
+        file.writer().use { values.store(it, null) }
+        DesktopPreferences(root).restore(loaded)
+        assertEquals(StudioTool.RadialGradient, loaded.tool)
+        assertEquals(StudioGradient(kind = 1), loaded.gradient)
+        assertEquals(.7f, loaded.speedPressureInfluence)
+        assertFalse(loaded.speedPressure)
+        loaded.tool = StudioTool.LinearGradient
+        assertEquals(0, loaded.gradient.kind)
+        loaded.gradient = loaded.gradient.copy(kind = 1)
+        assertEquals(StudioTool.RadialGradient, loaded.tool)
     }
 
     @Test fun filtersUnsupportedTabsAndRestoreAnchorsButKeepsFloatingTimelineEvenWhenLocked() {

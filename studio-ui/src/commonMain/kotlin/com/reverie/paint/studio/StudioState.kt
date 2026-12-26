@@ -156,11 +156,25 @@ class StudioState {
     var workspace by mutableStateOf(Workspace.default())
     var dark by mutableStateOf(true)
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
-    var tool by mutableStateOf(StudioTool.Brush)
+    var gradient by mutableStateOf(StudioGradient())
+    var editingGradient by mutableStateOf(false)
+    private var selectedTool by mutableStateOf(StudioTool.Brush)
+    var tool: StudioTool
+        get() = when {
+            !selectedTool.gradient -> selectedTool
+            gradient.kind == 1 -> StudioTool.RadialGradient
+            else -> StudioTool.LinearGradient
+        }
+        set(value) {
+            selectedTool = value
+            if (value.gradient) gradient = gradient.copy(kind = if (value == StudioTool.RadialGradient) 1 else 0)
+        }
     var tip by mutableStateOf(BrushTip.Round)
     var liquify by mutableStateOf(LiquifyOptions())
     var smoothing by mutableStateOf(BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5))
     var pressureSmoothing by mutableFloatStateOf(0f)
+    var speedPressure by mutableStateOf(false)
+    var speedPressureInfluence by mutableFloatStateOf(.7f)
     var diameter by mutableFloatStateOf(BrushTip.Round.diameter)
     var opacity by mutableFloatStateOf(1f)
     var color by mutableStateOf(Color(0xFF344D80))
@@ -182,8 +196,6 @@ class StudioState {
     val mixing = StudioMixingState()
 
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
-    val gradientInk: Int get() =
-        if (fadeToTransparent) ink and 0x00ffffff else previousColor.copy(alpha = opacity).toArgb()
     val diameterText: String get() = diameter.roundToInt().toString() + " px"
     val cursorDiameter: Float get() = if (tool == StudioTool.Liquify) liquify.size else diameter
 
