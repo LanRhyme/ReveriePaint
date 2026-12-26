@@ -149,6 +149,21 @@ object ReverieCoreBridge {
     external fun mergeDown(index: Int): Boolean
     external fun flipLayer(horizontal: Boolean): Boolean
     external fun filterLayer(filter: Int): Boolean
+
+    /**
+     * Read-only, nearest-neighbor preview of the complete projection as premultiplied BGRA.
+     * Each side must be 1..512. Null means the current layer cannot be edited or the input is invalid.
+     */
+    external fun renderTonePreview(
+        width: Int, height: Int, table: IntArray, luminance: Boolean, opacity: Int,
+    ): ByteArray?
+
+    /**
+     * Apply 256 straight ARGB entries at opacity 0..255 to the active layer within the selection.
+     * Luminance maps brightness to a color. Otherwise each RGB channel uses its own curve and ignores A.
+     */
+    external fun applyTone(table: IntArray, luminance: Boolean, opacity: Int): Boolean
+
     external fun rotateCanvas(clockwise: Boolean): Boolean
     external fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean
 

@@ -52,6 +52,15 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
     return length > 0 && array && env->GetArrayLength(array) >= length;
 }
 
+bool readTone(JNIEnv *env, jintArray table, jboolean luminance, jint opacity, ToneTable &tone)
+{
+    tone.opacity = opacity;
+    tone.luminance = luminance;
+    if (!tone.valid() || !table || env->GetArrayLength(table) != ToneTable::Levels) return false;
+    env->GetIntArrayRegion(table, 0, ToneTable::Levels, reinterpret_cast<jint *>(tone.entries));
+    return !env->ExceptionCheck();
+}
+
 std::shared_ptr<Raster> importArgb(JNIEnv *env, jintArray pixels, int width, int height)
 {
     if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height) return {};
@@ -257,6 +266,33 @@ JNIEXPORT jboolean BRIDGE(flipLayer)(JNIEnv *, jobject, jboolean horizontal)
 JNIEXPORT jboolean BRIDGE(filterLayer)(JNIEnv *, jobject, jint filter)
 {
     return edit([&] { return g_core.filterLayer(filter); });
+}
+
+JNIEXPORT jbyteArray BRIDGE(renderTonePreview)(JNIEnv *env, jobject, jint width, jint height, jintArray table,
+                                              jboolean luminance, jint opacity)
+{
+    ToneTable tone;
+    if (width < 1 || width > MaxThumbnailSide || height < 1 || height > MaxThumbnailSide ||
+        !readTone(env, table, luminance, opacity, tone)) return nullptr;
+    // Only the JVM result needs a full buffer. Never pin managed memory during compositing.
+    uint8_t row[MaxThumbnailSide * 4];
+    jbyteArray result = nullptr;
+    for (int y = 0; y < height; ++y) {
+        if (!g_core.renderTonePreviewRow(width, height, y, tone, row)) return nullptr;
+        if (!result) {
+            result = env->NewByteArray(width * height * 4);
+            if (!result) return nullptr;
+        }
+        env->SetByteArrayRegion(result, y * width * 4, width * 4, reinterpret_cast<const jbyte *>(row));
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    return result;
+}
+
+JNIEXPORT jboolean BRIDGE(applyTone)(JNIEnv *env, jobject, jintArray table, jboolean luminance, jint opacity)
+{
+    ToneTable tone;
+    return readTone(env, table, luminance, opacity, tone) && edit([&] { return g_core.applyTone(tone); });
 }
 
 JNIEXPORT jboolean BRIDGE(rotateCanvas)(JNIEnv *, jobject, jboolean clockwise)

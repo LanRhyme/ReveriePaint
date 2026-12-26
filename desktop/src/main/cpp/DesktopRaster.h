@@ -82,6 +82,14 @@ struct Document {
     DirtyRect selection; // Empty means the entire canvas is editable.
 };
 
+struct ToneTable {
+    static constexpr int Levels = 256;
+    Pixel entries[Levels];
+    bool luminance;
+    int opacity;
+    bool valid() const { return opacity >= 0 && opacity <= 255; }
+};
+
 class DesktopRaster {
 public:
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
@@ -106,6 +114,8 @@ public:
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
     bool filterLayer(int filter);
+    bool renderTonePreviewRow(int width, int height, int y, const ToneTable &tone, uint8_t *out) const;
+    bool applyTone(const ToneTable &tone);
     bool rotateCanvas(bool clockwise);
     bool cropCanvas(int x, int y, int width, int height);
     bool resizeImage(int width, int height, bool nearest);
