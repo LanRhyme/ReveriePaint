@@ -253,6 +253,16 @@ JNIEXPORT jboolean BRIDGE(cropCanvas)(JNIEnv *, jobject, jint x, jint y, jint wi
     return edit([&] { return g_core.cropCanvas(x, y, width, height); });
 }
 
+JNIEXPORT jboolean BRIDGE(resizeImage)(JNIEnv *, jobject, jint width, jint height, jboolean nearest)
+{
+    return edit([&] { return g_core.resizeImage(width, height, nearest); });
+}
+
+JNIEXPORT jboolean BRIDGE(resizeCanvas)(JNIEnv *, jobject, jint width, jint height, jint offsetX, jint offsetY)
+{
+    return edit([&] { return g_core.resizeCanvas(width, height, offsetX, offsetY); });
+}
+
 JNIEXPORT jboolean BRIDGE(setSelection)(JNIEnv *, jobject, jint x, jint y, jint width, jint height)
 {
     return g_core.setSelection(x, y, width, height);

@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopRaster.h"
+
+#include <algorithm>
+
+namespace reverie::desktop {
+namespace {
+
+// Preserve full precision between the two axes. At MaxSide the largest
+// associated channel sum is bounded by (2 * 8192)^2 * 255^2.
+struct Weighted {
+    uint64_t a = 0, r = 0, g = 0, b = 0;
+
+    void add(Pixel pixel, unsigned weight)
+    {
+        const uint64_t alpha = (pixel >> 24) * weight;
+        a += alpha;
+        r += ((pixel >> 16) & 255) * alpha;
+        g += ((pixel >> 8) & 255) * alpha;
+        b += (pixel & 255) * alpha;
+    }
+
+    void add(const Weighted &other, unsigned weight)
+    {
+        a += other.a * weight;
+        r += other.r * weight;
+        g += other.g * weight;
+        b += other.b * weight;
+    }
+
+    Pixel straight(unsigned area) const
+    {
+        const auto alpha = (a + area / 2) / area;
+        if (!alpha) return 0;
+        const auto channel = [&](uint64_t value) { return (value + a / 2) / a; };
+        return Pixel(alpha << 24 | channel(r) << 16 | channel(g) << 8 | channel(b));
+    }
+};
+
+// Integer weights avoid seams on nonintegral scales. Reduction integrates the
+// whole source interval. Enlargement interpolates between neighboring centers.
+struct Footprint {
+    int first, last;
+    unsigned head, middle, tail;
+
+    unsigned weight(int i) const { return i == first ? head : i == last ? tail : middle; }
+
+    template<class T>
+    Weighted sample(const T *row) const
+    {
+        Weighted result;
+        for (int i = first; i <= last; ++i) result.add(row[i], weight(i));
+        return result;
+    }
+};
+
+struct Axis {
+    unsigned denominator;
+    std::vector<Footprint> pixels;
+
+    Axis(int source, int target) : denominator(source >= target ? source : 2 * target), pixels(target)
+    {
+        for (int i = 0; i < target; ++i) {
+            if (source >= target) {
+                const int start = i * source, end = (i + 1) * source;
+                const int first = start / target, last = (end - 1) / target;
+                pixels[i] = {first, last, unsigned((first + 1) * target - start),
+                             unsigned(target), unsigned(end - last * target)};
+            } else {
+                const int scale = 2 * target;
+                const int center = std::clamp((2 * i + 1) * source - target, 0, (source - 1) * scale);
+                const int first = center / scale;
+                const unsigned fraction = center % scale;
+                pixels[i] = {first, first + (fraction != 0), denominator - fraction, 0, fraction};
+            }
+        }
+    }
+};
+
+int nearestCenter(int i, int source, int target)
+{
+    return (2 * i + 1) * source / (2 * target);
+}
+
+std::shared_ptr<Raster> scaleNearest(const Raster &source, int width, int height)
+{
+    auto image = std::make_shared<Raster>(width, height);
+    Pixel input[MaxSide], output[MaxSide];
+    int columns[MaxSide];
+    for (int x = 0; x < width; ++x) columns[x] = nearestCenter(x, source.width(), width);
+    int previous = -1;
+    for (int y = 0; y < height; ++y) {
+        const int row = nearestCenter(y, source.height(), height);
+        if (row != previous) {
+            source.readRow(row, input);
+            for (int x = 0; x < width; ++x) output[x] = input[columns[x]];
+            previous = row;
+        }
+        image->putRow(y, output);
+    }
+    return image;
+}
+
+std::shared_ptr<Raster> scaleSmooth(const Raster &source, const Axis &horizontal, const Axis &vertical)
+{
+    const int width = int(horizontal.pixels.size()), height = int(vertical.pixels.size());
+    const unsigned area = horizontal.denominator * vertical.denominator;
+    auto image = std::make_shared<Raster>(width, height);
+    Pixel input[MaxSide], output[MaxSide];
+    // Shrink first on mixed scales. Even an 8192x1 -> 1x8192 transformation
+    // needs only one or two weighted rows, never a full intermediate raster.
+    if (height <= source.height()) {
+        std::vector<Weighted> row(source.width());
+        for (int y = 0; y < height; ++y) {
+            const auto &span = vertical.pixels[y];
+            std::fill(row.begin(), row.end(), Weighted{});
+            for (int i = span.first; i <= span.last; ++i) {
+                source.readRow(i, input);
+                const auto weight = span.weight(i);
+                for (int x = 0; x < source.width(); ++x) row[x].add(input[x], weight);
+            }
+            for (int x = 0; x < width; ++x) output[x] = horizontal.pixels[x].sample(row.data()).straight(area);
+            image->putRow(y, output);
+        }
+    } else {
+        std::vector<Weighted> rows(2 * width);
+        int cached[] = {-1, -1};
+        const auto fetch = [&](int index) {
+            const int slot = index % 2;
+            auto *row = rows.data() + slot * width;
+            if (cached[slot] != index) {
+                source.readRow(index, input);
+                for (int x = 0; x < width; ++x) row[x] = horizontal.pixels[x].sample(input);
+                cached[slot] = index;
+            }
+            return row;
+        };
+        for (int y = 0; y < height; ++y) {
+            const auto &span = vertical.pixels[y];
+            const auto *first = fetch(span.first);
+            const auto *last = fetch(span.last);
+            for (int x = 0; x < width; ++x) {
+                Weighted sum;
+                sum.add(first[x], span.head);
+                sum.add(last[x], span.tail);
+                output[x] = sum.straight(area);
+            }
+            image->putRow(y, output);
+        }
+    }
+    return image;
+}
+
+DirtyRect translateAndClip(DirtyRect rect, int width, int height, int dx, int dy)
+{
+    const int left = std::max(0, rect.x + dx), top = std::max(0, rect.y + dy);
+    const int right = std::min(width, rect.x + rect.w + dx);
+    const int bottom = std::min(height, rect.y + rect.h + dy);
+    if (left >= right || top >= bottom) return {};
+    return {left, top, right - left, bottom - top};
+}
+} // namespace
+
+void DesktopRaster::commitResize(Document next)
+{
+    const size_t count = next.width * next.height;
+    // Prepare all growing buffers before changing the document or history.
+    // Keeping the largest size until close also makes every undo/redo fit.
+    const size_t growth = count > m_composite.size() ? count : 0;
+    std::vector<Pixel> composite(growth);
+    std::vector<uint8_t> frame(growth * 4), coverage(growth);
+    // The undo stack receives the old layers. Charging the new size as well
+    // would count a large image twice when it is enlarged and then reduced.
+    const size_t stored = m_current.layers.size() * m_current.width * m_current.height * sizeof(Pixel);
+    commit(std::move(next), stored, true);
+    if (growth) {
+        m_composite.swap(composite);
+        m_frame.swap(frame);
+        m_coverage.swap(coverage);
+    }
+}
+
+bool DesktopRaster::resizeImage(int width, int height, bool nearest)
+{
+    if (painting() || !validDimensions(width, height, int(m_current.layers.size()))) return false;
+    if (m_current.width == width && m_current.height == height) return true;
+    auto next = m_current;
+    next.width = width;
+    next.height = height;
+    if (nearest) {
+        for (auto &layer : next.layers) layer.image = scaleNearest(*layer.image, width, height);
+    } else {
+        const Axis horizontal(m_current.width, width), vertical(m_current.height, height);
+        for (auto &layer : next.layers) layer.image = scaleSmooth(*layer.image, horizontal, vertical);
+    }
+    // Retain every pixel touched by the old selection, including subpixel edges.
+    const auto rect = m_current.selection;
+    if (!dirtyRectEmpty(rect)) {
+        const int left = rect.x * width / m_current.width;
+        const int top = rect.y * height / m_current.height;
+        const int right = ((rect.x + rect.w) * width + m_current.width - 1) / m_current.width;
+        const int bottom = ((rect.y + rect.h) * height + m_current.height - 1) / m_current.height;
+        next.selection = {left, top, right - left, bottom - top};
+    }
+    commitResize(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY)
+{
+    // Require overlap before performing any arithmetic on untrusted offsets.
+    if (painting() || !validDimensions(width, height, int(m_current.layers.size())) ||
+        offsetX <= -m_current.width || offsetX >= width || offsetY <= -m_current.height || offsetY >= height) {
+        return false;
+    }
+    if (m_current.width == width && m_current.height == height && !offsetX && !offsetY) return true;
+    auto next = m_current;
+    next.width = width;
+    next.height = height;
+    next.selection = translateAndClip(m_current.selection, width, height, offsetX, offsetY);
+    const DirtyRect old{0, 0, m_current.width, m_current.height};
+    const auto overlap = translateAndClip(old, width, height, offsetX, offsetY);
+    Pixel input[MaxSide], output[MaxSide]{};
+    for (auto &layer : next.layers) {
+        auto image = std::make_shared<Raster>(width, height);
+        for (int y = overlap.y; y < overlap.y + overlap.h; ++y) {
+            layer.image->readRow(y - offsetY, input);
+            std::copy_n(input + overlap.x - offsetX, overlap.w, output + overlap.x);
+            image->putRow(y, output);
+        }
+        layer.image = std::move(image);
+    }
+    commitResize(std::move(next));
+    return true;
+}
+} // namespace reverie::desktop

@@ -102,6 +102,8 @@ public:
     bool filterLayer(int filter);
     bool rotateCanvas(bool clockwise);
     bool cropCanvas(int x, int y, int width, int height);
+    bool resizeImage(int width, int height, bool nearest);
+    bool resizeCanvas(int width, int height, int offsetX, int offsetY);
     DirtyRect editBounds() const;
     bool setSelection(int x, int y, int width, int height);
     bool deselect();
@@ -150,6 +152,7 @@ private:
     void markFull();
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection = nullptr);
+    void commitResize(Document next);
     void refresh();
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);

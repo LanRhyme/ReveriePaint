@@ -1014,4 +1014,156 @@ class ReverieCoreBridgeTest {
         assertTrue(Core.undo())
         assertContentEquals(source, layer(0))
     }
+
+    @Test
+    fun nearestResizeMapsCentersAndPreservesLayerPropertiesAndHiddenRgb() {
+        val layers = listOf(
+            LayerInfo(10, "Base", true, 188, blendMode = "multiply"),
+            LayerInfo(20, "Hidden", false, 17, locked = true, blendMode = "screen", alphaLocked = true),
+        )
+        val base = intArrayOf(red, blue, -1, 0x00001234, 0x67003333, 0)
+        val hidden = IntArray(6) { it + 1 }
+        assertTrue(Core.replaceDocument(3, 2, layers, arrayOf(base, hidden), 1))
+        assertTrue(Core.setSelection(1, 0, 1, 1))
+        val initial = Core.info()
+        assertTrue(Core.resizeImage(5, 3, nearest = true))
+        val resized = Core.info()
+        assertEquals(initial.layers, resized.layers)
+        assertEquals(initial.active, resized.active)
+        assertEquals(SelectionRect(1, 0, 3, 2), resized.selection)
+        val mapping = intArrayOf(0, 0, 1, 2, 2, 3, 3, 4, 5, 5, 3, 3, 4, 5, 5)
+        assertContentEquals(IntArray(mapping.size) { base[mapping[it]] }, layer(0))
+        assertContentEquals(IntArray(mapping.size) { hidden[mapping[it]] }, layer(1))
+        assertTrue(Core.undo())
+        assertEquals(initial.copy(canRedo = true), Core.info())
+        assertContentEquals(base, layer(0))
+        assertContentEquals(hidden, layer(1))
+        assertTrue(Core.redo())
+        assertEquals(resized, Core.info())
+        assertTrue(Core.resizeImage(1, 1, nearest = true))
+        assertContentEquals(intArrayOf(hidden[4]), layer(1))
+        assertEquals(SelectionRect(0, 0, 1, 1), Core.info().selection)
+    }
+
+    @Test
+    fun smoothResizeUsesAreaForReductionAndInterpolatesAssociatedColorWhenEnlarging() {
+        val hiddenBlue = blue and 0xffffff
+        val layers = listOf(LayerInfo(1, "Edges", true, 255))
+        assertTrue(Core.replaceDocument(3, 1, layers, arrayOf(intArrayOf(red, hiddenBlue, blue)), 0))
+        assertTrue(Core.resizeImage(2, 3, nearest = false))
+        val twoThirds = intArrayOf(0xaaff0000.toInt(), 0xaa0000ff.toInt())
+        assertContentEquals(twoThirds + twoThirds + twoThirds, layer(0))
+        assertTrue(Core.undo())
+        assertTrue(Core.resizeImage(1, 1, nearest = false))
+        assertContentEquals(intArrayOf(0xaa800080.toInt()), layer(0))
+        assertTrue(Core.replaceDocument(2, 1, layers, arrayOf(intArrayOf(red, hiddenBlue)), 0))
+        assertTrue(Core.resizeImage(3, 3, nearest = false))
+        val edge = intArrayOf(red, 0x80ff0000.toInt(), 0)
+        assertContentEquals(edge + edge + edge, layer(0))
+        assertTrue(Core.replaceDocument(1, 2, layers, arrayOf(intArrayOf(0x80ff0000.toInt(), blue)), 0))
+        assertTrue(Core.resizeImage(3, 1, nearest = false))
+        assertContentEquals(IntArray(3) { 0xc05500aa.toInt() }, layer(0))
+    }
+
+    @Test
+    fun resizeCanvasTranslatesAndClipsAllLayersAndTheSelectionWithoutResampling() {
+        val layers = listOf(
+            LayerInfo(1, "Paint", true, 255),
+            LayerInfo(2, "Details", false, 128, locked = true, blendMode = "overlay", alphaLocked = true),
+        )
+        val base = intArrayOf(1, 2, 3, 4, red, blue, -1, 5, 6)
+        val hidden = IntArray(9) { 0x11aabb00 + it }
+        assertTrue(Core.replaceDocument(3, 3, layers, arrayOf(base, hidden), 0))
+        assertTrue(Core.setSelection(1, 0, 2, 3))
+        val initial = Core.info()
+        assertTrue(Core.resizeCanvas(4, 3, offsetX = 2, offsetY = -1))
+        val resized = Core.info()
+        assertEquals(initial.layers, resized.layers)
+        assertEquals(SelectionRect(3, 0, 1, 2), resized.selection)
+        for ((index, original) in arrayOf(base, hidden).withIndex()) {
+            assertContentEquals(
+                intArrayOf(0, 0, original[3], original[4], 0, 0, original[6], original[7], 0, 0, 0, 0),
+                layer(index),
+            )
+        }
+        assertTrue(Core.resizeCanvas(4, 3, offsetX = 1, offsetY = 0))
+        assertNull(Core.info().selection)
+        assertEquals(4, layer(0)[3])
+        assertTrue(Core.undo())
+        assertEquals(resized.copy(canRedo = true), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(initial.copy(canRedo = true), Core.info())
+        assertContentEquals(base, layer(0))
+        assertContentEquals(hidden, layer(1))
+        assertTrue(Core.redo())
+        assertTrue(Core.redo())
+        assertNull(Core.info().selection)
+    }
+
+    @Test
+    fun enlargedDisplayAndCoverageBuffersSurviveShrinkUndoRedoAndSubsequentPainting() {
+        assertTrue(Core.newDocument(1, 1, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.resizeCanvas(130, 67, offsetX = 129, offsetY = 66))
+        val damage = IntArray(32)
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertContentEquals(intArrayOf(0, 0, 130, 67), damage.copyOf(4))
+        assertEquals(red, Core.pick(129, 66))
+        assertTrue(Core.resizeImage(1, 1, nearest = false))
+        assertEquals(0, Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertTrue(Core.undo())
+        assertContentEquals(intArrayOf(red), pixels())
+        assertTrue(Core.redo())
+        assertTrue(Core.renderFrame(ByteArray(130 * 67 * 4)))
+        assertEquals(red, Core.pick(129, 66))
+        assertTrue(Core.beginStroke(129.5f, 66.5f, 1f, blue, 2f, Core.ROUND))
+        assertTrue(Core.endStroke())
+        assertEquals(blue, Core.pick(129, 66))
+        assertFalse(Core.redo())
+        assertTrue(Core.undo())
+        assertEquals(red, Core.pick(129, 66))
+    }
+
+    @Test
+    fun resizeRejectsInvalidDimensionsOffsetsAndOpenStrokesWithoutConsumingHistory() {
+        assertTrue(Core.newDocument(2, 2, 0))
+        repeat(4) { assertTrue(Core.addLayer("Layer $it")) }
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.undo())
+        val initial = Core.info()
+        assertTrue(Core.resizeCanvas(2, 2, 0, 0))
+        assertTrue(Core.resizeImage(2, 2, nearest = false))
+        assertFalse(Core.resizeImage(4096, 4096, nearest = false))
+        assertFalse(Core.resizeCanvas(4096, 4096, 0, 0))
+        assertFalse(Core.resizeCanvas(0, 1, 0, 0))
+        assertFalse(Core.resizeImage(Int.MAX_VALUE, 2, nearest = true))
+        assertFalse(Core.resizeImage(1, Core.MAX_SIDE + 1, nearest = true))
+        for (offset in listOf(Int.MIN_VALUE, -2, 2, Int.MAX_VALUE)) {
+            assertFalse(Core.resizeCanvas(2, 2, offset, 0))
+            assertFalse(Core.resizeCanvas(2, 2, 0, offset))
+        }
+        assertTrue(Core.beginStroke(1f, 1f, 1f, blue, 2f, Core.ROUND))
+        assertFalse(Core.resizeCanvas(4, 4, 0, 0))
+        assertFalse(Core.resizeImage(4, 4, nearest = true))
+        Core.cancelStroke()
+        assertEquals(initial, Core.info())
+        assertTrue(Core.redo())
+        assertTrue(pixels().all { it == red })
+    }
+
+    @Test
+    fun expansionAndReductionChargeTheLargeDocumentOnceAgainstTheUndoBudget() {
+        // The sparse layers are cheap to allocate, yet count as 127 MiB of logical document data.
+        val layers = List(127) { LayerInfo(it.toLong(), "Layer $it", true, 255) }
+        val source = Array(layers.size) { intArrayOf(0) }
+        assertTrue(Core.replaceDocument(1, 1, layers, source, 0))
+        val original = Core.info()
+        assertTrue(Core.resizeCanvas(512, 512, 0, 0))
+        assertTrue(Core.resizeCanvas(1, 1, 0, 0))
+        assertTrue(Core.undo())
+        assertEquals(512, Core.info().width)
+        assertTrue(Core.undo())
+        assertEquals(original.copy(canRedo = true), Core.info())
+    }
 }

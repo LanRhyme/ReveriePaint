@@ -15,6 +15,7 @@ add_library(reverie_desktop SHARED
     DesktopGradient.cpp
     DesktopLiquify.cpp
     DesktopEdits.cpp
+    DesktopResize.cpp
     DesktopSelection.cpp
     DesktopComposite.cpp
     ../../../../app/src/main/cpp/ReverieCoreMixingPalette.cpp

@@ -140,7 +140,7 @@ bool DesktopRaster::filterLayer(int filter)
 }
 
 // Camera rotation belongs to the host. These commands transform the entire document,
-// never just unlocked layers. The original frame allocation covers every undo size.
+// never just unlocked layers. Neither rotation nor cropping increases the pixel count.
 bool DesktopRaster::rotateCanvas(bool clockwise)
 {
     if (painting() || m_current.layers.empty()) return false;

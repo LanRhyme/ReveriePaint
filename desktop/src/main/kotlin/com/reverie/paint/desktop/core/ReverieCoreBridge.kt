@@ -148,6 +148,12 @@ object ReverieCoreBridge {
     external fun rotateCanvas(clockwise: Boolean): Boolean
     external fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean
 
+    /** Scale every layer and the selection. Smooth scaling averages associated color on each shrinking axis. */
+    external fun resizeImage(width: Int, height: Int, nearest: Boolean): Boolean
+
+    /** Move the old origin to (offsetX, offsetY), clipping all layers and padding exposed pixels with transparency. */
+    external fun resizeCanvas(width: Int, height: Int, offsetX: Int, offsetY: Int): Boolean
+
     /** A selection clips painting, fill, clear, filters and flips across layer switches. */
     external fun setSelection(x: Int, y: Int, width: Int, height: Int): Boolean
     external fun deselect(): Boolean
