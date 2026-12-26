@@ -60,6 +60,7 @@ val buildDesktopNative by tasks.registering(Exec::class) {
         outputs.file(nativeOut.file("ReveriePaint.exe"))
     }
     inputs.files(rootProject.fileTree("app/src/main/cpp") { include("*.h") })
+    inputs.file(rootProject.file("app/src/main/cpp/ReverieCoreMixingPalette.cpp"))
     outputs.file(nativeOut.file(libraryName))
     commandLine("cmake", "--build", nativeDir.get().asFile, "--clean-first", "--parallel", "2")
 }

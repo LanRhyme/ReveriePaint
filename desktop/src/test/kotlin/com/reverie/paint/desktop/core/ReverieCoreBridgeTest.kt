@@ -653,7 +653,8 @@ class ReverieCoreBridgeTest {
         val restored = Core.info()
         assertEquals(layer, restored.layers[0].copy(id = 10))
         assertFalse(Core.setLayerBlendMode(0, "unsupported"))
-        assertFalse(Core.replaceDocument(1, 1, listOf(layer.copy(blendMode = "unsupported")), arrayOf(intArrayOf(0)), 0))
+        val unsupported = listOf(layer.copy(blendMode = "unsupported"))
+        assertFalse(Core.replaceDocument(1, 1, unsupported, arrayOf(intArrayOf(0)), 0))
         assertEquals(restored, Core.info())
         assertTrue(Core.setLayerBlendMode(0, "difference"))
         assertEquals("diff", Core.info().layers[0].blendMode)
@@ -734,5 +735,139 @@ class ReverieCoreBridgeTest {
         assertTrue(Core.endStroke())
         assertTrue(Core.renderLayerThumbnail(0, thumb, edge, edge))
         assertContentEquals(ByteArray(4) { -1 }, thumb.copyOfRange(thumb.size - 4, thumb.size))
+    }
+
+    @Test
+    fun linearGradientUsesTheFinalPointAndCommitsAsOneEdit() {
+        assertTrue(Core.newDocument(7, 3, 0))
+        val initial = Core.info().revision
+        assertTrue(Core.beginStroke(1.5f, 1.5f, 1f, red, 1f, Core.LINEAR_GRADIENT, endColor = blue))
+        assertTrue(pixels().all { it == 0 })
+        assertTrue(Core.moveStroke(floatArrayOf(2.5f, .5f, .1f, 5.5f, 1.5f, 0f), 2))
+        val row = intArrayOf(red, red, 0xffbf0040.toInt(), 0xff800080.toInt(), 0xff4000bf.toInt(), blue, blue)
+        val preview = pixels()
+        assertContentEquals(row + row + row, preview)
+        assertEquals(initial, Core.info().revision)
+        assertTrue(Core.endStroke())
+        assertContentEquals(preview, layer(0))
+        assertTrue(Core.undo())
+        assertEquals(initial, Core.info().revision)
+        assertFalse(Core.undo())
+        assertTrue(Core.redo())
+        assertContentEquals(preview, pixels())
+    }
+
+    @Test
+    fun transparentGradientEndpointsHaveNoHiddenColorFringe() {
+        assertTrue(Core.newDocument(3, 1, 0))
+        val drag = floatArrayOf(2.5f, .5f, 1f)
+        assertTrue(Core.beginStroke(.5f, .5f, 1f, red, 16f, Core.LINEAR_GRADIENT, 0x000000ff))
+        assertTrue(Core.moveStroke(drag, 1))
+        assertTrue(Core.endStroke())
+        val expected = intArrayOf(red, 0x80ff0000.toInt(), 0)
+        assertContentEquals(expected, layer(0))
+        assertTrue(Core.undo())
+        assertTrue(Core.beginStroke(.5f, .5f, 1f, red, 16f, Core.LINEAR_GRADIENT))
+        assertTrue(Core.moveStroke(drag, 1))
+        assertContentEquals(expected, pixels())
+        Core.cancelStroke()
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.beginStroke(.5f, .5f, 1f, red, 16f, Core.LINEAR_GRADIENT, 0x000000ff))
+        assertTrue(Core.moveStroke(drag, 1))
+        assertTrue(Core.endStroke())
+        assertContentEquals(intArrayOf(red, 0xff80007f.toInt(), blue), pixels())
+    }
+
+    @Test
+    fun radialGradientLimitsDamageAndCancelDiscardsThePreview() {
+        assertTrue(Core.newDocument(130, 128, 0))
+        val damage = IntArray(32)
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertTrue(Core.beginStroke(64.5f, 64.5f, 1f, red, 1f, Core.RADIAL_GRADIENT, blue))
+        assertTrue(Core.moveStroke(floatArrayOf(72.5f, 64.5f, 1f), 1))
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertEquals(red, Core.pick(64, 64))
+        assertEquals(0xff800080.toInt(), Core.pick(64, 60))
+        assertEquals(blue, Core.pick(129, 0))
+        assertTrue(Core.moveStroke(floatArrayOf(64.5f, 56.5f, 1f), 1))
+        assertEquals(0, Core.beginRenderTiles(damage))
+        assertTrue(Core.moveStroke(floatArrayOf(76.5f, 64.5f, 1f), 1))
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertTrue(damage[2] in 24..26 && damage[3] in 24..26)
+        assertEquals(0xff800080.toInt(), Core.pick(70, 64))
+        Core.cancelStroke()
+        assertTrue(pixels().all { it == 0 })
+        assertFalse(Core.undo())
+    }
+
+    @Test
+    fun gradientHonorsAlphaLockAndSelectionEvenDuringFullRefresh() {
+        val data = IntArray(15) { 0x40010203 }
+        data[7] = 0x001a2b3c
+        val info = LayerInfo(10, "A", true, 255, alphaLocked = true)
+        assertTrue(Core.replaceDocument(5, 3, listOf(info), arrayOf(data), 0))
+        assertTrue(Core.setSelection(1, 1, 3, 1))
+        assertTrue(Core.beginStroke(.5f, 1.5f, 1f, red, 1f, Core.LINEAR_GRADIENT, blue))
+        assertTrue(Core.moveStroke(floatArrayOf(4.5f, 1.5f, 1f), 1))
+        val preview = pixels()
+        assertEquals(0, preview[7])
+        assertEquals(data[5], preview[5])
+        assertTrue(Core.endStroke())
+        assertContentEquals(data.copyOf().apply {
+            this[6] = 0x40bf0040
+            this[8] = 0x404000bf
+        }, layer(0))
+        assertContentEquals(preview, pixels())
+        assertTrue(Core.undo())
+        assertContentEquals(data, layer(0))
+    }
+
+    @Test
+    fun changingALinearRampSkipsClampedRegionsAndRejectsInvalidBatches() {
+        assertTrue(Core.newDocument(192, 32, 0))
+        val damage = IntArray(32)
+        assertTrue(Core.beginStroke(48.5f, .5f, 1f, red, 1f, Core.LINEAR_GRADIENT, blue))
+        assertTrue(Core.moveStroke(floatArrayOf(96.5f, .5f, 1f), 1))
+        assertEquals(1, Core.beginRenderTiles(damage))
+        assertTrue(Core.moveStroke(floatArrayOf(108.5f, .5f, 1f), 1))
+        val count = Core.beginRenderTiles(damage)
+        assertTrue(count in 1..8)
+        repeat(count) {
+            val x = damage[it * 4]
+            val width = damage[it * 4 + 2]
+            assertTrue(x >= 36 && x + width <= 132)
+        }
+        val before = pixels()
+        assertFalse(Core.moveStroke(floatArrayOf(1f, 3f, .5f, Float.NaN, .5f, 1f), 2))
+        assertContentEquals(before, pixels())
+        assertTrue(Core.moveStroke(floatArrayOf(-80f, .5f, .1f), 1))
+        val after = pixels()
+        assertEquals(red, Core.pick(190, 10))
+        assertTrue(Core.endStroke())
+        assertTrue(Core.undo())
+        assertTrue(Core.redo())
+        assertContentEquals(after, pixels())
+    }
+
+    @Test
+    fun zeroLengthGradientsAndInvisibleRampsLeaveTheRevisionAlone() {
+        assertTrue(Core.newDocument(12, 12, 0))
+        val initial = Core.info()
+        for (brush in listOf(Core.LINEAR_GRADIENT, Core.RADIAL_GRADIENT)) {
+            assertTrue(Core.beginStroke(1f, 1f, 1f, red, 1f, brush, blue))
+            assertTrue(Core.endStroke())
+            assertEquals(initial, Core.info())
+            assertTrue(Core.beginStroke(1f, 1f, 1f, red, 1f, brush, blue))
+            assertTrue(Core.moveStroke(floatArrayOf(2f, 5f, 1f), 1))
+            assertTrue(pixels().any { it != 0 })
+            assertTrue(Core.moveStroke(floatArrayOf(1f, 1f, 1f), 1))
+            assertTrue(Core.endStroke())
+            assertTrue(pixels().all { it == 0 })
+            assertEquals(initial, Core.info())
+            assertTrue(Core.beginStroke(1f, 1f, 1f, 0, 1f, brush, 0x0000ffff))
+            assertTrue(Core.moveStroke(floatArrayOf(10f, 8f, 1f), 1))
+            assertTrue(Core.endStroke())
+            assertEquals(initial, Core.info())
+        }
     }
 }

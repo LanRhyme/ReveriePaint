@@ -43,7 +43,8 @@ class DesktopNativeLibraryTest {
         val home = directory.root.resolve("Private Profile")
         val configured = home.resolve("Données & [Área] #1")
         assertEquals(configured, DesktopNativeLibrary.localAppData(configured.toString(), base.toString(), encoding))
-        assertEquals(home.resolve("AppData/Local"), DesktopNativeLibrary.localAppData(base.toString(), home.toString(), encoding))
+        val fallback = DesktopNativeLibrary.localAppData(base.toString(), home.toString(), encoding)
+        assertEquals(home.resolve("AppData/Local"), fallback)
         val error = assertFailsWith<IOException> {
             DesktopNativeLibrary.localAppData(base.toString(), base.toString(), encoding)
         }

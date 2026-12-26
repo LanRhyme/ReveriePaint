@@ -61,12 +61,16 @@ def source(path):
 
 src = root / "desktop/src/main"
 bridge = source(src / "kotlin/com/reverie/paint/desktop/core/ReverieCoreBridge.kt")
-native = "\n".join(source(p) for p in sorted((src / "cpp").glob("reverie_jni_*.cpp")))
+units = {p.name: source(p) for p in sorted((src / "cpp").glob("reverie_jni_*.cpp"))}
+native = "\n".join(units.values())
 package = re.search(r"^package\s+([\w.]+)", bridge, re.M)
 check(package and "object ReverieCoreBridge" in bridge, "Missing desktop bridge declaration")
 class_name = package.group(1) + ".ReverieCoreBridge"
 prefix = "Java_" + class_name.replace(".", "_") + "_"
-check(f"JNICALL {prefix}##name" in native and 'extern "C"' in native, "Invalid JNI bridge prefix or linkage")
+cmake = (src / "cpp" / "CMakeLists.txt").read_text(encoding="utf-8")
+for name, unit in units.items():
+    check(f"JNICALL {prefix}##name" in unit and 'extern "C"' in unit, f"{name}: invalid JNI prefix or linkage")
+    check(name in cmake.split(), f"{name} is missing from CMakeLists.txt")
 
 expected, descriptors = {}, {}
 declarations = re.findall(r"external\s+fun\s+(\w+)\s*\(([^)]*)\)(?:\s*:\s*([\w<>]+))?", bridge)

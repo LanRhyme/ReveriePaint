@@ -8,8 +8,6 @@
 
 namespace reverie::desktop {
 namespace {
-enum Brush { Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment };
-
 bool isShape(int brush)
 {
     return brush == Line || brush == Rectangle || brush == Ellipse;
@@ -59,6 +57,10 @@ void DesktopRaster::maskBounds(DirtyRect rect)
 
 void DesktopRaster::clearMask()
 {
+    if (gradient()) {
+        m_extent = {};
+        return;
+    }
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         std::fill_n(m_coverage.data() + y * m_current.width + m_extent.x, m_extent.w, 0);
     }
@@ -174,16 +176,17 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
     return paintOver(dst, m_color, alpha);
 }
 
-bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, float size, int brush)
+bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor)
 {
     if (!editable() || !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
-        !(size >= .5f && size <= 1024.f) || brush < Round || brush > Pigment ||
+        !(size >= .5f && size <= 1024.f) || brush < Round || brush > RadialGradient ||
         (brush == Eraser && alphaLocked())) return false;
     m_brush = brush;
     m_color = color;
     m_radius = size * .5f;
     m_last = {x, y, isShape(brush) ? 1.f : pressure};
-    trace(m_last, m_last);
+    if (gradient()) beginGradient(endColor);
+    else trace(m_last, m_last);
     return true;
 }
 
@@ -194,6 +197,11 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         if (!validPoint(p[0], p[1], p[2])) return false;
+    }
+    if (gradient()) {
+        const auto *p = samples + 3 * (count - 1);
+        moveGradient(p[0], p[1]);
+        return true;
     }
     if (isShape(m_brush)) {
         // The anchor stays fixed. Only the last pointer in the batch controls the preview.
@@ -231,9 +239,9 @@ bool DesktopRaster::endStroke()
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
             const int at = y * m_current.width + x;
-            if (!m_coverage[at]) continue;
+            if (!gradient() && !m_coverage[at]) continue;
             const Pixel prev = image->pixel(x, y);
-            const Pixel next = strokePixel(prev, at);
+            const Pixel next = gradient() ? gradientPixel(prev, x, y) : strokePixel(prev, at);
             if (prev != next) image->setPixel(x, y, next);
         }
     }

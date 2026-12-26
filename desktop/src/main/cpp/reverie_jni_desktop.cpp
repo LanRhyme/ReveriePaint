@@ -292,9 +292,9 @@ JNIEXPORT jboolean BRIDGE(redo)(JNIEnv *, jobject)
 }
 
 JNIEXPORT jboolean BRIDGE(beginStroke)(JNIEnv *, jobject, jfloat x, jfloat y, jfloat pressure,
-                                       jint color, jfloat size, jint brush)
+                                       jint color, jfloat size, jint brush, jint endColor)
 {
-    return g_core.beginStroke(x, y, pressure, Pixel(color), size, brush);
+    return g_core.beginStroke(x, y, pressure, Pixel(color), size, brush, Pixel(endColor));
 }
 
 JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, jint count)

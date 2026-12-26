@@ -53,6 +53,8 @@ object ReverieCoreBridge {
     const val CALLIGRAPHY = 7
     const val SPRAY = 8
     const val PIGMENT = 9
+    const val LINEAR_GRADIENT = 10
+    const val RADIAL_GRADIENT = 11
 
     const val INVERT = 0
     const val GRAYSCALE = 1
@@ -162,8 +164,14 @@ object ReverieCoreBridge {
     external fun undo(): Boolean
     external fun redo(): Boolean
 
-    /** Color includes stroke opacity. Size is a diameter in document pixels. */
-    external fun beginStroke(x: Float, y: Float, pressure: Float, color: Int, size: Float, brush: Int): Boolean
+    /**
+     * Colors include their opacity. Size is the brush diameter in document pixels.
+     * Gradients follow the latest drag position and default to fading the start color to transparent.
+     */
+    external fun beginStroke(
+        x: Float, y: Float, pressure: Float, color: Int, size: Float, brush: Int,
+        endColor: Int = color and 0x00ffffff,
+    ): Boolean
 
     /** The first count triples in the reused buffer are x, y, pressure. */
     external fun moveStroke(points: FloatArray, count: Int): Boolean
@@ -191,4 +199,11 @@ object ReverieCoreBridge {
 
     /** Premultiplied BGRA, tightly packed. Pass the actual size of partial edge tiles. */
     external fun renderTile(bgra: ByteArray, left: Int, top: Int, width: Int, height: Int): Boolean
+
+    /**
+     * Independent mixing palette. Up to 256 (command, x, y, radius, RGB24, pigment) tuples.
+     * Writes a 384 × 256 premultiplied RGBA preview. High word contains undo/redo flags,
+     * low word a straight ARGB pick or zero. Returns -1 if the batch was rejected.
+     */
+    external fun processMixingPalette(buffer: FloatArray, count: Int, rgba: ByteArray): Long
 }

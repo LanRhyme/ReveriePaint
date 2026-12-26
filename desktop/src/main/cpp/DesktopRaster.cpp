@@ -371,7 +371,7 @@ void DesktopRaster::refresh()
                         for (int column = x; column < end; ++column) {
                             const int at = row + column;
                             Pixel color = src ? src[column - x] : 0;
-                            if (live) color = strokePixel(color, at);
+                            if (live) color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
                             if (color >> 24) {
                                 const auto alpha = PixelAlpha::premultiply(color >> 24, layer.opacity);
                                 const auto dst = m_composite[at];

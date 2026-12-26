@@ -22,6 +22,10 @@ constexpr int MaxThumbnailSide = 512;
 
 // Keep in sync with ReverieCoreBridge.BLEND_MODES.
 enum class BlendMode { Normal, Darken, Multiply, Lighten, Screen, Overlay, HardLight, Difference, Exclusion, Count };
+enum Brush {
+    Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment,
+    LinearGradient, RadialGradient
+};
 
 bool validDimensions(int width, int height, int count);
 
@@ -108,7 +112,7 @@ public:
     bool undo();
     bool redo();
 
-    bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush);
+    bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool moveStroke(const float *samples, int count);
     bool endStroke();
     void cancelStroke();
@@ -129,6 +133,14 @@ private:
         float y;
         float pressure;
     };
+    struct Gradient {
+        static constexpr int Steps = 4096;
+        Pixel ramp[Steps + 1]{};
+        float dx = 0;
+        float dy = 0;
+        float radius = 0;
+        float scale = 0;
+    };
 
     bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
@@ -142,6 +154,10 @@ private:
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
     Pixel strokePixel(Pixel dst, int at) const;
+    bool gradient() const { return m_brush == LinearGradient || m_brush == RadialGradient; }
+    void beginGradient(Pixel endColor);
+    void moveGradient(float x, float y);
+    Pixel gradientPixel(Pixel dst, int x, int y) const;
     void trace(Point a, Point b);
     void ellipse(Point a, Point b);
     void clearMask();
@@ -162,6 +178,7 @@ private:
     std::vector<uint8_t> m_coverage;
     DirtyRect m_extent;
     Point m_last{};
+    Gradient m_gradient;
     int m_brush = -1;
     float m_radius = 0;
     Pixel m_color = 0;

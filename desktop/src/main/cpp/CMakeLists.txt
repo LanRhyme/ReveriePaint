@@ -12,10 +12,13 @@ endif()
 add_library(reverie_desktop SHARED
     DesktopRaster.cpp
     DesktopStroke.cpp
+    DesktopGradient.cpp
     DesktopEdits.cpp
     DesktopSelection.cpp
     DesktopComposite.cpp
+    ../../../../app/src/main/cpp/ReverieCoreMixingPalette.cpp
     reverie_jni_desktop.cpp
+    reverie_jni_mixing.cpp
 )
 target_compile_features(reverie_desktop PRIVATE cxx_std_17)
 set_target_properties(reverie_desktop PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
