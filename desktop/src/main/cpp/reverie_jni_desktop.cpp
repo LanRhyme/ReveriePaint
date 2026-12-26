@@ -335,6 +335,28 @@ JNIEXPORT jboolean BRIDGE(beginSymmetricStroke)(JNIEnv *env, jobject, jfloat x, 
            g_core.beginSymmetricStroke(x, y, pressure, Pixel(color), size, brush, matrices, length / 6);
 }
 
+JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
+                                            jint color, jfloat size, jint width, jint height, jbyteArray mask,
+                                            jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies)
+{
+    if (!mask || !copies || width < 1 || width > MaxStampSide || height < 1 || height > MaxStampSide ||
+        env->GetArrayLength(mask) != width * height) return JNI_FALSE;
+    const int length = env->GetArrayLength(copies);
+    if (length > MaxStrokeCopies * 6 || length % 6) return JNI_FALSE;
+    jfloat matrices[MaxStrokeCopies * 6];
+    if (length) {
+        env->GetFloatArrayRegion(copies, 0, length, matrices);
+        if (env->ExceptionCheck()) return JNI_FALSE;
+    }
+    // Calls are serialized on the engine thread. Keep this 256 KiB staging
+    // buffer off the JVM thread stack without pinning Java memory during a dab.
+    static jbyte input[MaxStampSide * MaxStampSide];
+    env->GetByteArrayRegion(mask, 0, width * height, input);
+    return !env->ExceptionCheck() && g_core.beginStampStroke(
+        x, y, pressure, Pixel(color), size, width, height, reinterpret_cast<const uint8_t *>(input),
+        spacing, angle, erase, matrices, length / 6);
+}
+
 JNIEXPORT jboolean BRIDGE(beginGradientStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint kind, jint repeat,
                                                jfloatArray positions, jintArray colors)
 {

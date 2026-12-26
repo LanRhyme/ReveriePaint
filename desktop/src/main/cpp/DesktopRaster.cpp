@@ -125,6 +125,9 @@ bool DesktopRaster::replace(Document next)
     std::vector<Pixel> composite(count);
     std::vector<uint8_t> coverage(count);
     std::vector<uint8_t> frame(count * 4);
+    // Reserve tip and downsampling storage once. Only initialized mask rows
+    // are read, so opening a document need not touch the whole allocation.
+    auto stamp = std::unique_ptr<Stamp>(new Stamp);
     for (auto &layer : next.layers) layer.id = m_nextId++;
     next.revision = m_nextRevision++;
     next.selection = {};
@@ -132,6 +135,7 @@ bool DesktopRaster::replace(Document next)
     m_current = std::move(next);
     m_composite.swap(composite);
     m_coverage.swap(coverage);
+    m_stamp = std::move(stamp);
     m_frame.swap(frame);
     markFull();
     return true;
@@ -147,6 +151,7 @@ void DesktopRaster::close()
     m_damage = {};
     m_brush = -1;
     m_liquify.reset();
+    m_stamp.reset();
     m_extent = {};
     std::vector<Pixel>().swap(m_composite);
     std::vector<uint8_t>().swap(m_frame);

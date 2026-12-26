@@ -20,6 +20,7 @@ constexpr int MaxTotalPixels = 64 * 1024 * 1024;
 constexpr int MaxNameLength = 1024;
 constexpr int MaxBatch = 256;
 constexpr int MaxStrokeCopies = 71;
+constexpr int MaxStampSide = 512;
 constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
 
@@ -27,7 +28,7 @@ constexpr int MaxThumbnailSide = 512;
 enum class BlendMode { Normal, Darken, Multiply, Lighten, Screen, Overlay, HardLight, Difference, Exclusion, Count };
 enum Brush {
     Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment,
-    LinearGradient, RadialGradient, Liquify
+    LinearGradient, RadialGradient, Liquify, StampBrush
 };
 
 bool validDimensions(int width, int height, int count);
@@ -122,6 +123,8 @@ public:
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                               const float *copies, int count);
+    bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
+                          const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count);
     bool beginGradientStroke(float x, float y, int kind, int repeat,
                              const float *positions, const Pixel *colors, int count);
     bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness);
@@ -157,6 +160,26 @@ private:
             u = (d * x - b * y) * inverseDet;
             v = (a * y - c * x) * inverseDet;
         }
+    };
+    struct Stamp {
+        struct Branch {
+            float xx, xy, yx, yy; // inverse of local rotation followed by the symmetry transform
+            float halfWidth, halfHeight;
+        };
+        int width, height;
+        float scale;
+        double spacing, untilNext;
+        bool erase, solid, bounded;
+        uint8_t maximum;
+        Branch branches[MaxStrokeCopies + 1];
+        uint8_t mask[MaxStampSide * MaxStampSide];
+        int32_t integral[(MaxStampSide + 1) * (MaxStampSide + 1)];
+        static constexpr int Block = 8, Blocks = MaxStampSide / Block;
+        uint8_t maxima[Blocks][Blocks];
+
+        void prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing);
+        void prepareMaxima();
+        float sample(float x, float y, float scale, float inverse) const;
     };
     struct Gradient {
         enum Kind { Linear, Radial, Conical, Symmetric, Diamond };
@@ -204,6 +227,9 @@ private:
     bool moveLiquify(const float *samples, int count, bool tap = false);
     const Pixel *liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out);
     void commitLiquify();
+    int prepareCopies(const float *copies, int count);
+    void moveStamp(Point point);
+    DirtyRect stampDab(int branch, float x, float y, float pressure);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);
@@ -228,6 +254,7 @@ private:
     StrokeCopy m_copies[MaxStrokeCopies]{};
     int m_copyCount = 0;
     Gradient m_gradient;
+    std::unique_ptr<Stamp> m_stamp;
     std::shared_ptr<LiquifyState> m_liquify;
     int m_brush = -1;
     float m_radius = 0;

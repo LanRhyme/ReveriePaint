@@ -234,7 +234,7 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
 {
     const unsigned alpha = PixelAlpha::premultiply(m_color >> 24, m_coverage[at]);
     if (!alpha) return dst;
-    if (m_brush == Eraser) {
+    if (m_brush == Eraser || (m_brush == StampBrush && m_stamp->erase)) {
         const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
         return remaining ? (remaining << 24) | (dst & 0xffffffu) : 0;
     }
@@ -261,12 +261,9 @@ bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, f
     return true;
 }
 
-bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
-                                         const float *copies, int count)
+int DesktopRaster::prepareCopies(const float *copies, int count)
 {
-    if (painting() || !copies || count < 1 || count > MaxStrokeCopies || brush < Round || brush > Pigment) {
-        return false;
-    }
+    if (painting() || count < 0 || count > MaxStrokeCopies || (count && !copies)) return -1;
     // Validate before starting the original dab. No transform can mutate an
     // existing stroke or leave coverage behind after a malformed request.
     int used = 0;
@@ -276,7 +273,7 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
         constexpr float tolerance = .002f;
         if (!(std::abs(tx) <= 32768 && std::abs(ty) <= 32768 &&
               std::abs(a * a + c * c - 1) <= tolerance && std::abs(b * b + d * d - 1) <= tolerance &&
-              std::abs(a * b + c * d) <= tolerance)) return false;
+              std::abs(a * b + c * d) <= tolerance)) return -1;
         bool duplicate = a == 1 && b == 0 && tx == 0 && c == 0 && d == 1 && ty == 0;
         for (int j = 0; j < used && !duplicate; ++j) {
             const auto &p = m_copies[j];
@@ -284,6 +281,15 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
         }
         if (!duplicate) m_copies[used++] = {a, b, tx, c, d, ty, 1.f / (a * d - b * c)};
     }
+    return used;
+}
+
+bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
+                                         const float *copies, int count)
+{
+    if (count < 1 || brush < Round || brush > Pigment) return false;
+    const int used = prepareCopies(copies, count);
+    if (used < 0) return false;
     if (!beginStroke(x, y, pressure, color, size, brush)) return false;
     m_copyCount = used;
     for (int i = 0; i < m_copyCount; ++i) trace(m_last, m_last, &m_copies[i]);
@@ -328,7 +334,8 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         const Point next{p[0], p[1], p[2]};
-        traceAll(m_last, next);
+        if (m_brush == StampBrush) moveStamp(next);
+        else traceAll(m_last, next);
         m_last = next;
     }
     return true;

@@ -192,6 +192,16 @@ object ReverieCoreBridge {
     ): Boolean
 
     /**
+     * Row-major 8-bit opacity mask up to 512 × 512. Size is the longest side in document pixels,
+     * spacing is a fixed multiple (0.05..2) of size, and angle is clockwise in degrees (-180..180).
+     * Pressure scales each impression and its coverage. Pass an empty array for no symmetry.
+     */
+    external fun beginStampStroke(
+        x: Float, y: Float, pressure: Float, color: Int, size: Float, width: Int, height: Int,
+        mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray,
+    ): Boolean
+
+    /**
      * Kinds 0..4 are linear, radial, conical, symmetric and diamond. Repeat 0..2 is pad, loop or mirror.
      * Supply 2..64 strictly increasing positions in 0..1 and straight ARGB colors including opacity.
      */

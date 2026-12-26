@@ -12,6 +12,7 @@ endif()
 add_library(reverie_desktop SHARED
     DesktopRaster.cpp
     DesktopStroke.cpp
+    DesktopStamp.cpp
     DesktopGradient.cpp
     DesktopLiquify.cpp
     DesktopEdits.cpp
