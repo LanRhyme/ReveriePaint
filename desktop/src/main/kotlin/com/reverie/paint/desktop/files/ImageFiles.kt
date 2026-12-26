@@ -19,11 +19,13 @@ import javax.imageio.stream.ImageInputStream
 import javax.imageio.stream.MemoryCacheImageOutputStream
 import kotlin.math.roundToInt
 
-internal fun importImage(file: File, png: Boolean) {
-    val image = readRaster(file, png)
+/** A missing physical resolution leaves the host's document DPI default in effect. */
+internal fun importImage(file: File, png: Boolean): Int? {
+    val (image, dpi) = decodeRaster(file, png, Core.MAX_SIDE, withDpi = true)
     val layer = LayerInfo(0, file.nameWithoutExtension, true, 255)
     val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
     transfer(Core.replaceDocument(image.width, image.height, listOf(layer), arrayOf(pixels), 0))
+    return dpi
 }
 
 /** Inserts a flat image above the active layer in a single undoable edit. The save target never changes. */
@@ -43,13 +45,15 @@ internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAG
 }
 
 /** Apply the same image validation and orientation rules to documents and reference previews. */
-internal fun readRaster(file: File, png: Boolean, maxEdge: Int = Core.MAX_SIDE): BufferedImage {
-    val (image, orientation) = FileImageInputStream(file).use { input ->
+internal fun readRaster(file: File, png: Boolean, maxEdge: Int = Core.MAX_SIDE): BufferedImage =
+    decodeRaster(file, png, maxEdge, withDpi = false).first
+
+private fun decodeRaster(file: File, png: Boolean, maxEdge: Int, withDpi: Boolean): Pair<BufferedImage, Int?> =
+    FileImageInputStream(file).use { input ->
         val orientation = input.checkRaster(png)
-        readImage(input, png).thumbnail(maxEdge) to orientation
+        val dpi = if (withDpi) input.physicalDpi(png) else null
+        orientImage(readImage(input, png).thumbnail(maxEdge), orientation) to dpi
     }
-    return orientImage(image, orientation)
-}
 
 internal fun ImageInputStream.checkRaster(png: Boolean): Int {
     if (!png) return jpegOrientation()
@@ -119,11 +123,16 @@ internal fun renderTransfer(info: DocumentInfo): BufferedImage {
     return image
 }
 
-internal fun writePng(out: OutputStream, image: BufferedImage) {
-    if (!ImageIO.write(image, "png", out)) fail(FileError.WRITE)
+internal fun writePng(out: OutputStream, image: BufferedImage, dpi: Int? = null) {
+    if (dpi == null) {
+        // Layer PNGs in editable projects must remain free of ancillary metadata.
+        if (!ImageIO.write(image, "png", out)) fail(FileError.WRITE)
+    } else {
+        writeBitmap(out, image, png = true, dpi = dpi)
+    }
 }
 
-internal fun writeJpeg(out: OutputStream, image: BufferedImage) {
+internal fun writeJpeg(out: OutputStream, image: BufferedImage, dpi: Int? = null) {
     // Match ReverieCore::exportJpg on transparent paper.
     val opaque = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_RGB)
     val graphics = opaque.createGraphics()
@@ -132,15 +141,22 @@ internal fun writeJpeg(out: OutputStream, image: BufferedImage) {
     } finally {
         graphics.dispose()
     }
-    val writer = ImageIO.getImageWritersByFormatName("jpeg").asSequence().firstOrNull() ?: fail(FileError.WRITE)
+    writeBitmap(out, opaque, png = false, dpi = dpi)
+}
+
+private fun writeBitmap(out: OutputStream, image: BufferedImage, png: Boolean, dpi: Int?) {
+    val format = if (png) "png" else "jpeg"
+    val writer = ImageIO.getImageWritersByFormatName(format).asSequence().firstOrNull() ?: fail(FileError.WRITE)
     try {
-        val params = writer.defaultWriteParam.apply {
-            compressionMode = ImageWriteParam.MODE_EXPLICIT
-            compressionQuality = .9f
+        val params = writer.defaultWriteParam
+        if (!png) {
+            params.compressionMode = ImageWriteParam.MODE_EXPLICIT
+            params.compressionQuality = .9f
         }
+        val metadata = dpi?.let { writer.dpiMetadata(image, params, png, it) }
         MemoryCacheImageOutputStream(out).use {
             writer.output = it
-            writer.write(null, IIOImage(opaque, null, null), params)
+            writer.write(null, IIOImage(image, null, metadata), params)
         }
     } finally {
         writer.dispose()

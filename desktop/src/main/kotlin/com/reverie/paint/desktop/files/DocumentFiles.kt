@@ -5,6 +5,7 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.ProjectFormatException
 import com.reverie.paint.document.ProjectIssue
 import com.reverie.paint.document.RasterFormat
+import com.reverie.paint.document.RasterMetadata
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -24,19 +25,15 @@ object DocumentFiles {
 
     /** True only for a project that can safely become the target of Save. Imports need Save As. */
     @Throws(IOException::class)
-    fun open(file: File): Boolean = reading {
+    fun open(file: File): Boolean = load(file).writable
+
+    internal fun load(file: File): OpenedDocument = reading {
         checkFileSize(file)
         val ext = file.extension.lowercase()
         when (ext) {
             in projectExtensions -> importProject(file, format(ext))
-            in imageExtensions -> {
-                importImage(file, png = ext == "png")
-                false
-            }
-            "psd" -> {
-                importPsd(file)
-                false
-            }
+            in imageExtensions -> OpenedDocument(false, RasterMetadata(dpi = importImage(file, png = ext == "png")))
+            "psd" -> OpenedDocument(false, RasterMetadata(dpi = importPsd(file)))
             else -> fail(FileError.EXTENSION)
         }
     }
@@ -46,7 +43,9 @@ object DocumentFiles {
         saveProject(file, null)
     }
 
-    internal fun saveProject(file: File, previous: FileVersion?): FileVersion = fileIO(FileError.WRITE) {
+    internal fun saveProject(
+        file: File, previous: FileVersion?, metadata: RasterMetadata? = null,
+    ): FileVersion = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
         val expected = FileVersion.observe(file)
         // A deleted destination may be recreated. A replacement that appears during encoding still wins.
@@ -54,7 +53,7 @@ object DocumentFiles {
             previous.checkCurrent()
         }
         // Save As can point back at an imported project. Never strip its extra data by accident.
-        val createdTime = if (file.exists() && file.length() != 0L) {
+        val existing = if (file.exists() && file.length() != 0L) {
             reading {
                 checkFileSize(file)
                 checkTarget(file, format)
@@ -62,21 +61,22 @@ object DocumentFiles {
         } else null
         val info = Core.info()
         checkCanvas(info.width, info.height, info.layers.size)
+        val properties = metadata ?: existing ?: RasterMetadata()
         replace(expected) { stream ->
-            ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, createdTime) }
+            ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, properties) }
         }
     }
 
     @Throws(IOException::class)
-    fun export(file: File) {
+    fun export(file: File, dpi: Int? = null) {
         val ext = file.extension.lowercase()
-        if (ext == "psd") return exportPsd(file)
+        if (ext == "psd") return exportPsd(file, dpi)
         if (ext !in imageExtensions) fail(FileError.EXTENSION)
         val info = Core.info()
         checkCanvas(info.width, info.height, info.layers.size)
         atomicWrite(file) { stream ->
             val image = renderTransfer(info)
-            if (ext == "png") writePng(stream, image) else writeJpeg(stream, image)
+            if (ext == "png") writePng(stream, image, dpi) else writeJpeg(stream, image, dpi)
         }
     }
 }

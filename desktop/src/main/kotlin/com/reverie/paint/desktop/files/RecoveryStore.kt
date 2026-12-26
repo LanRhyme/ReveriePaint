@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.files
 
+import com.reverie.paint.document.RasterMetadata
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -42,7 +43,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     }
 
     /** Never clear an older checkpoint until its replacement is safely on disk. */
-    fun checkpoint(): Unit = fileIO(FileError.RECOVERY) {
+    fun checkpoint(metadata: RasterMetadata? = null): Unit = fileIO(FileError.RECOVERY) {
         if (current?.ownsSession() == false) {
             val lost = current
             current = null
@@ -52,7 +53,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
             val session = Files.createTempDirectory(root(), "session-")
             (acquire(session, create = true) ?: fail(FileError.RECOVERY)).also { current = it }
         }
-        DocumentFiles.save(lease.work.toFile())
+        DocumentFiles.saveProject(lease.work.toFile(), null, metadata)
     }
 
     fun clear(): Unit = fileIO(FileError.RECOVERY) {

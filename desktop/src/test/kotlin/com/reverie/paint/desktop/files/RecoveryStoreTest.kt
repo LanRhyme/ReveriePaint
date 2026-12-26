@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.RasterMetadata
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -21,6 +22,22 @@ class RecoveryStoreTest {
     fun close() {
         Core.closeDocument()
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun recoveryDoesNotInheritMetadataFromThePreviousCheckpoint() {
+        val expected = RasterMetadata(254, 10000L, 75, 256L)
+        assertTrue(Core.newDocument(7, 3))
+        RecoveryStore(directory).use { store ->
+            store.checkpoint(expected.copy(strokeCount = 50, elapsedSeconds = 120))
+            store.checkpoint(expected)
+        }
+        RecoveryStore(directory).use { next ->
+            val copy = next.abandoned().single()
+            val result = DocumentFiles.load(copy)
+            assertTrue(result.writable)
+            assertEquals(expected, result.metadata)
+        }
     }
 
     @Test

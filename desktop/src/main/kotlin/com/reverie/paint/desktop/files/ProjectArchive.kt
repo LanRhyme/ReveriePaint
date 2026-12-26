@@ -13,6 +13,7 @@ import com.reverie.paint.document.RasterDocument
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterLayer
 import com.reverie.paint.document.RasterLimits
+import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.RasterProject
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readPsd
@@ -33,19 +34,21 @@ internal val archiveCodec = ProjectArchiveCodec(
     JdkProjectXml,
 )
 
+internal data class OpenedDocument(val writable: Boolean, val metadata: RasterMetadata)
+
 /** Close the source before replacing the document, so any I/O failure leaves the engine untouched. */
-internal fun importProject(file: File, format: RasterFormat): Boolean {
-    val (document, pixels, writable) = archiveCodec.open(file).use { zip ->
+internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
+    val (document, pixels, result) = archiveCodec.open(file).use { zip ->
         val project = archiveCodec.readManifest(zip, format)
         val target = Array(project.document.layers.size) { IntArray(0) }
         val editable = LayerReader(zip, format, project).read(target)
-        Triple(project.document, target, editable)
+        Triple(project.document, target, OpenedDocument(editable, project.metadata))
     }
     installDocument(document, pixels)
-    return writable
+    return result
 }
 
-internal fun importPsd(file: File) {
+internal fun importPsd(file: File): Int? {
     val raster = try {
         readPsd(file, archiveCodec.limits) { checkCanvas(it.width, it.height, it.layers.size) }
     } catch (cause: ProjectFormatException) {
@@ -53,6 +56,7 @@ internal fun importPsd(file: File) {
         throw cause
     }
     installDocument(raster.document, raster.pixels)
+    return raster.dpi
 }
 
 private fun installDocument(document: RasterDocument, pixels: Array<IntArray>) {
@@ -62,10 +66,10 @@ private fun installDocument(document: RasterDocument, pixels: Array<IntArray>) {
     transfer(Core.replaceDocument(document.width, document.height, layers, pixels, document.active))
 }
 
-internal fun checkTarget(file: File, format: RasterFormat): Long? = archiveCodec.open(file).use { zip ->
+internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = archiveCodec.open(file).use { zip ->
     val project = archiveCodec.readManifest(zip, format)
     if (!project.editable || !LayerReader(zip, format, project).read(null)) fail(FileError.SAVE_COPY)
-    project.createdTime
+    project.metadata
 }
 
 private class LayerReader(private val zip: ZipFile, format: RasterFormat, private val project: RasterProject) {
@@ -123,12 +127,14 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
     }
 }
 
-internal fun writeProject(zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, createdTime: Long?) {
+internal fun writeProject(
+    zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
+) {
     val layers = info.layers.map {
         RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked)
     }
     val document = RasterDocument(info.width, info.height, layers, info.active)
-    archiveCodec.writeManifest(zip, format, document, createdTime)
+    archiveCodec.writeManifest(zip, format, document, metadata)
     // PNGs are already compressed. Reuse one transfer buffer for all layers.
     zip.setLevel(Deflater.NO_COMPRESSION)
     val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)

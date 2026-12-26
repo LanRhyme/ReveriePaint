@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.MAX_CANVAS_DPI
+import com.reverie.paint.model.MIN_CANVAS_DPI
 import java.io.EOFException
 import java.io.File
 import java.io.RandomAccessFile
@@ -9,7 +11,11 @@ import java.nio.charset.CharacterCodingException
 import kotlin.math.abs
 
 /** One temporary bottom-first ARGB transfer. A caller must not install a partial document. */
-class PsdTransfer internal constructor(val document: RasterDocument, val pixels: Array<IntArray>)
+class PsdTransfer internal constructor(
+    val document: RasterDocument,
+    val pixels: Array<IntArray>,
+    val dpi: Int? = null,
+)
 
 /**
  * Layered PSD v1 only. Validate the complete file, including the merged preview, but never use
@@ -54,7 +60,7 @@ private fun RandomAccessFile.readDocument(
     if (!limits.fits(width, height, 1) || maxOf(width, height) > 30000) fail(ProjectIssue.LIMIT)
     supported(channels in 3..4 && readUnsignedShort() == 8 && readUnsignedShort() == 3)
     supported(readInt() == 0) // RGB has no color mode data.
-    val active = readResources(end)
+    val resources = readResources(end)
     val maskEnd = sectionEnd(end)
     supported(maskEnd > filePointer)
     val infoEnd = sectionEnd(maskEnd)
@@ -68,7 +74,7 @@ private fun RandomAccessFile.readDocument(
     val records = List(count) { readRecord(infoEnd, width, height, limits.maxNameLength) }
     val dataBytes = records.sumOf { layer -> layer.channels.sumOf { it.length.toLong() } }
     valid(infoEnd - filePointer - dataBytes in 0L..3L)
-    val document = RasterDocument(width, height, records.map { it.layer }, active ?: records.lastIndex)
+    val document = RasterDocument(width, height, records.map { it.layer }, resources.active ?: records.lastIndex)
     limits.validate(document)
     beforeTransfer(document)
 
@@ -80,15 +86,18 @@ private fun RandomAccessFile.readDocument(
     zeroes((maskEnd - filePointer).toInt())
     readRows(end, width, height * channels, null)
     valid(filePointer == end && length() == end)
-    return PsdTransfer(document, pixels)
+    return PsdTransfer(document, pixels, resources.dpi)
 }
 
+private class PsdResources(val active: Int?, val dpi: Int?)
+
 /** Resource IDs carrying profiles, extra channels, selections or unknown features are intentionally excluded. */
-private fun RandomAccessFile.readResources(end: Long): Int? {
+private fun RandomAccessFile.readResources(end: Long): PsdResources {
     val resourceEnd = sectionEnd(end)
     if (resourceEnd - filePointer > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
     val ids = mutableSetOf<Int>()
     var active: Int? = null
+    var dpi: Int? = null
     while (filePointer < resourceEnd) {
         valid(key() == "8BIM")
         val id = readUnsignedShort()
@@ -97,7 +106,10 @@ private fun RandomAccessFile.readResources(end: Long): Int? {
         val blockEnd = sectionEnd(resourceEnd)
         val size = blockEnd - filePointer
         when (id) {
-            1005 -> valid(size == 16L) // Resolution.
+            1005 -> {
+                valid(size == 16L)
+                dpi = readResolutionInfo()
+            }
             1024 -> {
                 valid(size == 2L)
                 active = readUnsignedShort()
@@ -110,7 +122,27 @@ private fun RandomAccessFile.readResources(end: Long): Int? {
         if (size % 2L != 0L) zeroes(1)
     }
     valid(filePointer == resourceEnd)
-    return active
+    return PsdResources(active, dpi)
+}
+
+/** ResolutionInfo stores 16.16 pixels per inch. Unit fields only control display preferences. */
+private fun RandomAccessFile.readResolutionInfo(): Int? {
+    val horizontal = readInt()
+    val horizontalUnit = readUnsignedShort()
+    val widthUnit = readUnsignedShort()
+    val vertical = readInt()
+    val verticalUnit = readUnsignedShort()
+    val heightUnit = readUnsignedShort()
+    if (horizontal != vertical || horizontalUnit !in 1..2 || verticalUnit !in 1..2) return null
+    if (widthUnit !in 1..5 || heightUnit !in 1..5) return null
+
+    // ImageMagick can write an integer one 16.16 step away from the exact value.
+    val dpi = when (horizontal and 0xffff) {
+        0, 1 -> horizontal ushr 16
+        0xffff -> (horizontal ushr 16) + 1
+        else -> return null
+    }
+    return dpi.takeIf { it in MIN_CANVAS_DPI..MAX_CANVAS_DPI }
 }
 
 private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxName: Int): Record {

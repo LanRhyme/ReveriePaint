@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.MAX_CANVAS_DPI
+import com.reverie.paint.model.MIN_CANVAS_DPI
 import java.io.DataOutputStream
 import java.io.OutputStream
 import java.nio.charset.CharacterCodingException
 
-private const val RESOURCE_BYTES = 14L // 8BIM, ID, empty Pascal name, size and two-byte active index.
+private const val ACTIVE_RESOURCE_BYTES = 14L // 12-byte resource header and two-byte active index.
+private const val RESOLUTION_RESOURCE_BYTES = 28L // Header and two 8-byte ResolutionInfo entries.
 private const val MAX_PSD_BYTES = 384L * 1024 * 1024
 
 /**
@@ -19,8 +22,10 @@ fun writePsd(
     document: RasterDocument,
     readLayer: (index: Int, pixels: IntArray) -> Unit,
     render: (pixels: IntArray) -> Unit,
+    dpi: Int? = null,
 ) {
     limits.validate(document)
+    if (dpi != null && dpi !in MIN_CANVAS_DPI..MAX_CANVAS_DPI) fail(ProjectIssue.LIMIT)
     val count = document.layers.size
     if (maxOf(document.width, document.height) > 30000 || count > Short.MAX_VALUE) fail(ProjectIssue.LIMIT)
     val area = document.width * document.height
@@ -29,7 +34,8 @@ fun writePsd(
     val infoBytes = 2L + headers.sumOf { 58L + it.extraBytes } + count * 4L * planeBytes
     val padding = ((4L - infoBytes % 4) % 4).toInt()
     val maskBytes = 4 + infoBytes + padding + 4 // Layer info with length, then empty global mask.
-    val total = 26 + 4 + 4 + RESOURCE_BYTES + 4 + maskBytes + 2 + area * 4L
+    val resourceBytes = ACTIVE_RESOURCE_BYTES + if (dpi == null) 0L else RESOLUTION_RESOURCE_BYTES
+    val total = 26 + 4 + 4 + resourceBytes + 4 + maskBytes + 2 + area * 4L
     if (total > MAX_PSD_BYTES || area * 4L > Runtime.getRuntime().maxMemory() / 2) fail(ProjectIssue.LIMIT)
 
     val out = DataOutputStream(stream)
@@ -43,7 +49,18 @@ fun writePsd(
     out.writeShort(3)
     out.writeInt(0) // RGB has no color mode data.
 
-    out.writeInt(RESOURCE_BYTES.toInt())
+    out.writeInt(resourceBytes.toInt())
+    if (dpi != null) {
+        out.writeBytes("8BIM")
+        out.writeShort(1005)
+        out.writeShort(0)
+        out.writeInt(16)
+        repeat(2) {
+            out.writeInt(dpi shl 16)
+            out.writeShort(1) // Pixels per inch.
+            out.writeShort(1) // Display size in inches.
+        }
+    }
     out.writeBytes("8BIM")
     out.writeShort(1024)
     out.writeShort(0)

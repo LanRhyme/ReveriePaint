@@ -21,7 +21,7 @@ data class RasterProject(
     val sources: List<LayerSource>,
     val editable: Boolean,
     val syntheticPaper: Boolean = false,
-    val createdTime: Long? = null,
+    val metadata: RasterMetadata = RasterMetadata(),
 )
 
 enum class RasterFormat(val extension: String, val mime: String, val preview: String, val thumbnail: String) {

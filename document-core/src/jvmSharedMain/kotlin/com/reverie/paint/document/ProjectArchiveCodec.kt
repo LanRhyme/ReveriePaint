@@ -74,7 +74,12 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     }
 
     /** Write MIME, metadata and tree first, then let the platform stream the PNGs. */
-    fun writeManifest(zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, createdTime: Long? = null) {
+    fun writeManifest(zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, createdTime: Long? = null) =
+        writeManifest(zip, format, document, RasterMetadata(createdTime = createdTime))
+
+    fun writeManifest(
+        zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, metadata: RasterMetadata,
+    ) {
         limits.validate(document)
         val mime = format.mime.encodeToByteArray()
         zip.putNextEntry(ZipEntry("mimetype").apply {
@@ -85,8 +90,8 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         zip.write(mime)
         zip.closeEntry()
         when (format) {
-            RasterFormat.REVP -> writeRevp(zip, document, createdTime)
-            RasterFormat.ORA -> writeOra(zip, document)
+            RasterFormat.REVP -> writeRevp(zip, document, metadata)
+            RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }
 }

@@ -9,7 +9,6 @@ import kotlin.math.roundToInt
 
 // OpenRaster specifies full edit locking. A namespaced hint keeps the independent alpha lock
 // without changing how other readers composite this layer.
-private const val EXTENSION = "urn:reveriepaint:openraster:1"
 private val layerAttributes = setOf(
     "src", "name", "x", "y", "opacity", "visibility", "composite-op", "edit-locked", "selected",
     "reverie:alpha-locked",
@@ -24,7 +23,8 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     // A container lock is independent of the individual layers' edit locks.
     supported(stack.attr("edit-locked", "false") == "false")
     supported(stack.int("x", 0) == 0 && stack.int("y", 0) == 0)
-    var editable = image.onlyAttributes(setOf("version", "w", "h", "xmlns:reverie")) &&
+    val metadata = image.properties()
+    var editable = image.onlyAttributes(oraImageAttributes) && metadata.completeFor(image) &&
         image.attr("xmlns:reverie", EXTENSION) == EXTENSION &&
         image.getAttribute("version") == "0.0.3" && !stack.hasAttributes()
     var selected = -1
@@ -57,17 +57,21 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
         RasterLayer(element.getAttribute("name"), visible, alpha, locked, mode, alphaLocked)
     }
     val active = if (selected == -1) layers.lastIndex else selected
-    return RasterProject(RasterDocument(image.int("w"), image.int("h"), layers, active), sources, editable)
+    val document = RasterDocument(image.int("w"), image.int("h"), layers, active)
+    return RasterProject(document, sources, editable, metadata = metadata)
 }
 
-internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocument) {
+internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata) {
     zip.metadata("stack.xml", xml.write("image") {
         setAttribute("version", "0.0.3")
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
-        if (info.layers.any { it.alphaLocked }) {
+        if (metadata.createdTime != null || metadata.strokeCount != null || metadata.elapsedSeconds != null ||
+            info.layers.any { it.alphaLocked }
+        ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
+        putStats(metadata)
         child("stack") {
             for (index in info.layers.indices.reversed()) {
                 val layer = info.layers[index]

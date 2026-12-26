@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.readPsd
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -21,6 +22,16 @@ class PsdExportTest {
     fun close() {
         Core.closeDocument()
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun `export the requested resolution and leave no file on invalid DPI`() {
+        assertTrue(Core.newDocument(2, 1))
+        val failure = assertFailsWith<FileFailure> { exportPsd(file, 1201) }
+        assertEquals(FileError.LIMIT, failure.issue)
+        assertTrue(directory.listFiles()!!.isEmpty())
+        exportPsd(file, 600)
+        assertEquals(600, readPsd(file, archiveCodec.limits) {}.dpi)
     }
 
     @Test

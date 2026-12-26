@@ -163,7 +163,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val nodes = tree?.children("paintlayer", limits.maxLayers + 1)
     valid(nodes == null || nodes.size == list.length())
     val desktop = meta.optString("appName") == DESKTOP_APP
-    var editable = desktop && meta.keys().asSequence().toSet() == desktopFields &&
+    val metadata = manifest.properties()
+    val keys = meta.keys().asSequence().toSet()
+    var editable = desktop && keys - revpStatsFields == desktopFields && metadata.completeFor(meta) &&
         tree != null && !tree.hasAttributes()
     val layers = List(list.length()) { i ->
         val json = list.getJSONObject(i)
@@ -189,19 +191,18 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     }
     val synthetic = reservedPaper(meta, nodes, layers, selected, editable)
     val start = synthetic.bit()
-    val created = manifest.createdTime.takeIf { it > 0L }
     return RasterProject(
         RasterDocument(meta.int("width"), meta.int("height"), layers.drop(start), selected - start),
         (start..layers.lastIndex).map { LayerSource(REVP.layerPath(it)) },
-        editable && synthetic && created != null && meta.opt("createdTime") is Number,
-        syntheticPaper = synthetic, createdTime = created,
+        editable && synthetic && metadata.createdTime != null && meta.opt("createdTime") is Number,
+        syntheticPaper = synthetic, metadata = metadata,
     )
 }
 
 private fun Boolean.bit() = if (this) 1 else 0
 
 /** Keep both Android's flat compatibility metadata and its current tree in lockstep. */
-internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDocument, createdTime: Long?) {
+internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata) {
     val layers = listOf(paper) + info.layers
     val now = System.currentTimeMillis()
     val meta = JSONObject().apply {
@@ -211,7 +212,8 @@ internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDoc
         put("height", info.height)
         put("colorMode", "RGB 8-bit (sRGB)")
         put("colorDepth", 8)
-        put("createdTime", createdTime ?: now)
+        put("createdTime", metadata.createdTime ?: now)
+        putStats(metadata)
         put("modifiedTime", now)
         put("selectedLayerIndex", info.active + 1)
         put("activeLayerIndex", info.active + 1)
