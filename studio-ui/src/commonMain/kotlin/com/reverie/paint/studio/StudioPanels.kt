@@ -149,11 +149,7 @@ private fun ColorControls(state: StudioState, fieldHeight: androidx.compose.ui.u
             drawLine(Color.Black.copy(.55f), Offset(x, 0f), Offset(x, size.height), 5.dp.toPx())
             drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
         }
-        RevoColorGrid(
-            palette, palette.indexOfFirst { it.toArgb() == state.color.toArgb() },
-            { state.selectColor(palette[it]) },
-            description = { "#" + palette[it].toArgb().toUInt().toString(16).drop(2) },
-        )
+        StudioPaletteSwatches(state)
     }
 }
 
@@ -357,7 +353,7 @@ private fun LayerControls(
 }
 
 @Composable
-private fun NameDialog(
+internal fun NameDialog(
     state: StudioState,
     title: String,
     initial: String,
@@ -371,7 +367,7 @@ private fun NameDialog(
     }
     var value by remember { mutableStateOf(initial) }
     RevoDialogSurface(dismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(title, color = RevoTheme.colors.text, fontWeight = FontWeight.Bold)
             RevoTextInput(value, { value = it }, title)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

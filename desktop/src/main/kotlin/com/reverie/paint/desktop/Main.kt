@@ -107,9 +107,22 @@ internal fun DesktopDialogs(controller: DesktopController) {
         StudioMessage(stringResource(failure.title), message) { session.error = null }
         return
     }
+    if (session.state.palettes.managing) {
+        val read = stringResource(Res.string.palettes_import)
+        val write = stringResource(Res.string.palettes_export)
+        val extract = stringResource(Res.string.palettes_extract)
+        StudioPaletteDialog(
+            session.state,
+            onImport = { controller.paletteFile(read) },
+            onExport = { name, colors -> controller.paletteFile(write, palette = ExportPalette(name, colors)) },
+            onExtract = { controller.paletteFile(extract, extract = true) },
+        )
+        return
+    }
     val dismiss = { controller.modal = null }
     when (val dialog = controller.modal) {
         null -> Unit
+        Modal.Guides -> StudioGuidesDialog(session.state, dismiss)
         Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
         Modal.Reference -> RevoDialogSurface(dismiss, maxWidth = 660.dp) {
             Box(Modifier.fillMaxWidth().height(420.dp)) {

@@ -11,7 +11,11 @@ import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
 import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.LinearGuideStroke
+import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
@@ -398,6 +402,7 @@ internal class DesktopSession(
             next.start()
             return
         }
+        if (tool != StudioTool.Eraser) state.palettes.addRecent(state.color)
         val ink = state.ink
         val size = state.diameter
         val brush = when (tool) {
@@ -429,9 +434,18 @@ internal class DesktopSession(
             state.gradientStart = Offset(x, y)
             state.gradientEnd = state.gradientStart
         }
-        val next = Stroke(tool)
+        val guide = state.guides.resolve(doc.width, doc.height)
+        val lock = if ((freehand || tool == StudioTool.Line) &&
+            AssistedDrawingGeometry.isDirectionalAssistActive(guide)
+        ) LinearGuideStroke(
+            guide, Point2D(initialX, initialY), doc.width, doc.height, state.viewport.scale / density,
+        ) else null
+        val next = Stroke(tool, lock)
         stroke = next
-        engine.execute { next.begin(initialX, initialY, pressure, ink, size, brush, endInk) }
+        engine.execute {
+            val copies = if (tool.gradient) null else guide.symmetryTransforms(doc.width, doc.height)
+            next.begin(initialX, initialY, pressure, ink, size, brush, endInk, copies)
+        }
         next.start()
     }
 
@@ -442,7 +456,7 @@ internal class DesktopSession(
         if (current.direct) {
             if (current.tool.gradient) state.gradientEnd = Offset(x, y)
             current.append(x, y, pressure)
-        } else if (samples.sample(x, y, pressure, time)) current.append(samples.x, samples.y, samples.p)
+        } else current.sample(x, y, pressure, time)
     }
 
     override fun up() = finish(false)
@@ -468,12 +482,17 @@ internal class DesktopSession(
         if (last.tool.gradient) {
             state.gradientStart = Offset.Unspecified
             state.gradientEnd = Offset.Unspecified
-        } else if (!cancel && !last.direct) samples.finish { x, y, p -> last.append(x, y, p) }
+        } else if (!cancel && !last.direct) {
+            last.flushGuide()
+            samples.finish { x, y, p -> last.append(x, y, p) }
+        }
         last.stop(cancel)
     }
 
     /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
-    private inner class Stroke(val tool: StudioTool) : Runnable {
+    private inner class Stroke(val tool: StudioTool, val lock: LinearGuideStroke? = null) : Runnable {
+        private var lastPressure = 0f
+        private var lastTime = 0L
         val direct = tool.gradient || tool == StudioTool.Liquify
         private var pending = FloatArray(Core.MAX_BATCH * 3)
         private var working = FloatArray(Core.MAX_BATCH * 3)
@@ -481,8 +500,27 @@ internal class DesktopSession(
         private var valid = false // worker only
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
-        fun begin(x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, endInk: Int) = guarded {
-            opened(Core.beginStroke(x, y, pressure, ink, size, brush, endInk))
+        fun sample(x: Float, y: Float, pressure: Float, time: Long) {
+            if (lock != null) {
+                lastPressure = pressure
+                lastTime = time
+                if (!lock.sample(x, y)) return
+            }
+            if (samples.sample(lock?.x ?: x, lock?.y ?: y, pressure, time)) append(samples.x, samples.y, samples.p)
+        }
+
+        fun flushGuide() {
+            if (lock?.finish() == true && samples.sample(lock.x, lock.y, lastPressure, lastTime)) {
+                append(samples.x, samples.y, samples.p)
+            }
+        }
+
+        fun begin(
+            x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, endInk: Int, copies: FloatArray?,
+        ) = guarded {
+            val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush, endInk)
+            else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies)
+            opened(accepted)
         }
 
         fun liquify(x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions) = guarded {

@@ -1,0 +1,30 @@
+<resources>
+    <string name="guides_title">绘画辅助线…</string>
+    <string name="guides_none">关闭</string>
+    <string name="guides_grid">网格</string>
+    <string name="guides_iso">等距</string>
+    <string name="guides_perspective">透视</string>
+    <string name="guides_symmetry">对称</string>
+    <string name="guides_vertical">垂直</string>
+    <string name="guides_horizontal">水平</string>
+    <string name="guides_rotation">旋转</string>
+    <string name="guides_kaleidoscope">万花筒</string>
+    <string name="guides_spacing">间距</string>
+    <string name="guides_angle">角度</string>
+    <string name="guides_origin_x">中心 X</string>
+    <string name="guides_origin_y">中心 Y</string>
+    <string name="guides_rays">分度</string>
+    <string name="guides_assist">沿辅助线方向绘制</string>
+    <string name="guides_sym_draw">同步绘制笔画与形状</string>
+    <string name="guides_sym_hint">适用于画笔、橡皮、直线、矩形和椭圆。分度越多、笔径越大，绘制越慢</string>
+    <string name="guides_snap_hint">画笔、橡皮和直线在起笔移动一小段后锁定至最接近的方向</string>
+    <string name="guides_composition">构图</string>
+    <string name="guides_thirds">三分法</string>
+    <string name="guides_center">中心线</string>
+    <string name="guides_golden">黄金分割</string>
+    <string name="guides_diagonal">对角线</string>
+    <string name="guides_safe">安全框</string>
+    <string name="guides_horizon">地平线</string>
+    <string name="guides_intensity">辅助线不透明度</string>
+    <string name="guides_reset">重置</string>
+</resources>

@@ -166,6 +166,45 @@ class DesktopPreferencesTest {
         }
     }
 
+    @Test fun userPalettesSurviveRestartIncludingEmptySetsAndLibrariesLargerThanSettings() {
+        val state = StudioState()
+        val colors = List(256) { "#" + it.toString(16).padStart(6, '0') }
+        repeat(127) { assertTrue(state.palettes.create("颜料 🎨 $it", colors)) }
+        assertTrue(state.palettes.create("Empty = 128"))
+        state.palettes.addRecent(Color.Blue)
+        state.palettes.addRecent(Color.Red)
+        state.palettes.addRecent(Color.Blue)
+        DesktopPreferences(root).save(state)
+        val archive = root.resolve("palettes.properties")
+        assertTrue(archive.length() > 128 * 1024)
+        val restored = StudioState()
+        val preferences = DesktopPreferences(root)
+        preferences.restore(restored)
+        assertEquals(state.palettes.users, restored.palettes.users)
+        assertEquals("Empty = 128", restored.palettes.current?.name)
+        assertEquals(listOf("#0000FF", "#FF0000"), restored.palettes.recent)
+        restored.palettes.restore(emptyList(), null, emptyList())
+        preferences.save(restored)
+        val next = StudioState()
+        DesktopPreferences(root).restore(next)
+        assertTrue(next.palettes.users.isEmpty())
+        assertTrue(next.palettes.recent.isEmpty())
+        assertNull(next.palettes.current)
+    }
+
+    @Test fun unknownPaletteVersionsCannotBeOverwrittenByAnOlderSession() {
+        val archive = root.resolve("palettes.properties")
+        val original = "version=9\ncount=1\n"
+        archive.writeText(original)
+        val preferences = DesktopPreferences(root)
+        val state = StudioState()
+        preferences.restore(state)
+        assertTrue(state.palettes.users.isEmpty())
+        assertTrue(state.palettes.create("New"))
+        assertFailsWith<IOException> { preferences.save(state) }
+        assertEquals(original, archive.readText())
+    }
+
     @Test fun repeatedWritesReplaceSettingsAndAnInvalidTargetRaisesAnIoError() {
         val state = StudioState()
         val preferences = DesktopPreferences(root)

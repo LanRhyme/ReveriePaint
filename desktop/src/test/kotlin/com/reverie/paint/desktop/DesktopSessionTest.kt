@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import com.reverie.paint.model.DrawingGuideConfig
+import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
 import com.reverie.paint.desktop.files.RecoveryStore
@@ -88,6 +90,45 @@ class DesktopSessionTest {
         }
         assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun symmetryIsFrozenAtPressAndUsesOneUndoEvenWhenCrossingMultipleTiles() {
+        edit {
+            state.guides = StudioGuides(DrawingGuideConfig(mode = GuideMode.SYMMETRY, assistedDrawing = true))
+            down(100f, 80f, 1f, StudioTool.Brush)
+            state.guides = StudioGuides()
+            move(106f, 140f, 1f)
+            up()
+        }
+        assertEquals(state.ink, pixel(100, 80))
+        assertEquals(state.ink, pixel(949, 80))
+        assertEquals(state.ink, pixel(943, 140))
+        assertEquals(0, pixel(510, 100))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertEquals(0, pixel(949, 80))
+    }
+
+    @Test
+    fun assistanceUsesInitialDirectionAndDoesNotAlterTheNextStroke() {
+        edit {
+            state.guides = StudioGuides(DrawingGuideConfig(mode = GuideMode.GRID_2D, assistedDrawing = true))
+            state.diameter = 4f
+            down(110f, 80f, 1f, StudioTool.Line)
+            move(130f, 81f, 1f)
+            move(240f, 120f, 1f)
+            up()
+        }
+        assertEquals(state.ink, pixel(238, 80))
+        assertEquals(0, pixel(238, 119))
+        edit {
+            state.guides = StudioGuides()
+            down(110f, 80f, 1f, StudioTool.Line)
+            move(240f, 120f, 1f)
+            up()
+        }
+        assertEquals(state.ink, pixel(238, 119))
     }
 
     @Test

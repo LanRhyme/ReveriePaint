@@ -53,6 +53,7 @@ fun StudioCanvas(
     var hover by remember { mutableStateOf(Offset.Unspecified) }
     val focused = LocalWindowInfo.current.isWindowFocused
     val checker = rememberChecker()
+    val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
     val cursor = if (hand) PointerIcon.Hand else PointerIcon.Crosshair
     LaunchedEffect(width, height) { viewport.resize(area.width, area.height, width, height) }
@@ -88,6 +89,7 @@ fun StudioCanvas(
             scale(1f / scale, 1f / scale, Offset.Zero) { drawRect(checker, size = extent * scale) }
             val sampling = if (scale >= 2f) FilterQuality.None else FilterQuality.Low
             drawDisplayTiles(tiles(), sampling)
+            guides.draw(this, scale)
             val start = state.gradientStart
             val end = state.gradientEnd
             if (start.isSpecified && end.isSpecified) {

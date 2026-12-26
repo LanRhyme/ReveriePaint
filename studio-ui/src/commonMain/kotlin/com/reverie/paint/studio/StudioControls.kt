@@ -351,7 +351,8 @@ fun StudioTopBar(
                 stringResource(Res.string.view_menu), state,
                 listOf(
                     Command.ZoomIn, Command.ZoomOut, Command.ActualSize, Command.Fit, Command.RotateLeft,
-                    Command.RotateRight, Command.Mirror, Command.Navigator, Command.FullScreen, Command.Shortcuts,
+                    Command.RotateRight, Command.Mirror, Command.Guides, Command.Navigator,
+                    Command.FullScreen, Command.Shortcuts,
                 ), onCommand,
             )
             Spacer(Modifier.width(4.dp))

@@ -88,6 +88,7 @@ enum class Command(
     RotateRight("rotate_canvas", Res.string.rotate_right, "6"),
     Mirror("flip_canvas", Res.string.mirror, "M"),
     Animation("layer_animation", Res.string.flipbook_open),
+    Guides("drawing_guides", Res.string.guides_title),
     Navigator("navigator", Res.string.panel_navigator),
     FullScreen("fullscreen", Res.string.full_screen, "F11"),
     Layouts("workspace_layouts", Res.string.layout_presets),
@@ -173,6 +174,8 @@ class StudioState {
     var hasCheckpoint by mutableStateOf(false)
     var handHeld by mutableStateOf(false)
     val viewport = StudioViewport()
+    var guides by mutableStateOf(StudioGuides())
+    val palettes = StudioPalettes()
     val flipbook = FlipbookOptions()
     val reference = ReferenceState()
     var showNavigator by mutableStateOf(false)

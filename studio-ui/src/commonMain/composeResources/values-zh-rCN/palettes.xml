@@ -1,0 +1,23 @@
+<resources>
+    <string name="palettes_title">管理色板</string>
+    <string name="palettes_default">工作区色板</string>
+    <string name="palettes_choose">切换色板</string>
+    <string name="palettes_recent">最近使用的颜色</string>
+    <string name="palettes_clear">清空最近颜色</string>
+    <string name="palettes_clear_question">清空最近使用的所有颜色？</string>
+    <string name="palettes_new">新建色板</string>
+    <string name="palettes_copy">复制色板</string>
+    <string name="palettes_copy_suffix">副本</string>
+    <string name="palettes_rename">重命名色板</string>
+    <string name="palettes_delete">删除色板</string>
+    <string name="palettes_delete_question">删除色板「%1$s」及其中所有颜色？</string>
+    <string name="palettes_add">添加当前颜色</string>
+    <string name="palettes_remove">移除选中颜色</string>
+    <string name="palettes_empty">色板是空的</string>
+    <string name="palettes_read_only">复制此色板即可编辑其中的颜色</string>
+    <string name="palettes_full">色板数量已达上限，请先删除一个色板</string>
+    <string name="palettes_colors_full">色板已满，请先移除一个颜色</string>
+    <string name="palettes_import">导入色板…</string>
+    <string name="palettes_export">导出色板…</string>
+    <string name="palettes_extract">从图片提取…</string>
+</resources>

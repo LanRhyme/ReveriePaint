@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 internal sealed interface Modal {
     data object New : Modal
     data object Crop : Modal
+    data object Guides : Modal
     data class Size(val canvas: Boolean) : Modal
     data object Shortcuts : Modal
     data object Recent : Modal
@@ -60,7 +61,7 @@ internal class DesktopController(
     private var settingsFailed = false
     val name get() = if (session.recovered) labels.recovered else session.source?.name ?: labels.untitled
     val title get() = if (state.document.modified) "$name *" else name
-    private val blocked get() = modal != null || choosing || session.error != null
+    private val blocked get() = modal != null || choosing || session.error != null || state.palettes.managing
 
     fun key(event: KeyEvent): Boolean {
         if (blocked) return false
@@ -85,6 +86,7 @@ internal class DesktopController(
             Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
             Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
             Command.Reference -> if (!state.reference.loading) choose(command, ::loadReference)
+            Command.Guides -> modal = Modal.Guides
             Command.Navigator -> showOverview(navigate = true)
             Command.Recovery -> recoveryCopies()
             Command.Copy, Command.Cut, Command.Paste -> session.transfer(command)
@@ -163,13 +165,16 @@ internal class DesktopController(
         }
     }
 
-    private fun choose(command: Command, selected: (File) -> Unit) {
+    private fun choose(command: Command, selected: (File) -> Unit) =
+        chooseFile({ selectFile(command) }, selected)
+
+    private fun chooseFile(dialog: () -> File?, selected: (File) -> Unit) {
         // Run after Compose has dismissed the menu or save prompt that opened this dialog.
         choosing = true
         state.handHeld = false
         EventQueue.invokeLater {
             val file = try {
-                selectFile(command)
+                dialog()
             } catch (failure: Exception) {
                 session.error = SessionError(Res.string.file_error, failure)
                 null
@@ -185,6 +190,30 @@ internal class DesktopController(
 
     fun dispose() {
         tasks.cancel()
+    }
+
+    fun paletteFile(title: String, extract: Boolean = false, palette: ExportPalette? = null) {
+        chooseFile({ paletteChooser(owner, prefs.directory, title, extract, palette) }) { file ->
+            val perform = {
+                state.busy = true
+                tasks.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) { transferPalette(file, palette) }
+                        if (result != null && !state.palettes.create(result.name, result.colors)) {
+                            session.error = SessionError(Res.string.palettes_full)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        session.error = SessionError(Res.string.file_error, failure)
+                    } finally {
+                        state.busy = false
+                    }
+                }
+                Unit
+            }
+            if (palette != null && file.exists()) modal = Modal.Replace(file, perform) else perform()
+        }
     }
 
     private fun showOverview(navigate: Boolean) {

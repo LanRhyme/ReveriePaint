@@ -56,6 +56,7 @@ private fun configHome(): File {
 /** Persistent editor and window preferences. Document state and active gestures are never saved. */
 internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val file = configDirectory.resolve("settings.properties")
+    private val paletteStore = DesktopPaletteStore(configDirectory)
     private var recentFiles by mutableStateOf(emptyList<File>())
     var recent: List<File>
         get() = recentFiles
@@ -68,6 +69,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     var maximized = false
 
     fun restore(state: StudioState) {
+        paletteStore.restore(state.palettes)
         val values = try {
             val bytes = file.inputStream().use { it.readNBytes(MAX_SETTINGS_BYTES + 1) }
             if (bytes.size > MAX_SETTINGS_BYTES) return
@@ -86,8 +88,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         } catch (_: InvalidPathException) {
             null
         }
+        state.guides = values.restoreGuides()
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
+        state.palettes.restore(
+            state.palettes.users, read("palette_id"),
+            read("recent_colors").orEmpty().split(',').take(16),
+        )
         state.fadeToTransparent = read("gradient_fade")?.toBooleanStrictOrNull() ?: false
         state.flipbook.pin = read("frames_background")?.toBooleanStrictOrNull() ?: false
         state.flipbook.setSpeed(read("frames_fps")?.toIntOrNull() ?: 12)
@@ -137,10 +144,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     fun save(state: StudioState) {
         val values = Properties().apply {
             setProperty("version", "1")
+            storeGuides(state.guides)
             setProperty("workspace", WorkspaceCodec.encode(state.workspace.forDesktop()))
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)
             setProperty("shortcuts", state.shortcuts.encode())
+            state.palettes.selectedId?.let { setProperty("palette_id", it) }
+            setProperty("recent_colors", state.palettes.recent.joinToString(","))
             setProperty("gradient_fade", state.fadeToTransparent.toString())
             setProperty("frames_background", state.flipbook.pin.toString())
             setProperty("frames_fps", state.flipbook.fps.toString())
@@ -179,6 +189,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         if (bytes.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
         try {
             Files.createDirectories(file.toPath().parent)
+            paletteStore.save(state.palettes)
             atomicWrite(file) { bytes.writeTo(it) }
         } catch (error: SecurityException) {
             throw IOException(error)

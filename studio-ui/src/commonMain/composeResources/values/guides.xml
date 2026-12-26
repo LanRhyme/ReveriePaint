@@ -1,0 +1,30 @@
+<resources>
+    <string name="guides_title">Drawing guides…</string>
+    <string name="guides_none">Off</string>
+    <string name="guides_grid">Grid</string>
+    <string name="guides_iso">Isometric</string>
+    <string name="guides_perspective">Perspective</string>
+    <string name="guides_symmetry">Symmetry</string>
+    <string name="guides_vertical">Vertical</string>
+    <string name="guides_horizontal">Horizontal</string>
+    <string name="guides_rotation">Radial</string>
+    <string name="guides_kaleidoscope">Kaleidoscope</string>
+    <string name="guides_spacing">Spacing</string>
+    <string name="guides_angle">Angle</string>
+    <string name="guides_origin_x">Center X</string>
+    <string name="guides_origin_y">Center Y</string>
+    <string name="guides_rays">Divisions</string>
+    <string name="guides_assist">Lock strokes to a guide direction</string>
+    <string name="guides_sym_draw">Repeat strokes and shapes</string>
+    <string name="guides_sym_hint">Applies to brushes, the eraser, lines, rectangles and ellipses. More copies and larger tips take longer to draw.</string>
+    <string name="guides_snap_hint">Brush, eraser and line strokes lock to the nearest direction after the first few pixels of movement.</string>
+    <string name="guides_composition">Composition</string>
+    <string name="guides_thirds">Thirds</string>
+    <string name="guides_center">Center</string>
+    <string name="guides_golden">Golden ratio</string>
+    <string name="guides_diagonal">Diagonals</string>
+    <string name="guides_safe">Safe areas</string>
+    <string name="guides_horizon">Horizon</string>
+    <string name="guides_intensity">Line opacity</string>
+    <string name="guides_reset">Reset</string>
+</resources>

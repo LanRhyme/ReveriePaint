@@ -1,0 +1,23 @@
+<resources>
+    <string name="palettes_title">Manage palettes</string>
+    <string name="palettes_default">Studio colors</string>
+    <string name="palettes_choose">Choose palette</string>
+    <string name="palettes_recent">Recent colors</string>
+    <string name="palettes_clear">Clear recent colors</string>
+    <string name="palettes_clear_question">Remove all colors from the recent list?</string>
+    <string name="palettes_new">New palette</string>
+    <string name="palettes_copy">Duplicate</string>
+    <string name="palettes_copy_suffix">copy</string>
+    <string name="palettes_rename">Rename palette</string>
+    <string name="palettes_delete">Delete palette</string>
+    <string name="palettes_delete_question">Delete “%1$s” and all its swatches?</string>
+    <string name="palettes_add">Add current color</string>
+    <string name="palettes_remove">Remove selected color</string>
+    <string name="palettes_empty">This palette is empty.</string>
+    <string name="palettes_read_only">Duplicate this palette to edit its colors.</string>
+    <string name="palettes_full">Palette limit reached. Delete a palette to make room.</string>
+    <string name="palettes_colors_full">Remove a swatch before adding another.</string>
+    <string name="palettes_import">Import palette…</string>
+    <string name="palettes_export">Export palette…</string>
+    <string name="palettes_extract">Extract from image…</string>
+</resources>
