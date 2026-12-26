@@ -27,6 +27,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 JAVA_ROOT = REPO_ROOT / "app/src/main/java/com/reverie/paint"
 UI_DIR = "ui/"
+COMPOSE_RESOURCES = REPO_ROOT / "studio-ui/src/commonMain/composeResources"
+SHARED_SOURCES = [
+    REPO_ROOT / module / "src" / source / "kotlin"
+    for module in ("workspace-core", "document-core")
+    for source in ("commonMain", "jvmSharedMain")
+] + [REPO_ROOT / "studio-ui/src/commonMain/kotlin", REPO_ROOT / "desktop/src/main/kotlin"]
 WHITELIST = REPO_ROOT / "scripts/i18n_cjk_whitelist.txt"
 STRINGS_EN = REPO_ROOT / "app/src/main/res/values/strings.xml"
 STRINGS_ZH = REPO_ROOT / "app/src/main/res/values-zh-rCN/strings.xml"
@@ -41,6 +47,7 @@ PLACEHOLDER_RE = re.compile(r"%(?:(\d+)\$)?([-+#0,(]*)(\d+)?(?:\.(\d+))?([sdfoxX
 PERSISTED_WRITE_RE = re.compile(
     r"\b(?:putString|putInt|putLong|putBoolean|putFloat|putStringSet)\(\s*\"([^\"]+)\""
 )
+DESKTOP_PROPERTY_RE = re.compile(r'\bsetProperty\(\s*"([^"$]+)"')
 PERSISTED_CONST_RE = re.compile(r"\bconst\s+val\s+(\w*KEY\w*)\s*(?::\s*String)?\s*=\s*\"([^\"]+)\"")
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -173,9 +180,10 @@ def load_whitelist() -> dict[str, str]:
 def check_cjk() -> list[Finding]:
     whitelist = load_whitelist()
     findings: list[Finding] = []
-    for path in sorted(JAVA_ROOT.rglob("*.kt")):
-        rel = path.relative_to(JAVA_ROOT).as_posix()
-        if rel.startswith(UI_DIR):
+    for path in sorted(p for root in [JAVA_ROOT, *SHARED_SOURCES] for p in root.rglob("*.kt")):
+        android = path.is_relative_to(JAVA_ROOT)
+        rel = path.relative_to(JAVA_ROOT if android else REPO_ROOT).as_posix()
+        if android and rel.startswith(UI_DIR):
             continue
         if rel in whitelist:
             continue
@@ -227,25 +235,42 @@ def load_nontranslatable(path: Path) -> set[str]:
 
 def check_strings() -> list[Finding]:
     findings: list[Finding] = []
-    en, en_dupes = load_strings(STRINGS_EN)
-    zh, zh_dupes = load_strings(STRINGS_ZH)
-    nontrans = load_nontranslatable(STRINGS_EN)
-    translatable_en = set(en) - nontrans
-    for key in en_dupes:
-        findings.append(Finding(str(STRINGS_EN.relative_to(REPO_ROOT)), 0, f"duplicate string key: {key}"))
-    for key in zh_dupes:
-        findings.append(Finding(str(STRINGS_ZH.relative_to(REPO_ROOT)), 0, f"duplicate string key: {key}"))
+    findings.extend(check_string_set(STRINGS_EN, STRINGS_ZH))
+    findings.extend(check_string_set(COMPOSE_RESOURCES / "values", COMPOSE_RESOURCES / "values-zh-rCN"))
+    return findings
 
+
+def check_string_set(english: Path, chinese: Path) -> list[Finding]:
+    """Check Android's strings.xml or an entire Compose Multiplatform resource directory."""
+    findings: list[Finding] = []
+
+    def read(location: Path) -> tuple[dict[str, str], set[str]]:
+        merged: dict[str, str] = {}
+        fixed: set[str] = set()
+        files = [location] if location.is_file() else sorted(location.glob("*.xml"))
+        if not files:
+            findings.append(Finding(str(location.relative_to(REPO_ROOT)), 0, "missing XML resources"))
+        for path in files:
+            values, duplicates = load_strings(path)
+            for key in duplicates + sorted(values.keys() & merged.keys()):
+                findings.append(Finding(str(path.relative_to(REPO_ROOT)), 0, f"duplicate string key: {key}"))
+            merged.update(values)
+            fixed.update(load_nontranslatable(path))
+        return merged, fixed
+
+    en, nontrans = read(english)
+    zh, _ = read(chinese)
+    translatable_en = set(en) - nontrans
     for key in sorted(translatable_en - set(zh)):
-        findings.append(Finding(str(STRINGS_ZH.relative_to(REPO_ROOT)), 0, f"missing zh-rCN key: {key}"))
+        findings.append(Finding(str(chinese.relative_to(REPO_ROOT)), 0, f"missing zh-rCN key: {key}"))
     for key in sorted(set(zh) - translatable_en):
-        findings.append(Finding(str(STRINGS_EN.relative_to(REPO_ROOT)), 0, f"extra zh-rCN key: {key}"))
+        findings.append(Finding(str(english.relative_to(REPO_ROOT)), 0, f"extra zh-rCN key: {key}"))
     for key in sorted(translatable_en & set(zh)):
         a, b = sorted(placeholders(en[key])), sorted(placeholders(zh[key]))
         if a != b:
             findings.append(
                 Finding(
-                    str(STRINGS_ZH.relative_to(REPO_ROOT)),
+                    str(chinese.relative_to(REPO_ROOT)),
                     0,
                     f"placeholder mismatch for '{key}': en={a} zh={b}",
                 )
@@ -274,7 +299,7 @@ def check_persisted_keys(explicit_base: str | None) -> tuple[list[Finding], bool
     diff = subprocess.run(
         [
             "git", "-C", str(REPO_ROOT), "diff", "--no-color", "--unified=0", base,
-            "--", "app/src/main/java",
+            "--", "app/src/main/java", "desktop/src/main/kotlin",
         ],
         capture_output=True,
         text=True,
@@ -302,6 +327,9 @@ def persisted_key_findings(diff: str) -> list[Finding]:
         line = raw[1:]
         for key in PERSISTED_WRITE_RE.findall(line):
             changes[current, key, False] += delta
+        if current.endswith("/DesktopPreferences.kt"):
+            for key in DESKTOP_PROPERTY_RE.findall(line):
+                changes[current, key, False] += delta
         for name, key in PERSISTED_CONST_RE.findall(line):
             changes[current, key, name.endswith("_PREFIX")] += delta
 
@@ -342,9 +370,9 @@ def main() -> int:
 
     ok = True
     if run_all or args.cjk:
-        ok &= report("non-ui Kotlin CJK literal scan", check_cjk())
+        ok &= report("Android non-ui and multiplatform Kotlin CJK literal scan", check_cjk())
     if run_all or args.strings:
-        ok &= report("strings.xml key/placeholder parity", check_strings())
+        ok &= report("Android and Compose Multiplatform string key/placeholder parity", check_strings())
     if run_all or args.keys:
         findings, checked = check_persisted_keys(args.base_ref)
         if checked:

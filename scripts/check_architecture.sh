@@ -27,6 +27,25 @@ check_layer_references() {
 check_layer_references model 'core|ui|MainActivity'
 check_layer_references core 'ui|MainActivity'
 
+# Neither the common data models nor their Android/JVM codecs may import a host.
+SHARED_MODELS=({workspace-core,document-core}/src/{commonMain,jvmSharedMain}/kotlin)
+SHARED_UI=studio-ui/src/commonMain/kotlin
+DESKTOP=desktop/src/main/kotlin
+check_shared_imports() {
+    local forbidden="$1" matches
+    shift
+    matches=$(grep -rnE --include='*.kt' "^[[:space:]]*import[[:space:]]+($forbidden)\." "$@" || true)
+    if [ -n "$matches" ]; then
+        echo "ERROR: Platform or UI dependencies in shared code:"
+        echo "$matches"
+        ERRORS=$((ERRORS + 1))
+    fi
+}
+HOST='com\.reverie\.paint\.(desktop|core|ui|MainActivity|R)'
+check_shared_imports "android|androidx|java\.awt|javax\.swing|$HOST|com\.reverie\.paint\.studio" "${SHARED_MODELS[@]}"
+check_shared_imports "android|java|javax|$HOST" "$SHARED_UI"
+check_shared_imports 'android|com\.reverie\.paint\.(core|ui|MainActivity|R)' "$DESKTOP"
+
 # Rule: model must not depend on Android runtime APIs (androidx.annotation is compile-time only and allowed)
 MODEL_ANDROID=$(grep -rnE '^[[:space:]]*import[[:space:]]+(android|androidx)\.' app/src/main/java/com/reverie/paint/model/ --include='*.kt' 2>/dev/null \
     | grep -vE 'import androidx\.annotation\.' || true)
@@ -39,7 +58,9 @@ fi
 echo "[2/5] Checking JNI boundary encapsulation..."
 
 # Rule: JNI native methods can only be declared in ReverieCoreBridge.kt
-ILLEGAL_NATIVE=$(grep -rn "external fun " app/src/main/java/ 2>/dev/null | grep -v "ReverieCoreBridge.kt" || true)
+ILLEGAL_NATIVE=$(grep -rnE --include='*.kt' 'external[[:space:]]+fun[[:space:]]' \
+    app/src/main/java/ "${SHARED_MODELS[@]}" "$SHARED_UI" "$DESKTOP" \
+    | grep -vE '/(desktop/)?core/ReverieCoreBridge\.kt:' || true)
 if [ -n "$ILLEGAL_NATIVE" ]; then
     echo "ERROR: JNI boundary violation: 'external fun' found outside ReverieCoreBridge.kt:"
     echo "$ILLEGAL_NATIVE"
@@ -49,7 +70,7 @@ fi
 echo "[3/5] Checking C++ SPDX license headers..."
 
 # Rule: C++ files must contain SPDX GPL header
-for f in $(find app/src/main/cpp -type f \( -name "*.cpp" -o -name "*.h" \)); do
+for f in $(find app/src/main/cpp desktop/src/main/{cpp,launcher} -type f \( -name "*.cpp" -o -name "*.h" \)); do
     if ! grep -qE "SPDX-License-Identifier: GPL-(2\.0|3\.0)-or-later" "$f"; then
         echo "ERROR: Missing SPDX GPL header in C++ file: $f"
         ERRORS=$((ERRORS + 1))

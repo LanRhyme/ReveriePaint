@@ -1,11 +1,49 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from i18n_check import persisted_key_findings
+from i18n_check import check_string_set, persisted_key_findings
+
+
+class ComposeResourcesTest(unittest.TestCase):
+    def test_multiple_files_share_one_namespace_per_locale(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("i18n_check.REPO_ROOT", Path(tmp)):
+            en = Path(tmp) / "values"
+            zh = Path(tmp) / "values-zh-rCN"
+            en.mkdir()
+            zh.mkdir()
+
+            def write(path, key, value):
+                path.write_text(f'<resources><string name="{key}">{value}</string></resources>', encoding="utf-8")
+
+            write(en / "first.xml", "one", "Page %1$d")
+            write(en / "second.xml", "two", "Close")
+            write(zh / "other.xml", "one", "第 %1$d 页")
+            write(zh / "second.xml", "two", "关闭")
+            self.assertEqual([], check_string_set(en, zh))
+            write(zh / "second.xml", "one", "%1$s")
+            errors = [item.detail for item in check_string_set(en, zh)]
+            self.assertIn("missing zh-rCN key: two", errors)
+            self.assertIn("duplicate string key: one", errors)
+            self.assertTrue(any("placeholder mismatch" in error for error in errors))
 
 
 class PersistedKeyTest(unittest.TestCase):
+    def test_check_desktop_preferences_but_not_system_properties(self):
+        diff = """+++ b/desktop/DesktopPreferences.kt
++setProperty("badKey", "test")
++setProperty("good_key", "test")
++setProperty("recent_$i", file.path)
++++ b/other/Main.kt
++System.setProperty("file.encoding", "UTF-8")
+"""
+        result = persisted_key_findings(diff)
+        self.assertEqual(1, len(result))
+        self.assertIn("badKey", result[0].detail)
+
     def test_changing_the_value_keeps_the_existing_preference(self):
         diff = """+++ b/UiConfig.kt
 @@ -191 +191 @@
