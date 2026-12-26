@@ -1,0 +1,20 @@
+<resources>
+    <string name="layout_presets">工作区布局</string>
+    <string name="layout_adaptive">自适应</string>
+    <string name="layout_adaptive_hint">左侧放工具，窗口较小时右侧面板合并为标签组。</string>
+    <string name="layout_canvas">画布优先</string>
+    <string name="layout_canvas_hint">保留工具和笔刷滑块，隐藏侧边面板。</string>
+    <string name="layout_left">左手布局</string>
+    <string name="layout_left_hint">左侧放属性面板，右侧放工具和笔刷滑块。</string>
+    <string name="layout_floating">浮动面板</string>
+    <string name="layout_floating_hint">画布占满窗口宽度，面板可自由移动。</string>
+    <string name="layout_locked">布局已锁定</string>
+    <string name="layout_unlocked">布局未锁定</string>
+    <string name="layout_lock_hint">解锁后可切换布局或导入文件。</string>
+    <string name="layout_import">导入…</string>
+    <string name="layout_export">导出当前布局…</string>
+    <string name="layout_apply">应用</string>
+    <string name="layout_close">关闭</string>
+    <string name="layout_import_failed">无法加载布局，请选择不超过 16 KiB 的有效 ReveriePaint 布局 JSON 文件。</string>
+    <string name="layout_export_failed">无法保存布局，请检查文件位置后重试。</string>
+</resources>

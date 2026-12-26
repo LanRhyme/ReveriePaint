@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
+import com.reverie.paint.desktop.core.DocumentInfo
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.studio.*
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
+import java.awt.EventQueue
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+internal data class SessionError(val title: StringResource, val detail: String? = null)
+
+/**
+ * Single-window controller. Public mutations run on the event thread. Every JNI call, display
+ * transfer and document read/write is sequenced on the same worker, including failure recovery.
+ */
+internal class DesktopSession(
+    val state: StudioState,
+    private val layerLabel: String,
+    private val backgroundLabel: String,
+    private val copyLabel: String,
+    private val clipboard: DesktopClipboard = DesktopClipboard(),
+    private val recovery: RecoveryStore = RecoveryStore(),
+    private val rememberFile: (File) -> Unit = {},
+) : CanvasInput, AutoCloseable {
+    private val engine = ScheduledThreadPoolExecutor(1) { task ->
+        Thread(task, "ReveriePaint-engine").apply { isDaemon = true }
+    }.apply { removeOnCancelPolicy = true }
+    private val display = DesktopTiles()
+    private val layers = DesktopLayers()
+    private var selection: SelectionDrag? = null
+    // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
+    private var savedRevision = 0L
+    private var checkpointRevision: Long? = null
+    private var recoveredFile: File? = null
+    private var recoveryWarning = false
+    private var inStroke = false
+    var recovered by mutableStateOf(false)
+        private set
+    private var disposed = false
+    private var stroke: Stroke? = null
+    var error by mutableStateOf<SessionError?>(null)
+    var frame by mutableStateOf<List<DisplayTile>>(emptyList())
+        private set
+    var source by mutableStateOf<File?>(null)
+        private set
+    var target by mutableStateOf<File?>(null)
+        private set
+
+    val drawing get() = stroke != null || selection != null
+
+    init {
+        engine.scheduleWithFixedDelay({
+            if (!inStroke) checkpoint()
+        }, 60, 60, TimeUnit.SECONDS)
+    }
+
+    private fun warnRecovery(cause: Exception) {
+        if (recoveryWarning) return
+        recoveryWarning = true
+        publish { error = SessionError(Res.string.recovery_failed, cause.localizedMessage) }
+    }
+
+    private fun checkpoint() {
+        try {
+            val revision = Core.info().revision
+            if (checkpointRevision == revision || revision == savedRevision) return
+            recovery.checkpoint()
+            checkpointRevision = revision
+            recoveryWarning = false
+            publish { state.hasCheckpoint = true }
+        } catch (failure: Exception) {
+            warnRecovery(failure)
+        }
+    }
+
+    private fun clearRecovery(includeRestored: Boolean = false) {
+        try {
+            if (checkpointRevision != null) recovery.clear()
+            checkpointRevision = null
+            if (includeRestored) recoveredFile?.let { recovery.discard(it) }
+        } catch (failure: IOException) {
+            warnRecovery(failure)
+        }
+        if (includeRestored) recoveredFile = null
+        publish { state.hasCheckpoint = false }
+    }
+
+    fun recoveryCopies(done: (List<File>) -> Unit) = submit(true) {
+        val copies = recovery.abandoned()
+        publish {
+            state.busy = false
+            done(copies)
+        }
+    }
+
+    fun discardRecovery(file: File, done: () -> Unit) = submit(true) {
+        recovery.discard(file)
+        publish {
+            state.busy = false
+            done()
+        }
+    }
+
+    fun prepareClose(done: () -> Unit) = submit(true) {
+        clearRecovery(includeRestored = true)
+        recovery.close()
+        publish(done)
+    }
+
+    private fun publish(update: () -> Unit) = EventQueue.invokeLater {
+        if (!disposed) update()
+    }
+
+    private fun snapshot(info: DocumentInfo, reset: Boolean, stroke: Boolean) = StudioDocument(
+        info.width, info.height, layers.read(info, reset, stroke),
+        info.active, info.canUndo, info.canRedo, info.revision != savedRevision,
+        info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height) },
+    )
+
+    private fun render() {
+        val next = display.update() ?: return
+        publish { frame = next }
+    }
+
+    private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: () -> Unit = {}) {
+        val info = Core.info()
+        val doc = snapshot(info, reset, stroke)
+        if (!doc.modified && checkpointRevision != null) clearRecovery()
+        val checkpointIsCurrent = info.revision == checkpointRevision
+        val tiles = display.update(info.width, info.height, reset)
+        publish {
+            if (reset) state.viewport.reset()
+            if (tiles != null) frame = tiles
+            state.document = doc
+            state.hasCheckpoint = checkpointIsCurrent
+            done()
+        }
+    }
+
+    private fun fail(cause: Throwable, exclusive: Boolean) {
+        val message = when (cause) {
+            is LinkageError -> SessionError(Res.string.engine_failure, cause.localizedMessage)
+            is IOException -> SessionError(Res.string.file_error, cause.localizedMessage)
+            else -> SessionError(Res.string.engine_rejected, cause.localizedMessage)
+        }
+        publish {
+            if (exclusive) state.busy = false
+            error = message
+        }
+    }
+
+    /** Drain queued pen-up and edits before inspecting the dirty bit or changing files. */
+    fun settled(then: () -> Unit) {
+        if (state.busy || disposed) return
+        up()
+        state.busy = true
+        engine.execute {
+            publish {
+                state.busy = false
+                if (error == null) then()
+            }
+        }
+    }
+
+    private fun submit(exclusive: Boolean = false, block: () -> Unit) {
+        if (disposed || state.busy || drawing) return
+        if (exclusive) state.busy = true
+        engine.execute {
+            try {
+                block()
+            } catch (failure: Exception) {
+                fail(failure, exclusive)
+            } catch (failure: LinkageError) {
+                fail(failure, exclusive)
+            }
+        }
+    }
+
+    fun create(width: Int, height: Int, transparent: Boolean = false, done: () -> Unit = {}) = submit(true) {
+        check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
+        clearRecovery(includeRestored = true)
+        savedRevision = Core.info().revision
+        refresh(reset = true) {
+            recovered = false
+            target = null
+            source = null
+            state.busy = false
+            done()
+        }
+    }
+
+    fun open(file: File, restore: Boolean = false) = submit(true) {
+        val writable = DocumentFiles.open(file)
+        clearRecovery(includeRestored = recoveredFile != file)
+        recoveredFile = file.takeIf { restore }
+        savedRevision = if (restore) -1L else Core.info().revision
+        refresh(reset = true) {
+            recovered = restore
+            source = file.takeUnless { restore }
+            target = file.takeIf { writable && !restore }
+            state.busy = false
+            if (!restore) rememberFile(file)
+        }
+    }
+
+    fun save(file: File, export: Boolean = false, done: () -> Unit = {}) {
+        val imported = source?.takeIf { target == null }
+        submit(true) {
+            if (imported != null && imported.canonicalFile == file.canonicalFile) {
+                publish {
+                    state.busy = false
+                    error = SessionError(Res.string.cannot_replace)
+                }
+                return@submit
+            }
+            if (export) {
+                DocumentFiles.export(file)
+                publish {
+                    state.busy = false
+                    done()
+                }
+            } else {
+                DocumentFiles.save(file)
+                clearRecovery(includeRestored = true)
+                savedRevision = Core.info().revision
+                refresh {
+                    recovered = false
+                    source = file
+                    target = file
+                    state.busy = false
+                    rememberFile(file)
+                    done()
+                }
+            }
+        }
+    }
+
+    private fun edit(exclusive: Boolean = false, operation: () -> Boolean) = submit(exclusive) {
+        val accepted = operation()
+        refresh {
+            if (exclusive) state.busy = false
+            if (!accepted) error = SessionError(Res.string.engine_rejected)
+        }
+    }
+
+    fun layer(change: LayerEdit) = edit {
+        val i = change.index
+        when (change) {
+            is LayerEdit.Select -> Core.selectLayer(i)
+            is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
+            is LayerEdit.AlphaLock -> Core.setLayerAlphaLocked(i, change.locked)
+            is LayerEdit.Lock -> Core.setLayerLocked(i, change.locked)
+            is LayerEdit.Show -> Core.setLayerVisible(i, change.visible)
+            is LayerEdit.Opacity -> Core.setLayerOpacity(i, change.value)
+            is LayerEdit.Rename -> Core.renameLayer(i, change.name)
+            is LayerEdit.Move -> Core.moveLayer(i, change.to)
+            is LayerEdit.Remove -> Core.removeLayer(i)
+        }
+    }
+
+    fun crop(x: Int, y: Int, width: Int, height: Int) = edit(true) { Core.cropCanvas(x, y, width, height) }
+
+    fun transfer(command: Command) = submit(true) {
+        val ok = try {
+            if (command == Command.Paste) clipboard.paste() else clipboard.copy(command == Command.Cut)
+        } catch (_: Exception) {
+            false
+        }
+        refresh {
+            state.busy = false
+            if (!ok) error = SessionError(Res.string.clipboard_error)
+        }
+    }
+
+    fun command(command: Command) = edit(command in expensive) {
+        when (command) {
+            Command.SelectAll -> Core.info().run { Core.setSelection(0, 0, width, height) }
+            Command.Deselect -> Core.deselect()
+            Command.Undo -> Core.undo()
+            Command.Redo -> Core.redo()
+            Command.AddLayer -> Core.addLayer("$layerLabel ${Core.info().layers.size + 1}")
+            Command.Clear -> Core.clearLayer()
+            Command.Duplicate -> {
+                val info = Core.info()
+                val name = info.layers[info.active].name
+                Core.duplicateLayer(info.active, "$name $copyLabel".take(Core.MAX_NAME_LENGTH))
+            }
+            Command.MergeDown -> Core.mergeDown(Core.info().active)
+            Command.FlipLayerH, Command.FlipLayerV -> Core.flipLayer(command == Command.FlipLayerH)
+            Command.Invert -> Core.filterLayer(Core.INVERT)
+            Command.Grayscale -> Core.filterLayer(Core.GRAYSCALE)
+            Command.Blur -> Core.filterLayer(Core.BLUR)
+            Command.CanvasCW, Command.CanvasCCW -> Core.rotateCanvas(command == Command.CanvasCW)
+            else -> false
+        }
+    }
+
+    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool) {
+        if (disposed || state.busy || drawing || error != null) return
+        val doc = state.document
+        if (x < 0 || y < 0 || x >= doc.width || y >= doc.height || !x.isFinite() || !y.isFinite()) return
+        if (tool == StudioTool.Picker) {
+            submit {
+                val picked = Core.pick(x.toInt(), y.toInt())
+                if (picked ushr 24 != 0) publish { state.selectColor(Color(picked)) }
+            }
+            return
+        }
+        if (tool == StudioTool.Select || tool == StudioTool.Move) {
+            if (tool == StudioTool.Move && doc.selection == null) {
+                error = SessionError(Res.string.selection_required)
+                return
+            }
+            if (tool == StudioTool.Move && (!doc.editable || doc.current?.alphaLocked == true)) {
+                error = SessionError(Res.string.engine_rejected)
+                return
+            }
+            val drag = SelectionDrag(doc, x, y, moving = tool == StudioTool.Move)
+            selection = drag
+            state.selectionPreview = drag.preview(x, y)
+            return
+        }
+        if (!doc.editable) {
+            error = SessionError(Res.string.layer_not_editable)
+            return
+        }
+        val ink = state.ink
+        val size = state.diameter
+        val brush = when (tool) {
+            StudioTool.Fill -> return edit { Core.fill(x.toInt(), y.toInt(), ink) }
+            StudioTool.Eraser -> Core.ERASER
+            StudioTool.Line -> Core.LINE
+            StudioTool.Rectangle -> Core.RECT
+            StudioTool.Ellipse -> Core.ELLIPSE
+            StudioTool.Brush -> when (state.tip) {
+                BrushTip.Round -> Core.ROUND
+                BrushTip.Soft -> Core.SOFT
+                BrushTip.Pencil -> Core.PENCIL
+                BrushTip.Calligraphy -> Core.CALLIGRAPHY
+                BrushTip.Spray -> Core.SPRAY
+                BrushTip.Pigment -> Core.PIGMENT
+            }
+            else -> return
+        }
+        val next = Stroke()
+        stroke = next
+        engine.execute { next.begin(x, y, pressure, ink, size, brush) }
+        next.start()
+    }
+
+    override fun move(x: Float, y: Float, pressure: Float) {
+        if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
+        selection?.let { state.selectionPreview = it.preview(x, y) }
+        stroke?.append(x, y, pressure)
+    }
+
+    override fun up() = finish(false)
+    override fun cancel() = finish(true)
+
+    private fun finish(cancel: Boolean) {
+        val drag = selection
+        if (drag != null) {
+            selection = null
+            val area = state.selectionPreview
+            val original = state.document.selection
+            state.selectionPreview = null
+            if (!cancel && area != null) {
+                edit {
+                    if (drag.moving && original != null) Core.moveSelection(area.x - original.x, area.y - original.y)
+                    else Core.setSelection(area.x, area.y, area.width, area.height)
+                }
+            }
+            return
+        }
+        val last = stroke ?: return
+        stroke = null
+        last.stop(cancel)
+    }
+
+    /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
+    private inner class Stroke : Runnable {
+        private var pending = FloatArray(Core.MAX_BATCH * 3)
+        private var working = FloatArray(Core.MAX_BATCH * 3)
+        private var count = 0
+        private var valid = false // worker only
+        private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
+
+        fun begin(x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int) = guarded {
+            check(Core.beginStroke(x, y, pressure, ink, size, brush))
+            valid = true
+            inStroke = true
+            render()
+        }
+
+        fun start() {
+            timer = engine.scheduleWithFixedDelay(this, 8, 8, TimeUnit.MILLISECONDS)
+        }
+
+        @Synchronized
+        fun append(x: Float, y: Float, pressure: Float) {
+            val offset = minOf(count, Core.MAX_BATCH - 1) * 3
+            pending[offset] = x
+            pending[offset + 1] = y
+            pending[offset + 2] = pressure
+            if (count < Core.MAX_BATCH) count++
+        }
+
+        private fun drain(): Boolean {
+            val samples = synchronized(this) {
+                if (count == 0) return false
+                val old = working
+                working = pending
+                pending = old
+                count.also { count = 0 }
+            }
+            check(Core.moveStroke(working, samples))
+            return true
+        }
+
+        private inline fun guarded(block: () -> Unit) {
+            try {
+                block()
+            } catch (failure: Exception) {
+                valid = false
+                inStroke = false
+                Core.cancelStroke()
+                fail(failure, false)
+                refresh()
+            }
+        }
+
+        override fun run() = guarded {
+            if (valid && drain()) render()
+        }
+
+        fun stop(cancel: Boolean) {
+            timer.cancel(false)
+            engine.execute {
+                guarded {
+                    if (!valid) return@guarded
+                    if (cancel) Core.cancelStroke() else {
+                        drain()
+                        check(Core.endStroke())
+                    }
+                    inStroke = false
+                    refresh(stroke = true)
+                }
+            }
+        }
+    }
+
+    override fun close() {
+        if (disposed) return
+        cancel()
+        disposed = true
+        engine.execute {
+            runCatching { recovery.close() }
+            Core.closeDocument()
+        }
+        engine.shutdown()
+    }
+
+    private companion object {
+        val expensive = setOf(
+            Command.Invert, Command.Blur, Command.Grayscale, Command.CanvasCW, Command.CanvasCCW, Command.MergeDown,
+        )
+    }
+}

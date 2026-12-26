@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.workspace.*
+import com.reverie.paint.model.workspace.DockItem.*
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.*
+
+/** Presets produce ordinary workspaces so dragging, locking, restore slots and export still work. */
+enum class StudioLayoutPreset(val title: StringResource, val hint: StringResource) {
+    Adaptive(Res.string.layout_adaptive, Res.string.layout_adaptive_hint),
+    CanvasFirst(Res.string.layout_canvas, Res.string.layout_canvas_hint),
+    LeftHanded(Res.string.layout_left, Res.string.layout_left_hint),
+    Floating(Res.string.layout_floating, Res.string.layout_floating_hint);
+
+    fun create(widthDp: Float, heightDp: Float): Workspace {
+        val width = widthDp.usableOr(1200f)
+        val height = heightDp.usableOr(800f)
+        return when (this) {
+            Adaptive -> if (width >= 820f && height >= 620f) Workspace.default() else {
+                val editors = Tabs(listOf(LAYERS, BRUSH, COLOR))
+                val center = Split(true, CANVAS.single(), editors, ratio = .72f)
+                val rails = Split(false, TOOLS.single(), SLIDERS.single(), autoSize = true)
+                Workspace(Split(false, TOP.single(), Split(true, rails, center, autoSize = true)))
+            }
+            CanvasFirst -> Workspace.default().hide(BRUSH).hide(LAYERS).hide(COLOR)
+            LeftHanded -> Workspace(Adaptive.create(width, height).main.mirrorColumns())
+            Floating -> floatingLayout(width, height)
+        }
+    }
+}
+
+private fun Float.usableOr(fallback: Float) =
+    takeIf { isFinite() && it > 0f }?.coerceAtMost(32768f) ?: fallback
+
+private fun DockNode.mirrorColumns(): DockNode = when {
+    this !is Split -> this
+    across -> copy(first = second.mirrorColumns(), second = first.mirrorColumns(), ratio = 1f - ratio)
+    else -> copy(first = first.mirrorColumns(), second = second.mirrorColumns())
+}
+
+private fun floatingLayout(width: Float, height: Float): Workspace {
+    // Keep the menu docked. Windows are fitted in dp once, then refitted at display time on resize.
+    val area = DockRect(0f, 0f, width, height)
+    val gap = 12f
+    val top = BAR_SIZE + gap
+    val available = (height - top - 48f).coerceAtLeast(0f)
+    val tools = Rail(TOOLS, vertical = true, lanes = if (available >= 520f) 1 else 2)
+    val toolsHeight = minOf(available * .45f, 37f + 32f * ((StudioTool.entries.size + tools.lanes - 1) / tools.lanes))
+    val editors = if (available < 560f) Tabs(listOf(LAYERS, BRUSH, COLOR))
+    else Split(false, COLOR.single(), Tabs(listOf(LAYERS, BRUSH)))
+    val panelWidth = (width * .25f).coerceIn(260f, 350f)
+    fun window(node: DockNode, rect: DockRect) = DockWindow(node, rect.fit(node, area))
+    return Workspace(
+        main = Split(false, TOP.single(), CANVAS.single()),
+        windows = listOf(
+            window(tools, DockRect(gap, top, tools.thickness, toolsHeight)),
+            window(
+                SLIDERS.single(),
+                DockRect(gap, top + toolsHeight + gap, tools.thickness, (available - toolsHeight - gap).coerceAtLeast(0f)),
+            ),
+            window(editors, DockRect(width - gap - panelWidth, top, panelWidth, available)),
+        ),
+    )
+}
+
+/** Lock changes apply immediately. Selecting a preset is a draft until the user presses Apply. */
+@Composable
+fun StudioLayouts(
+    workspace: Workspace,
+    onWorkspaceChange: (Workspace) -> Unit,
+    onImport: () -> Unit,
+    onExport: (Workspace) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val container = LocalWindowInfo.current.containerSize
+    val scale = LocalDensity.current.density
+    val layouts = remember(container, scale) {
+        val width = (container.width / scale).usableOr(1200f)
+        val height = (container.height / scale).usableOr(800f)
+        StudioLayoutPreset.entries.associateWith { preset ->
+            DockGeometry(preset.create(width, height), width, height, rails = RailMetrics(StudioTool.entries.size))
+        }
+    }
+    val locked = workspace.locked
+    var selection by remember(workspace, layouts) {
+        mutableStateOf(layouts.entries.find { it.value.workspace == workspace.copy(locked = false) }?.key)
+    }
+    val colors = RevoTheme.colors
+    RevoDialogSurface(onDismiss, maxWidth = 540.dp) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(Res.string.layout_presets), color = colors.text,
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            )
+            RevoSettingRow(
+                stringResource(if (locked) Res.string.layout_locked else Res.string.layout_unlocked),
+                Modifier.toggleable(locked, role = Role.Switch) { onWorkspaceChange(workspace.copy(locked = it)) },
+            ) { RevoSwitch(locked, onCheckedChange = null) }
+            if (locked) {
+                Text(stringResource(Res.string.layout_lock_hint), color = colors.subText, fontSize = 13.sp)
+            }
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((preset, geometry) in layouts) {
+                    val selected = selection == preset
+                    RevoListItem(
+                        headline = stringResource(preset.title),
+                        supportingText = stringResource(preset.hint),
+                        modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                            .background(if (selected) colors.panelHi else colors.panel)
+                            .selectable(selected, enabled = !locked, role = Role.RadioButton) { selection = preset },
+                        leadingContent = { LayoutPreview(geometry) },
+                        trailingContent = { RevoRadioButton(selected, onClick = null, enabled = !locked) },
+                    )
+                }
+            }
+            RevoDivider()
+            FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                RevoTextButton({
+                    onDismiss()
+                    onImport()
+                }, enabled = !locked) { Text(stringResource(Res.string.layout_import)) }
+                RevoTextButton({
+                    onDismiss()
+                    onExport(workspace)
+                }) { Text(stringResource(Res.string.layout_export)) }
+                Spacer(Modifier.weight(1f))
+                RevoTextButton(onDismiss) { Text(stringResource(Res.string.layout_close)) }
+                val selected = selection?.let { layouts.getValue(it).workspace }
+                RevoButton({
+                    if (!locked && selected != null) {
+                        onDismiss()
+                        onWorkspaceChange(selected)
+                    }
+                }, enabled = !locked && selected != null && selected != workspace) {
+                    Text(stringResource(Res.string.layout_apply))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutPreview(geometry: DockGeometry) {
+    val colors = RevoTheme.colors
+    Canvas(Modifier.size(74.dp, 48.dp).clip(RevoSmoothCornerShape(RevoTheme.corners.xs)).background(colors.bg)) {
+        val sx = size.width / geometry.width
+        val sy = size.height / geometry.height
+        val inset = .55.dp.toPx()
+        for (cell in geometry.cells) {
+            val (x, y, w, h) = cell.bounds
+            val fill = when {
+                CANVAS in cell.node.items -> colors.accent.copy(alpha = .18f)
+                cell.node is Rail -> colors.accent
+                else -> colors.subText
+            }
+            drawRect(
+                fill, Offset(x * sx + inset, y * sy + inset),
+                Size((w * sx - 2 * inset).coerceAtLeast(1f), (h * sy - 2 * inset).coerceAtLeast(1f)),
+            )
+        }
+    }
+}

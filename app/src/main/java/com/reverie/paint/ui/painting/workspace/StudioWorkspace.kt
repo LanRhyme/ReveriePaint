@@ -7,9 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
 import androidx.compose.ui.res.painterResource
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -23,7 +21,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,11 +28,13 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.setStudioWorkspace
 import com.reverie.paint.model.workspace.*
+import com.reverie.paint.studio.DockDividerHandle
+import com.reverie.paint.studio.DockResizeHandle
+import com.reverie.paint.studio.DockTabRow
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.quickcolor.QuickColorWindow
 import com.reverie.paint.ui.painting.quickbrush.QuickBrushWindow
 import com.reverie.paint.ui.theme.PaintCornerShape
-import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTheme
 
 internal fun Modifier.studioTap(label: String? = null, action: () -> Unit) = composed {
@@ -201,37 +200,25 @@ internal fun StudioWorkspace(
         val window = divider.window
         val hit = if (divider.split.across) area.copy(x = area.x - 3, w = area.w + 6)
         else area.copy(y = area.y - 3, h = area.h + 6)
-        Box(
-            with(drag) {
+        DockDividerHandle(
+            across = divider.split.across,
+            locked = frame.layout.locked,
+            modifier = with(drag) {
                 Modifier.studioAt(frame, hit, frame.level(window) + .2f)
                     .followDrag(frame, divider.split, window, hit).split(divider)
             }.panelInput(vm, null),
-            contentAlignment = Alignment.Center,
-        ) {
-            val thickness = if (divider.split.across) Modifier.width(GUTTER.dp).fillMaxHeight()
-            else Modifier.height(GUTTER.dp).fillMaxWidth()
-            Box(thickness.background(colors.bg), contentAlignment = Alignment.Center) {
-                if (frame.layout.locked) return@Box
-                val grip = if (divider.split.across) Modifier.size(2.dp, 32.dp) else Modifier.size(32.dp, 2.dp)
-                Box(grip.background(colors.subText.copy(alpha = .4f)))
-            }
-        }
+        )
     }
     if (!frame.layout.locked) {
         geometry.floating.forEach { (node, box, win) ->
             val handle = DockRect(box.x + box.w - 22, box.y + box.h - 22, 22f, 22f)
-            Box(
-                with(drag) {
+            DockResizeHandle(
+                description = stringResource(R.string.studio_resize),
+                modifier = with(drag) {
                     Modifier.studioAt(frame, handle, frame.level(win) + .3f)
                         .followDrag(frame, node, win, handle).resize(checkNotNull(win), box)
                 },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.OpenInFull, stringResource(R.string.studio_resize),
-                    Modifier.size(12.dp), tint = colors.subText.copy(alpha = .65f),
-                )
-            }
+            )
         }
     }
     // Shortcut palettes never enter the dock tree, even when a layout is saved while the key is down.
@@ -263,36 +250,20 @@ private fun StudioTabs(
     val colors = RevoTheme.colors
     val rect = placement.bounds
     val header = rect.copy(h = minOf(rect.h, HANDLE_HEIGHT))
-    Row(
-        Modifier.studioAt(frame, header, frame.level(placement.window))
+    DockTabRow(
+        tabs = tabs,
+        locked = frame.layout.locked,
+        title = { studioTitle(it) },
+        grip = { StudioGrip(vm, drag, tabs, rect, files, Modifier.size(TAB_GRIP.dp)) },
+        tabInput = { modifier, item ->
+            with(drag) { modifier.move(item.single(), rect) }
+                .studioTap { vm.setStudioWorkspace(frame.layout.focus(item)) }
+        },
+        hideDescription = stringResource(R.string.studio_hide),
+        onHide = { vm.setStudioWorkspace(frame.layout.hide(tabs.active)) },
+        modifier = Modifier.studioAt(frame, header, frame.level(placement.window))
             .followDrag(frame, tabs, placement.window, header).clipToBounds()
             .background(colors.panelHi).panelInput(vm, placement.window),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StudioGrip(vm, drag, tabs, rect, files, Modifier.size(TAB_GRIP.dp))
-        for (item in tabs.items) {
-            val selected = item == tabs.active
-            val title = studioTitle(item)
-            Box(
-                with(drag) { Modifier.weight(1f).fillMaxHeight().move(item.single(), rect) }
-                    .studioTap { vm.setStudioWorkspace(frame.layout.focus(item)) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    title, fontSize = 12.sp, color = if (selected) colors.accent else colors.subText,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (selected) {
-                    Box(Modifier.align(Alignment.BottomCenter).width(28.dp).height(2.dp).background(colors.accent))
-                }
-            }
-        }
-        if (!frame.layout.locked && tabs.active != DockItem.CANVAS) {
-            RevoIconButton(
-                description = stringResource(R.string.studio_hide),
-                onClick = { vm.setStudioWorkspace(frame.layout.hide(tabs.active)) },
-                size = TAB_CLOSE.dp, iconSize = 14.dp,
-            ) { tint, size -> Icon(painterResource(R.drawable.ic_x), null, Modifier.size(size), tint) }
-        } else Spacer(Modifier.width(TAB_CLOSE.dp))
-    }
+        closeIcon = { tint, size -> Icon(painterResource(R.drawable.ic_x), null, Modifier.size(size), tint) },
+    )
 }

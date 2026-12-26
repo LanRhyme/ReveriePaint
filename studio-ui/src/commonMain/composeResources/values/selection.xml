@@ -1,0 +1,34 @@
+<resources>
+    <string name="tool_select">Rectangular selection</string>
+    <string name="tool_move">Move selection</string>
+    <string name="selection_all">Select all</string>
+    <string name="selection_none">Deselect</string>
+    <string name="selection_menu">Selection</string>
+    <string name="copy">Copy</string>
+    <string name="cut">Cut</string>
+    <string name="paste">Paste</string>
+    <string name="clipboard_error">Cannot access a supported image on the clipboard.</string>
+    <string name="alpha_locked">Unlock transparency</string>
+    <string name="alpha_lock">Lock transparency</string>
+    <string name="mode_normal">Normal</string>
+    <string name="mode_darken">Darken</string>
+    <string name="mode_multiply">Multiply</string>
+    <string name="mode_lighten">Lighten</string>
+    <string name="mode_screen">Screen</string>
+    <string name="mode_overlay">Overlay</string>
+    <string name="mode_hard_light">Hard light</string>
+    <string name="mode_diff">Difference</string>
+    <string name="mode_exclusion">Exclusion</string>
+    <string name="selection_required">Draw a selection before moving pixels.</string>
+    <string name="selection_preview">Selected area</string>
+    <string name="recovery_title">Recover unsaved work</string>
+    <string name="recovery_detail">An earlier session closed unexpectedly. Open a copy and save it as a new project.</string>
+    <string name="recovery_restore">Recover</string>
+    <string name="recovery_skip">Later</string>
+    <string name="recovery_discard">Delete this recovery copy?</string>
+    <string name="recovery_failed">Could not update the recovery copy. Save your work manually.</string>
+    <string name="recovery_saved">Recovery copy saved</string>
+    <string name="recovery_open">Recovery copies…</string>
+    <string name="recovery_empty">No recovery copies found.</string>
+    <string name="recovery_label">Recovered</string>
+</resources>

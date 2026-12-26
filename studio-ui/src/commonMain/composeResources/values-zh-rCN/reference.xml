@@ -1,0 +1,9 @@
+<resources>
+    <string name="panel_reference">参考图</string>
+    <string name="reference_open">打开参考图…</string>
+    <string name="reference_remove">移除参考图</string>
+    <string name="reference_choose">选择 PNG 或 JPEG</string>
+    <string name="reference_sample">参考图取色</string>
+    <string name="reference_hint">拖动平移 · 滚轮缩放 · Alt 点击取色</string>
+    <string name="reference_error">无法打开参考图</string>
+</resources>

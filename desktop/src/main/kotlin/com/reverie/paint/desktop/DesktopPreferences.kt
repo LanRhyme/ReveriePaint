@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.model.workspace.Workspace
+import com.reverie.paint.studio.studioPanels
+import com.reverie.paint.model.workspace.WorkspaceCodec
+import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.StudioTool
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.util.Properties
+
+private const val MAX_RECENT = 8
+private const val MAX_SETTINGS_BYTES = 128 * 1024
+private val desktopPanels get() = studioPanels
+
+/** Remove unsupported mobile panes, including the references left in saved restore positions. */
+internal fun Workspace.forDesktop(): Workspace {
+    var layout = if (locked) copy(locked = false) else this
+    for (item in items) {
+        if (item !in desktopPanels) layout = layout.hide(item)
+    }
+    val slots = layout.hidden.filter { it.item in desktopPanels }.map { slot ->
+        slot.copy(
+            neighbours = slot.neighbours.filter { it in desktopPanels },
+            index = slot.neighbours.take(slot.index).count { it in desktopPanels },
+        )
+    }
+    return layout.copy(locked = locked, hidden = slots)
+}
+
+private fun configHome(): File {
+    val windows = System.getProperty("os.name").startsWith("Windows")
+    val variable = if (windows) "APPDATA" else "XDG_CONFIG_HOME"
+    val fallback = if (windows) "AppData/Roaming" else ".config"
+    val root = System.getenv(variable)?.let(::File)?.takeIf { it.isAbsolute }
+        ?: File(System.getProperty("user.home"), fallback)
+    return root.resolve("ReveriePaint")
+}
+
+/** Persistent editor and window preferences. Document state and active gestures are never saved. */
+internal class DesktopPreferences(configDirectory: File = configHome()) {
+    private val file = configDirectory.resolve("settings.properties")
+    private var recentFiles by mutableStateOf(emptyList<File>())
+    var recent: List<File>
+        get() = recentFiles
+        set(files) {
+            recentFiles = files.asSequence().map { it.absoluteFile.normalize() }.distinct().take(MAX_RECENT).toList()
+        }
+    var directory: File? = null
+    var windowWidth = 1280
+    var windowHeight = 830
+    var maximized = false
+
+    fun restore(state: StudioState) {
+        val values = try {
+            val bytes = file.inputStream().use { it.readNBytes(MAX_SETTINGS_BYTES + 1) }
+            if (bytes.size > MAX_SETTINGS_BYTES) return
+            Properties().apply { bytes.inputStream().reader(Charsets.UTF_8).use { load(it) } }
+        } catch (_: IOException) {
+            return
+        } catch (_: IllegalArgumentException) {
+            return // malformed Unicode escape in a hand-edited properties file
+        } catch (_: SecurityException) {
+            return
+        }
+        if (values.getProperty("version") != "1") return
+        fun read(key: String) = values.getProperty(key)
+        fun path(key: String): File? = try {
+            read(key)?.let(::File)?.toPath()?.takeIf { it.isAbsolute }?.normalize()?.toFile()
+        } catch (_: InvalidPathException) {
+            null
+        }
+        state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
+        state.dark = read("dark")?.toBooleanStrictOrNull() ?: state.dark
+        state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
+        state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
+        state.diameter = read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter
+        state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in .01f..1f } ?: state.opacity
+        read("color")?.toIntOrNull()?.let { state.color = Color(it) }
+        read("previousColor")?.toIntOrNull()?.let { state.previousColor = Color(it) }
+        windowWidth = read("width")?.toIntOrNull()?.takeIf { it in 320..32768 } ?: windowWidth
+        windowHeight = read("height")?.toIntOrNull()?.takeIf { it in 240..32768 } ?: windowHeight
+        maximized = read("maximized")?.toBooleanStrictOrNull() ?: maximized
+        directory = path("directory")
+        recent = (0 until MAX_RECENT).mapNotNull { path("recent.$it") }
+    }
+
+    @Throws(IOException::class)
+    fun save(state: StudioState) {
+        val values = Properties().apply {
+            setProperty("version", "1")
+            setProperty("workspace", WorkspaceCodec.encode(state.workspace.forDesktop()))
+            setProperty("dark", state.dark.toString())
+            setProperty("tool", state.tool.name)
+            setProperty("tip", state.tip.name)
+            setProperty("diameter", state.diameter.toString())
+            setProperty("opacity", state.opacity.toString())
+            setProperty("color", state.color.toArgb().toString())
+            setProperty("previousColor", state.previousColor.toArgb().toString())
+            setProperty("width", windowWidth.toString())
+            setProperty("height", windowHeight.toString())
+            setProperty("maximized", maximized.toString())
+            directory?.let { setProperty("directory", it.absolutePath) }
+            recent.forEachIndexed { i, entry -> setProperty("recent.$i", entry.path) }
+        }
+        val bytes = ByteArrayOutputStream()
+        bytes.writer(Charsets.UTF_8).use { values.store(it, null) }
+        if (bytes.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
+        try {
+            Files.createDirectories(file.toPath().parent)
+            atomicWrite(file) { bytes.writeTo(it) }
+        } catch (error: SecurityException) {
+            throw IOException(error)
+        }
+    }
+}

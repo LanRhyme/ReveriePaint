@@ -1,0 +1,20 @@
+<resources>
+    <string name="layout_presets">Workspace layouts</string>
+    <string name="layout_adaptive">Adaptive</string>
+    <string name="layout_adaptive_hint">Tools on the left. Editors share tabs in smaller windows.</string>
+    <string name="layout_canvas">Canvas first</string>
+    <string name="layout_canvas_hint">Keep tools and brush controls. Hide the side panels.</string>
+    <string name="layout_left">Left-handed</string>
+    <string name="layout_left_hint">Editors on the left, tools and brush controls on the right.</string>
+    <string name="layout_floating">Floating panels</string>
+    <string name="layout_floating_hint">Move panels freely over a full-width canvas.</string>
+    <string name="layout_locked">Layout locked</string>
+    <string name="layout_unlocked">Layout unlocked</string>
+    <string name="layout_lock_hint">Unlock to switch layouts or import a file.</string>
+    <string name="layout_import">Import…</string>
+    <string name="layout_export">Export current…</string>
+    <string name="layout_apply">Apply</string>
+    <string name="layout_close">Close</string>
+    <string name="layout_import_failed">Could not load the layout. Select a valid ReveriePaint layout JSON file up to 16 KiB.</string>
+    <string name="layout_export_failed">Could not save the layout. Check the file location and try again.</string>
+</resources>

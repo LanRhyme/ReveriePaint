@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.Workspace
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTheme
+import kotlin.math.roundToInt
+
+@Composable
+fun StudioWorkspace(
+    state: StudioState,
+    title: String,
+    logo: Painter,
+    input: CanvasInput,
+    tiles: () -> List<DisplayTile>,
+    onCommand: (Command) -> Unit,
+    onLayerEdit: (LayerEdit) -> Unit,
+    modifier: Modifier = Modifier,
+    cursors: DockCursors = DockCursors(),
+) {
+    val labels = studioPanelLabels()
+    val layout: (Workspace) -> Unit = { state.workspace = it }
+    Column(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
+        DockWorkspace(
+            state.workspace, layout, { labels[it].orEmpty() },
+            Modifier.weight(1f), StudioTool.entries.size, cursors,
+        ) { item, flow ->
+            when (item) {
+                DockItem.TOP -> StudioTopBar(state, flow.vertical, title, logo, onCommand, layout)
+                DockItem.TOOLS -> StudioTools(state, flow)
+                DockItem.SLIDERS -> StudioSliders(state, flow)
+                DockItem.COLOR -> StudioColorPanel(state)
+                DockItem.BRUSH -> StudioBrushPanel(state)
+                DockItem.REFERENCE -> StudioReference(state) { onCommand(Command.Reference) }
+                DockItem.LAYERS -> StudioLayers(state, { onCommand(Command.AddLayer) }, onLayerEdit)
+                DockItem.QUICK_ACTION -> StudioQuickActions(state, onCommand)
+                DockItem.QUICK_BRUSH -> StudioQuickBrushes(state, flow)
+                DockItem.QUICK_COLOR -> StudioQuickColor(state)
+                DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
+                DockItem.CANVAS -> StudioCanvas(state, input, tiles)
+                else -> Unit
+            }
+        }
+        StudioStatus(state, onCommand, layout)
+    }
+}
+
+@Composable
+private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout: (Workspace) -> Unit) {
+    val colors = RevoTheme.colors
+    val doc = state.document
+    val view = state.viewport
+    @Composable
+    fun label(text: String, modifier: Modifier = Modifier) {
+        Text(text, modifier, colors.subText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Row(
+        Modifier.fillMaxWidth().height(36.dp).background(colors.panelHi).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (!state.workspace.visible(DockItem.TOP)) WorkspaceMenu(state, layout) { execute(Command.Layouts) }
+        if (state.busy) label(stringResource(Res.string.working)) else {
+            label("${doc.width} × ${doc.height} px")
+        }
+        if (doc.current != null && !doc.editable) {
+            label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
+        } else {
+            val tool = if (state.tool == StudioTool.Brush) state.tip.title else state.tool.title
+            label(stringResource(tool) + "   " + state.diameterText, Modifier.weight(1f))
+        }
+        if (state.hasCheckpoint) label(stringResource(Res.string.recovery_saved))
+        label(stringResource(Res.string.draft_mode))
+        ActionIcon(Icons.Rounded.Remove, stringResource(Res.string.zoom_out)) { execute(Command.ZoomOut) }
+        label("${(view.scale * 100).roundToInt()}%")
+        ActionIcon(Icons.Rounded.Add, stringResource(Res.string.zoom_in)) { execute(Command.ZoomIn) }
+        ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas)) { execute(Command.Fit) }
+        ActionIcon(Icons.AutoMirrored.Rounded.RotateLeft, stringResource(Res.string.rotate_left)) { execute(Command.RotateLeft) }
+        label("${view.view.rotation.roundToInt()}°")
+        ActionIcon(Icons.AutoMirrored.Rounded.RotateRight, stringResource(Res.string.rotate_right)) { execute(Command.RotateRight) }
+        ActionIcon(Icons.Rounded.Flip, stringResource(Res.string.mirror), selected = view.mirrored) {
+            execute(Command.Mirror)
+        }
+        ActionIcon(Icons.Rounded.Keyboard, stringResource(Res.string.shortcuts)) { execute(Command.Shortcuts) }
+    }
+}

@@ -1,0 +1,12 @@
+<resources>
+    <string name="dock_float">浮动</string>
+    <string name="dock_here">停靠到此处</string>
+    <string name="dock_canvas">停靠画布</string>
+    <string name="dock_rotate">切换横竖方向</string>
+    <string name="dock_hide">隐藏面板</string>
+    <string name="dock_restore">显示%1$s</string>
+    <string name="dock_resize">调整浮窗大小</string>
+    <string name="dock_reorder">调整标签顺序</string>
+    <string name="dock_join">合并到标签组</string>
+    <string name="dock_move_group">移动面板组</string>
+</resources>

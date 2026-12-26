@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import java.io.DataInputStream
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+
+/** Bounded, static raster subset. Pixel codecs and engine transactions are supplied by the host. */
+class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXml) {
+    private val maxEntries = limits.maxLayers + 16
+
+    /** ZipFile loads the whole central directory before it exposes size(). Bound that allocation first. */
+    fun open(file: File): ZipFile {
+        val endSize = 22 // End of central directory, excluding its variable-length comment.
+        val tail = ByteArray(minOf(file.length(), endSize + 65535L).toInt())
+        RandomAccessFile(file, "r").use {
+            it.seek(it.length() - tail.size)
+            it.readFully(tail)
+        }
+        val record = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+        val start = (tail.size - endSize downTo 0).firstOrNull { record.getInt(it) == 0x06054b50 }
+            ?: fail(ProjectIssue.DAMAGED)
+        val count = record.getShort(start + 10).toInt() and 0xffff
+        val size = record.getInt(start + 12)
+        val comment = record.getShort(start + 20).toInt() and 0xffff
+        valid(start + endSize + comment == tail.size)
+        if (count > maxEntries || size !in 0..MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
+        return ZipFile(file)
+    }
+
+    fun readManifest(zip: ZipFile, format: RasterFormat): RasterProject {
+        if (zip.size() > maxEntries) fail(ProjectIssue.LIMIT)
+        val files = mutableSetOf<String>()
+        for (entry in zip.entries()) {
+            if (entry.isDirectory) {
+                valid(entry.size == 0L)
+                continue
+            }
+            val name = entry.name
+            valid(name.length in 1..256 && '\\' !in name && ':' !in name)
+            valid(name.split('/').none { it == "." || it == ".." || it.isEmpty() })
+            valid(files.add(name))
+        }
+        if (format == RasterFormat.ORA || "mimetype" in files) {
+            valid(zip.readEntry("mimetype", 64).decodeToString() == format.mime)
+        }
+        val project = when (format) {
+            RasterFormat.REVP -> readRevp(zip)
+            RasterFormat.ORA -> readOra(zip)
+        }
+        limits.validate(project)
+        val known = mutableSetOf("mimetype", format.preview, format.thumbnail)
+        when (format) {
+            RasterFormat.REVP -> known.addAll(listOf(RevpManifest.ENTRY, "layers.xml"))
+            RasterFormat.ORA -> known.add("stack.xml")
+        }
+        val paths = project.sources.mapTo(mutableSetOf()) { it.path }
+        if (project.syntheticPaper) paths.add(format.layerPath(0))
+        valid(files.containsAll(paths) && paths.none { it in known })
+        // No silent flattening of animations, selections, vector ink, masks or scripts.
+        supported(files.all { it in paths || it in known })
+        return project
+    }
+
+    /** Write MIME, metadata and tree first, then let the platform stream the PNGs. */
+    fun writeManifest(zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, createdTime: Long? = null) {
+        limits.validate(document)
+        val mime = format.mime.encodeToByteArray()
+        zip.putNextEntry(ZipEntry("mimetype").apply {
+            method = ZipEntry.STORED
+            size = mime.size.toLong()
+            crc = CRC32().apply { update(mime) }.value
+        })
+        zip.write(mime)
+        zip.closeEntry()
+        when (format) {
+            RasterFormat.REVP -> writeRevp(zip, document, createdTime)
+            RasterFormat.ORA -> writeOra(zip, document)
+        }
+    }
+}
+
+/** ZipFile does not verify CRC while reading. Reject longer streams than their declared size as well. */
+fun ZipFile.readEntry(name: String, maxBytes: Int = MAX_MANIFEST_BYTES): ByteArray {
+    val entry = getEntry(name) ?: fail(ProjectIssue.DAMAGED)
+    if (entry.size !in 1L..maxBytes.toLong()) fail(ProjectIssue.LIMIT)
+    val bytes = ByteArray(entry.size.toInt())
+    DataInputStream(getInputStream(entry)).use {
+        it.readFully(bytes)
+        valid(it.read() == -1)
+    }
+    valid(CRC32().apply { update(bytes) }.value == entry.crc)
+    return bytes
+}
+
+internal fun ZipOutputStream.metadata(name: String, bytes: ByteArray) {
+    if (bytes.size > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
+    putNextEntry(ZipEntry(name))
+    write(bytes)
+    closeEntry()
+}

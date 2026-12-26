@@ -409,6 +409,8 @@ if (usePrebuiltJni) {
 
 dependencies {
     implementation(project(":workspace-core"))
+    implementation(project(":document-core"))
+    implementation(project(":studio-ui"))
     implementation(files("libs/Qt6Android.jar"))
     implementation(platform("androidx.compose:compose-bom:2026.05.00"))
     implementation("androidx.compose.ui:ui")

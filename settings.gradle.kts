@@ -37,7 +37,7 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ReveriePaint"
-include(":app", ":workspace-core")
+include(":app", ":workspace-core", ":document-core", ":studio-ui", ":desktop")
 
 // 仅在显式指定源码路径时替换依赖，普通构建始终使用发布版
 providers.gradleProperty("revoUiPath").orNull?.let { path ->

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.document.RevpManifest
 import com.reverie.paint.model.AutoSaveSnapshot
 import com.reverie.paint.model.FrontBufferQuiet
 import com.reverie.paint.model.LayerComps
@@ -34,7 +35,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
-import org.json.JSONObject
 import android.graphics.BitmapFactory
 import android.provider.OpenableColumns
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -1038,11 +1038,10 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 if (actualFormat == "revp" || actualFormat == "kra") {
                     if (actualFormat == "revp") {
                         try {
-                            java.util.zip.ZipFile(file).use { zip ->
-                                val metaEntry = zip.getEntry("meta.json")
-                                if (metaEntry != null) {
-                                    val text = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
-                                    val json = org.json.JSONObject(text)
+                            ZipFile(file).use { zip ->
+                                val manifest = RevpManifest.read(zip)
+                                if (manifest != null) {
+                                    val json = manifest.json
                                     val arr = json.optJSONArray("collapsedGroups")
                                     if (arr != null) {
                                         val set = mutableSetOf<String>()
@@ -1104,14 +1103,11 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 if (actualFormat == "revp") {
                     try {
                         ZipFile(file).use { zip ->
-                            val metaEntry = zip.getEntry("meta.json")
-                            if (metaEntry != null) {
-                                val text = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
-                                val json = JSONObject(text)
-                                loadedCreatedTime = com.reverie.paint.model.RevpMetadataTime.parseCreatedTimeMillis(
-                                    json.opt("createdTime"),
-                                )
-                                val idx = json.optInt("selectedLayerIndex", json.optInt("activeLayerIndex", json.optInt("currentLayerIndex", -1)))
+                            val manifest = RevpManifest.read(zip)
+                            if (manifest != null) {
+                                val json = manifest.json
+                                loadedCreatedTime = manifest.createdTime
+                                val idx = manifest.selectedLayerIndex()
                                 if (idx in 0 until nLayers) {
                                     targetLayer = idx
                                 }
@@ -1530,28 +1526,22 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
         try {
             val zip = ZipFile(f)
             try {
-                val metaEntry = zip.getEntry("meta.json")
-                if (metaEntry != null) {
-                    val stream = zip.getInputStream(metaEntry)
-                    val text = stream.bufferedReader().use { it.readText() }
-                    val json = JSONObject(text)
-                    infinitePreview = json.optBoolean("infiniteCanvas")
-                    w = json.optInt(if (infinitePreview) "canvasWidth" else "width", 1080)
-                    h = json.optInt(if (infinitePreview) "canvasHeight" else "height", 1920)
-                    dpi = json.optInt("dpi", 300)
-                    strokes = json.optInt("strokeCount", 0)
-                    elapsed = json.optLong("elapsedSeconds", 0L)
-                    createdTime = com.reverie.paint.model.RevpMetadataTime.parseCreatedTimeMillis(json.opt("createdTime"))
-                    colorModeStr = json.optString("colorMode", "RGB 8-bit")
-                    layerCount = json.optJSONArray("layers")?.length() ?: 1
-                    selectedLayerIndex = json.optInt("selectedLayerIndex", json.optInt("activeLayerIndex", json.optInt("currentLayerIndex", -1)))
-                    masterPath = json.optString("masterFilePath", "")
-                    // 动画项目: 任一图层带关键帧通道 (meta.layers[].animated)
-                    isAnimation = json.optJSONArray("layers")?.let { arr ->
-                        (0 until arr.length()).any { arr.optJSONObject(it)?.optBoolean("animated", false) == true }
-                    } ?: false
-                    isCollab = json.optBoolean("isCollab", false)
-                    collabRoomCode = json.optString("collabRoomCode", "")
+                val manifest = RevpManifest.read(zip)
+                if (manifest != null) {
+                    infinitePreview = manifest.infiniteCanvas
+                    w = manifest.width
+                    h = manifest.height
+                    dpi = manifest.dpi
+                    strokes = manifest.strokeCount
+                    elapsed = manifest.elapsedSeconds
+                    createdTime = manifest.createdTime
+                    colorModeStr = manifest.colorMode
+                    layerCount = manifest.layerCount
+                    selectedLayerIndex = manifest.selectedLayerIndex()
+                    masterPath = manifest.masterFilePath
+                    isAnimation = manifest.isAnimation
+                    isCollab = manifest.isCollab
+                    collabRoomCode = manifest.collabRoomCode
                 }
                 val prevEntry = zip.getEntry("thumbnail.png") ?: zip.getEntry("preview.png")
                 if (prevEntry != null) {

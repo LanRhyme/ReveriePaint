@@ -1,0 +1,34 @@
+<resources>
+    <string name="tool_select">矩形选区</string>
+    <string name="tool_move">移动选区</string>
+    <string name="selection_all">全选</string>
+    <string name="selection_none">取消选择</string>
+    <string name="selection_menu">选区</string>
+    <string name="copy">复制</string>
+    <string name="cut">剪切</string>
+    <string name="paste">粘贴</string>
+    <string name="clipboard_error">无法读取或写入剪贴板图像</string>
+    <string name="alpha_locked">解除透明度锁定</string>
+    <string name="alpha_lock">锁定透明度</string>
+    <string name="mode_normal">正常</string>
+    <string name="mode_darken">变暗</string>
+    <string name="mode_multiply">正片叠底</string>
+    <string name="mode_lighten">变亮</string>
+    <string name="mode_screen">滤色</string>
+    <string name="mode_overlay">叠加</string>
+    <string name="mode_hard_light">强光</string>
+    <string name="mode_diff">差值</string>
+    <string name="mode_exclusion">排除</string>
+    <string name="selection_required">请先框选要移动的内容</string>
+    <string name="selection_preview">已选区域</string>
+    <string name="recovery_title">恢复未保存的作品</string>
+    <string name="recovery_detail">发现上次意外退出时的工作副本，请打开后另存为新工程</string>
+    <string name="recovery_restore">恢复</string>
+    <string name="recovery_skip">稍后处理</string>
+    <string name="recovery_discard">删除这份恢复副本？</string>
+    <string name="recovery_failed">无法更新恢复副本，请手动保存作品</string>
+    <string name="recovery_saved">已保存恢复副本</string>
+    <string name="recovery_open">恢复副本…</string>
+    <string name="recovery_empty">没有可恢复的作品</string>
+    <string name="recovery_label">已恢复</string>
+</resources>

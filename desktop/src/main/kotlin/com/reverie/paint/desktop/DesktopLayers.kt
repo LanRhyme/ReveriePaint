@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import com.reverie.paint.desktop.core.DocumentInfo
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.LayerMode
+import com.reverie.paint.studio.StudioLayer
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
+
+/** Only completed strokes invalidate a preview. Moving the pointer never requests thumbnails. */
+internal class DesktopLayers {
+    private val size = 64
+    private val transfer = ByteArray(size * size * 4)
+    private val format = ImageInfo(size, size, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
+    private var lastRevision = -1L
+    private var last = emptyMap<Long, StudioLayer>()
+
+    fun read(info: DocumentInfo, reset: Boolean, stroke: Boolean): List<StudioLayer> {
+        val changed = reset || lastRevision != info.revision
+        val layers = info.layers.mapIndexed { index, layer ->
+            val before = last[layer.id]?.preview
+            val preview = if (before == null || (changed && (!stroke || index == info.active))) {
+                thumbnail(index)
+            } else before
+            StudioLayer(
+                layer.id, layer.name, layer.visible, layer.locked, layer.opacity,
+                LayerMode.entries.first { it.id == layer.blendMode }, layer.alphaLocked, preview,
+            )
+        }
+        lastRevision = info.revision
+        last = layers.associateBy { it.id }
+        return layers
+    }
+
+    private fun thumbnail(index: Int): ImageBitmap? {
+        if (!Core.renderLayerThumbnail(index, transfer, size, size)) return null
+        val bitmap = Bitmap()
+        if (!bitmap.installPixels(format, transfer, size * 4)) return null
+        return bitmap.setImmutable().asComposeImageBitmap()
+    }
+}

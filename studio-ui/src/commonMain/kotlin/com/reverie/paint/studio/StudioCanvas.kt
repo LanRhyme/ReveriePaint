@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.isFinite
+import androidx.compose.ui.geometry.isSpecified
+
+/** A tile includes a one-pixel sampling border at interior edges for smooth fractional zoom. */
+class DisplayTile(
+    val bitmap: ImageBitmap,
+    val origin: IntOffset,
+    val bounds: Rect,
+)
+
+// Smooth clips at internal edges leave translucent seams. Use the platform's hard clip.
+internal expect fun androidx.compose.ui.graphics.Canvas.clipDisplayTile(bounds: Rect)
+
+interface CanvasInput {
+    fun down(x: Float, y: Float, pressure: Float, tool: StudioTool)
+    fun move(x: Float, y: Float, pressure: Float)
+    fun up()
+    fun cancel()
+}
+
+@Composable
+fun StudioCanvas(
+    state: StudioState,
+    input: CanvasInput,
+    tiles: () -> List<DisplayTile>,
+    modifier: Modifier = Modifier,
+) {
+    val viewport = state.viewport
+    val width = state.document.width
+    val height = state.document.height
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    var hover by remember { mutableStateOf(Offset.Unspecified) }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val checker = rememberChecker()
+    val hand = state.handHeld || state.tool == StudioTool.Hand
+    val cursor = if (hand) PointerIcon.Hand else PointerIcon.Crosshair
+    LaunchedEffect(width, height) { viewport.resize(area.width, area.height, width, height) }
+    LaunchedEffect(focused) {
+        if (!focused) {
+            state.handHeld = false
+            hover = Offset.Unspecified
+            input.cancel()
+        }
+    }
+    Canvas(
+        modifier.fillMaxSize().clipToBounds()
+            .background(if (state.dark) Color(0xff191b20) else Color(0xffd5d8dd))
+            .onSizeChanged {
+                area = it
+                viewport.resize(it.width, it.height, state.document.width, state.document.height)
+            }
+            .pointerHoverIcon(cursor)
+            .canvasInput(state, input) { hover = it },
+    ) {
+        if (width <= 0 || height <= 0) return@Canvas
+        val view = viewport.view
+        val scale = viewport.scale
+        withTransform({
+            translate(center.x + view.panX, center.y + view.panY)
+            rotate(view.rotation, Offset.Zero)
+            scale(if (viewport.mirrored) -scale else scale, scale, Offset.Zero)
+            translate(-width * .5f, -height * .5f)
+        }) {
+            val extent = Size(width.toFloat(), height.toFloat())
+            drawRect(Color.Black.copy(.18f), Offset(0f, 3.dp.toPx() / scale), extent)
+            // Keep the checker squares constant in screen space.
+            scale(1f / scale, 1f / scale, Offset.Zero) { drawRect(checker, size = extent * scale) }
+            val sampling = if (scale >= 2f) FilterQuality.None else FilterQuality.Low
+            val frame = tiles()
+            for (i in frame.indices) {
+                val tile = frame[i]
+                val canvas = drawContext.canvas
+                canvas.save()
+                try {
+                    canvas.clipDisplayTile(tile.bounds)
+                    drawImage(tile.bitmap, dstOffset = tile.origin, filterQuality = sampling)
+                } finally {
+                    canvas.restore()
+                }
+            }
+            val selection = state.selectionPreview ?: state.document.selection
+            if (selection != null) {
+                val start = Offset(selection.x.toFloat(), selection.y.toFloat())
+                val extent = Size(selection.width.toFloat(), selection.height.toFloat())
+                val stroke = 1.dp.toPx() / scale
+                drawRect(Color.White, start, extent, style = Stroke(stroke * 1.5f))
+                val dash = PathEffect.dashPathEffect(floatArrayOf(5 * stroke, 4 * stroke))
+                drawRect(Color.Black, start, extent, style = Stroke(stroke, pathEffect = dash))
+            }
+        }
+        if (hover.isSpecified && !hand && state.tool in brushTools && !state.busy) {
+            val radius = (state.diameter * scale / 2f).coerceAtLeast(2.dp.toPx())
+            drawCircle(Color.Black.copy(.75f), radius, hover, style = Stroke(2.dp.toPx()))
+            drawCircle(Color.White, radius, hover, style = Stroke(1.dp.toPx()))
+        }
+    }
+}
+
+private val brushTools = setOf(StudioTool.Brush, StudioTool.Eraser)
+
+@Composable
+private fun rememberChecker(): Brush {
+    val side = with(LocalDensity.current) { 10.dp.roundToPx().coerceAtLeast(1) }
+    return remember(side) {
+        val image = ImageBitmap(side * 2, side * 2)
+        val unit = side.toFloat()
+        val canvas = androidx.compose.ui.graphics.Canvas(image)
+        val paint = Paint().apply { color = Color.White }
+        canvas.drawRect(0f, 0f, unit * 2, unit * 2, paint)
+        paint.color = Color(0xffd7d9dc)
+        canvas.drawRect(0f, 0f, unit, unit, paint)
+        canvas.drawRect(unit, unit, unit * 2, unit * 2, paint)
+        ShaderBrush(ImageShader(image, TileMode.Repeated, TileMode.Repeated))
+    }
+}
+
+private enum class Gesture { None, Pan, Draw, Tap }
+
+private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, hover: (Offset) -> Unit): Modifier =
+    pointerInput(state, input) {
+        val doc = FloatArray(2)
+        val viewport = state.viewport
+        var gesture = Gesture.None
+        var pointer = PointerId(-1)
+        var last = Offset.Zero
+        var pressure = 1f
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = if (gesture == Gesture.None) event.changes.firstOrNull()
+                    else event.changes.firstOrNull { it.id == pointer }
+                    if (change == null) continue
+                    val point = change.position
+                    if (!point.isFinite) {
+                        if (gesture == Gesture.Draw) input.cancel()
+                        gesture = Gesture.None
+                        hover(Offset.Unspecified)
+                        continue
+                    }
+                    hover(if (event.type == PointerEventType.Exit) Offset.Unspecified else point)
+                    if (change.isConsumed || state.busy) {
+                        if (gesture == Gesture.Draw) input.cancel()
+                        gesture = Gesture.None
+                        continue
+                    }
+                    if (event.type == PointerEventType.Scroll) {
+                        val scroll = change.scrollDelta.y
+                        if (gesture == Gesture.None && scroll != 0f) viewport.zoom(scroll < 0, point.x, point.y)
+                        change.consume()
+                        continue
+                    }
+                    if (change.pressed) {
+                        pressure = if (change.type == PointerType.Mouse) 1f else change.pressure
+                            .takeIf { it.isFinite() }?.coerceIn(.01f, 1f) ?: 1f
+                    }
+                    if (change.changedToDown()) {
+                        pointer = change.id
+                        last = point
+                        val tool = when {
+                            event.buttons.isTertiaryPressed || state.handHeld -> StudioTool.Hand
+                            event.buttons.isSecondaryPressed || event.keyboardModifiers.isAltPressed -> StudioTool.Picker
+                            change.type == PointerType.Eraser -> StudioTool.Eraser
+                            else -> state.tool
+                        }
+                        gesture = if (tool == StudioTool.Hand) Gesture.Pan else {
+                            viewport.screenToDoc(point.x, point.y, doc)
+                            input.down(doc[0], doc[1], pressure, tool)
+                            if (tool == StudioTool.Fill || tool == StudioTool.Picker) Gesture.Tap else Gesture.Draw
+                        }
+                    } else if (gesture == Gesture.None) continue
+                    if (point != last) {
+                        if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
+                        if (gesture == Gesture.Draw) {
+                            viewport.screenToDoc(point.x, point.y, doc)
+                            input.move(doc[0], doc[1], pressure)
+                        }
+                        last = point
+                    }
+                    if (change.changedToUp()) {
+                        if (gesture == Gesture.Draw) input.up()
+                        gesture = Gesture.None
+                    }
+                    change.consume()
+                }
+            }
+        } finally {
+            if (gesture == Gesture.Draw) input.cancel()
+        }
+    }

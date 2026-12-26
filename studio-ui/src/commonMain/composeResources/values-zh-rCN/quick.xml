@@ -1,0 +1,12 @@
+<resources>
+    <string name="quick_actions">快捷操作</string>
+    <string name="quick_brushes">快捷笔刷</string>
+    <string name="quick_color">快捷颜色</string>
+    <string name="quick_layers">快捷图层</string>
+    <string name="quick_open_brushes">打开笔刷库</string>
+    <string name="quick_open_color">打开颜色面板</string>
+    <string name="quick_open_layers">打开图层面板</string>
+    <string name="quick_shades">明暗与色相</string>
+    <string name="quick_palette">色板</string>
+    <string name="quick_no_layers">暂无图层</string>
+</resources>

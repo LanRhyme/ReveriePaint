@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.files
+
+import com.reverie.paint.desktop.core.DocumentInfo
+import com.reverie.paint.desktop.core.LayerInfo
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.JdkProjectXml
+import com.reverie.paint.document.MAX_MANIFEST_BYTES
+import com.reverie.paint.document.ProjectArchiveCodec
+import com.reverie.paint.document.RasterDocument
+import com.reverie.paint.document.RasterFormat
+import com.reverie.paint.document.RasterLayer
+import com.reverie.paint.document.RasterLimits
+import com.reverie.paint.document.RasterProject
+import com.reverie.paint.document.readEntry
+import java.awt.image.BufferedImage
+import java.awt.image.DataBufferInt
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import javax.imageio.stream.ImageInputStream
+import javax.imageio.stream.MemoryCacheImageInputStream
+
+// Only compile-time constants here. Checking image bounds must not initialize the painting engine.
+internal val archiveCodec = ProjectArchiveCodec(
+    RasterLimits(Core.MAX_SIDE, Core.MAX_PIXELS, Core.MAX_LAYERS, Core.MAX_TOTAL_PIXELS, Core.MAX_NAME_LENGTH),
+    JdkProjectXml,
+)
+
+/** Close the source before replacing the document, so any I/O failure leaves the engine untouched. */
+internal fun importProject(file: File, format: RasterFormat): Boolean {
+    val (document, pixels, writable) = archiveCodec.open(file).use { zip ->
+        val project = archiveCodec.readManifest(zip, format)
+        val target = Array(project.document.layers.size) { IntArray(0) }
+        val editable = LayerReader(zip, format, project).read(target)
+        Triple(project.document, target, editable)
+    }
+    val layers = document.layers.map {
+        LayerInfo(0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked)
+    }
+    transfer(Core.replaceDocument(document.width, document.height, layers, pixels, document.active))
+    return writable
+}
+
+internal fun checkTarget(file: File, format: RasterFormat): Long? = archiveCodec.open(file).use { zip ->
+    val project = archiveCodec.readManifest(zip, format)
+    if (!project.editable || !LayerReader(zip, format, project).read(null)) fail(FileError.SAVE_COPY)
+    project.createdTime
+}
+
+private class LayerReader(private val zip: ZipFile, format: RasterFormat, private val project: RasterProject) {
+    private val width = project.document.width
+    private val height = project.document.height
+    private val revp = format == RasterFormat.REVP
+
+    /** With no transfer target, preflight Save As without decompressing any user layer into pixels. */
+    fun read(target: Array<IntArray>?): Boolean {
+        checkCanvas(width, height, project.sources.size)
+        var writable = project.editable
+        if (project.syntheticPaper) {
+            layerInput(RasterFormat.REVP.layerPath(0)).use {
+                writable = it.checkPng(width, height) && writable
+                supported(decodeLayer(it, 0, 0).all { pixel -> pixel == -1 })
+            }
+        }
+        for ((index, source) in project.sources.withIndex()) {
+            layerInput(source.path).use { input ->
+                writable = input.checkPng(width, height) && writable
+                if (target != null) {
+                    val pixels = decodeLayer(input, source.x, source.y)
+                    val layer = project.document.layers[index]
+                    // A visible REVP background also enables a white projection in ReverieCore.
+                    if (revp && !project.syntheticPaper && index == 0 && layer.visible) {
+                        supported(layer.opacity == 255 && pixels.all { it ushr 24 == 255 })
+                    }
+                    target[index] = pixels
+                }
+            }
+        }
+        return writable
+    }
+
+    private fun layerInput(name: String): ImageInputStream {
+        val png = zip.readEntry(name, width * height * 5 + MAX_MANIFEST_BYTES)
+        return MemoryCacheImageInputStream(ByteArrayInputStream(png))
+    }
+
+    private fun decodeLayer(input: ImageInputStream, x: Int, y: Int): IntArray {
+        val image = readImage(input, true, width - x, height - y)
+        // makeSnapshotLayerJob writes a 1x1 transparent PNG for an empty Android layer.
+        if (revp && (image.width != width || image.height != height)) {
+            valid(image.width == 1 && image.height == 1 && image.getRGB(0, 0) ushr 24 == 0)
+        }
+        return image.getRGB(0, 0, image.width, image.height, IntArray(width * height), y * width + x, width)
+    }
+}
+
+internal fun writeProject(zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, createdTime: Long?) {
+    val layers = info.layers.map {
+        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked)
+    }
+    val document = RasterDocument(info.width, info.height, layers, info.active)
+    archiveCodec.writeManifest(zip, format, document, createdTime)
+    // PNGs are already compressed. Reuse one transfer buffer for all layers.
+    zip.setLevel(Deflater.NO_COMPRESSION)
+    val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)
+    val argb = (image.raster.dataBuffer as DataBufferInt).data
+    val revp = format == RasterFormat.REVP
+    if (revp) {
+        argb.fill(-1)
+        zip.png(format.layerPath(0), image)
+    }
+    for (index in info.layers.indices) {
+        transfer(Core.readLayer(index, argb))
+        zip.png(format.layerPath(if (revp) index + 1 else index), image)
+    }
+    transfer(Core.render(argb))
+    zip.png(format.preview, image)
+    zip.png(format.thumbnail, image.thumbnail(if (revp) 400 else 256))
+}
+
+private fun ZipOutputStream.png(name: String, image: BufferedImage) {
+    putNextEntry(ZipEntry(name))
+    writePng(this, image)
+    closeEntry()
+}

@@ -1,0 +1,22 @@
+<resources>
+    <string name="tip_calligraphy">Calligraphy</string>
+    <string name="tip_spray">Spray</string>
+    <string name="tip_pigment">Pigment mix</string>
+    <string name="image_menu">Image</string>
+    <string name="layer_duplicate">Duplicate layer</string>
+    <string name="layer_merge_down">Merge down</string>
+    <string name="layer_flip_h">Flip layer horizontally</string>
+    <string name="layer_flip_v">Flip layer vertically</string>
+    <string name="filter_invert">Invert colors</string>
+    <string name="filter_gray">Grayscale</string>
+    <string name="filter_blur">Blur</string>
+    <string name="canvas_cw">Rotate image 90° clockwise</string>
+    <string name="canvas_ccw">Rotate image 90° counterclockwise</string>
+    <string name="canvas_crop">Crop canvas…</string>
+    <string name="crop_left">Left</string>
+    <string name="crop_top">Top</string>
+    <string name="sample_shortcut">Pick a color</string>
+    <string name="engine_failure">Cannot start the desktop engine. Check your installation.</string>
+    <string name="large_edit">The layer or history limit was reached, or the edit is unavailable.</string>
+    <string name="copy_layer">Copy</string>
+</resources>

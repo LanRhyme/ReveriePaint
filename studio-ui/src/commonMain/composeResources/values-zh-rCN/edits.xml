@@ -1,0 +1,22 @@
+<resources>
+    <string name="tip_calligraphy">书法笔尖</string>
+    <string name="tip_spray">喷雾</string>
+    <string name="tip_pigment">颜料混色</string>
+    <string name="image_menu">图像</string>
+    <string name="layer_duplicate">复制图层</string>
+    <string name="layer_merge_down">向下合并</string>
+    <string name="layer_flip_h">水平翻转图层</string>
+    <string name="layer_flip_v">垂直翻转图层</string>
+    <string name="filter_invert">反相</string>
+    <string name="filter_gray">灰度</string>
+    <string name="filter_blur">模糊</string>
+    <string name="canvas_cw">顺时针旋转图像 90°</string>
+    <string name="canvas_ccw">逆时针旋转图像 90°</string>
+    <string name="canvas_crop">裁剪画布…</string>
+    <string name="crop_left">左侧</string>
+    <string name="crop_top">顶部</string>
+    <string name="sample_shortcut">吸取颜色</string>
+    <string name="engine_failure">桌面引擎启动失败，请检查安装文件</string>
+    <string name="large_edit">已达到图层或历史大小限制，或当前无法执行该操作</string>
+    <string name="copy_layer">副本</string>
+</resources>

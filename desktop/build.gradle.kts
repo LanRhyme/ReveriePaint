@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import java.io.File
+import java.util.Properties
+
+plugins {
+    kotlin("jvm")
+    kotlin("plugin.compose")
+    application
+}
+
+kotlin { jvmToolchain(17) }
+
+application {
+    applicationName = "ReveriePaint"
+    mainClass.set("com.reverie.paint.desktop.MainKt")
+    applicationDefaultJvmArgs = listOf("-Dfile.encoding=UTF-8")
+}
+
+val hostWindows = System.getProperty("os.name").startsWith("Windows")
+val mingwHome = providers.gradleProperty("mingwHome").orNull
+val crossWindows = !hostWindows && mingwHome != null
+val windows = hostWindows || crossWindows
+val target = if (windows) "windows-x64" else "linux-x64"
+
+dependencies {
+    implementation(project(":studio-ui"))
+    implementation(project(":document-core"))
+    implementation("org.jetbrains.compose.desktop:desktop-jvm-$target:1.11.1")
+    implementation("org.jetbrains.compose.material3:material3:1.9.0")
+    implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
+    implementation("org.json:json:20240303")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    testImplementation(kotlin("test-junit"))
+}
+
+// Only desktop builds need a C++ compiler. The APK continues using the checked-in Android libraries.
+val cpp = layout.projectDirectory.dir("src/main/cpp")
+val nativeDir = layout.buildDirectory.dir("native/$target")
+val nativeOut = nativeDir.get().dir("out")
+val libraryName = if (windows) "reverie_desktop.dll" else "libreverie_desktop.so"
+val configureDesktopNative by tasks.registering(Exec::class) {
+    inputs.file(cpp.file("CMakeLists.txt"))
+    outputs.file(nativeDir.map { it.file("build.ninja") })
+    commandLine(
+        "cmake", "-S", cpp.asFile, "-B", nativeDir.get().asFile, "-G", "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release", "-DJAVA_HOME=${System.getProperty("java.home")}",
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${nativeOut.asFile}",
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${nativeOut.asFile}",
+    )
+    if (crossWindows) {
+        val tool = file("$mingwHome/bin/x86_64-w64-mingw32").absolutePath
+        args("-DCMAKE_SYSTEM_NAME=Windows", "-DCMAKE_CXX_COMPILER=$tool-clang++", "-DCMAKE_RC_COMPILER=$tool-windres")
+    }
+}
+val buildDesktopNative by tasks.registering(Exec::class) {
+    dependsOn(configureDesktopNative)
+    inputs.dir(cpp)
+    if (windows) {
+        inputs.file("src/main/launcher/Windows.cpp")
+        outputs.file(nativeOut.file("ReveriePaint.exe"))
+    }
+    inputs.files(rootProject.fileTree("app/src/main/cpp") { include("*.h") })
+    outputs.file(nativeOut.file(libraryName))
+    commandLine("cmake", "--build", nativeDir.get().asFile, "--clean-first", "--parallel", "2")
+}
+
+tasks.processResources {
+    dependsOn(buildDesktopNative)
+    from(nativeOut.file(libraryName))
+    from(rootProject.file("art/icon.png"))
+}
+distributions.main {
+    contents {
+        from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
+    }
+}
+tasks.distZip { archiveClassifier.set(target) }
+tasks.distTar { archiveClassifier.set(target) }
+
+// Supply an unpacked runtime explicitly. Ordinary builds never download or redistribute a JRE.
+val expectedOs = if (windows) "Windows" else "Linux"
+val expectedJava = if (windows) "bin/javaw.exe" else "bin/java"
+val runtimeRoot = providers.gradleProperty("desktopRuntime").orElse("").map { path ->
+    require(path.isNotEmpty()) { "Use -PdesktopRuntime=/path/to/an/unpacked/$expectedOs-x64-jre" }
+    val home = File(path)
+    require(home.isAbsolute && home.resolve(expectedJava).isFile && home.resolve("release").isFile) {
+        "Expected an absolute path to an unpacked $expectedOs JRE, including $expectedJava and release"
+    }
+    val metadata = Properties()
+    home.resolve("release").inputStream().use(metadata::load)
+    fun property(key: String) = metadata.getProperty(key).orEmpty().trim('"')
+    require(property("OS_NAME") == expectedOs && property("OS_ARCH") in setOf("amd64", "x86_64")) {
+        "JRE does not match $expectedOs x64"
+    }
+    require((property("JAVA_VERSION").substringBefore('.').toIntOrNull() ?: 0) >= 17) { "Requires Java 17+" }
+    home
+}
+
+tasks.register<Zip>("portableZip") {
+    group = "distribution"
+    description = "Bundle the desktop app with a matching JRE provided via -PdesktopRuntime"
+    dependsOn(buildDesktopNative)
+    archiveBaseName.set("ReveriePaint")
+    archiveClassifier.set("$target-portable")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    into("ReveriePaint") {
+        from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
+        into("lib") {
+            from(tasks.jar)
+            from(configurations.runtimeClasspath)
+        }
+        into("runtime") {
+            from(runtimeRoot)
+            if (!windows) {
+                filesMatching(listOf("bin/*", "lib/jspawnhelper", "lib/jexec")) {
+                    permissions { unix("755") }
+                }
+            }
+        }
+        if (windows) from(nativeOut.file("ReveriePaint.exe")) else {
+            from("src/main/launcher/ReveriePaint") {
+                filePermissions { unix("755") }
+            }
+        }
+    }
+}

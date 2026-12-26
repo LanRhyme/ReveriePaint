@@ -50,19 +50,23 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 
 Android builds use the system zlib for project archives. Keep libz.so out of the prebuilt directories and run `./scripts/check_native_symbols.sh` after refreshing native libraries.
 
-### Shared workspace
+### Windows and Linux desktop preview
 
-The Android app uses the Kotlin Multiplatform module `:workspace-core` for panel layout, drag previews and docking
+The x64 desktop app uses Kotlin Multiplatform, Compose Multiplatform and RevoUI. Android and desktop share viewport transforms and docking in `:workspace-core`, project metadata in `:document-core`, and workspace controls in `:studio-ui`. The desktop host uses its own C++17 raster backend. Android continues to use Krita.
 
-The desktop JVM target runs the same workspace logic and tests, with the desktop app still to come
+With JDK 17, CMake 3.22+, Ninja and a C++17 compiler on your path, run the following from the repository root. On Windows use LLVM-MinGW and `gradlew.bat` in place of `./gradlew`.
 
 ```bash
-./gradlew :workspace-core:desktopTest :workspace-core:testAndroidHostTest
+./gradlew :desktop:run
+./gradlew :workspace-core:desktopTest :document-core:desktopTest :studio-ui:desktopTest :desktop:test
+./gradlew :desktop:distZip
 ```
+
+Open a PNG or JPEG, draw on layers, and save as OpenRaster or a supported static `.revp` project. Complex Krita brushes, animation, infinite canvases and plugins still require Android. See the [desktop guide](docs/architecture/DESKTOP.md) for supported files, portable packages with a JRE, and cross-compilation.
 
 ### Building with RevoUI
 
-The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1 from Maven Central by default, with the version pinned in `app/build.gradle.kts`. Both build modes use the same in-app numeric keypad, continuous corners and toolbar tooltips.
+The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1 from Maven Central by default, with the version pinned in `app/build.gradle.kts` and `studio-ui/build.gradle.kts`. Both build modes use the same in-app numeric keypad, continuous corners and toolbar tooltips.
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central

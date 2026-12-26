@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.DisplayTile
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
+
+/** Engine-thread display cache. Skia copies transfer bytes on install and retains each published bitmap. */
+internal class DesktopTiles {
+    private val rectangles = IntArray(32)
+    private val transfer = ByteArray((SIDE + 2) * (SIDE + 2) * 4)
+    private var frame: List<DisplayTile> = emptyList()
+    private var width = 0
+    private var height = 0
+    private var retry = false
+
+    fun update(w: Int = width, h: Int = height, full: Boolean = false): List<DisplayTile>? {
+        val rebuild = full || retry || w != width || h != height
+        retry = true
+        val count = Core.beginRenderTiles(rectangles, rebuild)
+        check(count >= 0)
+        if (count == 0) {
+            retry = false
+            return null
+        }
+        val columns = (w + SIDE - 1) / SIDE
+        val rows = (h + SIDE - 1) / SIDE
+        val next = List(columns * rows) { index ->
+            val x = (index % columns) * SIDE
+            val y = (index / columns) * SIDE
+            val right = minOf(x + SIDE, w)
+            val bottom = minOf(y + SIDE, h)
+            val left = maxOf(0, x - 1)
+            val top = maxOf(0, y - 1)
+            val end = minOf(right + 1, w)
+            val base = minOf(bottom + 1, h)
+            if (!rebuild && !dirty(count, left, top, end, base)) frame[index] else {
+                val info = ImageInfo(end - left, base - top, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
+                check(Core.renderTile(transfer, left, top, info.width, info.height))
+                val bitmap = Bitmap()
+                check(bitmap.installPixels(info, transfer, info.width * 4))
+                bitmap.setImmutable()
+                DisplayTile(
+                    bitmap.asComposeImageBitmap(), IntOffset(left, top),
+                    Rect(x.toFloat(), y.toFloat(), right.toFloat(), bottom.toFloat()),
+                )
+            }
+        }
+        width = w
+        height = h
+        frame = next
+        retry = false
+        return next
+    }
+
+    private fun dirty(count: Int, left: Int, top: Int, right: Int, bottom: Int): Boolean {
+        var i = 0
+        while (i < count * 4) {
+            val x = rectangles[i]
+            val y = rectangles[i + 1]
+            if (x < right && y < bottom && x + rectangles[i + 2] > left && y + rectangles[i + 3] > top) return true
+            i += 4
+        }
+        return false
+    }
+
+    private companion object {
+        const val SIDE = 512
+    }
+}

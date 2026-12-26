@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.files
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class RecoveryStoreTest {
+    private val directory = Files.createTempDirectory("恢复🌸").toFile()
+
+    @AfterTest
+    fun close() {
+        Core.closeDocument()
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun `live sessions stay private and a closed store leaves a recoverable drawing`() {
+        assertTrue(Core.newDocument(7, 3))
+        RecoveryStore(directory).use { reader ->
+            RecoveryStore(directory).use { writer ->
+                writer.checkpoint()
+                val snapshot = snapshots().single()
+                assertTrue(reader.abandoned().isEmpty())
+                assertTrue(writer.abandoned().isEmpty())
+                assertFailsWith<IOException> { reader.discard(snapshot) }
+                reader.clear()
+                assertTrue(snapshot.exists())
+                assertTrue(Core.newDocument(3, 9))
+                writer.checkpoint()
+                assertEquals(snapshot, snapshots().single())
+            }
+            val copy = reader.abandoned().single()
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(copy))
+            assertEquals(3, Core.info().width)
+            assertEquals(9, Core.info().height)
+            assertTrue(copy.isFile)
+            reader.discard(copy)
+        }
+        assertTrue(directory.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun `newest recovery comes first and clearing one session never removes another`() {
+        assertTrue(Core.newDocument(2, 2))
+        RecoveryStore(directory).use { it.checkpoint() }
+        val older = snapshots().single()
+        Files.setLastModifiedTime(older.toPath(), FileTime.fromMillis(1000))
+        RecoveryStore(directory).use { it.checkpoint() }
+        val newer = snapshots().single { it != older }
+        RecoveryStore(directory).use {
+            it.checkpoint()
+            assertEquals(listOf(newer, older), it.abandoned())
+            it.clear()
+            assertEquals(setOf(older, newer), snapshots().toSet())
+            it.discard(older)
+            it.checkpoint()
+            it.clear()
+        }
+        assertEquals(listOf(newer), snapshots())
+    }
+
+    @Test
+    fun `startup and checkpoint errors can be retried without losing a good copy`() {
+        val root = directory.resolve("state")
+        root.writeText("folder unavailable")
+        assertTrue(Core.newDocument(2, 1))
+        RecoveryStore(root).use {
+            assertFailsWith<IOException> { it.checkpoint() }
+            assertTrue(root.delete())
+            it.checkpoint()
+            val previous = snapshots().single()
+            val bytes = previous.readBytes()
+            Core.closeDocument()
+            assertFailsWith<IOException> { it.checkpoint() }
+            assertContentEquals(bytes, previous.readBytes())
+            assertTrue(Core.newDocument(3, 1))
+            it.checkpoint()
+            assertTrue(DocumentFiles.open(previous))
+            assertEquals(3, Core.info().width)
+        }
+    }
+
+    @Test
+    fun `discard rejects unlisted paths and copies replaced since the recovery prompt`() {
+        val outsider = directory.resolve("work.ora")
+        outsider.writeText("not a checkpoint")
+        assertTrue(Core.newDocument(1, 1))
+        RecoveryStore(directory).use { it.checkpoint() }
+        RecoveryStore(directory).use {
+            val copy = it.abandoned().single()
+            assertFailsWith<IOException> { it.discard(outsider) }
+            copy.appendText("modified")
+            assertFailsWith<IOException> { it.discard(copy) }
+            assertTrue(copy.exists())
+            assertEquals("not a checkpoint", outsider.readText())
+        }
+    }
+
+    @Test
+    fun `only unpublished temporary files in inactive sessions are cleaned up`() {
+        assertTrue(Core.newDocument(1, 1))
+        RecoveryStore(directory).use { reader ->
+            val temporary = RecoveryStore(directory).use { writer ->
+                writer.checkpoint()
+                val pending = snapshots().single().resolveSibling(".reverie-123.tmp")
+                pending.writeText("still writing")
+                assertTrue(reader.abandoned().isEmpty())
+                assertTrue(pending.exists())
+                pending
+            }
+            temporary.writeText("interrupted")
+            val foreign = temporary.resolveSibling("other.tmp")
+            foreign.writeText("keep")
+            val copy = reader.abandoned().single()
+            assertFalse(temporary.exists())
+            assertTrue(foreign.isFile)
+            reader.discard(copy)
+            assertTrue(foreign.isFile)
+        }
+    }
+
+    private fun snapshots() = directory.walkTopDown().filter { it.name == "work.ora" }.toList()
+}

@@ -1,0 +1,12 @@
+<resources>
+    <string name="quick_actions">Quick actions</string>
+    <string name="quick_brushes">Quick brushes</string>
+    <string name="quick_color">Quick color</string>
+    <string name="quick_layers">Quick layers</string>
+    <string name="quick_open_brushes">Open brush library</string>
+    <string name="quick_open_color">Open color editor</string>
+    <string name="quick_open_layers">Open layer controls</string>
+    <string name="quick_shades">Shades and hues</string>
+    <string name="quick_palette">Swatches</string>
+    <string name="quick_no_layers">No layers</string>
+</resources>

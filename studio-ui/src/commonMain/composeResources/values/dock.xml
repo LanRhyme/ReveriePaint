@@ -1,0 +1,12 @@
+<resources>
+    <string name="dock_float">Float</string>
+    <string name="dock_here">Dock here</string>
+    <string name="dock_canvas">Dock canvas</string>
+    <string name="dock_rotate">Switch orientation</string>
+    <string name="dock_hide">Hide panel</string>
+    <string name="dock_restore">Show %1$s</string>
+    <string name="dock_resize">Resize window</string>
+    <string name="dock_reorder">Reorder tabs</string>
+    <string name="dock_join">Add to tab group</string>
+    <string name="dock_move_group">Move group</string>
+</resources>

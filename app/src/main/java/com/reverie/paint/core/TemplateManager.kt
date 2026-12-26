@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import com.reverie.paint.R
+import com.reverie.paint.document.RevpManifest
 import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.model.Project
 import kotlinx.coroutines.Dispatchers
@@ -342,17 +343,13 @@ object TemplateManager {
                 try {
                     val zip = ZipFile(templateFile)
                     zip.use { zf ->
-                        val metaEntry = zf.getEntry("meta.json")
-                        if (metaEntry != null) {
-                            val metaText = zf.getInputStream(metaEntry).bufferedReader().readText()
-                            val json = JSONObject(metaText)
-                            w = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasWidth" else "width", 1080)
-                            h = json.optInt(if (json.optBoolean("infiniteCanvas")) "canvasHeight" else "height", 1920)
-                            dpi = json.optInt("dpi", 300)
-                            layerCount = json.optJSONArray("layers")?.length() ?: 1
-                            isAnimation = json.optJSONArray("layers")?.let { arr ->
-                                (0 until arr.length()).any { arr.optJSONObject(it)?.optBoolean("animated", false) == true }
-                            } ?: false
+                        val manifest = RevpManifest.read(zf)
+                        if (manifest != null) {
+                            w = manifest.width
+                            h = manifest.height
+                            dpi = manifest.dpi
+                            layerCount = manifest.layerCount
+                            isAnimation = manifest.isAnimation
                         }
                         val thumbEntry = zf.getEntry("thumbnail.png")
                             ?: zf.getEntry("preview.png")

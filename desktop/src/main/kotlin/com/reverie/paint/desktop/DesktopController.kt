@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
+import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.readReference
+import com.reverie.paint.model.workspace.DockItem
+import kotlinx.coroutines.*
+import kotlinx.coroutines.swing.Swing
+import com.reverie.paint.model.workspace.Workspace
+import com.reverie.paint.studio.*
+import com.reverie.paint.studio.resources.*
+import java.awt.EventQueue
+import java.awt.Window
+import java.io.File
+import java.io.IOException
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
+import kotlin.math.roundToInt
+
+internal sealed interface Modal {
+    data object New : Modal
+    data object Crop : Modal
+    data object Shortcuts : Modal
+    data object Recent : Modal
+    data object Reference : Modal
+    data object Layouts : Modal
+    data class Recovery(val files: List<File>) : Modal
+    data class DiscardRecovery(val file: File, val previous: Recovery) : Modal
+    data class Unsaved(val proceed: () -> Unit) : Modal
+    data class Replace(val file: File, val write: () -> Unit) : Modal
+}
+
+internal data class FileLabels(
+    val open: String, val save: String, val export: String, val untitled: String, val recovered: String,
+    val reference: String,
+)
+
+internal class DesktopController(
+    val session: DesktopSession,
+    val prefs: DesktopPreferences,
+    private val windowState: WindowState,
+    private val labels: FileLabels,
+    private val exit: () -> Unit,
+) {
+    private val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
+    val state = session.state
+    var owner: Window? = null
+    var modal by mutableStateOf<Modal?>(null)
+    private var choosing = false
+    private var previousPlacement = WindowPlacement.Floating
+    private var settingsFailed = false
+    val name get() = if (session.recovered) labels.recovered else session.source?.name ?: labels.untitled
+    val title get() = if (state.document.modified) "$name *" else name
+    private val blocked get() = modal != null || choosing || session.error != null
+
+    fun key(event: KeyEvent): Boolean {
+        if (blocked) return false
+        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
+            windowState.placement == WindowPlacement.Fullscreen && !session.drawing
+        ) {
+            windowState.placement = previousPlacement
+            return true
+        }
+        return studioKey(state, event, session.drawing, session::cancel, ::execute)
+    }
+
+    fun execute(command: Command) {
+        if (blocked || !state.available(command)) return
+        if (session.drawing && command != Command.Close) return
+        val view = state.viewport
+        when (command) {
+            Command.New -> guard { modal = Modal.New }
+            Command.Open -> choose(command) { open(it) }
+            Command.Recent -> modal = Modal.Recent
+            Command.Reference -> if (!state.reference.loading) choose(command, ::loadReference)
+            Command.Recovery -> recoveryCopies()
+            Command.Copy, Command.Cut, Command.Paste -> session.transfer(command)
+            Command.Save -> save()
+            Command.SaveAs -> save(forceNew = true)
+            Command.Export -> save(export = true)
+            Command.Close -> guard(::close)
+            Command.ZoomIn -> view.zoom(true)
+            Command.ZoomOut -> view.zoom(false)
+            Command.Fit -> view.reset()
+            Command.ActualSize -> view.reset(actual = true)
+            Command.RotateLeft -> view.rotate(false)
+            Command.RotateRight -> view.rotate(true)
+            Command.Mirror -> view.mirror()
+            Command.Crop -> modal = Modal.Crop
+            Command.FullScreen -> {
+                if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = previousPlacement
+                else {
+                    previousPlacement = windowState.placement
+                    windowState.placement = WindowPlacement.Fullscreen
+                }
+            }
+            Command.Layouts -> modal = Modal.Layouts
+            Command.ResetLayout -> state.workspace = Workspace.default()
+            Command.Shortcuts -> modal = Modal.Shortcuts
+            else -> session.command(command)
+        }
+    }
+
+    fun recoveryCopies(startup: Boolean = false) {
+        session.recoveryCopies { copies ->
+            if (copies.isNotEmpty() || !startup) modal = Modal.Recovery(copies)
+        }
+    }
+
+    fun restore(file: File) {
+        modal = null
+        guard { session.open(file, restore = true) }
+    }
+
+    fun open(file: File) {
+        if (blocked || state.busy) return
+        guard { session.open(file.absoluteFile) }
+    }
+
+    private fun guard(proceed: () -> Unit) {
+        session.settled {
+            if (state.document.modified) modal = Modal.Unsaved(proceed) else proceed()
+        }
+    }
+
+    fun save(forceNew: Boolean = false, export: Boolean = false, done: () -> Unit = {}) {
+        val current = session.target
+        if (current != null && !forceNew && !export) {
+            session.save(current, done = done)
+            return
+        }
+        choose(if (export) Command.Export else Command.SaveAs) { file ->
+            val write = { session.save(file, export, done) }
+            if (file.exists()) modal = Modal.Replace(file, write) else write()
+        }
+    }
+
+    private fun choose(command: Command, selected: (File) -> Unit) {
+        // Run after Compose has dismissed the menu or save prompt that opened this dialog.
+        choosing = true
+        state.handHeld = false
+        EventQueue.invokeLater {
+            val file = try {
+                selectFile(command)
+            } catch (failure: Exception) {
+                session.error = SessionError(Res.string.file_error, failure.localizedMessage)
+                null
+            } finally {
+                choosing = false
+            }
+            if (file != null) {
+                prefs.directory = file.parentFile
+                selected(file)
+            }
+        }
+    }
+
+    fun dispose() {
+        tasks.cancel()
+    }
+
+    private fun loadReference(file: File) {
+        val reference = state.reference
+        reference.loading = true
+        tasks.launch {
+            try {
+                val image = withContext(Dispatchers.IO) { readReference(file) }
+                reference.install(file.name, image)
+                val workspace = state.workspace
+                state.workspace = workspace.focus(DockItem.REFERENCE)
+                if (!state.workspace.visible(DockItem.REFERENCE)) {
+                    modal = Modal.Reference
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                session.error = SessionError(Res.string.reference_error, failure.localizedMessage)
+            } finally {
+                reference.loading = false
+            }
+        }
+    }
+
+    private fun selectFile(command: Command): File? {
+        val reference = command == Command.Reference
+        val open = command == Command.Open || reference
+        val export = command == Command.Export
+        val extensions = when {
+            reference -> DocumentFiles.exportExtensions
+            open -> DocumentFiles.openExtensions
+            export -> DocumentFiles.exportExtensions
+            else -> DocumentFiles.projectExtensions
+        }
+        val chooser = JFileChooser(prefs.directory).apply {
+            dialogTitle = when {
+                reference -> labels.reference
+                open -> labels.open
+                export -> labels.export
+                else -> labels.save
+            }
+            isAcceptAllFileFilterUsed = false
+            if (open) fileFilter = FileNameExtensionFilter(
+                extensions.joinToString { "*.$it" }, *extensions.toTypedArray(),
+            ) else {
+                extensions.forEach { addChoosableFileFilter(FileNameExtensionFilter("*.$it", it)) }
+                fileFilter = choosableFileFilters.first()
+                selectedFile = File(currentDirectory, session.source?.nameWithoutExtension ?: labels.untitled)
+            }
+        }
+        val result = if (open) chooser.showOpenDialog(owner) else chooser.showSaveDialog(owner)
+        if (result != JFileChooser.APPROVE_OPTION) return null
+        val file = chooser.selectedFile ?: return null
+        if (!open && file.extension.isEmpty()) {
+            val ext = (chooser.fileFilter as? FileNameExtensionFilter)?.extensions?.first() ?: extensions.first()
+            return File(file.parentFile, "${file.name}.$ext")
+        }
+        if (file.extension.lowercase() in extensions) return file
+        session.error = SessionError(Res.string.invalid_extension, extensions.joinToString { "*.$it" })
+        return null
+    }
+
+    fun layoutFile(title: String, layout: Workspace?) {
+        choosing = true
+        EventQueue.invokeLater {
+            try {
+                val chooser = JFileChooser(prefs.directory).apply {
+                    dialogTitle = title
+                    isAcceptAllFileFilterUsed = false
+                    fileFilter = FileNameExtensionFilter("*.json", "json")
+                    if (layout != null) selectedFile = File(currentDirectory, "ReveriePaint.json")
+                }
+                if (layout == null) {
+                    if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) {
+                        state.workspace = DesktopLayouts.read(chooser.selectedFile)
+                    }
+                } else if (chooser.showSaveDialog(owner) == JFileChooser.APPROVE_OPTION) {
+                    val selected = chooser.selectedFile
+                    val file = if (selected.extension.equals("json", true)) selected else File("${selected.path}.json")
+                    val write = {
+                        try {
+                            DesktopLayouts.write(file, layout)
+                        } catch (failure: IOException) {
+                            session.error = SessionError(Res.string.layout_export_failed, failure.localizedMessage)
+                        }
+                    }
+                    if (file.exists()) modal = Modal.Replace(file, write) else write()
+                }
+            } catch (failure: Exception) {
+                val message = if (layout == null) Res.string.layout_import_failed else Res.string.layout_export_failed
+                session.error = SessionError(message, failure.localizedMessage)
+            } finally {
+                choosing = false
+            }
+        }
+    }
+
+    private fun close() {
+        if (windowState.placement == WindowPlacement.Floating) {
+            prefs.windowWidth = windowState.size.width.value.roundToInt()
+            prefs.windowHeight = windowState.size.height.value.roundToInt()
+        }
+        prefs.maximized = windowState.placement == WindowPlacement.Maximized ||
+            windowState.placement == WindowPlacement.Fullscreen && previousPlacement == WindowPlacement.Maximized
+        try {
+            prefs.save(state)
+        } catch (failure: IOException) {
+            if (!settingsFailed) {
+                settingsFailed = true
+                session.error = SessionError(Res.string.workspace_error, failure.localizedMessage)
+                return
+            }
+        }
+        session.prepareClose(exit)
+    }
+}

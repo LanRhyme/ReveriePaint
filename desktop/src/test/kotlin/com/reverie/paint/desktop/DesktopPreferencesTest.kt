@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.graphics.Color
+import com.reverie.paint.model.workspace.*
+import com.reverie.paint.model.workspace.DockItem.*
+import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.StudioTool
+import java.io.IOException
+import java.nio.file.Files
+import java.util.Properties
+import kotlin.test.*
+
+class DesktopPreferencesTest {
+    private val root = Files.createTempDirectory("reverie-settings-").toFile()
+    private val file = root.resolve("settings.properties")
+
+    @AfterTest fun cleanUp() {
+        root.deleteRecursively()
+    }
+
+    @Test fun restoresEditorWindowAndRecentFilesWithoutDocumentOrInputState() {
+        val state = StudioState().apply {
+            workspace = Workspace.default().hide(BRUSH).copy(locked = true)
+            dark = false
+            tool = StudioTool.Eraser
+            tip = BrushTip.Soft
+            diameter = 325.75f
+            opacity = .32f
+            color = Color(0xFFAA8822)
+            previousColor = Color(0xFF123456)
+            busy = true
+            handHeld = true
+            viewport.pan(25f, 32f)
+        }
+        val files = (0 until 10).map { root.resolve("调色板 #$it=🌈.revp") }
+        val preferences = DesktopPreferences(root).apply {
+            directory = root.resolve("工作图").apply { mkdir() }
+            recent = listOf(files[0]) + files
+            windowWidth = 1560
+            windowHeight = 1080
+            maximized = true
+            save(state)
+        }
+        val loaded = StudioState()
+        val restored = DesktopPreferences(root).apply { restore(loaded) }
+        assertEquals(preferences.directory, restored.directory)
+        assertEquals(files.take(8), preferences.recent)
+        assertEquals(files.take(8), restored.recent)
+        assertEquals(1560, restored.windowWidth)
+        assertEquals(1080, restored.windowHeight)
+        assertTrue(restored.maximized)
+        assertEquals(state.workspace, loaded.workspace)
+        assertFalse(loaded.dark)
+        assertEquals(state.tool, loaded.tool)
+        assertEquals(state.tip, loaded.tip)
+        assertEquals(state.diameter, loaded.diameter)
+        assertEquals(state.opacity, loaded.opacity)
+        assertEquals(state.color, loaded.color)
+        assertEquals(state.previousColor, loaded.previousColor)
+        assertFalse(loaded.busy)
+        assertFalse(loaded.handHeld)
+        assertEquals(0f, loaded.viewport.view.panX)
+    }
+
+    @Test fun unsupportedMobileTabsFloatingWindowsAndRestoreAnchorsAreFilteredEvenWhenLocked() {
+        val mobile = Workspace(
+            main = Tabs(listOf(CANVAS, PLUGINS, BRUSH), PLUGINS),
+            windows = listOf(DockWindow(TIMELINE.single(), DockRect(25f, 40f, 620f, 240f))),
+            locked = true,
+            hidden = listOf(
+                DockSlot(LAYERS.single(), null, listOf(PLUGINS, BRUSH, CANVAS), index = 2),
+                DockSlot(QUICK_OKLCH.single(), null),
+            ),
+        )
+        val values = Properties().apply {
+            setProperty("version", "1")
+            setProperty("workspace", WorkspaceCodec.encode(mobile))
+        }
+        file.writer().use { values.store(it, null) }
+        val state = StudioState()
+        DesktopPreferences(root).restore(state)
+        val restored = state.workspace
+        assertTrue(restored.locked)
+        assertEquals(Tabs(listOf(CANVAS, BRUSH)), restored.main)
+        assertTrue(restored.windows.isEmpty())
+        val slot = restored.hidden.single()
+        assertEquals(LAYERS, slot.item)
+        assertEquals(listOf(BRUSH, CANVAS), slot.neighbours)
+        assertEquals(1, slot.index)
+        assertEquals(restored, restored.forDesktop())
+        assertEquals(restored, WorkspaceCodec.decode(WorkspaceCodec.encode(restored)))
+    }
+
+    @Test fun malformedFieldsFallBackIndividually() {
+        file.writeText("""
+            version=1
+            workspace=bad
+            tool=Missing
+            tip=Soft
+            dark=false
+            color=invalid
+            diameter=NaN
+            opacity=Infinity
+            width=-1
+            height=2147483647
+            maximized=unknown
+            directory=relative
+            recent.0=relative
+        """.trimIndent())
+        val state = StudioState().apply { workspace = Workspace(CANVAS.single()) }
+        val preferences = DesktopPreferences(root).apply { restore(state) }
+        assertEquals(Workspace.default(), state.workspace)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertEquals(BrushTip.Soft.diameter, state.diameter)
+        assertEquals(1f, state.opacity)
+        assertFalse(state.dark)
+        assertEquals(StudioState().color, state.color)
+        assertEquals(1280, preferences.windowWidth)
+        assertEquals(830, preferences.windowHeight)
+        assertFalse(preferences.maximized)
+        assertNull(preferences.directory)
+        assertTrue(preferences.recent.isEmpty())
+    }
+
+    @Test fun absentUnknownCorruptAndOversizedSettingsLeaveDefaultsIntact() {
+        val preferences = DesktopPreferences(root)
+        val state = StudioState()
+        preferences.restore(state)
+        assertFalse(file.exists())
+        for (invalid in listOf(
+            "version=2\ndark=false",
+            "version=1\ndark=false\ntool=\\uZZZZ",
+            "version=1\ndark=false\n#" + "x".repeat(128 * 1024),
+        )) {
+            file.writeText(invalid)
+            preferences.restore(state)
+            assertTrue(state.dark)
+            assertEquals(Workspace.default(), state.workspace)
+        }
+    }
+
+    @Test fun repeatedWritesReplaceSettingsAndAnInvalidTargetRaisesAnIoError() {
+        val state = StudioState()
+        val preferences = DesktopPreferences(root)
+        preferences.save(state)
+        state.dark = false
+        preferences.save(state)
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+        val loaded = StudioState()
+        DesktopPreferences(root).restore(loaded)
+        assertFalse(loaded.dark)
+        val before = file.readBytes()
+        assertFailsWith<IOException> { DesktopPreferences(file).save(state) }
+        assertContentEquals(before, file.readBytes())
+    }
+}

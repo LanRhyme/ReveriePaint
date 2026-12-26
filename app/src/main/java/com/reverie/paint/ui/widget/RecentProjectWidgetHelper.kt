@@ -8,13 +8,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.glance.appwidget.updateAll
+import com.reverie.paint.R
 import com.reverie.paint.core.projectThumbnail
+import com.reverie.paint.document.RevpManifest
 import com.reverie.paint.model.Project
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import com.reverie.paint.R
-import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -147,23 +147,19 @@ object RecentProjectWidgetHelper {
         if (ext == "revp" || ext == "kra") {
             try {
                 ZipFile(f).use { zip ->
-                    val metaEntry = zip.getEntry("meta.json")
-                    if (metaEntry != null) {
-                        val text = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
-                        val json = JSONObject(text)
-                        infinitePreview = json.optBoolean("infiniteCanvas")
-                        w = json.optInt(if (infinitePreview) "canvasWidth" else "width", 1080)
-                        h = json.optInt(if (infinitePreview) "canvasHeight" else "height", 1920)
-                        dpi = json.optInt("dpi", 300)
-                        strokes = json.optInt("strokeCount", 0)
-                        elapsed = json.optLong("elapsedSeconds", 0L)
-                        colorModeStr = json.optString("colorMode", "RGB 8-bit")
-                        layerCount = json.optJSONArray("layers")?.length() ?: 1
-                        selectedLayerIndex = json.optInt("selectedLayerIndex", -1)
-                        masterPath = json.optString("masterFilePath", "")
-                        isAnimation = json.optJSONArray("layers")?.let { arr ->
-                            (0 until arr.length()).any { arr.optJSONObject(it)?.optBoolean("animated", false) == true }
-                        } ?: false
+                    val manifest = RevpManifest.read(zip)
+                    if (manifest != null) {
+                        infinitePreview = manifest.infiniteCanvas
+                        w = manifest.width
+                        h = manifest.height
+                        dpi = manifest.dpi
+                        strokes = manifest.strokeCount
+                        elapsed = manifest.elapsedSeconds
+                        colorModeStr = manifest.colorMode
+                        layerCount = manifest.layerCount
+                        selectedLayerIndex = manifest.json.optInt("selectedLayerIndex", -1)
+                        masterPath = manifest.masterFilePath
+                        isAnimation = manifest.isAnimation
                     }
                     val prevEntry = zip.getEntry("thumbnail.png") ?: zip.getEntry("preview.png")
                     if (prevEntry != null) {
