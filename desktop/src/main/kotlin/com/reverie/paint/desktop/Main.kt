@@ -187,6 +187,17 @@ internal fun DesktopDialogs(controller: DesktopController) {
             dismiss()
             session.resize(it)
         }
+        is Modal.Tone -> {
+            val preview = dialog.preview
+            StudioToneDialog(
+                session.state, preview.image, preview::request,
+                apply = {
+                    dismiss()
+                    session.adjust(preview.original, it)
+                },
+                dismiss = dismiss,
+            )
+        }
         Modal.Crop -> CanvasDialog(session.state.document, dismiss) { area, _ ->
             dismiss()
             session.crop(area.x, area.y, area.width, area.height)

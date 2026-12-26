@@ -72,6 +72,7 @@ enum class Command(
     MergeDown("layer_merge_down", Res.string.layer_merge_down, "Ctrl+E"),
     FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
+    Tone("filter_curves", Res.string.tones_title, "Ctrl+M"),
     Invert("filter_invert", Res.string.filter_invert, "Ctrl+I"),
     Grayscale("filter_desaturate", Res.string.filter_gray),
     Blur("filter_blur", Res.string.filter_blur),
@@ -218,7 +219,7 @@ class StudioState {
         Command.Redo -> document.canRedo
         Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
             document.editable && document.current?.alphaLocked == false
-        Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
+        Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
         Command.Animation -> document.layers.any { it.visible }
         Command.Deselect -> document.selection != null
         Command.MergeDown -> document.editable &&

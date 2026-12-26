@@ -49,7 +49,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import java.util.Locale
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,7 +114,6 @@ import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
 
 data class FilterItemDef(
@@ -468,55 +466,8 @@ internal fun FiltersPage(
 // Real Interactive 2D Curves Graph Component (Steffen Monotone Cubic Spline)
 // ---------------------------------------------------------------------------
 
-internal fun evaluateSteffenSpline(points: List<Offset>, curX: Float): Float {
-    val sorted = points.sortedBy { it.x }.distinctBy { (it.x * 10f).roundToInt() }
-    if (sorted.isEmpty()) return curX.coerceIn(0f, 255f)
-    if (sorted.size == 1) return sorted[0].y.coerceIn(0f, 255f)
-    if (curX <= sorted.first().x) return sorted.first().y.coerceIn(0f, 255f)
-    if (curX >= sorted.last().x) return sorted.last().y.coerceIn(0f, 255f)
+internal fun evaluateSteffenSpline(points: List<Offset>, curX: Float): Float =
+    com.reverie.paint.studio.evaluateSteffenSpline(points, curX)
 
-    val n = sorted.size
-    val x = FloatArray(n) { sorted[it].x.coerceIn(0f, 255f) }
-    val y = FloatArray(n) { sorted[it].y.coerceIn(0f, 255f) }
-    val h = FloatArray(n - 1) { x[it + 1] - x[it] }
-    val d = FloatArray(n - 1) { if (h[it] != 0f) (y[it + 1] - y[it]) / h[it] else 0f }
-
-    val m = FloatArray(n)
-    m[0] = d[0]
-    m[n - 1] = d[n - 2]
-    for (i in 1 until n - 1) {
-        val hSum = h[i - 1] + h[i]
-        val p = if (hSum != 0f) (d[i - 1] * h[i] + d[i] * h[i - 1]) / hSum else 0f
-        if (d[i - 1] * d[i] <= 0f) {
-            m[i] = 0f
-        } else {
-            val s = if (d[i] >= 0f) 1f else -1f
-            m[i] = s * minOf(kotlin.math.abs(d[i - 1]), kotlin.math.abs(d[i]), 0.5f * kotlin.math.abs(p))
-        }
-    }
-
-    var seg = 0
-    while (seg < n - 2 && curX > x[seg + 1]) {
-        seg++
-    }
-    val segH = h[seg]
-    val t = if (segH != 0f) (curX - x[seg]) / segH else 0f
-    val t2 = t * t
-    val t3 = t2 * t
-    val h00 = 2f * t3 - 3f * t2 + 1f
-    val h10 = t3 - 2f * t2 + t
-    val h01 = -2f * t3 + 3f * t2
-    val h11 = t3 - t2
-    val valY = h00 * y[seg] + h10 * segH * m[seg] + h01 * y[seg + 1] + h11 * segH * m[seg + 1]
-    return valY.coerceIn(0f, 255f)
-}
-
-internal fun calculateMonotoneCubicSplineLUT(points: List<Offset>): ByteArray {
-    val lut = ByteArray(256)
-    for (i in 0..255) {
-        val y = evaluateSteffenSpline(points, i.toFloat())
-        lut[i] = y.roundToInt().coerceIn(0, 255).toByte()
-    }
-    return lut
-}
-
+internal fun calculateMonotoneCubicSplineLUT(points: List<Offset>): ByteArray =
+    com.reverie.paint.studio.calculateMonotoneCubicSplineLUT(points)

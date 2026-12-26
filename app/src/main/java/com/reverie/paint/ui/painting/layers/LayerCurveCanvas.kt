@@ -3,10 +3,12 @@ package com.reverie.paint.ui.painting.layers
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import com.reverie.paint.studio.SteffenSpline
 import top.reverienook.revo.ui.RevoCurveEditor
 import top.reverienook.revo.ui.RevoCurveReference
 import top.reverienook.revo.ui.RevoCurveStyle
@@ -22,11 +24,13 @@ internal fun LayerCurveCanvas(
     onCurveChanged: () -> Unit,
     modifier: Modifier,
 ) = key(activeChannel) {
+    val active = remember(points.toList()) { SteffenSpline(points) }
     val references = (0..3).mapNotNull { channel ->
         if (channel == activeChannel) return@mapNotNull null
         val other = channelPoints[channel] ?: return@mapNotNull null
         val color = curveChannelColor(channel).copy(alpha = if (channel == 0) 0.25f else 0.35f)
-        RevoCurveReference(color) { x -> evaluateSteffenSpline(other, x * 255f) / 255f }
+        val curve = remember(other.toList()) { SteffenSpline(other) }
+        RevoCurveReference(color) { x -> curve.evaluate(x * 255f) / 255f }
     }
     RevoCurveEditor(
         points = points.map { it / 255f },
@@ -43,7 +47,7 @@ internal fun LayerCurveCanvas(
         color = curveChannelColor(activeChannel),
         selectedIndex = selectedIndex,
         onSelectionChange = onSelect,
-        evaluate = { x -> evaluateSteffenSpline(points, x * 255f) / 255f },
+        evaluate = { x -> active.evaluate(x * 255f) / 255f },
         references = references,
     )
 }

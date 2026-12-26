@@ -323,6 +323,14 @@ internal class DesktopSession(
         }
     }
 
+    fun tonePreview(onFailure: (Throwable) -> Unit) =
+        DesktopTonePreview(state.document, engine, ::publish, onFailure)
+
+    fun adjust(original: StudioDocument, tone: StudioTone) = edit(true) {
+        // Target only the settled document and layer shown in the dialog.
+        workerDocument == original && Core.applyTone(tone.table(), tone.luminance, tone.opacity)
+    }
+
     fun crop(x: Int, y: Int, width: Int, height: Int) = edit(true) { Core.cropCanvas(x, y, width, height) }
 
     fun resize(plan: Resize) = edit(true) {

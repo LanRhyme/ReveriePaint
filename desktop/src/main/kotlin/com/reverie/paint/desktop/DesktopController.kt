@@ -40,6 +40,7 @@ internal sealed interface Modal {
     data object Shortcuts : Modal
     data object Recent : Modal
     data object Reference : Modal
+    class Tone(val preview: DesktopTonePreview) : Modal
     data class Preview(val book: Flipbook) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
@@ -65,7 +66,13 @@ internal class DesktopController(
     private val previewIO = Dispatchers.IO.limitedParallelism(2)
     val state = session.state
     var owner: Window? = null
-    var modal by mutableStateOf<Modal?>(null)
+    private var activeModal by mutableStateOf<Modal?>(null)
+    var modal: Modal?
+        get() = activeModal
+        set(value) {
+            if (activeModal !== value) (activeModal as? Modal.Tone)?.preview?.close()
+            activeModal = value
+        }
     var choosing by mutableStateOf(false)
         private set
     private var previousPlacement = WindowPlacement.Floating
@@ -112,6 +119,14 @@ internal class DesktopController(
             Command.RotateLeft -> view.rotate(false)
             Command.RotateRight -> view.rotate(true)
             Command.Mirror -> view.mirror()
+            Command.Tone -> session.settled {
+                if (state.document.editable) {
+                    modal = Modal.Tone(session.tonePreview { failure ->
+                        modal = null
+                        session.error = SessionError(Res.string.engine_rejected, failure)
+                    })
+                }
+            }
             Command.Crop -> session.settled { modal = Modal.Crop }
             Command.ResizeImage, Command.ResizeCanvas -> session.settled {
                 modal = Modal.Size(canvas = command == Command.ResizeCanvas)
@@ -204,6 +219,7 @@ internal class DesktopController(
     }
 
     fun dispose() {
+        modal = null
         tasks.cancel()
     }
 

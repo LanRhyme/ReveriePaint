@@ -259,40 +259,8 @@ fun CompactColorPickerDialog(
     )
 }
 
-internal fun generateGradientLUTFromStops(stops: List<CustomGradStop>, reverse: Boolean): IntArray {
-    val sorted = stops.sortedBy { it.pos }
-    val lut = IntArray(256)
-    if (sorted.isEmpty()) {
-        for (i in 0..255) lut[i] = (0xFF shl 24) or (i shl 16) or (i shl 8) or i
-        return lut
-    }
-    for (i in 0..255) {
-        val t = if (reverse) (255 - i) / 255f else i / 255f
-        val col = when {
-            t <= sorted.first().pos -> sorted.first().color
-            t >= sorted.last().pos -> sorted.last().color
-            else -> {
-                val idx = sorted.indexOfFirst { it.pos >= t }.coerceAtLeast(1)
-                val s0 = sorted[idx - 1]
-                val s1 = sorted[idx]
-                val span = s1.pos - s0.pos
-                val factor = if (span > 0f) (t - s0.pos) / span else 0f
-                Color(
-                    red = s0.color.red + factor * (s1.color.red - s0.color.red),
-                    green = s0.color.green + factor * (s1.color.green - s0.color.green),
-                    blue = s0.color.blue + factor * (s1.color.blue - s0.color.blue),
-                    alpha = s0.color.alpha + factor * (s1.color.alpha - s0.color.alpha),
-                )
-            }
-        }
-        val a = (col.alpha * 255).toInt().coerceIn(0, 255)
-        val r = (col.red * 255).toInt().coerceIn(0, 255)
-        val g = (col.green * 255).toInt().coerceIn(0, 255)
-        val b = (col.blue * 255).toInt().coerceIn(0, 255)
-        lut[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
-    }
-    return lut
-}
+internal fun generateGradientLUTFromStops(stops: List<CustomGradStop>, reverse: Boolean): IntArray =
+    com.reverie.paint.studio.generateGradientLUTFromStops(stops, reverse, { it.pos }, { it.color })
 
 @Composable
 internal fun CustomGradientEditor(
@@ -842,4 +810,3 @@ internal fun CustomGradientEditor(
 // ---------------------------------------------------------------------------
 // Filter Adjust Page (All Filter Controls)
 // ---------------------------------------------------------------------------
-

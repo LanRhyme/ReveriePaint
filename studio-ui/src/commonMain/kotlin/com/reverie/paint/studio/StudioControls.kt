@@ -343,7 +343,7 @@ fun StudioTopBar(
             CommandMenu(
                 stringResource(Res.string.image_menu), state,
                 listOf(
-                    Command.Invert, Command.Grayscale, Command.Blur, Command.CanvasCW, Command.CanvasCCW,
+                    Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.CanvasCW, Command.CanvasCCW,
                     Command.ResizeImage, Command.ResizeCanvas, Command.Crop,
                 ), onCommand,
             )

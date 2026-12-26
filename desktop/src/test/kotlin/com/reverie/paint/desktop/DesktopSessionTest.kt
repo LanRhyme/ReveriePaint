@@ -135,6 +135,66 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun previewUsesLatestRequestAndOnlyApplyTouchesPixelsAndHistory() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color(0xff335566)
+            down(3f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        val initial = state.document
+        val original = pixel(3, 4)
+        assertEquals(0xff335566.toInt(), original)
+        event { controller.execute(Command.Tone) }
+        waitForIo()
+        val preview = assertIs<Modal.Tone>(controller.modal).preview
+        val threshold = StudioTone.threshold(180)
+        event {
+            repeat(150) { preview.request(StudioTone.threshold(it + 1)) }
+            preview.request(threshold)
+        }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            var ready = false
+            event { ready = preview.image != null || session.error != null }
+            if (ready) break
+            Thread.sleep(5)
+        }
+        assertNull(session.error)
+        val filtered = assertNotNull(preview.image).toPixelMap()[3, 4].toArgb()
+        assertEquals(Color.Black.toArgb(), filtered)
+        assertEquals(original, pixel(3, 4))
+        assertEquals(initial, state.document)
+        event {
+            preview.request(StudioTone())
+            controller.modal = null
+        }
+        edit { command(Command.Undo) }
+        assertNull(preview.image)
+        assertFalse(state.document.modified)
+        edit { command(Command.Redo) }
+        event { session.adjust(state.document, threshold) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(filtered, pixel(3, 4))
+        edit { command(Command.Undo) }
+        assertEquals(original, pixel(3, 4))
+    }
+
+    @Test
+    fun staleColorAdjustmentCannotModifyAReplacementLayer() {
+        val old = state.document
+        edit { command(Command.AddLayer) }
+        event { session.adjust(old, StudioTone.threshold(128)) }
+        waitForIo()
+        assertNotNull(session.error)
+        event { session.error = null }
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+    }
+
+    @Test
     fun stampSelectionIsCapturedOnPressAndWorksWithEraserUndoAndMirror() {
         val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 0f)
         val batch = StampImport.prepare(listOf(tip))
