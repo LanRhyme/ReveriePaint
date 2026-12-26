@@ -24,6 +24,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
+import java.awt.EventQueue
 import java.io.File
 import kotlin.test.*
 
@@ -34,6 +35,13 @@ class DesktopStudioSceneTest {
     @Test fun widescreenDarkWorkspace() = verifyWindow(1280, 800, 1f, true)
 
     private fun verifyWindow(width: Int, height: Int, scale: Float, dark: Boolean) {
+        // Compose effects use Dispatchers.Main (Swing). Drive layout and input on that same thread.
+        val test = java.util.concurrent.FutureTask { renderWindow(width, height, scale, dark) }
+        EventQueue.invokeAndWait(test)
+        test.get()
+    }
+
+    private fun renderWindow(width: Int, height: Int, scale: Float, dark: Boolean) {
         val state = StudioState().apply {
             this.dark = dark
             document = StudioDocument(

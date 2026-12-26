@@ -37,7 +37,7 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
     LaunchedEffect(document.active, document.layers.size) {
         if (current != null) {
             val at = document.layers.lastIndex - document.active
-            if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.scrollToItem(at)
+            if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {

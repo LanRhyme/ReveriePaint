@@ -259,7 +259,7 @@ private fun LayerControls(
 
     LaunchedEffect(active, doc.layers.size) {
         val at = doc.layers.lastIndex - active
-        if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.scrollToItem(at)
+        if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
     }
     Column(
         Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 8.dp),
