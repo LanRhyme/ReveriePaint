@@ -51,6 +51,7 @@ fun StudioWorkspace(
                 DockItem.QUICK_ACTION -> StudioQuickActions(state, onCommand)
                 DockItem.QUICK_BRUSH -> StudioQuickBrushes(state, flow)
                 DockItem.QUICK_COLOR -> StudioQuickColor(state)
+                DockItem.QUICK_OKLCH -> StudioOklch(state)
                 DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
                 DockItem.CANVAS -> StudioCanvas(state, input, tiles)
                 else -> Unit

@@ -141,6 +141,7 @@ private val panelTitles = mapOf(
     DockItem.QUICK_ACTION to Res.string.quick_actions,
     DockItem.QUICK_BRUSH to Res.string.quick_brushes,
     DockItem.QUICK_COLOR to Res.string.quick_color,
+    DockItem.QUICK_OKLCH to Res.string.quick_oklch,
     DockItem.QUICK_LAYER to Res.string.quick_layers,
 )
 

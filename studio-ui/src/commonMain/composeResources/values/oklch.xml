@@ -1,0 +1,16 @@
+<resources>
+    <string name="quick_oklch">OKLCH color</string>
+    <string name="oklch_slice">Slice</string>
+    <string name="oklch_wheel">Wheel</string>
+    <string name="oklch_sliders">Sliders</string>
+    <string name="oklch_slice_description">Lightness and chroma at a fixed hue</string>
+    <string name="oklch_wheel_description">Hue and relative chroma at fixed lightness</string>
+    <string name="oklch_lightness">Lightness</string>
+    <string name="oklch_chroma">Chroma</string>
+    <string name="oklch_hue">Hue</string>
+    <string name="oklch_clipped">Clipped to sRGB</string>
+    <string name="oklch_backspace">Backspace</string>
+    <string name="oklch_clear">Clear value</string>
+    <string name="oklch_left">Move cursor left</string>
+    <string name="oklch_right">Move cursor right</string>
+</resources>

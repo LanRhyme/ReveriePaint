@@ -1,0 +1,16 @@
+<resources>
+    <string name="quick_oklch">OKLCH 调色</string>
+    <string name="oklch_slice">切片</string>
+    <string name="oklch_wheel">色轮</string>
+    <string name="oklch_sliders">滑块</string>
+    <string name="oklch_slice_description">恒定色相下的明度与彩度</string>
+    <string name="oklch_wheel_description">恒定明度下的色相与相对彩度</string>
+    <string name="oklch_lightness">明度</string>
+    <string name="oklch_chroma">彩度</string>
+    <string name="oklch_hue">色相</string>
+    <string name="oklch_clipped">已裁切至 sRGB</string>
+    <string name="oklch_backspace">退格</string>
+    <string name="oklch_clear">清除数值</string>
+    <string name="oklch_left">光标左移</string>
+    <string name="oklch_right">光标右移</string>
+</resources>

@@ -7,7 +7,6 @@ package com.reverie.paint.model
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
@@ -191,7 +190,7 @@ data class OklchColor(
 
         fun toHex(l: Float, c: Float, h: Float, clip: Boolean = true): String {
             val rgb = toRgbInt(l, c, h, clip)
-            return "#%06X".format(rgb and 0xFFFFFF)
+            return "#" + (rgb and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
         }
 
         private fun srgbToLinear(c: Float): Float {

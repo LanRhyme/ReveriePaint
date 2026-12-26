@@ -80,6 +80,7 @@ class DesktopPreferencesTest {
             locked = true,
             hidden = listOf(
                 DockSlot(LAYERS.single(), null, listOf(PLUGINS, BRUSH, CANVAS), index = 2),
+                DockSlot(MIXING.single(), null),
                 DockSlot(QUICK_OKLCH.single(), null),
             ),
         )
@@ -94,7 +95,8 @@ class DesktopPreferencesTest {
         assertTrue(restored.locked)
         assertEquals(Tabs(listOf(CANVAS, BRUSH)), restored.main)
         assertTrue(restored.windows.isEmpty())
-        val slot = restored.hidden.single()
+        assertEquals(listOf(LAYERS, QUICK_OKLCH), restored.hidden.map { it.item })
+        val slot = restored.hidden.first()
         assertEquals(LAYERS, slot.item)
         assertEquals(listOf(BRUSH, CANVAS), slot.neighbours)
         assertEquals(1, slot.index)
