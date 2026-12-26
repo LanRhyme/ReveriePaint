@@ -7,19 +7,15 @@ import com.reverie.paint.studio.StudioPalettes
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.nio.channels.FileChannel
-import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
-import java.nio.file.StandardOpenOption.CREATE
-import java.nio.file.StandardOpenOption.WRITE
 import java.util.Properties
 
 /** Changes to user swatches are independent of window settings, even across application instances. */
 internal class DesktopPaletteStore(directory: File) {
     private val file = directory.resolve("palettes.properties")
-    private val guard = directory.resolve("palettes.lock").toPath()
+    private val guard = directory.resolve("palettes.lock")
     private var loaded: List<StudioPalette> = emptyList()
 
     fun restore(target: StudioPalettes) {
@@ -64,48 +60,16 @@ internal class DesktopPaletteStore(directory: File) {
 
     fun save(source: StudioPalettes) {
         if (source.users == loaded) return
-        // Lock a sibling because replacing the library atomically changes the file object.
-        try {
-            FileChannel.open(guard, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
-                val lock = channel.tryLock() ?: throw IOException("Palette library is busy")
-                lock.use { mergeAndSave(source, read()) }
-            }
-        } catch (busy: OverlappingFileLockException) {
-            throw IOException("Palette library is busy", busy)
+        withLibraryLock(guard) {
+            val disk = read()
+            val result = mergeLibrary(
+                loaded, disk, source.users, source.selectedId, StudioPalettes.MAX_PALETTES,
+                StudioPalette::id, { entry, id -> entry.copy(id = id) },
+            )
+            if (result.items != disk) write(result.items)
+            loaded = result.items
+            if (source.users != loaded) source.restore(loaded, result.selectedId, source.recent)
         }
-    }
-
-    private fun mergeAndSave(source: StudioPalettes, disk: List<StudioPalette>) {
-        val before = loaded.associateBy { it.id }
-        val saved = disk.associateBy { it.id }
-        val local = source.users.associateBy { it.id }
-        val ids = saved.keys + local.keys
-        var selected = source.selectedId
-        val merged = mutableListOf<StudioPalette>()
-        var serial = 0
-        for (id in ids) {
-            val remote = saved[id]
-            val current = local[id]
-            when {
-                remote == current || current == before[id] -> remote?.let(merged::add)
-                remote == before[id] -> current?.let(merged::add)
-                // An edit survives a concurrent deletion. Keep both divergent edits, including when
-                // two instances independently assigned the same ID to different new palettes.
-                current == null -> merged.add(checkNotNull(remote))
-                remote == null -> merged.add(current)
-                else -> {
-                    merged.add(remote)
-                    var free: String
-                    do { free = "palette_${++serial}" } while (free in ids || free in before)
-                    merged.add(current.copy(id = free))
-                    if (selected == id) selected = free
-                }
-            }
-        }
-        if (merged.size > StudioPalettes.MAX_PALETTES) throw IOException("Palette count exceeds the limit")
-        if (merged != disk) write(merged)
-        loaded = merged
-        if (source.users != merged) source.restore(merged, selected, source.recent)
     }
 
     private fun write(users: List<StudioPalette>) {

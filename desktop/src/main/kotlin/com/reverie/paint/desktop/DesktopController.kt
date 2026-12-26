@@ -9,9 +9,11 @@ import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
-import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.desktop.files.readReference
 import com.reverie.paint.desktop.files.readRecentPreview
+import com.reverie.paint.desktop.files.readTips
+import com.reverie.paint.desktop.files.writeTip
+import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.workspace.DockItem
 import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
@@ -67,7 +69,7 @@ internal class DesktopController(
     val name get() = if (session.recovered) labels.recovered else session.source?.name ?: labels.untitled
     val title get() = if (state.document.modified) "$name *" else name
     private val blocked get() = modal != null || choosing || session.error != null ||
-        state.palettes.managing || state.editingGradient
+        state.palettes.managing || state.editingGradient || state.stamps.managing
 
     fun key(event: KeyEvent): Boolean {
         if (blocked) return false
@@ -200,7 +202,7 @@ internal class DesktopController(
 
     fun paletteFile(title: String, extract: Boolean = false, palette: ExportPalette? = null) {
         val formats = if (extract) DocumentFiles.exportExtensions else listOf("gpl")
-        colorFile(title, formats, palette != null, { transferPalette(it, palette) }) { result ->
+        assetFile(title, formats, palette != null, { transferPalette(it, palette) }) { result ->
             if (result != null && !state.palettes.create(result.name, result.colors)) {
                 session.error = SessionError(Res.string.palettes_full)
             }
@@ -212,7 +214,7 @@ internal class DesktopController(
             session.error = SessionError(Res.string.ggr_export_limit)
             return
         }
-        colorFile(title, listOf("ggr"), stops != null, { file ->
+        assetFile(title, listOf("ggr"), stops != null, { file ->
             if (stops == null) readGradient(file) else {
                 writeGradient(file, stops)
                 null
@@ -222,11 +224,32 @@ internal class DesktopController(
         }
     }
 
-    private fun <T> colorFile(
+    fun stampFile(title: String, stamp: StudioStamp? = null) {
+        val tip = stamp?.let(prefs.stampStore::export)
+        if (stamp != null && tip == null) {
+            session.error = SessionError(Res.string.tip_missing)
+            return
+        }
+        val extensions = if (tip == null) listOf("gbr", "png", "abr") else listOf("gbr")
+        assetFile(title, extensions, tip != null, { file ->
+            if (tip == null) StampImport.prepare(readTips(file)) else {
+                writeTip(file, tip)
+                null
+            }
+        }) { batch ->
+            if (batch != null) {
+                if (prefs.stampStore.install(state.stamps, batch)) {
+                    state.tool = StudioTool.Brush
+                } else session.error = SessionError(Res.string.tip_count_exceeded)
+            }
+        }
+    }
+
+    private fun <T> assetFile(
         title: String, formats: List<String>, save: Boolean, transfer: (File) -> T, complete: (T) -> Unit,
     ) {
         if (state.busy || choosing || modal != null) return
-        chooseFile({ colorFileChooser(owner, prefs.directory, title, formats, save) }) { file ->
+        chooseFile({ assetChooser(owner, prefs.directory, title, formats, save) }) { file ->
             val perform = {
                 state.busy = true
                 tasks.launch {

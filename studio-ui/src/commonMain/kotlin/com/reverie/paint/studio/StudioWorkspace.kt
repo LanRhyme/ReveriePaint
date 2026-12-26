@@ -89,10 +89,16 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
         if (doc.current != null && !doc.editable) {
             label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
         } else {
-            val tool = if (state.tool == StudioTool.Brush) state.tip.title else state.tool.title
+            val tool = when (state.tool) {
+                StudioTool.Brush -> state.stamps.current?.name ?: stringResource(state.tip.title)
+                StudioTool.Eraser -> listOfNotNull(
+                    stringResource(state.tool.title), state.stamps.current?.name,
+                ).joinToString(" · ")
+                else -> stringResource(state.tool.title)
+            }
             val description = when (state.tool) {
                 StudioTool.Brush, StudioTool.Eraser, StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse ->
-                    stringResource(tool) + "   " + state.diameterText
+                    tool + "   " + state.diameterText
                 StudioTool.Liquify -> stringResource(state.liquify.mode.title) + "   " + state.liquify.sizeText
                 StudioTool.LinearGradient, StudioTool.RadialGradient ->
                     state.gradient.title() + "   " + stringResource(
@@ -102,7 +108,7 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
                             else -> Res.string.gradient_to_color
                         },
                     )
-                else -> stringResource(tool)
+                else -> tool
             }
             label(description, Modifier.weight(1f))
         }

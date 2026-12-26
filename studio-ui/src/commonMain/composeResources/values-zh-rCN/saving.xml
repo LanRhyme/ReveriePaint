@@ -1,5 +1,7 @@
 <resources>
     <string name="file_issue_changed">磁盘上的文件已发生变化，请另存为其他文件以保留两个版本</string>
-    <string name="settings_issue">工作区、色板或其他偏好保存失败。取消后可以继续编辑或在退出前导出色板</string>
+    <string name="settings_issue">工作区、色板、笔尖或其他偏好保存失败。取消后可以继续编辑或在退出前导出素材</string>
     <string name="settings_close">仍然关闭</string>
+    <string name="tip_missing">无法读取这个笔尖，请重新导入或选择内置笔刷</string>
+    <string name="tip_count_exceeded">完整导入这份笔尖集会超过 64 个笔尖，请先移除部分笔尖</string>
 </resources>

@@ -55,7 +55,7 @@ fun main(args: Array<String>) {
             stringResource(Res.string.layer_import), stringResource(Res.string.flipbook_export),
         )
         val session = remember {
-            DesktopSession(state, layer, background, copy) { file ->
+            DesktopSession(state, layer, background, copy, tipMask = preferences.stampStore::mask) { file ->
                 preferences.recent = listOf(file) + preferences.recent
                 preferences.directory = file.parentFile
             }
@@ -107,7 +107,19 @@ internal fun DesktopDialogs(controller: DesktopController) {
         StudioMessage(stringResource(failure.title), message) { session.error = null }
         return
     }
-    if (session.state.editingGradient && controller.modal == null && !session.state.busy && !controller.choosing) {
+    val canEdit = controller.modal == null && !session.state.busy && !controller.choosing
+    if (canEdit && session.state.stamps.managing) {
+        val read = stringResource(Res.string.stamps_import)
+        val write = stringResource(Res.string.stamps_export)
+        StudioStampDialog(
+            session.state,
+            dismiss = { session.state.stamps.managing = false },
+            importFile = { controller.stampFile(read) },
+            exportFile = { controller.stampFile(write, it) },
+        )
+        return
+    }
+    if (canEdit && session.state.editingGradient) {
         val read = stringResource(Res.string.gradients_import)
         val write = stringResource(Res.string.gradients_export)
         StudioGradientDialog(

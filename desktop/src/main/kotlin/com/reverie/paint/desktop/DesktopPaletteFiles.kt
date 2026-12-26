@@ -13,7 +13,7 @@ import javax.swing.filechooser.FileNameExtensionFilter
 
 internal data class ExportPalette(val name: String, val colors: List<String>)
 
-internal fun colorFileChooser(
+internal fun assetChooser(
     owner: Window?,
     directory: File?,
     title: String,

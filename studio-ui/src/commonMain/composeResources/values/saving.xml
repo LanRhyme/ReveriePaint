@@ -1,5 +1,7 @@
 <resources>
     <string name="file_issue_changed">The file changed on disk. Save to a different file to keep both versions.</string>
-    <string name="settings_issue">Could not save your workspace, palettes or other preferences. Cancel to keep editing or export your colors before closing.</string>
+    <string name="settings_issue">Could not save your workspace, palettes, tips or other preferences. Cancel to keep editing or export your resources before closing.</string>
     <string name="settings_close">Close anyway</string>
+    <string name="tip_missing">This tip is unavailable. Import it again or select a built-in brush.</string>
+    <string name="tip_count_exceeded">Importing the whole collection would exceed 64 tips. Free up some slots and try again.</string>
 </resources>

@@ -24,7 +24,8 @@ import top.reverienook.revo.ui.RevoTheme
 
 /** Returning from the eraser must keep a manually adjusted diameter. */
 internal fun StudioState.chooseQuickBrush(next: BrushTip) {
-    if (next != tip) diameter = next.diameter
+    if (next != tip || stamps.selectedId != null) diameter = next.diameter
+    stamps.select(null)
     tip = next
     tool = StudioTool.Brush
 }
@@ -40,6 +41,7 @@ private val BrushTip.icon get() = when (this) {
 
 @Composable
 fun StudioQuickBrushes(state: StudioState, flow: RailFlow) {
+    val builtIn = state.tool == StudioTool.Brush && state.stamps.selectedId == null
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val narrow = minOf(maxWidth, maxHeight) < BRUSH_GRID_MIN.dp
         val library = @Composable {
@@ -57,7 +59,7 @@ fun StudioQuickBrushes(state: StudioState, flow: RailFlow) {
             DockBrushStrip(flow.vertical || maxHeight > maxWidth, BrushTip.entries.size + 1, library) { index ->
                 if (index == 0) eraser() else {
                     val tip = BrushTip.entries[index - 1]
-                    val active = state.tool == StudioTool.Brush && state.tip == tip
+                    val active = builtIn && state.tip == tip
                     ActionIcon(tip.icon, stringResource(tip.title), !state.busy, active) { state.chooseQuickBrush(tip) }
                 }
             }
@@ -81,7 +83,7 @@ fun StudioQuickBrushes(state: StudioState, flow: RailFlow) {
                         for (tip in row) {
                             RevoTextButton(
                                 { state.chooseQuickBrush(tip) }, Modifier.weight(1f),
-                                primary = state.tool == StudioTool.Brush && state.tip == tip, enabled = !state.busy,
+                                primary = builtIn && state.tip == tip, enabled = !state.busy,
                             ) {
                                 Icon(tip.icon, null, Modifier.size(16.dp))
                                 Text(

@@ -190,6 +190,7 @@ class StudioState {
     val viewport = StudioViewport()
     var guides by mutableStateOf(StudioGuides())
     val palettes = StudioPalettes()
+    val stamps = StudioStamps()
     val flipbook = FlipbookOptions()
     val reference = ReferenceState()
     var showNavigator by mutableStateOf(false)

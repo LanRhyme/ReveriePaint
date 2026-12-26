@@ -13,6 +13,7 @@ import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
+import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.RecoveryStore
 import java.awt.EventQueue
 import java.awt.datatransfer.Clipboard
@@ -35,6 +36,7 @@ class DesktopSessionTest {
     private val directory = createTempDirectory("reverie-studio-").toFile()
     private val recoveryRoot = File(directory, "copies")
     private val clipboard = Clipboard("session-test")
+    private val preferences = DesktopPreferences(directory)
 
     private fun event(block: () -> Unit) = EventQueue.invokeAndWait(block)
 
@@ -71,10 +73,10 @@ class DesktopSessionTest {
         event {
             session = DesktopSession(
                 state, "Layer", "Paper", "Copy",
-                DesktopClipboard { clipboard }, RecoveryStore(recoveryRoot),
+                DesktopClipboard { clipboard }, RecoveryStore(recoveryRoot), preferences.stampStore::mask,
             )
             controller = DesktopController(
-                session, DesktopPreferences(directory), WindowState(size = DpSize(1024.dp, 720.dp)),
+                session, preferences, WindowState(size = DpSize(1024.dp, 720.dp)),
                 FileLabels("Open", "Save", "Export", "Untitled", "Recovered", "Reference"),
             ) { closed.countDown() }
             session.create(1050, 580, transparent = true)
@@ -91,6 +93,34 @@ class DesktopSessionTest {
         }
         assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun stampSelectionIsCapturedOnPressAndWorksWithEraserUndoAndMirror() {
+        val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 0f)
+        val batch = StampImport.prepare(listOf(tip))
+        edit {
+            assertTrue(preferences.stampStore.install(state.stamps, batch))
+            state.diameter = 32f
+            state.guides = StudioGuides(DrawingGuideConfig(mode = GuideMode.SYMMETRY, assistedDrawing = true))
+            down(100f, 80f, 1f, StudioTool.Brush)
+            state.stamps.select(null)
+            up()
+        }
+        assertTrue(pixel(92, 80) ushr 24 > 200)
+        assertTrue(pixel(108, 80) ushr 24 < 32)
+        assertEquals(pixel(92, 80), pixel(957, 80))
+        val painted = pixel(92, 80)
+        edit {
+            assertTrue(state.stamps.select(batch.entries.single().id))
+            down(100f, 80f, 1f, StudioTool.Eraser)
+            up()
+        }
+        assertTrue(pixel(92, 80) ushr 24 < 40)
+        edit { command(Command.Undo) }
+        assertEquals(painted, pixel(92, 80))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
     }
 
     @Test

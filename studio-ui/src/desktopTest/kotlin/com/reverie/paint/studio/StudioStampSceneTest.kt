@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package com.reverie.paint.studio
+
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Density
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import kotlin.test.*
+
+class StudioStampSceneTest {
+    private class Library(width: Int = 1020, height: Int = 1150, count: Int = 2) : AutoCloseable {
+        val state = StudioState().apply {
+            tip = BrushTip.Calligraphy
+            tool = StudioTool.Eraser
+            diameter = 72f
+            val image = ImageBitmap(48, 12)
+            Canvas(image).drawRect(0f, 0f, 48f, 12f, Paint().apply { color = Color.White })
+            val entries = List(count) { StudioStamp("id$it", "Tip $it", image, 480, 120) }
+            stamps.restore(entries, "id0")
+            stamps.managing = true
+        }
+        val library = state.stamps
+        var imported = false
+        var exported: StudioStamp? = null
+        private var time = 0L
+        private val scene = ImageComposeScene(width, height, Density(1.5f)) {
+            if (library.managing) {
+                StudioStampDialog(state, { library.managing = false }, { imported = true }, { exported = it })
+            } else StudioStampButton(state)
+        }
+
+        init { render(32) }
+
+        fun render(frames: Int = 4) {
+            repeat(frames) {
+                Snapshot.sendApplyNotifications()
+                time += 16_000_000
+                scene.render(time).close()
+            }
+        }
+
+        fun find(matches: (SemanticsConfiguration) -> Boolean): SemanticsNode {
+            fun visit(node: SemanticsNode): SemanticsNode? =
+                if (matches(node.config)) node else node.children.firstNotNullOfOrNull(::visit)
+            return assertNotNull(
+                scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) },
+            )
+        }
+
+        fun control(id: StringResource) = control(runBlocking { getString(id) })
+
+        fun control(label: String) = find { config ->
+            config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true ||
+                (SemanticsActions.OnClick in config &&
+                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true)
+        }
+
+        fun click(node: SemanticsNode) {
+            assertFalse(SemanticsProperties.Disabled in node.config)
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true)
+            render()
+        }
+
+        fun click(id: StringResource) = click(control(id))
+
+        fun adjust(id: StringResource, value: Float) {
+            assertTrue(control(id).config[SemanticsActions.SetProgress].action?.invoke(value) == true)
+            render()
+        }
+
+        fun enter(value: String) {
+            val input = find { SemanticsActions.SetText in it }
+            assertTrue(input.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
+            render()
+        }
+
+        fun scrollToEnd() {
+            val column = find { SemanticsProperties.VerticalScrollAxisRange in it }
+            assertTrue(column.config[SemanticsActions.ScrollBy].action?.invoke(0f, 5000f) == true)
+            render(60)
+        }
+
+        fun pixels(): PixelMap {
+            time += 16_000_000
+            return scene.render(time).use { it.toComposeImageBitmap().toPixelMap() }
+        }
+
+        override fun close() = scene.close()
+    }
+
+    @Test fun choosingATipKeepsTheBuiltInBrushAndDiameterAndCanBeUndone() {
+        Library(count = 64).use { ui ->
+            assertTrue(SemanticsProperties.Disabled in ui.control(Res.string.stamps_import).config)
+            val grid = ui.find { SemanticsActions.ScrollToIndex in it }
+            assertTrue(grid.config[SemanticsActions.ScrollToIndex].action?.invoke(63) == true)
+            ui.render()
+            ui.click(ui.control("Tip 63"))
+            assertEquals("id63", ui.library.selectedId)
+            assertEquals(StudioTool.Brush, ui.state.tool)
+            ui.click(Res.string.stamps_done)
+            assertFalse(ui.library.managing)
+            assertFalse(ui.state.editingText)
+            ui.click(Res.string.stamps_title)
+            assertTrue(ui.library.managing)
+            assertTrue(ui.state.editingText)
+            ui.click(Res.string.stamps_builtin)
+            assertNull(ui.library.current)
+            assertEquals(BrushTip.Calligraphy, ui.state.tip)
+            assertEquals(72f, ui.state.diameter)
+        }
+    }
+
+    @Test fun numericalEntriesAndNamesAreValidatedAndRemovalRequiresConfirmation() {
+        Library().use { ui ->
+            ui.click(ui.control("25%"))
+            ui.enter("201")
+            assertTrue(SemanticsProperties.Disabled in ui.control(Res.string.confirm).config)
+            ui.enter("37,5")
+            ui.click(Res.string.confirm)
+            assertEquals(.375f, ui.library.current?.spacing)
+            ui.click(ui.control("0°"))
+            ui.enter("-70")
+            ui.click(Res.string.confirm)
+            assertEquals(-70f, ui.library.current?.angle)
+            ui.click(Res.string.stamps_rename)
+            assertTrue(ui.state.editingText)
+            ui.enter("  羽毛  ")
+            ui.click(Res.string.confirm)
+            assertEquals("羽毛", ui.library.current?.name)
+            ui.click(Res.string.stamps_export)
+            assertEquals(ui.library.current, ui.exported)
+            assertTrue(ui.library.managing)
+            ui.click(Res.string.stamps_delete)
+            ui.click(Res.string.cancel)
+            assertEquals(2, ui.library.items.size)
+            ui.click(Res.string.stamps_delete)
+            ui.click(Res.string.stamps_delete)
+            assertEquals("id1", ui.library.items.single().id)
+            assertNull(ui.library.current)
+            assertTrue(ui.state.editingText)
+        }
+    }
+
+    @Test fun slidersRotateThePreviewAndChangeStrokeSpacingWithoutReplacingTheMask() {
+        Library().use { ui ->
+            val image = assertNotNull(ui.library.current).preview
+            val sample = ui.control(Res.string.stamps_sample).boundsInRoot
+            val x = sample.center.x.toInt()
+            val y = sample.center.y.toInt()
+            val delta = (sample.width * .25f).toInt()
+            val before = ui.pixels()
+            val ink = before[x, y]
+            assertEquals(ink, before[x + delta, y])
+            assertNotEquals(ink, before[x, y + delta])
+            val strip = ui.control(Res.string.stamps_stroke).boundsInRoot
+            fun marks(pixels: PixelMap): Int {
+                val row = strip.center.y.toInt()
+                return (strip.left.toInt() + 1 until strip.right.toInt()).count {
+                    pixels[it, row] == ink && pixels[it - 1, row] != ink
+                }
+            }
+            assertEquals(1, marks(before))
+            ui.adjust(Res.string.stamps_spacing, 2f)
+            assertTrue(marks(ui.pixels()) > 1)
+            ui.adjust(Res.string.stamps_angle, 90f)
+            val rotated = ui.pixels()
+            assertNotEquals(ink, rotated[x + delta, y])
+            assertEquals(ink, rotated[x, y + delta])
+            assertEquals(90f, ui.library.current?.angle)
+            assertSame(image, ui.library.current?.preview)
+        }
+    }
+
+    @Test fun shortHighDpiDialogsKeepDoneVisibleAndCanReachImportAndExport() {
+        for (count in listOf(0, 3)) {
+            Library(480, 405, count).use { ui ->
+                val done = ui.control(Res.string.stamps_done).boundsInRoot
+                assertTrue(done.height > 0)
+                ui.scrollToEnd()
+                assertEquals(done, ui.control(Res.string.stamps_done).boundsInRoot)
+                if (count == 0) {
+                    val button = ui.control(Res.string.stamps_import)
+                    assertTrue(button.boundsInRoot.height > 0)
+                    ui.click(button)
+                    assertTrue(ui.imported)
+                    assertTrue(ui.library.managing)
+                } else {
+                    val button = ui.control(Res.string.stamps_export)
+                    assertTrue(button.boundsInRoot.height > 0)
+                    ui.click(button)
+                    assertEquals(ui.library.current, ui.exported)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import kotlin.test.*
+
+class StudioStampsTest {
+    /** The shared library only stores the host's thumbnail. Android host tests need no graphics runtime. */
+    private object Preview : ImageBitmap {
+        override val width = 12
+        override val height = 8
+        override val hasAlpha = true
+        override val config = ImageBitmapConfig.Argb8888
+        override val colorSpace get() = ColorSpaces.Srgb
+        override fun prepareToDraw() = error("Unexpected draw")
+        override fun readPixels(
+            buffer: IntArray, startX: Int, startY: Int, width: Int, height: Int, bufferOffset: Int, stride: Int,
+        ) = error("Unexpected pixel read")
+    }
+
+    private val first = StudioStamp("one", "Fern", Preview, 120, 80)
+    private val second = first.copy(id = "two", angle = -180f, spacing = 2f)
+    private val stamps = StudioStamps()
+
+    @Test fun restoreKeepsAValidIdentityAndIgnoresMalformedOrDuplicateItems() {
+        val items = mutableListOf(
+            first.copy(id = ""), first.copy(id = "bad\nkey"),
+            first.copy(id = "x".repeat(StudioStamps.MAX_ID_LENGTH + 1)),
+            first.copy(name = "   "), first.copy(name = "x".repeat(StudioStamps.MAX_NAME_LENGTH + 1)),
+            first.copy(width = 0), first.copy(height = -1),
+            first.copy(angle = Float.NaN), first.copy(angle = 181f),
+            first.copy(spacing = .01f), first.copy(spacing = Float.POSITIVE_INFINITY),
+            first.copy(name = "  Fern "), first.copy(name = "Duplicate"), second,
+        )
+        stamps.restore(items, second.id)
+        items.clear()
+        assertEquals(listOf(first, second), stamps.items)
+        assertEquals(second, stamps.current)
+        assertFalse(stamps.select("missing"))
+        assertEquals(second.id, stamps.selectedId)
+        stamps.restore(listOf(first), second.id)
+        assertNull(stamps.current)
+        assertNull(stamps.selectedId)
+        assertTrue(stamps.select(first.id))
+        assertTrue(stamps.select(null))
+        assertNull(stamps.current)
+    }
+
+    @Test fun editsAffectOnlyTheSelectedIdAndReuseTheMaskPreview() {
+        stamps.restore(listOf(first, second), first.id)
+        assertTrue(stamps.rename("  印章 🍁  "))
+        assertTrue(stamps.setSpacing(.05f))
+        assertTrue(stamps.setAngle(180f))
+        assertSame(Preview, stamps.current?.preview)
+        assertEquals(first.copy(name = "印章 🍁", spacing = .05f, angle = 180f), stamps.current)
+        val saved = stamps.items
+        assertFalse(stamps.rename(" "))
+        assertFalse(stamps.rename("line\nbreak"))
+        assertFalse(stamps.setSpacing(2.001f))
+        assertFalse(stamps.setSpacing(Float.NaN))
+        assertFalse(stamps.setAngle(-180.1f))
+        assertFalse(stamps.setAngle(Float.POSITIVE_INFINITY))
+        assertSame(saved, stamps.items)
+        assertTrue(stamps.delete())
+        assertNull(stamps.current)
+        assertEquals(listOf(second), stamps.items)
+        assertFalse(stamps.delete())
+        assertFalse(stamps.rename("Other"))
+        assertFalse(stamps.setSpacing(.5f))
+        assertFalse(stamps.setAngle(10f))
+    }
+
+    @Test fun onlyTheFirstSixtyFourUniqueValidTipsCanBeRestored() {
+        val incoming = List(70) { first.copy(id = "tip$it") }
+        stamps.restore(incoming, "tip64")
+        assertEquals(64, stamps.items.size)
+        assertNull(stamps.selectedId)
+        assertTrue(stamps.select("tip63"))
+        assertEquals(incoming[63], stamps.current)
+        stamps.restore(emptyList(), "tip63")
+        assertNull(stamps.current)
+        assertTrue(stamps.items.isEmpty())
+    }
+}

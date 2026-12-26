@@ -36,6 +36,7 @@ internal class DesktopSession(
     private val copyLabel: String,
     private val clipboard: DesktopClipboard = DesktopClipboard(),
     private val recovery: RecoveryStore = RecoveryStore(),
+    private val tipMask: (String) -> ByteArray? = { null },
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
@@ -393,7 +394,7 @@ internal class DesktopSession(
             state.selectionPreview = drag.preview(x, y)
             return
         }
-        if (!doc.editable) {
+        if (!doc.editable || (tool == StudioTool.Eraser && doc.current?.alphaLocked == true)) {
             error = SessionError(Res.string.layer_not_editable)
             return
         }
@@ -436,6 +437,12 @@ internal class DesktopSession(
             else -> return
         }
         val freehand = tool == StudioTool.Brush || tool == StudioTool.Eraser
+        val stamp = if (freehand) state.stamps.current else null
+        val mask = stamp?.let { tipMask(it.id) }
+        if (stamp != null && mask == null) {
+            error = SessionError(Res.string.tip_missing)
+            return
+        }
         val smoothing = if (freehand) state.smoothing else noSmoothing
         val pressureLevel = if (freehand) state.pressureSmoothing else 0f
         val speed = if (freehand && state.speedPressure) state.speedPressureInfluence else 0f
@@ -453,7 +460,11 @@ internal class DesktopSession(
         stroke = next
         engine.execute {
             val copies = guide.symmetryTransforms(doc.width, doc.height)
-            next.begin(initialX, initialY, initialPressure, ink, size, brush, copies)
+            if (stamp != null && mask != null) {
+                next.stamp(initialX, initialY, initialPressure, ink, size, stamp, mask, copies ?: noCopies)
+            } else {
+                next.begin(initialX, initialY, initialPressure, ink, size, brush, copies)
+            }
         }
         next.start()
     }
@@ -531,6 +542,18 @@ internal class DesktopSession(
             val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush)
             else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies)
             opened(accepted)
+        }
+
+        fun stamp(
+            x: Float, y: Float, pressure: Float, ink: Int, size: Float,
+            tip: StudioStamp, mask: ByteArray, copies: FloatArray,
+        ) = guarded {
+            opened(
+                Core.beginStampStroke(
+                    x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
+                    tool == StudioTool.Eraser, copies,
+                ),
+            )
         }
 
         fun gradient(x: Float, y: Float, ramp: GradientStroke) = guarded {
@@ -649,6 +672,7 @@ internal class DesktopSession(
 
     private companion object {
         val noSmoothing = BrushSmoothing(mode = BrushSmoothing.OFF)
+        val noCopies = FloatArray(0)
         val expensive = setOf(
             Command.Invert, Command.Blur, Command.Grayscale, Command.CanvasCW, Command.CanvasCCW, Command.MergeDown,
         )

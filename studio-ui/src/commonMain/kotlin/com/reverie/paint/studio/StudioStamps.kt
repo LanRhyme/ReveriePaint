@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.ImageBitmap
+
+/** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */
+data class StudioStamp(
+    val id: String,
+    val name: String,
+    val preview: ImageBitmap,
+    val width: Int,
+    val height: Int,
+    val spacing: Float = .25f,
+    val angle: Float = 0f,
+)
+
+@Stable
+class StudioStamps {
+    companion object {
+        const val MAX_STAMPS = 64
+        const val MAX_NAME_LENGTH = 80
+        const val MAX_ID_LENGTH = 96
+        val SPACING = .05f..2f
+        val ANGLE = -180f..180f
+
+        internal fun validName(name: String) =
+            name.isNotBlank() && name.length <= MAX_NAME_LENGTH && name.none { it.isISOControl() }
+    }
+
+    var items by mutableStateOf<List<StudioStamp>>(emptyList())
+        private set
+    var selectedId by mutableStateOf<String?>(null)
+        private set
+    val current: StudioStamp? get() = items.firstOrNull { it.id == selectedId }
+    var managing by mutableStateOf(false)
+
+    /** Invalid or unavailable selections fall back to the user's built-in brush. */
+    fun restore(items: List<StudioStamp>, selectedId: String?) {
+        val seen = mutableSetOf<String>()
+        this.items = buildList {
+            for (stamp in items) {
+                if (size >= MAX_STAMPS) break
+                val id = stamp.id
+                if (id.isBlank() || id.length > MAX_ID_LENGTH || id.any { it.isISOControl() } || id in seen) continue
+                if (stamp.width < 1 || stamp.height < 1 || stamp.preview.width < 1 || stamp.preview.height < 1) continue
+                if (stamp.spacing !in SPACING || stamp.angle !in ANGLE) continue
+                val name = stamp.name.trim()
+                if (!validName(name)) continue
+                seen += id
+                add(if (name == stamp.name) stamp else stamp.copy(name = name))
+            }
+        }
+        this.selectedId = selectedId?.takeIf { it in seen }
+    }
+
+    fun select(id: String?): Boolean {
+        if (id != null && items.none { it.id == id }) return false
+        selectedId = id
+        return true
+    }
+
+    internal fun rename(name: String): Boolean {
+        val title = name.trim()
+        return validName(title) && update { it.copy(name = title) }
+    }
+
+    internal fun setSpacing(value: Float) = value in SPACING && update { it.copy(spacing = value) }
+
+    internal fun setAngle(value: Float) = value in ANGLE && update { it.copy(angle = value) }
+
+    private inline fun update(change: (StudioStamp) -> StudioStamp): Boolean {
+        val id = selectedId ?: return false
+        items = items.map { if (it.id == id) change(it) else it }
+        return true
+    }
+
+    internal fun delete(): Boolean {
+        val id = selectedId ?: return false
+        items = items.filterNot { it.id == id }
+        selectedId = null
+        return true
+    }
+}

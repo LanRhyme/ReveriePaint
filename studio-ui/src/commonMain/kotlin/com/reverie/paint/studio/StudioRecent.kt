@@ -77,7 +77,7 @@ internal fun RecentGrid(
     Box(modifier) {
         LazyVerticalGrid(
             GridCells.Adaptive(210.dp), state = scroll, verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 24.dp),
         ) {
             items(entries, key = { it.key }) { entry ->
                 LaunchedEffect(entry.key) {
@@ -131,6 +131,6 @@ internal fun RecentGrid(
                 }
             }
         }
-        RevoScrollIndicator(scroll, Modifier.matchParentSize())
+        RevoTopRightScrollIndicator(scroll, endPadding = 0.dp)
     }
 }

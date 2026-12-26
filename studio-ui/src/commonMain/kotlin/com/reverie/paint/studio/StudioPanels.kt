@@ -173,13 +173,15 @@ fun StudioBrushPanel(state: StudioState) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        StudioStampButton(state)
         BrushTip.entries.forEach { brush ->
-            val selected = state.tip == brush
+            val selected = state.stamps.selectedId == null && state.tip == brush
             Row(
                 Modifier.fillMaxWidth().clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                     .background(if (selected) colors.accent.copy(.22f) else colors.panelHi)
                     .clickable {
                         state.tool = StudioTool.Brush
+                        state.stamps.select(null)
                         state.tip = brush
                         state.diameter = brush.diameter
                     }.padding(horizontal = 12.dp, vertical = 8.dp),

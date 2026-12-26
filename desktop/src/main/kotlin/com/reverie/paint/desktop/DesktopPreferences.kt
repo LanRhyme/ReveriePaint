@@ -57,6 +57,7 @@ private fun configHome(): File {
 internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val file = configDirectory.resolve("settings.properties")
     private val paletteStore = DesktopPaletteStore(configDirectory)
+    val stampStore = DesktopStampStore(configDirectory)
     private var recentFiles by mutableStateOf(emptyList<File>())
     var recent: List<File>
         get() = recentFiles
@@ -70,6 +71,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
 
     fun restore(state: StudioState) {
         paletteStore.restore(state.palettes)
+        stampStore.restore(state.stamps)
         val values = try {
             val bytes = file.inputStream().use { it.readNBytes(MAX_SETTINGS_BYTES + 1) }
             if (bytes.size > MAX_SETTINGS_BYTES) return
@@ -89,6 +91,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             null
         }
         state.guides = values.restoreGuides()
+        state.stamps.select(read("stamp_id"))
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
         state.palettes.restore(
@@ -193,6 +196,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         try {
             Files.createDirectories(file.toPath().parent)
             paletteStore.save(state.palettes)
+            stampStore.save(state.stamps)
+            state.stamps.selectedId?.let { values.setProperty("stamp_id", it) }
             state.palettes.selectedId?.let { values.setProperty("palette_id", it) }
             val bytes = ByteArrayOutputStream()
             bytes.writer(Charsets.UTF_8).use { values.store(it, null) }

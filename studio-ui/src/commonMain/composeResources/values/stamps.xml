@@ -1,0 +1,20 @@
+<resources>
+    <string name="stamps_title">Custom brush tips</string>
+    <string name="stamps_empty">No custom tips yet</string>
+    <string name="stamps_builtin">Built-in tip</string>
+    <string name="stamps_import">Import tips…</string>
+    <string name="stamps_formats">Import PNG, GBR or ABR samples. Textures and brush dynamics are omitted.</string>
+    <string name="stamps_export">Export GBR…</string>
+    <string name="stamps_grayscale">GBR saves a grayscale tip without color or rotation.</string>
+    <string name="stamps_limit">All 64 slots are in use. Delete a tip to import another.</string>
+    <string name="stamps_rename">Rename tip</string>
+    <string name="stamps_delete">Delete tip</string>
+    <string name="stamps_delete_question">Delete “%1$s” from your brush tips?</string>
+    <string name="stamps_spacing">Spacing</string>
+    <string name="stamps_angle">Angle</string>
+    <string name="stamps_spacing_input">Spacing as a percent of diameter (5–200)</string>
+    <string name="stamps_angle_input">Clockwise angle (−180° to 180°)</string>
+    <string name="stamps_sample">Tip preview</string>
+    <string name="stamps_stroke">Stroke preview</string>
+    <string name="stamps_done">Done</string>
+</resources>
