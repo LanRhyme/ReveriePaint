@@ -94,4 +94,32 @@ class ZipRootKppTest {
         assertEquals("myb", BrushStoreBootstrap.managedEntry(com.reverie.paint.core.brushstore.BrushIdentity.idForName("M") ?: "")?.ext)
         assertArrayEquals("{}".toByteArray(), File(presetDir, "M.myb").readBytes())
     }
+
+    @Test
+    fun `twenty bundles with overlapping names survive reopening the brush store`() {
+        val dir = File(root, "paintoppresets").apply { mkdirs() }
+        fun open() {
+            assertTrue(BrushStoreBootstrap.run(root, dir, true, "1", { emptyMap() }, migrate = { true }))
+        }
+        open()
+        val kpp = KppFixtures.bytes(stems.first())
+        val ids = mutableSetOf<String>()
+        repeat(20) { i ->
+            val entries = (0 until 10).map { "paintoppresets/Ink$it.kpp" to kpp } +
+                ("brushes/tip.gbr" to byteArrayOf(i.toByte())) +
+                ("nested.bundle" to zip("patterns/grain.pat" to byteArrayOf(i.toByte())))
+            val result = BrushImportPipeline.importArchive(
+                "Pack$i.bundle", zip(*entries.toTypedArray()), dir, File(root, "brushes"), File(root, "patterns"),
+            )
+            assertEquals(10, result.imported.size)
+            result.imported.forEach { ids.add(requireNotNull(it.id)) }
+        }
+        assertEquals(200, ids.size)
+        AtomicFiles.flushPending()
+        BrushStoreBootstrap.resetForTest()
+        open()
+        assertEquals(ids, BrushIdentity.all().map { it.id }.toSet())
+        assertEquals(40, BrushStoreBootstrap.resourceStore!!.all().size)
+        assertTrue(File(dir, "Ink0 (Pack19).kpp").exists())
+    }
 }

@@ -113,6 +113,22 @@ class ResourceStore(
         }
     }
 
+    /** Keep ZIP reads outside the lock. Publish even a partial batch if a later entry fails. */
+    internal inner class ImportBatch : java.io.Closeable {
+        private var dirty = false
+
+        fun register(bytes: ByteArray, kind: Kind, name: String): Ref = synchronized(lock) {
+            val (ref, changed) = registerSingleLocked(bytes, kind, name)
+            if (changed) dirty = true
+            ref
+        }
+
+        override fun close() = synchronized(lock) {
+            if (dirty) persistLocked()
+            dirty = false
+        }
+    }
+
     /**
      * 批量注册资源：仅对真正发生新增/变更的条目读取字节与写盘，并在结束时统一写入一次 `resources.json`。
      * 返回实际发生登记或写盘的条目数。
@@ -166,7 +182,7 @@ class ResourceStore(
                 AtomicFiles.write(existingFile, finalBytes)
                 return existing to false
             }
-            if (BrushDiagnostics.md5(existingFile.readBytes()).lowercase() == md5) {
+            if (BrushDiagnostics.md5(existingFile) == md5) {
                 return existing to false
             }
             // 磁盘上的文件已被外部改写、字节不再匹配 md5：不覆盖它，按新文件另起名落盘
@@ -178,7 +194,7 @@ class ResourceStore(
 
         val existingOnDisk = File(targetDir, cleanPreferred)
         val matchesDisk = existingOnDisk.exists() &&
-            BrushDiagnostics.md5(existingOnDisk.readBytes()).lowercase() == md5
+            BrushDiagnostics.md5(existingOnDisk) == md5
 
         val chosenName: String = if (matchesDisk || !isTakenLocked(kind, targetDir, cleanPreferred)) {
             cleanPreferred

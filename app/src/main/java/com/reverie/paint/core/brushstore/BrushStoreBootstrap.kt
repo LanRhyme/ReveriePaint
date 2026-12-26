@@ -275,14 +275,13 @@ object BrushStoreBootstrap {
         } else null
 
         val rStore = resourceStore ?: ResourceStore(root, bDir, patDir).also { resourceStore = it }
-        bDir.listFiles()?.filter { it.isFile }?.forEach { f ->
-            if (rStore.resolveByName(f.name, ResourceStore.Kind.TIP) == null) {
-                rStore.register(f.readBytes(), ResourceStore.Kind.TIP, f.name)
-            }
-        }
-        patDir.listFiles()?.filter { it.isFile }?.forEach { f ->
-            if (rStore.resolveByName(f.name, ResourceStore.Kind.PATTERN) == null) {
-                rStore.register(f.readBytes(), ResourceStore.Kind.PATTERN, f.name)
+        rStore.ImportBatch().use { batch ->
+            for (kind in ResourceStore.Kind.entries) {
+                rStore.dirFor(kind).listFiles()?.forEach { f ->
+                    if (f.isFile && rStore.resolveByName(f.name, kind) == null) {
+                        batch.register(f.readBytes(), kind, f.name)
+                    }
+                }
             }
         }
 

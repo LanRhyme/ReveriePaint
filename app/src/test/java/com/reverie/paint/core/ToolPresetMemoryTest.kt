@@ -8,6 +8,7 @@ import com.reverie.paint.core.brushstore.BrushIdentity
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -78,5 +79,25 @@ class ToolPresetMemoryTest {
         BrushIdentity.register(BrushIdentity.Entry("imp:gpen_id", "G pen", "kpp", BrushIdentity.Kind.IMPORTED))
         val hit = ToolPresetMemory.resolve("imp:gpen_id", -1, shifted)
         assertEquals(66, hit?.index)
+    }
+
+    @Test
+    fun `interrupted imported preset falls back by tool without losing tuning or reusing stale indices`() {
+        val id = "imp:interrupted"
+        val memory = mapOf(id to listOf(16.0, 0.4, 0.5))
+        val state = PaintViewModel.ToolBrushState(presetId = id, presetIndex = 42, paramMemory = memory)
+        val states = mapOf(
+            "brush" to state, "eraser" to state, "smudge" to state, "other" to state.copy(presetId = "imp:b"),
+        )
+        val safe = ToolPresetMemory.recoverInterruptedLoad(states, id)
+        assertEquals("builtin:b)_Basic-5_Size_default", safe.getValue("brush").presetId)
+        assertEquals("builtin:a)_Eraser_Circle", safe.getValue("eraser").presetId)
+        assertEquals("builtin:k)_Blender_Basic", safe.getValue("smudge").presetId)
+        assertEquals(-1, safe.getValue("brush").presetIndex)
+        assertEquals(memory, safe.getValue("brush").paramMemory)
+        assertEquals(states["other"], safe["other"])
+        for (marker in listOf(null, "", "builtin:Ink", "imp:missing")) {
+            assertTrue(ToolPresetMemory.recoverInterruptedLoad(states, marker) === states)
+        }
     }
 }

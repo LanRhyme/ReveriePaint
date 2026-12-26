@@ -252,6 +252,7 @@ class PaintViewModel : ViewModel() {
     var brushPresetsLoaded = false
         internal set
     internal var activeBrushPrimed = false
+    internal var checkedInterruptedBrushLoad = false
     internal var nativeBrushBudgetConfigured = false
     var brushPresetIndex by mutableIntStateOf(-1)
     internal var presetSelectDebounceJob: kotlinx.coroutines.Job? = null

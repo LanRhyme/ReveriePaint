@@ -27,6 +27,44 @@ import java.io.File
 import java.util.zip.ZipFile
 import kotlin.coroutines.resume
 
+private const val PENDING_BRUSH_LOAD = "pending_imported_brush_load"
+
+private const val PRIMING_BRUSH_LOAD = "priming_imported_brush_load"
+
+// Cold starts must have a durable marker before readback or JNI, even for an immediate native abort.
+// Only call on Dispatchers.IO. Priming and the full list can finish in either order.
+private fun PaintViewModel.markBrushRestore(key: String, id: String) {
+    if (BrushIdentity.isImported(id) && !prefs.edit().putString(key, id).commit()) {
+        android.util.Log.w("ReveriePaint", "Could not persist brush recovery marker")
+    }
+}
+
+internal fun PaintViewModel.beginImportedBrushLoad(id: String) {
+    if (BrushIdentity.isImported(id) && prefs.getString(PENDING_BRUSH_LOAD, null) != id) {
+        prefs.edit().putString(PENDING_BRUSH_LOAD, id).apply()
+    }
+}
+
+internal fun PaintViewModel.finishImportedBrushLoad(id: String) {
+    if (BrushIdentity.isImported(id) && prefs.getString(PENDING_BRUSH_LOAD, null) == id) {
+        prefs.edit().remove(PENDING_BRUSH_LOAD).apply()
+    }
+}
+
+private fun PaintViewModel.recoverInterruptedBrushLoad() {
+    if (checkedInterruptedBrushLoad) return
+    checkedInterruptedBrushLoad = true
+    for (key in listOf(PENDING_BRUSH_LOAD, PRIMING_BRUSH_LOAD)) {
+        val pending = prefs.getString(key, null) ?: continue
+        val recovered = ToolPresetMemory.recoverInterruptedLoad(toolBrushStates, pending)
+        if (recovered !== toolBrushStates) {
+            toolBrushStates = recovered
+            persistToolBrushStates()
+        }
+        prefs.edit().remove(key).apply()
+    }
+}
+
 internal fun PaintViewModel.needsBuiltInBrushSync(): Boolean {
     if (!appContextReady) return false
     val lastInstalledHash = prefs.getString("brush_assets_installed_hash", null)
@@ -99,7 +137,11 @@ internal fun PaintViewModel.primeActiveBrushForCanvasEntry() {
             "smudge" -> 3
             else -> -1
         }
-        runCore(render = false) {
+        val primedId = targetPresetId.takeIf { entryFile != null }.orEmpty()
+        markBrushRestore(PRIMING_BRUSH_LOAD, primedId)
+        runCore(render = false, after = {
+            if (BrushIdentity.isImported(primedId)) prefs.edit().remove(PRIMING_BRUSH_LOAD).apply()
+        }) {
             if (!nativeBrushBudgetConfigured) {
                 ReverieCoreBridge.setBrushCacheBudgetMb(budgetMb)
                 nativeBrushBudgetConfigured = true
@@ -147,6 +189,9 @@ internal fun PaintViewModel.loadBrushPresets(force: Boolean = false) {
     loadViewSettings()
     loadShortcuts()
     loadToolBrushStates()
+    recoverInterruptedBrushLoad()
+    val savedTool = prefs().getString("current_tool_id", "brush") ?: "brush"
+    val restoreId = toolBrushStates[savedTool]?.presetId.orEmpty()
 
     var lastProgressPostMs = 0L
     val onProgress: (Int, Int) -> Unit = { done, total ->
@@ -169,9 +214,10 @@ internal fun PaintViewModel.loadBrushPresets(force: Boolean = false) {
                 BrushStrokePreviewCache.init(appContext.filesDir)
                 val d = copyBundledBrushAssets(if (needsSync) onProgress else null)
                 bootstrapBrushStore(d.first)
+                markBrushRestore(PENDING_BRUSH_LOAD, restoreId)
                 d
             }
-            loadBrushPresetsAfterAssets(dirs.first, dirs.second)
+            loadBrushPresetsAfterAssets(dirs.first, dirs.second, restoreId)
         } catch (t: Throwable) {
             android.util.Log.e("ReveriePaint", "loadBrushPresets IO failed", t)
             isBrushPresetsLoading = false
@@ -383,6 +429,7 @@ private fun PaintViewModel.copyBundledBrushAssets(
 private fun PaintViewModel.loadBrushPresetsAfterAssets(
     dir: File,
     brushDir: File,
+    restoreId: String,
 ) {
     // Restore persisted user brush groups and custom order
     loadBrushGroups()
@@ -435,6 +482,10 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
                     SystemClock.uptimeMillis(),
                     PaintViewModel.NEW_CANVAS_FRONT_BUFFER_QUIET_MS,
                 )
+            }
+            // A deleted preset, a primed canvas or a non-drawing tool may skip dispatchPresetLoad.
+            if (!isPresetLoading || ordered.none { it.index == brushPresetIndex && it.id == restoreId }) {
+                finishImportedBrushLoad(restoreId)
             }
         } finally {
             isBrushPresetsLoading = false

@@ -20,6 +20,24 @@ import com.reverie.paint.core.brushstore.BrushIdentity
  */
 internal object ToolPresetMemory {
 
+    /** A process exit during automatic selection must not replay that same imported file forever. */
+    fun recoverInterruptedLoad(
+        states: Map<String, PaintViewModel.ToolBrushState>,
+        pendingId: String?,
+    ): Map<String, PaintViewModel.ToolBrushState> {
+        if (pendingId == null || !BrushIdentity.isImported(pendingId)) return states
+        if (states.values.none { it.presetId == pendingId }) return states
+        return states.mapValues { (tool, state) ->
+            if (state.presetId != pendingId) return@mapValues state
+            val fallback = when (tool) {
+                "eraser" -> "a)_Eraser_Circle"
+                "smudge" -> "k)_Blender_Basic"
+                else -> "b)_Basic-5_Size_default"
+            }
+            state.copy(presetId = BrushIdentity.builtinId(fallback), presetIndex = -1)
+        }
+    }
+
     fun resolve(
         storedId: String,
         storedIndex: Int,

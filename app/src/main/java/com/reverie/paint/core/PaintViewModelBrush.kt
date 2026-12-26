@@ -656,7 +656,9 @@ import kotlinx.coroutines.withContext
             return
         }
         isPresetLoading = true
+        beginImportedBrushLoad(targetPreset.id)
         com.reverie.paint.core.brushstore.BrushApply.select(this, index, targetPreset) {
+            finishImportedBrushLoad(targetPreset.id)
             isPresetLoading = false
             val queued = queuedPresetIndex
             if (queued != null) {

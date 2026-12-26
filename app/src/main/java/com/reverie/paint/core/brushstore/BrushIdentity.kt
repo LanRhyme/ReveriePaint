@@ -50,15 +50,23 @@ object BrushIdentity {
      * 撞名时生成 "名字 (包名)"，仍撞则 "名字 (包名) 2"、"名字 (包名) 3"…
      * 不撞直接返回 [base]。[taken] 按大小写不敏感比较（Android 外部存储与部分 FS 大小写不敏感）。
      */
-    fun uniqueDisplayName(base: String, pack: String, taken: Set<String>): String {
-        val lower = taken.mapTo(HashSet()) { it.lowercase() }
-        if (base.lowercase() !in lower) return base
-        val packLabel = pack.substringBeforeLast('.').ifBlank { "import" }
-        val first = "$base ($packLabel)"
-        if (first.lowercase() !in lower) return first
-        var n = 2
-        while ("$first $n".lowercase() in lower) n++
-        return "$first $n"
+    fun uniqueDisplayName(base: String, pack: String, taken: Set<String>): String =
+        DisplayNames(taken).reserve(base, pack)
+
+    /** Fold existing names once per archive, including names reserved earlier in this batch. */
+    internal class DisplayNames(taken: Set<String>) {
+        private val lower = taken.mapTo(HashSet()) { it.lowercase() }
+
+        fun reserve(base: String, pack: String): String {
+            if (lower.add(base.lowercase())) return base
+            val packLabel = pack.substringBeforeLast('.').ifBlank { "import" }
+            val first = "$base ($packLabel)"
+            val key = first.lowercase()
+            if (lower.add(key)) return first
+            var n = 2
+            while (!lower.add("$key $n")) n++
+            return "$first $n"
+        }
     }
 
     fun open(storeRoot: File) {

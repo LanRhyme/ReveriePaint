@@ -303,4 +303,20 @@ class ResourceStoreTest {
         assertEquals(ref2, reloaded.resolve(ref1.md5, ResourceStore.Kind.TIP))
         assertDiskMatchesIndex(reloaded)
     }
+
+    @Test
+    fun `interrupted batch publishes registered resources once at close`() {
+        val failed = runCatching {
+            store.ImportBatch().use { batch ->
+                repeat(100) { batch.register(byteArrayOf(it.toByte()), ResourceStore.Kind.TIP, "tip$it.png") }
+                AtomicFiles.flushPending()
+                assertTrue(!store.indexFile.exists())
+                throw java.io.IOException("truncated bundle")
+            }
+        }
+        assertTrue(failed.exceptionOrNull() is java.io.IOException)
+        val reopened = ResourceStore(storeRoot, brushesDir, patternsDir)
+        assertEquals(store.all(), reopened.all())
+        assertEquals(100, reopened.all().size)
+    }
 }
