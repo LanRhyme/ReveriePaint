@@ -130,7 +130,7 @@ private fun PaintViewModel.syncSources(enabled: Set<BackupCategory>): List<SyncS
     val filesDir = appContext.filesDir
     val out = ArrayList<SyncSource>()
     if (BackupCategory.PROJECTS in enabled) {
-        out.add(SyncSource(SyncCategory.ARTWORKS, File(filesDir, "projects"), "") { SyncEngine.isSyncable(it) })
+        out.add(SyncSource(SyncCategory.ARTWORKS, File(filesDir, "projects"), "") { SyncEngine.acceptsArtwork(it) })
     }
     if (BackupCategory.AUTOSAVE in enabled) {
         out.add(
@@ -838,7 +838,7 @@ private fun PaintViewModel.runSyncPipeline(mode: SyncConfigSnapshots.Mode) {
                     val backup = SyncEngine.backup(
                         client = client,
                         sources = sources,
-                        local = SyncEngine.scan(sources),
+                        local = SyncEngine.scanForBackup(sources),
                         manifest = manifestNow,
                         remoteEntries = SyncEngine.listRemoteAll(client, sources),
                         conflictSuffix = conflictSuffix,

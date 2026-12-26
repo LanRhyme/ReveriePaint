@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -76,6 +77,7 @@ import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import java.io.File
 import java.util.*
 import top.reverienook.revo.ui.revoDialogSurface
 
@@ -201,14 +203,9 @@ fun HomePage(vm: PaintViewModel) {
         }
     }
 
-    // 滚动位置保留: 主页与画集各持一个网格状态, 进画集再返回时停在原处 (旧实现每次切页都回顶)
+    // 转场期间父子画集同时显示，各自使用独立的网格状态。
     val rootGridState = rememberLazyGridState()
-    val folderGridState = rememberLazyGridState()
-
-    // 进入画集从顶部开始
-    LaunchedEffect(currentFolder?.filePath) {
-        if (currentFolder != null) folderGridState.scrollToItem(0)
-    }
+    val folderGridState = remember(currentFolder?.filePath) { LazyGridState() }
 
     // 搜索条件变化时回到顶部, 避免停在过滤后越界的旧索引上
     LaunchedEffect(vm.searchQuery) {
@@ -247,8 +244,7 @@ fun HomePage(vm: PaintViewModel) {
             }
 
             selectedTab == 1 && currentFolder != null -> {
-                vm.currentFolder = null
-                vm.refreshProjects()
+                vm.exitAlbum()
             }
 
             selectedTab > backRootTab -> {
@@ -258,6 +254,7 @@ fun HomePage(vm: PaintViewModel) {
     }
 
     val toastStackCreated = stringResource(R.string.gallery_toast_stack_created)
+    val albumMoveFailed = stringResource(R.string.gallery_move_failed)
     val toastStackDeleted = stringResource(R.string.gallery_toast_stack_deleted)
     val toastArtworkDeleted = stringResource(R.string.gallery_toast_artwork_deleted)
     val toastBatchDeleted = stringResource(R.string.gallery_toast_batch_deleted)
@@ -269,6 +266,31 @@ fun HomePage(vm: PaintViewModel) {
     val defaultStackBaseName = stringResource(R.string.gallery_new_stack_default)
     val defaultStackIndexedFormat = stringResource(R.string.gallery_new_stack_default_indexed)
     val defaultProcessingText = stringResource(R.string.gallery_processing)
+
+    val dropHaptic = LocalHapticFeedback.current
+    fun finishDrop(project: Project) {
+        val targetKey = hoveredFolderKey ?: hoveredMergeArtworkKey
+        val target = vm.projects.firstOrNull { it.filePath == targetKey }
+        val message = when {
+            isHoveringExitFolder -> {
+                if (vm.moveProjectsToFolder(listOf(project), vm.parentAlbum())) toastMovedOut.format(1)
+                else albumMoveFailed
+            }
+            target?.isFolder == true -> {
+                if (vm.moveProjectsToFolder(listOf(project), File(target.filePath))) {
+                    toastMovedToStack.format(1, target.name)
+                } else albumMoveFailed
+            }
+            target != null && isMergeReady -> {
+                val name = generateDefaultStackName(vm.projects, defaultStackBaseName, defaultStackIndexedFormat)
+                if (vm.createStackWithProjects(name, listOf(project, target))) toastStackMerged.format(name)
+                else albumMoveFailed
+            }
+            else -> return
+        }
+        dropHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
 
     var showSponsorsListDialog by remember { mutableStateOf(false) }
 
@@ -297,8 +319,11 @@ fun HomePage(vm: PaintViewModel) {
             folderName = newFolderName,
             onFolderNameChange = { newFolderName = it },
             onCreate = { name ->
-                vm.createFolder(name)
-                Toast.makeText(context, String.format(toastStackCreated, name), Toast.LENGTH_SHORT).show()
+                vm.createFolder(name).also { error ->
+                    if (error == null) {
+                        Toast.makeText(context, toastStackCreated.format(name), Toast.LENGTH_SHORT).show()
+                    }
+                }
             },
             onDismiss = { showNewFolderDialog = false },
         )
@@ -320,7 +345,9 @@ fun HomePage(vm: PaintViewModel) {
             if (renameTarget.isFolder) R.string.home_rename_error_folder_exists
             else R.string.home_rename_error_project_exists,
         )
-        val renameInvalidCharsMsg = stringResource(R.string.home_rename_error_invalid_chars)
+        val renameInvalidCharsMsg = stringResource(
+            if (renameTarget.isFolder) R.string.gallery_invalid_album else R.string.home_rename_error_invalid_chars,
+        )
         val renameFailedMsg = stringResource(R.string.home_rename_error_failed)
         val renameErrorText = when (renameValidationError) {
             ProjectRenameError.ALREADY_EXISTS -> renameExistsMsg
@@ -655,7 +682,7 @@ fun HomePage(vm: PaintViewModel) {
                         transitionSpec = {
                             if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
                                 EnterTransition.None togetherWith ExitTransition.None
-                            } else if (targetState != null) {
+                            } else if (targetState != null && initialState?.startsWith("$targetState/") != true) {
                                 (
                                     fadeIn(Motion.exitTween(240)) +
                                         scaleIn(
@@ -716,7 +743,9 @@ fun HomePage(vm: PaintViewModel) {
                                 )
                             }
                         } else {
-                            val activeGridState = if (folderKey == null) rootGridState else folderGridState
+                            val activeGridState = remember(folderKey) {
+                                if (folderKey == null) rootGridState else folderGridState
+                            }
                             Box(modifier = Modifier.fillMaxSize()) {
                                 LazyVerticalGrid(
                                     columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
@@ -1115,31 +1144,7 @@ fun HomePage(vm: PaintViewModel) {
                                                                         }
 
                                                                         if (dragStarted) {
-                                                                            val toMove = listOf(currentProject)
-                                                                            when {
-                                                                                isHoveringExitFolder -> {
-                                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                                    vm.moveProjectsToFolder(toMove, null)
-                                                                                    Toast.makeText(context, String.format(toastMovedOut, toMove.size), Toast.LENGTH_SHORT).show()
-                                                                                }
-                                                                                hoveredFolderKey != null -> {
-                                                                                    val targetFolder = currentProjects.firstOrNull { it.isFolder && it.filePath == hoveredFolderKey }
-                                                                                    if (targetFolder != null) {
-                                                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                                        vm.moveProjectsToFolder(toMove, targetFolder.name)
-                                                                                        Toast.makeText(context, String.format(toastMovedToStack, toMove.size, targetFolder.name), Toast.LENGTH_SHORT).show()
-                                                                                    }
-                                                                                }
-                                                                                hoveredMergeArtworkKey != null && isMergeReady -> {
-                                                                                    val targetArtwork = currentProjects.firstOrNull { it.filePath == hoveredMergeArtworkKey }
-                                                                                    if (targetArtwork != null) {
-                                                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                                        val defaultName = generateDefaultStackName(currentProjects, defaultStackBaseName, defaultStackIndexedFormat)
-                                                                                        vm.createStackWithProjects(defaultName, listOf(currentProject, targetArtwork))
-                                                                                        Toast.makeText(context, String.format(toastStackMerged, defaultName), Toast.LENGTH_SHORT).show()
-                                                                                    }
-                                                                                }
-                                                                            }
+                                                                            finishDrop(currentProject)
                                                                             draggingProject = null
                                                                             dragTouchRootPos = Offset.Zero
                                                                             hoveredFolderKey = null
@@ -1316,15 +1321,17 @@ fun HomePage(vm: PaintViewModel) {
                                                             vm.duplicateProject(p)
                                                         },
                                                     )
-                                                    HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.gallery_action_move_to_stack),
-                                                        icon = R.drawable.ic_folder_symlink,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            targetMoveProjects = listOf(p)
-                                                            showMoveDialog = true
-                                                        },
-                                                    )
+                                                }
+                                                HomeDropdownMenuItem(
+                                                    text = stringResource(R.string.gallery_action_move_to_stack),
+                                                    icon = R.drawable.ic_folder_symlink,
+                                                    onClick = {
+                                                        longPressedProject = null
+                                                        targetMoveProjects = listOf(p)
+                                                        showMoveDialog = true
+                                                    },
+                                                )
+                                                if (!p.isFolder) {
                                                     if (currentFolder != null) {
                                                         if (p.isFolderCover) {
                                                             HomeDropdownMenuItem(
@@ -1481,8 +1488,7 @@ fun HomePage(vm: PaintViewModel) {
                     isSearchActive = false
                 },
                 onExitFolder = {
-                    vm.currentFolder = null
-                    vm.refreshProjects()
+                    vm.exitAlbum()
                 },
                 onFolderHeaderBounds = { folderHeaderBounds = it },
                 onToggleSelectAll = {
@@ -1504,14 +1510,16 @@ fun HomePage(vm: PaintViewModel) {
                     selectedProjects.clear()
                 },
                 onNewStackClick = {
-                    newFolderName = generateDefaultStackName(displayProjects, defaultStackBaseName, defaultStackIndexedFormat)
+                    newFolderName = generateDefaultStackName(
+                        vm.projects, defaultStackBaseName, defaultStackIndexedFormat,
+                    )
                     showNewFolderDialog = true
                 },
                 onAutoSaveHistoryClick = { showAutoSaveHistoryDialog = true },
                 onRefreshClick = { vm.refreshProjects() },
                 onOpenBook3d = {
                     book3dAlbumName = currentFolder?.name.orEmpty()
-                    book3dProjects = displayProjects.filter { !it.isFolder }
+                    book3dProjects = displayProjects.flatMap { if (it.isFolder) it.items else listOf(it) }
                     showBook3d = true
                 },
                 onSelectSortMode = { mode -> vm.updateGallerySortMode(mode) },

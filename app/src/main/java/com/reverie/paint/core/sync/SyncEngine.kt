@@ -78,6 +78,38 @@ internal object SyncEngine {
         "timelapse",
     )
 
+    private const val ALBUM_MARKER = ".reverie-album"
+
+    fun isAlbumPath(path: String): Boolean =
+        isSafeRelativePath(path) && path.none { it.isISOControl() || it == '\\' } &&
+            path.substringBefore('/').lowercase() !in RESERVED_REMOTE_ROOT_DIRS &&
+            path.split('/').none { it.startsWith(".") || it.equals("autosave", true) || it == "frames" }
+
+    /** Keep existing project paths. Only explicit album metadata may bypass the hidden-file filter. */
+    fun acceptsArtwork(path: String): Boolean {
+        if (isSyncable(path)) return true
+        val name = path.substringAfterLast('/')
+        return (name == ALBUM_MARKER || name == ".cover") && isAlbumPath(path.substringBeforeLast('/', ""))
+    }
+
+    /** Empty leaves have no project to carry their path. A marker also lets normal deletion tracking own them. */
+    fun scanForBackup(sources: List<SyncSource>): List<LocalProject> {
+        for (source in sources) {
+            if (source.category != SyncCategory.ARTWORKS || source.remotePrefix.isNotEmpty()) continue
+            val root = source.localDir
+            if (!root.isDirectory) continue
+            root.walkTopDown().onEnter { dir ->
+                dir == root || isAlbumPath(dir.relativeTo(root).invariantSeparatorsPath)
+            }.filter { it != root && it.isDirectory }.forEach { dir ->
+                val children = dir.listFiles() ?: return@forEach
+                if (children.none { it.isDirectory || source.accept(it.relativeTo(root).invariantSeparatorsPath) }) {
+                    dir.resolve(ALBUM_MARKER).createNewFile()
+                }
+            }
+        }
+        return scan(sources)
+    }
+
     fun isSyncable(relativePath: String): Boolean {
         val normalized = relativePath.replace('\\', '/')
         if (!normalized.endsWith(EXT, ignoreCase = true)) return false
@@ -423,6 +455,7 @@ internal object SyncEngine {
         val effectiveLocal = ArrayList<LocalProject>()
         val errors = ArrayList<String>()
         val notices = ArrayList<String>()
+        val removedArtworks = mutableListOf<String>()
         var removedLocal = 0
 
         for (project in local) {
@@ -438,12 +471,26 @@ internal object SyncEngine {
                 } else if (project.file.delete()) {
                     effectiveManifest.remove(path)
                     removedLocal++
+                    if (assignSource(sources, path)?.category == SyncCategory.ARTWORKS) removedArtworks.add(path)
                 } else {
                     errors.add("$path: failed to remove local copy")
                 }
             } else {
                 newTombstones.remove(path)
                 effectiveLocal.add(project)
+            }
+        }
+
+        // Avoid re-uploading a removed album as an empty leaf on the next backup.
+        if (removedArtworks.isNotEmpty()) {
+            val remoteDirs = requiredRemoteDirs(remoteEntries.map { it.path }).toSet()
+            val root = sources.firstOrNull { it.category == SyncCategory.ARTWORKS && it.remotePrefix.isEmpty() }
+            if (root != null) {
+                for (path in requiredRemoteDirs(removedArtworks).asReversed()) {
+                    if (path in remoteDirs || !isAlbumPath(path)) continue
+                    val dir = root.localDir.resolve(path)
+                    if (dir.isDirectory) dir.delete() // Non-recursive, preserves local siblings.
+                }
             }
         }
 
@@ -555,7 +602,8 @@ internal object SyncEngine {
         val staleDirs = requiredRemoteDirs(deletions).filter { it !in keepDirs }.sortedByDescending { it.length }
         for (dir in staleDirs) {
             try {
-                client.delete(dir)
+                // A DAV collection DELETE is recursive. Another device may have added children here.
+                if (client.list(dir).isEmpty()) client.delete(dir)
             } catch (_: Exception) {
             }
         }

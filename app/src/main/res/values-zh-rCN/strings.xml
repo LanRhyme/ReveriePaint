@@ -278,6 +278,9 @@
     <string name="gallery_batch_share">分享 (%d)</string>
     <string name="gallery_batch_move">移动 (%d)</string>
     <string name="gallery_drop_hint">释放以导入作品或笔刷</string>
+    <string name="gallery_move_failed">未能移动全部所选项，请检查是否有同名画集</string>
+    <string name="gallery_invalid_album">请更换画集名称，不能使用隐藏名称、保留名称或路径分隔符</string>
+    <string name="gallery_create_failed">创建画集失败</string>
     <string name="gallery_toast_stack_created">已创建画集: %s</string>
     <string name="gallery_toast_stack_deleted">画集已删除</string>
     <string name="gallery_toast_artwork_deleted">作品已删除</string>

@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.glance.appwidget.updateAll
+import com.reverie.paint.core.projectThumbnail
 import com.reverie.paint.model.Project
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,15 +89,7 @@ object RecentProjectWidgetHelper {
         val projectExts = listOf("revp", "kra", "psd")
 
         if (rootDir.exists()) {
-            rootDir.listFiles()?.forEach { file ->
-                if (file.isFile && file.extension.lowercase() in projectExts) {
-                    candidateFiles.add(file)
-                } else if (file.isDirectory) {
-                    file.listFiles { f -> f.isFile && f.extension.lowercase() in projectExts }?.let {
-                        candidateFiles.addAll(it)
-                    }
-                }
-            }
+            rootDir.walkTopDown().filterTo(candidateFiles) { it.isFile && it.extension.lowercase() in projectExts }
         }
 
         val autoDir = File(context.filesDir, "autosave")
@@ -174,7 +167,7 @@ object RecentProjectWidgetHelper {
                     }
                     val prevEntry = zip.getEntry("thumbnail.png") ?: zip.getEntry("preview.png")
                     if (prevEntry != null) {
-                        val cacheThumb = File(context.cacheDir, "${f.nameWithoutExtension}_thumb.png")
+                        val cacheThumb = projectThumbnail(context.cacheDir, f)
                         if (!cacheThumb.exists() || cacheThumb.lastModified() < f.lastModified()) {
                             zip.getInputStream(prevEntry).use { input ->
                                 cacheThumb.outputStream().use { output -> input.copyTo(output) }
@@ -192,7 +185,7 @@ object RecentProjectWidgetHelper {
                 h = psdMeta.height
                 dpi = psdMeta.dpi
                 layerCount = psdMeta.layerCount
-                val cacheThumb = File(context.cacheDir, "${f.nameWithoutExtension}_thumb.png")
+                val cacheThumb = projectThumbnail(context.cacheDir, f)
                 if (!cacheThumb.exists() || cacheThumb.lastModified() < f.lastModified()) {
                     if (com.reverie.paint.core.PsdMetadataReader.extractThumbnail(f, cacheThumb)) {
                         previewPath = cacheThumb.absolutePath

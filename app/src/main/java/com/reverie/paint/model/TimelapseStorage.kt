@@ -7,6 +7,10 @@ import kotlin.math.roundToInt
  * 延时摄影工程存储关联与命名工具
  */
 object TimelapseStorage {
+    // Older clients and WebDAV can supply real albums named "frames".
+    internal fun containsArtwork(dir: File): Boolean =
+        dir.walkTopDown().any { it.isFile && it.extension.lowercase() in PROJECT_ARTWORK_EXTENSIONS }
+
     /**
      * 剥离工程名称中的自动保存与抢救标记后缀
      */
@@ -94,7 +98,7 @@ object TimelapseStorage {
 
         // 迁移 2: 旧版工程同级 frames/<cleanName> 目录迁移
         val legacyDir = projFile.parentFile?.let { File(it, "frames/$cleanName") }
-        if (legacyDir?.exists() == true && legacyDir.isDirectory) {
+        if (legacyDir?.isDirectory == true && !containsArtwork(legacyDir)) {
             if (!timelapseRoot.exists()) timelapseRoot.mkdirs()
             if (!newDir.exists()) {
                 legacyDir.renameTo(newDir)

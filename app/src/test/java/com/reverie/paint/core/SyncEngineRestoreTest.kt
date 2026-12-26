@@ -3,6 +3,7 @@
  */
 package com.reverie.paint.core
 
+import com.reverie.paint.core.sync.BackupOutcome
 import com.reverie.paint.core.sync.ManifestEntry
 import com.reverie.paint.core.sync.RemoteEntry
 import com.reverie.paint.core.sync.SyncCategory
@@ -320,6 +321,76 @@ class SyncEngineRestoreTest {
         }
     }
 
+    @Test
+    fun `nested albums with duplicate names empty leaves and relative covers round trip`() {
+        val temp = Files.createTempDirectory("albums").toFile()
+        try {
+            val src = temp.resolve("src")
+            val dst = temp.resolve("dst")
+            fun sourcesAt(dir: File) = listOf(SyncSource(SyncCategory.ARTWORKS, dir, "", SyncEngine::acceptsArtwork))
+            val files = mapOf(
+                "项目 A/背景 #1/草图/01.revp" to "background",
+                "项目 A/人物/01.revp" to "character",
+                "项目 A/.cover" to "人物/01.revp",
+            )
+            files.forEach { (path, data) ->
+                val file = src.resolve(path)
+                requireNotNull(file.parentFile).mkdirs()
+                file.writeText(data)
+            }
+            src.resolve("项目 A/空画集/另一个").mkdirs()
+            val client = TreeClient()
+            val sources = sourcesAt(src)
+            val backup = SyncEngine.backup(
+                client, sources, SyncEngine.scanForBackup(sources), emptyMap(), emptyList(), suffix,
+            )
+            assertEquals(emptyList<String>(), backup.errors)
+            assertTrue(client.files.keys.containsAll(files.keys))
+            assertTrue(client.created.containsAll(listOf("项目 A", "项目 A/背景 #1", "项目 A/背景 #1/草图")))
+            client.files["other/unrelated.txt"] = byteArrayOf()
+            val restore = SyncEngine.restore(
+                client, sourcesAt(dst), SyncCategory.ARTWORKS, emptyList(), emptyMap(), suffix,
+            )
+            assertEquals(emptyList<String>(), restore.errors)
+            files.forEach { (path, data) -> assertEquals(data, dst.resolve(path).readText()) }
+            assertTrue(dst.resolve("项目 A/空画集/另一个").isDirectory)
+            assertFalse(dst.resolve("other").exists())
+            for (path in listOf(".cover", "A/../.cover", "A/.hidden", "brushes/x/.cover", "config/.reverie-album")) {
+                assertFalse(path, SyncEngine.acceptsArtwork(path))
+            }
+        } finally {
+            temp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `deleted albums stay deleted on another device and unrelated remote siblings survive`() {
+        val root = Files.createTempDirectory("albums").toFile()
+        try {
+            val client = TreeClient()
+            val sources = listOf(SyncSource(SyncCategory.ARTWORKS, root, "", SyncEngine::acceptsArtwork))
+            val file = root.resolve("A/B/01.revp")
+            requireNotNull(file.parentFile).mkdirs()
+            file.writeText("one")
+            fun backup(previous: BackupOutcome? = null) = SyncEngine.backup(
+                client, sources, SyncEngine.scanForBackup(sources), previous?.manifest.orEmpty(),
+                SyncEngine.listRemoteAll(client, sources), suffix,
+            )
+            val first = backup()
+            client.files["A/B/notes.txt"] = byteArrayOf()
+            root.resolve("A").deleteRecursively()
+            assertEquals(1, backup(first).deleted)
+            assertTrue(client.files.containsKey("A/B/notes.txt"))
+            requireNotNull(file.parentFile).mkdirs()
+            file.writeText("one")
+            assertEquals(1, backup(first).removedLocal)
+            assertFalse(root.resolve("A").exists())
+            assertTrue(SyncEngine.scanForBackup(sources).isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private class TreeClient : SyncClient {
         val files = LinkedHashMap<String, ByteArray>()
         var failOn: String? = null
@@ -345,7 +416,11 @@ class SyncEngineRestoreTest {
 
         override fun stat(remotePath: String): RemoteEntry? = null
 
-        override fun mkdir(remotePath: String) = Unit
+        val created = mutableListOf<String>()
+
+        override fun mkdir(remotePath: String) {
+            created.add(remotePath)
+        }
 
         override fun putFile(
             remotePath: String,
@@ -377,7 +452,7 @@ class SyncEngineRestoreTest {
         }
 
         override fun delete(remotePath: String) {
-            files.remove(remotePath)
+            files.keys.removeAll { it == remotePath || it.startsWith("$remotePath/") }
         }
 
         override fun conflictRename(

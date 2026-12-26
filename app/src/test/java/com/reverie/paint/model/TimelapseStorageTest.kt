@@ -126,6 +126,18 @@ class TimelapseStorageTest {
     }
 
     @Test
+    fun `albums named frames containing nested projects are never migrated as recordings`() {
+        val files = tempFolder.newFolder("files")
+        val frames = files.resolve("projects/A/frames")
+        val artwork = frames.resolve("ink/B/01.revp")
+        requireNotNull(artwork.parentFile).mkdirs()
+        artwork.writeText("project")
+        assertTrue(TimelapseStorage.containsArtwork(frames))
+        TimelapseStorage.resolveTimelapseFramesDir(files, files.resolve("projects/A/ink.revp").path)
+        assertEquals("project", artwork.readText())
+    }
+
+    @Test
     fun `resolveTimelapseFramesDir migrates legacy frames directory next to revp`() {
         val filesDir = tempFolder.newFolder("files")
         val rootDir = File(filesDir, "projects").apply { mkdirs() }

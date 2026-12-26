@@ -27,7 +27,6 @@ import com.reverie.paint.model.ProjectRenameResult
 import com.reverie.paint.model.checkProjectRenameError
 import com.reverie.paint.model.hasArtworkNameConflictInDir
 import com.reverie.paint.model.renameProjectFileSafely
-import com.reverie.paint.model.resolveUniqueMoveDestination
 import com.reverie.paint.model.validateProjectName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1194,29 +1193,6 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     }
 }
 
-// Current folder stack navigation: null means Root, otherwise the folder Project
-
-internal fun PaintViewModel.createFolder(name: String) {
-    val root = projectDir()
-    val folder = File(root, name.trim())
-    if (!folder.exists()) {
-        folder.mkdirs()
-    }
-    refreshProjects()
-}
-
-internal fun PaintViewModel.createStackWithProjects(
-    name: String,
-    projects: List<com.reverie.paint.model.Project>,
-) {
-    val root = projectDir()
-    val folder = File(root, name.trim())
-    if (!folder.exists()) {
-        folder.mkdirs()
-    }
-    moveProjectsToFolder(projects, name.trim())
-}
-
 internal fun generateDefaultStackName(
     existingProjects: List<com.reverie.paint.model.Project>,
     baseName: String,
@@ -1236,119 +1212,8 @@ internal fun generateDefaultStackName(
     }
 }
 
-private fun PaintViewModel.moveSingleProjectFile(srcFile: File, destDir: File) {
-    if (!srcFile.exists()) return
-    val destFile = resolveUniqueMoveDestination(srcFile, destDir) ?: return
-    if (destFile.exists()) return
-    if (srcFile.renameTo(destFile)) {
-        referenceStore.move(srcFile, destFile)
-        renameTimelapseData(oldFile = srcFile, newFile = destFile)
-        projectLibrary.metadata.remove(srcFile.absolutePath)
-        projectLibrary.metadata.remove(destFile.absolutePath)
-        dropProjectThumbCache(srcFile.nameWithoutExtension)
-        dropProjectThumbCache(destFile.nameWithoutExtension)
-    }
-}
-
-internal fun PaintViewModel.moveProjectToFolder(
-    p: com.reverie.paint.model.Project,
-    targetFolderName: String?,
-) {
-    val srcFile = File(p.filePath)
-    if (!srcFile.exists()) return
-    val root = projectDir()
-    val destDir = if (targetFolderName.isNullOrBlank()) root else File(root, targetFolderName)
-    if (!destDir.exists()) destDir.mkdirs()
-    moveSingleProjectFile(srcFile, destDir)
-    refreshProjects()
-}
-
-internal fun PaintViewModel.moveProjectsToFolder(
-    projects: List<com.reverie.paint.model.Project>,
-    targetFolderName: String?,
-) {
-    val root = projectDir()
-    val destDir = if (targetFolderName.isNullOrBlank()) root else File(root, targetFolderName)
-    if (!destDir.exists()) destDir.mkdirs()
-    projects.forEach { p ->
-        if (!p.isFolder) {
-            moveSingleProjectFile(File(p.filePath), destDir)
-        }
-    }
-    refreshProjects()
-}
-
-internal fun PaintViewModel.setFolderCover(
-    folder: com.reverie.paint.model.Project,
-    coverProject: com.reverie.paint.model.Project,
-) {
-    if (!folder.isFolder) return
-    val folderDir = File(folder.filePath)
-    if (!folderDir.exists() || !folderDir.isDirectory) return
-    val coverFile = File(folderDir, ".cover")
-    val projectFile = File(coverProject.filePath)
-    coverFile.writeText(projectFile.name)
-    refreshProjects()
-}
-
-internal fun PaintViewModel.clearFolderCover(
-    folder: com.reverie.paint.model.Project,
-) {
-    if (!folder.isFolder) return
-    val coverFile = File(folder.filePath, ".cover")
-    if (coverFile.exists()) coverFile.delete()
-    refreshProjects()
-}
-
-/**
- * 画廊缩略图的磁盘缓存文件 (`cacheDir/<工程名>_thumb.png`, 见 `buildProjectList`)。
- *
- * 缓存 key 是**工程名**而不是路径, 所以删除/重命名工程时必须同步清掉, 否则同名工程
- * (恢复备份、从别处拷回同一个 .revp) 会命中**已被删除的那个工程**的预览图 ——
- * `lastModified()` 比 .revp 新时, 刷新条件 `cacheThumb.lastModified() < f.lastModified()`
- * 甚至不会再生成, 于是画廊里一直挂着删掉的那张图。
- */
-internal fun PaintViewModel.projectThumbCacheFile(projectName: String): File =
-    File(appContext.cacheDir, "${projectName}_thumb.png")
-
-/** 删掉某个工程名对应的画廊缩略图磁盘缓存 (删除/重命名时调用)。 */
-internal fun PaintViewModel.dropProjectThumbCache(projectName: String) {
-    if (projectName.isBlank()) return
-    runCatching {
-        val f = projectThumbCacheFile(projectName)
-        if (f.exists()) f.delete()
-        // 迁移前的命名: `<文件名>_thumb.png` 与本函数同源, 但 autosave 的 nameWithoutExtension
-        // 可能带 .autosave 后缀, 两种都清一遍。
-        val alt = File(appContext.cacheDir, "${projectName.removeSuffix(".autosave")}_thumb.png")
-        if (alt.exists()) alt.delete()
-    }
-}
-
 internal fun PaintViewModel.deleteProject(p: com.reverie.paint.model.Project) {
-    if (p.isFolder) {
-        val dir = File(p.filePath)
-        if (dir.exists() && dir.isDirectory) {
-            dir.walkTopDown().forEach { subFile ->
-                if (subFile.isFile && subFile.extension.lowercase() in listOf("revp", "kra", "psd")) {
-                    val subProj = com.reverie.paint.model.Project(
-                        name = subFile.nameWithoutExtension.removeSuffix(".autosave"),
-                        filePath = subFile.absolutePath,
-                    )
-                    deleteTimelapseData(subProj)
-                    dropProjectThumbCache(subFile.nameWithoutExtension)
-                }
-            }
-            dir.deleteRecursively()
-        }
-        cleanTimelapseFolder(dir.name)
-    } else {
-        val file = File(p.filePath)
-        if (file.exists()) file.delete()
-        dropProjectThumbCache(file.nameWithoutExtension)
-        deleteTimelapseData(p)
-    }
-    if (!File(p.filePath).exists()) forgetLocalReferences(File(p.filePath))
-    refreshProjects()
+    deleteProjects(listOf(p))
 }
 
 private fun PaintViewModel.renameConflictContext(
@@ -1385,6 +1250,9 @@ internal fun PaintViewModel.validateProjectRename(
     newName: String,
 ): ProjectRenameError? {
     val file = File(p.filePath)
+    if (p.isFolder) ProjectAlbums(projectDir()).nameError(file.parentFile ?: projectDir(), newName)?.let {
+        return it
+    }
     val (extraDirs, extraNames) = renameConflictContext(p, file)
     return checkProjectRenameError(
         source = file,
@@ -1420,6 +1288,7 @@ internal fun PaintViewModel.renameProject(
 ): ProjectRenameResult {
     val file = File(p.filePath)
     val (extraDirs, extraNames) = renameConflictContext(p, file)
+    if (p.isFolder) validateProjectRename(p, newName)?.let { return ProjectRenameResult.Failure(it) }
     val result = renameProjectFileSafely(
         source = file,
         isFolder = p.isFolder,
@@ -1430,33 +1299,9 @@ internal fun PaintViewModel.renameProject(
     if (result is ProjectRenameResult.Success) {
         val oldFile = result.oldFile
         val target = result.newFile
-        referenceStore.move(oldFile, target)
-        projectLibrary.metadata.remove(oldFile.absolutePath)
-        projectLibrary.metadata.remove(target.absolutePath)
-        if (p.isFolder) {
-            renameTimelapseFolder(p.name, target.name)
-            if (currentFolder?.filePath == oldFile.absolutePath) {
-                currentFolder = currentFolder?.copy(
-                    name = target.name,
-                    filePath = target.absolutePath,
-                    folderPath = target.absolutePath,
-                )
-            }
-        } else {
-            renameTimelapseData(oldFile = oldFile, newFile = target)
-            // 缩略图缓存按工程名索引: 旧名与目标名缓存都清掉, 避免改名后命中历史同名预览。
-            dropProjectThumbCache(oldFile.nameWithoutExtension)
-            dropProjectThumbCache(target.nameWithoutExtension)
-            oldFile.parentFile?.let { parentDir ->
-                val coverFile = File(parentDir, ".cover")
-                if (coverFile.isFile) {
-                    runCatching {
-                        if (coverFile.readText().trim() == oldFile.name) {
-                            coverFile.writeText(target.name)
-                        }
-                    }
-                }
-            }
+        projectRelocated(p, oldFile, target)
+        if (p.isFolder && currentFolder?.filePath == oldFile.absolutePath) {
+            currentFolder = ProjectAlbums(projectDir()).folder(target)
         }
         refreshProjects()
     }
@@ -1479,19 +1324,21 @@ internal fun PaintViewModel.deleteProjects(projects: List<com.reverie.paint.mode
                             filePath = subFile.absolutePath,
                         )
                         deleteTimelapseData(subProj)
-                        dropProjectThumbCache(subFile.nameWithoutExtension)
+                        dropProjectThumbCache(subFile)
                     }
                 }
                 dir.deleteRecursively()
             }
-            cleanTimelapseFolder(dir.name)
         } else {
             val file = File(p.filePath)
             if (file.exists()) file.delete()
-            dropProjectThumbCache(file.nameWithoutExtension)
+            dropProjectThumbCache(file)
             deleteTimelapseData(p)
         }
-        if (!File(p.filePath).exists()) forgetLocalReferences(File(p.filePath))
+        if (!File(p.filePath).exists()) {
+            ProjectAlbums(projectDir()).updateCovers(File(p.filePath), null)
+            forgetLocalReferences(File(p.filePath))
+        }
     }
     refreshProjects()
 }
@@ -1708,7 +1555,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
                 }
                 val prevEntry = zip.getEntry("thumbnail.png") ?: zip.getEntry("preview.png")
                 if (prevEntry != null) {
-                    val cacheThumb = File(appContext.cacheDir, "${f.nameWithoutExtension}_thumb.png")
+                    val cacheThumb = projectThumbnail(appContext.cacheDir, f)
                     if (!cacheThumb.exists() || cacheThumb.lastModified() < f.lastModified()) {
                         zip.getInputStream(prevEntry).use { input ->
                             cacheThumb.outputStream().use { output -> input.copyTo(output) }
@@ -1732,7 +1579,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
             h = psdMeta.height
             dpi = psdMeta.dpi
             layerCount = psdMeta.layerCount
-            val cacheThumb = File(appContext.cacheDir, "${f.nameWithoutExtension}_thumb.png")
+            val cacheThumb = projectThumbnail(appContext.cacheDir, f)
             if (!cacheThumb.exists() || cacheThumb.lastModified() < f.lastModified()) {
                 if (PsdMetadataReader.extractThumbnail(f, cacheThumb)) {
                     previewPath = cacheThumb.absolutePath
@@ -1809,7 +1656,7 @@ internal fun PaintViewModel.refreshProjects() {
     projectLibrary.refreshJob =
         viewModelScope.launch {
             val folder = currentFolder
-            if (folder != null && folder.isFolder && !File(folder.filePath).exists()) {
+            if (folder != null && ProjectAlbums(projectDir()).directory(folder.filePath) == null) {
                 currentFolder = null
             }
             val target = currentFolder
@@ -1830,109 +1677,9 @@ private fun PaintViewModel.buildProjectList(
     val rootDir = projectDir()
     if (!rootDir.exists()) return emptyList()
 
-    // If currently inside a folder, read projects inside that subfolder
-    if (folder != null && folder.isFolder) {
-        val dir = File(folder.filePath)
-        if (!dir.exists()) return emptyList()
-        val files: Array<File> =
-            dir
-                .listFiles { f: File -> f.isFile && f.extension.lowercase() in listOf("revp", "kra", "psd", "png") }
-                ?.newestProjectsFirst()
-                ?.toTypedArray() ?: emptyArray()
-
-        val coverFile = File(dir, ".cover")
-        val coverName = if (coverFile.exists()) coverFile.readText().trim() else null
-
-        val folderList = files.map { file ->
-            val p = parseProjectFromFile(file)
-            if (coverName != null && file.name == coverName) {
-                p.copy(isFolderCover = true)
-            } else {
-                p
-            }
-        }.toMutableList()
-
-        val autoDir = autoSaveDir()
-        val autoFiles: Array<File> =
-            autoDir
-                .listFiles { f: File -> f.isFile && f.extension.lowercase() in listOf("revp", "kra") }
-                ?: emptyArray()
-
-        for (autoFile in autoFiles) {
-            val parsedAuto = parseProjectFromFile(autoFile)
-            val autoProject = parsedAuto.copy(isAutoSaved = true)
-            val matchesFolder = if (autoProject.masterFilePath.isNotBlank()) {
-                File(autoProject.masterFilePath).parentFile?.absolutePath == dir.absolutePath
-            } else {
-                false
-            }
-            if (matchesFolder) {
-                val existingIdx = folderList.indexOfFirst { !it.isFolder && it.filePath == autoProject.masterFilePath }
-                if (existingIdx != -1) {
-                    val existing = folderList[existingIdx]
-                    if (autoFile.lastModified() >= existing.lastModified) {
-                        folderList[existingIdx] = autoProject
-                    }
-                } else {
-                    folderList.add(0, autoProject)
-                }
-            }
-        }
-        return folderList
-    }
-
-    // Root level: read both standalone files and folders (画集)
-    val list = mutableListOf<com.reverie.paint.model.Project>()
-    val allEntries: Array<File> =
-        rootDir
-            .listFiles()
-            ?.newestProjectsFirst()
-            ?.toTypedArray() ?: emptyArray()
-
-    for (entry in allEntries) {
-        if (entry.isDirectory) {
-            // Folder / Stack (画集)
-            val subFiles: Array<File> =
-                entry
-                    .listFiles { f: File -> f.isFile && f.extension.lowercase() in listOf("revp", "kra", "psd", "png") }
-                    ?.newestProjectsFirst()
-                    ?.toTypedArray() ?: emptyArray()
-
-            val coverFile = File(entry, ".cover")
-            val chosenCoverName = if (coverFile.exists()) coverFile.readText().trim() else null
-
-            val subProjects = subFiles.map { file ->
-                val p = parseProjectFromFile(file)
-                if (chosenCoverName != null && file.name == chosenCoverName) {
-                    p.copy(isFolderCover = true)
-                } else {
-                    p
-                }
-            }
-            val coverProject = subProjects.firstOrNull { it.isFolderCover }
-            val orderedSubProjects = if (coverProject != null) {
-                listOf(coverProject) + (subProjects - coverProject)
-            } else {
-                subProjects
-            }
-            val topThumb = orderedSubProjects.firstOrNull()?.previewPath ?: ""
-            val topModified = maxOf(entry.lastModified(), subProjects.maxOfOrNull { it.lastModified } ?: 0L)
-
-            list.add(
-                com.reverie.paint.model.Project(
-                    name = entry.name,
-                    filePath = entry.absolutePath,
-                    previewPath = topThumb,
-                    lastModified = topModified,
-                    isFolder = true,
-                    folderPath = entry.absolutePath,
-                    items = orderedSubProjects,
-                ),
-            )
-        } else if (entry.isFile && entry.extension.lowercase() in listOf("revp", "kra", "psd", "png")) {
-            list.add(parseProjectFromFile(entry))
-        }
-    }
+    val albums = ProjectAlbums(rootDir)
+    val dir = albums.directory(folder?.filePath) ?: return emptyList()
+    val list = albums.page(dir) { parseProjectFromFile(it) }.toMutableList()
 
     // 扫描未正常消费的自动保存异常恢复草稿 (清后台或崩溃后恢复)
     val autoDir = autoSaveDir()
@@ -1944,11 +1691,8 @@ private fun PaintViewModel.buildProjectList(
     for (autoFile in autoFiles) {
         val parsedAuto = parseProjectFromFile(autoFile)
         val autoProject = parsedAuto.copy(isAutoSaved = true)
-        val belongsToSubfolder = autoProject.masterFilePath.isNotBlank() &&
-            File(autoProject.masterFilePath).parentFile?.absolutePath != rootDir.absolutePath
-        if (belongsToSubfolder) {
-            continue
-        }
+        val masterDir = autoProject.masterFilePath.takeIf { it.isNotBlank() }?.let { File(it).parentFile } ?: rootDir
+        if (masterDir != dir) continue
         val existingIdx = if (autoProject.masterFilePath.isNotBlank()) {
             list.indexOfFirst { !it.isFolder && it.filePath == autoProject.masterFilePath }
         } else {

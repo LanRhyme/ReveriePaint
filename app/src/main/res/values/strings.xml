@@ -282,6 +282,9 @@
     <string name="gallery_batch_share">Share (%d)</string>
     <string name="gallery_batch_move">Move (%d)</string>
     <string name="gallery_drop_hint">Release to import projects or brushes</string>
+    <string name="gallery_move_failed">Could not move all selected items. Check for duplicate stack names.</string>
+    <string name="gallery_invalid_album">Choose another stack name. Hidden names, reserved names and path separators are not allowed.</string>
+    <string name="gallery_create_failed">Could not create stack</string>
     <string name="gallery_toast_stack_created">Stack created: %s</string>
     <string name="gallery_toast_stack_deleted">Stack deleted</string>
     <string name="gallery_toast_artwork_deleted">Artwork deleted</string>

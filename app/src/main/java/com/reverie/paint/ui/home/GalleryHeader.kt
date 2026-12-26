@@ -85,6 +85,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.projectDir
+import java.io.File
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.PaintingMenuIcon
@@ -419,7 +421,10 @@ internal fun GalleryFloatingHeader(
                                     val folder = currentFolder
                                     if (folder != null) {
                                         FolderBackPill(
-                                            folderName = folder.name,
+                                            folderName = remember(folder.filePath) {
+                                                File(folder.filePath).relativeTo(vm.projectDir())
+                                                    .invariantSeparatorsPath.replace("/", " / ")
+                                            },
                                             itemCount = itemCount,
                                             isDragging = isDragging,
                                             isExitDrop = isHoveringExitFolder,
@@ -910,7 +915,7 @@ private fun FolderBackPill(
             fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.StartEllipsis,
             modifier = Modifier.widthIn(max = 180.dp),
         )
         if (!isExitDrop && !isDragging) {

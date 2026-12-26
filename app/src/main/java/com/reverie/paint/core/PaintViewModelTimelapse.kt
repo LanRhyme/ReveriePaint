@@ -236,7 +236,7 @@ private fun PaintViewModel.migrateLegacyTimelapseStorageLocked() {
     val targetRoot = timelapseRootDir()
 
     fun migrateFramesDir(framesDir: File) {
-        if (!framesDir.exists() || !framesDir.isDirectory) return
+        if (!framesDir.isDirectory || TimelapseStorage.containsArtwork(framesDir)) return
         framesDir.listFiles()?.forEach { sub ->
             if (sub.isDirectory) {
                 val dest = File(targetRoot, sub.name)
