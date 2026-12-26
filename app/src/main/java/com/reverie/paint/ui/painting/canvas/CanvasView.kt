@@ -46,6 +46,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.core.stylus.FrontBufferProbe
 import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.Tool
+import com.reverie.paint.model.TransformMode
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.parseColor
@@ -274,6 +275,10 @@ fun CanvasView(
         }
     }
 
+    val frameContrast = if (tool == Tool.TRANSFORM && tfState.active && tfState.mode != TransformMode.PUPPET) {
+        rememberTransformFrameContrast()
+    } else null
+
     Box(
         modifier =
             modifier
@@ -296,7 +301,9 @@ fun CanvasView(
         val layerRev = vm.layerRevision
         val displayRev = vm.displayRevision
         androidx.compose.ui.viewinterop.AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(
+                frameContrast?.capture(canvasBg.toArgb(), canvasGridPaint) ?: Modifier,
+            ),
             factory = { ctx ->
                 CanvasTouchView(ctx).also { touchViewRef = it; onTouchViewReady(it) }
             },
@@ -435,6 +442,7 @@ fun CanvasView(
 
         // 顶层辅助覆盖层 (选区蚂蚁线/选区蒙版/变换控制点/裁剪线/辅助线)
         CanvasOverlay(
+            frameContrast = frameContrast,
             vm = vm,
             zoom = zoom,
             rotation = rotation,

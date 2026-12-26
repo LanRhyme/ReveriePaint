@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -335,6 +336,7 @@ internal fun DrawScope.drawTransformPreview(
 }
 
 internal fun DrawScope.drawTransformHandles(
+    frameContrast: TransformFrameContrast?,
     vm: PaintViewModel,
     tool: Tool,
     tfState: TransformState,
@@ -547,16 +549,7 @@ internal fun DrawScope.drawTransformHandles(
                             )
 
                             // Draw border grid lines
-                            drawPath(
-                                distortGridBorderPath,
-                                color = Color(0x4D181B22),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx() / currentScale),
-                            )
-                            drawPath(
-                                distortGridBorderPath,
-                                color = Morandi.accent.copy(alpha = 0.78f),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx() / currentScale),
-                            )
+                            frameContrast?.drawImagePath(this, distortGridBorderPath.asAndroidPath(), currentScale)
 
                             // 3. Draw 16 Control Handles
                             handles.forEachIndexed { idx, h ->
@@ -589,16 +582,7 @@ internal fun DrawScope.drawTransformHandles(
                                 lineTo(handles[3].x, handles[3].y)
                                 close()
                             }
-                            drawPath(
-                                quadPath,
-                                color = Color(0x4D181B22),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx() / currentScale),
-                            )
-                            drawPath(
-                                quadPath,
-                                color = Morandi.accent.copy(alpha = 0.78f),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx() / currentScale),
-                            )
+                            frameContrast?.drawImagePath(this, quadPath.asAndroidPath(), currentScale)
                             val handleRadius = 8.dp.toPx() / currentScale
                             handles.forEachIndexed { idx, h ->
                                 val isActive = (tfState.handle == idx)
@@ -613,19 +597,19 @@ internal fun DrawScope.drawTransformHandles(
 }
 
 /** Screen-space controls keep the same size and hit position at every zoom level. */
-internal fun DrawScope.drawTransformControls(frame: TransformFrame, active: Int) {
+internal fun DrawScope.drawTransformControls(
+    frame: TransformFrame,
+    active: Int,
+    frameContrast: TransformFrameContrast?,
+) {
     val accent = Morandi.accent
     val shadow = Color(0x55181B22)
     val light = Color(0xDCE8ECF2)
     val thin = 1.dp.toPx()
     val thick = 2.dp.toPx()
     val corners = frame.corners
-    for (i in 0..3) {
-        val a = corners[i]
-        val b = corners[(i + 1) % 4]
-        drawLine(shadow, a, b, thick)
-        if (active == i + 4) drawLine(accent, a, b, thick) else drawLine(light, a, b, thin)
-    }
+    frameContrast?.drawQuad(this, corners, active)
+
     val pivot = minOf(4.5.dp.toPx(), frame.cornerRadius)
     for (i in 0..1) {
         val axis = if (i == 0) Offset(pivot, 0f) else Offset(0f, pivot)

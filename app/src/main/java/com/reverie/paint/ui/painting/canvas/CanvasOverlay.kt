@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun CanvasOverlay(
+    frameContrast: TransformFrameContrast?,
     vm: PaintViewModel,
     // Transform states are read INSIDE the draw lambda only: gesture writes
     // then invalidate just this canvas redraw instead of recomposing the
@@ -245,20 +246,25 @@ internal fun CanvasOverlay(
                 )
             }
 
-            drawTransformPreview(
-                vm = vm,
-                tool = tool,
-                tfState = tfState,
-                bmpWidth = imgW,
-                bmpHeight = imgH,
-                previewSrcQuad = previewSrcQuad,
-                previewDstQuad = previewDstQuad,
-                previewMatrix = previewMatrix,
-                previewClipPath = previewClipPath,
-                previewSrcRect = previewSrcRect,
-                previewDstRectF = previewDstRectF,
-                previewBitmapPaint = previewBitmapPaint,
-            )
+            drawFramePreview(
+                frameContrast, center, if (flipX) -currentScale else currentScale,
+                if (flipY) -currentScale else currentScale, rotationDeg,
+            ) {
+                drawTransformPreview(
+                    vm = vm,
+                    tool = tool,
+                    tfState = tfState,
+                    bmpWidth = imgW,
+                    bmpHeight = imgH,
+                    previewSrcQuad = previewSrcQuad,
+                    previewDstQuad = previewDstQuad,
+                    previewMatrix = previewMatrix,
+                    previewClipPath = previewClipPath,
+                    previewSrcRect = previewSrcRect,
+                    previewDstRectF = previewDstRectF,
+                    previewBitmapPaint = previewBitmapPaint,
+                )
+            }
 
             // Magic-wand tap flash: instant feedback ring in document space
             wandFlash.value?.let { wf ->
@@ -285,6 +291,7 @@ internal fun CanvasOverlay(
             }
 
             drawTransformHandles(
+                frameContrast = frameContrast,
                 vm = vm,
                 tool = tool,
                 tfState = tfState,
@@ -367,7 +374,7 @@ internal fun CanvasOverlay(
                 )
             }
             val frame = TransformFrame(corners, this.density, size.width, size.height, tfState.handle)
-            drawTransformControls(frame, tfState.handle)
+            drawTransformControls(frame, tfState.handle, frameContrast)
         }
 
         if (pickerAnimProgress > 0.001f) {
