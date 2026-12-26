@@ -52,7 +52,7 @@ Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 li
 
 ### Windows 和 Linux 桌面预览版
 
-x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI。Android 与桌面在 `:workspace-core` 共用视口变换和停靠布局，在 `:document-core` 共用工程元数据、笔画滤波、OKLCH 颜色和快捷键逻辑，在 `:studio-ui` 共用工作区控件。桌面使用独立的 C++17 光栅后端，Android 继续使用 Krita。
+x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI。Android 与桌面在 `:workspace-core` 共用视口变换和停靠布局，在 `:document-core` 共用工程元数据、印刷尺寸换算、绘画计时、笔画滤波、OKLCH 颜色和快捷键逻辑，在 `:studio-ui` 共用工作区控件。桌面使用独立的 C++17 光栅后端，Android 继续使用 Krita。
 
 准备 JDK 17、CMake 3.22 以上、Ninja 和支持 C++17 的编译器。在仓库根目录运行下列命令。Windows 建议使用 LLVM-MinGW，并将 `./gradlew` 替换为 `.\gradlew.bat`。
 
