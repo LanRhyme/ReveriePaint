@@ -341,6 +341,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             read("gallery_metadata")?.toBooleanStrictOrNull() ?: true,
         )
         canvasPresets = values.loadCanvasPresets()
+        state.performanceHudEnabled = read("performance_hud_enabled")?.toBooleanStrictOrNull() ?: false
         state.renderScheduleMode = RenderScheduleMode.fromId(
             read("render_schedule_mode")?.toIntOrNull() ?: RenderScheduleMode.DEFAULT.id,
         )
@@ -395,6 +396,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("gallery_size", galleryOptions.cardSize)
             setProperty("gallery_metadata", galleryOptions.showMeta.toString())
             storeCanvasPresets(canvasPresets)
+            setProperty("performance_hud_enabled", state.performanceHudEnabled.toString())
             setProperty("render_schedule_mode", state.renderScheduleMode.id.toString())
             setProperty("max_undo_steps", state.maxUndoSteps.toString())
             setProperty("auto_save_enabled", state.autoSaveEnabled.toString())

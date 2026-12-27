@@ -7,13 +7,22 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
+
+class PerformanceHudSetting(
+    val title: StringResource,
+    val summary: StringResource,
+    val enabled: Boolean,
+    val onChange: (Boolean) -> Unit,
+)
 
 class SettingsEnvironment(
     val device: String,
     val engine: String,
     val bundledKrita: Boolean = false,
+    val performanceHud: PerformanceHudSetting? = null,
     val diagnostics: () -> Unit,
 )
 
@@ -77,9 +86,20 @@ fun DeveloperPreferences(
     summary: String = stringResource(Res.string.settings_diagnostics_export_sub),
 ) {
     val highlight = LocalSettingsSelection.current?.highlightTitle
+    val hud = environment.performanceHud
+    val hudTitle = hud?.let { stringResource(it.title) }
     val export = stringResource(Res.string.settings_diagnostics_export)
     SettingsSection(stringResource(Res.string.settings_category_diagnostics_tools))
     RevoSettingGroup {
+        if (hud != null && hudTitle != null) {
+            settingsRow(hudTitle, highlight == hudTitle) { title ->
+                RevoSettingSwitch(
+                    icon = { Icon(Icons.Rounded.Schedule, null) },
+                    title = title, summary = stringResource(hud.summary),
+                    checked = hud.enabled, onCheckedChange = hud.onChange,
+                )
+            }
+        }
         settingsRow(export, highlight == export) { title ->
             RevoSettingNavigation(
                 icon = { Icon(Icons.AutoMirrored.Rounded.Article, null) },

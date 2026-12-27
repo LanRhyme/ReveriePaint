@@ -128,6 +128,9 @@ fun main(args: Array<String>) {
                             StudioWorkspace(
                                 state, controller.title, logo, session, session.drawTiles, controller::execute,
                                 session::layer, cursors = DesktopDockCursors,
+                                canvasOverlay = if (state.performanceHudEnabled) {
+                                    { placement -> DesktopPerformanceHud(placement, session::monitorTiles) }
+                                } else null,
                                 onFrameDisplay = { session.showFrames(it) },
                                 onLasso = session::selectLasso,
                                 onSavedSelection = session::editSavedSelection,

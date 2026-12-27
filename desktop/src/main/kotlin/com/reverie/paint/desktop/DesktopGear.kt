@@ -8,16 +8,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** JVM heap and its own ceiling. Native Krita tiles reside outside this counter. */
+internal fun jvmHeapUsage(): String {
+    val heap = Runtime.getRuntime()
+    val used = (heap.totalMemory() - heap.freeMemory()) shr 20
+    return "$used / ${heap.maxMemory() shr 20} MiB"
+}
+
 internal fun DesktopController.gearHost() = StudioGearHost(
     info = { done ->
         session.properties { metadata ->
             val created = metadata.createdTime?.let {
                 SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(it))
             }
-            // JVM heap and its own ceiling. Native Krita tiles reside outside this counter.
-            val heap = Runtime.getRuntime()
-            val used = (heap.totalMemory() - heap.freeMemory()) shr 20
-            done(GearInfo(metadata, created.orEmpty(), "$used / ${heap.maxMemory() shr 20} MiB"))
+            done(GearInfo(metadata, created.orEmpty(), jvmHeapUsage()))
         }
     },
     edit = session::layer,

@@ -76,6 +76,9 @@ class DesktopStudioSceneTest {
         var historyLabel = ""
         var scrubbed = -1
         state.history.scrubTo = { scrubbed = it }
+        var activeMeter: DesktopTileMeter? = null
+        val monitor: (DesktopTileMeter?) -> Unit = { activeMeter = it }
+        var heap = ""
         var keys = ""
         var mirror = ""
         val window = object : WindowInfo {
@@ -83,6 +86,7 @@ class DesktopStudioSceneTest {
         }
         val scene = ImageComposeScene(screenWidth, screenHeight, Density(scale)) {
             historyLabel = stringResource(Res.string.undo_bar_a11y)
+            heap = stringResource(Res.string.gear_jvm_heap)
             keys = stringResource(Res.string.shortcuts)
             mirror = stringResource(Res.string.mirror)
             RevoTheme(RevoStyle(dark = state.dark, accent = Color(0xff94ade2), radius = 14.dp)) {
@@ -90,6 +94,9 @@ class DesktopStudioSceneTest {
                     StudioWorkspace(
                         state, "Landscape.revp *", logo, input, { drawDisplayTiles(tiles, it) }, commands::add, {},
                         cursors = DesktopDockCursors,
+                        canvasOverlay = if (state.performanceHudEnabled) {
+                            { placement -> DesktopPerformanceHud(placement, monitor) }
+                        } else null,
                     )
                 }
             }
@@ -169,6 +176,24 @@ class DesktopStudioSceneTest {
                 state.history.dismiss()
                 render()
             }
+            fun heapLabel(node: SemanticsNode): SemanticsNode? {
+                if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith(heap) } == true) {
+                    return node
+                }
+                return node.children.firstNotNullOfOrNull(::heapLabel)
+            }
+            assertNull(activeMeter)
+            state.performanceHudEnabled = true
+            render()
+            assertNotNull(activeMeter)
+            val hud = scene.semanticsOwners.firstNotNullOfOrNull { heapLabel(it.rootSemanticsNode) }
+            finished = false
+            click(assertNotNull(hud).boundsInRoot.center)
+            assertTrue(finished, "The HUD intercepted a canvas stroke")
+            state.performanceHudEnabled = false
+            render()
+            assertNull(activeMeter)
+            assertTrue(scene.semanticsOwners.none { heapLabel(it.rootSemanticsNode) != null })
             state.applyStyle(state.style.copy(status = true))
             render()
             click(action(mirror))

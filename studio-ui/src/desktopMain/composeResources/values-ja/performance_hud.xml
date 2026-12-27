@@ -1,0 +1,6 @@
+<resources>
+    <string name="desktop_performance_hud">パフォーマンス HUD</string>
+    <string name="desktop_performance_hud_sub">タイル描画の速度と所要時間、JVM ヒープ使用量をキャンバスに表示します。表示中のみ端末内で計測します</string>
+    <string name="desktop_hud_tile_frames">タイル描画 %1$d フレーム/秒 · 計 %2$d フレーム</string>
+    <string name="desktop_hud_last_render">直前の描画時間 %1$s ms</string>
+</resources>

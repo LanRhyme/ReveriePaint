@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.DiagnosticsPreview
+import com.reverie.paint.studio.home.PerformanceHudSetting
 import com.reverie.paint.studio.home.SettingsEnvironment
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -25,7 +26,10 @@ internal fun desktopEnvironment(state: StudioState, show: () -> Unit): SettingsE
         bundledKrita -> "ReveriePaint · Krita"
         else -> "ReveriePaint · Native raster"
     }
-    return SettingsEnvironment(system, engine, bundledKrita, show)
+    val hud = PerformanceHudSetting(
+        Res.string.desktop_performance_hud, Res.string.desktop_performance_hud_sub, state.performanceHudEnabled,
+    ) { state.performanceHudEnabled = it }
+    return SettingsEnvironment(system, engine, bundledKrita, performanceHud = hud, diagnostics = show)
 }
 
 internal fun diagnosticReport(state: StudioState, environment: SettingsEnvironment): String = buildString {

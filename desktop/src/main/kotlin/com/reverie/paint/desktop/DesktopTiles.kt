@@ -15,6 +15,7 @@ import org.jetbrains.skia.ImageInfo
 
 /** Engine-thread display cache. Skia copies transfer bytes on install and retains each published bitmap. */
 internal class DesktopTiles(initial: FrameDisplay) {
+    @Volatile var meter: DesktopTileMeter? = null
     var settings = initial
         private set
     private var projection: DesktopFrameProjection? = null
@@ -48,6 +49,8 @@ internal class DesktopTiles(initial: FrameDisplay) {
     private fun render(
         w: Int, h: Int, full: Boolean, view: DesktopFrameProjection?,
     ): List<DisplayTile>? {
+        val active = meter
+        val startNs = if (active != null) System.nanoTime() else 0L
         val rebuild = full || retry || w != width || h != height
         retry = true
         val count = view?.begin(rectangles, rebuild) ?: Core.beginRenderTiles(rectangles, rebuild)
@@ -83,6 +86,7 @@ internal class DesktopTiles(initial: FrameDisplay) {
         height = h
         frame = next
         retry = false
+        active?.record(System.nanoTime() - startNs)
         return next
     }
 

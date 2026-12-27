@@ -35,6 +35,13 @@ class SettingsNavigationSceneTest {
                     HomeSettings(
                         state, {}, {}, { shortcuts = true }, onRecovery = {}, registerBack = { back = it },
                         wallpaper = WallpaperActions(picture, { picture = ImageBitmap(16, 16) }, { picture = null }),
+                        environment = SettingsEnvironment(
+                            "System", "Engine",
+                            performanceHud = PerformanceHudSetting(
+                                Res.string.desktop_performance_hud, Res.string.desktop_performance_hud_sub,
+                                state.performanceHudEnabled,
+                            ) { state.performanceHudEnabled = it },
+                        ) {},
                     )
                 }
             }
@@ -99,6 +106,13 @@ class SettingsNavigationSceneTest {
                 search(Res.string.shortcuts)
                 click(Res.string.shortcuts)
                 assertTrue(shortcuts)
+                if (width == 480) { back!!(); render() }
+                search(Res.string.desktop_performance_hud)
+                assertFalse(state.performanceHudEnabled)
+                click(Res.string.desktop_performance_hud)
+                assertTrue(state.performanceHudEnabled)
+                click(Res.string.desktop_performance_hud)
+                assertFalse(state.performanceHudEnabled)
             } finally {
                 scene.close()
             }

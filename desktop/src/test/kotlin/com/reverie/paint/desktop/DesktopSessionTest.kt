@@ -1674,6 +1674,27 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun tileMeterTracksRenderedInkOnlyWhileAttached() {
+        val meter = DesktopTileMeter()
+        edit {
+            monitorTiles(meter)
+            state.color = Color.Blue
+            down(30f, 30f, 1f, StudioTool.Brush)
+            up()
+        }
+        val visible = meter.sample()
+        assertTrue(visible.frames > 0)
+        assertTrue(visible.lastRenderNs > 0)
+        assertEquals(Color.Blue.toArgb(), pixel(30, 30))
+        edit {
+            monitorTiles(null)
+            command(Command.Undo)
+        }
+        assertEquals(0, pixel(30, 30))
+        assertEquals(visible.frames, meter.sample().frames)
+    }
+
+    @Test
     fun throttledStrokesShowStationaryInkRollBackOnCancelAndCommitFastTails() {
         event { session.create(96, 64, transparent = true) }
         waitForIo()

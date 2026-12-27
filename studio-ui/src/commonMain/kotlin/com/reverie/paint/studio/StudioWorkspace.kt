@@ -18,7 +18,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.FloatingRailSlots
+import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.*
@@ -43,6 +46,7 @@ fun StudioWorkspace(
     onLasso: ((IntArray, StudioDocument) -> Unit)? = null,
     onSavedSelection: ((SavedSelectionEdit) -> Unit)? = null,
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
+    canvasOverlay: (@Composable (Modifier) -> Unit)? = null,
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
     val panels = state.appearance.panels
@@ -76,6 +80,11 @@ fun StudioWorkspace(
                         }
                     }
                     StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden)
+                }
+                if (canvasOverlay != null) {
+                    val style = state.style
+                    val padding = remember(style) { style.canvasOverlayPadding() }
+                    canvasOverlay(Modifier.align(Alignment.TopEnd).padding(padding))
                 }
                 when {
                     state.tool.selects ->
@@ -113,6 +122,22 @@ fun StudioWorkspace(
                 StudioStatus(state, onCommand, title, logo, onFrameDisplay)
             }
         }
+    }
+}
+
+// The studio canvas already excludes docked panels. Other layouts draw their rails over the canvas.
+private fun StudioLayoutStyle.canvasOverlayPadding(): PaddingValues = when (mode) {
+    WorkspaceMode.STUDIO -> PaddingValues(8.dp)
+    WorkspaceMode.ATTACHED -> PaddingValues(top = 44.dp, end = if (leftHand) 44.dp else 8.dp)
+    WorkspaceMode.FLOATING -> {
+        val slots = FloatingRailSlots(floating)
+        fun inset(edge: PanelEdge): Float {
+            val depth = slots.positions.maxOf { (id, position) ->
+                if (position.edge == edge) floating.marginDp + 36 + slots.inwardOffset(id) else 0
+            }
+            return 8f + depth * floating.effectiveScale
+        }
+        PaddingValues(top = inset(PanelEdge.TOP).dp, end = inset(PanelEdge.RIGHT).dp)
     }
 }
 

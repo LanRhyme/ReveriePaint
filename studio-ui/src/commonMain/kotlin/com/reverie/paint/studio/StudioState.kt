@@ -266,6 +266,7 @@ class StudioState {
     var appLanguage by mutableStateOf("")
     var changeLanguage: ((String) -> Unit)? = null
     internal var reopenGeneralSettings = false
+    var performanceHudEnabled by mutableStateOf(false)
     var renderScheduleMode by mutableStateOf(RenderScheduleMode.DEFAULT)
     var maxUndoSteps by mutableIntStateOf(UndoLimits.DEFAULT)
     var autoSaveEnabled by mutableStateOf(true)

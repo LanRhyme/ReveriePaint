@@ -64,7 +64,8 @@ fun HomeSettings(
         val smallScreen = maxWidth < 600.dp
         val page = if (wide && current == MAIN) GENERAL else current
         var developer by remember { mutableStateOf(false) }
-        val developerItems = setOf(
+        val developerItems = setOfNotNull(
+            environment?.performanceHud?.let { stringResource(it.title) },
             stringResource(Res.string.settings_diagnostics_export),
             stringResource(Res.string.settings_env_device),
             stringResource(Res.string.settings_env_engine),
@@ -85,7 +86,10 @@ fun HomeSettings(
                 }
             },
             searchRows = {
-                desktopSearchRows(state, onRecovery != null, pages, backups, wallpaper != null, about != null)
+                desktopSearchRows(
+                    state, onRecovery != null, pages, backups, wallpaper != null, about != null,
+                    environment?.performanceHud,
+                )
             },
             pages = pages,
             hostBackHandler = { back ->
@@ -173,7 +177,7 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
 @Composable
 private fun desktopSearchRows(
     state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>, backups: SettingsBackupActions?,
-    wallpaper: Boolean, about: Boolean,
+    wallpaper: Boolean, about: Boolean, performanceHud: PerformanceHudSetting?,
 ): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
@@ -300,6 +304,7 @@ private fun desktopSearchRows(
         val runtime = Res.string.settings_category_environment
         add(PRIVACY, Res.string.reference_cache_clear, section = Res.string.reference_cache_title)
         add(PRIVACY, Res.string.settings_developer_options, Res.string.privacy_developer_summary)
+        performanceHud?.let { add(PRIVACY, it.title, it.summary, Res.string.settings_category_diagnostics_tools) }
         add(PRIVACY, Res.string.settings_diagnostics_export, Res.string.privacy_diagnostics_summary)
         add(PRIVACY, Res.string.settings_env_device, section = runtime)
         add(PRIVACY, Res.string.settings_env_engine, section = runtime)

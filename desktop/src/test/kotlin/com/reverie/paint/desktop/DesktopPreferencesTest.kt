@@ -90,6 +90,21 @@ class DesktopPreferencesTest {
         assertEquals(0, repaired.expand)
     }
 
+    @Test fun performanceHudIsOffByDefaultAndOptInIsLocalToThisMachine() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        assertFalse(state.performanceHudEnabled)
+        state.performanceHudEnabled = true
+        prefs.save(state)
+        assertTrue(StudioState().also(DesktopPreferences(root)::restore).performanceHudEnabled)
+        val backup = state.captureSettingsBackup(emptyList())
+        assertFalse("performance_hud_enabled" in backup.settings)
+        assertFalse("perfHud" in backup.settings)
+        state.performanceHudEnabled = false
+        prefs.save(state)
+        assertFalse(StudioState().also(DesktopPreferences(root)::restore).performanceHudEnabled)
+    }
+
     @Test fun renderSchedulingUsesStableIdsAndOldOrDamagedProfilesKeepTheOriginalCadence() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)

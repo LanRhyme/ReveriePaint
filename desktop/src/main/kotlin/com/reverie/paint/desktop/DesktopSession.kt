@@ -97,6 +97,10 @@ internal class DesktopSession(
     val frame: List<DisplayTile> get() = frames.snapshot()
     val drawTiles: TileRenderer = { quality -> frames.draw(this, quality) }
 
+    fun monitorTiles(meter: DesktopTileMeter?) {
+        display.meter = meter
+    }
+
     @Volatile private var previewPending = false
     var source by mutableStateOf<File?>(null)
         private set
