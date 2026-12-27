@@ -2,7 +2,6 @@
 package com.reverie.paint.desktop.core
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
-import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAdjustment.*
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.NodeAction.*
@@ -21,10 +20,10 @@ class DesktopSpatialFiltersTest {
         val source = IntArray(width * height) { i ->
             if (i % 11 == 0) 0 else ((i * 1103515245) or 0x80000000.toInt())
         }
-        val portable = setOf(
-            Gaussian, Defocus, Sharpen, Mosaic, Edges, Emboss, Glitch, Bloom, DropShadow, EdgeGlow, ColorToAlpha,
+        val spatial = listOf(
+            Gaussian, MotionBlur, Sharpen, Mosaic, Edges, Emboss, Glitch, Bloom, DropShadow, OilPaint,
+            RadialBlur, Halftone, EdgeGlow, Defocus, ColorToAlpha, Ripple, Twirl, SurfaceBlur,
         )
-        val spatial = LayerAdjustment.entries.filter { it.requiresQt || it in portable }
         for (filter in spatial) {
             assertTrue(Core.newDocument(width, height, 0))
             assertTrue(Core.importLayer("Pixels", source, width, height, 0, 0))
@@ -33,12 +32,6 @@ class DesktopSpatialFiltersTest {
             val code = filter.encode()
             val preview = Core.renderAdjustmentPreview(width, height, 1, AddAdjustment.code, code, false)
             assertEquals(info, Core.info())
-            if (filter.requiresQt && !Core.hasKritaBrushes()) {
-                assertNull(preview)
-                assertFalse(Core.editNode(1, AddAdjustment, code))
-                assertEquals(info, Core.info())
-                continue
-            }
             assertNotNull(preview, filter.name)
             assertFalse(original.contentEquals(preview), filter.name)
             assertTrue(Core.editNode(1, AddAdjustment, code, filter.name))
@@ -143,6 +136,24 @@ class DesktopSpatialFiltersTest {
                 argb(0xb8151500, 0x33a12600, 0, 0x77442700, 0xffffe070, 0x2d063300),
             DropShadow.encode(listOf(1, 1, 0, 70)) to
                 argb(0xff101040, 0x7b441018, 0x67000000, 0x9b341e0d, 0xffffe070, 0x87021105),
+            MotionBlur.encode(listOf(0, 1)) to
+                argb(0xbf1c113e, 0x6a27133c, 0x15831f30, 0xaa9f823f, 0x8faa9448, 0x75baaf55),
+            MotionBlur.encode(listOf(45, 1)) to
+                argb(0xff5f5550, 0x7a221636, 0x254d2622, 0xd4796749, 0xba7c7151, 0x3538291c),
+            MotionBlur.encode(listOf(90, 1)) to
+                argb(0xd4191436, 0x7fd59f5a, 0x10063010, 0xaa281a27, 0xbff1ca68, 0x20063010),
+            OilPaint.encode(listOf(1)) to
+                argb(0xff101040, 0x40491738, 0, 0x80402510, 0xff744d3c, 0x30063010),
+            RadialBlur.encode(listOf(50)) to
+                argb(0xc31b113e, 0x40831f30, 0, 0xa79a7d3d, 0xffffe070, 0x30063010),
+            Halftone.encode(listOf(4)) to
+                argb(0xffffffff, 0x40ffffff, 0, 0x80ffffff, 0xffffffff, 0x30000000),
+            Ripple.encode(listOf(1, 1)) to
+                argb(0x80402510, 0x40831f30, 0, 0xffffe070, 0, 0x30063010),
+            Twirl.encode(listOf(-90, 20)) to
+                argb(0x80402510, 0x80402510, 0x40831f30, 0xffffe070, 0xffffe070, 0x30063010),
+            SurfaceBlur.encode(listOf(1, 80)) to
+                argb(0xff1d1435, 0x406e1f2a, 0, 0x803c201c, 0xffffe070, 0x30062f10),
         )
         for ((code, expected) in cases) {
             assertTrue(Core.replaceDocument(3, 2, listOf(LayerInfo(0, "Ink", true, 255)), arrayOf(input), 0))
@@ -159,7 +170,10 @@ class DesktopSpatialFiltersTest {
         val w = 293
         val h = 177
         val source = IntArray(w * h) { i -> if (i % 11 == 0) 0 else (i * 1103515245) or 0x80000000.toInt() }
-        val filters = listOf(Sharpen, Mosaic, Edges, Emboss, Glitch, Bloom, DropShadow, EdgeGlow, ColorToAlpha)
+        val filters = listOf(
+            MotionBlur, Sharpen, Mosaic, Edges, Emboss, Glitch, Bloom, DropShadow, OilPaint, RadialBlur,
+            Halftone, EdgeGlow, ColorToAlpha, Ripple, Twirl, SurfaceBlur,
+        )
         for (filter in filters) {
             assertTrue(Core.replaceDocument(w, h, listOf(LayerInfo(0, "Ink", true, 255)), arrayOf(source), 0))
             assertTrue(Core.editNode(0, AddAdjustment, filter.encode()))
@@ -180,6 +194,24 @@ class DesktopSpatialFiltersTest {
             assertTrue(Core.setLayerVisible(1, true))
             assertContentEquals(live, frame(w, h))
         }
+    }
+
+    @Test
+    fun obliqueMotionMatchesLocalRedrawAtAnOddSizedRowBoundary() {
+        // A full pass can split the input across workers, while the local redraw uses one small rectangle.
+        val w = 513
+        val h = 515
+        assertTrue(Core.newDocument(w, h, 0))
+        assertTrue(Core.editNode(0, AddAdjustment, MotionBlur.encode(listOf(30, 12))))
+        assertTrue(Core.selectLayer(0))
+        frame(w, h)
+        assertTrue(Core.beginStroke(255.5f, 257.5f, 1f, -1, 11f, Core.ROUND))
+        val live = frame(w, h)
+        assertTrue(Core.endStroke())
+        assertTrue(Core.setLayerVisible(1, false))
+        frame(w, h)
+        assertTrue(Core.setLayerVisible(1, true))
+        assertContentEquals(live, frame(w, h))
     }
 
     @Test

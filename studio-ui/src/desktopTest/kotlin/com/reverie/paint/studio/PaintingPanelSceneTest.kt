@@ -889,7 +889,7 @@ class PaintingPanelSceneTest {
         }
     }
 
-    @Test fun filterMenuOpensTheCatalogAndSearchRespectsHostCapabilitiesAndFocus() {
+    @Test fun filterMenuOpensTheCatalogAndSearchRespectsFocus() {
         val state = StudioState().apply {
             document = StudioDocument(
                 64, 64, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false,
@@ -916,13 +916,14 @@ class PaintingPanelSceneTest {
             assertEquals(LayerAdjustment.Hsv, requests.single())
             panel.click(Res.string.common_back)
             panel.click(Res.string.common_search)
-            panel.type(runBlocking { getString(Res.string.filter_name_motion_blur) })
+            panel.type("missing-filter-74219")
             panel.settleBrushTab()
             assertTrue(state.editingText)
             panel.text(runBlocking { getString(Res.string.filter_search_empty) })
             for ((label, filter) in listOf(
                 Res.string.filter_name_gaussian_blur to LayerAdjustment.Gaussian,
                 Res.string.filter_name_defocus to LayerAdjustment.Defocus,
+                Res.string.filter_name_motion_blur to LayerAdjustment.MotionBlur,
             )) {
                 panel.type(runBlocking { getString(label) })
                 panel.settleBrushTab()

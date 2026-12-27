@@ -73,7 +73,8 @@ bool Document::resolveNodes(bool editing)
             Adjustment(layer.argument).prepare(layer);
             hasAdjustments = true;
             if (layer.visible && layer.opacity) {
-                filterMargin = std::min(MaxSide, filterMargin + Adjustment(layer.argument).margin());
+                const int margin = Adjustment(layer.argument).margin(std::max(width, height));
+                filterMargin = std::min(MaxSide, filterMargin + margin);
             }
             [[fallthrough]];
         case LayerKind::Group:

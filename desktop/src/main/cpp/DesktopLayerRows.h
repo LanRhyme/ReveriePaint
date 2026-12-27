@@ -71,7 +71,9 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
                     if (filter.margin()) {
                         auto &tmp = area->scratch;
                         tmp.assign(source, source + count);
-                        filter.applyArea(tmp.data(), area->rect, area->scale, source);
+                        const auto rect = area->rect;
+                        const int w = cols ? rect.w : doc.width, h = cols ? rect.h : doc.height;
+                        filter.applyArea(tmp.data(), {rect, w, h, area->scale}, source);
                         for (int x = 0; x < count; ++x) {
                             const Pixel effect = layer.alpha == LayerAlpha::Normal
                                 ? tmp[x] : (tmp[x] & 0xffffffu) | (source[x] & 0xff000000u);

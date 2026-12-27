@@ -7,7 +7,7 @@
 namespace reverie::desktop {
 // Each separable pass adds its radius to the required source halo. Effects tied to the
 // canvas origin or center must see the whole image, even when the latest stroke is small.
-int Adjustment::margin() const
+int Adjustment::margin(int) const
 {
     const auto box = [](int r) { return std::max(1, int(r * .577)); };
     switch (type) {
@@ -25,9 +25,10 @@ int Adjustment::margin() const
     }
 }
 
-void Adjustment::applyArea(Pixel *pixels, DirtyRect rect, double scale, const Pixel *) const
+void Adjustment::applyArea(Pixel *pixels, FilterRegion region, const Pixel *) const
 {
-    const int width = rect.w, height = rect.h;
+    const int width = region.rect.w, height = region.rect.h;
+    const double scale = region.scale;
     // The core kernels take straight BGRA, identical to the x64 projection before presentation.
     QImage image(reinterpret_cast<uchar *>(pixels), width, height, width * 4, QImage::Format_ARGB32);
     if (image.isNull()) throw std::bad_alloc();

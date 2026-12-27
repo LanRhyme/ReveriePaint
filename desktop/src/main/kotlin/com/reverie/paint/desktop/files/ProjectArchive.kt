@@ -5,7 +5,6 @@ import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
-import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import com.reverie.paint.document.ProjectArchiveCodec
@@ -87,10 +86,7 @@ internal fun checkGalleryDocument(file: File) {
         "psd" -> decodePsd(file)
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: fail(FileError.EXTENSION)
-            val document = decodeProject(file, format).first.document
-            supported(document.layers.none {
-                it.node.adjustment && LayerAdjustment.decode(it.node.argument)?.requiresQt == true
-            } || Core.hasKritaBrushes())
+            decodeProject(file, format)
         }
     }
 }

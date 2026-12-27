@@ -46,20 +46,14 @@ class StudioLayerTreeTest {
         val all = supportedFilterCategories(null).flatMap { it.filters }.map { it.id }
         assertEquals((0..35).toList(), all.sorted())
         val ids = LayerAdjustment.entries.map { it.id }.toSet()
-        val supported = supportedFilterCategories(ids)
-        assertEquals(all.filter { it in ids }, supported.flatMap { it.filters }.map { it.id })
+        val subset = setOf(1, 3, 34)
+        val supported = supportedFilterCategories(subset)
+        assertEquals(all.filter { it in subset }, supported.flatMap { it.filters }.map { it.id })
         assertTrue(supported.all { it.filters.isNotEmpty() })
         assertTrue(ids.all { it in filterItems })
         assertTrue(supportedFilterCategories(emptySet()).isEmpty())
-        val state = StudioState()
-        val portable = supportedFilterCategories(state.supportedFilters.keys).flatMap { it.filters }.map { it.id }
-        for (id in listOf(2, 4, 5, 8, 9, 11, 18, 19, 25, 26, 29)) {
-            assertEquals(id, state.supportedFilters[id]?.id)
-            assertTrue(id in portable)
-        }
-        assertNull(state.supportedFilters[3])
-        state.kritaAvailable = true
-        assertEquals(ids, state.supportedFilters.keys)
+        assertEquals(all.toSet(), desktopFilters.keys)
+        assertEquals(all, supportedFilterCategories(desktopFilters.keys).flatMap { it.filters }.map { it.id })
     }
 
     private fun item(id: Long, depth: Int, kind: LayerKind = LayerKind.Paint, source: Int = 0) =

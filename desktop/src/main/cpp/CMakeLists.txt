@@ -37,7 +37,13 @@ add_library(reverie_desktop SHARED
 if(KRITA_BUILD)
     include(KritaRuntime.cmake)
 else()
-    target_sources(reverie_desktop PRIVATE DesktopPortableBlur.cpp DesktopPortableFilters.cpp)
+    find_package(Threads REQUIRED)
+    target_link_libraries(reverie_desktop PRIVATE Threads::Threads)
+    target_sources(reverie_desktop PRIVATE
+        DesktopPortableBlur.cpp
+        DesktopPortableFilters.cpp
+        DesktopPortableSampling.cpp
+    )
 endif()
 target_compile_features(reverie_desktop PRIVATE cxx_std_17)
 set_target_properties(reverie_desktop PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)

@@ -42,12 +42,6 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
 
     val needsMapping get() = this == Curves || this == GradientMap
 
-    /** These filters share the Android QImage kernels in the desktop Krita build. */
-    val requiresQt: Boolean get() = when (this) {
-        MotionBlur, OilPaint, RadialBlur, Halftone, Ripple, Twirl, SurfaceBlur -> true
-        else -> false
-    }
-
     /** Gamma is stored in fiftieths and exposure in tenths of a stop. */
     fun stepsPerUnit(index: Int): Int = when {
         (this == Hsv || this == Hsl) && index > 0 -> 50

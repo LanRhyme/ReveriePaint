@@ -40,9 +40,7 @@ internal fun StudioDocument.toggleAlpha(index: Int, mode: LayerAlpha): LayerEdit
 
 private enum class LayerPage { List, Details, Blend, Filters }
 
-private val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
-private val portableFilters = desktopFilters.filterValues { !it.requiresQt }
-internal val StudioState.supportedFilters get() = if (kritaAvailable) desktopFilters else portableFilters
+internal val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
 
 @Composable
 internal fun StudioDocument.defaultGroupName(): String {
@@ -149,12 +147,12 @@ internal fun StudioLayerPanel(
     if (page == LayerPage.Filters && filter != null) {
         val prefix = stringResource(Res.string.layer_tag_filter_prefix)
         PaintingFilterLibrary(
-            available = state.supportedFilters.keys,
+            available = desktopFilters.keys,
             onBack = { page = LayerPage.List },
             onSelectFilter = { id, name ->
                 if (canInsert) {
                     val action = if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment
-                    val preset = state.supportedFilters.getValue(id)
+                    val preset = desktopFilters.getValue(id)
                     filter(
                         LayerEdit.Node(active, action, preset.encode(), prefix + name, LayerMapping.defaultFor(preset)),
                     )

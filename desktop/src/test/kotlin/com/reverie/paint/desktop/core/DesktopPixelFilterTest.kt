@@ -43,12 +43,6 @@ class DesktopPixelFilterTest {
             val mapping = LayerMapping.defaultFor(filter)
             val projected = Core.renderPixelFilterPreview(w, h, 1, value, mapping = mapping)
             assertEquals(before, Core.info())
-            if (filter.requiresQt && !Core.hasKritaBrushes()) {
-                assertNull(projected)
-                assertFalse(Core.applyPixelFilter(1, value, mapping))
-                assertEquals(before, Core.info())
-                continue
-            }
             assertNotNull(projected, filter.name)
             assertEquals(1, Core.beginRenderTiles(IntArray(32)))
             assertNotNull(Core.renderPixelFilterPreview(17, 5, 1, value, mapping = mapping))

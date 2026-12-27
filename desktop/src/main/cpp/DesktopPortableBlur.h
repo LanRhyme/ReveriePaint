@@ -4,6 +4,8 @@
 #include <algorithm>
 
 namespace reverie::desktop {
+struct FilterRegion;
+
 // Match the RGB8 box passes in ReverieCoreFilterKernels.cpp, including truncation after every axis.
 struct PortableBlur {
     const int passes, radius;
@@ -18,6 +20,8 @@ struct PortableBlur {
     }
 
     void apply(Pixel *pixels, int width, int height) const;
+    static void motion(Pixel *pixels, const Pixel *source, FilterRegion region, int angle, int distance);
+    static void radial(Pixel *pixels, const Pixel *source, FilterRegion region, int amount);
 
 private:
     constexpr PortableBlur(int count, int size) : passes(count), radius(size) {}

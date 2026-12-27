@@ -39,10 +39,10 @@ fun StudioPixelFilterDialog(
                     .background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity)),
             ) {
                 PaintingFilterLibrary(
-                    available = state.supportedFilters.keys,
+                    available = desktopFilters.keys,
                     onBack = dismiss,
                     onSelectFilter = { id, _ ->
-                        val filter = state.supportedFilters.getValue(id)
+                        val filter = desktopFilters.getValue(id)
                         chosen = PixelFilterPlan(filter.encode(), LayerMapping.defaultFor(filter))
                     },
                 )

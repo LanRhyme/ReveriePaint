@@ -5,6 +5,13 @@
 #include <cmath>
 
 namespace reverie::desktop {
+// Coordinates are relative to the entire sampled image, even for a partial stroke redraw.
+struct FilterRegion {
+    DirtyRect rect;
+    int width, height;
+    double scale;
+};
+
 // Same filter IDs and RGB8 channel math as ReverieCoreFilterKernels.
 // See LayerAdjustment.kt for the wire format used by both backends and ORA.
 struct Adjustment {
@@ -80,7 +87,6 @@ struct Adjustment {
         case 19: return a <= 40;
         case 25: return a >= 5 && a <= 50 && b >= 1 && b <= 30 && c <= 3;
         case 29: return a <= 100 && b <= 50 && c <= 3;
-#ifdef REVERIE_KRITA
         case 3: return a <= 360;
         case 21: return a >= 1 && a <= 5 && !b && !c;
         case 22: return a >= 1 && a <= 50 && !b && !c;
@@ -88,7 +94,6 @@ struct Adjustment {
         case 31: return a >= 1 && a <= 30 && b >= 1 && b <= 50 && !c;
         case 32: return a <= 360;
         case 33: return a >= 1 && a <= 6 && b >= 5 && b <= 80 && !c;
-#endif
         case 0:
         case 35: return a <= 180;
         case 7: return b <= 1 && !c;
@@ -112,9 +117,9 @@ struct Adjustment {
     // Stable ORA palette indices shared with PaintingKeyColor.
     static constexpr Pixel KeyColors[] = {0xffffff, 0, 0x00ff00, 0x0000ff};
 
-    int margin() const;
+    int margin(int longestSide = MaxSide) const;
     // For adjustments, pixels starts as a copy of source. A direct pixel edit owns only pixels.
-    void applyArea(Pixel *pixels, DirtyRect rect, double scale, const Pixel *source = nullptr) const;
+    void applyArea(Pixel *pixels, FilterRegion region, const Pixel *source = nullptr) const;
 
     // Gamma is in steps of 0.02. Compute this table once when a filter configuration changes.
     void prepare(Layer &layer) const

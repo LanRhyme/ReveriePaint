@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopAdjustment.h"
 #include "DesktopPortableBlur.h"
+#include "DesktopPortableSampling.h"
 
 namespace reverie::desktop {
 namespace {
@@ -287,13 +288,18 @@ void lighting(const Adjustment &f, Pixel *pixels, const Pixel *source, int width
 }
 } // namespace
 
-int Adjustment::margin() const
+int Adjustment::margin(int longestSide) const
 {
     switch (type) {
-    case 4: case 9: case 29: return 1;
+    case 3: return b;
+    case 4: case 9: case 23: case 29: return 1;
     case 5: return a - 1;
     case 8: return 2; // A one-pixel smoothing pass followed by a 3x3 Scharr kernel.
-    case 11: return a;
+    case 11: case 21: case 31: case 33: return a;
+    // At the far edge, the last of 16 zoom samples moves (side / 2) * (15 / 16) * (a / 100).
+    case 22: return std::max(1, (longestSide * 15 * a + 3199) / 3200);
+    // The chord is bounded by the arc. The maximum of t * (1 - t)^2 on [0, 1] is 4/27.
+    case 32: return std::max(1, int(std::ceil(std::abs(a) * std::acos(-1.) / 180. * b * 4. / 27.)));
     default:
         const auto blur = PortableBlur::plan(type, type == 18 || type == 25 ? b : a);
         const int extra = type == 19 ? b : (type == 25 ? 1 : 0);
@@ -301,12 +307,16 @@ int Adjustment::margin() const
     }
 }
 
-void Adjustment::applyArea(Pixel *pixels, DirtyRect rect, double scale, const Pixel *source) const
+void Adjustment::applyArea(Pixel *pixels, FilterRegion region, const Pixel *source) const
 {
+    const auto rect = region.rect;
+    const double scale = region.scale;
     const int width = rect.w, height = rect.h;
     if (!pixels || width < 1 || height < 1 || width > MaxSide || height > MaxSide) return;
     const int scaled = int(std::lround(a * scale));
     switch (type) {
+    case 3: case 21: case 22: case 23: case 31: case 32: case 33:
+        return applySamplingFilter(*this, pixels, source, region);
     case 4: return neighborhood(pixels, width, height, [this](const Window &w) { return sharpen(w, a / 10.); });
     case 5: return mosaic(pixels, rect, std::clamp(scaled, 2, 64));
     case 8: return edges(pixels, width, height, a / 10., b);
