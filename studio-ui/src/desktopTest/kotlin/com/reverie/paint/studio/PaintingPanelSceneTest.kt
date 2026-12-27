@@ -18,6 +18,7 @@ import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.BrushPanelViewMode
+import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -882,6 +883,23 @@ class PaintingPanelSceneTest {
             panel.click(Res.string.brush_studio_masking_enable)
             assertEquals(true, state.activePreset!!.dynamics.masking)
             assertTrue(state.activePreset!!.dynamics.options.getValue("Size").enabled)
+        }
+    }
+
+    @Test fun wideWorkbenchUsesThePaintingLineHeightForAllEightTabTargets() {
+        val state = StudioState()
+        var selected = StudioTab.GENERAL
+        Panel(850, 640) {
+            StudioTheme(state, painting = true) {
+                PaintingBrushNavigation(StudioTab.entries, selected, { selected = it }, vertical = true)
+            }
+        }.use { panel ->
+            // Tap the same 1x coordinates as the Android workbench, relative to the 53 dp header.
+            val centers = listOf(82, 125, 168, 210, 255, 297, 339, 383)
+            StudioTab.entries.zip(centers).forEach { (tab, y) ->
+                panel.click(60f, y - 53f)
+                assertEquals(tab, selected)
+            }
         }
     }
 

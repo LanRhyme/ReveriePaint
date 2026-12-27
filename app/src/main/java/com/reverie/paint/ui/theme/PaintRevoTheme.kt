@@ -4,14 +4,13 @@
 
 package com.reverie.paint.ui.theme
 
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.isCurrentlyDark
+import com.reverie.paint.studio.home.PaintingTheme
 import com.reverie.paint.studio.home.sharedRevoStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import top.reverienook.revo.ui.RevoStyle
@@ -32,10 +31,7 @@ internal fun PaintRevoTheme(content: @Composable () -> Unit) {
     if (RevoTheme.current == style) {
         content()
     } else {
-        val textStyle = LocalTextStyle.current
-        RevoTheme(style) {
-            CompositionLocalProvider(LocalTextStyle provides textStyle, content = content)
-        }
+        PaintingTheme(style, content)
     }
 }
 

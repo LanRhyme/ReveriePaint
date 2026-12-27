@@ -57,7 +57,8 @@ fun <T : Any> PaintingBrushTabs(
             )
             Text(
                 title(tab), color = if (active) colors.accent else colors.text,
-                fontSize = if (vertical) 13.5.sp else 11.5.sp, maxLines = 1,
+                fontSize = if (vertical) 13.5.sp else 11.5.sp,
+                lineHeight = if (vertical) 19.sp else 16.sp, maxLines = 1,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             )
         }

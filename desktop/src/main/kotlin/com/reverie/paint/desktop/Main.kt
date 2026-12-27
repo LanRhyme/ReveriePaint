@@ -101,7 +101,8 @@ fun main(args: Array<String>) {
                     controller.owner = null
                 }
             }
-            StudioTheme(state) {
+            val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
+            StudioTheme(state, painting = paintingSurface) {
                 when {
                     controller.modal == Modal.New -> CreateProjectPage(controller)
                     controller.settingsOverCanvas -> DesktopSettings(controller) { controller.settingsOverCanvas = false }

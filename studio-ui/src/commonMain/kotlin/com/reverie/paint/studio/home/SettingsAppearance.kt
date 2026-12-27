@@ -2,6 +2,7 @@
 package com.reverie.paint.studio.home
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -67,8 +68,17 @@ class StudioAppearance {
     var fontScale by mutableFloatStateOf(1f)
 }
 
+/** Use the outer text metrics on painting surfaces. The settings body line height inflates compact rows. */
 @Composable
-fun StudioTheme(state: StudioState, content: @Composable () -> Unit) {
+fun PaintingTheme(style: RevoStyle, content: @Composable () -> Unit) {
+    val textStyle = LocalTextStyle.current
+    RevoTheme(style) {
+        CompositionLocalProvider(LocalTextStyle provides textStyle, content = content)
+    }
+}
+
+@Composable
+fun StudioTheme(state: StudioState, painting: Boolean = false, content: @Composable () -> Unit) {
     val options = state.appearance
     val dark = if (options.followSystem) isSystemInDarkTheme() else state.dark
     SideEffect { if (state.dark != dark) state.dark = dark }
@@ -88,6 +98,8 @@ fun StudioTheme(state: StudioState, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalDensity provides density) {
         // Compose resources read the JVM locale at composition time. Keep the document and host outside this key.
-        key(state.appLanguage) { RevoTheme(style, content) }
+        key(state.appLanguage) {
+            if (painting) PaintingTheme(style, content) else RevoTheme(style, content)
+        }
     }
 }
