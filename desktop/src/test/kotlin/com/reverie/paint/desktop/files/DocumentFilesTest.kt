@@ -164,6 +164,51 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `REVP reuses only a locked opaque white bottom layer and keeps its real index across Android saves`() {
+        val white = IntArray(4) { -1 }
+        val painted = intArrayOf(-1, -1, -1, -2)
+        val ink = intArrayOf(0, -2, -3, 0)
+        val background = LayerInfo(0, "背景", true, 255, locked = true, alphaLocked = true)
+        val top = LayerInfo(0, "二次创作 🐾", true, 255)
+        val android = File(directory, "手机.revp")
+        val cases = listOf(
+            Triple(background, white, 1),
+            Triple(background, painted, 1),
+            Triple(background, white, 0),
+            Triple(background.copy(visible = false), white, 1),
+            Triple(background.copy(locked = false), white, 1),
+            Triple(background.copy(alphaLocked = false), white, 1),
+            Triple(background.copy(opacity = 199), white, 1),
+        )
+        for ((i, input) in cases.withIndex()) {
+            val (bottom, pixels, active) = input
+            val layers = listOf(bottom, top)
+            assertTrue(Core.replaceDocument(2, 2, layers, arrayOf(pixels, ink), active))
+            val desktop = File(directory, "桌面$i.revp")
+            DocumentFiles.save(desktop)
+            val (meta, xml) = desktop.revpManifest()
+            val offset = if (i == 0) 0 else 1
+            assertEquals(2 + offset, meta.getInt("layerCount"))
+            assertEquals(active + offset, meta.getInt("selectedLayerIndex"))
+            assertEquals(active + offset, meta.getInt("activeLayerIndex"))
+            assertEquals(offset != 0, "uuid=" in xml)
+            assertTrue(DocumentFiles.open(desktop))
+            assertContentEquals(pixels, readPixels(0))
+            assertContentEquals(ink, readPixels(1))
+            assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+            if (offset == 0) {
+                meta.put("appName", "ReveriePaint").remove("desktopWhiteBackground")
+                android.rewriteRevp(desktop, meta, xml)
+                assertFalse(DocumentFiles.open(android))
+                assertEquals(active, Core.info().active)
+                assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+                assertContentEquals(ink, readPixels(1))
+                assertSaveProtected(android)
+            }
+        }
+    }
+
+    @Test
     fun `Android resaves keep the marked paper out of the stack even at the layer and width limits`() {
         val layers = List(Core.MAX_LAYERS) { LayerInfo(0, "纸 $it", true, it) }
         val pixels = Array(layers.size) { i -> IntArray(Core.MAX_SIDE) { 0xff000000.toInt() + i } }

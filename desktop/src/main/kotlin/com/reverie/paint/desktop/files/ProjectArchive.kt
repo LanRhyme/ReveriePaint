@@ -16,6 +16,7 @@ import com.reverie.paint.document.RasterLayer
 import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.RasterProject
+import com.reverie.paint.document.canUseRevpBackground
 import com.reverie.paint.document.oraMaskPath
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readPsd
@@ -118,8 +119,11 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                 }
             }
             layerInput(source.path).use { input ->
-                writable = input.checkPng(width, height) && writable
-                if (target == null && node.paint && index !in cloneSources) {
+                // Desktop-authored REVP files can use a real, locked white layer as Android paper.
+                // Verify the declared background even when only checking an overwrite destination.
+                val existingPaper = revp && index == 0 && project.editable && !project.syntheticPaper
+                writable = input.checkPng(width, height, reservedPaper = existingPaper) && writable
+                if (target == null && node.paint && !existingPaper && index !in cloneSources) {
                     if (!writable) return false
                     // Chunk CRCs alone cannot tell us whether IDAT contains a decodable zlib stream.
                     // Read every scanline from the same in-memory PNG but retain just one column.
@@ -130,7 +134,9 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                 } else {
                     val pixels = decodeLayer(input, source.x, source.y)
                     // A visible REVP background also enables a white projection in ReverieCore.
-                    if (revp && !project.syntheticPaper && index == 0 && layer.visible) {
+                    if (existingPaper) {
+                        supported(pixels.all { it == -1 })
+                    } else if (revp && !project.syntheticPaper && index == 0 && layer.visible) {
                         supported(layer.opacity == 255 && pixels.all { it ushr 24 == 255 })
                     }
                     // Reject conflicting PNGs before installing or overwriting a project. The
@@ -174,20 +180,25 @@ internal fun writeProject(
         RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
     val document = RasterDocument(info.width, info.height, layers, info.active)
-    archiveCodec.writeManifest(zip, format, document, metadata)
-    // PNGs are already compressed. Reuse one transfer buffer for all layers.
-    zip.setLevel(Deflater.NO_COMPRESSION)
     val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)
     val argb = (image.raster.dataBuffer as DataBufferInt).data
     val revp = format == RasterFormat.REVP
-    if (revp) {
+    val existingPaper = if (revp && document.canUseRevpBackground()) {
+        transfer(Core.readLayer(0, argb))
+        argb.all { it == -1 }
+    } else false
+    archiveCodec.writeManifest(zip, format, document, metadata, useExistingPaper = existingPaper)
+    // PNGs are already compressed. Reuse one transfer buffer for all layers.
+    zip.setLevel(Deflater.NO_COMPRESSION)
+    val offset = if (revp && !existingPaper) 1 else 0
+    if (offset != 0) {
         argb.fill(-1)
         zip.png(format.layerPath(0), image)
     }
     for (index in info.layers.indices) {
         if (info.layers[index].node.group) continue
-        transfer(Core.readLayer(index, argb))
-        zip.png(format.layerPath(if (revp) index + 1 else index), image)
+        if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
+        zip.png(format.layerPath(index + offset), image)
         if (info.layers[index].node.hasMask) {
             transfer(Core.readLayer(index, argb, mask = true))
             zip.png(oraMaskPath(index), image)

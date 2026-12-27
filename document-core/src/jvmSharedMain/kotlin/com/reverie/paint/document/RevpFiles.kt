@@ -9,13 +9,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
 
-// Android protects index 0 unconditionally. Reserve an invisible white background so every real
-// desktop layer, including a transparent bottom one, stays editable when opened in ReverieCore.
+// Android protects index 0 unconditionally. If the document has no suitable paper of its own,
+// reserve a hidden background so transparent and editable bottom layers stay editable in ReverieCore.
 private const val DESKTOP_APP = "ReveriePaint Desktop"
+private const val EXISTING_PAPER = "desktopWhiteBackground"
 // Android rewrites appName on save, but preserves an existing XML layer UUID across syncLayersFromImage.
 // Reserve this UUID only for the temporary paper, never for a user layer.
 private const val PAPER_UUID = "6cf2fefb-b438-524f-a94a-dbbb50472d71"
 private val paper = RasterLayer("Background", false, 255, locked = true, alphaLocked = true)
+
+/** The host must also verify the full-resolution pixels before choosing this representation. */
+fun RasterDocument.canUseRevpBackground(): Boolean {
+    val bottom = layers.firstOrNull() ?: return false
+    return active in 1..layers.lastIndex && bottom.visible && bottom.locked && bottom.alphaLocked &&
+        bottom.opacity == 255 && bottom.blendMode == "normal" && bottom.node == LayerNode()
+}
 
 private val desktopFields = setOf(
     "appName", "version", "width", "height", "colorDepth", "colorMode", "createdTime", "modifiedTime",
@@ -154,7 +162,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val desktop = meta.optString("appName") == DESKTOP_APP
     val metadata = manifest.properties()
     val keys = meta.keys().asSequence().toSet()
-    var editable = desktop && keys - revpStatsFields == desktopFields && metadata.completeFor(meta) &&
+    val existingPaper = desktop && meta.flag(EXISTING_PAPER)
+    val fields = if (existingPaper) desktopFields + EXISTING_PAPER else desktopFields
+    var editable = desktop && keys - revpStatsFields == fields && metadata.completeFor(meta) &&
         tree != null && !tree.hasAttributes()
     val layers = List(list.length()) { i ->
         val json = list.getJSONObject(i)
@@ -178,12 +188,14 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         valid(meta.int("selectedLayerIndex") == selected && meta.int("activeLayerIndex") == selected)
         valid(meta.int("layerCount") == layers.size)
     }
-    val synthetic = reservedPaper(meta, nodes, layers, selected, editable)
+    val synthetic = !existingPaper && reservedPaper(meta, nodes, layers, selected, editable)
     val start = synthetic.bit()
+    val document = RasterDocument(meta.int("width"), meta.int("height"), layers.drop(start), selected - start)
+    if (existingPaper) valid(document.canUseRevpBackground() && nodes?.first()?.hasAttribute("uuid") == false)
     return RasterProject(
-        RasterDocument(meta.int("width"), meta.int("height"), layers.drop(start), selected - start),
+        document,
         (start..layers.lastIndex).map { LayerSource(REVP.layerPath(it)) },
-        editable && synthetic && metadata.createdTime != null && meta.opt("createdTime") is Number,
+        editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
         syntheticPaper = synthetic, metadata = metadata,
     )
 }
@@ -191,8 +203,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
 private fun Boolean.bit() = if (this) 1 else 0
 
 /** Keep both Android's flat compatibility metadata and its current tree in lockstep. */
-internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata) {
-    val layers = listOf(paper) + info.layers
+internal fun ProjectArchiveCodec.writeRevp(
+    zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata, useExistingPaper: Boolean,
+) {
+    val layers = if (useExistingPaper) info.layers else listOf(paper) + info.layers
+    val selected = if (useExistingPaper) info.active else info.active + 1
     val now = System.currentTimeMillis()
     val meta = JSONObject().apply {
         put("version", 1)
@@ -204,8 +219,9 @@ internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDoc
         put("createdTime", metadata.createdTime ?: now)
         putStats(metadata)
         put("modifiedTime", now)
-        put("selectedLayerIndex", info.active + 1)
-        put("activeLayerIndex", info.active + 1)
+        if (useExistingPaper) put(EXISTING_PAPER, true)
+        put("selectedLayerIndex", selected)
+        put("activeLayerIndex", selected)
         put("layerCount", layers.size)
         put("layers", JSONArray(layers.mapIndexed { index, layer ->
             JSONObject().apply {
@@ -232,7 +248,7 @@ internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDoc
             child("paintlayer") {
                 setLayerName(layer.name)
                 setAttribute("filename", REVP.layerPath(index))
-                if (index == 0) setAttribute("uuid", PAPER_UUID)
+                if (index == 0 && !useExistingPaper) setAttribute("uuid", PAPER_UUID)
                 setAttribute("visible", layer.visible.bit().toString())
                 setAttribute("opacity", layer.opacity.toString())
                 setAttribute("compositeop", blendMode(layer.blendMode))

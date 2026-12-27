@@ -63,8 +63,10 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
 
     fun writeManifest(
         zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, metadata: RasterMetadata,
+        useExistingPaper: Boolean = false,
     ) {
         limits.validate(document)
+        if (useExistingPaper) valid(format == RasterFormat.REVP && document.canUseRevpBackground())
         supported(format == RasterFormat.ORA || document.layers.all { it.node.paint && !it.node.hasMask })
         val mime = format.mime.encodeToByteArray()
         zip.putNextEntry(ZipEntry("mimetype").apply {
@@ -75,7 +77,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         zip.write(mime)
         zip.closeEntry()
         when (format) {
-            RasterFormat.REVP -> writeRevp(zip, document, metadata)
+            RasterFormat.REVP -> writeRevp(zip, document, metadata, useExistingPaper)
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }
