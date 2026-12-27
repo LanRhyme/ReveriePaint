@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -34,8 +35,12 @@ enum class SettingsPlatform { Android, Desktop, KritaDesktop }
 fun AppSystemPreferences(
     platform: SettingsPlatform,
     diagnostics: (() -> Unit)?,
+    about: AboutData? = null,
+    versionRow: RevoSettingGroupScope.() -> Unit = {},
     updates: RevoSettingGroupScope.() -> Unit = {},
 ) {
+    var showChangelog by remember { mutableStateOf(false) }
+    val changelog = stringResource(Res.string.settings_changelog_title)
     var licensesOpen by remember { mutableStateOf(false) }
     var disclaimerOpen by remember { mutableStateOf(false) }
     val highlight = LocalSettingsSelection.current?.highlightTitle
@@ -44,6 +49,15 @@ fun AppSystemPreferences(
     val export = stringResource(Res.string.settings_export_log)
     SettingsSection(stringResource(Res.string.settings_group_app_system))
     RevoSettingGroup {
+        versionRow()
+        if (about != null) settingsRow(changelog, highlight == changelog) { title ->
+            RevoSettingNavigation(
+                title = title,
+                summary = stringResource(Res.string.settings_changelog_sub),
+                icon = { Icon(Icons.Rounded.NewReleases, null) },
+                onClick = { showChangelog = true },
+            )
+        }
         updates()
         settingsRow(licenses, highlight == licenses) { title ->
             RevoSettingNavigation(
@@ -80,6 +94,7 @@ fun AppSystemPreferences(
         ),
         modifier = Modifier.settingsAnchor(stringResource(Res.string.settings_intro_title)),
     )
+    if (showChangelog && about != null) ReleaseNotesDialog(about) { showChangelog = false }
     if (licensesOpen) LicensesDialog(platform) { licensesOpen = false }
     if (disclaimerOpen) DisclaimerDialog(platform) { disclaimerOpen = false }
 }

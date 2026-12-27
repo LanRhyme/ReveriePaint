@@ -125,22 +125,7 @@ internal object StudioNewsRepository {
             "${BuildConfig.VERSION_CODE}|$badge|$titleFmt|$fallbackSummary|$changelogActionLabel"
         localFallbackCache[cacheKey]?.let { return it }
 
-        val candidates = if (preferChinese) {
-            listOf("CHANGELOG_ZH.md", "CHANGELOG.md")
-        } else {
-            listOf("CHANGELOG.md", "CHANGELOG_ZH.md")
-        }
-
-        var rawText = ""
-        for (name in candidates) {
-            val read = runCatching {
-                context.assets.open(name).bufferedReader().use { it.readText() }
-            }.getOrNull()
-            if (!read.isNullOrBlank()) {
-                rawText = ReleaseNotesLocalizer.stripDocumentHeader(read)
-                break
-            }
-        }
+        val rawText = ReleaseNotesLocalizer.loadBundled(preferChinese) { context.assets.open(it) }
 
         if (rawText.isBlank()) {
             return StudioNewsItem(

@@ -5,13 +5,14 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,11 +35,16 @@ fun SettingsAbout(
     compact: Boolean = false,
     version: String? = null,
     subtitle: String = stringResource(Res.string.settings_about_sub),
-    onContributors: (() -> Unit)? = null,
+    about: AboutData? = null,
     onSponsors: (() -> Unit)? = null,
 ) {
     val colors = RevoTheme.colors
     val uriHandler = LocalUriHandler.current
+    var unopened by remember { mutableStateOf<String?>(null) }
+    fun open(link: String) {
+        runCatching { uriHandler.openUri(link) }.onFailure { unopened = link }
+    }
+    var showContributors by remember { mutableStateOf(false) }
     val highlight = LocalSettingsSelection.current?.highlightTitle
     val wave = if (RevoTheme.motion == RevoMotion.Off) {
         null
@@ -176,24 +182,35 @@ fun SettingsAbout(
                 title = title,
                 summary = stringResource(Res.string.settings_website_sub),
                 icon = { Icon(Icons.Rounded.Language, null) },
-                onClick = { uriHandler.openUri("https://github.com/LanRhyme/ReveriePaint") },
+                onClick = { open(PROJECT_URL) },
             )
         }
-        if (onContributors != null) settingsRow(contributors, highlight == contributors) { title ->
+        if (about != null) settingsRow(contributors, highlight == contributors) { title ->
             RevoSettingNavigation(
                 title = title,
                 summary = stringResource(Res.string.settings_contributors_sub),
                 icon = { Icon(Icons.Rounded.People, null) },
-                onClick = onContributors,
+                onClick = { showContributors = true },
             )
         }
-        if (onSponsors != null) settingsRow(sponsors, highlight == sponsors) { title ->
+        if (onSponsors != null || about != null) settingsRow(sponsors, highlight == sponsors) { title ->
             RevoSettingNavigation(
                 title = title,
                 summary = stringResource(Res.string.settings_sponsors_sub),
                 icon = { Icon(Icons.Rounded.Favorite, null) },
-                onClick = onSponsors,
+                onClick = onSponsors ?: { open(SUPPORT_URL) },
             )
+        }
+    }
+    if (showContributors && about != null) ContributorsDialog(about, ::open) { showContributors = false }
+    unopened?.let { link ->
+        RevoDialogSurface(onDismissRequest = { unopened = null }) {
+            Text(stringResource(Res.string.about_link_unavailable), color = colors.text)
+            Spacer(Modifier.height(10.dp))
+            SelectionContainer { Text(link, color = colors.accent) }
+            RevoTextButton(onClick = { unopened = null }, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(Res.string.common_close))
+            }
         }
     }
 }

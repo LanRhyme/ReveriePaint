@@ -1,0 +1,17 @@
+<resources>
+    <string name="settings_changelog_title">更新日志</string>
+    <string name="settings_changelog_sub">看看每个版本都新加了什么喵</string>
+    <string name="changelog_dialog_subtitle">现在版本：v%1$s</string>
+    <string name="changelog_load_empty">暂时还没有更新日志喵</string>
+    <string name="contributors_title">贡献者</string>
+    <string name="contributors_loading">正在叼来贡献者名单…</string>
+    <string name="contributors_load_failed">没加载出来喵</string>
+    <plurals name="contributors_total">
+        <item quantity="other">共 %1$d 位贡献者</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="other">%1$d 次贡献</item>
+    </plurals>
+    <string name="contributors_credits">离线时显示更新日志的署名喵</string>
+    <string name="about_link_unavailable">浏览器打不开，复制下方链接去看看喵</string>
+</resources>

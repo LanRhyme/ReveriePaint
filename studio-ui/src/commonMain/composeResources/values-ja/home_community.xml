@@ -1,0 +1,17 @@
+<resources>
+    <string name="settings_changelog_title">更新履歴</string>
+    <string name="settings_changelog_sub">バージョン履歴と更新内容を確認</string>
+    <string name="changelog_dialog_subtitle">現在：v%1$s</string>
+    <string name="changelog_load_empty">更新履歴はありません</string>
+    <string name="contributors_title">貢献者</string>
+    <string name="contributors_loading">コントリビューターを読み込み中...</string>
+    <string name="contributors_load_failed">読み込みに失敗しました</string>
+    <plurals name="contributors_total">
+        <item quantity="other">合計 %1$d 名のコントリビューター</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="other">%1$d 件の貢献</item>
+    </plurals>
+    <string name="contributors_credits">オフライン · 更新履歴に記載された作者</string>
+    <string name="about_link_unavailable">ブラウザを開けません。下のリンクをコピーして開いてください。</string>
+</resources>

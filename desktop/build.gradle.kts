@@ -120,6 +120,7 @@ tasks.processResources {
     val releaseName = hostVersion.get()
     inputs.property("hostVersion", releaseName)
     filesMatching("reverie-version.properties") { expand("hostVersion" to releaseName) }
+    from(rootProject.layout.projectDirectory) { include("CHANGELOG.md", "CHANGELOG_ZH.md") }
     from(kritaAssets) { include("i18n/brush_names/*.json") }
     if (stageKritaRuntime != null) {
         from(stageKritaRuntime) { into("krita") }

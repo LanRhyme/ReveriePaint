@@ -278,7 +278,9 @@ object MarkdownParser {
             }
 
             checkCandidate(inlineCodeRegex.find(text, cursor), InlineStyleType.CODE, { it.groupValues[1] })
-            checkCandidate(linkRegex.find(text, cursor), InlineStyleType.LINK, { it.groupValues[1] }, { it.groupValues[2] })
+            checkCandidate(
+                linkRegex.find(text, cursor), InlineStyleType.LINK, { it.groupValues[1] }, { it.groupValues[2] },
+            )
             checkCandidate(boldItalicRegex.find(text, cursor), InlineStyleType.BOLD_ITALIC, { it.groupValues[1] })
             checkCandidate(boldRegex.find(text, cursor), InlineStyleType.BOLD, { m ->
                 if (m.groupValues[1].isNotEmpty()) m.groupValues[1] else m.groupValues[2]
@@ -288,11 +290,11 @@ object MarkdownParser {
             })
             checkCandidate(strikeRegex.find(text, cursor), InlineStyleType.STRIKE, { it.groupValues[1] })
 
-            if (earliest == null) {
+            val candidate = earliest
+            if (candidate == null) {
                 parts.add(InlinePart(null, text.substring(cursor)))
                 break
             } else {
-                val candidate = earliest!!
                 if (candidate.range.first > cursor) {
                     parts.add(InlinePart(null, text.substring(cursor, candidate.range.first)))
                 }

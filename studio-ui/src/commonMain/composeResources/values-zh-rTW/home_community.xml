@@ -1,0 +1,17 @@
+<resources>
+    <string name="settings_changelog_title">更新日誌</string>
+    <string name="settings_changelog_sub">查看版本歷史與更新內容</string>
+    <string name="changelog_dialog_subtitle">目前版本：v%1$s</string>
+    <string name="changelog_load_empty">暫無更新日誌</string>
+    <string name="contributors_title">貢獻者</string>
+    <string name="contributors_loading">正在載入貢獻者列表...</string>
+    <string name="contributors_load_failed">載入失敗</string>
+    <plurals name="contributors_total">
+        <item quantity="other">共 %1$d 位貢獻者</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="other">%1$d 次貢獻</item>
+    </plurals>
+    <string name="contributors_credits">離線清單來自更新日誌署名</string>
+    <string name="about_link_unavailable">無法開啟瀏覽器，請複製下方連結手動瀏覽</string>
+</resources>

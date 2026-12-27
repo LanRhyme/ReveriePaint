@@ -81,6 +81,7 @@ internal fun DesktopSettings(
             plugins = remember(controller) { controller.resourcePackActions() },
             environment = environment,
             version = "v$desktopHostVersion",
+            about = remember(controller.state.appLanguage) { desktopAboutData() },
         )
     }
 }

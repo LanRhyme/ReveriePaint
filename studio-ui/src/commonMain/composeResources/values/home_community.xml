@@ -1,0 +1,19 @@
+<resources>
+    <string name="settings_changelog_title">Changelog</string>
+    <string name="settings_changelog_sub">View version history and release notes</string>
+    <string name="changelog_dialog_subtitle">Current: v%1$s</string>
+    <string name="changelog_load_empty">No changelog available</string>
+    <string name="contributors_title">Contributors</string>
+    <string name="contributors_loading">Loading contributors...</string>
+    <string name="contributors_load_failed">Failed to load</string>
+    <plurals name="contributors_total">
+        <item quantity="one">%1$d contributor in total</item>
+        <item quantity="other">%1$d contributors in total</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="one">%1$d contribution</item>
+        <item quantity="other">%1$d contributions</item>
+    </plurals>
+    <string name="contributors_credits">Offline · Authors credited in the changelog</string>
+    <string name="about_link_unavailable">Could not open a browser. Copy this link to open it manually.</string>
+</resources>

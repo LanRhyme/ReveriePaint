@@ -7,7 +7,7 @@ model/PmxParser.kt|PMX bone names, untranslatable model data
 core/FontManager.kt|legacy persisted font-family aliases
 core/TypographyEngine.kt|legacy persisted font-family aliases
 core/UndoActionFormatter.kt|localized undo labels emitted by the native engine
-model/UpdateModels.kt|release-note language markers and parsing regex
+document-core/src/jvmSharedMain/kotlin/com/reverie/paint/model/ReleaseNotesLocalizer.kt|release-note language markers and parsing regex
 document-core/src/commonMain/kotlin/com/reverie/paint/model/ShortcutBindings.kt|legacy persisted shortcut binding labels
 document-core/src/commonMain/kotlin/com/reverie/paint/model/TemplateCatalog.kt|legacy persisted template category keys from TemplateManager and CanvasTemplate
 document-core/src/commonMain/kotlin/com/reverie/paint/document/LayerNames.kt|legacy localized layer-name matching moved from PaintViewModelLayers

@@ -39,6 +39,7 @@ fun HomeSettings(
     plugins: ResourcePackActions? = null,
     wallpaper: WallpaperActions? = null,
     version: String? = null,
+    about: AboutData? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
@@ -80,7 +81,9 @@ fun HomeSettings(
                     else -> desktopPage(it).second
                 }
             },
-            searchRows = { desktopSearchRows(state, onRecovery != null, pages, backups, wallpaper != null) },
+            searchRows = {
+                desktopSearchRows(state, onRecovery != null, pages, backups, wallpaper != null, about != null)
+            },
             pages = pages,
             hostBackHandler = { back ->
                 val handler: () -> Unit = if (developer) ({ developer = false }) else back
@@ -133,7 +136,7 @@ fun HomeSettings(
                     ABOUT -> {
                         val hasKrita = state.kritaAvailable || environment?.bundledKrita == true
                         SettingsAbout(
-                            version = version,
+                            version = version, about = about,
                             subtitle = stringResource(
                                 if (hasKrita) Res.string.settings_about_sub
                                 else Res.string.settings_license_summary,
@@ -141,7 +144,7 @@ fun HomeSettings(
                         )
                         AppSystemPreferences(
                             platform = if (hasKrita) SettingsPlatform.KritaDesktop else SettingsPlatform.Desktop,
-                            diagnostics = environment?.diagnostics,
+                            diagnostics = environment?.diagnostics, about = about,
                         )
                     }
                 }
@@ -167,7 +170,7 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
 @Composable
 private fun desktopSearchRows(
     state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>, backups: SettingsBackupActions?,
-    wallpaper: Boolean,
+    wallpaper: Boolean, about: Boolean,
 ): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
@@ -319,8 +322,14 @@ private fun desktopSearchRows(
         add(STATISTICS, Res.string.stats_top_brushes, section = favorites)
         add(STATISTICS, Res.string.stats_reset_title, Res.string.stats_reset_summary)
     }
-    add(ABOUT, Res.string.settings_website, Res.string.settings_website_sub)
+    val community = Res.string.settings_group_project_community
     val system = Res.string.settings_group_app_system
+    add(ABOUT, Res.string.settings_website, Res.string.settings_website_sub, community)
+    if (about) {
+        add(ABOUT, Res.string.settings_contributors, Res.string.settings_contributors_sub, community)
+        add(ABOUT, Res.string.settings_sponsors, Res.string.settings_sponsors_sub, community)
+        add(ABOUT, Res.string.settings_changelog_title, Res.string.settings_changelog_sub, system)
+    }
     add(ABOUT, Res.string.settings_licenses, Res.string.settings_licenses_sub, system)
     add(ABOUT, Res.string.settings_disclaimer, Res.string.settings_disclaimer_sub, system)
     if (PRIVACY in pages) add(ABOUT, Res.string.settings_export_log, Res.string.privacy_diagnostics_summary, system)
