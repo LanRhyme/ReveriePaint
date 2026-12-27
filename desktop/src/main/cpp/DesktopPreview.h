@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "DesktopRaster.h"
+#include "DesktopLayerRows.h"
 #include "PixelAlpha.h"
 #include <algorithm>
 
@@ -17,10 +17,10 @@ bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out,
     int cols[MaxThumbnailSide];
     Pixel pixels[MaxThumbnailSide]{};
     for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
-    for (int i = 0; i < int(m_current.layers.size()); ++i) {
+    compositeStack<MaxThumbnailSide>(pixels, width, [&](int i, Pixel *target) {
         const auto &layer = m_current.layers[i];
-        if (!layer.visible || !layer.opacity) continue;
-        const bool active = i == m_current.active;
+        if (!layer.visible || !layer.opacity) return;
+        const bool active = i == m_current.active || layer.sourceId == m_current.layers[m_current.active].id;
         Pixel source[Raster::Side];
         const Pixel *span = nullptr;
         int first = 0, end = 0;
@@ -40,9 +40,9 @@ bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out,
             Pixel src = span ? span[col - first] : 0;
             if (active) src = adjust(src, col, row);
             if (!(src >> 24)) continue;
-            pixels[x] = layerPixel(pixels[x], src, layer);
+            target[x] = layerPixel(target[x], src, layer);
         }
-    }
+    });
     for (int x = 0; x < width; ++x) {
         const auto color = pixels[x];
         const unsigned alpha = color >> 24;

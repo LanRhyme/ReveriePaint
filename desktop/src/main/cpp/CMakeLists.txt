@@ -11,6 +11,7 @@ endif()
 # Default builds stay independent of Android and Qt. The optional build uses Krita layers and paintops.
 add_library(reverie_desktop SHARED
     DesktopRaster.cpp
+    DesktopLayerTree.cpp
     DesktopKrita.cpp
     DesktopStroke.cpp
     DesktopStamp.cpp

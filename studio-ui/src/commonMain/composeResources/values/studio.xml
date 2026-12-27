@@ -79,7 +79,7 @@
     <string name="cannot_replace">This source can only be imported. Save a new copy instead.</string>
     <string name="invalid_extension">Choose a supported file extension.</string>
     <string name="file_error">Could not complete the operation</string>
-    <string name="layer_not_editable">Show and unlock the layer to paint</string>
+    <string name="layer_not_editable">Select a visible, unlocked paint layer</string>
     <string name="engine_rejected">The edit could not be applied. Check layer state and canvas limits.</string>
     <string name="working">Working…</string>
     <string name="draft_mode">Desktop raster</string>

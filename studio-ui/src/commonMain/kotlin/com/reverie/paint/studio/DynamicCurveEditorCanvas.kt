@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package com.reverie.paint.ui.painting.brush
+package com.reverie.paint.studio
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier

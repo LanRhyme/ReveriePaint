@@ -116,6 +116,7 @@ Pixel DesktopRaster::paintOver(Pixel dst, Pixel src, unsigned alpha) const
 
 bool FrameView::valid(const Document &doc) const
 {
+    if (doc.structured) return false;
     const auto visible = [&](int index) {
         return index >= 0 && index < int(doc.layers.size()) && doc.layers[index].visible;
     };
@@ -184,7 +185,7 @@ Pixel DesktopRaster::pickFrame(int x, int y, int background) const
 
 bool DesktopRaster::renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const
 {
-    if (!out || painting() || !hasLayer(index) || !m_current.layers[index].visible ||
+    if (!out || painting() || m_current.structured || !hasLayer(index) || !m_current.layers[index].visible ||
         width < 1 || width > m_current.width || height < 1 || height > m_current.height || y < 0 || y >= height ||
         background < -1 || background >= index || (background >= 0 && !m_current.layers[background].visible)) {
         return false;

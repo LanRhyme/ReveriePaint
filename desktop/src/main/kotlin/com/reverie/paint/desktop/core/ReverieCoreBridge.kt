@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.NodeAction
+
 data class LayerInfo(
     val id: Long,
     val name: String,
@@ -9,6 +13,7 @@ data class LayerInfo(
     val locked: Boolean = false,
     val blendMode: String = "normal",
     val alphaLocked: Boolean = false,
+    val node: LayerNode = LayerNode(),
 )
 
 data class SelectionRect(val x: Int, val y: Int, val width: Int, val height: Int)
@@ -64,6 +69,8 @@ object ReverieCoreBridge {
     private const val LOCKED = 1 shl 9
     private const val ALPHA_LOCKED = 1 shl 10
     private const val BLEND_SHIFT = 11
+    private const val KIND_SHIFT = 16
+    private const val DEPTH_SHIFT = 20
 
     private fun blendIndex(mode: String) = BLEND_MODES.indexOf(if (mode == "difference") "diff" else mode)
 
@@ -92,6 +99,10 @@ object ReverieCoreBridge {
     /** Size, opacity, flow, angle and spacing. A failed selection preserves the active preset. */
     external fun loadKritaPreset(filename: String): FloatArray?
 
+    /** Original preset values and the edited options use Krita sensor IDs and normalized control points. */
+    external fun presetDynamics(): String?
+    external fun setPresetDynamics(config: String): Boolean
+
     external fun beginPresetStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, flow: Float,
         angle: Float, spacing: Float, erase: Boolean, copies: FloatArray,
@@ -115,15 +126,20 @@ object ReverieCoreBridge {
         val flags = IntArray(layers.size) { index ->
             val layer = layers[index]
             val mode = blendIndex(layer.blendMode)
-            if (layer.opacity !in 0..255 || mode < 0) return false
+            if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
             layer.opacity or (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
-                (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT)
+                (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT) or
+                (layer.node.kind.code shl KIND_SHIFT) or (layer.node.depth shl DEPTH_SHIFT)
         }
-        return replace(width, height, Array(layers.size) { layers[it].name }, flags, pixels, active)
+        return replace(
+            width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
+            IntArray(layers.size) { layers[it].node.argument },
+        )
     }
 
     private external fun replace(
         width: Int, height: Int, names: Array<String>, flags: IntArray, pixels: Array<IntArray>, active: Int,
+        arguments: IntArray,
     ): Boolean
 
     fun info(): DocumentInfo {
@@ -131,12 +147,16 @@ object ReverieCoreBridge {
         val selection = if (data[8] > 0) {
             SelectionRect(data[6].toInt(), data[7].toInt(), data[8].toInt(), data[9].toInt())
         } else null
-        val layers = List((data.size - 10) / 2) { index ->
-            val flags = data[11 + index * 2].toInt()
+        val layers = List((data.size - 10) / 3) { index ->
+            val flags = data[11 + index * 3].toInt()
             LayerInfo(
-                data[10 + index * 2], layerName(index), flags and VISIBLE != 0,
+                data[10 + index * 3], layerName(index), flags and VISIBLE != 0,
                 flags and 255, flags and LOCKED != 0,
-                BLEND_MODES[flags ushr BLEND_SHIFT], flags and ALPHA_LOCKED != 0,
+                BLEND_MODES[(flags ushr BLEND_SHIFT) and 31], flags and ALPHA_LOCKED != 0,
+                LayerNode(
+                    LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) },
+                    flags ushr DEPTH_SHIFT, data[12 + index * 3].toInt(),
+                ),
             )
         }
         return DocumentInfo(
@@ -144,6 +164,11 @@ object ReverieCoreBridge {
             data[4] != 0L, data[5] != 0L, selection,
         )
     }
+
+    fun editNode(index: Int, action: NodeAction, value: Int = 0, name: String = "") =
+        changeNode(index, action.code, value, name)
+
+    private external fun changeNode(index: Int, action: Int, value: Int, name: String): Boolean
 
     private external fun metadata(): LongArray
     private external fun layerName(index: Int): String

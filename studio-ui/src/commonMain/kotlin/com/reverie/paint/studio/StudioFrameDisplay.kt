@@ -30,13 +30,14 @@ data class FrameDisplay(
     val onion: OnionSettings = OnionSettings(),
 ) {
     fun adjacent(document: StudioDocument, forward: Boolean): Int? {
+        if (document.structured) return null
         val frames = FrameSequence.from(document, pin).layers
         return if (forward) frames.firstOrNull { it > document.active }
         else frames.lastOrNull { it < document.active }
     }
 
     fun projection(document: StudioDocument): FrameProjection? {
-        if (mode == FrameMode.ALL) return null
+        if (document.structured || mode == FrameMode.ALL) return null
         val sequence = FrameSequence.from(document, pin)
         val active = document.active
         if (active !in sequence.layers) return null

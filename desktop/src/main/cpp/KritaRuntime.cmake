@@ -14,6 +14,7 @@ find_package(KF6CoreAddons REQUIRED)
 target_compile_definitions(reverie_desktop PRIVATE REVERIE_KRITA)
 target_compile_options(reverie_desktop PRIVATE -fno-operator-names)
 target_sources(reverie_desktop PRIVATE DesktopKritaColor.cpp DesktopKritaDocument.cpp DesktopKritaPresets.cpp
+    DesktopKritaDynamics.cpp
     ../../../../app/src/main/cpp/ReverieBrushResourcePool.cpp)
 target_include_directories(reverie_desktop SYSTEM PRIVATE "${KRITA_BUILD}" "${source}/libs"
     "${source}/plugins/paintops/libpaintop" "${KRITA_BUILD}/plugins/paintops/libpaintop")
@@ -28,3 +29,12 @@ foreach(lib plugin image global pigment resources libbrush libpaintop)
     target_link_libraries(reverie_desktop PRIVATE "${KRITA_BUILD}/bin/libkrita${lib}.so")
 endforeach()
 set_target_properties(reverie_desktop PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
+
+# Share Android's GrayA fallback for headless Krita. No libkritaui or GUI application is required.
+set(mask_renderer ../../../../app/src/main/cpp/ReverieMaskingBrushRenderer.cpp)
+set(mask_strokes "${source}/libs/ui/tool/strokes")
+target_sources(reverie_desktop PRIVATE "${mask_renderer}" "${mask_strokes}/KisMaskingBrushCompositeOpFactory.cpp")
+target_include_directories(reverie_desktop SYSTEM PRIVATE "${mask_strokes}" "${KRITA_BUILD}/libs/ui")
+set_property(SOURCE "${mask_renderer}" APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/masking")
+set_source_files_properties("${mask_strokes}/KisMaskingBrushCompositeOpFactory.cpp" PROPERTIES COMPILE_OPTIONS "-O1")
+set_property(SOURCE DesktopKritaDynamics.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${source}/libs/ui")

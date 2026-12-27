@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.StudioPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,13 +12,17 @@ import org.jetbrains.skia.Image
 
 internal data class LoadedPreset(val preset: StudioPreset, val size: Float, val opacity: Float)
 
-internal fun loadDesktopPreset(filename: String): LoadedPreset? {
+internal fun loadDesktopPreset(filename: String, saved: StudioPreset? = null): LoadedPreset? {
     if (filename !in Core.presetNames) return null
     val settings = Core.loadKritaPreset(filename) ?: return null
+    if (settings.size < 5 || settings.any { !it.isFinite() }) return null
     val angle = ((settings[3] % 360f + 540f) % 360f) - 180f
     val spacing = if (settings[4] > 0f) settings[4].coerceIn(.05f, 2f) else 0f
+    val previous = saved?.takeIf { it.filename == filename }
+    val dynamics = PresetDynamics.load(Core.presetDynamics(), previous?.dynamics)
     return LoadedPreset(
-        StudioPreset(filename, settings[2].coerceIn(0f, 1f), angle, spacing),
+        previous?.copy(dynamics = dynamics)
+            ?: StudioPreset(filename, settings[2].coerceIn(0f, 1f), angle, spacing, dynamics),
         settings[0].coerceIn(1f, 512f), settings[1].coerceIn(.01f, 1f),
     )
 }

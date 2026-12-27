@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.StudioSwitchItem
+import com.reverie.paint.studio.PaintingMaskSwitch
+import com.reverie.paint.studio.PaintingColorDynamics
 import com.reverie.paint.studio.StudioGroupCard
 import com.reverie.paint.studio.StudioCard
 import com.reverie.paint.studio.StudioInnerDivider
@@ -182,138 +185,103 @@ internal fun ColorTabContent(
     }?.second ?: R.string.brush_studio_color_src_plain
 
     // 1. 色彩来源、混色与抖动
-    StudioGroupCard(stringResource(R.string.brush_studio_color_jitter_title)) {
-        StudioSelectorRow(
-            label = stringResource(R.string.brush_studio_color_source),
-            valueText = stringResource(curColorSourceRes),
-            textMain = textMain,
-            textSub = textSub,
-            onClick = { showColorSourcePicker = true },
-        )
+    PaintingColorDynamics(
+        header = {
+            StudioSelectorRow(
+                label = stringResource(R.string.brush_studio_color_source),
+                valueText = stringResource(curColorSourceRes),
+                textMain = textMain,
+                textSub = textSub,
+                onClick = { showColorSourcePicker = true },
+            )
 
-        StudioInnerDivider()
+            StudioInnerDivider()
 
-        val primaryCol = runCatching { Color(android.graphics.Color.parseColor(vm.brushColor)) }.getOrDefault(Color.Black)
-        val secCol = runCatching { Color(android.graphics.Color.parseColor(vm.brushSecondaryColor)) }.getOrDefault(Color.White)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(stringResource(R.string.brush_studio_color_secondary_mix), color = textMain, fontSize = 13.sp)
-            Box(
-                modifier = Modifier
-                    .clip(PaintCornerShape(RevoTheme.corners.md))
-                    .background(RevoTheme.colors.panelHi)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            val primaryCol = runCatching { Color(android.graphics.Color.parseColor(vm.brushColor)) }.getOrDefault(Color.Black)
+            val secCol = runCatching { Color(android.graphics.Color.parseColor(vm.brushSecondaryColor)) }.getOrDefault(Color.White)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(primaryCol))
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(secCol))
+                Text(stringResource(R.string.brush_studio_color_secondary_mix), color = textMain, fontSize = 13.sp)
+                Box(
+                    modifier = Modifier
+                        .clip(PaintCornerShape(RevoTheme.corners.md))
+                        .background(RevoTheme.colors.panelHi)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                        Box(Modifier.size(18.dp).clip(CircleShape).background(primaryCol))
+                        Box(Modifier.size(18.dp).clip(CircleShape).background(secCol))
+                    }
                 }
             }
+            StudioSliderItem(
+                label = stringResource(R.string.brush_studio_color_secondary_mix),
+                value = vm.brushSecondaryMix,
+                min = 0.0,
+                max = 1.0,
+                isPercent = true,
+                textMain = textMain,
+                textSub = textSub,
+            ) { vm.updateBrushSecondaryMix(it) }
+            StudioSwitchItem(
+                label = stringResource(R.string.brush_studio_color_pressure_mix),
+                checked = vm.brushPressureColorMix,
+                textMain = textMain,
+            ) { vm.updateBrushPressureColorMix(it) }
+
+            StudioInnerDivider()
+        },
+    ) { key, title ->
+        when (key) {
+            "Darken" -> StudioSliderItem(
+                label = stringResource(R.string.brush_studio_color_darken),
+                value = vm.brushDarken,
+                min = 0.0,
+                max = 1.0,
+                isPercent = true,
+                textMain = textMain,
+                textSub = textSub,
+            ) { vm.updateBrushDarken(it) }
+            "h" -> StudioSliderItem(
+                label = stringResource(R.string.brush_studio_color_hue_jitter),
+                value = vm.brushHueJitter,
+                min = 0.0,
+                max = 1.0,
+                isPercent = true,
+                textMain = textMain,
+                textSub = textSub,
+            ) { vm.updateBrushHueJitter(it) }
+            "s" -> StudioSliderItem(
+                label = stringResource(R.string.brush_studio_color_sat_jitter),
+                value = vm.brushSatJitter,
+                min = 0.0,
+                max = 1.0,
+                isPercent = true,
+                textMain = textMain,
+                textSub = textSub,
+            ) { vm.updateBrushSatJitter(it) }
+            "v" -> StudioSliderItem(
+                label = stringResource(R.string.brush_studio_color_val_jitter),
+                value = vm.brushValJitter,
+                min = 0.0,
+                max = 1.0,
+                isPercent = true,
+                textMain = textMain,
+                textSub = textSub,
+            ) { vm.updateBrushValJitter(it) }
         }
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_color_secondary_mix),
-            value = vm.brushSecondaryMix,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushSecondaryMix(it) }
-        StudioSwitchItem(
-            label = stringResource(R.string.brush_studio_color_pressure_mix),
-            checked = vm.brushPressureColorMix,
-            textMain = textMain,
-        ) { vm.updateBrushPressureColorMix(it) }
-
-        StudioInnerDivider()
-
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_color_darken),
-            value = vm.brushDarken,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushDarken(it) }
         BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Darken"),
+            config = vm.getBrushDynamicOption(key),
             onConfigChange = { vm.updateBrushDynamicOption(it) },
             cardBg = cardBg,
             borderCol = borderCol,
             textMain = textMain,
             textSub = textSub,
             liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_darken),
-        )
-
-        StudioInnerDivider()
-
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_color_hue_jitter),
-            value = vm.brushHueJitter,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushHueJitter(it) }
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("h"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_hue),
-        )
-
-        StudioInnerDivider()
-
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_color_sat_jitter),
-            value = vm.brushSatJitter,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushSatJitter(it) }
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("s"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_sat),
-        )
-
-        StudioInnerDivider()
-
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_color_val_jitter),
-            value = vm.brushValJitter,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushValJitter(it) }
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("v"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_val),
+            title = title,
         )
     }
 
@@ -705,12 +673,7 @@ internal fun MaskingTabContent(
     val curMaskModeRes = maskingModes.firstOrNull { it.first == vm.brushMaskingCompositeOp }?.second
         ?: R.string.brush_studio_blend_multiply
 
-    StudioCard {
-        StudioSwitchItem(
-            label = stringResource(R.string.brush_studio_masking_enable),
-            checked = vm.brushMaskingEnabled,
-            textMain = textMain,
-        ) { vm.updateBrushMaskingEnabled(it) }
+    PaintingMaskSwitch(vm.brushMaskingEnabled, { vm.updateBrushMaskingEnabled(it) }, textMain) {
         if (PaintOpIds.canonical(vm.brushPaintOpId) == PaintOpIds.COLOR_SMUDGE) {
             Text(
                 text = stringResource(R.string.brush_studio_masking_smudge_hint),

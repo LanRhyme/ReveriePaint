@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package com.reverie.paint.studio.home
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import kotlin.test.*
+
+class HomeDashboardSceneTest {
+    @Test fun sharedAndroidQuickActionsRenderIncludingInfiniteCanvas() {
+        val scene = ImageComposeScene(1200, 350) {
+            QuickCanvasCard(
+                homePalette(), null, onLaunchPreset = {}, onOpenCustomCreate = {},
+                onOpenTemplates = {}, infinite = IntSize(1200, 800), animation = true,
+            )
+        }
+        try {
+            scene.render(0).close()
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun emptyHeroAndRecentArtworkUseDifferentActions() {
+        var created = false
+        var selectedLayout = false
+        var size: Pair<Int, Int>? = null
+        var opened: String? = null
+        val artworks = mutableStateOf(emptyList<HomeArtwork>())
+        val scene = ImageComposeScene(1440, 960) {
+            HomeDashboard(
+                artworks = artworks.value, thumbnail = { null },
+                onOpen = { opened = it.key }, onNew = { created = true },
+                onQuickCreate = { w, h -> size = w to h },
+                onGallery = {}, onSettings = {}, onRecovery = {},
+                onLayouts = { selectedLayout = true }, localEpochMillis = 0L,
+            )
+        }
+        var time = 1000L
+        fun draw() {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                time += 16
+                scene.render(time * 1_000_000).close()
+            }
+        }
+        fun click(label: StringResource) {
+            val title = runBlocking { getString(label) }
+            fun lookup(node: SemanticsNode): SemanticsNode? {
+                val strings = node.config.getOrNull(SemanticsProperties.Text)
+                if (strings?.any { it.text == title } == true) return node
+                return node.children.firstNotNullOfOrNull(::lookup)
+            }
+            val target = assertNotNull(
+                scene.semanticsOwners.firstNotNullOfOrNull { lookup(it.rootSemanticsNode) }, title,
+            )
+            val point = target.boundsInRoot.center
+            // Press and release in the same frame. Rendering a full dashboard between the
+            // two can trip the long-press layout editor on a busy software renderer.
+            for (event in listOf(PointerEventType.Press, PointerEventType.Release)) {
+                scene.sendPointerEvent(
+                    event, point, type = PointerType.Mouse, timeMillis = time,
+                    buttons = PointerButtons(isPrimaryPressed = event == PointerEventType.Press),
+                    button = PointerButton.Primary,
+                )
+                time += 16
+            }
+            draw()
+        }
+        try {
+            draw()
+            click(Res.string.home_hero_empty_cta)
+            assertTrue(created)
+            click(Res.string.home_workspace_action)
+            assertTrue(selectedLayout)
+            click(Res.string.home_quick_preset_square)
+            assertEquals(2048 to 2048, size)
+            artworks.value = listOf(HomeArtwork("file", "Canvas", 1L, 400, 300, 4))
+            draw()
+            time += 750L
+            draw()
+            click(Res.string.home_hero_continue)
+            assertEquals("file", opened)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun activityWeeksStartOnMondayAndExcludeFutureProjects() {
+        // 1970-01-01 (day zero) was a Thursday.
+        val levels = savedArtworkWeeks(4, listOf(-4L, -3L, 0L, 0L, 3L, 4L, 5L), 2)
+        assertEquals(listOf(1, 0, 0, 2, 0, 0, 1), levels.first())
+        assertEquals(listOf(1, 0, 0, 0, 0, 0, 0), levels.last())
+        assertEquals(4, savedArtworkWeeks(4, List(10) { 4L }, 1).single().first())
+    }
+
+    @Test fun persistedOrderIgnoresUnknownAndDuplicateIdsAndNeverLeavesAnEmptyHome() {
+        assertEquals(DashboardCard.entries.toList(), DashboardCard.visible(listOf("unknown")))
+        val subset = listOf("quick_canvas", "unknown", "quick_canvas", "continue_artwork")
+        assertEquals(listOf(DashboardCard.Quick, DashboardCard.Artwork), DashboardCard.visible(subset))
+    }
+}

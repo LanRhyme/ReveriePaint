@@ -11,5 +11,5 @@
         android:strokeWidth="2.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:fillColor="@android:color/transparent" />
+        android:fillColor="#00000000" />
 </vector>

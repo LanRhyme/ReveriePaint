@@ -4,23 +4,12 @@
 
 package com.reverie.paint.ui.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -41,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -185,73 +171,4 @@ private fun ActionDivider(colors: AppColors) {
             .height(16.dp)
             .background((if (isDark) Color.White else Color.Black).copy(alpha = 0.10f))
     )
-}
-
-@Composable
-internal fun CardSelectionBadge(
-    isSelectMode: Boolean,
-    isSelected: Boolean,
-    colors: AppColors,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedVisibility(
-        visible = isSelectMode,
-        enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            EnterTransition.None
-        } else {
-            scaleIn(Motion.springSpec(dampingRatio = 0.7f, stiffness = 400f)) + fadeIn(Motion.exitTween(160))
-        },
-        exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            ExitTransition.None
-        } else {
-            scaleOut(Motion.exitTween(120)) + fadeOut(Motion.exitTween(120))
-        },
-        modifier = modifier,
-    ) {
-        val bgColor by animateColorAsState(
-            targetValue = if (isSelected) colors.accent else Color(0xFF141418).copy(alpha = 0.48f),
-            animationSpec = Motion.exitTween(180),
-            label = "BadgeBgColor",
-        )
-        val badgeScale by animateFloatAsState(
-            targetValue = if (isSelected) 1.08f else 1.0f,
-            animationSpec = Motion.springSpec(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-            label = "BadgeScale",
-        )
-
-        Box(
-            modifier = Modifier
-                .scale(badgeScale)
-                .size(24.dp)
-                .shadow(4.dp, CircleShape)
-                .clip(CircleShape)
-                .background(bgColor)
-                .border(1.5.dp, Color.White.copy(alpha = 0.92f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedVisibility(
-                visible = isSelected,
-                enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    EnterTransition.None
-                } else {
-                    scaleIn(Motion.springSpec(dampingRatio = 0.65f, stiffness = 500f)) + fadeIn(Motion.exitTween(120))
-                },
-                exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    ExitTransition.None
-                } else {
-                    scaleOut(Motion.exitTween(100)) + fadeOut(Motion.exitTween(100))
-                },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        }
-    }
 }

@@ -1,0 +1,67 @@
+<resources>
+    <string name="beta_badge">Beta</string>
+    <string name="home_card_continue_title">继续创作画架</string>
+    <string name="home_card_quick_canvas_title">一键开画</string>
+    <string name="home_card_quote_title">每日一言</string>
+    <string name="home_card_rhythm_title">创作节律热力图</string>
+    <string name="home_card_shortcuts_title">画室捷径</string>
+    <string name="home_customize_reset">恢复默认</string>
+    <string name="home_default_artist_name">画师</string>
+    <string name="home_edit_done">完成</string>
+    <string name="home_edit_drag_hint">按住卡片自由拖拽排序，或点下方卡片添回主页</string>
+    <string name="home_edit_hidden_tray">已隐藏卡片 · 点击添回主页</string>
+    <string name="home_edit_hide_card">隐藏卡片</string>
+    <string name="home_edit_layout">编辑布局</string>
+    <string name="home_greeting_afternoon">下午好，%1$s</string>
+    <string name="home_greeting_evening">晚上好，%1$s</string>
+    <string name="home_greeting_late_night">夜深了，%1$s</string>
+    <string name="home_greeting_morning">早上好，%1$s</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="other">近 %1$d 周 · 活跃 %2$d 天</item>
+    </plurals>
+    <string name="home_heatmap_title">创作节律</string>
+    <string name="home_heatmap_total_strokes">累计 %1$s 笔</string>
+    <string name="home_heatmap_view_all">完整统计</string>
+    <string name="home_hero_continue">继续作画</string>
+    <string name="home_hero_empty_cta">立即开画</string>
+    <string name="home_hero_empty_desc">在下方挑选常用尺寸一键落笔，或进入模板库开启第一张画作</string>
+    <string name="home_hero_empty_title">画桌已备好，开启第一幅画</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="other">%1$d 图层</item>
+    </plurals>
+    <string name="home_hero_recent_switcher">最近草稿</string>
+    <string name="home_quick_custom">自定义</string>
+    <string name="home_quick_preset_a4">A4 竖版</string>
+    <string name="home_quick_preset_animation">动画画布</string>
+    <string name="home_quick_preset_landscape">16:9 横屏</string>
+    <string name="home_quick_preset_phone">手机壁纸</string>
+    <string name="home_quick_preset_square">1:1 头像</string>
+    <string name="home_quick_start_title">一键开画</string>
+    <string name="home_quick_templates">模板工程</string>
+    <string name="home_quote_refresh">换一句</string>
+    <string name="home_shortcut_autosave_title">自动保存历史</string>
+    <string name="home_studio_subtitle">打开画桌，继续今天的灵感</string>
+    <string name="infinite_canvas_name">无限画布</string>
+    <string-array name="dashboard_weekdays">
+        <item>一</item>
+        <item>三</item>
+        <item>五</item>
+        <item>日</item>
+    </string-array>
+    <string-array name="dashboard_quotes">
+        <item>凡是过往，皆为序章。|莎士比亚</item>
+        <item>黑夜给了我黑色的眼睛，我却用它寻找光明。|顾城</item>
+        <item>山川是不卷收的文章，日月为你掌灯伴读。|简媜</item>
+        <item>世界以痛吻我，要我报之以歌。|泰戈尔</item>
+        <item>保持热爱，奔赴下一场山海。|佚名</item>
+        <item>风起于青萍之末，浪成于微澜之间。|宋玉</item>
+        <item>生活明朗，万物可爱。|季羡林</item>
+        <item>心有山海，静而不争。|佚名</item>
+    </string-array>
+    <string name="home_card_news_title">画室资讯</string>
+    <string name="home_news_pinned">置顶</string>
+    <string name="home_workspace_tip">提示</string>
+    <string name="home_workspace_title">三种工作区布局</string>
+    <string name="home_workspace_summary">在贴边布局、自由悬浮模式和专业工作区之间切换，找到适合你的绘画方式</string>
+    <string name="home_workspace_action">选择布局</string>
+</resources>

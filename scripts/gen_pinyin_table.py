@@ -16,7 +16,7 @@ SOURCES = [
     ROOT / "app/src/main/res/values-zh-rCN/strings.xml",
     ROOT / "app/src/main/res/values-zh-rTW/strings.xml",
 ]
-OUT = ROOT / "app/src/main/java/com/reverie/paint/ui/home/PinyinTable.kt"
+OUT = ROOT / "studio-ui/src/commonMain/kotlin/com/reverie/paint/studio/home/SettingsPinyinTable.kt"
 HAN = re.compile(r"[\u4e00-\u9fff]")
 
 
@@ -33,14 +33,23 @@ def main() -> None:
         for r in readings:
             if r not in seen:
                 seen.append(r)
-        entries.append(f"{ch}={'|'.join(seen)}")
+        entries.append(f"{ord(ch):x}={'|'.join(seen)}")
 
-    data = ",".join(entries)
+    chunks = []
+    line = ""
+    for entry in entries:
+        if len(line) + len(entry) > 112:
+            chunks.append(line)
+            line = ""
+        line += ("," if line else "") + entry
+    if line:
+        chunks.append(line)
+    data = "\n".join(chunks)
     body = f'''/*
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.ui.home
+package com.reverie.paint.studio.home
 
 /**
  * 设置搜索用的内置拼音表 (多音字用 | 分隔)。
@@ -49,14 +58,16 @@ package com.reverie.paint.ui.home
  * 不要手改; 新增文案出现表外的字时重新生成。
  */
 internal object PinyinTable {{
-    private const val DATA = "{data}"
+    private const val DATA = """
+{data}
+"""
 
     private val readings: Map<Char, List<String>> by lazy {{
         val map = HashMap<Char, List<String>>(1024)
-        for (entry in DATA.split(',')) {{
+        for (entry in DATA.split(',', '\\n')) {{
             val sep = entry.indexOf('=')
             if (sep <= 0) continue
-            map[entry[0]] = entry.substring(sep + 1).split('|')
+            map[entry.substring(0, sep).toInt(16).toChar()] = entry.substring(sep + 1).split('|')
         }}
         map
     }}

@@ -4,26 +4,24 @@
 
 package com.reverie.paint.ui.home
 
+import com.reverie.paint.studio.home.WorkspacePreferences
+import com.reverie.paint.studio.home.InterfaceScaleSettings
+import com.reverie.paint.studio.home.HandednessSetting
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.RoundedCorner
-import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,20 +29,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.model.AppScaleConfig
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.ui.painting.FloatingLayoutConfigDialog
 import kotlin.math.roundToInt
-import top.reverienook.revo.ui.RevoConfirmDialog
-import top.reverienook.revo.ui.RevoRadioRow
 import top.reverienook.revo.ui.RevoSettingGroup
-import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
 
@@ -56,7 +49,6 @@ internal fun LayoutSettingsSubPage(
     onBack: () -> Unit,
 ) {
     var showFloatingLayoutDialog by remember { mutableStateOf(false) }
-    var showSmallScreenWarningDialog by remember { mutableStateOf(false) }
     val isSmallScreen = LocalConfiguration.current.smallestScreenWidthDp < 600 ||
         LocalWindowInfo.current.containerDpSize.width < 600.dp
 
@@ -70,16 +62,19 @@ internal fun LayoutSettingsSubPage(
         SettingCategoryTitle(stringResource(R.string.layout_category_canvas))
         CanvasDisplaySettings(vm)
         Spacer(Modifier.height(8.dp))
-        SettingCategoryTitle(stringResource(R.string.theme_category_panels_scale))
         PanelScaleSettings(vm)
         Spacer(Modifier.height(8.dp))
-        SettingCategoryTitle(stringResource(R.string.theme_category_workspace_layout))
-        WorkspaceSettings(
-            vm = vm,
-            onEnableFloating = {
-                if (isSmallScreen) showSmallScreenWarningDialog = true else vm.updateFloatingUiEnabled(true)
+        WorkspacePreferences(
+            mode = vm.workspaceMode, scale = vm.floatingUiConfig.scale, smallScreen = isSmallScreen,
+            onSelect = { mode ->
+                when (mode) {
+                    WorkspaceMode.ATTACHED -> vm.updateFloatingUiEnabled(false)
+                    WorkspaceMode.FLOATING -> vm.updateFloatingUiEnabled(true)
+                    WorkspaceMode.STUDIO -> vm.selectStudioWorkspace()
+                }
             },
             onConfigure = { showFloatingLayoutDialog = true },
+            onScale = vm::updateFloatingUiScale, onReset = vm::resetFloatingUiEdges,
         )
         Spacer(Modifier.height(8.dp))
         PaintingPreferences(vm)
@@ -87,19 +82,6 @@ internal fun LayoutSettingsSubPage(
 
     if (showFloatingLayoutDialog) {
         FloatingLayoutConfigDialog(vm = vm, onDismiss = { showFloatingLayoutDialog = false })
-    }
-    if (showSmallScreenWarningDialog) {
-        RevoConfirmDialog(
-            title = stringResource(R.string.theme_floating_small_screen_title),
-            message = stringResource(R.string.theme_floating_small_screen_msg),
-            confirmText = stringResource(R.string.common_confirm_enable),
-            cancelText = stringResource(R.string.common_cancel),
-            onConfirm = {
-                showSmallScreenWarningDialog = false
-                vm.updateFloatingUiEnabled(true)
-            },
-            onDismissRequest = { showSmallScreenWarningDialog = false },
-        )
     }
 }
 
@@ -153,40 +135,15 @@ private fun CanvasDisplaySettings(vm: PaintViewModel) {
 
 @Composable
 private fun PanelScaleSettings(vm: PaintViewModel) {
-    val ui = stringResource(R.string.layout_app_ui_scale_title)
-    val font = stringResource(R.string.layout_app_font_scale_title)
     val mainPanel = stringResource(R.string.theme_opacity_main_panel)
     val floatingPanel = stringResource(R.string.theme_opacity_floating_panel)
     val painting = stringResource(R.string.theme_ui_scale_title)
     val height = stringResource(R.string.theme_quick_slider_height_title)
     val style = stringResource(R.string.layout_quick_slider_style_title)
-    val corner = stringResource(R.string.theme_corner_scale_title)
-    RevoSettingGroup {
-        // 全局缩放会改变滑块本身的位置，拖动中只预览数值，松手再应用
-        searchItem(ui) { title ->
-            var pending by remember(vm.appUiScale) { mutableFloatStateOf(vm.appUiScale) }
-            PercentSettingSlider(
-                title = title,
-                icon = Icons.Rounded.ZoomOutMap,
-                summary = R.string.layout_app_ui_scale_desc,
-                value = pending,
-                valueRange = AppScaleConfig.UI_MIN..AppScaleConfig.UI_MAX,
-                onValueChange = { pending = AppScaleConfig.sanitizeUiScale(it) },
-                onValueChangeFinished = { vm.updateAppUiScale(pending) },
-            )
-        }
-        searchItem(font) { title ->
-            var pending by remember(vm.appFontScale) { mutableFloatStateOf(vm.appFontScale) }
-            PercentSettingSlider(
-                title = title,
-                icon = Icons.Rounded.FormatSize,
-                summary = R.string.layout_app_font_scale_desc,
-                value = pending,
-                valueRange = AppScaleConfig.FONT_MIN..AppScaleConfig.FONT_MAX,
-                onValueChange = { pending = AppScaleConfig.sanitizeFontScale(it) },
-                onValueChangeFinished = { vm.updateAppFontScale(pending) },
-            )
-        }
+    InterfaceScaleSettings(
+        vm.appUiScale, vm.appFontScale, vm.uiCornerScale,
+        vm::updateAppUiScale, vm::updateAppFontScale, vm::updateUiCornerScale,
+    ) {
         searchItem(mainPanel) { title ->
             PercentSettingSlider(
                 title = title,
@@ -243,76 +200,6 @@ private fun PanelScaleSettings(vm: PaintViewModel) {
                 onSelect = vm::updateQuickSliderStyle,
             )
         }
-        searchItem(corner) { title ->
-            PercentSettingSlider(
-                title = title,
-                icon = Icons.Rounded.RoundedCorner,
-                summary = R.string.theme_corner_scale_desc,
-                value = vm.uiCornerScale,
-                valueRange = 0f..1.5f,
-                onValueChange = { vm.updateUiCornerScale((it * 20f).roundToInt() / 20f) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun WorkspaceSettings(vm: PaintViewModel, onEnableFloating: () -> Unit, onConfigure: () -> Unit) {
-    val floating = vm.workspaceMode == WorkspaceMode.FLOATING
-    SettingGroup {
-        SettingGroup(Modifier.selectableGroup()) {
-            PaintSettingCard(R.string.theme_layout_docked, first = true) { title ->
-                RevoRadioRow(
-                    title = title,
-                    summary = stringResource(R.string.theme_layout_docked_desc),
-                    selected = vm.workspaceMode == WorkspaceMode.ATTACHED,
-                    onClick = { vm.updateFloatingUiEnabled(false) },
-                )
-            }
-            PaintSettingCard(R.string.theme_layout_floating) { title ->
-                RevoRadioRow(
-                    title = title,
-                    summary = stringResource(R.string.theme_layout_floating_desc),
-                    selected = floating,
-                    onClick = { if (!floating) onEnableFloating() },
-                )
-            }
-            PaintSettingCard(R.string.theme_layout_studio, last = !floating) { title ->
-                RevoRadioRow(
-                    title = title,
-                    summary = stringResource(R.string.theme_layout_studio_desc),
-                    selected = vm.workspaceMode == WorkspaceMode.STUDIO,
-                    onClick = vm::selectStudioWorkspace,
-                )
-            }
-        }
-        PaintSettingDetails(floating) {
-            PaintSettingCard(R.string.panel_dock_dialog_title) { title ->
-                RevoSettingNavigation(
-                    title = title,
-                    icon = { Icon(Icons.AutoMirrored.Rounded.ViewSidebar, null) },
-                    summary = stringResource(R.string.panel_dock_dialog_tip),
-                    onClick = onConfigure,
-                )
-            }
-            PaintSettingCard(R.string.panel_dock_scale_title) { title ->
-                PercentSettingSlider(
-                    title = title,
-                    icon = Icons.Rounded.AspectRatio,
-                    summary = R.string.panel_dock_scale_desc,
-                    value = vm.floatingUiConfig.scale,
-                    valueRange = 0.70f..1.40f,
-                    onValueChange = vm::updateFloatingUiScale,
-                )
-            }
-            PaintSettingCard(R.string.panel_dock_reset, last = true) { title ->
-                RevoSettingNavigation(
-                    title = title,
-                    icon = { Icon(painterResource(R.drawable.ic_undo), null) },
-                    onClick = vm::resetFloatingUiEdges,
-                )
-            }
-        }
     }
 }
 
@@ -337,13 +224,7 @@ private fun PaintingPreferences(vm: PaintViewModel) {
             )
         }
         searchItem(leftHand) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.AutoMirrored.Rounded.ViewSidebar, null) },
-                summary = stringResource(R.string.theme_left_hand_mode_desc),
-                checked = vm.leftHandMode,
-                onCheckedChange = vm::updateLeftHandMode,
-            )
+            HandednessSetting(title, vm.leftHandMode, vm::updateLeftHandMode)
         }
         searchItem(mask) { title ->
             PercentSettingSlider(

@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
@@ -93,6 +95,84 @@ class DesktopSessionTest {
         }
         assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun returningToHomeChecksQueuedStrokesAndDoesNotCreateAnImplicitDocument() {
+        event {
+            controller.tab = 1
+            session.down(34f, 72f, 1f, StudioTool.Brush)
+            session.up()
+            controller.execute(Command.Home)
+        }
+        waitForIo()
+        val prompt = assertIs<Modal.Unsaved>(controller.modal)
+        assertTrue(controller.painting)
+        assertTrue(state.document.modified)
+        event {
+            controller.modal = null
+            prompt.proceed()
+        }
+        waitForIo()
+        assertFalse(controller.painting)
+        assertEquals(1, controller.tab)
+        assertTrue(state.document.layers.isEmpty())
+        assertTrue(session.frame.isEmpty())
+        assertFalse(exited)
+        event { controller.execute(Command.New) }
+        waitForIo()
+        assertEquals(Modal.New, controller.modal)
+        event { controller.modal = null }
+        assertFalse(controller.painting)
+        event { session.create(90, 60) }
+        waitForIo()
+        assertTrue(controller.painting)
+        assertNull(session.error)
+        assertEquals(90, state.document.width)
+        assertFalse(state.document.modified)
+    }
+
+    @Test
+    fun settingsOpenedFromACanvasKeepTheDocumentAndTheUndoHistory() {
+        edit { command(Command.AddLayer) }
+        val doc = state.document
+        event { controller.execute(Command.Settings) }
+        assertTrue(controller.settingsOverCanvas)
+        event { controller.settingsOverCanvas = false }
+        assertSame(doc, state.document)
+        edit { command(Command.Undo) }
+        assertEquals(1, state.document.layers.size)
+    }
+
+    @Test
+    fun groupFillAndLiveCloneEditsRemainUndoableAndRespectTheSource() {
+        edit { layer(LayerEdit.Node(0, NodeAction.Group, name = "Group")) }
+        assertEquals(LayerKind.Group, state.document.current?.node?.kind)
+        assertFalse(state.document.editable)
+        assertFalse(state.available(Command.Animation))
+        val ink = Color.Red.toArgb()
+        edit { layer(LayerEdit.Node(1, NodeAction.AddFill, ink, "Fill")) }
+        assertEquals(ink, pixel(100, 200))
+        assertEquals(1, state.document.current?.node?.depth)
+        edit { layer(LayerEdit.Node(1, NodeAction.SetFill, Color.Blue.toArgb())) }
+        assertEquals(Color.Blue.toArgb(), pixel(100, 200))
+        edit { layer(LayerEdit.Node(1, NodeAction.Rasterize)) }
+        assertTrue(state.document.editable)
+        edit { layer(LayerEdit.Node(1, NodeAction.Clone, name = "Clone")) }
+        assertEquals(1, state.document.current?.node?.argument)
+        edit { layer(LayerEdit.Node(2, NodeAction.MoveOut)) }
+        assertEquals(0, state.document.current?.node?.depth)
+        edit { layer(LayerEdit.Show(2, false)) }
+        assertEquals(Color.Blue.toArgb(), pixel(100, 200))
+        edit { layer(LayerEdit.Select(1)) }
+        assertFalse(state.document.editable)
+        edit { layer(LayerEdit.Show(2, true)) }
+        edit { command(Command.Clear) }
+        assertEquals(0, pixel(100, 200))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Blue.toArgb(), pixel(100, 200))
+        edit { command(Command.Redo) }
+        assertEquals(0, pixel(100, 200))
     }
 
     @Test

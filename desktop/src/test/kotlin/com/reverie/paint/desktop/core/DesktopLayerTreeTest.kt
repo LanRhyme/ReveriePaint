@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.core
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** The same bridge tests exercise the standalone compositor and the optional Krita graph. */
+class DesktopLayerTreeTest {
+    private val red = 0xffff0000.toInt()
+    private val blue = 0xff0000ff.toInt()
+
+    @AfterTest
+    fun close() = Core.closeDocument()
+
+    @Test
+    fun `groups isolate opacity in both live previews and committed layers and protect descendants`() {
+        assertTrue(Core.newDocument(137, 73, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "组"))
+        assertTrue(Core.addLayer("上层"))
+        assertEquals(listOf(1, 1, 0), Core.info().layers.map { it.node.depth })
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.setLayerOpacity(2, 128))
+        assertEquals(0x800000ff.toInt(), Core.pick(136, 72))
+        val preview = Core.renderTransformPreview(1, 1, 0f, 0f, 1f, 1f, 0f, true)
+        assertContentEquals(byteArrayOf(-128, 0, 0, -128), preview)
+        assertTrue(Core.beginStroke(64.5f, 64.5f, 1f, red, 8f, Core.ROUND))
+        assertEquals(0x80ff0000.toInt(), Core.pick(64, 64))
+        assertTrue(Core.endStroke())
+        assertEquals(0x80ff0000.toInt(), Core.pick(64, 64))
+        assertTrue(Core.setLayerVisible(2, false))
+        assertFalse(Core.fill(0, 0, red))
+        assertEquals(0, Core.pick(64, 64))
+        assertTrue(Core.setLayerVisible(2, true))
+        assertTrue(Core.setLayerLocked(2, true))
+        assertFalse(Core.clearLayer())
+        assertFalse(Core.removeLayer(0))
+        assertFalse(Core.editNode(1, NodeAction.MoveOut))
+        assertFalse(Core.renderAnimationFrame(1, -1, IntArray(1), 1, 1))
+        assertTrue(Core.undo())
+        assertTrue(Core.editNode(1, NodeAction.MoveOut))
+        assertFalse(Core.moveLayer(2, 0))
+        assertTrue(Core.editNode(2, NodeAction.MoveInto, 1))
+        assertTrue(Core.editNode(2, NodeAction.Ungroup))
+        assertEquals(listOf(0, 0), Core.info().layers.map { it.node.depth })
+    }
+
+    @Test
+    fun `duplicating and moving a subtree preserves local clone links until rasterization`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "A"))
+        assertTrue(Core.editNode(0, NodeAction.Clone, name = "Copy"))
+        assertTrue(Core.duplicateLayer(2, "B"))
+        val copyId = Core.info().layers[5].id
+        assertEquals(LayerNode(LayerKind.Clone, 1, 3), Core.info().layers[4].node)
+        assertTrue(Core.moveLayer(5, 2))
+        assertEquals(copyId, Core.info().layers[2].id)
+        assertEquals(LayerNode(LayerKind.Clone, 1, 0), Core.info().layers[1].node)
+        assertTrue(Core.selectLayer(0))
+        assertTrue(Core.fill(0, 0, blue))
+        assertEquals(red, Core.pick(0, 0))
+        assertTrue(Core.removeLayer(5))
+        assertEquals(blue, Core.pick(0, 0))
+        assertFalse(Core.removeLayer(0))
+        assertTrue(Core.editNode(1, NodeAction.MoveOut))
+        assertFalse(Core.removeLayer(1))
+        assertTrue(Core.editNode(2, NodeAction.Rasterize))
+        assertTrue(Core.removeLayer(1))
+        assertEquals(blue, Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertTrue(Core.undo())
+        assertEquals(LayerNode(LayerKind.Clone, 0, 0), Core.info().layers[2].node)
+        assertTrue(Core.redo())
+        assertTrue(Core.info().layers[2].node.paint)
+    }
+
+    @Test
+    fun `nonpixel layers reject invalid payloads cycles and excessive nesting without altering history`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        assertTrue(Core.editNode(0, NodeAction.AddFill, blue, "Fill"))
+        assertTrue(Core.resizeCanvas(8, 7, 1, 1))
+        assertEquals(blue, Core.pick(7, 6))
+        assertTrue(Core.editNode(1, NodeAction.SetFill, red))
+        assertEquals(red, Core.pick(7, 6))
+        assertFalse(Core.setLayerAlphaLocked(1, true))
+        assertFalse(Core.mergeDown(1))
+        repeat(LayerNode.MAX_DEPTH) { assertTrue(Core.editNode(it + 1, NodeAction.Group)) }
+        val before = Core.info()
+        assertFalse(Core.editNode(before.active, NodeAction.Group))
+        assertFalse(Core.editNode(before.active, NodeAction.MoveInto, 2))
+        val fill = LayerInfo(0, "Fill", true, 255, node = LayerNode(LayerKind.Fill, argument = blue))
+        val clone = fill.copy(node = LayerNode(LayerKind.Clone, argument = 0))
+        val empty = IntArray(0)
+        assertFalse(Core.replaceDocument(1, 1, listOf(fill), arrayOf(intArrayOf(red)), 0))
+        assertFalse(Core.replaceDocument(1, 1, listOf(fill, clone), arrayOf(empty, empty), 1))
+        assertFalse(Core.replaceDocument(1, 1, listOf(clone), arrayOf(empty), 0))
+        assertEquals(before, Core.info())
+        assertEquals(red, Core.pick(7, 6))
+    }
+}

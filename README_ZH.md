@@ -52,7 +52,7 @@ Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 li
 
 ### Windows 和 Linux 桌面预览版
 
-x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI。Android 与桌面在 `:workspace-core` 共用视口变换和停靠布局，在 `:document-core` 共用工程元数据、印刷尺寸换算、绘画计时、笔刷分类、笔画滤波、OKLCH 颜色和快捷键逻辑，在 `:studio-ui` 共用工作区、工具栏、颜色、图层、笔刷库和笔刷编辑器控件。桌面默认使用专业工作区，点击齿轮中的“工作区布局”可切换到贴边或自由悬浮。桌面普通版使用独立的 C++17 光栅后端，Linux x64 的 Krita 版与 Android 共用 Krita 的 RGB8 像素图层和笔刷引擎。
+x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI。Android 与桌面在 `:workspace-core` 共用视口变换和停靠布局，在 `:document-core` 共用工程元数据、印刷尺寸换算、绘画计时、笔刷分类、笔画滤波、OKLCH 颜色和快捷键逻辑，在 `:studio-ui` 共用主页、画廊、设置和新建页的布局与控件，以及工作区、工具栏、颜色、图层、笔刷库和笔刷编辑器控件。桌面默认进入主页。新建或打开作品后默认使用专业工作区，可从设置切换到贴边或自由悬浮。桌面普通版使用独立的 C++17 光栅后端，Linux x64 的 Krita 版与 Android 共用 Krita 的 RGB8 像素图层和笔刷引擎。
 
 准备 JDK 17、CMake 3.22 以上、Ninja 和支持 C++17 的编译器。在仓库根目录运行下列命令。Windows 建议使用 LLVM-MinGW，并将 `./gradlew` 替换为 `.\gradlew.bat`。
 
@@ -68,7 +68,7 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 ./gradlew -PdesktopKritaBuild=../krita-source/build-desktop :desktop:test :desktop:distZip
 ```
 
-支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程，或用新文件名导出分层 PSD。按 `Ctrl+T` 可平移、缩放、镜像或旋转选区和图层，按 `Ctrl+M` 可调整曲线、色阶、渐变映射等。可调整画布大小、使用导航器定位、把可见图层作为动画帧，用洋葱皮辅助绘制，按 `,` 和 `.` 翻帧，并导出 GIF 或 PNG 序列。可使用对称与透视辅助线、多色渐变、液化、混色盘和自定义快捷键，也可导入导出 GIMP 色板与渐变文件，或从图片提取配色。支持导入 PNG、GBR 和 ABR 采样笔尖，调整间距和旋转角度，并导出灰阶 GBR。桌面端默认将触笔输入视为满压鼠标，可在笔刷面板启用速度模拟压感。硬件压感、高级笔刷动态编辑、关键帧动画工程、无限画布和应用插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包、可选的 Linux 应用菜单入口与交叉编译方法。
+支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程，或用新文件名导出分层 PSD。按 `Ctrl+T` 可平移、缩放、镜像或旋转选区和图层，按 `Ctrl+M` 可调整曲线、色阶、渐变映射等。可调整画布大小、使用导航器定位、把可见图层作为动画帧，用洋葱皮辅助绘制，按 `,` 和 `.` 翻帧，并导出 GIF 或 PNG 序列。可使用对称与透视辅助线、多色渐变、液化、混色盘和自定义快捷键，也可导入导出 GIMP 色板与渐变文件，或从图片提取配色。支持导入 PNG、GBR 和 ABR 采样笔尖，调整间距和旋转角度，并导出灰阶 GBR。桌面端默认将触笔输入视为满压鼠标，可在笔刷面板启用速度模拟压感。保留分组、填充层和克隆层时请保存为 OpenRaster。Linux 的 Krita 版还支持蒙版笔刷和传感器曲线编辑。硬件压感、关键帧动画工程、无限画布和应用插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包、可选的 Linux 应用菜单入口与交叉编译方法。
 
 ### 使用 RevoUI 构建
 

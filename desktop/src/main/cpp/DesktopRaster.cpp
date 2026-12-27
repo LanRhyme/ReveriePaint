@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopRaster.h"
+#include "DesktopLayerRows.h"
 #include "PixelAlpha.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace reverie::desktop {
 
@@ -121,11 +123,18 @@ bool DesktopRaster::replace(Document next)
 {
     if (!validDimensions(next.width, next.height, int(next.layers.size())) ||
         next.active < 0 || next.active >= int(next.layers.size())) return false;
-    for (const auto &layer : next.layers) {
-        if (!layer.image || !layer.image->fits(next.width, next.height) ||
-            layer.blendMode < BlendMode::Normal || layer.blendMode >= BlendMode::Count ||
+    for (auto &layer : next.layers) {
+        if (layer.kind == LayerKind::Clone) {
+            // The transfer protocol uses array indices. IDs belong to this engine session.
+            if (layer.sourceId < 0 || layer.sourceId >= int(next.layers.size())) return false;
+            layer.sourceId += m_nextId;
+        }
+        if (layer.blendMode < BlendMode::Normal || layer.blendMode >= BlendMode::Count ||
             layer.name.size() > MaxNameLength || layer.opacity < 0 || layer.opacity > 255) return false;
     }
+    int64_t id = m_nextId;
+    for (auto &layer : next.layers) layer.id = id++;
+    if (!next.resolveNodes()) return false;
     // Prepare everything before replacing any state, so a failed import is non-destructive.
     const int count = next.width * next.height;
     std::vector<Pixel> composite(count);
@@ -134,7 +143,7 @@ bool DesktopRaster::replace(Document next)
     // Reserve tip and downsampling storage once. Only initialized mask rows
     // are read, so opening a document need not touch the whole allocation.
     auto stamp = std::unique_ptr<Stamp>(new Stamp);
-    for (auto &layer : next.layers) layer.id = m_nextId++;
+    m_nextId = id;
     next.revision = m_nextRevision++;
     next.selection = {};
     clearDocument();
@@ -188,6 +197,8 @@ void DesktopRaster::markFull()
 
 void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 {
+    // Refresh clone aliases and derived images before touching the old state or its history.
+    if (!next.resolveNodes()) throw std::logic_error("Invalid layer tree");
     constexpr size_t maxHistoryBytes = 128u * 1024 * 1024;
     constexpr size_t maxEntries = 128;
     for (const auto &layer : m_current.layers) {
@@ -255,12 +266,16 @@ bool DesktopRaster::editable() const
 {
     if (!hasLayer(m_current.active) || painting()) return false;
     const auto &layer = m_current.layers[m_current.active];
-    return layer.visible && !layer.locked;
+    return layer.kind == LayerKind::Paint && m_current.unlocked(m_current.active, true);
 }
 
 bool DesktopRaster::canInsertLayer() const
 {
-    return !painting() && hasLayer(m_current.active) &&
+    if (painting() || !hasLayer(m_current.active)) return false;
+    const auto &layer = m_current.layers[m_current.active];
+    const bool child = layer.kind == LayerKind::Group;
+    return (!child || layer.depth < MaxDepth) &&
+           m_current.unlocked(child ? m_current.active : m_current.parentOf(m_current.active)) &&
            validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1);
 }
 
@@ -268,8 +283,12 @@ void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> ima
 {
     auto next = m_current;
     if (clearSelection) next.selection = {};
-    ++next.active;
-    next.layers.insert(next.layers.begin() + next.active, {m_nextId, std::move(name), true, false, 255, image});
+    const auto &selected = m_current.layers[next.active];
+    const bool child = selected.kind == LayerKind::Group;
+    if (!child) ++next.active;
+    Layer layer{m_nextId, std::move(name), true, false, 255, std::move(image)};
+    layer.depth = selected.depth + int(child);
+    next.layers.insert(next.layers.begin() + next.active, std::move(layer));
     commit(std::move(next), 0, clearSelection);
     ++m_nextId;
 }
@@ -296,33 +315,6 @@ bool DesktopRaster::importLayer(std::u16string name, int width, int height, int 
         image->putRow(i, row);
     }
     insertLayer(std::move(name), std::move(image), true);
-    return true;
-}
-
-bool DesktopRaster::removeLayer(int index)
-{
-    if (painting() || !hasLayer(index) || m_current.layers.size() == 1 || m_current.layers[index].locked) return false;
-    auto next = m_current;
-    next.layers.erase(next.layers.begin() + index);
-    if (next.active > index || next.active == int(next.layers.size())) --next.active;
-    commit(std::move(next), size_t(m_current.width) * m_current.height * sizeof(Pixel));
-    return true;
-}
-
-bool DesktopRaster::moveLayer(int from, int to)
-{
-    if (painting() || !hasLayer(from) || !hasLayer(to)) return false;
-    if (from == to) return true;
-    auto next = m_current;
-    auto &layers = next.layers;
-    const auto selected = layers[next.active].id;
-    auto layer = std::move(layers[from]);
-    layers.erase(layers.begin() + from);
-    layers.insert(layers.begin() + to, std::move(layer));
-    for (int i = 0; i < int(layers.size()); ++i) {
-        if (layers[i].id == selected) next.active = i;
-    }
-    commit(std::move(next));
     return true;
 }
 
@@ -366,6 +358,7 @@ bool DesktopRaster::setLayerOpacity(int index, int opacity)
 bool DesktopRaster::setLayerAlphaLocked(int index, bool locked)
 {
     if (painting() || !hasLayer(index)) return false;
+    if (m_current.layers[index].kind != LayerKind::Paint) return false;
     if (m_current.layers[index].alphaLocked == locked) return true;
     auto next = m_current;
     next.layers[index].alphaLocked = locked;
@@ -407,13 +400,13 @@ Pixel DesktopRaster::over(Pixel dst, Pixel src, unsigned alpha)
     return (((sum + 127) / 255) << 24) | channel(16) | channel(8) | channel(0);
 }
 
-void DesktopRaster::compositeLayer(int index, int left, int right, int y)
+void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel *out)
 {
     const int row = y * m_current.width;
     const auto &layer = m_current.layers[index];
     if (!layer.visible || layer.opacity == 0) return;
     const Raster *source = layer.image.get();
-    bool live = painting() && index == m_current.active;
+    bool live = painting() && (index == m_current.active || layer.sourceId == m_current.layers[m_current.active].id);
 #ifdef REVERIE_KRITA
     if (live && m_preview) {
         source = m_preview.get();
@@ -434,7 +427,7 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y)
                     color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
                 }
                 if (color >> 24) {
-                    m_composite[at] = layerPixel(m_composite[at], color, layer);
+                    out[column - left] = layerPixel(out[column - left], color, layer);
                 }
             }
         }
@@ -468,15 +461,22 @@ void DesktopRaster::refresh(const FrameView &view)
             const int row = y * m_current.width;
             if (!useGraph) std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
             const int right = rect.x + rect.w;
+            Pixel *out = m_composite.data() + row + rect.x;
             if (!useGraph && view.active < 0) {
-                for (int l = 0; l < int(m_current.layers.size()); ++l) compositeLayer(l, rect.x, right, y);
+                const int stride = m_current.hasGroups ? Raster::Side : rect.w;
+                for (int x = rect.x; x < right; x += stride) {
+                    const int end = std::min(x + stride, right);
+                    compositeStack<Raster::Side>(out + (x - rect.x), end - x, [&](int index, Pixel *target) {
+                        compositeLayer(index, x, end, y, target);
+                    });
+                }
             } else if (!useGraph) {
-                if (view.background >= 0) compositeLayer(view.background, rect.x, right, y);
+                if (view.background >= 0) compositeLayer(view.background, rect.x, right, y, out);
                 for (int i = 0; i < view.count; ++i) {
                     const auto [index, tint] = view.ghosts[i];
                     compositeGhost(index, tint, view.tint, rect.x, right, y);
                 }
-                compositeLayer(view.active, rect.x, right, y);
+                compositeLayer(view.active, rect.x, right, y, out);
             }
             for (int x = rect.x; x < rect.x + rect.w; ++x) {
                 const int at = row + x;

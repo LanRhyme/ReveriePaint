@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.StudioSwitchItem
+import com.reverie.paint.studio.PaintingBrushDynamics
 import com.reverie.paint.studio.PaintingBrushBasics
 import com.reverie.paint.studio.StudioAngleDial
 import com.reverie.paint.studio.StudioGroupCard
@@ -742,120 +744,33 @@ internal fun DynamicsTabContent(
         }
     }
 
-    // 2. 核心描边动态 (无冗余三层控件，每项单行展开精调曲线)
-    StudioGroupCard(stringResource(R.string.brush_studio_core_dynamics)) {
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Size"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_size),
-        )
-        StudioInnerDivider()
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Opacity"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_opacity),
-        )
-        StudioInnerDivider()
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Flow"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_flow),
-        )
-        StudioInnerDivider()
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Rotation"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_rotation),
-        )
-        StudioSwitchItem(
-            label = stringResource(R.string.brush_studio_geo_auto_rotate),
-            checked = vm.brushFollowDirection,
-            textMain = textMain,
-        ) { vm.updateBrushFollowDirection(it) }
-    }
-
-    // 3. 形态与边缘动态
-    StudioGroupCard(stringResource(R.string.brush_studio_shape_dynamics)) {
-        StudioGated(studioGateReason(vm, ControlId.CURVE_SPACING), textSub) {
+    PaintingBrushDynamics(
+        followDirection = {
+            StudioSwitchItem(
+                label = stringResource(R.string.brush_studio_geo_auto_rotate),
+                checked = vm.brushFollowDirection,
+                textMain = textMain,
+            ) { vm.updateBrushFollowDirection(it) }
+        },
+    ) { key, title ->
+        val reason = when (key) {
+            "Spacing" -> studioGateReason(vm, ControlId.CURVE_SPACING)
+            "Softness" -> studioGateReason(vm, ControlId.CURVE_SOFTNESS)
+                ?: if (vm.brushTipAsset.isNotBlank()) stringResource(R.string.brush_gate_auto_tip_only) else null
+            else -> null
+        }
+        StudioGated(reason, textSub) {
             BrushDynamicCurveEditor(
-                config = vm.getBrushDynamicOption("Spacing"),
+                config = vm.getBrushDynamicOption(key),
                 onConfigChange = { vm.updateBrushDynamicOption(it) },
                 cardBg = cardBg,
                 borderCol = borderCol,
                 textMain = textMain,
                 textSub = textSub,
                 liveInput = vm.scratchpadLiveInput,
-                title = stringResource(R.string.brush_studio_dyn_spacing),
+                title = title,
             )
         }
-        StudioInnerDivider()
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Scatter"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_scatter),
-        )
-        StudioInnerDivider()
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Ratio"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_ratio),
-        )
-        StudioInnerDivider()
-        val softnessGate = studioGateReason(vm, ControlId.CURVE_SOFTNESS)
-            ?: if (vm.brushTipAsset.isNotBlank()) stringResource(R.string.brush_gate_auto_tip_only) else null
-        StudioGated(softnessGate, textSub) {
-            BrushDynamicCurveEditor(
-                config = vm.getBrushDynamicOption("Softness"),
-                onConfigChange = { vm.updateBrushDynamicOption(it) },
-                cardBg = cardBg,
-                borderCol = borderCol,
-                textMain = textMain,
-                textSub = textSub,
-                liveInput = vm.scratchpadLiveInput,
-                title = stringResource(R.string.brush_studio_dyn_softness),
-            )
-        }
-        StudioInnerDivider()
-        BrushDynamicCurveEditor(
-            config = vm.getBrushDynamicOption("Sharpness"),
-            onConfigChange = { vm.updateBrushDynamicOption(it) },
-            cardBg = cardBg,
-            borderCol = borderCol,
-            textMain = textMain,
-            textSub = textSub,
-            liveInput = vm.scratchpadLiveInput,
-            title = stringResource(R.string.brush_studio_dyn_sharpness),
-        )
     }
 }
 

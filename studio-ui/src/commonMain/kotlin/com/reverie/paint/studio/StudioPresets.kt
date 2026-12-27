@@ -19,7 +19,13 @@ import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTextButton
 
-data class StudioPreset(val filename: String, val flow: Float, val angle: Float, val spacing: Float) {
+data class StudioPreset(
+    val filename: String,
+    val flow: Float,
+    val angle: Float,
+    val spacing: Float,
+    val dynamics: PresetDynamics = PresetDynamics(),
+) {
     val name get() = filename.substringBeforeLast('.').replace('_', ' ')
 }
 

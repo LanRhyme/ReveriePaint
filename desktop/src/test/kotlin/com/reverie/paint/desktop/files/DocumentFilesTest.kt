@@ -4,6 +4,9 @@ package com.reverie.paint.desktop.files
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.readEntry
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -153,6 +156,75 @@ class DocumentFilesTest {
             assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
             assertEquals(layers.lastIndex, Core.info().active)
         }
+    }
+
+    @Test
+    fun `isolated ORA groups fills and forward clone references keep their pixels and editability`() {
+        val fill = 0x882255cc.toInt()
+        val layers = listOf(
+            LayerInfo(0, "色", true, 255, node = LayerNode(LayerKind.Fill, 1, fill)),
+            LayerInfo(0, "副本", true, 220, node = LayerNode(LayerKind.Clone, 2, 4)),
+            LayerInfo(0, "内层", true, 164, node = LayerNode(LayerKind.Group, 1)),
+            LayerInfo(0, "图层组", true, 149, node = LayerNode(LayerKind.Group)),
+            LayerInfo(0, "源", false, 255),
+        )
+        val pixels = intArrayOf(0x00112233, -1, 0x77223344, 0xff003344.toInt())
+        val transfers = Array(layers.size) { if (it == 4) pixels else IntArray(0) }
+        assertTrue(Core.replaceDocument(2, 2, layers, transfers, 2))
+        val composite = IntArray(4).also { assertTrue(Core.render(it)) }
+        val file = File(directory, "图层组.ora")
+        DocumentFiles.save(file)
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        assertFalse("data/layer2.png" in entries || "data/layer3.png" in entries)
+        val xml = entries.getValue("stack.xml").decodeToString()
+        assertTrue("isolation=\"isolate\"" in xml)
+        assertTrue("reverie:clone-of=\"data/layer4.png\"" in xml)
+        assertTrue("reverie:fill-argb=\"882255cc\"" in xml)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+        assertEquals(2, Core.info().active)
+        assertContentEquals(pixels, readPixels(1))
+        assertContentEquals(IntArray(4) { fill }, readPixels(0))
+        assertContentEquals(composite, IntArray(4).also { assertTrue(Core.render(it)) })
+        DocumentFiles.save(file)
+
+        // A non-aware editor may have changed a fallback PNG without updating the node metadata.
+        for (path in listOf("data/layer0.png", "data/layer1.png", "data/layer4.png")) {
+            file.archive(*(entries + (path to png(2, 2, -1))).toList().toTypedArray())
+            assertReject(file)
+        }
+        for (invalid in listOf(
+            xml.replace("reverie:clone-of=\"data/layer4.png\"", "reverie:clone-of=\"data/layer0.png\""),
+            xml.replace("882255cc", "ffffffff"),
+            xml.replace("isolation=\"isolate\"", "isolation=\"auto\""),
+        )) {
+            file.archive(*(entries + ("stack.xml" to invalid.toByteArray())).toList().toTypedArray())
+            assertReject(file)
+        }
+        assertTrue(Core.selectLayer(4))
+        assertTrue(Core.setLayerVisible(4, true))
+        assertTrue(Core.fill(1, 1, -1))
+        assertContentEquals(readPixels(4), readPixels(1))
+        assertTrue(Core.editNode(0, NodeAction.SetFill, -1))
+        assertContentEquals(IntArray(4) { -1 }, readPixels(0))
+    }
+
+    @Test
+    fun `ORA supports maximum nesting and other layered formats refuse to flatten it`() {
+        assertTrue(Core.newDocument(2, 2, 0))
+        repeat(LayerNode.MAX_DEPTH) { assertTrue(Core.editNode(it, NodeAction.Group, name = "组 $it")) }
+        val file = File(directory, "嵌套.ora")
+        DocumentFiles.save(file)
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(LayerNode.MAX_DEPTH, Core.info().layers.first().node.depth)
+        val revp = File(directory, "稿.revp")
+        val psd = File(directory, "稿.psd")
+        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { DocumentFiles.save(revp) }.issue)
+        assertEquals(FileError.PSD_FEATURES, assertFailsWith<FileFailure> { DocumentFiles.export(psd) }.issue)
+        assertFalse(revp.exists() || psd.exists())
     }
 
     @Test

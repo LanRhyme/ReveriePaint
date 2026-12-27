@@ -22,7 +22,7 @@ struct Raster::Device {
 
 struct DesktopRaster::KritaGraph {
     KisImageSP image;
-    std::vector<KisPaintLayerSP> layers;
+    std::vector<KisLayerSP> layers;
     Document state;
 };
 } // namespace reverie::desktop

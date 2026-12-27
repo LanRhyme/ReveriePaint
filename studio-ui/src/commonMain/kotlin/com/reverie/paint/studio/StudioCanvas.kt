@@ -69,7 +69,9 @@ fun StudioCanvas(
     }
     Canvas(
         modifier.fillMaxSize().clipToBounds()
-            .background(if (state.dark) Color(0xff191b20) else Color(0xffd5d8dd))
+            .background(
+                state.appearance.canvasBackground ?: if (state.dark) Color(0xff191b20) else Color(0xffd5d8dd)
+            )
             .onSizeChanged {
                 area = it
                 viewport.resize(it.width, it.height, state.document.width, state.document.height)

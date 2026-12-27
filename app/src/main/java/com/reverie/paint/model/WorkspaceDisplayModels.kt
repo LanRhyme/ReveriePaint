@@ -5,7 +5,6 @@
 package com.reverie.paint.model
 
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** Once per setup revision, independent of the build number or automatic update checks. */
 internal enum class WorkspaceSetupStage {
@@ -17,27 +16,6 @@ internal enum class WorkspaceSetupStage {
             previouslySetUp -> UPGRADE
             else -> FIRST_RUN
         }
-    }
-}
-
-/**
- * 全局 UI 与字体缩放边界/步进规范。
- */
-object AppScaleConfig {
-    const val UI_MIN = 0.80f
-    const val UI_MAX = 1.25f
-    const val FONT_MIN = 0.85f
-    const val FONT_MAX = 1.30f
-    const val STEP = 0.05f
-
-    fun sanitizeUiScale(scale: Float): Float = snapStep(scale, UI_MIN, UI_MAX)
-
-    fun sanitizeFontScale(scale: Float): Float = snapStep(scale, FONT_MIN, FONT_MAX)
-
-    private fun snapStep(raw: Float, minVal: Float, maxVal: Float): Float {
-        if (raw.isNaN() || raw.isInfinite()) return 1.0f
-        val clamped = raw.coerceIn(minVal, maxVal)
-        return ((clamped / STEP).roundToInt() * STEP).coerceIn(minVal, maxVal)
     }
 }
 

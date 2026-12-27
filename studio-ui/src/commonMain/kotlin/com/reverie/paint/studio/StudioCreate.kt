@@ -3,20 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
 import com.reverie.paint.model.*
-
-internal enum class CreatePreset(
-    val width: String,
-    val height: String,
-    val unit: CanvasUnit = CanvasUnit.PX,
-    val dpi: Int = 300,
-) {
-    Drawing("1600", "1100"),
-    Square("2048", "2048"),
-    FullHD("1920", "1080", dpi = 72),
-    UHD("3840", "2160", dpi = 150),
-    A4("210", "297", CanvasUnit.MM),
-    Letter("8.5", "11", CanvasUnit.INCH),
-}
+import com.reverie.paint.studio.create.CanvasPresetItem
 
 internal enum class CreateProblem { Density, Dimensions, Pixels }
 
@@ -40,15 +27,13 @@ private class CreateAxis(val text: String, val unit: CanvasUnit, val dpi: Int) {
 
 @Stable
 internal class CreateOptions {
-    var preset by mutableStateOf<CreatePreset?>(CreatePreset.Drawing)
+    var unit by mutableStateOf(CanvasUnit.PX)
         private set
-    var unit by mutableStateOf(CreatePreset.Drawing.unit)
-        private set
-    private var density by mutableIntStateOf(CreatePreset.Drawing.dpi)
+    private var density by mutableIntStateOf(300)
     var dpiText by mutableStateOf(density.toString())
         private set
-    private var horizontal by mutableStateOf(CreateAxis(CreatePreset.Drawing.width, unit, density))
-    private var vertical by mutableStateOf(CreateAxis(CreatePreset.Drawing.height, unit, density))
+    private var horizontal by mutableStateOf(CreateAxis("1600", unit, density))
+    private var vertical by mutableStateOf(CreateAxis("1100", unit, density))
     var transparent by mutableStateOf(false)
 
     val dpi get() = dpiText.wholeNumber()?.takeIf { it in MIN_CANVAS_DPI..MAX_CANVAS_DPI }
@@ -75,19 +60,16 @@ internal class CreateOptions {
     fun editWidth(text: String) {
         if (text == width) return
         horizontal = CreateAxis(text, unit, density)
-        preset = null
     }
 
     fun editHeight(text: String) {
         if (text == height) return
         vertical = CreateAxis(text, unit, density)
-        preset = null
     }
 
     fun editDpi(text: String) {
         if (text == dpiText) return
         dpiText = text
-        preset = null
         val next = dpi ?: return
         if (density == next) return
         if (unit == CanvasUnit.PX) {
@@ -108,15 +90,16 @@ internal class CreateOptions {
         val old = horizontal
         horizontal = vertical
         vertical = old
-        preset = null
     }
 
-    fun choose(next: CreatePreset) {
-        preset = next
-        density = next.dpi
+    fun choose(next: CanvasPresetItem) =
+        choose(next.width.toString(), next.height.toString(), CanvasUnit.PX, next.defaultPpi)
+
+    fun choose(width: String, height: String, unit: CanvasUnit, dpi: Int) {
+        density = dpi
         dpiText = density.toString()
-        unit = next.unit
-        horizontal = CreateAxis(next.width, unit, density)
-        vertical = CreateAxis(next.height, unit, density)
+        this.unit = unit
+        horizontal = CreateAxis(width, unit, density)
+        vertical = CreateAxis(height, unit, density)
     }
 }

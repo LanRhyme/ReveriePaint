@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.studio.PaintingColorSlider
+import com.reverie.paint.studio.SvPlane
 import com.reverie.paint.studio.PaintingQuickSwatches
 import com.reverie.paint.studio.PaintingSwatchGrid
 import com.reverie.paint.model.QuickSliderInput

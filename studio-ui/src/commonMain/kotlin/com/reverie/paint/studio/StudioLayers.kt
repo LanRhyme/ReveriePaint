@@ -3,7 +3,6 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
-import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -17,7 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
@@ -33,6 +36,9 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     val active = doc.active
     val current = doc.current ?: return
     val list = rememberLazyListState()
+    var collapsed by remember { mutableStateOf(emptySet<Long>()) }
+    val rows = remember(doc.layers, collapsed) { doc.visibleRows(collapsed) }
+    val groupName = stringResource(Res.string.layer_default_group)
     var page by remember(current.id) { mutableStateOf(LayerPage.List) }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var rename by remember(current.id) { mutableStateOf(false) }
@@ -78,14 +84,17 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
         )
         return
     }
-    LaunchedEffect(active, doc.layers.size) {
-        val at = doc.layers.lastIndex - active
-        if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
+    LaunchedEffect(current.id, current.node.depth) {
+        val parents = doc.ancestors(active).map { doc.layers[it].id }.toSet()
+        val expanded = collapsed - parents
+        val at = doc.visibleRows(expanded).indexOfFirst { it.index == active }
+        collapsed = expanded
+        if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
     }
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                Box(Modifier.width(this@BoxWithConstraints.maxWidth.coerceAtLeast(264.dp))) {
+                Box(Modifier.width(this@BoxWithConstraints.maxWidth.coerceAtLeast(296.dp))) {
                     PaintingLayerActions(
                         divider = RevoTheme.colors.hairline,
                         create = {
@@ -95,6 +104,10 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
                             ) {
                                 execute(Command.AddLayer)
                             }
+                            ActionIcon(
+                                vectorResource(Res.drawable.ic_folder), stringResource(Res.string.layer_add_group),
+                                !state.busy && doc.canGroup(active),
+                            ) { onEdit(LayerEdit.Node(active, NodeAction.Group, name = groupName)) }
                             ActionIcon(
                                 vectorResource(Res.drawable.ic_copy), stringResource(Command.Duplicate.title),
                                 state.available(Command.Duplicate),
@@ -111,11 +124,11 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
                                 stringResource(
                                     if (current.alphaLocked) Res.string.alpha_locked else Res.string.alpha_lock,
                                 ),
-                                !state.busy, selected = current.alphaLocked,
+                                !state.busy && current.node.paint, selected = current.alphaLocked,
                             ) { onEdit(LayerEdit.AlphaLock(active, !current.alphaLocked)) }
                             ActionIcon(
                                 vectorResource(Res.drawable.ic_trash), deleteTitle,
-                                !state.busy && doc.layers.size > 1 && !current.locked,
+                                !state.busy && doc.canDelete(active),
                             ) { remove = true }
                             ActionIcon(
                                 vectorResource(if (current.locked) Res.drawable.ic_lock else Res.drawable.ic_lock_open),
@@ -130,10 +143,15 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             }
         }
         LazyColumn(Modifier.weight(1f), state = list) {
-            items(doc.layers.size, key = { doc.layers[doc.layers.lastIndex - it].id }) { reverse ->
-                val index = doc.layers.lastIndex - reverse
+            items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
+                val row = rows[reverse]
+                val index = row.index
+                val id = doc.layers[index].id
                 StudioLayerRow(
                     doc.layers[index], index, index == active, !state.busy, onEdit,
+                    row, id in collapsed, onCollapse = {
+                        collapsed = if (id in collapsed) collapsed - id else collapsed + id
+                    },
                     onDetails = { page = LayerPage.Details },
                     onBlend = {
                         blendLayerId = doc.layers[index].id
@@ -154,14 +172,67 @@ private fun LayerOptions(state: StudioState, index: Int, rename: () -> Unit, edi
         ) { open = true }
         RevoDropdownMenu(open, { open = false }) {
             RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
+            val doc = state.document
+            val layer = doc.layers[index]
+            val name = stringResource(Res.string.layer_default_fill)
+            val clone = stringResource(Res.string.layer_clone)
+            val ink = state.color.toArgb()
+            val unlocked = doc.unlocked(index)
+            fun apply(change: LayerEdit) {
+                open = false
+                edit(change)
+            }
+            val up = doc.sibling(index, true)
+            val down = doc.sibling(index, false)
             RevoDropdownMenuItem(
-                stringResource(Res.string.layer_up), enabled = index < state.document.layers.lastIndex,
-                onClick = { open = false; edit(LayerEdit.Move(index, index + 1)) },
+                stringResource(Res.string.layer_up), enabled = unlocked && up != null,
+                onClick = { up?.let { apply(LayerEdit.Move(index, it)) } },
             )
             RevoDropdownMenuItem(
-                stringResource(Res.string.layer_down), enabled = index > 0,
-                onClick = { open = false; edit(LayerEdit.Move(index, index - 1)) },
+                stringResource(Res.string.layer_down), enabled = unlocked && down != null,
+                onClick = { down?.let { apply(LayerEdit.Move(index, it)) } },
             )
+            if (layer.node.group) {
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.layer_ungroup), enabled = unlocked && doc.layers.size > 1,
+                    onClick = { apply(LayerEdit.Node(index, NodeAction.Ungroup)) },
+                )
+            }
+            if (layer.node.depth > 0) {
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.layer_op_move_out_group), enabled = unlocked,
+                    onClick = { apply(LayerEdit.Node(index, NodeAction.MoveOut)) },
+                )
+            }
+            for (target in doc.groupTargets(index)) {
+                val move = stringResource(Res.string.layer_op_move_into_group)
+                RevoDropdownMenuItem(
+                    "$move · ${doc.layers[target].name}", enabled = unlocked,
+                    onClick = { apply(LayerEdit.Node(index, NodeAction.MoveInto, target)) },
+                )
+            }
+            RevoDropdownMenuItem(
+                name, enabled = if (layer.node.group) unlocked else doc.unlocked(doc.parent(index)),
+                onClick = { apply(LayerEdit.Node(index, NodeAction.AddFill, ink, name)) },
+            )
+            if (layer.node.paint) {
+                RevoDropdownMenuItem(
+                    clone, enabled = doc.unlocked(doc.parent(index)),
+                    onClick = { apply(LayerEdit.Node(index, NodeAction.Clone, name = clone)) },
+                )
+            }
+            if (layer.node.kind == LayerKind.Fill) {
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.layer_set_fill_ink), enabled = unlocked,
+                    onClick = { apply(LayerEdit.Node(index, NodeAction.SetFill, ink)) },
+                )
+            }
+            if (!layer.node.group && !layer.node.paint) {
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.layer_op_rasterize), enabled = unlocked,
+                    onClick = { apply(LayerEdit.Node(index, NodeAction.Rasterize)) },
+                )
+            }
         }
     }
 }
@@ -169,6 +240,7 @@ private fun LayerOptions(state: StudioState, index: Int, rename: () -> Unit, edi
 @Composable
 private fun StudioLayerRow(
     layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
+    row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
     onDetails: () -> Unit, onBlend: () -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -181,14 +253,22 @@ private fun StudioLayerRow(
                 vectorResource(if (layer.visible) Res.drawable.ic_eye else Res.drawable.ic_eye_off),
                 stringResource(if (layer.visible) Res.string.layer_hidden else Res.string.layer_visible), enabled,
             ) { edit(LayerEdit.Show(index, !layer.visible)) }
+            PaintingLayerGuides(layer.node.depth, row.hasNextSibling, row.openDepths)
             PaintingLayerThumbnail(colors.hairline) {
-                layer.preview?.let { Image(it, null, Modifier.fillMaxSize()) }
+                if (layer.node.group) PaintingGroupThumbnail()
+                else layer.preview?.let { Image(it, null, Modifier.fillMaxSize()) }
             }
+            if (layer.node.group) PaintingGroupChevron(collapsed, onCollapse)
             PaintingLayerCaption(
                 layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
                 selected, Modifier.weight(1f),
             ) {
                 LayerOpacity(layer, index, edit)
+                if (!layer.node.paint && !layer.node.group) {
+                    val label = if (layer.node.kind == LayerKind.Fill) Res.string.layer_type_fill
+                    else Res.string.layer_clone
+                    Text(stringResource(label), fontSize = 10.sp, color = colors.subText, maxLines = 1)
+                }
                 if (layer.blend != LayerMode.Normal) {
                     LayerAttributeChip(
                         stringResource(layer.blend.title), stringResource(Res.string.style_blend),
@@ -287,11 +367,11 @@ private fun StudioLayerDetails(
             locked = layer.locked,
             alphaLocked = layer.alphaLocked,
             canClear = state.available(Command.Clear),
-            canDelete = enabled && state.document.layers.size > 1 && !layer.locked,
+            canDelete = enabled && state.document.canDelete(index),
             canFlip = state.available(Command.FlipLayerH),
             canMerge = state.available(Command.MergeDown),
             canLock = enabled,
-            canLockAlpha = enabled,
+            canLockAlpha = enabled && layer.node.paint,
             clear = { execute(Command.Clear) },
             delete = remove,
             flipHorizontal = { execute(Command.FlipLayerH) },

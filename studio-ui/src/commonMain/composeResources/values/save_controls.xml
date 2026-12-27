@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_auto_save_enable">Enable Auto-save</string>
+    <string name="settings_auto_save_enable_sub">Automatically save projects in the background at regular intervals</string>
+    <string name="settings_auto_save_interval">Save Interval</string>
+    <string name="settings_auto_save_interval_sub">Frequency of silent background auto-save</string>
+    <string name="settings_minute_unit">%1$d min</string>
+</resources>

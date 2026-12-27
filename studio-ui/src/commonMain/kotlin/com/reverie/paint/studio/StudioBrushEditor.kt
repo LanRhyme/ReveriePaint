@@ -2,28 +2,31 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.BrushSensor
+import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.resources.*
-import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTextButton
 import kotlin.math.roundToInt
 
-private enum class EditorTab(val title: StringResource, val icon: DrawableResource) {
-    General(Res.string.brush_studio_tab_general, Res.drawable.ic_sliders),
-    Tip(Res.string.brush_studio_tab_tip, Res.drawable.ic_pencil),
-    Stroke(Res.string.brush_studio_tab_stroke, Res.drawable.ic_brush_quick),
+internal fun StudioPreset?.editorTabs() = buildList {
+    add(StudioTab.GENERAL)
+    add(StudioTab.TIP)
+    add(StudioTab.STROKE)
+    val config = this@editorTabs?.dynamics ?: return@buildList
+    if (dynamicsKeys.any { it in config.options }) add(StudioTab.DYNAMICS)
+    if (colorDynamicsKeys.any { it in config.options }) add(StudioTab.COLOR)
+    if (config.masking != null) add(StudioTab.MASKING)
 }
 
 @Composable
@@ -50,62 +53,109 @@ fun StudioBrushPanel(state: StudioState) {
 @Composable
 private fun StudioBrushEditor(state: StudioState) {
     val preset = state.activePreset
-    var current by remember { mutableStateOf(EditorTab.General) }
+    val tabs = remember(preset?.dynamics?.options?.keys, preset?.dynamics?.masking != null) { preset.editorTabs() }
+    var current by remember(preset?.filename, tabs) { mutableStateOf(StudioTab.GENERAL) }
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-        val wide = maxWidth >= 600.dp
-        @Composable
-        fun Tabs() {
-            PaintingBrushTabs(
-                EditorTab.entries, current, { current = it }, wide,
-                title = { stringResource(it.title) }, icon = { painterResource(it.icon) },
-            )
-        }
-        Row(Modifier.fillMaxSize()) {
-            if (wide) Tabs()
-            Column(Modifier.weight(1f)) {
-                if (!wide) Tabs()
-                key(current) {
-                    Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        when (current) {
-                            EditorTab.General -> {
-                                PaintingBrushBasics(
-                                    state.diameter.toDouble(), state.opacity.toDouble(), preset?.flow?.toDouble(),
-                                    1.0, 512.0,
-                                    { state.diameter = it.toFloat() },
-                                    { state.opacity = it.toFloat() },
-                                    { state.presets.active = preset?.copy(flow = it.toFloat()) },
-                                ) { label, value, min, max, percent, change ->
-                                    BrushParameter(
-                                        state, label, value.toFloat(), min.toFloat()..max.toFloat(),
-                                        if (percent) "%" else " px",
-                                    ) { change(it.toDouble()) }
-                                }
-                                BrushChoices(state)
-                            }
-                            EditorTab.Tip -> {
-                                if (preset != null && preset.spacing > 0f) {
-                                    TipGeometry(
-                                        state, 1f, 0, preset.angle, preset.spacing,
-                                        { state.presets.active = preset.copy(angle = it) },
-                                        { state.presets.active = preset.copy(spacing = it) },
-                                    )
-                                } else if (state.stamps.current != null) {
-                                    StampGeometry(state)
-                                } else if (state.kritaAvailable && preset == null) {
-                                    KritaGeometry(state)
-                                }
-                                BrushChoices(state, showKrita = state.stamps.current != null || preset != null)
-                            }
-                            EditorTab.Stroke -> StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
-                                StudioSmoothing(state)
-                            }
+        key(preset?.filename) {
+            PaintingBrushEditorLayout(
+                tabs, current, { current = it }, maxWidth >= 600.dp, Modifier.fillMaxSize(),
+            ) { tab ->
+                when (tab) {
+                    StudioTab.GENERAL -> {
+                        PaintingBrushBasics(
+                            state.diameter.toDouble(), state.opacity.toDouble(), preset?.flow?.toDouble(),
+                            1.0, 512.0,
+                            { state.diameter = it.toFloat() },
+                            { state.opacity = it.toFloat() },
+                            { state.presets.active = preset?.copy(flow = it.toFloat()) },
+                        ) { label, value, min, max, percent, change ->
+                            BrushParameter(
+                                state, label, value.toFloat(), min.toFloat()..max.toFloat(),
+                                if (percent) "%" else " px",
+                            ) { change(it.toDouble()) }
                         }
+                        BrushChoices(state)
+                    }
+                    StudioTab.TIP -> {
+                        if (preset != null && preset.spacing > 0f) {
+                            TipGeometry(
+                                state, 1f, 0, preset.angle, preset.spacing,
+                                { state.presets.active = preset.copy(angle = it) },
+                                { state.presets.active = preset.copy(spacing = it) },
+                            )
+                        } else if (state.stamps.current != null) {
+                            StampGeometry(state)
+                        } else if (state.kritaAvailable && preset == null) {
+                            KritaGeometry(state)
+                        }
+                        BrushChoices(state, showKrita = state.stamps.current != null || preset != null)
+                    }
+                    StudioTab.STROKE -> StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
+                        StudioSmoothing(state)
+                    }
+                    else -> if (preset != null) {
+                        PresetDynamicsEditor(state, preset, tab)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: StudioTab) {
+    val config = preset.dynamics
+    fun update(change: (PresetDynamics) -> PresetDynamics) {
+        val active = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
+        state.presets.active = active.copy(dynamics = change(active.dynamics))
+    }
+    fun updateOption(option: DynamicOptionConfig) = update { it.withOption(option) }
+
+    val curve: @Composable (String, String) -> Unit = { key, label ->
+        val option = config.options.getValue(key)
+        PaintingDynamicCurveEditor(
+            config = option,
+            title = label,
+            sensors = presetSensors,
+            onConfigChange = ::updateOption,
+        ) { value, change ->
+            var input by remember { mutableStateOf(false) }
+            val number = (value * 100).roundToInt().toString()
+            Text("$number%", modifier = Modifier.clickable { input = true }, color = RevoTheme.colors.accent)
+            if (input) {
+                NameDialog(
+                    state, "$label (5–100%)", number, { input = false },
+                    { it.toFloatOrNull()?.let { percent -> percent in 5f..100f } == true },
+                ) {
+                    change(it.toFloat() / 100f)
+                    input = false
+                }
+            }
+        }
+    }
+    when (tab) {
+        StudioTab.DYNAMICS -> PaintingBrushDynamics(
+            supported = config.options::containsKey,
+            followDirection = {
+                config.options["Rotation"]?.let { rotation ->
+                    val sensor = BrushSensor.DRAWING_ANGLE.id
+                    StudioSwitchItem(
+                        stringResource(Res.string.brush_studio_geo_auto_rotate),
+                        rotation.enabled && rotation.sensorId == sensor,
+                    ) { updateOption(rotation.copy(enabled = it, sensorId = sensor)) }
+                }
+            },
+            render = curve,
+        )
+        StudioTab.COLOR -> PaintingColorDynamics(supported = config.options::containsKey, render = curve)
+        StudioTab.MASKING -> config.masking?.let { enabled ->
+            PaintingMaskSwitch(enabled, { value -> update { it.withMask(value) } })
+        }
+        else -> return
+    }
+    if (config.encoded.isNotEmpty()) {
+        RevoTextButton({ update { it.reset() } }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.brush_dynamics_reset))
         }
     }
 }

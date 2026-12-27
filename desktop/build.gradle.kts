@@ -69,6 +69,13 @@ val buildDesktopNative by tasks.registering(Exec::class) {
     if (kritaBuild != null) {
         inputs.files(fileTree(kritaBuild.resolve("bin")) { include("libkrita*.so.*.*.*", "krita*.so") })
         inputs.file(rootProject.file("app/src/main/cpp/ReverieBrushResourcePool.cpp"))
+        inputs.file(rootProject.file("app/src/main/cpp/ReverieMaskingBrushRenderer.cpp"))
+        val cache = providers.fileContents(layout.file(provider { kritaBuild.resolve("CMakeCache.txt") })).asText
+        val strokes = cache.map { text ->
+            val home = text.lineSequence().first { it.startsWith("CMAKE_HOME_DIRECTORY:INTERNAL=") }
+            File(home.substringAfter('=')).resolve("libs/ui/tool/strokes")
+        }
+        inputs.files(strokes.map { dir -> dir.listFiles { file -> file.name.startsWith("KisMaskingBrush") } })
         inputs.files(fileTree(kritaBuild.resolve("libs")) { include("**/*_export.h") })
     }
     if (windows) {

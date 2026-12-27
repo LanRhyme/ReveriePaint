@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.CanvasUnit
 import com.reverie.paint.model.CanvasUnit.*
 import kotlin.test.*
 
+private enum class CreatePreset(
+    val width: String,
+    val height: String,
+    val unit: CanvasUnit = CanvasUnit.PX,
+    val dpi: Int = 300,
+) {
+    Drawing("1600", "1100"),
+    Square("2048", "2048"),
+    FullHD("1920", "1080", dpi = 72),
+    UHD("3840", "2160", dpi = 150),
+    A4("210", "297", CanvasUnit.MM),
+    Letter("8.5", "11", CanvasUnit.INCH),
+}
+
 class StudioCreateTest {
+    private fun CreateOptions.choose(next: CreatePreset) = choose(next.width, next.height, next.unit, next.dpi)
+
     private fun area(w: Int, h: Int) = CanvasArea(0, 0, w, h)
 
     @Test fun defaultAndCommonPresetsAreValidAndLeaveTheBackgroundAlone() {

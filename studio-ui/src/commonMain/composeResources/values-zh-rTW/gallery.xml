@@ -1,0 +1,42 @@
+<resources>
+    <string name="auto_save_history_title">最近自動儲存歷史</string>
+    <string name="book3d_open">3D 翻頁瀏覽</string>
+    <string name="common_done">完成</string>
+    <string name="common_import">匯入</string>
+    <string name="common_more">更多</string>
+    <string name="common_search">搜尋</string>
+    <string name="gallery_card_size_compact">精簡</string>
+    <string name="gallery_card_size_large">大圖</string>
+    <string name="gallery_card_size_standard">標準</string>
+    <string name="gallery_card_size_title">卡片尺寸</string>
+    <string name="gallery_deselect_all">取消全選</string>
+    <string name="gallery_drag_merge_stack">鬆手合併為新畫集</string>
+    <string name="gallery_empty_clear_search">清除搜尋</string>
+    <string name="gallery_empty_main_desc">點選下方「＋」按鈕建立新畫布或匯入影像</string>
+    <string name="gallery_empty_main_title">開啟你的第一幅畫作</string>
+    <string name="gallery_empty_search_desc">請嘗試使用其他關鍵詞搜尋</string>
+    <string name="gallery_empty_search_title">未找到相關作品</string>
+    <string name="gallery_empty_stack_desc">你可以長按外部作品並選擇「移動到畫集」</string>
+    <string name="gallery_empty_stack_title">畫集中暫無作品</string>
+    <string name="gallery_new_stack">新建畫集</string>
+    <string name="gallery_refresh">重新整理作品</string>
+    <string name="gallery_search_hint">搜尋作品...</string>
+    <string name="gallery_select">選擇</string>
+    <string name="gallery_select_all">全選</string>
+    <string name="gallery_selected_count">已選 %1$d 項</string>
+    <string name="gallery_show_card_meta">顯示作品詳情</string>
+    <string name="gallery_sort_modified">最近修改</string>
+    <string name="gallery_sort_name">名稱排序</string>
+    <string name="gallery_sort_strokes">筆畫最多</string>
+    <string name="gallery_sort_title">排序方式</string>
+    <string name="gallery_time_days_ago">%1$d 天前</string>
+    <string name="gallery_time_hours_ago">%1$d 小時前</string>
+    <string name="gallery_time_just_now">剛剛</string>
+    <string name="gallery_time_minutes_ago">%1$d 分鐘前</string>
+    <string name="gallery_remove_index">從畫廊移除</string>
+    <string name="gallery_remove_index_desc">從畫廊移除選取的記錄？原始檔會保留在裝置上</string>
+    <string name="gallery_dimensions">%1$d × %2$d</string>
+    <plurals name="gallery_stroke_count">
+        <item quantity="other">%1$d 筆</item>
+    </plurals>
+</resources>

@@ -20,16 +20,22 @@ internal class DesktopLayers {
     private var lastRevision = -1L
     private var last = emptyMap<Long, StudioLayer>()
 
+    fun clear() {
+        last = emptyMap()
+        lastRevision = -1L
+    }
+
     fun read(info: DocumentInfo, reset: Boolean, stroke: Boolean): List<StudioLayer> {
         val changed = reset || lastRevision != info.revision
         val layers = info.layers.mapIndexed { index, layer ->
             val before = last[layer.id]?.preview
-            val preview = if (before == null || (changed && (!stroke || index == info.active))) {
+            val invalid = changed && (!stroke || index == info.active || !layer.node.paint)
+            val preview = if (layer.node.group) null else if (before == null || invalid) {
                 thumbnail(index)
             } else before
             StudioLayer(
                 layer.id, layer.name, layer.visible, layer.locked, layer.opacity,
-                LayerMode.entries.first { it.id == layer.blendMode }, layer.alphaLocked, preview,
+                LayerMode.entries.first { it.id == layer.blendMode }, layer.alphaLocked, preview, layer.node,
             )
         }
         lastRevision = info.revision

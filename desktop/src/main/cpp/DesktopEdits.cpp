@@ -50,25 +50,16 @@ Pixel blur(const Raster &image, DirtyRect bounds, int x, int y)
 
 } // namespace
 
-bool DesktopRaster::duplicateLayer(int index, std::u16string name)
-{
-    if (painting() || !hasLayer(index) || name.size() > MaxNameLength ||
-        !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
-    auto next = m_current;
-    Layer copy = m_current.layers[index];
-    copy.name = std::move(name);
-    copy.id = m_nextId++;
-    next.active = index + 1;
-    next.layers.insert(next.layers.begin() + next.active, std::move(copy));
-    commit(std::move(next));
-    return true;
-}
-
 bool DesktopRaster::mergeDown(int index)
 {
     if (painting() || index <= 0 || !hasLayer(index)) return false;
     const auto &upper = m_current.layers[index];
     const auto &lower = m_current.layers[index - 1];
+    if (upper.kind != LayerKind::Paint || lower.kind != LayerKind::Paint || upper.depth != lower.depth ||
+        !m_current.unlocked(index, true)) return false;
+    for (const auto &layer : m_current.layers) {
+        if (layer.sourceId == upper.id || layer.sourceId == lower.id) return false;
+    }
     // A blend mode depends on all lower layers. Flattening an isolated pair
     // would change the projection where other layers show through.
     if (upper.locked || upper.alphaLocked || !upper.visible || upper.blendMode != BlendMode::Normal ||
@@ -147,6 +138,7 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
     auto next = m_current;
     std::swap(next.width, next.height);
     for (auto &layer : next.layers) {
+        if (layer.kind != LayerKind::Paint) continue;
         layer.image = makeRaster(next.width, next.height, [&](int x, int y) {
             return clockwise ? layer.image->pixel(y, m_current.height - 1 - x)
                              : layer.image->pixel(m_current.width - 1 - y, x);
@@ -166,6 +158,7 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     next.width = width;
     next.height = height;
     for (auto &layer : next.layers) {
+        if (layer.kind != LayerKind::Paint) continue;
         layer.image = makeRaster(width, height, [&](int col, int row) { return layer.image->pixel(x + col, y + row); });
     }
     next.selection = {};

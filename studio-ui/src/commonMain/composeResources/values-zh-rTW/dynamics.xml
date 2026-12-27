@@ -1,0 +1,36 @@
+<resources>
+    <string name="brush_curve_preset_hard">硬朗 (Ease-out)</string>
+    <string name="brush_curve_preset_linear">線性 (Linear)</string>
+    <string name="brush_curve_preset_peak">拱形峰值 (Peak)</string>
+    <string name="brush_curve_preset_scurve">S形曲線 (S-Curve)</string>
+    <string name="brush_curve_preset_soft">柔和 (Ease-in)</string>
+    <string name="brush_curve_preset_steps">階梯脈衝 (Steps)</string>
+    <string name="brush_dynamics_add_point_hint">點選網格新增點，拖拽點微調曲率</string>
+    <string name="brush_dynamics_expand_title">動態響應曲線</string>
+    <string name="brush_dynamics_invert_h">水平反轉</string>
+    <string name="brush_dynamics_invert_v">垂直反轉</string>
+    <string name="brush_dynamics_reset">重置曲線</string>
+    <string name="brush_dynamics_strength">動態影響強度</string>
+    <string name="brush_sensor_distance">行程距離 (Distance)</string>
+    <string name="brush_sensor_drawingangle">運筆方向 (Drawing Angle)</string>
+    <string name="brush_sensor_fade">行程漸隱 (Fade)</string>
+    <string name="brush_sensor_fuzzy">隨機噪點 (Fuzzy)</string>
+    <string name="brush_sensor_fuzzy_stroke">筆畫噪點 (Fuzzy Stroke)</string>
+    <string name="brush_sensor_perspective">透視網格 (Perspective)</string>
+    <string name="brush_sensor_pressure">壓力 (Pressure)</string>
+    <string name="brush_sensor_rotation">筆身旋轉 (Rotation)</string>
+    <string name="brush_sensor_speed">速度 (Speed)</string>
+    <string name="brush_sensor_tangential_pressure">滾輪切向 (Tangential)</string>
+    <string name="brush_sensor_tilt_direction">傾斜方位 (Tilt Direction)</string>
+    <string name="brush_sensor_tilt_elevation">俯仰傾角 (Tilt Elevation)</string>
+    <string name="brush_sensor_tilt_x">水平傾角 (Tilt X)</string>
+    <string name="brush_sensor_tilt_y">垂直傾角 (Tilt Y)</string>
+    <string name="brush_sensor_time">停留時間 (Time)</string>
+    <string name="brush_studio_curve_edit">編輯曲線</string>
+    <string name="brush_studio_curve_test_hint">壓感試筆條 (輕重劃線體驗過渡)</string>
+    <string name="common_close">關閉</string>
+    <string name="common_confirm">確定</string>
+    <string name="layer_add_group">新增圖層組</string>
+    <string name="layer_collapse">摺疊</string>
+    <string name="layer_expand">展開</string>
+</resources>

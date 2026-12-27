@@ -4,6 +4,10 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.studio.LAYER_TREE_INDENT_DP
+import com.reverie.paint.studio.PaintingLayerGuides
+import com.reverie.paint.studio.PaintingGroupChevron
+import com.reverie.paint.studio.PaintingGroupThumbnail
 import com.reverie.paint.studio.PaintingLayerCaption
 import com.reverie.paint.studio.LayerOpacityChip
 import com.reverie.paint.studio.LayerOpacityScrub
@@ -33,7 +37,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,17 +88,11 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -140,7 +137,7 @@ import top.reverienook.revo.ui.pressScale
  * 图层树每级缩进 (dp)。拖拽时的"保持原层级"判定与这里画的引导线必须用同一个值,
  * 否则手势阈值和视觉缩进对不上 (见 LayerListView.isLayerDragIndented)。
  */
-internal const val LAYER_INDENT_STEP_DP = 14
+internal const val LAYER_INDENT_STEP_DP = LAYER_TREE_INDENT_DP
 
 
 private val drawerWidth = 132.dp
@@ -839,61 +836,9 @@ internal fun LayerRowContent(
         }
 
         // 2. Group tree guide lines (depth > 0)
-        if (layer.depth > 0) {
-            val stepDp = LAYER_INDENT_STEP_DP.dp
-            val treeWidth = (layer.depth * LAYER_INDENT_STEP_DP).dp
-            Canvas(
-                modifier = Modifier
-                    .width(treeWidth)
-                    .fillMaxHeight(),
-            ) {
-                val step = stepDp.toPx()
-                val lw = if (isDropTargetParent) 1.6f.dp.toPx() else 1.2f.dp.toPx()
-                val midY = size.height / 2f
-                val r = 4.dp.toPx()
-                val guideColor = if (isDropTargetParent) Morandi.accent.copy(alpha = 0.75f) else Morandi.subText.copy(alpha = 0.35f)
-
-                for (d in 1..layer.depth) {
-                    val x = step * (d - 0.5f)
-                    if (d < layer.depth) {
-                        // Ancestor vertical line
-                        if (openDepths.isEmpty() || d in openDepths) {
-                            drawLine(
-                                color = guideColor,
-                                start = Offset(x, 0f),
-                                end = Offset(x, size.height),
-                                strokeWidth = lw,
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                    } else {
-                        // Direct branch connector
-                        val branchEndX = size.width
-                        val path = Path().apply {
-                            moveTo(x, 0f)
-                            if (hasNextSibling) {
-                                lineTo(x, size.height)
-                                moveTo(x, midY)
-                                lineTo(branchEndX, midY)
-                            } else {
-                                lineTo(x, midY - r)
-                                quadraticTo(x, midY, x + r, midY)
-                                lineTo(branchEndX, midY)
-                            }
-                        }
-                        drawPath(
-                            path = path,
-                            color = guideColor,
-                            style = Stroke(
-                                width = lw,
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
+        PaintingLayerGuides(
+            layer.depth, hasNextSibling, openDepths, isDropTargetParent, Morandi.accent, Morandi.subText,
+        )
 
         // 3. Thumbnail (always aligned across all rows at the same group depth)
         val highlightThumbnail = selected && !maskSelected && attachedMask != null
@@ -957,19 +902,11 @@ internal fun LayerRowContent(
                     )
                 } else if (layer.isGroup) {
                     val isPanel = vm.panelIdForGroupRow(layer.index) != null
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Morandi.accent.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(if (isPanel) R.drawable.ic_panel_frame else R.drawable.ic_folder),
-                            contentDescription = stringResource(if (isPanel) R.string.tool_panel else R.string.layer_add_group),
-                            tint = Morandi.accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    PaintingGroupThumbnail(
+                        painterResource(if (isPanel) R.drawable.ic_panel_frame else R.drawable.ic_folder),
+                        stringResource(if (isPanel) R.string.tool_panel else R.string.layer_add_group),
+                        Morandi.accent,
+                    )
                 }
             }
         }
@@ -1028,27 +965,7 @@ internal fun LayerRowContent(
 
         // 5. Group collapse chevron
         if (layer.isGroup) {
-            val chevronRot by animateFloatAsState(
-                targetValue = if (collapsed) 0f else 90f,
-                animationSpec = tween(180),
-                label = "chevronRot",
-            )
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(Theme.cornerShape(4.dp))
-                    .noRippleClickable(onToggleCollapse),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = if (collapsed) stringResource(R.string.layer_expand) else stringResource(R.string.layer_collapse),
-                    tint = if (isDropTargetParent) Morandi.accent else Morandi.subText,
-                    modifier = Modifier
-                        .size(13.dp)
-                        .rotate(chevronRot),
-                )
-            }
+            PaintingGroupChevron(collapsed, onToggleCollapse, if (isDropTargetParent) Morandi.accent else Morandi.subText)
         }
 
         // 6. Name, type icon, opacity/blend-mode subtitle

@@ -14,7 +14,10 @@ import javax.imageio.stream.FileImageInputStream
 import javax.imageio.stream.ImageInputStream
 import javax.imageio.stream.MemoryCacheImageInputStream
 
-internal data class RecentPreview(val image: ImageBitmap?, val width: Int, val height: Int, val layers: Int?)
+internal data class RecentPreview(
+    val image: ImageBitmap?, val width: Int, val height: Int, val layers: Int?,
+    val seconds: Long = 0, val strokes: Int = 0,
+)
 
 private const val PREVIEW_EDGE = 384
 private const val EMBEDDED_EDGE = 2048
@@ -22,14 +25,14 @@ private const val EMBEDDED_BYTES = 4 * 1024 * 1024
 private const val RASTER_BYTES = 80L * 1024 * 1024
 
 /** Read on an I/O worker. Dimensions are those of the oriented document, never those of the thumbnail. */
-internal fun readRecentPreview(file: File): RecentPreview? = previewOrNull {
+internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): RecentPreview? = previewOrNull {
     checkFileSize(file)
     val ext = file.extension.lowercase()
     when (ext) {
         "psd" -> psdDimensions(file)
         in DocumentFiles.imageExtensions -> {
             if (file.length() > RASTER_BYTES) return@previewOrNull null
-            FileImageInputStream(file).use { it.samplePreview(png = ext == "png") }
+            FileImageInputStream(file).use { it.samplePreview(png = ext == "png", metadataOnly = metadataOnly) }
         }
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: return@previewOrNull null
@@ -39,9 +42,13 @@ internal fun readRecentPreview(file: File): RecentPreview? = previewOrNull {
                     val entry = zip.getEntry(name) ?: continue
                     valid(entry.compressedSize in 1L..EMBEDDED_BYTES.toLong())
                 }
-                val document = archiveCodec.readManifest(zip, format).document
-                val image = zip.preview(format.thumbnail) ?: zip.preview(format.preview)
-                RecentPreview(image, document.width, document.height, document.layers.size)
+                val project = archiveCodec.readManifest(zip, format)
+                val document = project.document
+                val image = if (metadataOnly) null else zip.preview(format.thumbnail) ?: zip.preview(format.preview)
+                RecentPreview(
+                    image, document.width, document.height, document.layers.size,
+                    project.metadata.elapsedSeconds ?: 0, project.metadata.strokeCount ?: 0,
+                )
             }
         }
     }
@@ -54,17 +61,21 @@ private fun ZipFile.preview(name: String): ImageBitmap? = previewOrNull {
     MemoryCacheImageInputStream(png.inputStream()).use { it.samplePreview(png = true, embedded = true).image }
 }
 
-private fun ImageInputStream.samplePreview(png: Boolean, embedded: Boolean = false): RecentPreview {
+private fun ImageInputStream.samplePreview(
+    png: Boolean, embedded: Boolean = false, metadataOnly: Boolean = false,
+): RecentPreview {
     val orientation = checkRaster(png)
     val bound = if (embedded) EMBEDDED_EDGE else archiveCodec.limits.maxSide
     return withImageReader(this, png, bound, bound) { reader, w, h ->
+        val swap = orientation >= 5
+        val result = RecentPreview(null, if (swap) h else w, if (swap) w else h, 1)
+        if (metadataOnly) return@withImageReader result
         // Subsample while decoding, then use bicubic filtering to reach the final size.
         val edge = PREVIEW_EDGE * 2
         val step = (maxOf(w, h) + edge - 1) / edge
         val params = reader.defaultReadParam.apply { setSourceSubsampling(step, step, 0, 0) }
         val image = orientImage(reader.read(0, params).thumbnail(PREVIEW_EDGE), orientation)
-        val swap = orientation >= 5
-        RecentPreview(image.toComposeImageBitmap(), if (swap) h else w, if (swap) w else h, 1)
+        result.copy(image = image.toComposeImageBitmap())
     }
 }
 

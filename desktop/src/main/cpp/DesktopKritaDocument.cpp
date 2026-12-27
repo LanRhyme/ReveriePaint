@@ -2,6 +2,7 @@
 #include "DesktopKritaInternal.h"
 #include <KoColorSpaceRegistry.h>
 #include <KoCompositeOp.h>
+#include <kis_clone_layer.h>
 #include <kis_group_layer.h>
 #include <stdexcept>
 
@@ -24,12 +25,12 @@ QString modeId(BlendMode mode)
     return QString::fromLatin1(modes[int(mode)]);
 }
 
-void configure(KisPaintLayerSP node, const Layer &layer)
+void configure(KisLayerSP node, const Layer &layer)
 {
     node->setName(QString::fromStdU16String(layer.name));
     node->setOpacity(layer.opacity);
     node->setVisible(layer.visible);
-    node->setAlphaLocked(layer.alphaLocked);
+    if (auto *paint = dynamic_cast<KisPaintLayer *>(node.data())) paint->setAlphaLocked(layer.alphaLocked);
     node->setUserLocked(layer.locked);
     node->setCompositeOpId(modeId(layer.blendMode));
 }
@@ -101,16 +102,42 @@ void DesktopRaster::syncGraph()
     const auto &doc = m_current;
     const bool rebuild = !m_graph || doc.width != m_graph->state.width || doc.height != m_graph->state.height ||
         !std::equal(doc.layers.begin(), doc.layers.end(), m_graph->state.layers.begin(), m_graph->state.layers.end(),
-                    [](const Layer &a, const Layer &b) { return a.id == b.id; });
+                    [](const Layer &a, const Layer &b) {
+                        return a.id == b.id && a.depth == b.depth && a.kind == b.kind && a.sourceId == b.sourceId;
+                    });
     if (rebuild) {
         auto graph = std::make_shared<KritaGraph>();
         graph->image = new KisImage(nullptr, doc.width, doc.height, rgb(), QStringLiteral("ReveriePaint"));
-        for (const auto &layer : doc.layers) {
-            KisPaintDeviceSP pixels = new KisPaintDevice(*layer.image->device().pixels);
-            KisPaintLayerSP node = new KisPaintLayer(graph->image, {}, layer.opacity, pixels);
+        graph->layers.resize(doc.layers.size());
+        const auto parentOf = [&](int i) -> KisNodeSP {
+            const int parent = doc.parentOf(i);
+            if (parent < 0) return graph->image->rootLayer();
+            return graph->layers[parent];
+        };
+        // Parents precede children in reverse order. Insert each child at the
+        // bottom, then attach clones after every potential source is in the graph.
+        for (int i = int(doc.layers.size()) - 1; i >= 0; --i) {
+            const auto &layer = doc.layers[i];
+            if (layer.kind == LayerKind::Clone) continue;
+            auto &node = graph->layers[i];
+            if (layer.kind == LayerKind::Group) {
+                node = new KisGroupLayer(graph->image, {}, layer.opacity, rgb());
+            } else {
+                KisPaintDeviceSP pixels = new KisPaintDevice(*layer.image->device().pixels);
+                node = new KisPaintLayer(graph->image, {}, layer.opacity, pixels);
+            }
             configure(node, layer);
-            if (!graph->image->addNode(node, graph->image->rootLayer())) throw std::runtime_error("Krita layer");
-            graph->layers.push_back(node);
+            if (!graph->image->addNode(node, parentOf(i), KisNodeSP())) throw std::runtime_error("Krita layer");
+        }
+        for (int i = 0; i < int(doc.layers.size()); ++i) {
+            const auto &layer = doc.layers[i];
+            if (layer.kind != LayerKind::Clone) continue;
+            auto &node = graph->layers[i];
+            node = new KisCloneLayer(graph->layers[doc.indexOf(layer.sourceId)], graph->image, {}, layer.opacity);
+            configure(node, layer);
+            KisNodeSP below;
+            if (i && doc.layers[i - 1].depth == layer.depth) below = graph->layers[i - 1];
+            if (!graph->image->addNode(node, parentOf(i), below)) throw std::runtime_error("Krita clone");
         }
         graph->image->initialRefreshGraph();
         graph->image->waitForDone();
@@ -123,7 +150,7 @@ void DesktopRaster::syncGraph()
         const auto &layer = doc.layers[i];
         const auto &prev = graph.state.layers[i];
         auto node = graph.layers[i];
-        if (layer.image != prev.image) {
+        if (layer.image != prev.image && layer.kind != LayerKind::Clone) {
             node->original()->makeCloneFromRough(layer.image->device().pixels, graph.image->bounds());
             node->setDirty(graph.image->bounds());
         }

@@ -1,0 +1,26 @@
+<resources>
+    <string name="brush_studio_color_jitter_title">Color Dynamics &amp; Jitter</string>
+    <string name="brush_studio_core_dynamics">Core Stroke Dynamics</string>
+    <string name="brush_studio_dyn_darken">Darken Dynamics</string>
+    <string name="brush_studio_dyn_flow">Flow Dynamics</string>
+    <string name="brush_studio_dyn_hue">Hue Dynamics</string>
+    <string name="brush_studio_dyn_opacity">Opacity Dynamics</string>
+    <string name="brush_studio_dyn_ratio">Ratio Dynamics</string>
+    <string name="brush_studio_dyn_rotation">Rotation Dynamics</string>
+    <string name="brush_studio_dyn_sat">Saturation Dynamics</string>
+    <string name="brush_studio_dyn_scatter">Scatter Dynamics</string>
+    <string name="brush_studio_dyn_sharpness">Sharpness Dynamics</string>
+    <string name="brush_studio_dyn_size">Size Dynamics</string>
+    <string name="brush_studio_dyn_softness">Softness Dynamics</string>
+    <string name="brush_studio_dyn_spacing">Spacing Dynamics</string>
+    <string name="brush_studio_dyn_val">Value Dynamics</string>
+    <string name="brush_studio_geo_auto_rotate">Follow Stroke Direction</string>
+    <string name="brush_studio_masking_enable">Enable Masking Brush</string>
+    <string name="brush_studio_pressure_calibration">Global Pressure Calibration</string>
+    <string name="brush_studio_shape_dynamics">Shape &amp; Edge Dynamics</string>
+    <string name="brush_studio_tab_color">Color &amp; Smudge</string>
+    <string name="brush_studio_tab_dynamics">Dynamics</string>
+    <string name="brush_studio_tab_engine">Preset</string>
+    <string name="brush_studio_tab_masking">Dual Brush</string>
+    <string name="brush_studio_tab_texture">Texture</string>
+</resources>

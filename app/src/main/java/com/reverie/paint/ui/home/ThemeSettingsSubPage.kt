@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.home
 
+import com.reverie.paint.studio.home.ThemePreferences
+import com.reverie.paint.studio.home.AnimationSpeedSetting
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,9 +26,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -35,28 +34,22 @@ import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -64,13 +57,8 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.HomeShaderPreset
-import com.reverie.paint.model.ThemeStyle
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
-import com.reverie.paint.ui.painting.panels.labelRes
-import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.monetPrimary
 import com.reverie.paint.ui.theme.parseColor
 import java.io.File
@@ -79,10 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.reverienook.revo.ui.RevoButton
-import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoSettingColorSwatch
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingItem
 import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -102,207 +87,32 @@ internal fun ThemeSettingsSubPage(
         compact = compact,
         onBack = onBack,
     ) {
-        SettingCategoryTitle(stringResource(R.string.theme_category_color_appearance))
-        AppearanceSettings(vm)
-        Spacer(Modifier.height(8.dp))
-        ThemeColorSettings(vm)
+        val dark = RevoTheme.current.dark
+        ThemePreferences(
+            mode = vm.themeMode,
+            contrast = vm.themeContrast,
+            palette = vm.themeStyle,
+            accent = vm.accentColorHex,
+            customAccent = vm.customAccent,
+            canvas = vm.canvasBgColorHex.takeUnless { it == "DEFAULT" || it.isBlank() },
+            onMode = vm::updateThemeMode,
+            onContrast = vm::updateThemeContrast,
+            onPalette = vm::updateThemeStyle,
+            onAccent = vm::updateAccentColor,
+            onCanvas = { vm.updateCanvasBgColor(it ?: "DEFAULT") },
+            wallpaperEnabled = vm.monetEnabled,
+            onWallpaper = vm::updateMonetEnabled,
+            accentPreview = { monetPrimary(parseColor(it), dark) },
+            picker = { title, hex, anchor, change, dismiss ->
+                CompactColorPickerPopup(title, hex, anchor, change, dismiss, vm = vm)
+            },
+        )
         Spacer(Modifier.height(8.dp))
         SettingCategoryTitle(stringResource(R.string.theme_home_bg_category))
         HomeBackgroundSettings(vm)
         Spacer(Modifier.height(8.dp))
         SettingCategoryTitle(stringResource(R.string.theme_category_effects))
         EffectSettings(vm)
-    }
-}
-
-@Composable
-private fun AppearanceSettings(vm: PaintViewModel) {
-    val mode = stringResource(R.string.theme_color_mode_title)
-    val contrast = stringResource(R.string.theme_contrast_title)
-    val style = stringResource(R.string.theme_style_title)
-    val monet = stringResource(R.string.theme_monet_title)
-    RevoSettingGroup {
-        searchItem(mode) { title ->
-            PaintSettingSegment(
-                title = title,
-                icon = Icons.Rounded.Brightness4,
-                summary = stringResource(R.string.theme_color_mode_summary),
-                options = listOf(
-                    "DARK" to stringResource(R.string.theme_mode_dark),
-                    "LIGHT" to stringResource(R.string.theme_mode_light),
-                    "SYSTEM" to stringResource(R.string.theme_mode_system),
-                ),
-                selected = vm.themeMode,
-                onSelect = vm::updateThemeMode,
-            )
-        }
-        searchItem(contrast) { title ->
-            PaintSettingSegment(
-                title = title,
-                icon = R.drawable.ic_contrast,
-                summary = stringResource(R.string.theme_contrast_summary),
-                options = listOf(
-                    "SOFT" to stringResource(R.string.theme_contrast_soft),
-                    "STANDARD" to stringResource(R.string.theme_contrast_standard),
-                    "HIGH" to stringResource(R.string.theme_contrast_high),
-                ),
-                selected = vm.themeContrast,
-                onSelect = vm::updateThemeContrast,
-            )
-        }
-        searchItem(style) { title ->
-            val description = when (vm.themeStyle) {
-                ThemeStyle.MORANDI_TINTED -> R.string.theme_style_morandi_tinted_desc
-                ThemeStyle.NEUTRAL_STUDIO -> R.string.theme_style_neutral_studio_desc
-                ThemeStyle.WARM_EARTHY -> R.string.theme_style_warm_earthy_desc
-                ThemeStyle.VIBRANT_GLOW -> R.string.theme_style_vibrant_glow_desc
-                else -> R.string.theme_style_summary
-            }
-            PaintSettingSegment(
-                title = title,
-                icon = Icons.Rounded.Palette,
-                summary = stringResource(description),
-                options = listOf(
-                    ThemeStyle.MORANDI_TINTED to stringResource(R.string.theme_style_morandi_tinted),
-                    ThemeStyle.NEUTRAL_STUDIO to stringResource(R.string.theme_style_neutral_studio),
-                    ThemeStyle.WARM_EARTHY to stringResource(R.string.theme_style_warm_earthy),
-                    ThemeStyle.VIBRANT_GLOW to stringResource(R.string.theme_style_vibrant_glow),
-                ),
-                selected = vm.themeStyle,
-                onSelect = vm::updateThemeStyle,
-            )
-        }
-        searchItem(monet) { title ->
-            val supported = RevoTheme.supportsWallpaper
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.ColorLens, null) },
-                summary = stringResource(
-                    if (supported) R.string.theme_monet_summary else R.string.theme_monet_unsupported,
-                ),
-                checked = vm.monetEnabled && supported,
-                enabled = supported,
-                onCheckedChange = vm::updateMonetEnabled,
-            )
-        }
-    }
-}
-
-private val CanvasSwatches = listOf(
-    "#121316", "#1E2024", "#2F3136", "#35383F", "#4E5159", "#7A7E85",
-    "#B0B5BD", "#D8DCE2", "#F0F2F5", "#000000", "#FFFFFF",
-)
-
-@Composable
-private fun ThemeColorSettings(vm: PaintViewModel) {
-    val wallpaper = vm.monetEnabled && RevoTheme.supportsWallpaper
-    PaintSettingCard(R.string.theme_accent_palette, first = true, last = true) { title ->
-        RevoSettingItem(
-            title = if (wallpaper) stringResource(R.string.theme_accent_palette_monet) else title,
-            summary = stringResource(if (wallpaper) R.string.theme_monet_override_hint else R.string.theme_accent_desc),
-            icon = { Icon(Icons.Rounded.Palette, null) },
-            below = {
-                ThemeSwatches(
-                    vm = vm,
-                    presets = PresetAccentSwatches,
-                    selected = vm.accentColorHex.takeUnless { wallpaper },
-                    initialHex = vm.accentColorHex,
-                    customTitle = stringResource(R.string.color_custom),
-                    customSelected = !wallpaper && vm.customAccent,
-                    onSelect = { vm.updateAccentColor(it, custom = false) },
-                    onCustomSelect = { vm.updateAccentColor(it, custom = true) },
-                )
-            },
-        )
-    }
-    Spacer(Modifier.height(8.dp))
-    PaintSettingCard(R.string.theme_canvas_bg_title, first = true, last = true) { title ->
-        RevoSettingItem(
-            title = title,
-            summary = stringResource(R.string.theme_canvas_bg_desc),
-            icon = { Icon(Icons.Rounded.Wallpaper, null) },
-            below = {
-                val canvas = vm.canvasBgColorHex.takeUnless { it == "DEFAULT" || it.isBlank() }
-                ThemeSwatches(
-                    vm = vm,
-                    presets = CanvasSwatches,
-                    selected = canvas,
-                    initialHex = canvas ?: "#2F3136",
-                    customTitle = stringResource(R.string.theme_custom_canvas_bg),
-                    canvas = true,
-                    onSelect = vm::updateCanvasBgColor,
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun ThemeSwatches(
-    vm: PaintViewModel,
-    presets: List<String>,
-    selected: String?,
-    initialHex: String,
-    customTitle: String,
-    canvas: Boolean = false,
-    customSelected: Boolean = selected != null && presets.none { it.equals(selected, ignoreCase = true) },
-    onSelect: (String) -> Unit,
-    onCustomSelect: (String) -> Unit = onSelect,
-) {
-    var showPicker by remember { mutableStateOf(false) }
-    var anchor by remember { mutableStateOf<Rect?>(null) }
-    val colors = RevoTheme.colors
-    val dark = RevoTheme.current.dark
-    Spacer(Modifier.height(4.dp))
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-    ) {
-        if (canvas) {
-            item {
-                RevoChip(
-                    text = stringResource(R.string.theme_canvas_bg_follow),
-                    selected = selected == null,
-                    onClick = { onSelect("DEFAULT") },
-                )
-            }
-        }
-        items(presets, key = { it }) { hex ->
-            val color = remember(hex, canvas, dark) {
-                if (canvas) parseColor(hex) else monetPrimary(parseColor(hex), dark)
-            }
-            RevoSettingColorSwatch(
-                color = color,
-                description = hex,
-                onClick = { onSelect(hex) },
-                selected = !customSelected && hex.equals(selected, ignoreCase = true),
-            )
-        }
-        item {
-            val color = if (customSelected) parseColorHexOrDefault(initialHex, colors.panelHi) else colors.accent
-            RevoSettingColorSwatch(
-                color = color,
-                description = customTitle,
-                onClick = { showPicker = true },
-                modifier = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() },
-                selected = customSelected,
-                custom = true,
-            )
-        }
-    }
-    if (showPicker) {
-        CompactColorPickerPopup(
-            title = customTitle,
-            initialHex = initialHex,
-            anchorBounds = anchor,
-            onColorConfirmed = {
-                onCustomSelect(it)
-                showPicker = false
-            },
-            onDismiss = { showPicker = false },
-            vm = vm,
-        )
     }
 }
 
@@ -496,14 +306,7 @@ private fun EffectSettings(vm: PaintViewModel) {
             )
         }
         PaintSettingCard(R.string.settings_anim_speed_title) { title ->
-            PaintSettingSegment(
-                title = title,
-                icon = Icons.Rounded.Speed,
-                summary = stringResource(R.string.settings_anim_speed_desc),
-                options = UiAnimationSpeed.entries.map { it to stringResource(it.labelRes()) },
-                selected = vm.uiAnimationSpeed,
-                onSelect = vm::updateUiAnimationSpeed,
-            )
+            AnimationSpeedSetting(title, vm.uiAnimationSpeed, vm::updateUiAnimationSpeed)
         }
         PaintSettingCard(R.string.theme_home_shader_title, last = !shader) { title ->
             RevoSettingSwitch(

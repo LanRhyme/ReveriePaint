@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.studio.home.StudioAppearance
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -76,6 +79,8 @@ enum class Command(
     Save("save_document", Res.string.file_save, "Ctrl+S"),
     SaveAs("save_document_as", Res.string.file_save_as, "Ctrl+Shift+S"),
     Export("export_image", Res.string.file_export, "Ctrl+Shift+E"),
+    Home("back_home", Res.string.back_home, "Ctrl+W"),
+    Settings("open_settings", Res.string.settings_title),
     Close("close_window", Res.string.close_window, "Ctrl+Q"),
     Undo("undo", Res.string.undo, "Ctrl+Z"),
     Redo("redo", Res.string.redo, "Ctrl+Shift+Z", "Ctrl+Y"),
@@ -144,6 +149,7 @@ data class StudioLayer(
     val blend: LayerMode = LayerMode.Normal,
     val alphaLocked: Boolean = false,
     val preview: androidx.compose.ui.graphics.ImageBitmap? = null,
+    val node: LayerNode = LayerNode(),
 )
 
 data class StudioDocument(
@@ -157,11 +163,15 @@ data class StudioDocument(
     val selection: CanvasArea? = null,
 ) {
     val current get() = layers.getOrNull(active)
-    val editable get() = current?.run { visible && !locked } == true
+    val editable get() = current?.node?.paint == true && canEdit(active)
+    val structured get() = layers.any { !it.node.paint }
 }
 
 sealed interface LayerEdit {
     val index: Int
+    data class Node(
+        override val index: Int, val action: NodeAction, val value: Int = 0, val name: String = "",
+    ) : LayerEdit
     data class Select(override val index: Int) : LayerEdit
     data class Show(override val index: Int, val visible: Boolean) : LayerEdit
     data class Lock(override val index: Int, val locked: Boolean) : LayerEdit
@@ -209,6 +219,11 @@ class StudioState {
     }
 
     var dark by mutableStateOf(true)
+    var homeEntry by mutableIntStateOf(0)
+    var autoSaveEnabled by mutableStateOf(true)
+    var autoSaveIntervalMinutes by mutableIntStateOf(5)
+    var accent by mutableStateOf(paletteColor(DEFAULT_ACCENT_HEX))
+    val appearance = StudioAppearance()
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
     var gradient by mutableStateOf(StudioGradient())
     var editingGradient by mutableStateOf(false)
@@ -285,15 +300,19 @@ class StudioState {
         Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
             document.editable && document.current?.alphaLocked == false
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
-        Command.Animation -> document.layers.any { it.visible }
+        Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
+        Command.Copy -> document.current?.node?.group == false
+        Command.OnionSettings, Command.OnionSkin, Command.Animation -> !document.structured && document.layers.any { it.visible }
         Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null
         Command.NextFrame -> flipbook.display.adjacent(document, true) != null
         Command.Deselect -> document.selection != null
-        Command.MergeDown -> document.editable &&
+        Command.MergeDown -> document.editable && document.canMergeSources() &&
             listOf(document.current, document.layers.getOrNull(document.active - 1)).all {
-                it != null && it.visible && !it.locked && !it.alphaLocked && it.blend == LayerMode.Normal
+                it != null && it.node.paint && it.node.depth == document.current?.node?.depth &&
+                    it.visible && !it.locked && !it.alphaLocked && it.blend == LayerMode.Normal
             }
-        Command.New, Command.Open, Command.Close, Command.Shortcuts -> true
+        Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,
+        Command.Settings -> true
         else -> document.width > 0
     }
 }

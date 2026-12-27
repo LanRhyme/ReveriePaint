@@ -27,7 +27,7 @@ private val commandGroups = linkedMapOf(
     Res.string.file_menu to listOf(
         Command.New, Command.Open, Command.Recent, Command.Recovery, Command.Reference,
         Command.ImportLayer, Command.Animation,
-        Command.Save, Command.SaveAs, Command.Export, Command.Properties, Command.Close,
+        Command.Save, Command.SaveAs, Command.Export, Command.Properties, Command.Home, Command.Close,
     ),
     Res.string.edit_menu to listOf(
         Command.Undo, Command.Redo, Command.AddLayer, Command.Duplicate, Command.MergeDown,
@@ -109,7 +109,7 @@ internal fun PaintingToolbar(
                 StudioLayers(state, execute, onLayerEdit)
             }
             WorkspaceMenu(state, execute, title, logo)
-            button(Command.Close, Res.drawable.ic_x)
+            button(Command.Home, Res.drawable.ic_x)
         },
     )
 }
@@ -153,6 +153,10 @@ internal fun WorkspaceMenu(
                     stringResource(Res.string.layout_presets), onClick = { run(Command.Layouts) },
                     leadingIcon = { Icon(Icons.Rounded.DashboardCustomize, null, Modifier.size(18.dp)) },
                 )
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.settings_title), onClick = { run(Command.Settings) },
+                    leadingIcon = { Icon(vectorResource(Res.drawable.ic_settings), null, Modifier.size(18.dp)) },
+                )
                 for (category in commandGroups.keys) {
                     RevoDropdownMenuItem(
                         stringResource(category), onClick = { group = category },
@@ -164,7 +168,11 @@ internal fun WorkspaceMenu(
                 }
                 RevoDropdownMenuItem(
                     stringResource(if (state.dark) Res.string.light_theme else Res.string.dark_theme),
-                    onClick = { state.dark = !state.dark; open = false },
+                    onClick = {
+                        state.appearance.followSystem = false
+                        state.dark = !state.dark
+                        open = false
+                    },
                     leadingIcon = {
                         Icon(if (state.dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, null,
                             Modifier.size(18.dp))

@@ -13,6 +13,9 @@ import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class PaintingPanelSceneTest {
@@ -28,6 +31,16 @@ class PaintingPanelSceneTest {
                 time += 16
                 scene.render(time * 1_000_000).close()
             }
+        }
+
+        // Advance the scene clock through the tab transition before hitting a moving control.
+        fun settleBrushTab() {
+            // Recompose the incoming card and measure its content before advancing the spring.
+            repeat(4) {
+                render()
+                time += 180L
+            }
+            render()
         }
 
         fun pointer(type: PointerEventType, point: Offset) {
@@ -228,7 +241,10 @@ class PaintingPanelSceneTest {
             presets.names = listOf("Basic_circle.kpp", "Basic_mix.kpp")
             presets.select = { presets.active = StudioPreset(it, .64f, 0f, .1f) }
         }
-        Panel(380, 640) { StudioBrushPanel(state) }.use { panel ->
+        Panel(380, 640) {
+            // Exercise disabled motion too. Other brush scenarios keep the animated transition.
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushPanel(state) }
+        }.use { panel ->
             panel.click(Res.string.brush_cat_basic)
             panel.click(Res.string.brush_fav_add)
             panel.click(Res.string.brush_tab_fav)
@@ -238,11 +254,35 @@ class PaintingPanelSceneTest {
             panel.click(title.x, title.y)
             assertEquals("Basic_mix.kpp", state.activePreset?.filename)
             panel.click(title.x, title.y)
+            panel.settleBrushTab()
             assertTrue(panel.text("64%").boundsInRoot.width > 0f)
             panel.click(Res.string.brush_studio_tab_tip)
+            panel.settleBrushTab()
             assertTrue(panel.text("10%").boundsInRoot.width > 0f)
             panel.click(Res.string.preset_library)
             assertTrue(panel.text("Basic circle").boundsInRoot.width > 0f)
+        }
+    }
+
+    @Test fun presetCapabilitiesExposeSharedDynamicsAndMaskControls() {
+        val state = StudioState().apply {
+            kritaAvailable = true
+            presets.names = listOf("Basic_mix.kpp")
+            val options = PresetDynamics.load("mask=0\nSize|0|pressure|1|0,0;1,1;")
+            presets.active = StudioPreset(presets.names.single(), .64f, 0f, .1f, options)
+        }
+        Panel(850, 640) { StudioBrushPanel(state) }.use { panel ->
+            panel.click(Res.string.preset_edit)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_tab_dynamics)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_dyn_size)
+            assertTrue(state.activePreset!!.dynamics.options.getValue("Size").enabled)
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_masking_enable)
+            assertEquals(true, state.activePreset!!.dynamics.masking)
+            assertTrue(state.activePreset!!.dynamics.options.getValue("Size").enabled)
         }
     }
 
@@ -251,12 +291,15 @@ class PaintingPanelSceneTest {
             val state = StudioState().apply { kritaAvailable = true }
             Panel(width, 640) { StudioBrushPanel(state) }.use { panel ->
                 panel.click(Res.string.brush_studio_tab_tip)
+                panel.settleBrushTab()
                 panel.click(Res.string.tip_krita)
                 assertEquals(BrushTip.Krita, state.tip)
                 panel.click(Res.string.tip_rectangle)
                 assertEquals(KritaShape.Rectangle, state.autoTip.shape)
                 panel.click(Res.string.brush_studio_tab_stroke)
+                panel.settleBrushTab()
                 panel.click(Res.string.brush_studio_tab_general)
+                panel.settleBrushTab()
                 assertTrue(panel.text("100%").boundsInRoot.height > 0f)
             }
         }

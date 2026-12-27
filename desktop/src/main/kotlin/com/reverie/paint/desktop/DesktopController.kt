@@ -72,6 +72,12 @@ internal class DesktopController(
     private val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     private val previewIO = Dispatchers.IO.limitedParallelism(2)
     val state = session.state
+    val painting get() = state.document.width > 0
+    val startTab get() = if (state.homeEntry == 0) 0 else 1
+    var tab by mutableIntStateOf(startTab)
+    var settingsOverCanvas by mutableStateOf(false)
+    var galleryBack: (() -> Unit)? = null
+    var settingsBack: (() -> Unit)? = null
     var owner: Window? = null
     private var activeModal by mutableStateOf<Modal?>(null)
     var modal: Modal?
@@ -89,7 +95,34 @@ internal class DesktopController(
         state.palettes.managing || state.editingGradient || state.stamps.managing
 
     fun key(event: KeyEvent): Boolean {
+        if (modal == Modal.New && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+            modal = null
+            return true
+        }
         if (blocked) return false
+        if (!painting || settingsOverCanvas) {
+            if (event.type != KeyEventType.KeyDown) return false
+            if (event.key == Key.Escape) {
+                when {
+                    settingsBack != null -> settingsBack?.invoke()
+                    settingsOverCanvas -> settingsOverCanvas = false
+                    galleryBack != null -> galleryBack?.invoke()
+                    tab != startTab -> tab = startTab
+                    else -> return false
+                }
+                return true
+            }
+            // A home search box must never dispatch editing or drawing shortcuts to the canvas.
+            if (!event.isCtrlPressed || event.isAltPressed || event.isShiftPressed) return false
+            val command = when (event.key) {
+                Key.Q -> Command.Close
+                Key.N -> if (!painting) Command.New else return false
+                Key.O -> if (!painting) Command.Open else return false
+                else -> return false
+            }
+            execute(command)
+            return true
+        }
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing && !state.editingText) {
             state.overlay?.let {
                 state.showPanel(it, false)
@@ -106,6 +139,7 @@ internal class DesktopController(
     }
 
     fun execute(command: Command) {
+        if (command == Command.Close && modal == Modal.New) modal = null
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
         if (session.drawing && command != Command.Close) return
@@ -131,6 +165,8 @@ internal class DesktopController(
             Command.Save -> save()
             Command.SaveAs -> save(forceNew = true)
             Command.Export -> save(export = true)
+            Command.Home -> guard { session.returnHome() }
+            Command.Settings -> if (painting) settingsOverCanvas = true else tab = 2
             Command.Close -> guard(::close)
             Command.ZoomIn -> view.zoom(true)
             Command.ZoomOut -> view.zoom(false)
@@ -184,7 +220,7 @@ internal class DesktopController(
     }
 
     fun open(file: File) {
-        if (blocked || state.busy) return
+        if (blocked || state.busy || settingsOverCanvas) return
         guard { session.open(file.absoluteFile) }
     }
 
@@ -196,11 +232,16 @@ internal class DesktopController(
 
     fun save(forceNew: Boolean = false, export: Boolean = false, done: () -> Unit = {}) {
         val current = session.target
-        if (current != null && !forceNew && !export) {
+        val needsOra = state.document.structured && current?.extension.equals("revp", true)
+        if (current != null && !needsOra && !forceNew && !export) {
             session.save(current, done = done)
             return
         }
         choose(if (export) Command.Export else Command.SaveAs) { file ->
+            if (state.document.structured && file.extension.lowercase() in setOf("revp", "psd")) {
+                session.error = SessionError(Res.string.file_error, description = Res.string.tree_ora_only)
+                return@choose
+            }
             if (export && file.extension.equals("psd", ignoreCase = true) && file.length() > 0) {
                 session.error = SessionError(Res.string.file_error, description = Res.string.psd_new_file)
                 return@choose

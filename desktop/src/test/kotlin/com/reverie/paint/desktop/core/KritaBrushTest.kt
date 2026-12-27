@@ -54,6 +54,74 @@ class KritaBrushTest {
         Core.beginPresetStroke(30f, 32f, 1f, 0xff1888cc.toInt(), 24f, 1f, 0f, .15f, erase, copies)
 
     @Test
+    fun maskingPresetRespectsSelectionAndAlphaLockAcrossCancelUndoAndRedo() {
+        if (!Core.hasKritaBrushes()) return
+        val source = IntArray(128 * 64) { if (it % 128 < 65) 0x802055b0.toInt() else 0 }
+        assertTrue(Core.replaceDocument(128, 64, listOf(LayerInfo(1, "Ink", true, 255)), arrayOf(source), 0))
+        assertNotNull(Core.loadKritaPreset("j)_WaterC_Basic_Lines-Dry.kpp"))
+        assertEquals("mask=1", assertNotNull(Core.presetDynamics()).substringBefore('\n'))
+        assertTrue(Core.setSelection(30, 14, 65, 36))
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        assertFalse(draw(erase = true))
+        val before = Core.info()
+        fun stroke() {
+            assertTrue(draw())
+            assertFalse(Core.setPresetDynamics("mask=0"))
+            assertTrue(Core.moveStroke(floatArrayOf(55f, 32f, .8f, 95f, 32f, 1f), 2))
+        }
+        fun read() = IntArray(source.size).also { assertTrue(Core.readLayer(0, it)) }
+        stroke()
+        Core.cancelStroke()
+        assertContentEquals(source, read())
+        assertEquals(before, Core.info())
+        stroke()
+        assertTrue(Core.endStroke())
+        val masked = read()
+        assertFalse(source.contentEquals(masked))
+        assertTrue(masked.indices.all { (masked[it] ushr 24) == (source[it] ushr 24) })
+        assertTrue(masked.indices.all { it % 128 in 30..94 && it / 128 in 14..49 || masked[it] == source[it] })
+        assertTrue(Core.undo())
+        assertContentEquals(source, read())
+        assertTrue(Core.redo())
+        assertContentEquals(masked, read())
+        assertTrue(Core.undo())
+        assertTrue(Core.setPresetDynamics("mask=0"))
+        stroke()
+        assertTrue(Core.endStroke())
+        fun coverage(pixels: IntArray) = pixels.indices.count { pixels[it] != source[it] }
+        assertTrue(coverage(read()) > coverage(masked))
+    }
+
+    @Test
+    fun pressureCurveChangesTheDabAndMalformedEditsPreserveTheLastValidConfiguration() {
+        if (!Core.hasKritaBrushes()) return
+        assertTrue(Core.newDocument(128, 64, 0))
+        assertNotNull(Core.loadKritaPreset("b)_Basic-5_Size_Opacity.kpp"))
+        val original = assertNotNull(Core.presetDynamics())
+        assertTrue(original.lines().any { it.startsWith("Size|1|pressure|") })
+        fun dab(): Int {
+            assertTrue(draw())
+            assertTrue(Core.endStroke())
+            val pixels = IntArray(128 * 64)
+            assertTrue(Core.readLayer(0, pixels))
+            assertTrue(Core.undo())
+            return pixels.count { it != 0 }
+        }
+        val fullSize = dab()
+        val small = "mask=-1\nSize|1|pressure|1|0,0.2;1,0.2;"
+        assertTrue(Core.setPresetDynamics(small))
+        assertTrue(Core.setPresetDynamics(small))
+        assertFalse(Core.setPresetDynamics("mask=0\nSize|1|pressure|1|0,0;0.8,1;0.3,0;"))
+        assertFalse(Core.setPresetDynamics("mask=-1\nOpacity|1|pressure|NaN|0,0;1,1;"))
+        assertFalse(Core.setPresetDynamics("mask=-1\nFlow|1|unknown|1|0,0;1,1;"))
+        assertFalse(Core.setPresetDynamics("$small\nSize|0|pressure|1|0,0;1,1;"))
+        assertTrue(dab() in 1 until fullSize)
+        assertEquals(original, Core.presetDynamics())
+        assertTrue(Core.setPresetDynamics(""))
+        assertEquals(fullSize, dab())
+    }
+
+    @Test
     fun bundledPresetsOnlyLoadFromThePrivateResourceLibrary() {
         assertTrue(Core.newDocument(128, 64, 0))
         assertNull(Core.loadKritaPreset("../Basic_circle.kpp"))

@@ -1,0 +1,56 @@
+<resources>
+    <string name="home_card_continue_title">制作を続ける</string>
+    <string name="home_card_quick_canvas_title">クイック作成</string>
+    <string name="home_card_quote_title">今日の一言</string>
+    <string name="home_card_rhythm_title">制作リズム</string>
+    <string name="home_card_shortcuts_title">ショートカット</string>
+    <string name="home_customize_reset">リセット</string>
+    <string name="home_default_artist_name">アーティスト</string>
+    <string name="home_edit_done">完了</string>
+    <string name="home_edit_drag_hint">カードをドラッグして並び替え、または下から追加できます</string>
+    <string name="home_edit_hidden_tray">非表示のカード · タップして追加</string>
+    <string name="home_edit_hide_card">カードを隠す</string>
+    <string name="home_edit_layout">編集</string>
+    <string name="home_greeting_afternoon">こんにちは、%1$s</string>
+    <string name="home_greeting_evening">こんばんは、%1$s</string>
+    <string name="home_greeting_late_night">夜更けの制作ですね、%1$s</string>
+    <string name="home_greeting_morning">おはようございます、%1$s</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="other">直近 %1$d 週間 · %2$d 日活動</item>
+    </plurals>
+    <string name="home_heatmap_title">制作リズム</string>
+    <string name="home_heatmap_total_strokes">合計 %1$s ストローク</string>
+    <string name="home_heatmap_view_all">詳細</string>
+    <string name="home_hero_continue">制作を続ける</string>
+    <string name="home_hero_empty_cta">新規キャンバス</string>
+    <string name="home_hero_empty_desc">下からよく使うサイズを選ぶかテンプレートを開いて最初の作品を始めましょう</string>
+    <string name="home_hero_empty_title">キャンバスは準備万端です</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="other">%1$d レイヤー</item>
+    </plurals>
+    <string name="home_hero_recent_switcher">最近の下書き</string>
+    <string name="home_quick_custom">カスタム</string>
+    <string name="home_quick_preset_a4">A4 縦</string>
+    <string name="home_quick_preset_animation">アニメーション</string>
+    <string name="home_quick_preset_landscape">16:9 横画面</string>
+    <string name="home_quick_preset_phone">スマホ壁紙</string>
+    <string name="home_quick_preset_square">1:1 アイコン</string>
+    <string name="home_quick_start_title">クイック作成</string>
+    <string name="home_quick_templates">テンプレート</string>
+    <string name="home_quote_refresh">次の名言</string>
+    <string name="home_shortcut_autosave_title">自動保存履歴</string>
+    <string name="home_studio_subtitle">キャンバスを開いてアイデアを描き出そう</string>
+    <string name="infinite_canvas_name">無限キャンバス</string>
+    <string-array name="dashboard_weekdays">
+        <item>月</item>
+        <item>水</item>
+        <item>金</item>
+        <item>日</item>
+    </string-array>
+    <string name="home_card_news_title">スタジオニュース</string>
+    <string name="home_news_pinned">ピン留め</string>
+    <string name="home_workspace_tip">ヒント</string>
+    <string name="home_workspace_title">3 つのワークスペース</string>
+    <string name="home_workspace_summary">ドッキング、フローティング、スタジオの中から描きやすい配置を選べます</string>
+    <string name="home_workspace_action">配置を選択</string>
+</resources>

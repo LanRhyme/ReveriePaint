@@ -25,11 +25,19 @@ internal class DesktopTiles(initial: FrameDisplay) {
     private var height = 0
     private var retry = false
 
+    fun clear() {
+        projection = null
+        frame = emptyList()
+        width = 0
+        height = 0
+        retry = false
+    }
+
     fun pick(x: Int, y: Int) = projection?.pick(x, y) ?: Core.pick(x, y)
 
     fun update(document: StudioDocument, view: FrameDisplay, full: Boolean = false): List<DisplayTile>? {
         val next = view.projection(document)?.let(::DesktopFrameProjection)
-        val tiles = render(document.width, document.height, full, next)
+        val tiles = render(document.width, document.height, full || (projection != null && next == null), next)
         settings = view
         projection = next
         return tiles

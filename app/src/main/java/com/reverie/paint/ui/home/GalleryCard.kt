@@ -9,22 +9,16 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -35,36 +29,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.home.*
 import com.reverie.paint.ui.components.surfaceRim
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
-import androidx.compose.ui.res.pluralStringResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.reverienook.revo.ui.liquidSheen
 
 // In-Memory LRU Cache for high-performance thumbnail rendering without disk jank
@@ -169,286 +159,85 @@ internal fun ArtworkThumbnailBox(
     modifier: Modifier = Modifier,
 ) {
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
-    val rawRatio = project.previewAspect(thumb?.width, thumb?.height).coerceIn(0.52f, 1.90f)
-    val thumbFade by animateFloatAsState(
-        targetValue = if (thumb != null) 1f else 0f,
-        animationSpec = Motion.exitTween(240),
-        label = "ThumbFade",
-    )
-
-    // 400ms 互叠合并倒计时进度环
-    val mergeProgress = remember { Animatable(0f) }
-    LaunchedEffect(isMergePending) {
-        if (isMergePending) {
-            mergeProgress.snapTo(0f)
-            mergeProgress.animateTo(1f, tween(400, easing = LinearEasing))
-        } else {
-            mergeProgress.snapTo(0f)
-        }
-    }
-
-    // 拖拽互叠合并提示脉冲光圈
-    val mergePulse by animateFloatAsState(
-        targetValue = if (isMergeTarget) 1.07f else 1.0f,
-        animationSpec = Motion.springSpec(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "MergePulse",
-    )
-
-    val isDark = colors.isDarkTheme()
-    val artShape = PaintCornerShape(Theme.corners.md)
-    val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
-    val backdropColor = if (thumb != null) {
-        if (isDark) colors.panelHi else Color.White
-    } else {
-        colors.panelHi
-    }
-    val obsidianBadgeBg = Color(0xFF141418).copy(alpha = 0.68f)
-    val obsidianBadgeBorder = Color.White.copy(alpha = 0.16f)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1f),
-        contentAlignment = Alignment.Center,
+    GalleryArtworkFrame(
+        thumb = thumb?.asImageBitmap(),
+        aspect = project.previewAspect(thumb?.width, thumb?.height),
+        cardRingWidth = cardRingWidth,
+        selectTint = selectTint,
+        isSelected = isSelected,
+        isSelectMode = isSelectMode,
+        isMergePending = isMergePending,
+        isMergeTarget = isMergeTarget,
+        colors = colors.homePalette(),
+        modifier = modifier,
+        thumbnailScale = project.thumbnailScale,
+        thumbnailFraction = project.thumbnailFraction,
+        rim = { shape, brush -> Modifier.surfaceRim(shape, brush) },
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize(0.92f)
-                .graphicsLayer {
-                    val pendingScale = if (isMergePending) 1f + 0.035f * mergeProgress.value else 1f
-                    val s = mergePulse * pendingScale
-                    scaleX = s
-                    scaleY = s
-                    if (isMergePending) {
-                        rotationZ = 3.5f * mergeProgress.value
-                    }
-                }
-                .aspectRatio(rawRatio, matchHeightConstraintsFirst = rawRatio < 1.0f)
-                .shadow(
-                    elevation = if (isMergeTarget) 16.dp else if (isDark) 10.dp else 8.dp,
-                    shape = artShape,
-                    spotColor = if (isMergeTarget) {
-                        colors.accent.copy(alpha = 0.45f)
-                    } else {
-                        Color.Black.copy(alpha = if (isDark) 0.42f else 0.16f)
-                    },
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.08f),
-                    clip = false,
-                )
-                .clip(artShape)
-                .liquidSheen(trigger = isSelected)
-                .background(backdropColor)
-                .then(
-                    if (isMergeTarget) {
-                        Modifier.border(2.5.dp, colors.accent, artShape)
-                    } else if (isMergePending) {
-                        Modifier.border(1.5.dp, colors.accent.copy(alpha = 0.45f + 0.45f * mergeProgress.value), artShape)
-                    } else if (cardRingWidth > 0.dp) {
-                        Modifier.border(cardRingWidth, colors.accent, artShape)
-                    } else {
-                        Modifier.surfaceRim(artShape, hairlineBrush)
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (thumb != null) {
-                Image(
-                    bitmap = thumb.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = project.thumbnailScale,
-                    modifier = Modifier
-                        .fillMaxSize(project.thumbnailFraction)
-                        .graphicsLayer {
-                            val settle = 0.985f + 0.015f * thumbFade
-                            alpha = thumbFade
-                            scaleX = settle
-                            scaleY = settle
-                        },
-                )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_canvas_tab),
-                        contentDescription = null,
-                        tint = colors.subText.copy(alpha = 0.45f),
-                        modifier = Modifier.size(32.dp),
+        val obsidianBadgeBg = Color(0xFF141418).copy(alpha = 0.68f)
+        val obsidianBadgeBorder = Color.White.copy(alpha = 0.16f)
+        if (project.isAutoSaved || project.isAnimation || project.isInfiniteCanvas) {
+            BoxWithConstraints(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(6.dp)) {
+                val hasType = project.isAnimation || project.isInfiniteCanvas
+                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val compactSave = dense || maxWidth < (if (hasType) 176.dp else 80.dp) * fontScale
+                if (project.isAutoSaved) {
+                    GalleryMicroBadge(
+                        text = stringResource(R.string.gallery_badge_autosave),
+                        iconRes = R.drawable.ic_save,
+                        containerColor = obsidianBadgeBg,
+                        contentColor = Color.White,
+                        borderColor = obsidianBadgeBorder,
+                        dense = compactSave,
+                        modifier = Modifier.align(Alignment.TopStart),
                     )
                 }
-            }
-
-            // 选中蒙层
-            Box(modifier = Modifier.fillMaxSize().background(selectTint))
-
-            if (project.isAutoSaved || project.isAnimation || project.isInfiniteCanvas) {
-                BoxWithConstraints(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(6.dp)) {
-                    val hasType = project.isAnimation || project.isInfiniteCanvas
-                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    val compactSave = dense || maxWidth < (if (hasType) 176.dp else 80.dp) * fontScale
-                    if (project.isAutoSaved) {
-                        GalleryMicroBadge(
-                            text = stringResource(R.string.gallery_badge_autosave),
-                            iconRes = R.drawable.ic_save,
-                            containerColor = obsidianBadgeBg,
-                            contentColor = Color.White,
-                            borderColor = obsidianBadgeBorder,
-                            dense = compactSave,
-                            modifier = Modifier.align(Alignment.TopStart),
-                        )
-                    }
-                    if (hasType) {
-                        val infinite = project.isInfiniteCanvas
-                        val available = if (project.isAutoSaved) maxWidth - 26.dp else maxWidth
-                        GalleryMicroBadge(
-                            text = stringResource(
-                                if (infinite) R.string.infinite_canvas_name else R.string.gallery_badge_anim,
-                            ),
-                            iconRes = if (infinite) R.drawable.ic_infinity else R.drawable.ic_clock,
-                            containerColor = obsidianBadgeBg,
-                            contentColor = Color.White,
-                            borderColor = obsidianBadgeBorder,
-                            dense = dense || available < (if (infinite) 96.dp else 56.dp) * fontScale,
-                            modifier = Modifier.align(Alignment.TopEnd),
-                        )
-                    }
-                }
-            }
-
-            // 底部左侧角标组合: 茶绘工程标识 / 画集封面角标
-            if (project.isCollab || isFolderCover) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (project.isCollab) {
-                        GalleryMicroBadge(
-                            text = stringResource(R.string.gallery_badge_collab),
-                            iconRes = R.drawable.ic_cloud,
-                            containerColor = colors.accent.copy(alpha = 0.94f),
-                            contentColor = colors.onAccent,
-                            borderColor = Color.White.copy(alpha = 0.18f),
-                            dense = dense,
-                        )
-                    }
-                    if (isFolderCover) {
-                        GalleryMicroBadge(
-                            text = stringResource(R.string.gallery_cover_badge),
-                            iconRes = R.drawable.ic_image,
-                            containerColor = obsidianBadgeBg,
-                            contentColor = Color.White,
-                            borderColor = obsidianBadgeBorder,
-                            dense = dense,
-                        )
-                    }
-                }
-            }
-
-            // 多选模式勾选角标 (贴合画框右下角)
-            CardSelectionBadge(
-                isSelectMode = isSelectMode,
-                isSelected = isSelected,
-                colors = colors,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(7.dp),
-            )
-        }
-
-        // 400ms 合并蓄力环形进度指示
-        AnimatedVisibility(
-            visible = isMergePending && !isMergeTarget,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                scaleIn(initialScale = 0.75f, animationSpec = Motion.enterSpring()) + fadeIn(Motion.exitTween(120))
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                fadeOut(Motion.exitTween(80))
-            },
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .shadow(8.dp, CircleShape, clip = false)
-                    .clip(CircleShape)
-                    .background(colors.panel.copy(alpha = 0.94f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                val trackColor = colors.accent.copy(alpha = 0.22f)
-                val arcColor = colors.accent
-                Canvas(modifier = Modifier.fillMaxSize().padding(3.5.dp)) {
-                    val strokeW = 2.5.dp.toPx()
-                    drawCircle(
-                        color = trackColor,
-                        style = Stroke(width = strokeW),
-                    )
-                    drawArc(
-                        color = arcColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * mergeProgress.value,
-                        useCenter = false,
-                        style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                if (hasType) {
+                    val infinite = project.isInfiniteCanvas
+                    val available = if (project.isAutoSaved) maxWidth - 26.dp else maxWidth
+                    GalleryMicroBadge(
+                        text = stringResource(
+                            if (infinite) R.string.infinite_canvas_name else R.string.gallery_badge_anim,
+                        ),
+                        iconRes = if (infinite) R.drawable.ic_infinity else R.drawable.ic_clock,
+                        containerColor = obsidianBadgeBg,
+                        contentColor = Color.White,
+                        borderColor = obsidianBadgeBorder,
+                        dense = dense || available < (if (infinite) 96.dp else 56.dp) * fontScale,
+                        modifier = Modifier.align(Alignment.TopEnd),
                     )
                 }
-                Icon(
-                    painter = painterResource(R.drawable.ic_folder_plus),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
 
-        // 互叠合成新画集浮动提示徽章
-        AnimatedVisibility(
-            visible = isMergeTarget,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                scaleIn(
-                    Motion.springSpec(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                    initialScale = 0.8f,
-                ) + fadeIn(Motion.exitTween(140))
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                scaleOut(Motion.exitTween(120), targetScale = 0.9f) + fadeOut(Motion.exitTween(100))
-            },
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            Row(
+        // 底部左侧角标组合: 茶绘工程标识 / 画集封面角标
+        if (project.isCollab || isFolderCover) {
+            Column(
                 modifier = Modifier
-                    .shadow(10.dp, CircleShape, clip = false)
-                    .clip(CircleShape)
-                    .background(colors.panel.copy(alpha = 0.96f))
-                    .border(0.75.dp, studioHairlineBrush(colors), CircleShape)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_folder_plus),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(R.string.gallery_drag_merge_stack),
-                    color = colors.text,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                if (project.isCollab) {
+                    GalleryMicroBadge(
+                        text = stringResource(R.string.gallery_badge_collab),
+                        iconRes = R.drawable.ic_cloud,
+                        containerColor = colors.accent.copy(alpha = 0.94f),
+                        contentColor = colors.onAccent,
+                        borderColor = Color.White.copy(alpha = 0.18f),
+                        dense = dense,
+                    )
+                }
+                if (isFolderCover) {
+                    GalleryMicroBadge(
+                        text = stringResource(R.string.gallery_cover_badge),
+                        iconRes = R.drawable.ic_image,
+                        containerColor = obsidianBadgeBg,
+                        contentColor = Color.White,
+                        borderColor = obsidianBadgeBorder,
+                        dense = dense,
+                    )
+                }
             }
         }
     }
@@ -662,10 +451,10 @@ internal fun FolderThumbnailBox(
             }
 
             // 多选模式勾选角标 (贴合顶层主封面右下角)
-            CardSelectionBadge(
+            GallerySelectionBadge(
                 isSelectMode = isSelectMode,
                 isSelected = isSelected,
-                colors = colors,
+                colors = colors.homePalette(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(6.dp),
@@ -736,118 +525,38 @@ internal fun CardMetaSection(
     val hoursAgoFormat = stringResource(R.string.gallery_time_hours_ago)
     val daysAgoFormat = stringResource(R.string.gallery_time_days_ago)
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(if (dense) 6.dp else 9.dp))
-
-        // 标题行: 点击弹出重命名对话框
-        Box(
-            modifier = Modifier
-                .clip(Theme.cornerShape(6.dp))
-                .combinedClickable(
-                    enabled = true,
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = onRenameClick,
-                    onLongClick = onLongClick,
-                )
-                .padding(horizontal = if (dense) 2.dp else 6.dp, vertical = 1.5.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = project.name,
-                color = colors.text,
-                fontSize = if (dense) 12.sp else 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    val secondaryMeta = when {
+        project.strokeCount > 0 -> pluralStringResource(R.plurals.gallery_stroke_count, project.strokeCount, project.strokeCount)
+        project.lastModified > 0L -> remember(project.lastModified, justNowLabel) {
+            formatRelativeModifiedTime(
+                timestampMs = project.lastModified,
+                justNow = justNowLabel,
+                minsFormat = minsAgoFormat,
+                hoursFormat = hoursAgoFormat,
+                daysFormat = daysAgoFormat,
             )
         }
-
-        // 副标题行: 居中展示尺寸、笔画或相对时间 / 自动保存状态 / 画集作品数 (可由右上角菜单切换显隐)
-        AnimatedVisibility(
-            visible = showDetails,
-            enter = Motion.expandEnter(),
-            exit = Motion.collapseExit(),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(2.dp))
-
-                val metaFontSize = if (dense) 10.sp else 11.sp
-                val autoSavedText = stringResource(R.string.gallery_status_autosave)
-                val dimenFormat = stringResource(R.string.gallery_dimen_px)
-                val dimenText = remember(project.width, project.height, project.isFolder, dimenFormat) {
-                    if (!project.isFolder && project.width > 0 && project.height > 0) {
-                        String.format(Locale.getDefault(), dimenFormat, project.width, project.height)
-                    } else {
-                        null
-                    }
-                }
-
-                if (project.isFolder) {
-                    Text(
-                        text = pluralStringResource(R.plurals.gallery_stack_artworks_count, project.items.size, project.items.size),
-                        color = colors.subText.copy(alpha = 0.82f),
-                        fontSize = metaFontSize,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else if (project.isAutoSaved) {
-                    val info = if (dimenText != null) "$dimenText · $autoSavedText" else autoSavedText
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(colors.accent),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = info,
-                            color = colors.accent,
-                            fontSize = metaFontSize,
-                            fontWeight = FontWeight.Medium,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
-                    val secondaryMeta = when {
-                        project.strokeCount > 0 -> pluralStringResource(R.plurals.gallery_stroke_count, project.strokeCount, project.strokeCount)
-                        project.lastModified > 0L -> remember(project.lastModified, justNowLabel) {
-                            formatRelativeModifiedTime(
-                                timestampMs = project.lastModified,
-                                justNow = justNowLabel,
-                                minsFormat = minsAgoFormat,
-                                hoursFormat = hoursAgoFormat,
-                                daysFormat = daysAgoFormat,
-                            )
-                        }
-                        else -> null
-                    }
-                    val metaLine = listOfNotNull(dimenText, secondaryMeta).joinToString(" · ")
-                    if (metaLine.isNotEmpty()) {
-                        Text(
-                            text = metaLine,
-                            color = colors.subText.copy(alpha = 0.80f),
-                            fontSize = metaFontSize,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
+        else -> null
     }
+    val count = project.items.size
+    GalleryMetadata(
+        title = project.name,
+        colors = colors.homePalette(),
+        dimensions = if (!project.isFolder && project.width > 0 && project.height > 0) {
+            stringResource(R.string.gallery_dimen_px, project.width, project.height)
+        } else null,
+        subtitle = when {
+            project.isFolder -> pluralStringResource(R.plurals.gallery_stack_artworks_count, count, count)
+            project.isAutoSaved -> stringResource(R.string.gallery_status_autosave)
+            else -> secondaryMeta
+        },
+        autoSaved = project.isAutoSaved && !project.isFolder,
+        showDetails = showDetails,
+        dense = dense,
+        modifier = modifier,
+        onTitleClick = onRenameClick,
+        onLongClick = onLongClick,
+    )
 }
 
 private fun formatRelativeModifiedTime(

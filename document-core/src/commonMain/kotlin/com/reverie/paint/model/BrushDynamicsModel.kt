@@ -4,9 +4,7 @@
 
 package com.reverie.paint.model
 
-import com.reverie.paint.R
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * 曲线控制点，范围严格归一化于 [0.0, 1.0]
@@ -31,13 +29,13 @@ data class CurvePoint(
 /**
  * 常用曲线预设模板
  */
-enum class CurvePreset(val titleRes: Int) {
-    LINEAR(R.string.brush_curve_preset_linear),
-    SOFT(R.string.brush_curve_preset_soft),
-    HARD(R.string.brush_curve_preset_hard),
-    S_CURVE(R.string.brush_curve_preset_scurve),
-    PEAK(R.string.brush_curve_preset_peak),
-    STEPS(R.string.brush_curve_preset_steps);
+enum class CurvePreset {
+    LINEAR,
+    SOFT,
+    HARD,
+    S_CURVE,
+    PEAK,
+    STEPS;
 
     fun createPoints(): List<CurvePoint> = when (this) {
         LINEAR -> listOf(CurvePoint(0f, 0f), CurvePoint(1f, 1f))
@@ -78,24 +76,22 @@ enum class CurvePreset(val titleRes: Int) {
  */
 enum class BrushSensor(
     val id: String,
-    val titleRes: Int,
-    val iconRes: Int,
 ) {
-    PRESSURE("pressure", R.string.brush_sensor_pressure, R.drawable.ic_hand),
-    SPEED("speed", R.string.brush_sensor_speed, R.drawable.ic_line),
-    DRAWING_ANGLE("drawingangle", R.string.brush_sensor_drawingangle, R.drawable.ic_rotate_cw),
-    TILT_ELEVATION("declination", R.string.brush_sensor_tilt_elevation, R.drawable.ic_pencil),
-    TILT_DIRECTION("ascension", R.string.brush_sensor_tilt_direction, R.drawable.ic_rotate_ccw),
-    TILT_X("xtilt", R.string.brush_sensor_tilt_x, R.drawable.ic_flip_h),
-    TILT_Y("ytilt", R.string.brush_sensor_tilt_y, R.drawable.ic_flip_v),
-    ROTATION("rotation", R.string.brush_sensor_rotation, R.drawable.ic_refresh),
-    TANGENTIAL_PRESSURE("tangentialpressure", R.string.brush_sensor_tangential_pressure, R.drawable.ic_sliders),
-    FADE("fade", R.string.brush_sensor_fade, R.drawable.ic_droplet),
-    DISTANCE("distance", R.string.brush_sensor_distance, R.drawable.ic_repeat_loop),
-    TIME("time", R.string.brush_sensor_time, R.drawable.ic_clock),
-    FUZZY("fuzzy", R.string.brush_sensor_fuzzy, R.drawable.ic_grid),
-    FUZZY_STROKE("fuzzystroke", R.string.brush_sensor_fuzzy_stroke, R.drawable.ic_grid),
-    PERSPECTIVE("perspective", R.string.brush_sensor_perspective, R.drawable.ic_grid);
+    PRESSURE("pressure"),
+    SPEED("speed"),
+    DRAWING_ANGLE("drawingangle"),
+    TILT_ELEVATION("declination"),
+    TILT_DIRECTION("ascension"),
+    TILT_X("xtilt"),
+    TILT_Y("ytilt"),
+    ROTATION("rotation"),
+    TANGENTIAL_PRESSURE("tangentialpressure"),
+    FADE("fade"),
+    DISTANCE("distance"),
+    TIME("time"),
+    FUZZY("fuzzy"),
+    FUZZY_STROKE("fuzzystroke"),
+    PERSPECTIVE("perspective");
 
     companion object {
         fun fromId(id: String): BrushSensor {
@@ -140,9 +136,13 @@ data class DynamicOptionConfig(
     fun toKritaCurveString(): String {
         if (points.isEmpty()) return "0,0;1,1;"
         val sorted = points.sortedBy { it.x }
+        fun fixed(value: Float): String {
+            val scaled = (value.toDouble() * 1000).roundToInt()
+            return "${scaled / 1000}.${(scaled % 1000).toString().padStart(3, '0')}"
+        }
         val sb = StringBuilder()
         for (pt in sorted) {
-            sb.append(String.format(java.util.Locale.US, "%.3f,%.3f;", pt.x, pt.y))
+            sb.append(fixed(pt.x)).append(',').append(fixed(pt.y)).append(';')
         }
         return sb.toString()
     }

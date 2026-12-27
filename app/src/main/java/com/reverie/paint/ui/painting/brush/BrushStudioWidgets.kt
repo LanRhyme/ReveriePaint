@@ -4,68 +4,31 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
-import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import com.reverie.paint.ui.theme.PaintCornerShape
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.TextUnit
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.systemHoverIcon
-import dev.chrisbanes.haze.HazeState
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.*
 import top.reverienook.revo.ui.RevoSegmentedBar
-import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 @Composable
@@ -120,45 +83,6 @@ internal fun StudioGated(reason: String?, textSub: Color, content: @Composable (
                     },
             )
         }
-    }
-}
-
-@Composable
-internal fun StudioSwitchItem(
-    label: String,
-    checked: Boolean,
-    textMain: Color = RevoTheme.colors.text,
-    subtitle: String? = null,
-    labelFontSize: TextUnit = 13.sp,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .noRippleClickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(label, color = textMain, fontSize = labelFontSize)
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    color = RevoTheme.colors.subText,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        RevoSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
     }
 }
 

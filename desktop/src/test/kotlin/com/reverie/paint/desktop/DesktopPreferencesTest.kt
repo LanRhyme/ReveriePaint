@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.PresetDynamics
+import com.reverie.paint.studio.create.CanvasPresetItem
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.ui.graphics.Color
@@ -33,6 +35,44 @@ import kotlin.test.*
 class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
+
+    @Test fun homeRemembersOnlyExplicitProjectsAndRestoresGalleryLayoutAndPresetEdits() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        assertEquals(0, state.homeEntry)
+        assertTrue(state.studio)
+        state.homeEntry = 2
+        state.autoSaveEnabled = false
+        state.autoSaveIntervalMinutes = 15
+        val files = (0..9).map { root.resolve("$it 🎨.ora").apply { writeText("test") } }
+        files.forEach(prefs::rememberProject)
+        prefs.rememberProject(files[4])
+        prefs.forgetProjects(setOf(files[8].path))
+        assertTrue(files[8].exists())
+        prefs.cardOrder = listOf("hero", "rhythm")
+        prefs.galleryOptions.sort = "NAME"
+        prefs.galleryOptions.cardSize = "LARGE"
+        prefs.galleryOptions.showMeta = false
+        prefs.canvasPresets = listOf(CanvasPresetItem(name = "Print", width = 510, height = 512, defaultPpi = 240))
+        state.presets.active = StudioPreset("paint.kpp", 1f, 0f, 0f, dynamics = PresetDynamics.restore("mask=1"))
+        prefs.save(state)
+        val restored = StudioState()
+        val next = DesktopPreferences(root).apply { restore(restored) }
+        assertEquals(2, restored.homeEntry)
+        assertFalse(restored.autoSaveEnabled)
+        assertEquals(15, restored.autoSaveIntervalMinutes)
+        assertEquals("mask=1", restored.presets.active?.dynamics?.encoded)
+        assertEquals(prefs.cardOrder, next.cardOrder)
+        assertEquals("LARGE", next.galleryOptions.cardSize)
+        assertEquals("NAME", next.galleryOptions.sort)
+        assertFalse(next.galleryOptions.showMeta)
+        assertEquals(9, next.gallery.size)
+        assertEquals(files[4], next.gallery.first())
+        assertFalse(files[8] in next.gallery)
+        assertEquals(240, next.canvasPresets.single().defaultPpi)
+        assertEquals(0, maxCanvasLayers(Int.MAX_VALUE, Int.MAX_VALUE))
+        assertEquals(4, maxCanvasLayers(4096, 4096))
+    }
 
     @Test fun editorSettingsSurviveRestartAndInvalidShapesNeverEnableAnUnsupportedColorModel() {
         val prefs = DesktopPreferences(root)

@@ -1,0 +1,43 @@
+<resources>
+    <string name="auto_save_history_title">Recent Auto-save History</string>
+    <string name="book3d_open">3D Flip View</string>
+    <string name="common_done">Done</string>
+    <string name="common_import">Import</string>
+    <string name="common_more">More</string>
+    <string name="common_search">Search</string>
+    <string name="gallery_card_size_compact">Small</string>
+    <string name="gallery_card_size_large">Large</string>
+    <string name="gallery_card_size_standard">Medium</string>
+    <string name="gallery_card_size_title">Card Size</string>
+    <string name="gallery_deselect_all">Deselect All</string>
+    <string name="gallery_drag_merge_stack">Drop to merge into new stack</string>
+    <string name="gallery_empty_clear_search">Clear Search</string>
+    <string name="gallery_empty_main_desc">Tap the "+" button below to create a canvas or import image</string>
+    <string name="gallery_empty_main_title">Create your first artwork</string>
+    <string name="gallery_empty_search_desc">Try searching with different keywords</string>
+    <string name="gallery_empty_search_title">No matching artworks</string>
+    <string name="gallery_empty_stack_desc">Long press external artwork and choose "Move to Stack"</string>
+    <string name="gallery_empty_stack_title">No artworks in stack</string>
+    <string name="gallery_new_stack">New Stack</string>
+    <string name="gallery_refresh">Refresh</string>
+    <string name="gallery_search_hint">Search artworks...</string>
+    <string name="gallery_select">Select</string>
+    <string name="gallery_select_all">Select All</string>
+    <string name="gallery_selected_count">%1$d selected</string>
+    <string name="gallery_show_card_meta">Show Details</string>
+    <string name="gallery_sort_modified">Recently Modified</string>
+    <string name="gallery_sort_name">Name</string>
+    <string name="gallery_sort_strokes">Most Strokes</string>
+    <string name="gallery_sort_title">Sort by</string>
+    <string name="gallery_time_days_ago">%1$dd ago</string>
+    <string name="gallery_time_hours_ago">%1$dh ago</string>
+    <string name="gallery_time_just_now">Just now</string>
+    <string name="gallery_time_minutes_ago">%1$dm ago</string>
+    <string name="gallery_remove_index">Remove from gallery</string>
+    <string name="gallery_remove_index_desc">Remove these entries from the gallery? The original files will stay on your device.</string>
+    <string name="gallery_dimensions">%1$d × %2$d</string>
+    <plurals name="gallery_stroke_count">
+        <item quantity="one">%1$d stroke</item>
+        <item quantity="other">%1$d strokes</item>
+    </plurals>
+</resources>

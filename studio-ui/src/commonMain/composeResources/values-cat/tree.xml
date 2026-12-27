@@ -1,0 +1,8 @@
+<resources>
+    <string name="layer_default_fill">填充图层</string>
+    <string name="layer_default_group">图层组</string>
+    <string name="layer_op_move_into_group">挪进图层组</string>
+    <string name="layer_op_move_out_group">挪出图层组</string>
+    <string name="layer_op_rasterize">栅格化为普通图层</string>
+    <string name="layer_type_fill">填充图层</string>
+</resources>

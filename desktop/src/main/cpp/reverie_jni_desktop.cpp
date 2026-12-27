@@ -21,6 +21,8 @@ constexpr int Visible = 1 << 8;
 constexpr int Locked = 1 << 9;
 constexpr int AlphaLocked = 1 << 10;
 constexpr int BlendShift = 11;
+constexpr int KindShift = 16;
+constexpr int DepthShift = 20;
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
 
 // Edits prepare their data before committing. Report any native exception
@@ -35,12 +37,13 @@ jboolean edit(Work work) noexcept
     }
 }
 
+template<int Limit = MaxNameLength>
 bool readName(JNIEnv *env, jstring name, std::u16string &out)
 {
     if (!name) return false;
     const jsize count = env->GetStringLength(name);
-    if (count > MaxNameLength) return false;
-    jchar value[MaxNameLength];
+    if (count > Limit) return false;
+    jchar value[Limit];
     env->GetStringRegion(name, 0, count, value);
     if (env->ExceptionCheck()) return false;
     out.assign(value, value + count);
@@ -163,33 +166,48 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 }
 
 JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
-                                   jintArray flags, jobjectArray pixels, jint active)
+                                   jintArray flags, jobjectArray pixels, jint active, jintArray arguments)
 {
-    if (!names || !flags || !pixels) return JNI_FALSE;
+    if (!names || !flags || !pixels || !arguments) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
-        env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count) return JNI_FALSE;
+        env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
+        env->GetArrayLength(arguments) != count) return JNI_FALSE;
     return edit([&] {
         Document next;
         next.width = w;
         next.height = h;
         next.active = active;
-        jint attrs[MaxLayers];
+        jint attrs[MaxLayers], args[MaxLayers];
         env->GetIntArrayRegion(flags, 0, count, attrs);
         if (env->ExceptionCheck()) return false;
+        env->GetIntArrayRegion(arguments, 0, count, args);
+        if (env->ExceptionCheck()) return false;
         for (int i = 0; i < count; ++i) {
+            const auto kind = LayerKind((attrs[i] >> KindShift) & 15);
+            const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
+            const int depth = attrs[i] >> DepthShift;
+            if (kind > LayerKind::Clone || blend >= BlendMode::Count || depth < 0 || depth > MaxDepth ||
+                ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
             auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
             if (!name) return false;
             std::u16string text;
             if (!readName(env, name, text)) return false;
             env->DeleteLocalRef(name);
             auto plane = static_cast<jintArray>(env->GetObjectArrayElement(pixels, i));
-            auto image = importArgb(env, plane, w, h);
-            if (!image) return false;
+            if (!plane) return false;
+            std::shared_ptr<Raster> image;
+            if (kind == LayerKind::Paint) {
+                image = importArgb(env, plane, w, h);
+                if (!image) return false;
+            } else if (env->GetArrayLength(plane) != 0) {
+                return false;
+            }
             env->DeleteLocalRef(plane);
             next.layers.push_back({0, std::move(text), (attrs[i] & Visible) != 0, (attrs[i] & Locked) != 0,
-                                   attrs[i] & 255, std::move(image), BlendMode(attrs[i] >> BlendShift),
-                                   (attrs[i] & AlphaLocked) != 0});
+                                   attrs[i] & 255, std::move(image), blend, (attrs[i] & AlphaLocked) != 0,
+                                   kind, depth, kind == LayerKind::Fill ? Pixel(args[i]) : 0,
+                                   kind == LayerKind::Clone ? args[i] : 0});
         }
         return g_core.replace(std::move(next));
     });
@@ -198,7 +216,7 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
 JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
 {
     const auto &doc = g_core.document();
-    jlong values[10 + MaxLayers * 2] = {
+    jlong values[10 + MaxLayers * 3] = {
         doc.width, doc.height, doc.active, doc.revision, g_core.canUndo(), g_core.canRedo(),
         doc.selection.x, doc.selection.y, doc.selection.w, doc.selection.h
     };
@@ -206,7 +224,9 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
     for (const auto &layer : doc.layers) {
         values[count++] = layer.id;
         values[count++] = layer.opacity | (layer.visible ? Visible : 0) | (layer.locked ? Locked : 0) |
-                          (layer.alphaLocked ? AlphaLocked : 0) | (int(layer.blendMode) << BlendShift);
+                          (layer.alphaLocked ? AlphaLocked : 0) | (int(layer.blendMode) << BlendShift) |
+                          (int(layer.kind) << KindShift) | (layer.depth << DepthShift);
+        values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.fill);
     }
     auto array = env->NewLongArray(count);
     if (array) env->SetLongArrayRegion(array, 0, count, values);
@@ -263,6 +283,14 @@ JNIEXPORT jboolean BRIDGE(removeLayer)(JNIEnv *, jobject, jint index)
 JNIEXPORT jboolean BRIDGE(moveLayer)(JNIEnv *, jobject, jint from, jint to)
 {
     return edit([&] { return g_core.moveLayer(from, to); });
+}
+
+JNIEXPORT jboolean BRIDGE(changeNode)(JNIEnv *env, jobject, jint index, jint action, jint value, jstring name)
+{
+    return edit([&] {
+        std::u16string text;
+        return readName(env, name, text) && g_core.changeNode(index, NodeAction(action), value, std::move(text));
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(selectLayer)(JNIEnv *, jobject, jint index)
@@ -450,6 +478,31 @@ JNIEXPORT jfloatArray BRIDGE(loadKritaPreset)(JNIEnv *env, jobject, jstring file
 #else
     (void)env; (void)filename;
     return nullptr;
+#endif
+}
+
+JNIEXPORT jstring BRIDGE(presetDynamics)(JNIEnv *env, jobject)
+{
+#ifdef REVERIE_KRITA
+    std::u16string config;
+    if (!edit([&] { config = g_core.presetDynamics(); return config.size() <= 32768; })) return nullptr;
+    return env->NewString(reinterpret_cast<const jchar *>(config.data()), jsize(config.size()));
+#else
+    (void)env;
+    return nullptr;
+#endif
+}
+
+JNIEXPORT jboolean BRIDGE(setPresetDynamics)(JNIEnv *env, jobject, jstring config)
+{
+#ifdef REVERIE_KRITA
+    return edit([&] {
+        std::u16string text;
+        return readName<32768>(env, config, text) && g_core.setPresetDynamics(text);
+    });
+#else
+    (void)env; (void)config;
+    return false;
 #endif
 }
 

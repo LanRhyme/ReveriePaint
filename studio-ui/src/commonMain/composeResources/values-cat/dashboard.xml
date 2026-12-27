@@ -1,0 +1,56 @@
+<resources>
+    <string name="home_card_continue_title">熱乎畫架</string>
+    <string name="home_card_quick_canvas_title">一爪開畫</string>
+    <string name="home_card_quote_title">今日貓語錄</string>
+    <string name="home_card_rhythm_title">創作節律格子</string>
+    <string name="home_card_shortcuts_title">貓窩捷徑</string>
+    <string name="home_customize_reset">恢復原狀</string>
+    <string name="home_default_artist_name">畫師喵</string>
+    <string name="home_edit_done">排好囉</string>
+    <string name="home_edit_drag_hint">按住卡片拖動排隊，或點底下紙箱添回主頁喵</string>
+    <string name="home_edit_hidden_tray">收在紙箱裡的卡片 · 點了放出來</string>
+    <string name="home_edit_hide_card">先收進紙箱</string>
+    <string name="home_edit_layout">排卡片</string>
+    <string name="home_greeting_afternoon">午安呀，%1$s 喵</string>
+    <string name="home_greeting_evening">晚上好呀，%1$s 喵</string>
+    <string name="home_greeting_late_night">夜深囉還沒睡嗎，%1$s 喵</string>
+    <string name="home_greeting_morning">早安呀，%1$s 喵</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="other">近 %1$d 週 · 勤奮 %2$d 天</item>
+    </plurals>
+    <string name="home_heatmap_title">踩奶創作節律</string>
+    <string name="home_heatmap_total_strokes">共拍了 %1$s 筆</string>
+    <string name="home_heatmap_view_all">看全部統計</string>
+    <string name="home_hero_continue">繼續揮爪作畫</string>
+    <string name="home_hero_empty_cta">馬上開畫</string>
+    <string name="home_hero_empty_desc">點下面挑張常用尺寸馬上開工，或去範本庫找靈感喵</string>
+    <string name="home_hero_empty_title">畫架鋪好軟墊啦喵</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="other">%1$d 層</item>
+    </plurals>
+    <string name="home_hero_recent_switcher">最近畫稿</string>
+    <string name="home_quick_custom">自己量尺寸</string>
+    <string name="home_quick_preset_a4">A4 直紙</string>
+    <string name="home_quick_preset_animation">動動畫布</string>
+    <string name="home_quick_preset_landscape">16:9 寬景</string>
+    <string name="home_quick_preset_phone">手機桌布</string>
+    <string name="home_quick_preset_square">1:1 頭像</string>
+    <string name="home_quick_start_title">一爪開畫</string>
+    <string name="home_quick_templates">範本紙盒</string>
+    <string name="home_quote_refresh">換一句喵</string>
+    <string name="home_shortcut_autosave_title">自動存糧歷史</string>
+    <string name="home_studio_subtitle">跳上畫桌，繼續踩踩今天的好點子喵</string>
+    <string name="infinite_canvas_name">无限画布</string>
+    <string-array name="dashboard_weekdays">
+        <item>一</item>
+        <item>三</item>
+        <item>五</item>
+        <item>日</item>
+    </string-array>
+    <string name="home_card_news_title">貓窩小報</string>
+    <string name="home_news_pinned">釘起來</string>
+    <string name="home_workspace_tip">提示喵</string>
+    <string name="home_workspace_title">三种工作区布局</string>
+    <string name="home_workspace_summary">试试贴边布局、自由悬浮模式和专业工作区，挑一个顺爪的布局喵</string>
+    <string name="home_workspace_action">选择布局</string>
+</resources>

@@ -188,10 +188,14 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     next.width = width;
     next.height = height;
     if (nearest) {
-        for (auto &layer : next.layers) layer.image = scaleNearest(*layer.image, width, height);
+        for (auto &layer : next.layers) {
+            if (layer.kind == LayerKind::Paint) layer.image = scaleNearest(*layer.image, width, height);
+        }
     } else {
         const Axis horizontal(m_current.width, width), vertical(m_current.height, height);
-        for (auto &layer : next.layers) layer.image = scaleSmooth(*layer.image, horizontal, vertical);
+        for (auto &layer : next.layers) {
+            if (layer.kind == LayerKind::Paint) layer.image = scaleSmooth(*layer.image, horizontal, vertical);
+        }
     }
     // Retain every pixel touched by the old selection, including subpixel edges.
     const auto rect = m_current.selection;
@@ -222,6 +226,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     const auto overlap = translateAndClip(old, width, height, offsetX, offsetY);
     Pixel input[MaxSide], output[MaxSide]{};
     for (auto &layer : next.layers) {
+        if (layer.kind != LayerKind::Paint) continue;
         auto image = std::make_shared<Raster>(width, height);
         for (int y = overlap.y; y < overlap.y + overlap.h; ++y) {
             layer.image->readRow(y - offsetY, input);

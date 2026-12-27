@@ -18,9 +18,10 @@ internal fun exportPsd(file: File, dpi: Int? = null) = fileIO(FileError.WRITE) {
     if (!file.extension.equals("psd", ignoreCase = true)) fail(FileError.EXTENSION)
     checkPsdTarget(file)
     val info = Core.info()
+    if (info.layers.any { !it.node.paint }) fail(FileError.PSD_FEATURES)
     checkCanvas(info.width, info.height, info.layers.size)
     val layers = info.layers.map {
-        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked)
+        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
     val document = RasterDocument(info.width, info.height, layers, info.active)
     atomicWrite(file) { out ->

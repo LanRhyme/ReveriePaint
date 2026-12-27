@@ -4,31 +4,23 @@
 
 package com.reverie.paint.ui.home
 
-import androidx.compose.animation.animateColorAsState
+import com.reverie.paint.studio.home.SettingsSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
-import top.reverienook.revo.ui.RevoTheme
 
 /**
  * 计算连体卡片分组的各子项形状 (对齐关于页面与现代移动端卡片规范)
@@ -51,23 +43,7 @@ fun settingGroupShape(
 /** 分类分组标题 (莫兰迪强调色) */
 @Composable
 internal fun SettingCategoryTitle(title: String) {
-    val colors = RevoTheme.colors
-    val anchors = LocalSettingsAnchors.current
-    val titleColor by animateColorAsState(
-        targetValue = if (SettingsFocus.highlightTitle == title) colors.text else colors.accent,
-        animationSpec = RevoTheme.motion.colorSpec(),
-        label = "settingCategoryHighlight",
-    )
-    Text(
-        text = title,
-        color = titleColor,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier
-            .onGloballyPositioned { anchors?.register(title, it) }
-            .padding(start = 6.dp, top = 18.dp, bottom = 8.dp),
-    )
+    SettingsSection(title)
 }
 
 /** 连体卡片垂直排布容器 (统一 3dp 间隙) */

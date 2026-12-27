@@ -1,0 +1,67 @@
+<resources>
+    <string name="beta_badge">Beta</string>
+    <string name="home_card_continue_title">Continue Painting</string>
+    <string name="home_card_quick_canvas_title">Quick Canvas</string>
+    <string name="home_card_quote_title">Daily Quote</string>
+    <string name="home_card_rhythm_title">Creation Rhythm</string>
+    <string name="home_card_shortcuts_title">Studio Shortcuts</string>
+    <string name="home_customize_reset">Reset</string>
+    <string name="home_default_artist_name">Artist</string>
+    <string name="home_edit_done">Done</string>
+    <string name="home_edit_drag_hint">Drag cards freely to reorder, or tap + below to add more</string>
+    <string name="home_edit_hidden_tray">Hidden cards · tap to add</string>
+    <string name="home_edit_hide_card">Hide card</string>
+    <string name="home_edit_layout">Edit</string>
+    <string name="home_greeting_afternoon">Good afternoon, %1$s</string>
+    <string name="home_greeting_evening">Good evening, %1$s</string>
+    <string name="home_greeting_late_night">Still creating late, %1$s</string>
+    <string name="home_greeting_morning">Good morning, %1$s</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="one">Last %1$d week · %2$d active days</item>
+        <item quantity="other">Last %1$d weeks · %2$d active days</item>
+    </plurals>
+    <string name="home_heatmap_title">Creation Rhythm</string>
+    <string name="home_heatmap_total_strokes">%1$s strokes</string>
+    <string name="home_heatmap_view_all">Details</string>
+    <string name="home_hero_continue">Continue Painting</string>
+    <string name="home_hero_empty_cta">New Canvas</string>
+    <string name="home_hero_empty_desc">Pick a quick canvas size below or explore templates to start your first piece</string>
+    <string name="home_hero_empty_title">Blank Easel Awaits</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="one">%1$d layer</item>
+        <item quantity="other">%1$d layers</item>
+    </plurals>
+    <string name="home_hero_recent_switcher">Recent Canvases</string>
+    <string name="home_quick_custom">Custom</string>
+    <string name="home_quick_preset_a4">A4 Vertical</string>
+    <string name="home_quick_preset_animation">Animation</string>
+    <string name="home_quick_preset_landscape">16:9 Scene</string>
+    <string name="home_quick_preset_phone">Wallpaper</string>
+    <string name="home_quick_preset_square">1:1 Avatar</string>
+    <string name="home_quick_start_title">Quick Canvas</string>
+    <string name="home_quick_templates">Templates</string>
+    <string name="home_quote_refresh">Next quote</string>
+    <string name="home_shortcut_autosave_title">Auto-Save History</string>
+    <string name="home_studio_subtitle">Ready to bring a new idea to life</string>
+    <string name="infinite_canvas_name">Infinite canvas</string>
+    <string-array name="dashboard_weekdays">
+        <item>M</item>
+        <item>W</item>
+        <item>F</item>
+        <item>S</item>
+    </string-array>
+    <string-array name="dashboard_quotes">
+        <item>Not all those who wander are lost.|J.R.R. Tolkien</item>
+        <item>Simplicity is the ultimate sophistication.|Leonardo da Vinci</item>
+        <item>Stay hungry, stay foolish.|Stewart Brand</item>
+        <item>We are what we repeatedly do. Excellence, then, is not an act, but a habit.|Will Durant</item>
+        <item>What you seek is seeking you.|Rumi</item>
+        <item>Every moment is a fresh beginning.|T.S. Eliot</item>
+    </string-array>
+    <string name="home_card_news_title">Studio News</string>
+    <string name="home_news_pinned">Pinned</string>
+    <string name="home_workspace_tip">Tip</string>
+    <string name="home_workspace_title">Three workspace layouts</string>
+    <string name="home_workspace_summary">Switch between docked panels, floating tools and the studio workspace.</string>
+    <string name="home_workspace_action">Choose layout</string>
+</resources>

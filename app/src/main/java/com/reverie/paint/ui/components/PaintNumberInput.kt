@@ -1,32 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.QuickSliderInput
-import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.studio.PaintNumberPad
 import top.reverienook.revo.ui.RevoTheme
 
-internal data class NumberInputSpec(
-    val text: String,
-    val range: ClosedFloatingPointRange<Double>,
-    val decimals: Int = 0,
-    val unit: String = "",
-    val brushPreview: Boolean = false,
-)
+internal typealias NumberInputSpec = com.reverie.paint.studio.NumberInputSpec
 
 @Composable
 internal fun PaintNumberField(
@@ -37,23 +26,7 @@ internal fun PaintNumberField(
     filled: Boolean = false,
     onConfirm: (Double) -> Unit,
 ) {
-    val colors = RevoTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val surface = if (filled) {
-        Modifier.clip(PaintCornerShape(RevoTheme.corners.md)).background(colors.panelHi)
-    } else Modifier
-    Box(
-        modifier.then(surface)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.common_edit)) { open = true }
-            .then(if (filled) Modifier.padding(horizontal = 8.dp, vertical = 5.dp) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(display, color = colors.accent, fontWeight = FontWeight.SemiBold, fontSize = fontSize, maxLines = 1)
-        PaintNumberPad(spec, open, { open = false }) {
-            open = false
-            onConfirm(it)
-        }
-    }
+    com.reverie.paint.studio.PaintNumberField(spec, modifier, display, fontSize, filled, onConfirm)
 }
 
 @Composable

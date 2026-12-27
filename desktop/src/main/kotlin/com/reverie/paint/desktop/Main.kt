@@ -6,13 +6,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import com.reverie.paint.desktop.files.archiveCodec
 import com.reverie.paint.studio.*
+import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
@@ -56,16 +56,12 @@ fun main(args: Array<String>) {
         )
         val session = remember {
             DesktopSession(state, layer, background, copy, tipMask = preferences.stampStore::mask) { file ->
-                preferences.recent = listOf(file) + preferences.recent
-                preferences.directory = file.parentFile
+                preferences.rememberProject(file)
             }
         }
         val controller = remember { DesktopController(session, preferences, windowState, labels, ::exitApplication) }
         DisposableEffect(session) {
-            // Keep a valid blank document if decoding a command-line file fails.
-            session.create(1600, 1100) {
-                if (initial != null) session.open(initial) else controller.recoveryCopies(startup = true)
-            }
+            if (initial != null) session.open(initial) else controller.recoveryCopies(startup = true)
             onDispose {
                 controller.dispose()
                 session.close()
@@ -73,7 +69,7 @@ fun main(args: Array<String>) {
         }
         Window(
             onCloseRequest = { controller.execute(Command.Close) },
-            title = "${controller.title} — ReveriePaint",
+            title = if (controller.painting) "${controller.title} — ReveriePaint" else "ReveriePaint",
             state = windowState, icon = logo,
             onPreviewKeyEvent = controller::key,
         ) {
@@ -87,11 +83,16 @@ fun main(args: Array<String>) {
                     controller.owner = null
                 }
             }
-            RevoTheme(RevoStyle(dark = state.dark, accent = Color(0xff94ade2), radius = 14.dp)) {
-                StudioWorkspace(
-                    state, controller.title, logo, session, session.drawTiles, controller::execute,
-                    session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
-                )
+            StudioTheme(state) {
+                when {
+                    controller.modal == Modal.New -> CreateProjectPage(controller)
+                    controller.settingsOverCanvas -> DesktopSettings(controller) { controller.settingsOverCanvas = false }
+                    !controller.painting -> DesktopHome(controller)
+                    else -> StudioWorkspace(
+                        state, controller.title, logo, session, session.drawTiles, controller::execute,
+                        session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
+                    )
+                }
                 DesktopDialogs(controller)
             }
         }
@@ -188,10 +189,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             val created = dialog.metadata.createdTime?.let { java.text.DateFormat.getDateTimeInstance().format(it) }
             StudioPropertiesDialog(session.state.document, dialog.metadata, created, dismiss)
         }
-        Modal.New -> StudioCreateDialog(dismiss) { area, transparent, dpi ->
-            dismiss()
-            session.create(area.width, area.height, transparent, dpi)
-        }
+        Modal.New -> Unit // Rendered as a page alongside home and painting.
         is Modal.Size -> ResizeDialog(session.state.document, dialog.canvas, archiveCodec.limits, dismiss) {
             dismiss()
             session.resize(it)

@@ -79,7 +79,7 @@
     <string name="cannot_replace">此文件只能导入，请另存为新副本</string>
     <string name="invalid_extension">请选择支持的文件扩展名</string>
     <string name="file_error">操作未完成</string>
-    <string name="layer_not_editable">请先显示并解锁图层</string>
+    <string name="layer_not_editable">请选择可见且未锁定的像素图层</string>
     <string name="engine_rejected">操作未生效，请检查图层状态及画布限制</string>
     <string name="working">处理中…</string>
     <string name="draft_mode">桌面光栅</string>

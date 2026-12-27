@@ -1,0 +1,13 @@
+<resources>
+    <string name="layer_default_fill">Fill Layer</string>
+    <string name="layer_default_group">Group</string>
+    <string name="layer_op_move_into_group">Move into Group</string>
+    <string name="layer_op_move_out_group">Move Out of Group</string>
+    <string name="layer_op_rasterize">Rasterize to Paint Layer</string>
+    <string name="layer_type_fill">Fill Layer</string>
+    <string name="layer_ungroup">Ungroup</string>
+    <string name="layer_clone">Clone Layer</string>
+    <string name="layer_set_fill_ink">Use Foreground Color</string>
+    <string name="tree_no_frames">Frame playback requires a flat list of paint layers</string>
+    <string name="tree_ora_only">Save grouped or non-paint layers as OpenRaster (.ora)</string>
+</resources>

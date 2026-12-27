@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_auto_save_enable">自動保存を有効にする</string>
+    <string name="settings_auto_save_enable_sub">制作中に設定した間隔でバックグラウンドで自動保存します</string>
+    <string name="settings_auto_save_interval">保存の間隔</string>
+    <string name="settings_auto_save_interval_sub">バックグラウンドで自動保存を実行する頻度</string>
+    <string name="settings_minute_unit">%1$d分</string>
+</resources>

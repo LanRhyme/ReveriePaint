@@ -6,21 +6,22 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import javax.xml.XMLConstants
 import kotlin.math.roundToInt
+import org.w3c.dom.Element
 
-// OpenRaster specifies full edit locking. A namespaced hint keeps the independent alpha lock
-// without changing how other readers composite this layer.
-private val layerAttributes = setOf(
-    "src", "name", "x", "y", "opacity", "visibility", "composite-op", "edit-locked", "selected",
-    "reverie:alpha-locked",
+private val commonAttributes = setOf(
+    "name", "x", "y", "opacity", "visibility", "composite-op", "edit-locked", "selected",
+)
+private val groupAttributes = commonAttributes + "isolation"
+private val layerAttributes = commonAttributes + setOf(
+    "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of",
 )
 
-/** OpenRaster serializes the topmost layer first. The engine indexes layers from the bottom. */
+/** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
 internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val image = xml.read(zip.readEntry("stack.xml"), "image")
     val stack = image.children("stack").singleOrNull() ?: fail(ProjectIssue.FEATURES)
     supported(stack.attr("composite-op", "svg:src-over") == "svg:src-over")
     supported(stack.attr("opacity", "1").toDoubleOrNull() == 1.0 && stack.attr("visibility", "visible") == "visible")
-    // A container lock is independent of the individual layers' edit locks.
     supported(stack.attr("edit-locked", "false") == "false")
     supported(stack.int("x", 0) == 0 && stack.int("y", 0) == 0)
     val metadata = image.properties()
@@ -28,37 +29,87 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
         image.attr("xmlns:reverie", EXTENSION) == EXTENSION &&
         image.getAttribute("version") == "0.0.3" && !stack.hasAttributes()
     var selected = -1
+    var count = 0
     val sources = mutableListOf<LayerSource>()
-    val layers = stack.children("layer", limits.maxLayers).asReversed().mapIndexed { index, element ->
-        element.children()
-        val mode = blendModes[element.attr("composite-op", "svg:src-over")] ?: fail(ProjectIssue.FEATURES)
-        val visible = when (element.attr("visibility", "visible")) {
-            "visible" -> true
-            "hidden" -> false
-            else -> fail(ProjectIssue.DAMAGED)
+    val layers = mutableListOf<RasterLayer>()
+    val clones = mutableMapOf<Int, String>()
+
+    fun readStack(parent: Element, depth: Int) {
+        for (element in parent.children("layer", limits.maxLayers, "stack").asReversed()) {
+            if (++count > limits.maxLayers || depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
+            val group = element.tagName == "stack"
+            if (group) {
+                // Pass-through blending depends on sibling layers outside the group.
+                supported(element.getAttribute("isolation") == "isolate" && !element.hasAttribute("src"))
+                readStack(element, depth + 1)
+            } else {
+                element.children()
+            }
+            val index = layers.size
+            val node = element.layerNode(depth, group) { clones[index] = it }
+            val layer = element.rasterLayer(node)
+            if (element.flag("selected")) {
+                valid(selected == -1)
+                selected = index
+            }
+            val source = LayerSource(element.getAttribute("src"), element.int("x", 0), element.int("y", 0))
+            val expected = if (group) groupAttributes else layerAttributes
+            editable = editable && (group || source.path == ORA.layerPath(index)) && element.onlyAttributes(expected) &&
+                source.x == 0 && source.y == 0 && element.attr("opacity", "1").toDouble() == layer.opacity / 255.0
+            sources.add(source)
+            layers.add(layer)
         }
-        val locked = element.attr("edit-locked", "false").toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
-        val alphaLocked = if (element.hasAttributeNS(EXTENSION, "alpha-locked")) {
-            element.getAttributeNS(EXTENSION, "alpha-locked").toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
-        } else false
-        val opacity = element.attr("opacity", "1").toDoubleOrNull() ?: fail(ProjectIssue.DAMAGED)
-        valid(opacity in 0.0..1.0)
-        val alpha = (opacity * 255).roundToInt()
-        if (element.attr("selected", "false").toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)) {
-            valid(selected == -1)
-            selected = index
-        }
-        val path = element.getAttribute("src")
-        val x = element.int("x", 0)
-        val y = element.int("y", 0)
-        editable = editable && path == ORA.layerPath(index) && element.onlyAttributes(layerAttributes) &&
-            x == 0 && y == 0 && opacity == alpha / 255.0
-        sources.add(LayerSource(path, x, y))
-        RasterLayer(element.getAttribute("name"), visible, alpha, locked, mode, alphaLocked)
+    }
+
+    readStack(stack, 0)
+    // A clone can precede its source after reordering. Resolve references only once the tree is complete.
+    for ((index, path) in clones) {
+        val source = sources.indexOfFirst { it.path == path }
+        val layer = layers[index]
+        layers[index] = layer.copy(node = layer.node.copy(argument = source))
     }
     val active = if (selected == -1) layers.lastIndex else selected
     val document = RasterDocument(image.int("w"), image.int("h"), layers, active)
     return RasterProject(document, sources, editable, metadata = metadata)
+}
+
+private fun Element.layerNode(depth: Int, group: Boolean, clone: (String) -> Unit): LayerNode {
+    val fill = hasAttributeNS(EXTENSION, "fill-argb")
+    val linked = hasAttributeNS(EXTENSION, "clone-of")
+    valid(!(fill && linked) && !(group && (fill || linked)))
+    return when {
+        group -> LayerNode(LayerKind.Group, depth)
+        fill -> {
+            val color = getAttributeNS(EXTENSION, "fill-argb")
+            valid(color.length == 8 && color.all { it.digitToIntOrNull(16) != null })
+            LayerNode(LayerKind.Fill, depth, color.toUInt(16).toInt())
+        }
+        linked -> {
+            clone(getAttributeNS(EXTENSION, "clone-of"))
+            LayerNode(LayerKind.Clone, depth)
+        }
+        else -> LayerNode(depth = depth)
+    }
+}
+
+private fun Element.flag(name: String): Boolean =
+    attr(name, "false").toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
+
+private fun Element.rasterLayer(node: LayerNode): RasterLayer {
+    val mode = blendModes[attr("composite-op", "svg:src-over")] ?: fail(ProjectIssue.FEATURES)
+    val visible = when (attr("visibility", "visible")) {
+        "visible" -> true
+        "hidden" -> false
+        else -> fail(ProjectIssue.DAMAGED)
+    }
+    val alphaLocked = if (hasAttributeNS(EXTENSION, "alpha-locked")) {
+        getAttributeNS(EXTENSION, "alpha-locked").toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
+    } else false
+    val opacity = attr("opacity", "1").toDoubleOrNull() ?: fail(ProjectIssue.DAMAGED)
+    valid(opacity in 0.0..1.0)
+    return RasterLayer(
+        getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked, node,
+    )
 }
 
 internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata) {
@@ -67,27 +118,47 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
         if (metadata.createdTime != null || metadata.strokeCount != null || metadata.elapsedSeconds != null ||
-            info.layers.any { it.alphaLocked }
+            info.layers.any { it.alphaLocked || it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
         putStats(metadata)
-        child("stack") {
-            for (index in info.layers.indices.reversed()) {
-                val layer = info.layers[index]
-                child("layer") {
-                    setAttribute("src", ORA.layerPath(index))
-                    setLayerName(layer.name)
-                    setAttribute("x", "0")
-                    setAttribute("y", "0")
-                    setAttribute("opacity", (layer.opacity / 255.0).toString())
-                    setAttribute("visibility", if (layer.visible) "visible" else "hidden")
-                    setAttribute("edit-locked", layer.locked.toString())
-                    if (layer.alphaLocked) setAttributeNS(EXTENSION, "reverie:alpha-locked", "true")
-                    setAttribute("composite-op", compositeOps[layer.blendMode] ?: fail(ProjectIssue.FEATURES))
-                    if (index == info.active) setAttribute("selected", "true")
+        child("stack") { writeStack(info, info.layers.lastIndex, 0) }
+    })
+}
+
+/** Returns the first unconsumed index, i.e. the next sibling of the owning group. */
+private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): Int {
+    var next = start
+    while (next >= 0 && info.layers[next].node.depth == depth) {
+        val index = next--
+        val layer = info.layers[index]
+        val node = layer.node
+        child(if (node.group) "stack" else "layer") {
+            setLayerName(layer.name)
+            setAttribute("x", "0")
+            setAttribute("y", "0")
+            setAttribute("opacity", (layer.opacity / 255.0).toString())
+            setAttribute("visibility", if (layer.visible) "visible" else "hidden")
+            setAttribute("edit-locked", layer.locked.toString())
+            if (layer.alphaLocked) setAttributeNS(EXTENSION, "reverie:alpha-locked", "true")
+            setAttribute("composite-op", compositeOps[layer.blendMode] ?: fail(ProjectIssue.FEATURES))
+            if (index == info.active) setAttribute("selected", "true")
+            if (!node.group) setAttribute("src", ORA.layerPath(index))
+            // Keep ordinary layer PNGs so other OpenRaster readers see the same picture.
+            when (node.kind) {
+                LayerKind.Group -> {
+                    setAttribute("isolation", "isolate")
+                    next = writeStack(info, next, depth + 1)
                 }
+                LayerKind.Fill -> {
+                    val color = node.argument.toUInt().toString(16).padStart(8, '0')
+                    setAttributeNS(EXTENSION, "reverie:fill-argb", color)
+                }
+                LayerKind.Clone -> setAttributeNS(EXTENSION, "reverie:clone-of", ORA.layerPath(node.argument))
+                LayerKind.Paint -> Unit
             }
         }
-    })
+    }
+    return next
 }

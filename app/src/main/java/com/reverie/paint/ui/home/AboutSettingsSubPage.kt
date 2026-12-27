@@ -5,12 +5,7 @@
 package com.reverie.paint.ui.home
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas as ComposeCanvas
+import com.reverie.paint.studio.home.SettingsAbout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,30 +16,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,12 +45,8 @@ import com.reverie.paint.ui.dialog.ChangelogDialog
 import com.reverie.paint.ui.dialog.ContributorsDialog
 import com.reverie.paint.ui.dialog.SponsorsDialog
 import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.paintShape
-import kotlin.math.sin
-import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoColors
 import top.reverienook.revo.ui.RevoDialogSurface
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingInfoCard
 import top.reverienook.revo.ui.RevoSettingNavigation
@@ -82,8 +65,6 @@ fun AboutSettingsSubPage(
     compact: Boolean = false,
     showBackButton: Boolean = true,
 ) {
-    val colors = RevoTheme.colors
-    val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
 
 
@@ -95,168 +76,18 @@ fun AboutSettingsSubPage(
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
     var autoCheckUpdates by remember { mutableStateOf(UpdateManager.isAutoCheckEnabled(context)) }
 
-    val wave = if (RevoTheme.motion == RevoMotion.Off) {
-        null
-    } else {
-        rememberInfiniteTransition(label = "artHeader").animateFloat(
-            initialValue = 0f,
-            targetValue = 6.28318f,
-            animationSpec = infiniteRepeatable(tween(10000, easing = LinearEasing)),
-            label = "phase",
-        )
-    }
-
     PaintSettingsPage(
         title = R.string.settings_about,
         showBackButton = showBackButton,
         compact = compact,
         onBack = onBack,
     ) {
-        // 保留关于页的画布波纹，关闭动效时显示静态画面
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(if (compact) 110.dp else 135.dp)
-                .clip(RevoTheme.corners.paintShape(22.dp))
-                .background(colors.panel),
-        ) {
-            // Painterly fluid acrylic & watercolor waves
-            ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-                if (size.isEmpty()) return@ComposeCanvas
-                val phase = wave?.value ?: 0f
-                val w = size.width
-                val h = size.height
-
-                // Ambient glow
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(
-                            colors.accent.copy(alpha = 0.15f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(w * 0.8f, h * 0.35f),
-                        radius = w * 0.6f,
-                    ),
-                    center = Offset(w * 0.8f, h * 0.35f),
-                    radius = w * 0.6f,
-                )
-
-                // Wave Layer 1
-                val p1 = Path().apply {
-                    moveTo(0f, h * 0.5f)
-                    for (x in 0..w.toInt() step 15) {
-                        val y = h * 0.55f + sin((x / w * 4f) + phase) * 16.dp.toPx()
-                        lineTo(x.toFloat(), y)
-                    }
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                }
-                drawPath(
-                    path = p1,
-                    brush = Brush.horizontalGradient(
-                        listOf(
-                            colors.accent.copy(alpha = 0.10f),
-                            colors.accent.copy(alpha = 0.22f),
-                            colors.panel.copy(alpha = 0.1f),
-                        )
-                    ),
-                )
-
-                // Wave Layer 2
-                val p2 = Path().apply {
-                    moveTo(0f, h * 0.68f)
-                    for (x in 0..w.toInt() step 15) {
-                        val y = h * 0.70f + sin((x / w * 5f) - phase * 0.8f) * 12.dp.toPx()
-                        lineTo(x.toFloat(), y)
-                    }
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                }
-                drawPath(
-                    path = p2,
-                    brush = Brush.horizontalGradient(
-                        listOf(
-                            colors.panel.copy(alpha = 0.2f),
-                            colors.accent.copy(alpha = 0.18f),
-                            colors.accent.copy(alpha = 0.06f),
-                        )
-                    ),
-                )
-            }
-
-            // Banner Title & Subtitle
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = if (compact) 18.dp else 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_reverie_logo),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(if (compact) 36.dp else 44.dp),
-                )
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = "ReveriePaint",
-                            color = colors.text,
-                            fontSize = if (compact) 22.sp else 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                        )
-                        RevoBadge(text = "v${BuildConfig.VERSION_NAME}", dense = true)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.settings_about_sub),
-                        color = colors.subText,
-                        fontSize = if (compact) 11.sp else 13.sp,
-                        fontWeight = FontWeight.Normal,
-                    )
-                }
-            }
-        }
-
-        SettingCategoryTitle(stringResource(R.string.settings_group_project_community))
-        val website = stringResource(R.string.settings_website)
-        val contributors = stringResource(R.string.settings_contributors)
-        val sponsors = stringResource(R.string.settings_sponsors)
-        RevoSettingGroup {
-            searchItem(website) { title ->
-                RevoSettingNavigation(
-                    title = title,
-                    summary = stringResource(R.string.settings_website_sub),
-                    icon = { Icon(Icons.Rounded.Language, null) },
-                    onClick = { uriHandler.openUri("https://github.com/LanRhyme/ReveriePaint") },
-                )
-            }
-            searchItem(contributors) { title ->
-                RevoSettingNavigation(
-                    title = title,
-                    summary = stringResource(R.string.settings_contributors_sub),
-                    icon = { Icon(Icons.Rounded.People, null) },
-                    onClick = { showContributorsDialog = true },
-                )
-            }
-            searchItem(sponsors) { title ->
-                RevoSettingNavigation(
-                    title = title,
-                    summary = stringResource(R.string.settings_sponsors_sub),
-                    icon = { Icon(Icons.Rounded.Favorite, null) },
-                    onClick = { showSponsorsDialog = true },
-                )
-            }
-        }
+        SettingsAbout(
+            compact = compact,
+            version = "v${BuildConfig.VERSION_NAME}",
+            onContributors = { showContributorsDialog = true },
+            onSponsors = { showSponsorsDialog = true },
+        )
 
         SettingCategoryTitle(stringResource(R.string.settings_group_app_system))
         val version = stringResource(R.string.settings_version_title)

@@ -5,6 +5,7 @@ import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
+import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import com.reverie.paint.document.ProjectArchiveCodec
 import com.reverie.paint.document.ProjectFormatException
@@ -61,7 +62,7 @@ internal fun importPsd(file: File): Int? {
 
 private fun installDocument(document: RasterDocument, pixels: Array<IntArray>) {
     val layers = document.layers.map {
-        LayerInfo(0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked)
+        LayerInfo(0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
     transfer(Core.replaceDocument(document.width, document.height, layers, pixels, document.active))
 }
@@ -87,10 +88,21 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                 supported(decodeLayer(it, 0, 0).all { pixel -> pixel == -1 })
             }
         }
-        for ((index, source) in project.sources.withIndex()) {
+        val layers = project.document.layers
+        val cloneSources = layers.mapNotNullTo(mutableSetOf()) { layer ->
+            layer.node.argument.takeIf { layer.node.kind == LayerKind.Clone }
+        }
+        // A clone can appear before its source. Decode its source first and keep a reference
+        // to the transfer pixels, including when validating an existing save destination.
+        val originals = mutableMapOf<Int, IntArray>()
+        for (index in cloneSources + layers.indices) {
+            val layer = layers[index]
+            val node = layer.node
+            if (node.group) continue
+            val source = project.sources[index]
             layerInput(source.path).use { input ->
                 writable = input.checkPng(width, height) && writable
-                if (target == null) {
+                if (target == null && node.paint && index !in cloneSources) {
                     if (!writable) return false
                     // Chunk CRCs alone cannot tell us whether IDAT contains a decodable zlib stream.
                     // Read every scanline from the same in-memory PNG but retain just one column.
@@ -100,12 +112,21 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                     }
                 } else {
                     val pixels = decodeLayer(input, source.x, source.y)
-                    val layer = project.document.layers[index]
                     // A visible REVP background also enables a white projection in ReverieCore.
                     if (revp && !project.syntheticPaper && index == 0 && layer.visible) {
                         supported(layer.opacity == 255 && pixels.all { it ushr 24 == 255 })
                     }
-                    target[index] = pixels
+                    // Reject conflicting PNGs before installing or overwriting a project. The
+                    // engine regenerates non-pixel layers exclusively from their node data.
+                    when (node.kind) {
+                        LayerKind.Paint -> {
+                            if (index in cloneSources) originals[index] = pixels
+                            if (target != null) target[index] = pixels
+                        }
+                        LayerKind.Fill -> valid(pixels.all { it == node.argument })
+                        LayerKind.Clone -> valid(pixels.contentEquals(originals[node.argument]))
+                        LayerKind.Group -> Unit
+                    }
                 }
             }
         }
@@ -131,7 +152,7 @@ internal fun writeProject(
     zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
 ) {
     val layers = info.layers.map {
-        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked)
+        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
     val document = RasterDocument(info.width, info.height, layers, info.active)
     archiveCodec.writeManifest(zip, format, document, metadata)
@@ -145,6 +166,7 @@ internal fun writeProject(
         zip.png(format.layerPath(0), image)
     }
     for (index in info.layers.indices) {
+        if (info.layers[index].node.group) continue
         transfer(Core.readLayer(index, argb))
         zip.png(format.layerPath(if (revp) index + 1 else index), image)
     }

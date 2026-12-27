@@ -47,6 +47,8 @@ object DocumentFiles {
         file: File, previous: FileVersion?, metadata: RasterMetadata? = null,
     ): FileVersion = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
+        val info = Core.info()
+        supported(format == RasterFormat.ORA || info.layers.all { it.node.paint })
         val expected = FileVersion.observe(file)
         // A deleted destination may be recreated. A replacement that appears during encoding still wins.
         if (expected.exists && previous != null && previous.path.normalize() == expected.path.normalize()) {
@@ -59,7 +61,6 @@ object DocumentFiles {
                 checkTarget(file, format)
             }
         } else null
-        val info = Core.info()
         checkCanvas(info.width, info.height, info.layers.size)
         val properties = metadata ?: existing ?: RasterMetadata()
         replace(expected) { stream ->

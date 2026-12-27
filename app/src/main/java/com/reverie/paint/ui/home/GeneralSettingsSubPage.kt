@@ -4,6 +4,10 @@
 
 package com.reverie.paint.ui.home
 
+import com.reverie.paint.studio.home.AutoSaveIntervalSetting
+import com.reverie.paint.studio.home.AutoSaveSetting
+import com.reverie.paint.studio.home.LandingTabSetting
+import com.reverie.paint.studio.home.RecoverySetting
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -13,7 +17,6 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
@@ -34,7 +37,6 @@ import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import top.reverienook.revo.ui.RevoSettingDropdown
 import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingInfoCard
-import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSwitch
 
 @Composable
@@ -97,18 +99,9 @@ private fun BasicSettings(vm: PaintViewModel) {
             )
         }
         searchItem(home) { title ->
-            PaintSettingSegment(
-                title = title,
-                icon = R.drawable.ic_home,
-                summary = stringResource(R.string.layout_home_default_tab_desc),
-                options = listOf(
-                    HomeEntryMode.STUDIO to stringResource(R.string.layout_home_default_studio),
-                    HomeEntryMode.GALLERY to stringResource(R.string.layout_home_default_gallery),
-                    HomeEntryMode.HIDDEN to stringResource(R.string.layout_home_default_hidden),
-                ),
-                selected = vm.currentHomeEntryMode(),
-                onSelect = vm::updateHomeEntryMode,
-            )
+            LandingTabSetting(title, vm.currentHomeEntryMode().id) {
+                vm.updateHomeEntryMode(HomeEntryMode.fromId(it))
+            }
         }
         searchItem(save) { title ->
             RevoSettingSwitch(
@@ -127,26 +120,11 @@ private fun AutoSaveSettings(vm: PaintViewModel, onHistory: () -> Unit) {
     val enabled = vm.autoSaveEnabled
     SettingGroup {
         PaintSettingCard(R.string.settings_auto_save_enable, first = true, last = !enabled) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.Save, null) },
-                summary = stringResource(R.string.settings_auto_save_enable_sub),
-                checked = enabled,
-                onCheckedChange = vm::updateAutoSaveEnabled,
-            )
+            AutoSaveSetting(title, enabled, vm::updateAutoSaveEnabled)
         }
         PaintSettingDetails(enabled) {
             PaintSettingCard(R.string.settings_auto_save_interval) { title ->
-                PaintSettingSegment(
-                    title = title,
-                    icon = Icons.Rounded.Schedule,
-                    summary = stringResource(R.string.settings_auto_save_interval_sub),
-                    options = listOf(1, 3, 5, 10, 15, 30).map {
-                        it to stringResource(R.string.settings_minute_unit, it)
-                    },
-                    selected = vm.autoSaveIntervalMinutes,
-                    onSelect = vm::updateAutoSaveIntervalMinutes,
-                )
+                AutoSaveIntervalSetting(title, vm.autoSaveIntervalMinutes, vm::updateAutoSaveIntervalMinutes)
             }
             PaintSettingCard(R.string.settings_auto_save_max_snapshots) { title ->
                 PaintSettingSegment(
@@ -172,12 +150,7 @@ private fun AutoSaveSettings(vm: PaintViewModel, onHistory: () -> Unit) {
                 )
             }
             PaintSettingCard(R.string.settings_auto_save_history, last = true) { title ->
-                RevoSettingNavigation(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.History, null) },
-                    summary = stringResource(R.string.settings_auto_save_history_sub),
-                    onClick = onHistory,
-                )
+                RecoverySetting(title, onHistory)
             }
             RevoSettingInfoCard(
                 title = stringResource(R.string.settings_auto_save_info_title),

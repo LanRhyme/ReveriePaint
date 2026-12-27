@@ -1,0 +1,203 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.reverie.paint.studio.home
+
+/**
+ * 设置搜索用的内置拼音表 (多音字用 | 分隔)。
+ *
+ * 由 scripts/gen_pinyin_table.py 从 values-zh-rCN / values-zh-rTW 的全部汉字生成,
+ * 不要手改; 新增文案出现表外的字时重新生成。
+ */
+internal object PinyinTable {
+    private const val DATA = """
+4e00=yi,4e01=ding|zheng,4e07=wan|mo,4e09=san,4e0a=shang,4e0b=xia,4e0d=bu|fou|fu,4e0e=yu,4e11=chou,4e13=zhuan
+4e14=qie|ju|cu,4e16=shi,4e1a=ye,4e1d=si,4e1f=diu,4e22=diu,4e24=liang,4e25=yan,4e26=bing|ban|bang,4e2a=ge|gan
+4e2d=zhong,4e30=feng,4e34=lin,4e3a=wei,4e3b=zhu,4e45=jiu,4e48=me|yao|mo|ma,4e49=yi,4e4b=zhi|zhu,4e56=guai
+4e58=cheng|sheng,4e5d=jiu,4e5f=ye|yi,4e60=xi,4e66=shu,4e71=luan,4e82=luan,4e86=le|liao,4e88=yu|zhu,4e8b=shi|zi
+4e8c=er,4e8e=yu|wei|xu,4e91=yun,4e92=hu,4e94=wu,4e9b=xie|suo,4ea4=jiao,4ea7=chan,4eab=xiang,4eae=liang,4eba=ren
+4ec5=jin|fu|nu,4eca=jin,4ecb=jie|ge,4ecd=reng,4ece=cong|zong,4ed6=ta|tuo,4ee3=dai,4ee4=ling|lian,4ee5=yi|si
+4ef0=yang|ang,4ef6=jian|mou,4ef7=jia|jie,4efb=ren|lin,4efd=fen|bin,4eff=fang|pang,4f0f=fu,4f18=you,4f1a=hui|kuai
+4f20=chuan|zhuan,4f2f=bo|bai|mo|ba,4f38=shen,4f3a=ci|si,4f3c=shi|si,4f3d=ga|jia|qie,4f46=dan|tan|yan,4f48=bu
+4f4d=wei|li,4f4e=di,4f4f=zhu,4f53=ti|ben|cui,4f54=zhan|chan|dian,4f55=he,4f59=yu|tu|xu,4f5c=zuo,4f60=ni,4f73=jia
+4f75=bing,4f7f=shi,4f86=lai,4f8b=li|lie,4f9b=gong,4f9d=yi,4fa7=ce|ze|zhai,4fbf=bian|pian,4fc2=xi,4fdd=bao
+4fe1=xin|shen,4fee=xiu,4fef=fu,500b=ge,500d=bei|pei,5012=dao,5019=hou,503c=zhi,503e=qing,504f=pian,505a=zuo
+505c=ting,5074=ce|ze|zhai,5075=zhen|zheng,5076=ou,507f=chang,5099=bei,50a8=chu,50b3=chuan|zhuan,50be=qing
+50c5=jin,50cf=xiang,50f9=jia|qia|jie,511f=chang,512a=you,5132=chu,5141=yun|yuan,5143=yuan,5145=chong,5148=xian
+5149=guang,514b=ke,514d=mian|wen|wan,5165=ru,5167=nei,5168=quan,5169=liang,516b=ba,516c=gong,516d=liu|lu,5170=lan
+5171=gong|hong,5173=guan,5176=qi|ji,5177=ju,5178=dian|tian,517c=jian,5185=nei|na|rui,518c=ce|zha,518d=zai
+5199=xie,519c=nong,51b2=chong,51b3=jue,51b7=leng|ling,51bb=dong,51c0=jing|cheng,51c6=zhun,51cd=dong,51cf=jian
+51d1=cou,51e0=ji,51ed=ping,51f8=tu,51f9=ao|wa,51fa=chu,51fb=ji,5200=dao|diao,5206=fen,5207=qie|qi
+5212=hua|guo|huai,5217=lie|li,5218=liu,5219=ze,521a=gang,521b=chuang,521d=chu,5220=shan,5224=pan,5225=bie,5229=li
+522a=shan,522b=bie,522e=gua,5230=dao,5236=zhi,5237=shua,523b=ke|kei,5247=ze,524d=qian|jian,5254=ti,525b=gang
+5267=ju,5269=sheng,526a=jian,526f=fu|pi,5272=ge,5275=chuang|qiang,5283=hua|huai,5287=ju,5289=liu,529b=li
+529f=gong,52a0=jia,52a1=wu,52a8=dong,52a9=zhu|chu,52b2=jin|jing,52bf=shi,52c1=jin|jing,52d5=dong,52d9=wu|mao
+52e2=shi,52fb=yun,52fe=gou,52ff=wu|mo,5300=yun|jun,5305=bao|pao|fu,5316=hua|huo,532f=hui,5339=pi,533a=qu|ou
+533f=ni|te,5340=qu|ou|gou|qiu|kou,5341=shi,5347=sheng,534a=ban|pan,534e=hua,534f=xie,5354=xie,5355=dan|chan|shan
+535a=bo,5360=zhan|tie,5361=ka|qia,5370=yin|yi,5373=ji,5377=juan|quan|gun|jun,5378=xie,5382=chang|han|yan|an
+5385=ting,5386=li,538b=ya,5398=li|chan,539a=hou,539f=yuan,53bb=qu,53c2=can|cen|shen,53c3=can|shen|san|cen
+53c9=cha,53ca=ji,53cc=shuang,53cd=fan,53d1=fa,53d6=qu,53d7=shou|dao,53d8=bian,53e0=die,53e3=kou,53e4=gu|ku
+53e5=ju|gou|qu,53e6=ling,53ea=zhi,53eb=jiao,53ef=ke|ge,53f0=tai|yi|si,53f2=shi,53f3=you,53f7=hao|xiao,5404=ge
+5408=he|ge,540c=tong,540d=ming,540e=hou,5411=xiang,5417=ma,541e=tun|tian,5426=fou|pi,5427=ba|pa,542b=han,542f=qi
+5438=xi,5448=cheng|kuang,544a=gao|ju|gu,5458=yuan|yun,5468=zhou,547c=hu|xiao|xu|he|xia,547d=ming,548c=he|hu|huo
+5496=ka|ga|jia,54aa=mi|mie|mai,54c1=pin,54cd=xiang,54e1=yuan|yun,5524=huan,552f=wei,5546=shang,554f=wen,555f=qi
+5561=fei|pei|pai|bai,5566=la,559a=huan,559c=xi|chi,559d=he|ye|kai,55ae=dan|chan|shan|zhan|tan,55b5=miao,55b7=pen
+55ce=ma,5617=chang,561b=ma,5668=qi,566a=zao,5674=pen|fen,56ae=xiang,56b4=yan,56c9=luo,56ca=nang,56db=si,56de=hui
+56e0=yin,56e2=tuan|qiu,56f4=wei,56fa=gu,56fd=guo,56fe=tu,5706=yuan,5708=quan|juan,570b=guo,570d=wei,5713=yuan
+5716=tu,5718=tuan|chuan,5728=zai,5730=di|de,573a=chang,5740=zhi,5747=jun|yun,574a=fang,574f=huai|pi|pei,5750=zuo
+5757=kuai|yue,575a=jian,5782=chui|zhui,578b=xing,57df=yu,57f7=zhi,57fa=ji,5805=jian,5806=dui|zui,5831=bao|fu
+5834=chang|shang|dang,584a=kuai,5857=tu|du,585e=sai|se,586b=tian|chen|zhen,5883=jing,589e=zeng|ceng,58a8=mo|mei
+58c1=bi,58d3=ya,58de=huai|hui,58f0=sheng|qing,58f3=ke|qiao,5904=chu,5907=bei,590d=fu,5916=wai,591a=duo,591c=ye
+5922=meng,5927=da|dai|tai,5929=tian,592a=tai|ta,5931=shi|yi,5934=tou,5939=jia|ga,593e=jia|xie|xia|ga,5948=nai
+5957=tao,5973=nv|ru,597d=hao,5982=ru,59cb=shi,59d3=xing|sheng,59ff=zi,5a92=mei,5b50=zi,5b54=kong,5b57=zi,5b58=cun
+5b64=gu,5b83=ta|tuo|yi,5b89=an,5b8c=wan|kuan,5b8f=hong,5b98=guan,5b9a=ding,5b9e=shi,5ba1=shen,5ba2=ke|qia
+5ba3=xuan,5ba4=shi,5bab=gong,5bae=gong,5bb6=jia|jie|gu,5bb9=rong|yong,5bbd=kuan,5bc6=mi,5bcc=fu,5be6=shi|zhi
+5be9=shen|pan,5beb=xie,5bec=kuan,5bf8=cun,5bf9=dui,5bfc=dao,5c01=feng|bian,5c04=she|ye|yi,5c06=jiang|qiang
+5c07=jiang|qiang|yang,5c08=zhuan|tuan|shuan,5c0b=xun|xin,5c0d=dui,5c0e=dao,5c0f=xiao,5c11=shao,5c14=er,5c16=jian
+5c1a=shang|chang,5c1d=chang,5c31=jiu,5c3a=chi|che,5c3e=wei|yi,5c40=ju,5c42=ceng,5c45=ju|ji,5c48=qu|jue|que|ju
+5c49=ti,5c4f=ping|bing,5c55=zhan,5c5c=ti,5c5e=shu|zhu,5c64=ceng,5c6c=shu|zhu,5c81=sui,5ca9=yan,5cf0=feng
+5d29=beng,5d4c=qian|han|kan,5de5=gong,5de6=zuo,5de7=qiao,5dee=cha|chai|ci|cuo|jie,5df1=ji|qi,5df2=yi|si,5df4=ba
+5e03=bu,5e08=shi,5e26=dai,5e27=zhen|zheng,5e2b=shi,5e2e=bang,5e36=dai,5e38=chang,5e40=zheng,5e45=fu|bi
+5e55=mu|man,5e6b=bang,5e72=gan|an,5e73=ping|pian|bing|beng,5e74=nian|ning,5e76=bing,5e79=gan|han|guan,5e7b=huan
+5e7d=you,5e7e=ji|qi,5e8f=xu,5e93=ku,5e94=ying,5e95=di|de,5ea6=du|duo|zhai,5ea7=zuo,5eab=ku,5eca=lang,5ed3=kuo
+5ee0=chang,5ef6=yan,5efa=jian,5f00=kai,5f02=yi,5f03=qi,5f0f=shi|te,5f13=gong,5f15=yin,5f20=zhang,5f25=mi
+5f26=xian,5f27=hu,5f2f=wan,5f31=ruo,5f35=zhang,5f37=qiang|jiang,5f39=dan|tan,5f3a=qiang|jiang,5f48=dan|tan
+5f4c=mi|ni,5f4e=wan,5f52=gui,5f53=dang,5f55=lu,5f62=xing,5f69=cai,5f71=ying,5f7b=che,5f80=wang,5f84=jing,5f85=dai
+5f8b=lv,5f8c=hou,5f91=jing,5f97=de|dei,5f9e=cong|zong,5fa9=fu,5faa=xun,5fae=wei,5fb7=de,5fb9=che,5fc3=xin,5fc5=bi
+5fc6=yi,5fd7=zhi,5feb=kuai,5ff5=nian,5ffd=hu,6000=huai|fu,6001=tai,6027=xing,603b=zong,6046=heng|geng,6052=heng
+6062=hui,606f=xi,60a8=nin,60ac=xuan,60c5=qing,60ef=guan,6108=yu,610f=yi,611b=ai,611f=gan|han,614b=tai,6162=man
+6163=guan,6167=hui,6191=ping,61b6=yi,61c9=ying,61d2=lan,61f6=lan|lai,61f7=huai,61f8=xuan,620f=xi|hu,6210=cheng
+6211=wo,6216=huo|yu,6218=zhan,622a=jie,6230=zhan,6232=xi|hu|hui|suo|yi,6237=hu,623f=fang|pang,6240=suo
+6241=bian|pian,624b=shou,624d=cai|zai,624e=zha|za,6251=pu|pi,6253=da,6267=zhi,6269=kuo,626b=sao
+626d=niu|chou|zhou,6270=rao|you,6279=pi,627e=zhao|hua,627f=cheng|zheng,6280=ji|qi,628a=ba|pa,6291=yi,6293=zhua
+6295=tou|dou,6296=dou,6297=kang|gang,6298=zhe|she|ti,62a0=kou,62a2=qiang,62a4=hu,62a5=bao,62ac=tai|chi
+62b1=bao|pao|pou,62b9=mo|ma,62bd=chou,62c5=dan|jie,62c6=chai|che|chi|ca,62c9=la,62cd=pai|bo,62d2=ju
+62d3=tuo|ta|zhi,62d4=ba|bo|bie|fa|bei,62d6=tuo|chi,62df=ni,62e2=long,62e5=yong,62e6=lan,62e9=ze|zhai,62ec=kuo|gua
+62f1=gong|ju,62f7=kao,62fc=pin|bing,62fd=zhuai|ye,62fe=shi|she|jie,6301=chi,6307=zhi,6309=an,6316=wa,6321=dang
+6324=ji,6325=hui,632f=zhen,634f=nie,635f=sun,6362=huan,636e=ju,6377=jie|qie|cha,6383=sao,6388=shou,6389=diao|nuo
+638c=zhang,6392=pai|bai,63a1=cai,63a2=tan|xian,63a5=jie|xie|sha|cha,63a7=kong|qiang,63a8=tui,63a9=yan
+63cf=miao|mao,63d0=ti|di|chi|shi,63d2=cha|zha,63db=huan,63e1=wo|ou,63e3=chuai|duo|zhui|tuan,63ee=hui|hun
+63f4=yuan|huan,640d=sun,641c=sou|xiao|shao,642d=da|ta,6436=qiang|cheng,6444=she,6446=bai,6458=zhai,6469=mo|ma|mi
+6473=kou|ou,6478=mo,647a=zhe|la|xie,64a4=che,64a5=bo|fa,64ad=bo,64b2=pu|bu,64c1=yong,64c7=ze|zhai|yi,64ca=ji|xi
+64cb=dang,64cd=cao,64ce=qing,64da=ju,64e0=ji,64e6=ca,64ec=ni,64f4=kuo|tang|guang,64fa=bai,64fe=rao,650f=long
+6514=lan,651d=she|zhe|nie|sha,652f=zhi|qi,6536=shou,6539=gai,653e=fang,653f=zheng,6548=xiao,654f=min,6551=jiu
+6557=bai,6563=san,6570=shu|shuo,6572=qiao,6574=zheng,6578=shu|shuo,6587=wen,6591=ban,6597=dou|zhu,6599=liao
+659c=xie|xia|cha|ye,65ad=duan,65af=si|shi,65b0=xin,65b7=duan,65b9=fang|pang|wang|feng,65bc=yu|wu,65bd=shi|yi
+65c1=pang|peng|beng|bang,65cb=xuan,65cf=zu|sou|cou|zou,65d7=qi,65e0=wu|mo,65e5=ri,65e7=jiu,65f6=shi
+660e=ming|meng,661f=xing,6620=ying|yang,6628=zuo,662f=shi|ti,6635=ni|zhi,663e=xian,6642=shi,6655=yun,666e=pu
+666f=jing|ying,6670=xi,667a=zhi,6682=zan,6688=yun,6696=nuan|xuan,6697=an,66a2=chang,66ab=zan,66b1=ni,66c6=li
+66dd=pu|bao,66f2=qu,66f3=ye,66f4=geng,66f8=shu,66fe=ceng|zeng,66ff=ti,6700=zui|cuo,6703=hui|kuai|kuo,6708=yue|ru
+6709=you|wei,670d=fu|bi|bo,6717=lang,671b=wang,671f=qi|ji,672a=wei,672b=mo|me,672c=ben,672f=shu|zhu,673a=ji|wei
+6742=za|duo,6743=quan,6746=gan,6750=cai,675c=du|tu,675f=shu,6761=tiao,6765=lai,676f=bei,677e=song,677f=ban
+6781=ji,6784=gou,6790=xi|si,679c=guo|luo|guan,67aa=qiang,67b6=jia,67c4=bing,67d3=ran,67d4=rou,67e5=cha|zha|chai
+67f1=zhu,67f5=shan|zha,6805=zha|shan|ce,6807=biao,6808=zhan,680f=lan,6821=xiao|jiao|qiao,6837=yang
+6838=he|hu|gai|kai,6839=gen,683c=ge|luo|he,6846=kuang,6848=an,684c=zhuo,6863=dang,687f=gan|han,689d=tiao
+68a6=meng,68ad=suo|xun,68af=ti,68c0=jian,68c4=qi,68cb=qi|ji,68d2=bang,68e7=zhan|chen,68ee=sen,690e=chui|zhui
+692d=tuo,696d=ye,6975=ji,6977=kai|jie,697c=lou,6982=gai|gui|jie,69ae=rong,69cb=gou|jue,69cd=qiang|cheng
+69fd=cao|zao,6a13=lou|lv,6a19=biao,6a21=mo|mu,6a23=yang|xiang,6a2a=heng|guang|huang,6a5f=ji,6a61=xiang
+6a62=tuo|duo,6a6b=heng,6a94=dang,6aa2=jian,6b04=lan|lian,6b0a=quan|guan,6b21=ci|zi,6b22=huan,6b3e=kuan|xin
+6b61=huan,6b62=zhi,6b63=zheng,6b64=ci,6b65=bu,6b6a=wai,6b72=sui|suo,6b77=li,6b78=gui|kui,6b7b=si,6b8a=shu
+6bb5=duan,6bbc=ke|qiao,6bcd=mu|wu,6bcf=mei,6bd4=bi|pi,6bdb=mao,6beb=hao,6c11=min,6c14=qi,6c1b=fen,6c23=qi|xi
+6c34=shui,6c38=yong,6c42=qiu,6c47=hui,6c70=tai,6c7a=jue|que|xue,6c89=chen,6c92=mei,6c96=chong,6c99=sha|suo
+6ca1=mei|mo|me,6cb9=you,6cbf=yan,6cd5=fa,6cdb=fan|feng|fa,6ce1=pao,6ce2=bo|bei|bi,6ce8=zhu|zhou,6d01=jie|ji
+6d0b=yang|xiang,6d1e=dong|tong,6d3b=huo|guo,6d3e=pai|mai|bai|pa,6d41=liu,6d45=qian|jian,6d4b=ce,6d4f=liu
+6d53=nong,6d6a=lang,6d6e=fu,6d77=hai,6d78=jin|qin,6d82=tu|chu|ye,6d88=xiao,6d9f=lian,6da1=wo|guo,6da6=run
+6db2=ye|shi,6db5=han,6dc0=dian,6dd8=tao,6de1=dan|yan|tan,6de8=jing|cheng,6df1=shen,6df7=hun|gun|kun
+6dfa=qian|jian|can|zan,6dfb=tian,6e05=qing,6e10=jian,6e1b=jian,6e20=qu|ju,6e21=du,6e23=zha,6e26=wo|guo
+6e29=wen|yun,6e2c=ce,6e32=xuan,6e38=you|liu,6e4a=cou,6e83=kui|hui,6e85=jian,6e90=yuan,6e96=zhun|zhuo,6ea2=yi
+6eab=wen,6eb6=rong,6ec5=mie,6ed1=hua|gu,6eda=gun,6ede=zhi,6ee1=man,6ee4=lv,6eef=zhi|chi,6efe=gun,6eff=man|men
+6f0f=lou,6f14=yan,6f23=lian|lan,6f2a=yi,6f2b=man,6f38=jian|qian|chan,6f54=jie,6f64=run,6f70=kui|xie,6f88=che
+6fb1=dian,6fc0=ji|jiao,6fc3=nong,6fdb=meng,6ffa=jian|zan,6ffe=lv,700f=liu,7063=wan,706d=mie,7070=hui,7075=ling
+7099=zhi,70ab=xuan,70b9=dian,70ba=wei,70c8=lie,70d8=hong,70ed=re,7119=bei,7121=wu|mo,7126=jiao|qiao,7130=yan
+7136=ran,7167=zhao,7192=ying|xing|jiong,7194=rong,71b1=re,71df=ying|cuo,722a=zhao|zhua,7231=ai,723e=er|mi|ni
+7247=pian|pan,7248=ban,724c=pai,7259=ya,7269=wu,7279=te,72b6=zhuang,72c0=zhuang,72ec=du,732b=mao|miao,732e=xian
+7368=du,7372=huo,737b=xian|suo|xi,7387=lv|shuai|lve,73af=huan,73b0=xian,73bb=bo,73de=luo|li,73fe=xian,7403=qiu
+7406=li,7483=li,7490=lu,74b0=huan,74e3=ban,74e6=wa,751f=sheng,7522=chan,7528=yong,7531=you|yao,7533=shen
+7535=dian,7537=nan,753b=hua,7545=chang,754c=jie,7559=liu,7565=lve,756b=hua,7570=yi,7576=dang,7578=ji|qi,758a=die
+758f=shu,7626=shou,7678=gui,767b=deng|de,767c=fa|bo,767d=bai|bo,7684=de|di,7686=jie,76ae=pi,76b1=zhou,76ba=zhou
+76c8=ying,76d6=gai|ge,76d8=pan,76e4=pan|xuan,76ee=mu,76f2=mang,76f4=zhi,76f8=xiang,7701=sheng|xing|xian,770b=kan
+771f=zhen,773c=yan|wen,7740=zhe|zhao|zhuo,7761=shui,77ac=shun,77e2=shi,77e5=zhi,77e9=ju,77ed=duan,77f3=shi|dan
+7801=ma,7802=sha,7814=yan|xing,7834=po,7840=chu,786c=ying|geng,786e=que,788e=sui,789f=die|she,78ba=que,78bc=ma
+78c1=ci,78e8=mo,790e=chu,793a=shi|qi|zhi,793e=she,795e=shen,7981=jin,79bb=li|chi,79c0=xiu,79c1=si,79d2=miao
+79ef=ji|zhi,79f0=cheng|chen,79fb=yi|chi,7a00=xi,7a0b=cheng,7a0d=shao,7a31=cheng|chen,7a33=wen,7a3f=gao,7a4d=ji
+7a69=wen,7a7a=kong,7a7f=chuan|yuan,7a81=tu,7a97=chuang|cong,7acb=li|wei,7ad6=shu,7ad9=zhan,7ae0=zhang,7aef=duan
+7b14=bi,7b26=fu,7b2c=di,7b46=bi,7b49=deng,7b52=tong|dong,7b56=ce,7b7e=qian,7b80=jian,7b97=suan,7ba1=guan
+7bad=jian,7bb1=xiang,7bc0=jie,7bc4=fan,7c21=jian,7c3d=qian,7c3f=bu|bo,7c64=qian,7c73=mi,7c7b=lei,7c89=fen,7c92=li
+7c97=cu,7c98=zhan|nian,7cbe=jing|qing,7cca=hu,7cfb=xi|ji,7d00=ji,7d04=yue|yao|di,7d05=hong|gong|jiang,7d0b=wen
+7d0d=na,7d14=chun|zhun|tun|quan|zi,7d19=zhi,7d1a=ji,7d20=su,7d22=suo,7d27=jin,7d2b=zi,7d2e=za|zha,7d2f=lei|lv|lie
+7d30=xi,7d39=shao|chao,7d42=zhong,7d44=zu|qu,7d50=jie|ji,7d55=jue,7d61=luo|lao,7d66=gei|ji|xia,7d71=tong,7d72=si
+7d81=bang,7d93=jing,7da0=lv,7dad=wei|yi,7db2=wang,7dca=jin,7dd2=xu,7dda=xian,7de3=yuan,7de8=bian,7de9=huan
+7e2b=feng,7e2e=suo|su,7e31=zong|cong,7e3d=zong|cong,7e41=fan|po|pan,7e54=zhi,7e5e=rao,7e6a=hui|gui,7e6b=xi|ji
+7e7c=ji,7e8c=xu,7ea2=hong|gong,7ea6=yue|yao,7ea7=ji,7eaf=chun,7eb3=na,7eb5=zong,7eb8=zhi,7eb9=wen,7ebf=xian
+7ec4=zu,7ec6=xi,7ec7=zhi,7ec8=zhong,7ecd=shao,7ecf=jing,7ed1=bang,7ed3=jie,7ed5=rao,7ed8=hui,7ed9=gei|ji
+7edc=luo|lao,7edd=jue,7edf=tong,7ee7=ji,7eea=xu,7eed=xu,7ef4=wei,7eff=lv|lu,7f13=huan,7f16=bian,7f18=yuan
+7f1d=feng,7f29=suo|su,7f51=wang,7f57=luo,7f69=zhao,7f6e=zhi,7f72=shu,7f85=luo,7f8a=yang,7f8e=mei,7fa4=qun
+7fa9=yi|xi,7fbd=yu|hu,7fd2=xi,7fd8=qiao,7fe0=cui,7ff9=qiao,7ffb=fan,8000=yao,8003=kao,8005=zhe,800c=er|neng
+8017=hao|mao,8033=er|reng,804a=liao|liu,8054=lian,805a=ju,806f=lian,8072=sheng,8089=rou|ru,808c=ji,8098=zhou
+80a2=zhi|shi,80a4=fu,80c0=zhang,80cc=bei,80e1=hu,80f6=jiao|xiao,80f8=xiong,80fd=neng|tai|nai|xiong,8106=cui
+8108=mai|mo,8109=mai|mo,810a=ji,8111=nao,812b=tuo,8131=tuo|tui,8138=lian,8139=zhang|chang,8154=qiang|kong
+8166=nao,8170=yao,817b=ni,817f=tui,818f=gao,819a=fu|lu,819c=mo,819d=xi,81a0=jiao|hao|nao,81a8=peng,81a9=ni
+81c2=bi|bei,81c9=lian,81e8=lin,81ea=zi,81f3=zhi|die,81f4=zhi|zhui,81fa=tai,8207=yu,820a=jiu,822a=hang,826f=liang
+8272=se|shai,827a=yi,8282=jie,82b1=hua,82e5=ruo|re,82f1=ying|yang,8303=fan,8336=cha,8349=cao|zao,8350=jian
+8363=rong,8367=ying,83ab=mo|mu,83b7=huo,83dc=cai,83ef=hua|kua,83f1=ling,8425=ying,842c=wan,843d=luo|la|lao
+8457=zhu|zhuo|chu|zhao|zhe,8471=cong|chuang,8499=meng,84cb=gai|ge,84dd=lan|la,8525=cong,853d=bi|bie|pie,8574=yun
+85a6=jian,85cd=lan|la,85cf=cang|zang,85dd=yi,860a=yun,862d=lan,8655=chu|ju,865a=xu,865b=xu,865f=hao
+8679=hong|jiang|gong,8737=quan|juan,878d=rong,87a2=ying,884c=xing|hang|heng,8853=shu,885d=chong,8861=heng,8863=yi
+8865=bu,8868=biao,886c=chen,8870=shuai|suo|cui,88ab=bei|bi|pi,88c1=cai,88c2=lie,88c5=zhuang,88d5=yu,88dc=bu
+88dd=zhuang,88e1=li,88fd=zhi,8907=fu,8936=zhe|die|xi,896c=bai|bei,896f=chen,8981=yao,8986=fu,898b=jian|xian
+898f=gui|xu,8996=shi,89ba=jue|jiao,89bd=lan,89c0=guan,89c1=jian|xian,89c2=guan,89c4=gui,89c6=shi,89c8=lan
+89c9=jue|jiao,89d2=jiao|jue|lu|gu,89e3=jie|xie,89e6=chu,89f8=chu,8a00=yan|yin,8a02=ding,8a08=ji,8a0a=xun,8a18=ji
+8a2a=fang,8a2d=she,8a31=xu|hu,8a3a=zhen,8a3b=zhu,8a5e=ci,8a62=xun,8a66=shi,8a71=hua,8a72=gai,8a73=xiang|yang
+8a8c=zhi,8a8d=ren,8a9e=yu,8aa4=wu,8aaa=shuo,8abf=diao|tiao|zhou,8acb=qing,8ae7=xie,8b1d=xie,8b49=zheng
+8b58=shi|zhi,8b66=jing,8b70=yi,8b77=hu,8b80=du|dou,8b8a=bian,8b93=rang,8ba1=ji,8ba4=ren,8ba9=rang,8bae=yi,8bb0=ji
+8bb8=xu|hu,8bbe=she,8bbf=fang,8bc1=zheng,8bc6=shi|zhi,8bca=zhen,8bcd=ci,8bd5=shi,8bdd=hua,8be5=gai,8be6=xiang
+8bed=yu,8bef=wu,8bf4=shuo|shui|yue,8bf7=qing,8bfb=du|dou,8c03=diao|tiao,8c10=xie,8c22=xie,8c4e=shu,8c50=feng
+8c61=xiang,8c93=mao,8c9d=bei,8ca2=gong,8cbb=fei|fu|bi,8cbc=tie,8cc7=zi,8cea=zhi,8cec=zhang,8cf4=lai,8cfd=sai
+8d0a=zan,8d1d=bei,8d21=gong,8d23=ze,8d25=bai,8d26=zhang,8d28=zhi,8d34=tie,8d39=fei,8d44=zi,8d56=lai,8d5b=sai
+8d5e=zan,8d70=zou,8d77=qi,8d85=chao|tiao,8d8a=yue|huo,8d8b=qu,8db3=zu|ju,8dc3=yue,8ddd=ju,8ddf=gen,8de1=ji
+8de8=kua|ku,8def=lu|luo,8df3=tiao|diao|tao,8e22=ti|die,8e72=dun|zun|cun|cuan|qun,8e8d=yue|ti,8eab=shen|juan
+8eaf=qu,8ec0=qu,8ecc=gui,8edf=ruan,8ef8=zhou|zhu,8f03=jiao|jue|xiao,8f09=zai|dai|zi,8f14=fu,8f15=qing,8f1d=hui
+8f2a=lun,8f2f=ji,8f38=shu,8f3b=fu,8f49=zhuan|zhuai,8f66=che|ju,8f68=gui,8f6c=zhuan|zhuai,8f6e=lun,8f6f=ruan
+8f74=zhou,8f7b=qing,8f7d=zai,8f83=jiao,8f85=fu,8f89=hui,8f90=fu,8f91=ji,8f93=shu,8fa8=bian|ban|pian,8fb2=nong
+8fb9=bian,8fbe=da|ti|ta,8fc1=qian,8fc7=guo,8fc8=mai,8fce=ying,8fd0=yun,8fd1=jin,8fd4=fan,8fd8=hai|huan|fu
+8fd9=zhe|zhei,8fdb=jin,8fdc=yuan,8fde=lian,8fdf=chi,8fea=di,8ff0=shu,8ff4=hui,8ff8=beng,8ff9=ji,8ffd=zhui|dui|tui
+9000=tui,9001=song,9002=shi|kuo,9006=ni,9009=xuan,900f=tou|shu,9010=zhu|di|zhou|tun,9019=zhe|yan|zhei,901a=tong
+901f=su,9020=zao|cao,9023=lian|lan,9031=zhou,9032=jin,903b=luo,903e=yu|dou,904a=you,904b=yun,904e=guo|huo
+9053=dao,9054=da|ta,9057=yi|wei,9059=yao,9060=yuan,9065=yao,9069=shi|di|ti|zhe,906e=zhe,9072=chi|zhi,9077=qian
+9078=xuan|suan|shua,907a=yi|wei|sui,907f=bi,9080=yao,9081=mai,9083=sui,9084=hai|huan|xuan,908a=bian,908f=luo
+90a3=na|nuo|nei|ne|nai,90ae=you,90bb=lin,90e8=bu|pou,90f5=you|chui,90fd=dou|du,9130=lin,914d=pei,9152=jiu
+9171=jiang,9192=xing|cheng|jing,91ac=jiang,91c7=cai,91ca=shi,91cb=shi|yi,91cc=li,91cd=zhong|chong|tong
+91ce=ye|shu,91cf=liang,91d0=li|xi|lai|tai,91d1=jin,91d8=ding|ling,91dd=zhen,920d=dun,9215=niu|chou,925b=qian|yan
+92b3=rui,92b7=xiao,92ea=pu,92f8=ju,92fc=gang,9304=lu,9328=mao,932f=cuo|cu|xi,9375=jian,9396=suo,93c8=lian
+93e1=jing,9418=zhong,9470=yao|yue,9488=zhen,9489=ding,949d=dun,949f=zhong,94a2=gang,94a5=yao|yue,94ae=niu
+94c5=qian|yan,94fa=pu,94fe=lian,9500=xiao,9501=suo,9510=rui,9519=cuo,951a=mao,952e=jian,952f=ju,955c=jing
+9577=zhang|chang,957f=zhang|chang,9580=men,9583=shan,9589=bi,958b=kai|qian,9592=xian|jian,9593=jian,95be=yu
+95dc=guan|wan,95e8=men,95ea=shan,95ed=bi,95ee=wen,95f4=jian,9605=yue,9608=yu,961f=dui,9632=fang,9634=yin
+9635=zhen,9636=jie,963b=zu|zhu,9644=fu|bu,9645=ji,964d=jiang|xiang,9650=xian|wen,9663=zhen,9664=chu|zhu|shu
+9669=xian,9670=yin|an,9677=xian,9686=long,968a=dui|zhui|sui,968e=jie,968f=sui,9690=yin,9694=ge|rong|ji,9699=xi
+969b=ji,969c=zhang,96a8=sui,96aa=xian|jian|yan,96b1=yin,96c5=ya,96c6=ji,96d5=diao,96d9=shuang,96dc=za,96de=ji
+96e2=li|chi|gu,96f2=yun,96f6=ling|lian,96f7=lei,96fb=dian,96fe=wu,9700=xu|nuo|ru|ruan,9707=zhen|shen,9713=ni
+971e=xia,9727=wu|meng,9748=ling,9752=qing|jing,9759=jing,975c=jing,975e=fei,9760=kao,9762=mian,97f3=yin
+97ff=xiang,9801=ye|xie,9802=ding,9805=xiang,9806=shun,9808=xu,9810=yu,9813=dun|du,9818=ling,981c=he|han|qin|ge
+982d=tou,9830=jia,9838=jing|geng,983b=pin|bin,9846=ke|kuan,984c=ti|di,984f=yan,985e=lei,9867=gu,986f=xian,9875=ye
+9876=ding,9879=xiang,987a=shun,987b=xu,987e=gu,987f=dun|du,9884=yu,9886=ling,9888=jing|geng,988a=jia,988c=he|ge
+9891=pin,9897=ke,9898=ti,989c=yan,98a8=feng,98ce=feng,98fd=bao,9918=yu|ye,994b=kui|tui,9971=bao,9988=kui
+9996=shou,99ac=ma,99d0=zhu,9a45=qu,9a57=yan,9a6c=ma,9a71=qu,9a7b=zhu,9a8c=yan,9aa8=gu,9abc=ge,9ad4=ti,9ad8=gao
+9aee=fa,9b03=zong,9b06=song,9b0d=hu,9b1a=xu,9b25=dou,9b54=mo,9b5a=yu,9c7c=yu,9cf4=ming,9da9=wu|mu,9e21=ji
+9e23=ming,9e5c=wu,9eb5=mian,9ebc=me,9ec3=huang,9ec4=huang,9ed1=hei,9ed8=mo,9ede=dian|zhan|duo,9f20=shu
+9f4a=qi|ji|zi|zhai|jian,9f50=qi|ji,9f52=chi,9f7f=chi
+"""
+
+    private val readings: Map<Char, List<String>> by lazy {
+        val map = HashMap<Char, List<String>>(1024)
+        for (entry in DATA.split(',', '\n')) {
+            val sep = entry.indexOf('=')
+            if (sep <= 0) continue
+            map[entry.substring(0, sep).toInt(16).toChar()] = entry.substring(sep + 1).split('|')
+        }
+        map
+    }
+
+    fun readingsOf(char: Char): List<String>? = readings[char]
+}

@@ -12,11 +12,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.isCurrentlyDark
-import com.reverie.paint.model.ThemeStyle
+import com.reverie.paint.studio.home.sharedRevoStyle
 import com.reverie.paint.model.UiAnimationSpeed
-import top.reverienook.revo.ui.RevoContrast
-import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoPalette
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
 
@@ -62,25 +59,4 @@ internal fun paintRevoStyle(
     contrast: String,
     speed: UiAnimationSpeed,
     blurEnabled: Boolean,
-) = RevoStyle(
-    dark = dark,
-    primary = primary,
-    radius = cardRadius,
-    palette = when (style) {
-        ThemeStyle.NEUTRAL_STUDIO -> RevoPalette.Neutral
-        ThemeStyle.WARM_EARTHY -> RevoPalette.Earth
-        ThemeStyle.VIBRANT_GLOW -> RevoPalette.Glow
-        else -> RevoPalette.Morandi
-    },
-    contrast = when (contrast) {
-        "SOFT" -> RevoContrast.Soft
-        "HIGH" -> RevoContrast.High
-        else -> RevoContrast.Standard
-    },
-    motion = when (speed) {
-        UiAnimationSpeed.NORMAL -> RevoMotion.Smooth
-        UiAnimationSpeed.FAST -> RevoMotion.Fast
-        UiAnimationSpeed.OFF -> RevoMotion.Off
-    },
-    blurEnabled = blurEnabled,
-)
+) = sharedRevoStyle(dark, primary, cardRadius, style, contrast, speed, blurEnabled)

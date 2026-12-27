@@ -4,27 +4,16 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import com.reverie.paint.studio.PaintingBrushTabs
-import android.graphics.Bitmap
+import com.reverie.paint.studio.PaintingBrushEditorLayout
+import com.reverie.paint.studio.StudioTab
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,9 +36,7 @@ import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -58,17 +45,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import top.reverienook.revo.ui.pressScale
 
-enum class StudioTab(val titleRes: Int, val iconRes: Int) {
-    GENERAL(R.string.brush_studio_tab_general, R.drawable.ic_sliders),
-    TIP(R.string.brush_studio_tab_tip, R.drawable.ic_pencil),
-    STROKE(R.string.brush_studio_tab_stroke, R.drawable.ic_brush_quick),
-    DYNAMICS(R.string.brush_studio_tab_dynamics, R.drawable.ic_line),
-    COLOR(R.string.brush_studio_tab_color, R.drawable.ic_palette),
-    TEXTURE(R.string.brush_studio_tab_texture, R.drawable.ic_grid),
-    MASKING(R.string.brush_studio_tab_masking, R.drawable.ic_layers),
-    PRESET(R.string.brush_studio_tab_engine, R.drawable.ic_settings),
-}
-
 @Composable
 fun BrushStudioPage(
     vm: PaintViewModel,
@@ -76,7 +52,6 @@ fun BrushStudioPage(
     onBack: () -> Unit,
     hazeState: HazeState? = null,
 ) = PaintingRevoTheme(vm) {
-    val motion = RevoTheme.motion
     val handleClose = {
         vm.flushBrushStudioChanges()
         onBack()
@@ -370,211 +345,67 @@ fun BrushStudioPage(
 
             Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
 
-            // ---- 参数面板卡片内容 ----
-            @Composable
-            fun ParameterCards(modifier: Modifier = Modifier) {
-                val paramScroll = rememberScrollState()
-                Box(modifier = modifier) {
-                    Column(
+                // 折叠状态下的快速呼出栏
+                @Composable
+                fun CollapsedScratchpadBar() {
+                    val barInteraction = remember { MutableInteractionSource() }
+                    Row(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(paramScroll)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .pressScale(barInteraction)
+                            .clip(Theme.cornerShape(10.dp))
+                            .background(colors.panel)
+                            .clickable(interactionSource = barInteraction, indication = null) { scratchpadVisible = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                    // W-16：迁移时标 migrated_possibly_modified 的导入笔刷，提示原件可能被旧版改写过
-                    val possiblyModified = preset?.id?.let { com.reverie.paint.core.brushstore.BrushApplicability.possiblyModified(it) } == true
-                    if (possiblyModified) {
-                        Text(
-                            stringResource(R.string.brush_possibly_modified_hint),
-                            color = colors.accent,
-                            fontSize = 11.sp,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        )
-                    }
-                    AnimatedContent(
-                        targetState = selectedTab,
-                        transitionSpec = {
-                            if (motion == RevoMotion.Off) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                val forward = targetState.ordinal >= initialState.ordinal
-                                (fadeIn(motion.enterSpring()) + slideInHorizontally(motion.enterSpring()) {
-                                    if (forward) it / 8 else -it / 8
-                                }).togetherWith(
-                                    fadeOut(motion.exitTween(100)) + slideOutHorizontally(motion.exitTween(110)) {
-                                        if (forward) -it / 8 else it / 8
-                                    },
-                                )
-                            }
-                        },
-                        label = "studioTabAnim",
-                    ) { tab ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            when (tab) {
-                                StudioTab.GENERAL -> GeneralTabContent(
-                                    vm = vm,
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                )
-                                StudioTab.TIP -> TipTabContent(
-                                    vm = vm,
-                                    allTips = allTipItems,
-                                    onOpenTipPicker = { showTipPickerModal = true },
-                                    cardBg = cardBg,
-                                    borderCol = borderCol,
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                )
-                                StudioTab.STROKE -> StrokeTabContent(
-                                    vm = vm,
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                )
-                                StudioTab.DYNAMICS -> DynamicsTabContent(
-                                    vm = vm,
-                                    cardBg = cardBg,
-                                    borderCol = borderCol,
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                )
-                                StudioTab.COLOR -> ColorTabContent(
-                                    vm = vm,
-                                    cardBg = cardBg,
-                                    borderCol = borderCol,
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                )
-                                StudioTab.TEXTURE -> TextureTabContent(
-                                    vm = vm,
-                                    allPatterns = allPatternItems,
-                                    onOpenPatternPicker = { showPatternPickerModal = true },
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                )
-                                StudioTab.MASKING -> MaskingTabContent(
-                                    vm = vm,
-                                    allTips = allTipItems,
-                                    onOpenMaskingTipPicker = { showMaskingTipPickerModal = true },
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                )
-                                StudioTab.PRESET -> PresetTabContent(
-                                    vm = vm,
-                                    presetIndex = presetIndex,
-                                    preset = preset,
-                                    cardBg = cardBg,
-                                    borderCol = borderCol,
-                                    textMain = textMain,
-                                    textSub = textSub,
-                                    onDuplicate = {
-                                        if (vm.brushPresets.any { it.index == presetIndex }) {
-                                            vm.duplicateBrushPreset(presetIndex)
-                                        }
-                                    },
-                                    onRename = { showRenameDialog = true },
-                                    onExportGroup = {
-                                        preset?.let { exportSelection = vm.brushExportSelection(it.group) }
-                                    },
-                                    onReset = requestReset,
-                                    onDelete = requestDelete,
-                                    onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
-                                )
-                            }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(painterResource(R.drawable.ic_pencil), contentDescription = null, tint = textSub, modifier = Modifier.size(13.dp))
+                            Text(stringResource(R.string.brush_studio_scratchpad_toggle), color = textSub, fontSize = 11.sp)
                         }
+                        Text(stringResource(R.string.scratchpad_expand), color = colors.accent, fontSize = 11.sp)
                     }
-                    }
-                    RevoTopRightScrollIndicator(
-                        scrollState = paramScroll,
-                        topPadding = 8.dp,
-                        endPadding = 4.dp,
-                        minOverflowRatio = 0.75f,
-                        minOverflowDp = 180.dp,
-                    )
                 }
-            }
 
-            // 折叠状态下的快速呼出栏
-            @Composable
-            fun CollapsedScratchpadBar() {
-                val barInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .pressScale(barInteraction)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(colors.panel)
-                        .clickable(interactionSource = barInteraction, indication = null) { scratchpadVisible = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(painterResource(R.drawable.ic_pencil), contentDescription = null, tint = textSub, modifier = Modifier.size(13.dp))
-                        Text(stringResource(R.string.brush_studio_scratchpad_toggle), color = textSub, fontSize = 11.sp)
-                    }
-                    Text(stringResource(R.string.scratchpad_expand), color = colors.accent, fontSize = 11.sp)
-                }
-            }
-
-            @Composable
-            fun Navigation(vertical: Boolean) {
-                PaintingBrushTabs(
-                    StudioTab.entries, selectedTab, { selectedTab = it }, vertical,
-                    title = { stringResource(it.titleRes) }, icon = { painterResource(it.iconRes) },
-                )
-            }
-
-            // ---- 自适应工作区 (宽屏/平板左右分栏，窄屏/手机顶部Tab胶囊) ----
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                if (isWideScreen) {
-                    // 宽屏模式：左侧参数区（内含 148dp 导航导轨 + 参数卡片）+ 右侧全高试画板
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Row(modifier = Modifier.weight(1.22f).fillMaxHeight()) {
-                            Navigation(vertical = true)
-
-                            Box(
-                                modifier = Modifier
-                                    .width(0.8.dp).fillMaxHeight().background(colors.text.copy(alpha = 0.06f)),
+                PaintingBrushEditorLayout(
+                    tabs = StudioTab.entries,
+                    selectedTab = selectedTab,
+                    select = { selectedTab = it },
+                    isWideScreen = isWideScreen,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    header = {
+                        // W-16：迁移时标 migrated_possibly_modified 的导入笔刷，提示原件可能被旧版改写过
+                        val possiblyModified = preset?.id?.let {
+                            com.reverie.paint.core.brushstore.BrushApplicability.possiblyModified(it)
+                        } == true
+                        if (possiblyModified) {
+                            Text(
+                                stringResource(R.string.brush_possibly_modified_hint),
+                                color = colors.accent,
+                                fontSize = 11.sp,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             )
-
-                            ParameterCards(modifier = Modifier.weight(1f).fillMaxHeight().background(pageBg))
                         }
-
-                        Box(
-                            modifier = Modifier
-                                .width(0.8.dp).fillMaxHeight().background(colors.text.copy(alpha = 0.06f)),
-                        )
-
-                        // 右侧独立全高试画板
-                        BrushStudioScratchpadPanel(
-                            vm = vm,
-                            session = scratchpadSession,
-                            modifier = Modifier
-                                .weight(0.88f)
-                                .fillMaxHeight()
-                                .padding(8.dp),
-                            isCollapsible = false,
-                            onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
-                        )
-                    }
-                } else {
-                    // 窄屏/手机模式：顶部自适应居中滚动 Tab 胶囊栏 + 折叠式试画卡片 + 参数区
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Navigation(vertical = false)
-                        Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
-
-                        if (scratchpadVisible) {
-                            // 固定档位切换高度，避免 animateDpAsState 每帧触发 onSizeChanged 导致试画板重建/闪烁风暴
+                    },
+                    scratchpad = { wide, modifier ->
+                        if (wide) {
+                            // 右侧独立全高试画板
+                            BrushStudioScratchpadPanel(
+                                vm = vm,
+                                session = scratchpadSession,
+                                modifier = modifier,
+                                isCollapsible = false,
+                                onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
+                            )
+                        } else if (scratchpadVisible) {
+                            // 固定档位切换高度，避免动画每帧触发 onSizeChanged 导致试画板重建/闪烁风暴
                             val scratchpadHeight = if (scratchpadExpanded) 220.dp else 140.dp
                             BrushStudioScratchpadPanel(
                                 vm = vm,
                                 session = scratchpadSession,
-                                modifier = Modifier
-                                    .fillMaxWidth()
+                                modifier = modifier
                                     .height(scratchpadHeight)
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 isCollapsible = true,
@@ -586,12 +417,79 @@ fun BrushStudioPage(
                         } else {
                             CollapsedScratchpadBar()
                         }
-
-                        Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
-                        ParameterCards(modifier = Modifier.fillMaxWidth().weight(1f))
+                    },
+                ) { tab ->
+                    when (tab) {
+                        StudioTab.GENERAL -> GeneralTabContent(
+                            vm = vm,
+                            textMain = textMain,
+                            textSub = textSub,
+                        )
+                        StudioTab.TIP -> TipTabContent(
+                            vm = vm,
+                            allTips = allTipItems,
+                            onOpenTipPicker = { showTipPickerModal = true },
+                            cardBg = cardBg,
+                            borderCol = borderCol,
+                            textMain = textMain,
+                            textSub = textSub,
+                        )
+                        StudioTab.STROKE -> StrokeTabContent(
+                            vm = vm,
+                            textMain = textMain,
+                            textSub = textSub,
+                        )
+                        StudioTab.DYNAMICS -> DynamicsTabContent(
+                            vm = vm,
+                            cardBg = cardBg,
+                            borderCol = borderCol,
+                            textMain = textMain,
+                            textSub = textSub,
+                        )
+                        StudioTab.COLOR -> ColorTabContent(
+                            vm = vm,
+                            cardBg = cardBg,
+                            borderCol = borderCol,
+                            textMain = textMain,
+                            textSub = textSub,
+                        )
+                        StudioTab.TEXTURE -> TextureTabContent(
+                            vm = vm,
+                            allPatterns = allPatternItems,
+                            onOpenPatternPicker = { showPatternPickerModal = true },
+                            textMain = textMain,
+                            textSub = textSub,
+                        )
+                        StudioTab.MASKING -> MaskingTabContent(
+                            vm = vm,
+                            allTips = allTipItems,
+                            onOpenMaskingTipPicker = { showMaskingTipPickerModal = true },
+                            textMain = textMain,
+                            textSub = textSub,
+                        )
+                        StudioTab.PRESET -> PresetTabContent(
+                            vm = vm,
+                            presetIndex = presetIndex,
+                            preset = preset,
+                            cardBg = cardBg,
+                            borderCol = borderCol,
+                            textMain = textMain,
+                            textSub = textSub,
+                            onDuplicate = {
+                                if (vm.brushPresets.any { it.index == presetIndex }) {
+                                    vm.duplicateBrushPreset(presetIndex)
+                                }
+                            },
+                            onRename = { showRenameDialog = true },
+                            onExportGroup = {
+                                preset?.let { exportSelection = vm.brushExportSelection(it.group) }
+                            },
+                            onReset = requestReset,
+                            onDelete = requestDelete,
+                            onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
+                        )
                     }
                 }
-            }
             }
         }
 

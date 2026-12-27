@@ -1,0 +1,8 @@
+<resources>
+    <string name="layer_default_fill">塗りつぶしレイヤー</string>
+    <string name="layer_default_group">グループ化(G)</string>
+    <string name="layer_op_move_into_group">グループへ移動</string>
+    <string name="layer_op_move_out_group">グループから出す</string>
+    <string name="layer_op_rasterize">通常レイヤーにラスタライズ</string>
+    <string name="layer_type_fill">塗りつぶしレイヤー</string>
+</resources>

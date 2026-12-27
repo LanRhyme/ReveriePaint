@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio.home
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.ThemeStyle
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.StudioState
+import top.reverienook.revo.ui.*
+
+/** Android resolves its primary color in the window host. Desktop passes a seed for presets
+ * and a resolved primary for a color picked explicitly by the user. */
+fun sharedRevoStyle(
+    dark: Boolean,
+    primary: Color,
+    cardRadius: Dp,
+    style: String,
+    contrast: String,
+    speed: UiAnimationSpeed,
+    blurEnabled: Boolean,
+    accent: Color = RevoStyle().accent,
+) = RevoStyle(
+    accent = accent,
+    dark = dark,
+    primary = primary,
+    radius = cardRadius,
+    palette = when (style) {
+        ThemeStyle.NEUTRAL_STUDIO -> RevoPalette.Neutral
+        ThemeStyle.WARM_EARTHY -> RevoPalette.Earth
+        ThemeStyle.VIBRANT_GLOW -> RevoPalette.Glow
+        else -> RevoPalette.Morandi
+    },
+    contrast = when (contrast) {
+        "SOFT" -> RevoContrast.Soft
+        "HIGH" -> RevoContrast.High
+        else -> RevoContrast.Standard
+    },
+    motion = when (speed) {
+        UiAnimationSpeed.NORMAL -> RevoMotion.Smooth
+        UiAnimationSpeed.FAST -> RevoMotion.Fast
+        UiAnimationSpeed.OFF -> RevoMotion.Off
+    },
+    blurEnabled = blurEnabled,
+)
+
+@Stable
+class StudioAppearance {
+    var followSystem by mutableStateOf(false)
+    var contrast by mutableStateOf("STANDARD")
+    var palette by mutableStateOf(ThemeStyle.MORANDI_TINTED)
+    var speed by mutableStateOf(UiAnimationSpeed.NORMAL)
+    var customAccent by mutableStateOf(false)
+    var canvasBackground by mutableStateOf<Color?>(null)
+    var cornerScale by mutableFloatStateOf(1f)
+    var uiScale by mutableFloatStateOf(1f)
+    var fontScale by mutableFloatStateOf(1f)
+}
+
+@Composable
+fun StudioTheme(state: StudioState, content: @Composable () -> Unit) {
+    val options = state.appearance
+    val dark = if (options.followSystem) isSystemInDarkTheme() else state.dark
+    SideEffect { if (state.dark != dark) state.dark = dark }
+    val style = sharedRevoStyle(
+        dark = dark,
+        primary = if (options.customAccent) state.accent else Color.Unspecified,
+        cardRadius = 18.dp * options.cornerScale,
+        style = options.palette,
+        contrast = options.contrast,
+        speed = options.speed,
+        blurEnabled = RevoTheme.supportsBlur,
+        accent = state.accent,
+    )
+    val base = LocalDensity.current
+    val density = remember(base, options.uiScale, options.fontScale) {
+        Density(base.density * options.uiScale, base.fontScale * options.fontScale)
+    }
+    CompositionLocalProvider(LocalDensity provides density) { RevoTheme(style, content) }
+}

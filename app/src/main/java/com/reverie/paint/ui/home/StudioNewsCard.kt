@@ -26,11 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Newspaper
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,11 +38,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.studio.home.StudioNewsSlide
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.StudioNewsTone
 import com.reverie.paint.model.UiAnimationSpeed
@@ -112,10 +106,32 @@ internal fun StudioNewsCard(
                     if (!cover.isNullOrBlank()) onRequestCover(cover)
                 }
                 StudioNewsSlide(
-                    colors = colors,
-                    item = item,
-                    coverBitmap = item.coverUrl?.let { coverBitmaps[it] },
-                )
+                    colors = colors.homePalette(),
+                    title = item.title,
+                    summary = item.summary,
+                    tag = item.tag.ifBlank { stringResource(R.string.home_news_badge_update) },
+                    action = stringResource(R.string.home_news_read_more),
+                    pinned = item.pinned,
+                    badgeIcon = when (item.tone) {
+                        StudioNewsTone.WARNING -> Icons.Rounded.Campaign
+                        StudioNewsTone.ACCENT -> Icons.Rounded.AutoAwesome
+                        StudioNewsTone.DEFAULT -> Icons.Rounded.Newspaper
+                    },
+                    badgeTint = if (item.tone == StudioNewsTone.WARNING) colors.warning else colors.accent,
+                    badgeAlpha = if (item.tone == StudioNewsTone.DEFAULT) .14f else .16f,
+                ) {
+                    item.coverUrl?.let { coverBitmaps[it] }?.let { coverBitmap ->
+                        Image(
+                            bitmap = coverBitmap.asImageBitmap(),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(width = 72.dp, height = 44.dp)
+                                .clip(PaintCornerShape(Theme.corners.sm))
+                                .background(Color.Black.copy(alpha = 0.08f)),
+                        )
+                    }
+                }
             }
 
             if (items.size > 1) {
@@ -148,120 +164,6 @@ internal fun StudioNewsCard(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StudioNewsSlide(
-    colors: AppColors,
-    item: StudioNewsItem,
-    coverBitmap: Bitmap?,
-) {
-    val (badgeTint, badgeBg, badgeIcon) = when (item.tone) {
-        StudioNewsTone.WARNING -> Triple(colors.warning, colors.warning.copy(alpha = 0.16f), Icons.Rounded.Campaign)
-        StudioNewsTone.ACCENT -> Triple(colors.accent, colors.accent.copy(alpha = 0.16f), Icons.Rounded.AutoAwesome)
-        StudioNewsTone.DEFAULT -> Triple(colors.accent, colors.accent.copy(alpha = 0.14f), Icons.Rounded.Newspaper)
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(badgeBg)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = badgeIcon,
-                        contentDescription = null,
-                        tint = badgeTint,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = item.tag.ifBlank { stringResource(R.string.home_news_badge_update) },
-                        color = badgeTint,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (item.pinned) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = stringResource(R.string.home_news_pinned),
-                        tint = badgeTint.copy(alpha = 0.8f),
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-                Text(
-                    text = item.title,
-                    color = colors.text,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.home_news_read_more),
-                    color = badgeTint,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = badgeTint,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = item.summary.ifBlank { item.title },
-                color = colors.subText,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (coverBitmap != null) {
-                Image(
-                    bitmap = coverBitmap.asImageBitmap(),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(width = 72.dp, height = 44.dp)
-                        .clip(PaintCornerShape(Theme.corners.sm))
-                        .background(Color.Black.copy(alpha = 0.08f)),
-                )
             }
         }
     }

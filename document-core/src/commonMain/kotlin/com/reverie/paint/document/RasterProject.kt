@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
-/** Only attributes that describe a static raster stack. Native IDs, history and pixels stay with the engine. */
+/** Static layer tree in bottom-first order. IDs, history and pixels stay with the engine. */
 data class RasterLayer(
     val name: String,
     val visible: Boolean,
@@ -9,10 +9,12 @@ data class RasterLayer(
     val locked: Boolean = false,
     val blendMode: String = "normal",
     val alphaLocked: Boolean = false,
+    val node: LayerNode = LayerNode(),
 )
 
 data class RasterDocument(val width: Int, val height: Int, val layers: List<RasterLayer>, val active: Int)
 
+/** Groups have an empty path because they have no raster payload. */
 data class LayerSource(val path: String, val x: Int = 0, val y: Int = 0)
 
 /** Sources and layers share the same bottom-first order, excluding Android's reserved background if synthetic. */
@@ -53,9 +55,20 @@ data class RasterLimits(
     fun validate(document: RasterDocument) {
         if (!fits(document.width, document.height, document.layers.size)) fail(ProjectIssue.LIMIT)
         valid(document.active in document.layers.indices)
-        for (layer in document.layers) {
+        var maxDepth = 0
+        for (layer in document.layers.asReversed()) {
             valid(layer.name.length <= maxNameLength && layer.opacity in 0..255)
             supported(layer.blendMode in blendModes)
+            val node = layer.node
+            if (node.depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
+            valid(node.depth in 0..maxDepth)
+            maxDepth = node.depth + if (node.group) 1 else 0
+            supported(node.paint || !layer.alphaLocked)
+            when (node.kind) {
+                LayerKind.Paint, LayerKind.Group -> valid(node.argument == 0)
+                LayerKind.Clone -> valid(document.layers.getOrNull(node.argument)?.node?.paint == true)
+                LayerKind.Fill -> Unit
+            }
         }
     }
 
@@ -63,8 +76,11 @@ data class RasterLimits(
         val document = project.document
         validate(document)
         valid(project.sources.size == document.layers.size)
-        valid(project.sources.distinctBy { it.path }.size == project.sources.size)
-        for (source in project.sources) {
+        val paths = mutableSetOf<String>()
+        for ((index, source) in project.sources.withIndex()) {
+            val node = document.layers[index].node
+            if (node.group) valid(source.path.isEmpty()) else valid(source.path.isNotEmpty() && paths.add(source.path))
+            if (!node.paint) supported(source.x == 0 && source.y == 0)
             supported(source.x in 0 until document.width && source.y in 0 until document.height)
         }
     }

@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_auto_save_enable">啟用自動儲存</string>
+    <string name="settings_auto_save_enable_sub">在繪畫過程中按設定時間間隔自動在後臺儲存作品</string>
+    <string name="settings_auto_save_interval">儲存時間間隔</string>
+    <string name="settings_auto_save_interval_sub">自動在後臺執行靜默儲存的時長頻率</string>
+    <string name="settings_minute_unit">%1$d分鐘</string>
+</resources>

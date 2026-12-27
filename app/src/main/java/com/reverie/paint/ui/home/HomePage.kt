@@ -17,71 +17,67 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.ui.painting.PaintingMenuIcon
-import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.PaintRevoTheme
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
-import top.reverienook.revo.ui.RevoTopRightScrollIndicator
-import com.reverie.paint.ui.components.TelemetryNoticeBar
 import com.reverie.paint.R
-import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
-import com.reverie.paint.ui.dialog.SponsorPromptDialog
-import com.reverie.paint.ui.dialog.SponsorsDialog
-import com.reverie.paint.ui.dialog.StarPromptDialog
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ProjectRenameError
 import com.reverie.paint.model.ProjectRenameResult
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.home.*
+import com.reverie.paint.ui.components.TelemetryNoticeBar
+import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
+import com.reverie.paint.ui.dialog.SponsorPromptDialog
+import com.reverie.paint.ui.dialog.SponsorsDialog
+import com.reverie.paint.ui.dialog.StarPromptDialog
+import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.io.File
 import java.util.*
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import top.reverienook.revo.ui.revoDialogSurface
-
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -587,24 +583,7 @@ fun HomePage(vm: PaintViewModel) {
                 }
             }
 
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (slideInHorizontally(Motion.enterSpring()) { dir * (it / 16) } +
-                            fadeIn(Motion.exitTween(240)))
-                            .togetherWith(
-                                slideOutHorizontally(Motion.exitTween(180)) { -dir * (it / 20) } +
-                                    fadeOut(Motion.exitTween(160)),
-                            )
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-                label = "HomeTabTransition",
-            ) { tabIndex ->
+            com.reverie.paint.studio.home.HomeTabs(selectedTab) { tabIndex ->
             if (tabIndex == 0 && studioHomeVisible) {
                 StudioHomeContent(
                     vm = vm,
@@ -636,37 +615,11 @@ fun HomePage(vm: PaintViewModel) {
                 val density = LocalDensity.current
                 val containerWidth = maxWidth
                 val containerHeight = maxHeight
-                val isTabletWidth = containerWidth >= 600.dp
-                val gridHPadding = when (vm.galleryCardSize) {
-                    "COMPACT" -> if (isTabletWidth) 16.dp else 12.dp
-                    "LARGE" -> if (isTabletWidth) 22.dp else 16.dp
-                    else -> if (isTabletWidth) 18.dp else 16.dp
-                }
-                val gridHSpacing = when (vm.galleryCardSize) {
-                    "COMPACT" -> if (isTabletWidth) 16.dp else 10.dp
-                    "LARGE" -> if (isTabletWidth) 22.dp else 16.dp
-                    else -> if (isTabletWidth) 18.dp else 14.dp
-                }
-                val gridVSpacing = when (vm.galleryCardSize) {
-                    "COMPACT" -> if (isTabletWidth) 18.dp else 14.dp
-                    "LARGE" -> if (isTabletWidth) 24.dp else 22.dp
-                    else -> if (isTabletWidth) 20.dp else 18.dp
-                }
-                val gridWidth = (containerWidth - gridHPadding * 2).coerceAtLeast(1.dp)
-                val phoneColumns = if (isTabletWidth) {
-                    0
-                } else {
-                    val desired = when (vm.galleryCardSize) {
-                        "COMPACT" -> 3
-                        "LARGE" -> 1
-                        else -> 2
-                    }
-                    val maxColumns = ((gridWidth + gridHSpacing) / (88.dp + gridHSpacing)).toInt().coerceAtLeast(1)
-                    desired.coerceAtMost(maxColumns)
-                }
-                val isDenseCard = !isTabletWidth && phoneColumns >= 3
-                val topContentInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp
-                val bottomContentInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 110.dp
+                val galleryLayout = GalleryLayout(vm.galleryCardSize, containerWidth)
+                val gridHPadding = galleryLayout.horizontalPadding
+                val isDenseCard = galleryLayout.denseCard
+                val topContentInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + GALLERY_TOP
+                val bottomContentInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + GALLERY_BOTTOM
                 val showCollabBanner = vm.collab.showRecoveryBanner && vm.collab.recoverableSession != null && !vm.collab.isActive
 
                 val screenWPx = with(density) { containerWidth.toPx().coerceAtLeast(1f) }
@@ -734,7 +687,7 @@ fun HomePage(vm: PaintViewModel) {
                                     )
                                 }
                                 GalleryEmptyState(
-                                    colors = colors,
+                                    colors = colors.homePalette(),
                                     isSearching = vm.searchQuery.isNotEmpty(),
                                     isInFolder = folderKey != null,
                                     onCreateNew = { vm.goCreate() },
@@ -747,19 +700,7 @@ fun HomePage(vm: PaintViewModel) {
                                 if (folderKey == null) rootGridState else folderGridState
                             }
                             Box(modifier = Modifier.fillMaxSize()) {
-                                LazyVerticalGrid(
-                                    columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
-                                    state = activeGridState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = gridHPadding),
-                                horizontalArrangement = Arrangement.spacedBy(gridHSpacing),
-                                verticalArrangement = Arrangement.spacedBy(gridVSpacing),
-                                contentPadding = PaddingValues(
-                                    top = topContentInset,
-                                    bottom = bottomContentInset,
-                                ),
-                            ) {
+                                GalleryGrid(galleryLayout, activeGridState, topContentInset, bottomContentInset) {
                                 if (showCollabBanner) {
                                     item(
                                         key = "__collab_recovery_banner__",
@@ -1311,7 +1252,7 @@ fun HomePage(vm: PaintViewModel) {
                                                         },
                                                     )
                                                 }
-                                                GalleryMenuDivider(colors)
+                                                GalleryMenuDivider(colors.homePalette())
                                                 if (!p.isFolder) {
                                                     HomeDropdownMenuItem(
                                                         text = stringResource(R.string.home_draft_duplicate),
@@ -1367,7 +1308,7 @@ fun HomePage(vm: PaintViewModel) {
                                                         },
                                                     )
                                                 }
-                                                GalleryMenuDivider(colors)
+                                                GalleryMenuDivider(colors.homePalette())
                                                 HomeDropdownMenuItem(
                                                     text = stringResource(R.string.home_draft_rename),
                                                     icon = R.drawable.ic_pencil,
@@ -1386,7 +1327,7 @@ fun HomePage(vm: PaintViewModel) {
                                                         detailsProject = p
                                                     },
                                                 )
-                                                GalleryMenuDivider(colors)
+                                                GalleryMenuDivider(colors.homePalette())
                                                 HomeDropdownMenuItem(
                                                     text = if (p.isFolder) stringResource(R.string.gallery_action_delete_stack) else stringResource(R.string.gallery_action_delete_artwork),
                                                     icon = R.drawable.ic_trash,
@@ -1674,45 +1615,4 @@ private fun HomeDropdownMenuItem(
         textColor = textColor,
         iconColor = iconColor,
     )
-}
-
-/**
- * 画廊网格列分配:
- * - 平板/宽窗口 (`isTabletWidth == true`): 与 [GridCells.Adaptive] 同源, 在测量阶段按真实容器宽度与预设最小单元宽自适应列数,
- *   不依赖外层配置重组, 旋转/分屏时卡片大小立即随宽度重算
- * - 手机窄屏 (`isTabletWidth == false`): 按三档直接定列数 (紧凑 3 / 标准 2 / 大 1), 极窄分屏按 88dp 最小可读宽回退
- */
-private data class GalleryGridCells(
-    val cardSize: String,
-    val isTabletWidth: Boolean,
-) : GridCells {
-    override fun Density.calculateCrossAxisCellSizes(
-        availableSize: Int,
-        spacing: Int,
-    ): List<Int> {
-        val count = if (isTabletWidth) {
-            val minCellPx = when (cardSize) {
-                "COMPACT" -> 156.dp
-                "LARGE" -> 224.dp
-                else -> 182.dp
-            }.roundToPx().coerceAtLeast(1)
-            ((availableSize + spacing) / (minCellPx + spacing)).coerceAtLeast(1)
-        } else {
-            val desired = when (cardSize) {
-                "COMPACT" -> 3
-                "LARGE" -> 1
-                else -> 2
-            }
-            val minReadablePx = 88.dp.roundToPx().coerceAtLeast(1)
-            val maxColumns = ((availableSize + spacing) / (minReadablePx + spacing)).coerceAtLeast(1)
-            desired.coerceAtMost(maxColumns)
-        }
-        val totalSpacing = spacing * (count - 1)
-        val availableWithoutSpacing = (availableSize - totalSpacing).coerceAtLeast(0)
-        val slotSize = availableWithoutSpacing / count
-        val remainder = availableWithoutSpacing % count
-        return List(count) { index ->
-            slotSize + if (index < remainder) 1 else 0
-        }
-    }
 }

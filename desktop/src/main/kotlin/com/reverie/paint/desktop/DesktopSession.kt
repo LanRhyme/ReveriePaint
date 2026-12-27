@@ -11,6 +11,7 @@ import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AssistedDrawingGeometry
@@ -53,6 +54,7 @@ internal class DesktopSession(
     private var savedRevision = 0L
     private var savedFile: FileVersion? = null
     private var checkpointRevision: Long? = null
+    private var checkpointMinutes = 0
     private var recoveredFile: File? = null
     private var recoveryWarning = false
     private var inStroke = false
@@ -94,7 +96,12 @@ internal class DesktopSession(
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
         engine.scheduleWithFixedDelay({ stats.tick() }, 1, 1, TimeUnit.SECONDS)
         engine.scheduleWithFixedDelay({
-            if (!inStroke && workerDocument != null) checkpoint()
+            if (workerDocument == null || !state.autoSaveEnabled) {
+                checkpointMinutes = 0
+            } else if (++checkpointMinutes >= state.autoSaveIntervalMinutes && !inStroke) {
+                checkpointMinutes = 0
+                checkpoint()
+            }
         }, 60, 60, TimeUnit.SECONDS)
     }
 
@@ -153,6 +160,26 @@ internal class DesktopSession(
         }
     }
 
+    /** The discard/save decision was made after draining the last pen-up. Keep the application session alive. */
+    fun returnHome() = submit(true) {
+        clearRecovery(includeRestored = true)
+        closeDocument()
+        savedFile = null
+        libraryReady = false
+        publish {
+            frames.present(emptyList())
+            state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
+            state.overlay?.let { state.showPanel(it, false) }
+            state.reference.install("", null)
+            state.selectionPreview = null
+            state.editingText = false
+            recovered = false
+            target = null
+            source = null
+            state.busy = false
+        }
+    }
+
     fun prepareClose(done: () -> Unit) = submit(true) {
         clearRecovery(includeRestored = true)
         recovery.close()
@@ -170,9 +197,9 @@ internal class DesktopSession(
         info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height) },
     )
 
-
     private fun choosePreset(filename: String) = submit(true) {
         val result = loadDesktopPreset(filename)
+        if (result != null) appliedDynamics = null
         publish {
             if (result == null) {
                 error = SessionError(Res.string.preset_failed)
@@ -189,13 +216,15 @@ internal class DesktopSession(
     }
 
     private var libraryReady = false
+    private var appliedDynamics: String? = null
 
     private fun prepareLibrary() {
         if (libraryReady) return
         val krita = Core.hasKritaBrushes()
         val names = Core.presetNames
         val saved = state.presets.active
-        val restored = saved?.takeIf { it.filename in names && loadDesktopPreset(it.filename) != null }
+        val restored = saved?.let { loadDesktopPreset(it.filename, it)?.preset }
+        appliedDynamics = null
         libraryReady = true
         publish {
             state.kritaAvailable = krita
@@ -206,7 +235,10 @@ internal class DesktopSession(
     }
 
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: () -> Unit = {}) {
-        if (reset) prepareLibrary()
+        if (reset) {
+            checkpointMinutes = 0
+            prepareLibrary()
+        }
         val info = Core.info()
         if (!reset) stats.changed(info.revision, stroke)
         val doc = snapshot(info, reset, stroke)
@@ -386,9 +418,18 @@ internal class DesktopSession(
     fun layer(change: LayerEdit) {
         // The UI may still show the snapshot from before a queued move, removal or undo.
         // Never reinterpret a click on a stale row as an edit to its new occupant.
-        val id = state.document.layers.getOrNull(change.index)?.id ?: return
+        val snapshot = state.document.layers
+        val id = snapshot.getOrNull(change.index)?.id ?: return
+        val targetIndex = when (change) {
+            is LayerEdit.Move -> change.to
+            is LayerEdit.Node -> change.value.takeIf { change.action == NodeAction.MoveInto }
+            else -> null
+        }
+        val targetId = targetIndex?.let { snapshot.getOrNull(it)?.id ?: return }
         edit {
-            if (workerDocument?.layers?.getOrNull(change.index)?.id != id) return@edit true
+            val current = workerDocument?.layers ?: return@edit true
+            if (current.getOrNull(change.index)?.id != id) return@edit true
+            if (targetIndex != null && current.getOrNull(targetIndex)?.id != targetId) return@edit true
             applyLayerEdit(change)
         }
     }
@@ -396,6 +437,7 @@ internal class DesktopSession(
     private fun applyLayerEdit(change: LayerEdit): Boolean {
         val i = change.index
         return when (change) {
+            is LayerEdit.Node -> Core.editNode(i, change.action, change.value, change.name)
             is LayerEdit.Select -> Core.selectLayer(i)
             is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
             is LayerEdit.AlphaLock -> Core.setLayerAlphaLocked(i, change.locked)
@@ -664,6 +706,14 @@ internal class DesktopSession(
         fun preset(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, preset: StudioPreset, copies: FloatArray,
         ) = guarded {
+            val options = preset.dynamics.encoded
+            if (appliedDynamics != options) {
+                if (!Core.setPresetDynamics(options)) {
+                    opened(false)
+                    return@guarded
+                }
+                appliedDynamics = options
+            }
             opened(
                 Core.beginPresetStroke(
                     x, y, pressure, ink, size, preset.flow, preset.angle, preset.spacing,
@@ -788,6 +838,8 @@ internal class DesktopSession(
         if (workerDocument == null) return
         Core.closeDocument()
         workerDocument = null
+        display.clear()
+        layers.clear()
     }
 
     /** Hosts that reuse the process must wait off the event thread before opening another session. */

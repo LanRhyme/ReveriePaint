@@ -18,6 +18,7 @@ using Pixel = uint32_t; // straight ARGB
 constexpr int MaxSide = 8192;
 constexpr int MaxPixels = 16 * 1024 * 1024;
 constexpr int MaxLayers = 128;
+constexpr int MaxDepth = 16;
 constexpr int MaxTotalPixels = 64 * 1024 * 1024;
 constexpr int MaxNameLength = 1024;
 constexpr int MaxBatch = 256;
@@ -77,6 +78,10 @@ private:
     int m_cols;
 };
 
+// Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
+enum class LayerKind { Paint, Group, Fill, Clone };
+enum class NodeAction { Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize };
+
 struct Layer {
     int64_t id = 0;
     std::u16string name;
@@ -86,6 +91,10 @@ struct Layer {
     std::shared_ptr<const Raster> image;
     BlendMode blendMode = BlendMode::Normal;
     bool alphaLocked = false;
+    LayerKind kind = LayerKind::Paint;
+    int depth = 0;
+    Pixel fill = 0;
+    int64_t sourceId = 0; // Stable paint layer ID, never an array position in a live document.
 };
 
 struct Document {
@@ -95,6 +104,14 @@ struct Document {
     int active = -1;
     int64_t revision = 0;
     DirtyRect selection; // Empty means the entire canvas is editable.
+    bool hasGroups = false;
+    bool structured = false;
+
+    int indexOf(int64_t id) const;
+    int firstInBranch(int index) const;
+    int parentOf(int index) const;
+    bool unlocked(int index, bool requireVisible = false) const;
+    bool resolveNodes();
 };
 
 // A cache key for a display projection, never part of Document or History.
@@ -136,6 +153,7 @@ public:
     bool importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read);
     bool removeLayer(int index);
     bool moveLayer(int from, int to);
+    bool changeNode(int index, NodeAction action, int value, std::u16string name);
     bool selectLayer(int index);
     bool setLayerVisible(int index, bool visible);
     bool setLayerLocked(int index, bool locked);
@@ -172,6 +190,8 @@ public:
 #ifdef REVERIE_KRITA
     using PresetSettings = std::array<float, 5>; // size, opacity, flow, angle, spacing (0 if unavailable)
     bool loadPreset(const std::u16string &filename, PresetSettings &out);
+    std::u16string presetDynamics() const;
+    bool setPresetDynamics(const std::u16string &config);
     bool beginPresetStroke(float x, float y, float pressure, Pixel color, float size, float flow,
                            float angle, float spacing, bool erase, const float *copies, int count);
 #endif
@@ -274,7 +294,9 @@ private:
     void commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection = nullptr);
     void commitResize(Document next);
     void refresh(const FrameView &view = {});
-    void compositeLayer(int index, int left, int right, int y);
+    void compositeLayer(int index, int left, int right, int y, Pixel *out);
+    template<int Capacity, class Draw>
+    void compositeStack(Pixel *dst, int count, Draw draw) const;
     void compositeGhost(int index, Pixel tint, int strength, int left, int right, int y);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);

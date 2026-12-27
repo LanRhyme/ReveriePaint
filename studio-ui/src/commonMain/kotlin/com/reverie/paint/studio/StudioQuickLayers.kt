@@ -31,6 +31,10 @@ import kotlin.math.roundToInt
 @Composable
 fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerEdit: (LayerEdit) -> Unit) {
     val document = state.document
+    if (document.structured) {
+        StudioLayers(state, onCommand, onLayerEdit)
+        return
+    }
     val list = rememberLazyListState()
     val current = document.current
     val colors = RevoTheme.colors

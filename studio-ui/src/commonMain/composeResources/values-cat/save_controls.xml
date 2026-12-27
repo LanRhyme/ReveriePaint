@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_auto_save_enable">开启悄悄藏好</string>
+    <string name="settings_auto_save_enable_sub">画画时每隔一段时间自动在后台把作品藏好喵~</string>
+    <string name="settings_auto_save_interval">多久藏一次</string>
+    <string name="settings_auto_save_interval_sub">后台静默藏好的时间间隔喵</string>
+    <string name="settings_minute_unit">%1$d分钟</string>
+</resources>

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.studio.home.GalleryPreferences
+import com.reverie.paint.studio.create.CanvasPresetItem
 import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.PresetDynamics
+import com.reverie.paint.studio.home.autoSaveMinutes
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.runtime.getValue
@@ -34,6 +38,7 @@ import java.nio.file.InvalidPathException
 import java.util.Properties
 
 private const val MAX_RECENT = 8
+private const val MAX_GALLERY = 192
 private const val MAX_SETTINGS_BYTES = 128 * 1024
 private val desktopPanels get() = studioPanels
 
@@ -72,6 +77,25 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         set(files) {
             recentFiles = files.asSequence().map { it.absoluteFile.normalize() }.distinct().take(MAX_RECENT).toList()
         }
+    var gallery by mutableStateOf<List<File>>(emptyList())
+        private set
+    var galleryOptions = GalleryPreferences()
+        private set
+    var canvasPresets by mutableStateOf<List<CanvasPresetItem>>(emptyList())
+    var cardOrder by mutableStateOf<List<String>>(emptyList())
+
+    fun rememberProject(file: File) {
+        val entry = file.absoluteFile.normalize()
+        recent = listOf(entry) + recent
+        gallery = (listOf(entry) + gallery).distinct().take(MAX_GALLERY)
+        directory = entry.parentFile
+    }
+
+    fun forgetProjects(paths: Set<String>) {
+        gallery = gallery.filterNot { it.path in paths }
+        recent = recent.filterNot { it.path in paths }
+    }
+
     var directory: File? = null
     var windowWidth = 1280
     var windowHeight = 830
@@ -128,6 +152,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.mixing.pigment = read("mixing_pigment")?.toBooleanStrictOrNull() ?: true
         state.mixing.radius = read("mixing_radius")?.toFloatOrNull()?.takeIf { it in 3f..56f } ?: 24f
         state.dark = read("dark")?.toBooleanStrictOrNull() ?: state.dark
+        values.restoreAppearance(state.appearance)
         fun unit(key: String, default: Double) = read(key)?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: default
         val distance = read("smoothing_distance")?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 } ?: 30.0
         val mode = read("liquify_mode")?.toIntOrNull()
@@ -167,6 +192,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             StudioPreset(
                 it, number("preset_flow", 0f..1f, 1f), number("preset_angle", -180f..180f, 0f),
                 number("preset_spacing", 0f..2f, 0f),
+                dynamics = PresetDynamics.restore(read("preset_dynamics")),
             )
         }
         state.autoTip = KritaTip(
@@ -184,8 +210,20 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         windowWidth = read("width")?.toIntOrNull()?.takeIf { it in 320..32768 } ?: windowWidth
         windowHeight = read("height")?.toIntOrNull()?.takeIf { it in 240..32768 } ?: windowHeight
         maximized = read("maximized")?.toBooleanStrictOrNull() ?: maximized
+        galleryOptions = GalleryPreferences(
+            read("gallery_order").orEmpty(), read("gallery_size").orEmpty(),
+            read("gallery_metadata")?.toBooleanStrictOrNull() ?: true,
+        )
+        canvasPresets = values.loadCanvasPresets()
+        state.autoSaveEnabled = read("auto_save_enabled")?.toBooleanStrictOrNull() ?: true
+        state.autoSaveIntervalMinutes = read("auto_save_interval_minutes")?.toIntOrNull()
+            ?.takeIf { it in autoSaveMinutes } ?: 1
+        state.homeEntry = read("home_entry")?.toIntOrNull()?.takeIf { it in 0..2 } ?: 0
+        read("accent")?.toIntOrNull()?.let { state.accent = Color(it).copy(alpha = 1f) }
+        cardOrder = read("home_cards").orEmpty().split(',').filter(String::isNotBlank).distinct()
         directory = path("directory")
         recent = (0 until MAX_RECENT).mapNotNull { path("recent_$it") ?: path("recent.$it") }
+        gallery = ((0 until MAX_GALLERY).mapNotNull { path("gallery_$it") } + recent).distinct().take(MAX_GALLERY)
     }
 
     @Throws(IOException::class)
@@ -204,6 +242,17 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("color_harmony_hue", state.harmonyHue.toString())
             setProperty("workspace", WorkspaceCodec.encode(state.workspace.forDesktop()))
             setProperty("dark", state.dark.toString())
+            storeAppearance(state.appearance)
+            setProperty("gallery_order", galleryOptions.sort)
+            setProperty("gallery_size", galleryOptions.cardSize)
+            setProperty("gallery_metadata", galleryOptions.showMeta.toString())
+            storeCanvasPresets(canvasPresets)
+            setProperty("auto_save_enabled", state.autoSaveEnabled.toString())
+            setProperty("auto_save_interval_minutes", state.autoSaveIntervalMinutes.toString())
+            setProperty("home_entry", state.homeEntry.toString())
+            setProperty("home_cards", cardOrder.joinToString(","))
+            setProperty("accent", state.accent.toArgb().toString())
+            gallery.forEachIndexed { i, entry -> setProperty("gallery_$i", entry.path) }
             setProperty("tool", state.tool.name)
             setProperty("shortcuts", state.shortcuts.encode())
             setProperty("recent_colors", state.palettes.recent.joinToString(","))
@@ -222,6 +271,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("preset_flow", it.flow.toString())
                 setProperty("preset_angle", it.angle.toString())
                 setProperty("preset_spacing", it.spacing.toString())
+                setProperty("preset_dynamics", it.dynamics.encoded)
             }
             with(state.autoTip) {
                 setProperty("krita_shape", shape.name)

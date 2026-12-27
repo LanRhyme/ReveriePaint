@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.home
 
+import com.reverie.paint.studio.home.settingsAnchor
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult

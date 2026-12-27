@@ -18,7 +18,9 @@ object JdkProjectXml : ManifestXml {
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
             setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
-            setAttribute("jdk.xml.maxElementDepth", "4")
+            // image, root stack, optional isolated groups, layer (or an empty group).
+            val maxDepth = if (root == "image") LayerNode.MAX_DEPTH + 3 else 4
+            setAttribute("jdk.xml.maxElementDepth", maxDepth.toString())
             setAttribute("jdk.xml.elementAttributeLimit", "64")
         }
         val parser = factory.newDocumentBuilder()

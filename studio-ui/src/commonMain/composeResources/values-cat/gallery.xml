@@ -1,0 +1,42 @@
+<resources>
+    <string name="auto_save_history_title">最近的藏好记录</string>
+    <string name="book3d_open">3D 翻页浏览</string>
+    <string name="common_done">搞定！</string>
+    <string name="common_import">叼进来</string>
+    <string name="common_more">还有好多</string>
+    <string name="common_search">嗅嗅找找</string>
+    <string name="gallery_card_size_compact">紧凑</string>
+    <string name="gallery_card_size_large">大图</string>
+    <string name="gallery_card_size_standard">标准</string>
+    <string name="gallery_card_size_title">卡片大小</string>
+    <string name="gallery_deselect_all">全都不要</string>
+    <string name="gallery_drag_merge_stack">松爪揉成新画集</string>
+    <string name="gallery_empty_clear_search">擦掉搜索词</string>
+    <string name="gallery_empty_main_desc">点下面的「＋」揉张新纸，或者叼张图进来喵 (ฅ^ω^*ฅ)</string>
+    <string name="gallery_empty_main_title">画下第一笔吧喵</string>
+    <string name="gallery_empty_search_desc">换个词再嗅嗅喵 (=^･ω･^=)</string>
+    <string name="gallery_empty_search_title">没嗅到这个作品喵</string>
+    <string name="gallery_empty_stack_desc">长按外面的作品，选「移动到画集」就能叼进来喵 (ฅ^ω^*ฅ)</string>
+    <string name="gallery_empty_stack_title">这个画集空空如也喵</string>
+    <string name="gallery_new_stack">揉个画集</string>
+    <string name="gallery_refresh">抖抖毛刷新</string>
+    <string name="gallery_search_hint">嗅嗅作品名…</string>
+    <string name="gallery_select">挑挑</string>
+    <string name="gallery_select_all">全都要</string>
+    <string name="gallery_selected_count">挑中 %1$d 个</string>
+    <string name="gallery_show_card_meta">显示作品详情</string>
+    <string name="gallery_sort_modified">刚画过的</string>
+    <string name="gallery_sort_name">按名字排</string>
+    <string name="gallery_sort_strokes">笔画最多</string>
+    <string name="gallery_sort_title">排序方式</string>
+    <string name="gallery_time_days_ago">%1$d 天前</string>
+    <string name="gallery_time_hours_ago">%1$d 小时前</string>
+    <string name="gallery_time_just_now">刚刚</string>
+    <string name="gallery_time_minutes_ago">%1$d 分钟前</string>
+    <string name="gallery_remove_index">从画廊移除</string>
+    <string name="gallery_remove_index_desc">把选中的记录移出画廊吗？原文件还会留在设备上喵</string>
+    <string name="gallery_dimensions">%1$d × %2$d</string>
+    <plurals name="gallery_stroke_count">
+        <item quantity="other">%1$d 笔</item>
+    </plurals>
+</resources>

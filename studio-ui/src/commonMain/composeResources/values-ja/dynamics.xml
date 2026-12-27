@@ -1,0 +1,36 @@
+<resources>
+    <string name="brush_curve_preset_hard">イーズアウト (Ease-out)</string>
+    <string name="brush_curve_preset_linear">線形</string>
+    <string name="brush_curve_preset_peak">ピーク (Peak)</string>
+    <string name="brush_curve_preset_scurve">S字カーブ (S-Curve)</string>
+    <string name="brush_curve_preset_soft">イーズイン (Ease-in)</string>
+    <string name="brush_curve_preset_steps">段階</string>
+    <string name="brush_dynamics_add_point_hint">グリッドをタップしてポイントを追加、ドラッグして曲線を調整</string>
+    <string name="brush_dynamics_expand_title">ダイナミクス応答曲線</string>
+    <string name="brush_dynamics_invert_h">左右反転</string>
+    <string name="brush_dynamics_invert_v">上下反転</string>
+    <string name="brush_dynamics_reset">リセット(R)</string>
+    <string name="brush_dynamics_strength">ダイナミクス強度</string>
+    <string name="brush_sensor_distance">距離</string>
+    <string name="brush_sensor_drawingangle">描画方向</string>
+    <string name="brush_sensor_fade">減衰</string>
+    <string name="brush_sensor_fuzzy">ファジー (Fuzzy)</string>
+    <string name="brush_sensor_fuzzy_stroke">ストロークノイズ (Fuzzy Stroke)</string>
+    <string name="brush_sensor_perspective">パースグリッド (Perspective)</string>
+    <string name="brush_sensor_pressure">筆圧</string>
+    <string name="brush_sensor_rotation">回転</string>
+    <string name="brush_sensor_speed">速度</string>
+    <string name="brush_sensor_tangential_pressure">タンジェンシャル筆圧 (Tangential)</string>
+    <string name="brush_sensor_tilt_direction">傾きの方向</string>
+    <string name="brush_sensor_tilt_elevation">傾きの高さ</string>
+    <string name="brush_sensor_tilt_x">水平傾斜 (Tilt X)</string>
+    <string name="brush_sensor_tilt_y">垂直傾斜 (Tilt Y)</string>
+    <string name="brush_sensor_time">時間</string>
+    <string name="brush_studio_curve_edit">カーブを編集</string>
+    <string name="brush_studio_curve_test_hint">筆圧テストストリップ (強弱をつけて描いて推移を確認)</string>
+    <string name="common_close">閉じる(C)</string>
+    <string name="common_confirm">確認</string>
+    <string name="layer_add_group">グループを追加</string>
+    <string name="layer_collapse">折りたたむ</string>
+    <string name="layer_expand">展開</string>
+</resources>
