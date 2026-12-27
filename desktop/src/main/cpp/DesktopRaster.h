@@ -145,6 +145,14 @@ struct Layer {
     }
 };
 
+struct EncloseFill {
+    Pixel ink;
+    int tolerance, sampleLayers, expand, feather, closeGap;
+    int method; // KisEncloseAndFillPainter method value, not the preference ID.
+    Pixel regionColor;
+    bool includeContour, erase;
+};
+
 struct FillPreview {
     ColorSelection seed;
     Pixel color;
@@ -340,6 +348,7 @@ public:
     bool fill(int x, int y, Pixel color);
     Pixel pick(int x, int y);
     Pixel pickColor(int x, int y, int sampling);
+    bool encloseAndFill(std::vector<int32_t> points, const EncloseFill &options);
     bool beginFillPreview(FillPreview fill);
     bool updateFillPreview(int tolerance);
     bool commitFillPreview();
@@ -425,6 +434,7 @@ private:
     bool applySelection(const SelectionRegion &incoming, int mode);
     const Raster *sampleLayer(int sampling) const;
     bool colorCandidates(const ColorSelection &options, std::vector<uint8_t> &mask, bool thresholds = false);
+    bool rasterizeLasso(std::vector<int32_t> points, SelectionRegion &region) const;
     bool renderFill(FillPreview &fill, int tolerance);
     bool previewValid() const;
     void resetSelectionModifiers();
@@ -505,7 +515,7 @@ private:
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
     FrameView m_projection;
     LayerArea m_filterArea;
-    void projectArea(const Document &doc, int first, DirtyRect rect);
+    void projectArea(const Document &doc, int first, DirtyRect rect, bool skipPaper = false);
     std::vector<Pixel> m_composite;
     std::vector<uint8_t> m_frame;
     std::vector<uint8_t> m_thumbnail;

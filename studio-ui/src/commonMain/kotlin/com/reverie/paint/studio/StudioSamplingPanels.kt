@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.resources.*
@@ -20,6 +21,14 @@ internal fun StudioPickerPanel(state: StudioState) {
             sampling.picker, { sampling.picker = it },
             sampling.after ?: PickerAfterAction.defaultFor(temporary = false), { sampling.after = it },
         )
+    }
+}
+
+@Composable
+internal fun StudioEncloseFillPanel(state: StudioState) {
+    val sampling = state.sampling
+    StudioToolPanel(state, { sampling.encloseOffset }, { sampling.encloseOffset = it }) {
+        PaintingEncloseFillPanel(sampling.enclose, { sampling.enclose = it }, state.color.toArgb())
     }
 }
 

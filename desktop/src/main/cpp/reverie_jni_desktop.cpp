@@ -46,6 +46,15 @@ jboolean edit(Work work) noexcept
     }
 }
 
+bool readLasso(JNIEnv *env, jintArray xy, std::vector<int32_t> &points)
+{
+    const int size = xy ? env->GetArrayLength(xy) : 0;
+    if (size < 6 || size % 2 || size > MaxLassoPoints * 2) return false;
+    points.resize(size);
+    env->GetIntArrayRegion(xy, 0, size, reinterpret_cast<jint *>(points.data()));
+    return !env->ExceptionCheck();
+}
+
 bool readMapping(JNIEnv *env, jintArray data, Mapping &out)
 {
     if (!data) return true;
@@ -626,11 +635,8 @@ JNIEXPORT jboolean BRIDGE(selectEllipse)(JNIEnv *, jobject, jint x, jint y, jint
 JNIEXPORT jboolean BRIDGE(selectLasso)(JNIEnv *env, jobject, jintArray xy, jint mode)
 {
     return edit([&] {
-        const int size = xy ? env->GetArrayLength(xy) : 0;
-        if (size < 6 || size % 2 || size > MaxLassoPoints * 2) return false;
-        std::vector<int32_t> points(size);
-        env->GetIntArrayRegion(xy, 0, size, reinterpret_cast<jint *>(points.data()));
-        return !env->ExceptionCheck() && g_core.selectLasso(std::move(points), mode);
+        std::vector<int32_t> points;
+        return readLasso(env, xy, points) && g_core.selectLasso(std::move(points), mode);
     });
 }
 
@@ -1047,6 +1053,18 @@ JNIEXPORT void BRIDGE(cancelStroke)(JNIEnv *, jobject)
 JNIEXPORT jboolean BRIDGE(fill)(JNIEnv *, jobject, jint x, jint y, jint color)
 {
     return edit([&] { return g_core.fill(x, y, Pixel(color)); });
+}
+
+JNIEXPORT jboolean BRIDGE(encloseAndFill)(JNIEnv *env, jobject, jintArray xy, jint ink, jint tolerance,
+                                          jint sampling, jint expand, jint feather, jint gap, jint method,
+                                          jint color, jboolean contour, jboolean erase)
+{
+    return edit([&] {
+        std::vector<int32_t> points;
+        const EncloseFill options{Pixel(ink), tolerance, sampling, expand, feather, gap, method,
+                                  Pixel(color), bool(contour), bool(erase)};
+        return readLasso(env, xy, points) && g_core.encloseAndFill(std::move(points), options);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(startFill)(JNIEnv *env, jobject, jint x, jint y, jint color, jint tolerance,

@@ -307,7 +307,14 @@ bool DesktopRaster::selectEllipse(int x, int y, int width, int height, int mode)
 
 bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
 {
-    if (painting() || points.size() < 6 || points.size() % 2 || points.size() > MaxLassoPoints * 2) return false;
+    SelectionRegion region;
+    if (painting() || !rasterizeLasso(std::move(points), region)) return false;
+    return applySelection(region, mode);
+}
+
+bool DesktopRaster::rasterizeLasso(std::vector<int32_t> points, SelectionRegion &region) const
+{
+    if (points.size() < 6 || points.size() % 2 || points.size() > MaxLassoPoints * 2) return false;
     int left = m_current.width, top = m_current.height, right = 0, bottom = 0;
     const int size = int(points.size());
     for (int i = 0; i < size; i += 2) {
@@ -318,7 +325,7 @@ bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
         top = std::min(top, y);
         bottom = std::max(bottom, y);
     }
-    SelectionRegion region(left, top, right - left, bottom - top);
+    region = SelectionRegion(left, top, right - left, bottom - top);
     if (dirtyRectEmpty(region)) return false;
     for (int i = 0; i < size; i += 2) {
         points[i] -= left;
@@ -350,7 +357,7 @@ bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
     if (!covered) return false;
     shape->outline = std::move(points);
     region.shape = std::move(shape);
-    return applySelection(region, mode);
+    return true;
 }
 
 bool DesktopRaster::invertSelection()

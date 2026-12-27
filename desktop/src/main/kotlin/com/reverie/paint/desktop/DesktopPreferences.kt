@@ -42,6 +42,8 @@ import com.reverie.paint.studio.StudioShortcuts
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.model.EncloseFillRegionMode
+import com.reverie.paint.studio.EncloseFillOptions
 import com.reverie.paint.studio.FillOptions
 import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
@@ -277,6 +279,18 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             opacity = unit("fill_op", fill.opacity),
             composite = read("fill_cop") ?: fill.composite,
         ).normalized(allowReference = false)
+        val enc = EncloseFillOptions()
+        state.sampling.enclose = EncloseFillOptions(
+            tolerance = read("enc_tol")?.toIntOrNull() ?: enc.tolerance,
+            sampleLayers = read("enc_sample")?.toIntOrNull() ?: enc.sampleLayers,
+            expand = read("enc_expand")?.toIntOrNull() ?: enc.expand,
+            feather = read("enc_feather")?.toIntOrNull() ?: enc.feather,
+            closeGap = read("enc_close_gap")?.toIntOrNull() ?: enc.closeGap,
+            regionMode = EncloseFillRegionMode.fromId(read("enc_mode")?.toIntOrNull() ?: enc.regionMode.id),
+            specificColor = read("enc_color")?.toIntOrNull() ?: enc.specificColor,
+            includeContour = read("enc_inc_contour")?.toBooleanStrictOrNull() ?: enc.includeContour,
+            erase = read("enc_erase")?.toBooleanStrictOrNull() ?: enc.erase,
+        ).normalized(allowReference = false)
         state.sampling.picker = read("picker_sample")?.toIntOrNull()?.takeIf { it in 0..1 } ?: 1
         state.sampling.after = PickerAfterAction.fromId(read("picker_after_action"))
         state.sampling.loupe = EyedropperLoupeStyle.fromId(read("eyedropper_loupe_style"))
@@ -399,6 +413,17 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("fill_close_gap", closeGap.toString())
                 setProperty("fill_op", opacity.toString())
                 setProperty("fill_cop", composite)
+            }
+            with(state.sampling.enclose) {
+                setProperty("enc_tol", tolerance.toString())
+                setProperty("enc_sample", state.sampling.encloseBase.toString())
+                setProperty("enc_expand", expand.toString())
+                setProperty("enc_feather", feather.toString())
+                setProperty("enc_close_gap", closeGap.toString())
+                setProperty("enc_mode", regionMode.id.toString())
+                setProperty("enc_color", specificColor.toString())
+                setProperty("enc_inc_contour", includeContour.toString())
+                setProperty("enc_erase", erase.toString())
             }
             setProperty("picker_sample", state.sampling.pickerBase.toString())
             setProperty("eyedropper_loupe_style", state.sampling.loupe.id)

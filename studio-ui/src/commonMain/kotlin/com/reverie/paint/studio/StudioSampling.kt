@@ -17,12 +17,15 @@ class StudioSampling {
     private var referenceId: Long? = null
     private var selectionSource by mutableStateOf(LayerSampling())
     private var fillSource by mutableStateOf(LayerSampling())
+    private var encloseSource by mutableStateOf(LayerSampling())
     private var pickerSource by mutableStateOf(LayerSampling())
     private var selectionValues by mutableStateOf(SelectionOptions())
     private var fillValues by mutableStateOf(FillOptions())
+    private var encloseValues by mutableStateOf(EncloseFillOptions())
 
     val selectionBase get() = selectionSource.base
     val fillBase get() = fillSource.base
+    val encloseBase get() = encloseSource.base
     val pickerBase get() = pickerSource.base
 
     var selection: SelectionOptions
@@ -41,6 +44,14 @@ class StudioSampling {
             fillValues = options.copy(sampleLayers = fillSource.mode)
         }
 
+    var enclose: EncloseFillOptions
+        get() = encloseValues
+        set(value) {
+            val options = value.normalized()
+            encloseSource = select(encloseSource, options.sampleLayers)
+            encloseValues = options.copy(sampleLayers = encloseSource.mode)
+        }
+
     var picker: Int
         get() = pickerSource.mode
         set(value) { pickerSource = select(pickerSource, value) }
@@ -52,6 +63,7 @@ class StudioSampling {
     var after by mutableStateOf<PickerAfterAction?>(null)
     internal var previousTool = StudioTool.Brush
     internal var fillOffset by mutableStateOf(Offset.Zero)
+    internal var encloseOffset by mutableStateOf(Offset.Zero)
     internal var pickerOffset by mutableStateOf(Offset.Zero)
     var patterns by mutableStateOf<FillPatternLibrary<ImageBitmap>?>(null)
     var pattern by mutableStateOf<ImageBitmap?>(null)
@@ -85,10 +97,12 @@ class StudioSampling {
         } else if (id == referenceId) return
         referenceId = id
         fillSource = fillSource.referenceChanged(id != null, autoSelect = true)
+        encloseSource = encloseSource.referenceChanged(id != null, autoSelect = true)
         selectionSource = selectionSource.referenceChanged(id != null)
         pickerSource = pickerSource.referenceChanged(id != null)
         selectionValues = selectionValues.copy(sampleLayers = selectionSource.mode)
         fillValues = fillValues.copy(sampleLayers = fillSource.mode)
+        encloseValues = encloseValues.copy(sampleLayers = encloseSource.mode)
     }
 
     fun afterPick(temporary: Boolean, previous: StudioTool): StudioTool? {

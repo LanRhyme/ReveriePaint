@@ -510,6 +510,11 @@ object ReverieCoreBridge {
     external fun endStroke(): Boolean
     external fun cancelStroke()
     external fun fill(x: Int, y: Int, color: Int): Boolean
+
+    external fun encloseAndFill(
+        xy: IntArray, ink: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int, closeGap: Int,
+        method: Int, regionColor: Int, includeContour: Boolean, erase: Boolean,
+    ): Boolean
     external fun pick(x: Int, y: Int): Int
 
     /** 0 = editing plane, 1 = whole projection, 2 = reference ink. Transparent or unavailable returns zero. */

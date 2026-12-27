@@ -65,6 +65,8 @@ internal class DesktopSession(
     private val samples = StrokeSamples()
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
+    private class Enclosure(val options: EncloseFillOptions, val ink: Int)
+    private var enclosure: Enclosure? = null
     private var colorSelection: DesktopColorSelection? = null
     private var fill: DesktopFill? = null
     private var picker: DesktopPicker? = null
@@ -818,7 +820,16 @@ internal class DesktopSession(
             gesture.start()
             return
         }
-        if (tool.selects || tool == StudioTool.Move) {
+        if (tool == StudioTool.EncloseFill) {
+            val options = state.sampling.enclose
+            if (!doc.editable || (options.erase && doc.current?.targetAlphaLocked == true)) {
+                error = SessionError(Res.string.layer_not_editable)
+                return
+            }
+            enclosure = Enclosure(options, state.ink)
+            if (!options.erase) state.palettes.addRecent(state.color)
+        }
+        if (tool.selects || tool == StudioTool.Move || tool == StudioTool.EncloseFill) {
             if (tool == StudioTool.Move && doc.selection == null) {
                 error = SessionError(Res.string.selection_required)
                 return
@@ -991,6 +1002,8 @@ internal class DesktopSession(
         val drag = selection
         if (drag != null) {
             selection = null
+            val enclosed = enclosure
+            enclosure = null
             if (drag.moving) state.finishSelectionMove()
             val area = state.selectionPreview
             val original = drag.document.selection
@@ -1004,7 +1017,16 @@ internal class DesktopSession(
             val mode = selectionModeOnDown
             val copy = copyOnDrag
             if (!drag.moving && shape is SelectionShape.Lasso) {
-                if (shape.xy.size >= 6) commitLasso(shape.xy.toIntArray(), drag.document, mode)
+                if (shape.xy.size < 6) return
+                val points = shape.xy.toIntArray()
+                if (enclosed == null) commitLasso(points, drag.document, mode)
+                else edit {
+                    val o = enclosed.options
+                    workerDocument == drag.document && Core.encloseAndFill(
+                        points, enclosed.ink, o.tolerance, o.sampleLayers, o.expand, o.feather, o.closeGap,
+                        o.regionMode.methodValue, o.specificColor, o.includeContour, o.erase,
+                    )
+                }
                 return
             }
             edit {

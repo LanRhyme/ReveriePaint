@@ -1,0 +1,22 @@
+<resources>
+    <string name="tool_enclose_fill">囲って塗る</string>
+    <string name="undo_action_enclose_fill">囲んで塗る</string>
+    <string name="enclose_fill_settings">囲み塗り設定</string>
+    <string name="enclose_fill_mode">対象色モード</string>
+    <string name="enclose_fill_mode_all">すべての領域</string>
+    <string name="enclose_fill_action_fill">塗りつぶし</string>
+    <string name="enclose_fill_action_erase">消去</string>
+    <string name="enclose_fill_mode_transparent">透明部分のみ</string>
+    <string name="enclose_fill_mode_specific_color">特定色</string>
+    <string name="enclose_fill_mode_except_specific_color">特定色を除外</string>
+    <string name="enclose_fill_mode_all_short">すべて</string>
+    <string name="enclose_fill_mode_transparent_short">透過</string>
+    <string name="enclose_fill_mode_specific_color_short">指定色</string>
+    <string name="enclose_fill_mode_except_specific_color_short">除外色</string>
+    <string name="enclose_fill_include_contour">境界連結領域を含める</string>
+    <string name="enclose_fill_target_color">対象色</string>
+    <string name="enclose_fill_sample">参照</string>
+    <string name="enclose_fill_sample_current">現在のレイヤー</string>
+    <string name="enclose_fill_sample_all">すべてのレイヤー</string>
+    <string name="enclose_fill_use_current_color">現在の描画色を使用</string>
+</resources>

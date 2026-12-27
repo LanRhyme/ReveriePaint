@@ -81,6 +81,7 @@ fun StudioWorkspace(
                     state.tool.selects ->
                         StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)
+                    state.tool == StudioTool.EncloseFill -> StudioEncloseFillPanel(state)
                     state.tool == StudioTool.Picker -> StudioPickerPanel(state)
                     !status -> CanvasOptions(state, onFrameDisplay)
                 }

@@ -25,6 +25,8 @@ import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.BrushPanelViewMode
+import com.reverie.paint.model.EncloseFillRegionMode
+import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +121,50 @@ class PaintingPanelSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun encloseFillChangesSourceAndTargetIndependentlyAndAcceptsLargerGaps() {
+        for (width in listOf(248, 860)) {
+            val options = mutableStateOf(EncloseFillOptions(sampleLayers = LayerSampling.CURRENT))
+            val ink = mutableStateOf(0xFF12A456.toInt())
+            Panel(width, 560) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    PaintingToolFloatPanel {
+                        PaintingEncloseFillPanel(options.value, { options.value = it }, ink.value)
+                    }
+                }
+            }.use { panel ->
+                val compact = width == 248
+                panel.click(Res.string.enclose_fill_action_fill)
+                panel.click(Res.string.enclose_fill_action_erase)
+                assertTrue(options.value.erase)
+                panel.click(if (compact) Res.string.selection_current_layer else Res.string.fill_sample_current_short)
+                panel.click(Res.string.layer_reference)
+                assertEquals(LayerSampling.REFERENCE, options.value.sampleLayers)
+                panel.click(if (compact) Res.string.enclose_fill_mode_all else Res.string.enclose_fill_mode_all_short)
+                panel.click(Res.string.enclose_fill_mode_except_specific_color)
+                panel.click(Res.string.selection_props)
+                panel.click(Res.string.enclose_fill_use_current_color)
+                assertEquals(ink.value, options.value.specificColor)
+                ink.value = 0xFF000000.toInt()
+                panel.click(Res.string.enclose_fill_include_contour)
+                for (text in listOf("4px", "3", "2")) {
+                    val key = panel.text(text).boundsInRoot.center
+                    panel.click(key.x, key.y)
+                }
+                panel.click(Res.string.confirm)
+                panel.settleDialog()
+                panel.click(Res.string.selection_collapse)
+                assertEquals(
+                    EncloseFillOptions(
+                        sampleLayers = LayerSampling.REFERENCE, closeGap = 32,
+                        regionMode = EncloseFillRegionMode.EXCEPT_SPECIFIC_COLOR,
+                        specificColor = 0xFF12A456.toInt(), includeContour = true, erase = true,
+                    ),
+                    options.value,
+                )
+            }
+        }
     }
 
     @Test fun fillPanelKeepsSamplingAndPropertiesReachableAndFiltersPatternModes() {

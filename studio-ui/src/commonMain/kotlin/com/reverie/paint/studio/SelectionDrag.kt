@@ -60,7 +60,7 @@ class SelectionDrag(
                 y = (source.y + dy).coerceIn(0, h - source.height),
             )
         }
-        if (tool == StudioTool.Lasso) return lasso(x, y)
+        if (tool == StudioTool.Lasso || tool == StudioTool.EncloseFill) return lasso(x, y)
         val firstX = floor(startX).toInt().coerceIn(0, w - 1)
         val firstY = floor(startY).toInt().coerceIn(0, h - 1)
         val ellipse = tool == StudioTool.SelectEllipse

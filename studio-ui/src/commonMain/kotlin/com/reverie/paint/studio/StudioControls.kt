@@ -31,6 +31,7 @@ internal val StudioTool.icon: ImageVector
         StudioTool.Brush -> vectorResource(Res.drawable.ic_brush)
         StudioTool.Eraser -> vectorResource(Res.drawable.ic_eraser)
         StudioTool.Fill -> vectorResource(Res.drawable.ic_fill)
+        StudioTool.EncloseFill -> vectorResource(Res.drawable.ic_enclose_fill)
         StudioTool.LinearGradient -> vectorResource(Res.drawable.ic_gradient)
         StudioTool.RadialGradient -> Icons.Rounded.BlurCircular
         StudioTool.Picker -> vectorResource(Res.drawable.ic_picker)

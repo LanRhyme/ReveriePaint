@@ -110,6 +110,57 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun enclosureCapturesInkAndOptionsAndNeverReplacesTheSelection() {
+        event { session.create(64, 64, transparent = true) }
+        waitForIo()
+        fun DesktopSession.draw(cancelled: Boolean) {
+            state.tool = StudioTool.EncloseFill
+            state.sampling.enclose = EncloseFillOptions(includeContour = true)
+            state.color = Color.Red
+            state.opacity = 1f
+            down(5f, 5f, 1f, state.tool)
+            move(45f, 5f, 1f)
+            state.color = Color.Blue
+            state.sampling.enclose = EncloseFillOptions(erase = true)
+            move(45f, 45f, 1f)
+            move(5f, 45f, 1f)
+            assertIs<SelectionShape.Lasso>(state.selectionPreview?.shape)
+            if (cancelled) cancel() else up()
+            assertNull(state.selectionPreview)
+        }
+        edit { draw(true) }
+        assertFalse(state.document.canUndo)
+        edit { draw(false) }
+        assertNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(0, pixel(55, 55))
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(10, 10))
+        edit { command(Command.Redo) }
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+    }
+
+    @Test
+    fun enclosurePreferencesRecoverTheirOwnSamplingSourceAfterReferenceRemoval() {
+        val options = EncloseFillOptions(
+            45, LayerSampling.CURRENT, -4, 8, 20,
+            com.reverie.paint.model.EncloseFillRegionMode.SPECIFIC_COLOR, Color.Blue.toArgb(), true, true,
+        )
+        event {
+            state.sampling.enclose = options
+            state.sampling.syncReference(10)
+            assertEquals(LayerSampling.REFERENCE, state.sampling.enclose.sampleLayers)
+            preferences.save(state)
+            val restored = StudioState()
+            DesktopPreferences(directory).restore(restored)
+            assertEquals(options, restored.sampling.enclose)
+            state.sampling.syncReference(null)
+            assertEquals(options, state.sampling.enclose)
+            assertEquals(LayerSampling.ALL, state.sampling.fill.sampleLayers)
+        }
+    }
+
+    @Test
     fun foregroundIsPickedFromHiddenReferenceAndCancellationDoesNotChangeTools() {
         event { session.create(32, 20, transparent = true) }
         waitForIo()

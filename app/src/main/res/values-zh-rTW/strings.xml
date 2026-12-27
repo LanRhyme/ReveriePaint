@@ -437,7 +437,6 @@
     <string name="tool_smudge">混合塗抹</string>
     <string name="tool_blur">模糊</string>
     <string name="tool_fill">填充</string>
-    <string name="tool_enclose_fill">圈塗</string>
     <string name="tool_gradient">漸變</string>
     <string name="tool_shapes">形狀</string>
     <string name="tool_select_rect">矩形選擇</string>
@@ -1894,22 +1893,6 @@
     <string name="gradient_preset_name_default">新漸變預設</string>
     <string name="gradient_distribute_stops">均勻分佈</string>
     <string name="gradient_edit_title">漸變預設與色標</string>
-    <string name="enclose_fill_settings">圈塗設定</string>
-    <string name="enclose_fill_mode">過濾模式</string>
-    <string name="enclose_fill_mode_all">全部區域</string>
-    <string name="enclose_fill_mode_transparent">僅透明區域</string>
-    <string name="enclose_fill_mode_specific_color">特定顏色</string>
-    <string name="enclose_fill_mode_except_specific_color">排除特定顏色</string>
-    <string name="enclose_fill_mode_all_short">全部</string>
-    <string name="enclose_fill_mode_transparent_short">透明</string>
-    <string name="enclose_fill_mode_specific_color_short">指定色</string>
-    <string name="enclose_fill_mode_except_specific_color_short">排除色</string>
-    <string name="enclose_fill_include_contour">包含邊緣連通區</string>
-    <string name="enclose_fill_target_color">目標顏色</string>
-    <string name="enclose_fill_sample">取樣圖層</string>
-    <string name="enclose_fill_sample_current">當前圖層</string>
-    <string name="enclose_fill_sample_all">所有圖層</string>
-    <string name="enclose_fill_use_current_color">使用當前畫筆色</string>
 
     <!-- Stylus Settings & Hardware -->
     <string name="stylus_settings_desc">手寫筆硬體級適配、觸感音效與高精度壓感對映</string>
@@ -4062,7 +4045,6 @@
     <string name="undo_action_pattern_fill">圖案填滿</string>
     <string name="undo_action_lasso_fill">套索填滿</string>
     <string name="undo_action_lasso_clear">套索清空</string>
-    <string name="undo_action_enclose_fill">閉合填滿</string>
     <string name="undo_action_invert_mask">反轉遮色片</string>
     <string name="undo_action_apply_mask">套用遮色片</string>
     <string name="undo_action_quick_shape">快速圖形</string>
@@ -4880,8 +4862,6 @@
     <string name="book3d_retry">重試</string>
     <string name="brush_presets_updating">正在更新筆刷庫...</string>
     <string name="brush_presets_updating_progress">正在更新筆刷庫 (%1$d/%2$d)...</string>
-    <string name="enclose_fill_action_erase">擦除</string>
-    <string name="enclose_fill_action_fill">填充</string>
     <string name="gallery_details_created">建立時間</string>
     <string name="home_dialog_delete_final_desc">刪除後無法恢復, 長按下方按鈕直到填滿即可確認</string>
     <string name="home_dialog_delete_final_title">再次確認</string>

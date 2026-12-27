@@ -510,13 +510,14 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
     }
 }
 
-void DesktopRaster::projectArea(const Document &doc, int first, DirtyRect rect)
+void DesktopRaster::projectArea(const Document &doc, int first, DirtyRect rect, bool skipPaper)
 {
     auto &area = m_filterArea;
     area.rect = rect;
     area.pixels.assign(rect.w * rect.h, 0);
     compositeStack<0>(doc, area.pixels.data(), rect.w * rect.h, rect.y, rect.x, nullptr,
                       [&](int index, Pixel *target) {
+        if (skipPaper && doc.layers[index].background) return;
         for (int dy = 0; dy < rect.h; ++dy) {
             compositeLayer(first + index, rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w);
         }

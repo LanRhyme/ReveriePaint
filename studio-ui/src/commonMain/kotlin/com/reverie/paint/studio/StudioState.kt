@@ -25,6 +25,7 @@ enum class StudioTool(
     Brush("tool_brush", Res.string.tool_brush),
     Eraser("tool_eraser", Res.string.tool_eraser),
     Fill("tool_fill", Res.string.tool_fill),
+    EncloseFill("tool_enclose_fill", Res.string.tool_enclose_fill),
     LinearGradient("tool_gradient", Res.string.tool_linear_gradient),
     RadialGradient("tool_radial_gradient", Res.string.tool_radial_gradient),
     Picker("tool_picker", Res.string.tool_picker),

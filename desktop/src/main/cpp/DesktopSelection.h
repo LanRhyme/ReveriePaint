@@ -57,6 +57,11 @@ struct ColorSelection {
     int x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth, mode;
 };
 
+#ifndef REVERIE_KRITA
+bool matchesFillColor(uint32_t a, uint32_t b, int tolerance);
+void softenBoundary(std::vector<uint8_t> &mask, int w, int h);
+#endif
+
 // A wand adjusts its raw mask separately. Fills apply the engine's grow/feather while flooding.
 bool floodCoverage(std::vector<uint8_t> &mask, int w, int h, const ColorSelection &seed);
 

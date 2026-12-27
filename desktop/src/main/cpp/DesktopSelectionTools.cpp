@@ -136,6 +136,13 @@ bool contiguous(Mask &mask, int w, int h, int x, int y, int gap, int expand, int
     return true;
 }
 #else
+} // namespace
+
+bool matchesFillColor(Pixel a, Pixel b, int tolerance)
+{
+    return candidate(a, b, tolerance, false, false) != 0;
+}
+
 // Binary-mask specialization of Krita's KisAntiAliasSelectionFilter (kis_selection_filters.cpp).
 // At an edge the two pixels are 0 and 255. A span ends exactly when its two sides agree,
 // and only a one-pixel step toward the other side should receive fractional coverage.
@@ -180,6 +187,7 @@ void softenBoundary(Mask &mask, int w, int h)
     }
 }
 
+namespace {
 bool contiguous(Mask &mask, int w, int h, int x, int y, int gap, int expand, int blur)
 {
     // A bounded run between two line ends is a gap if it also has an open passage across it.

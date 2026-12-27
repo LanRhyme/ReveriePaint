@@ -437,7 +437,6 @@
     <string name="tool_smudge">ぼかし</string>
     <string name="tool_blur">ぼかし</string>
     <string name="tool_fill">塗りつぶし</string>
-    <string name="tool_enclose_fill">囲って塗る</string>
     <string name="tool_gradient">グラデーション(G)</string>
     <string name="tool_shapes">形状</string>
     <string name="tool_select_rect">矩形選択</string>
@@ -1894,22 +1893,6 @@
     <string name="gradient_preset_name_default">新規グラデーション</string>
     <string name="gradient_distribute_stops">均等配置</string>
     <string name="gradient_edit_title">グラデーションプリセットとカラーストップ</string>
-    <string name="enclose_fill_settings">囲み塗り設定</string>
-    <string name="enclose_fill_mode">対象色モード</string>
-    <string name="enclose_fill_mode_all">すべての領域</string>
-    <string name="enclose_fill_mode_transparent">透明部分のみ</string>
-    <string name="enclose_fill_mode_specific_color">特定色</string>
-    <string name="enclose_fill_mode_except_specific_color">特定色を除外</string>
-    <string name="enclose_fill_mode_all_short">すべて</string>
-    <string name="enclose_fill_mode_transparent_short">透過</string>
-    <string name="enclose_fill_mode_specific_color_short">指定色</string>
-    <string name="enclose_fill_mode_except_specific_color_short">除外色</string>
-    <string name="enclose_fill_include_contour">境界連結領域を含める</string>
-    <string name="enclose_fill_target_color">対象色</string>
-    <string name="enclose_fill_sample">参照</string>
-    <string name="enclose_fill_sample_current">現在のレイヤー</string>
-    <string name="enclose_fill_sample_all">すべてのレイヤー</string>
-    <string name="enclose_fill_use_current_color">現在の描画色を使用</string>
 
     <!-- Stylus Settings & Hardware -->
     <string name="stylus_settings_desc">スタイラスペンのハードウェア最適化、触覚サウンド、高精度な筆圧マッピング</string>
@@ -4067,7 +4050,6 @@
     <string name="undo_action_pattern_fill">パターン塗りつぶし</string>
     <string name="undo_action_lasso_fill">投げ縄塗りつぶし</string>
     <string name="undo_action_lasso_clear">投げ縄消去</string>
-    <string name="undo_action_enclose_fill">囲んで塗る</string>
     <string name="undo_action_invert_mask">マスクを反転</string>
     <string name="undo_action_apply_mask">マスクを適用</string>
     <string name="undo_action_quick_shape">クイックシェイプ</string>
@@ -4885,8 +4867,6 @@
     <string name="book3d_retry">再試行</string>
     <string name="brush_presets_updating">ブラシライブラリを更新中...</string>
     <string name="brush_presets_updating_progress">ブラシライブラリを更新中 (%1$d/%2$d)...</string>
-    <string name="enclose_fill_action_erase">消去</string>
-    <string name="enclose_fill_action_fill">塗りつぶし</string>
     <string name="gallery_details_created">作成日時</string>
     <string name="home_dialog_delete_final_desc">削除すると元に戻せません。下のボタンを長押ししてゲージが満タンになるまで押し続けると確定します</string>
     <string name="home_dialog_delete_final_title">最終確認</string>
