@@ -1,0 +1,20 @@
+<resources>
+    <string name="theme_blur_title">背景毛玻璃效果</string>
+    <string name="theme_blur_desc">给所有面板和工具栏加上半透明背景高斯模糊喵</string>
+    <string name="theme_blur_unsupported">此设备系统版本不支持模糊效果</string>
+    <string name="theme_canvas_wave_title">画布开启波纹特效</string>
+    <string name="theme_canvas_wave_desc">打开或新建画布时会播放光波荡漾的转场，关掉就用经典淡入缩放动画喵</string>
+    <string name="theme_canvas_wave_unsupported">需要 Android 12 及以上系统才能渲染这个特效喵</string>
+    <string name="holiday_effects">節日彩蛋喵</string>
+    <string name="holiday_effects_summary">在首頁或畫廊顯示節日禮物、飄雪和互動彩蛋喵</string>
+    <string name="theme_home_shader_title">主頁流光底景喵</string>
+    <string name="theme_home_shader_desc">在主頁底層悄悄流動軟綿綿光影，沒設桌布時就會亮起來喵</string>
+    <string name="theme_home_shader_preset_title">流光花紋</string>
+    <string name="theme_home_shader_watercolor">水彩呼嚕</string>
+    <string name="theme_home_shader_silk">流光纱幕喵</string>
+    <string name="theme_home_shader_paper">紙紋波波</string>
+    <string name="theme_home_shader_follow_artwork_title">从焦点画作里叼点颜色出来喵</string>
+    <string name="theme_home_shader_follow_artwork_desc">打开就跟着焦点画作自动取色喵；关掉就乖乖跟当前主题色走</string>
+    <string name="theme_home_shader_auto_disabled_toast">发现动态背景掉帧，先帮你关掉了喵，想开的话去主题设置里再打开</string>
+    <string name="theme_blur_desktop_desc">让主页、画廊与设置页的底部导航栏有毛玻璃效果喵</string>
+</resources>

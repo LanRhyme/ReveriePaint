@@ -7,39 +7,26 @@ package com.reverie.paint.ui.home
 import com.reverie.paint.studio.home.ThemePreferences
 import com.reverie.paint.studio.home.WallpaperDisplay
 import com.reverie.paint.studio.home.WallpaperSettings
-import com.reverie.paint.studio.home.AnimationSpeedSetting
+import com.reverie.paint.studio.home.ThemeEffects
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.theme.monetPrimary
 import com.reverie.paint.ui.theme.parseColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -77,9 +64,16 @@ internal fun ThemeSettingsSubPage(
             },
         )
         HomeBackgroundSettings(vm)
-        Spacer(Modifier.height(8.dp))
-        SettingCategoryTitle(stringResource(R.string.theme_category_effects))
-        EffectSettings(vm)
+        ThemeEffects(
+            speed = vm.uiAnimationSpeed, onSpeed = vm::updateUiAnimationSpeed,
+            blur = vm.blurBackground, onBlur = vm::updateBlurBackground,
+            shader = vm.homeShaderEnabled, onShader = { vm.updateHomeShaderEnabled(it, fromUserSettings = true) },
+            preset = vm.homeShaderPreset, onPreset = vm::updateHomeShaderPreset,
+            followArtwork = vm.homeShaderFollowArtwork, onFollowArtwork = vm::updateHomeShaderFollowArtwork,
+            wave = vm.canvasOpenWaveEnabled, waveSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+            onWave = vm::updateCanvasOpenWaveEnabled,
+            holidays = vm.holidayEffectsEnabled, onHolidays = vm::updateHolidayEffects,
+        )
     }
 }
 
@@ -126,82 +120,4 @@ private fun HomeBackgroundSettings(vm: PaintViewModel) {
             Toast.makeText(context, R.string.theme_home_bg_cleared, Toast.LENGTH_SHORT).show()
         },
     )
-}
-
-@Composable
-private fun EffectSettings(vm: PaintViewModel) {
-    val blurSupported = RevoTheme.supportsBlur
-    val waveSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val shader = vm.homeShaderEnabled
-    SettingGroup {
-        PaintSettingCard(R.string.theme_blur_title, first = true) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.BlurOn, null) },
-                summary = stringResource(
-                    if (blurSupported) R.string.theme_blur_desc else R.string.theme_blur_unsupported,
-                ),
-                checked = vm.blurBackground && blurSupported,
-                enabled = blurSupported,
-                onCheckedChange = vm::updateBlurBackground,
-            )
-        }
-        PaintSettingCard(R.string.theme_canvas_wave_title) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                summary = stringResource(
-                    if (waveSupported) R.string.theme_canvas_wave_desc else R.string.theme_canvas_wave_unsupported,
-                ),
-                checked = vm.canvasOpenWaveEnabled && waveSupported,
-                enabled = waveSupported,
-                onCheckedChange = vm::updateCanvasOpenWaveEnabled,
-            )
-        }
-        PaintSettingCard(R.string.holiday_effects) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                summary = stringResource(R.string.holiday_effects_summary),
-                checked = vm.holidayEffectsEnabled,
-                onCheckedChange = vm::updateHolidayEffects,
-            )
-        }
-        PaintSettingCard(R.string.settings_anim_speed_title) { title ->
-            AnimationSpeedSetting(title, vm.uiAnimationSpeed, vm::updateUiAnimationSpeed)
-        }
-        PaintSettingCard(R.string.theme_home_shader_title, last = !shader) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                summary = stringResource(R.string.theme_home_shader_desc),
-                checked = shader,
-                onCheckedChange = { vm.updateHomeShaderEnabled(it, fromUserSettings = true) },
-            )
-        }
-        PaintSettingDetails(shader) {
-            PaintSettingCard(R.string.theme_home_shader_preset_title) { title ->
-                PaintSettingSegment(
-                    title = title,
-                    icon = Icons.Rounded.Palette,
-                    options = listOf(
-                        HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
-                        HomeShaderPreset.SILK_VEIL to stringResource(R.string.theme_home_shader_silk),
-                        HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
-                    ),
-                    selected = vm.homeShaderPreset,
-                    onSelect = vm::updateHomeShaderPreset,
-                )
-            }
-            PaintSettingCard(R.string.theme_home_shader_follow_artwork_title, last = true) { title ->
-                RevoSettingSwitch(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.ColorLens, null) },
-                    summary = stringResource(R.string.theme_home_shader_follow_artwork_desc),
-                    checked = vm.homeShaderFollowArtwork,
-                    onCheckedChange = vm::updateHomeShaderFollowArtwork,
-                )
-            }
-        }
-    }
 }

@@ -1,0 +1,20 @@
+<resources>
+    <string name="theme_blur_title">Background Frosted Glass Effect</string>
+    <string name="theme_blur_desc">Enable translucent background Gaussian blur for all panels and toolbars</string>
+    <string name="theme_blur_unsupported">This device or system version does not support blur effects</string>
+    <string name="theme_canvas_wave_title">Canvas Opening Wave Effect</string>
+    <string name="theme_canvas_wave_desc">Show luminous distortion wave transition when opening or creating a canvas; uses classic fade-scale when off</string>
+    <string name="theme_canvas_wave_unsupported">Requires Android 12 or higher to render properly</string>
+    <string name="holiday_effects">Holiday surprises</string>
+    <string name="holiday_effects_summary">Show seasonal gifts, snow and playful surprises in the studio or gallery</string>
+    <string name="theme_home_shader_title">Animated background</string>
+    <string name="theme_home_shader_desc">Show animated light and color on Home and Settings unless a custom wallpaper is in use</string>
+    <string name="theme_home_shader_preset_title">Shader Art Style</string>
+    <string name="theme_home_shader_watercolor">Watercolor</string>
+    <string name="theme_home_shader_silk">Silk Veil</string>
+    <string name="theme_home_shader_paper">Paper Ripple</string>
+    <string name="theme_home_shader_follow_artwork_title">Sample artwork palette</string>
+    <string name="theme_home_shader_follow_artwork_desc">Blend backdrop glow from your focal artwork instead of strictly following theme colors</string>
+    <string name="theme_home_shader_auto_disabled_toast">Animated backdrop was disabled due to frame drops; you can re-enable it in Theme settings</string>
+    <string name="theme_blur_desktop_desc">Blur the content behind the bottom navigation bar on Home, Gallery and Settings</string>
+</resources>

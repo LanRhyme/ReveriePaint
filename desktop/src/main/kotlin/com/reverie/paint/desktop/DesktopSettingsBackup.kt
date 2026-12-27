@@ -70,6 +70,10 @@ internal fun StudioState.captureSettingsBackup(
         "cursorStyleMode" to appearance.cursor.style,
         "cursorOutlineReflectsActualSize" to appearance.cursor.reflectSize,
         "uiAnimationSpeed" to appearance.speed.id,
+        "blurBackground" to appearance.blurBackground,
+        "home_shader_enabled" to appearance.homeShaderEnabled,
+        "home_shader_preset" to appearance.homeShaderPreset.key,
+        "home_shader_follow_artwork" to appearance.homeShaderFollowArtwork,
         "fit_canvas_to_edges" to canvas.fitToEdges,
         "canvas_grid_enabled" to canvas.grid,
         "canvas_grid_opacity" to canvas.opacity,
@@ -116,6 +120,13 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
         sliderHeight = (values["quickSliderHeightDp"] as? Int)?.coerceIn(100, 260) ?: panels.sliderHeight,
         sliderStyle = QuickSliderStyle.entries.find { it.id == values["quick_slider_style"] } ?: panels.sliderStyle,
     )
+    (values["blurBackground"] as? Boolean)?.let { appearance.blurBackground = it }
+    (values["home_shader_enabled"] as? Boolean)?.let {
+        appearance.homeShaderEnabled = it
+        appearance.homeShaderUserForced = false
+    }
+    HomeShaderPreset.entries.find { it.key == values["home_shader_preset"] }?.let { appearance.homeShaderPreset = it }
+    (values["home_shader_follow_artwork"] as? Boolean)?.let { appearance.homeShaderFollowArtwork = it }
     val cursor = appearance.cursor
     appearance.cursor = cursor.copy(
         brushMode = (values["brushCursorMode"] as? Int)?.takeIf { it in 0..3 } ?: cursor.brushMode,

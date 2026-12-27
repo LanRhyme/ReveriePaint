@@ -38,6 +38,7 @@ fun HomeSettings(
     environment: SettingsEnvironment? = null,
     plugins: ResourcePackActions? = null,
     wallpaper: WallpaperActions? = null,
+    version: String? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
@@ -66,6 +67,7 @@ fun HomeSettings(
         )
         SettingsShell(
             page = page, selection = selection,
+            version = version,
             onNavigate = {
                 developer = it == PRIVACY && selection.pending?.title in developerItems
                 current = it
@@ -103,7 +105,7 @@ fun HomeSettings(
             SettingsDetailPage(stringResource(title), stringResource(summary), back, false, goBack) {
                 when (target) {
                     GENERAL, MAIN -> GeneralPreferences(state, onRecovery)
-                    THEME -> AppearancePreferences(state, selection, wallpaper)
+                    THEME -> AppearancePreferences(state, wallpaper)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
                     STYLUS -> InputPreferences(state)
                     PLUGINS -> if (plugins != null) {
@@ -131,6 +133,7 @@ fun HomeSettings(
                     ABOUT -> {
                         val hasKrita = state.kritaAvailable || environment?.bundledKrita == true
                         SettingsAbout(
+                            version = version,
                             subtitle = stringResource(
                                 if (hasKrita) Res.string.settings_about_sub
                                 else Res.string.settings_license_summary,
@@ -208,7 +211,15 @@ private fun desktopSearchRows(
         add(THEME, Res.string.theme_home_bg_scale_mode, section = background)
         add(THEME, Res.string.theme_home_bg_mask, Res.string.theme_home_bg_mask_desc, background)
     }
-    add(THEME, Res.string.settings_anim_speed_title, Res.string.settings_anim_speed_desc, Res.string.theme_category_effects)
+    val effects = Res.string.theme_category_effects
+    add(THEME, Res.string.theme_blur_title, Res.string.theme_blur_desktop_desc, effects)
+    add(THEME, Res.string.settings_anim_speed_title, Res.string.settings_anim_speed_desc, effects)
+    add(THEME, Res.string.theme_home_shader_title, Res.string.theme_home_shader_desc, effects)
+    add(THEME, Res.string.theme_home_shader_preset_title, section = effects)
+    add(
+        THEME, Res.string.theme_home_shader_follow_artwork_title,
+        Res.string.theme_home_shader_follow_artwork_desc, effects,
+    )
     val canvas = Res.string.layout_category_canvas
     add(LAYOUT, Res.string.settings_fit_canvas_to_edges, Res.string.settings_fit_canvas_to_edges_desc, canvas)
     add(LAYOUT, Res.string.theme_canvas_grid_title, Res.string.theme_canvas_grid_desc, canvas)
@@ -350,7 +361,7 @@ private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?) {
 
 @Composable
 private fun AppearancePreferences(
-    state: StudioState, selection: SettingsSelection, wallpaper: WallpaperActions?,
+    state: StudioState, wallpaper: WallpaperActions?,
 ) {
     val options = state.appearance
     ThemePreferences(
@@ -377,14 +388,18 @@ private fun AppearancePreferences(
             wallpaper.image, options.wallpaper, { options.wallpaper = it }, wallpaper.choose, wallpaper.clear,
         )
     }
-    Spacer(Modifier.height(8.dp))
-    SettingsSection(stringResource(Res.string.theme_category_effects))
-    val speed = stringResource(Res.string.settings_anim_speed_title)
-    RevoSettingGroup {
-        settingsRow(speed, selection.highlightTitle == speed) {
-            AnimationSpeedSetting(it, options.speed) { value -> options.speed = value }
-        }
-    }
+    ThemeEffects(
+        speed = options.speed, onSpeed = { options.speed = it },
+        blur = options.blurBackground, onBlur = { options.blurBackground = it },
+        blurSummary = stringResource(Res.string.theme_blur_desktop_desc),
+        shader = options.homeShaderEnabled,
+        onShader = {
+            options.homeShaderUserForced = it
+            options.homeShaderEnabled = it
+        },
+        preset = options.homeShaderPreset, onPreset = { options.homeShaderPreset = it },
+        followArtwork = options.homeShaderFollowArtwork, onFollowArtwork = { options.homeShaderFollowArtwork = it },
+    )
 }
 
 @Composable

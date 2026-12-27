@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.SelectionStripe
@@ -58,6 +59,12 @@ class StudioAppearance {
     var speed by mutableStateOf(UiAnimationSpeed.NORMAL)
     var customAccent by mutableStateOf(false)
     var wallpaper by mutableStateOf(WallpaperDisplay())
+    var blurBackground by mutableStateOf(true)
+    var homeShaderEnabled by mutableStateOf(true)
+    var homeShaderPreset by mutableStateOf(HomeShaderPreset.WATERCOLOR_AURORA)
+    var homeShaderFollowArtwork by mutableStateOf(false)
+    var homeShaderUserForced by mutableStateOf(false)
+    var homeHeroKey by mutableStateOf<String?>(null)
     var canvasDisplay by mutableStateOf(CanvasDisplay())
     var cursor by mutableStateOf(CursorPreferences())
     var selectionMaskOpacity by mutableFloatStateOf(SelectionStripe.DEFAULT_OPACITY)
@@ -90,7 +97,7 @@ fun StudioTheme(state: StudioState, painting: Boolean = false, content: @Composa
         style = options.palette,
         contrast = options.contrast,
         speed = options.speed,
-        blurEnabled = RevoTheme.supportsBlur,
+        blurEnabled = options.blurBackground && RevoTheme.supportsBlur,
         accent = state.accent,
     )
     val base = LocalDensity.current

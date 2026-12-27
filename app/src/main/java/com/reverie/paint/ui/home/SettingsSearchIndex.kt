@@ -62,6 +62,7 @@ internal fun settingsSearchIndex(telemetryConfigured: Boolean): List<SettingsSea
         R.string.theme_category_effects, SettingsSubPage.THEME,
     ),
     e(R.string.theme_home_shader_title, R.string.theme_home_shader_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
+    e(R.string.theme_home_shader_preset_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_home_shader_follow_artwork_title, R.string.theme_home_shader_follow_artwork_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.layout_app_ui_scale_title, R.string.layout_app_ui_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.layout_app_font_scale_title, R.string.layout_app_font_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),

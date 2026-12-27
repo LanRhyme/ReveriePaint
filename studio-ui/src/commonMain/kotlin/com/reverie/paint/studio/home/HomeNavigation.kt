@@ -83,6 +83,7 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.tanh
 
+import top.reverienook.revo.ui.RevoGlassSurface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.shadow
@@ -115,7 +116,7 @@ fun HomeNavigation(
     colors: HomePalette, selectedTab: Int, onSelectTab: (Int) -> Unit, onCreate: () -> Unit,
     modifier: Modifier = Modifier, showHomeTab: Boolean = true, compact: Boolean = false,
     motion: DockMotion = DockMotion.NORMAL,
-    surface: Modifier = Modifier.shadow(16.dp, CircleShape).background(colors.panel.copy(alpha = .94f), CircleShape),
+    surface: Modifier? = null,
     shadow: DockShadow = LocalDockShadow.current,
     createButton: (@Composable () -> Unit)? = null,
 ) {
@@ -373,7 +374,7 @@ private fun LiquidTabCapsule(
     colors: HomePalette,
     selectedTab: Int,
     showHomeTab: Boolean,
-    surface: Modifier,
+    surface: Modifier?,
     motion: DockMotion,
     isCompactPhone: Boolean,
     onSelectTab: (Int) -> Unit,
@@ -547,11 +548,14 @@ private fun LiquidTabCapsule(
             }
         },
     ) {
+        if (surface == null) {
+            RevoGlassSurface(Modifier.matchParentSize().shadow(16.dp, CircleShape), shape = CircleShape) {}
+        }
         // ── 1. 底栏胶囊轨道本体（仅绘制滑块外部的未激活图文，滑块覆盖区域精确挖空，零重影） ──
         Box(
             modifier = Modifier
                 .height(HOME_DOCK_HEIGHT)
-                .then(surface)
+                .then(surface ?: Modifier)
                 .graphicsLayer {
                     val w = trackWidthPx
                     val panelOffset = if (w <= 1f) {

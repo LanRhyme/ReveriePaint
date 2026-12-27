@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.studio.home.CursorPreferences
 import com.reverie.paint.studio.home.PaintingPanelDisplay
@@ -47,6 +48,11 @@ class DesktopSettingsBackupTest {
             appearance.cursor = CursorPreferences(1, 2, 0, false)
             appearance.layerHeight = 64
             appearance.selectionMaskOpacity = .25f
+            appearance.blurBackground = false
+            appearance.homeShaderPreset = HomeShaderPreset.SILK_VEIL
+            appearance.homeShaderFollowArtwork = true
+            appearance.homeShaderUserForced = true
+            appearance.homeHeroKey = "PrivateIdentity"
             layerHeaderInheritAlpha = true
             appearance.canvasDisplay = appearance.canvasDisplay.copy(grid = false, sizeDp = 36)
             applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true))
@@ -90,6 +96,11 @@ class DesktopSettingsBackupTest {
         assertEquals(original.appearance.panels, restored.appearance.panels)
         assertEquals(original.appearance.cursor, restored.appearance.cursor)
         assertEquals(64, restored.appearance.layerHeight)
+        assertFalse(restored.appearance.blurBackground)
+        assertEquals(HomeShaderPreset.SILK_VEIL, restored.appearance.homeShaderPreset)
+        assertTrue(restored.appearance.homeShaderFollowArtwork)
+        assertFalse(restored.appearance.homeShaderUserForced)
+        assertNull(restored.appearance.homeHeroKey)
         assertEquals(.25f, restored.appearance.selectionMaskOpacity)
         assertTrue(restored.layerHeaderInheritAlpha)
         assertEquals(paper.copy(isCustom = true), reopened.canvasPresets.single())

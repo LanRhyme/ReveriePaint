@@ -9,6 +9,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
+import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.resources.*
@@ -25,6 +26,7 @@ class SettingsNavigationSceneTest {
             var back: (() -> Unit)? = null
             val state = StudioState().apply {
                 appearance.speed = UiAnimationSpeed.OFF
+                appearance.homeShaderEnabled = false
                 autoSaveEnabled = false
             }
             val scene = ImageComposeScene(width, 740) {
@@ -73,6 +75,16 @@ class SettingsNavigationSceneTest {
                 assertEquals("FIT", state.appearance.wallpaper.scaleMode)
                 click(Res.string.theme_home_bg_clear)
                 assertNull(picture)
+                if (width == 480) { back!!(); render() }
+                search(Res.string.theme_home_shader_preset_title)
+                click(Res.string.theme_home_shader_title)
+                assertTrue(state.appearance.homeShaderEnabled && state.appearance.homeShaderUserForced)
+                click(Res.string.theme_home_shader_silk)
+                assertEquals(HomeShaderPreset.SILK_VEIL, state.appearance.homeShaderPreset)
+                click(Res.string.theme_home_shader_follow_artwork_title)
+                assertTrue(state.appearance.homeShaderFollowArtwork)
+                click(Res.string.theme_blur_title)
+                assertFalse(state.appearance.blurBackground)
                 if (width == 480) { back!!(); render() }
                 search(Res.string.shortcuts)
                 click(Res.string.shortcuts)

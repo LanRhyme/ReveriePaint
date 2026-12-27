@@ -1,0 +1,20 @@
+<resources>
+    <string name="theme_blur_title">背景のすりガラス効果</string>
+    <string name="theme_blur_desc">すべてのパネルとツールバーの半透明背景にガウスぼかしを適用</string>
+    <string name="theme_blur_unsupported">お使いのデバイスまたはOSバージョンはぼかし効果に対応していません</string>
+    <string name="theme_canvas_wave_title">キャンバス起動ウェーブ演出</string>
+    <string name="theme_canvas_wave_desc">キャンバスを開く・新規作成するときに光波トランジションを表示します。オフの場合はクラシックなフェード拡大アニメーションになります</string>
+    <string name="theme_canvas_wave_unsupported">このエフェクトを正常に描画するには Android 12 以降が必要です</string>
+    <string name="holiday_effects">季節のサプライズ</string>
+    <string name="holiday_effects_summary">ホームやギャラリーに季節のギフトや雪、遊べる仕掛けを表示します</string>
+    <string name="theme_home_shader_title">ホーム背景シェーダーアート</string>
+    <string name="theme_home_shader_desc">ホーム画面の背面に柔らかな光影シェーダーをリアルタイム描画します（カスタム壁紙未設定時に有効）</string>
+    <string name="theme_home_shader_preset_title">シェーダーアートスタイル</string>
+    <string name="theme_home_shader_watercolor">水彩フルイド</string>
+    <string name="theme_home_shader_silk">光のヴェール</string>
+    <string name="theme_home_shader_paper">和紙リップル</string>
+    <string name="theme_home_shader_follow_artwork_title">フォーカス作品から配色を抽出</string>
+    <string name="theme_home_shader_follow_artwork_desc">オンにするとフォーカス中の作品から色を自動抽出します。オフの場合は現在のテーマカラーに従います</string>
+    <string name="theme_home_shader_auto_disabled_toast">フレーム落ちを検出したため、アニメーション背景を自動でオフにしました。テーマ設定から再び有効にできます</string>
+    <string name="theme_blur_desktop_desc">ホーム、ギャラリー、設定で下部ナビゲーションバーの背景をぼかします</string>
+</resources>

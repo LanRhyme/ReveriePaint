@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.files.*
+import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.home.HomeWallpaper
 import com.reverie.paint.studio.home.WallpaperActions
 import com.reverie.paint.studio.resources.Res
@@ -20,7 +21,8 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 /** Keep a bounded, metadata-free PNG in the app directory. No link to the original image is needed. */
 internal class DesktopWallpaper(directory: File) {
     private val target = directory.resolve("home_wallpaper.png")
-    private var loaded = false
+    var loaded by mutableStateOf(false)
+        private set
     var image by mutableStateOf<ImageBitmap?>(null)
         private set
 
@@ -65,9 +67,24 @@ internal class DesktopWallpaper(directory: File) {
 
 @Composable
 internal fun DesktopWallpaperLayer(controller: DesktopController) {
+    val image = controller.prefs.wallpaper.image ?: return
+    HomeWallpaper(image, controller.state.appearance.wallpaper)
+}
+
+/** Keep the animated layer outside the blur source, as on Android. Static wallpaper is sampled by the dock. */
+@Composable
+internal fun DesktopBackdrop(
+    controller: DesktopController, inSettings: Boolean = true, hero: HomeArtwork? = null,
+    onAutoDisable: (() -> Unit)? = null,
+) {
     val store = controller.prefs.wallpaper
+    val options = controller.state.appearance
     LaunchedEffect(store) { store.load() }
-    store.image?.let { HomeWallpaper(it, controller.state.appearance.wallpaper) }
+    if (!store.loaded || store.image != null || !options.homeShaderEnabled) return
+    val files = controller.prefs.gallery
+    val key = hero?.key ?: options.homeHeroKey
+    val artwork = files.find { it.path == key } ?: files.firstOrNull()
+    DesktopHomeShader(options, artwork, hero?.modified ?: 0L, inSettings, onAutoDisable)
 }
 
 @Composable

@@ -91,6 +91,8 @@ fun HomeDashboard(
     onOpenTemplates: (() -> Unit)? = null,
     statistics: CreationStatsSummary? = null,
     onStatistics: () -> Unit = onGallery,
+    selectedHero: String? = null,
+    onSelectHero: ((String) -> Unit)? = null,
 ) {
     val colors = homePalette()
     val clipboard = LocalClipboardManager.current
@@ -103,7 +105,7 @@ fun HomeDashboard(
     val quote = quotes[quoteIndex].let { HomeQuote(it.substringBefore('|'), it.substringAfter('|')) }
     val recent = remember(artworks) { artworks.take(12) }
     var selected by remember { mutableStateOf<String?>(null) }
-    val hero = recent.find { it.key == selected } ?: recent.firstOrNull()
+    val hero = recent.find { it.key == (selectedHero ?: selected) } ?: recent.firstOrNull()
     val weeks = remember(artworks, today, localOffsetMillis, statistics) {
         statistics?.activityLevels() ?: run {
             val days = artworks.filter { it.modified > 0 }.map { (it.modified + localOffsetMillis).floorDiv(DAY) }
@@ -150,7 +152,11 @@ fun HomeDashboard(
                         colors, null, hero, recent, phone,
                         preview = { thumbnail(it)?.let { image -> HeroImage(image) } },
                         thumbnail = thumbnail,
-                        onSelectProject = { if (!editing) selected = it.key },
+                        onSelectProject = {
+                            if (!editing) {
+                                if (onSelectHero != null) onSelectHero(it.key) else selected = it.key
+                            }
+                        },
                         onContinueProject = { item, _ -> if (!editing) onOpen(item) },
                         onStartNew = { if (!editing) onNew() },
                         formatDuration = ::dashboardDuration,

@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import top.reverienook.revo.ui.RevoGlassHost
 import top.reverienook.revo.ui.RevoSnackbarHost
 import top.reverienook.revo.ui.RevoSnackbarHostState
 import androidx.compose.material3.Text
@@ -29,6 +30,8 @@ import com.reverie.paint.studio.resources.stats_storage_unavailable
 import com.reverie.paint.studio.resources.home_palette_color_applied
 import com.reverie.paint.studio.resources.home_palette_saved_toast
 import com.reverie.paint.studio.resources.palettes_full
+import com.reverie.paint.studio.resources.theme_home_shader_auto_disabled_toast
+import com.reverie.paint.model.UiAnimationSpeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,7 +65,10 @@ internal fun DesktopSettings(
     if (showDiagnostics) DesktopDiagnostics(controller, environment) { showDiagnostics = false }
     val backdrop = if (controller.settingsOverCanvas) Modifier.background(homePalette().bg) else Modifier
     Box(Modifier.fillMaxSize().then(backdrop)) {
-        if (controller.settingsOverCanvas) DesktopWallpaperLayer(controller)
+        if (controller.settingsOverCanvas) {
+            DesktopBackdrop(controller)
+            DesktopWallpaperLayer(controller)
+        }
         HomeSettings(
             controller.state, exit, { controller.execute(Command.Layouts) }, { controller.execute(Command.Shortcuts) },
             wallpaper = controller.wallpaperActions(),
@@ -74,6 +80,7 @@ internal fun DesktopSettings(
             backups = remember(controller) { controller.backupActions() },
             plugins = remember(controller) { controller.resourcePackActions() },
             environment = environment,
+            version = "v$desktopHostVersion",
         )
     }
 }
@@ -149,11 +156,19 @@ internal fun DesktopHome(controller: DesktopController) {
         if (selection != 2) initialPage = SettingsSubPage.MAIN
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg)) {
-        DesktopWallpaperLayer(controller)
-        HomeTabs(selection) { tab ->
+        val appearance = state.appearance
+        val recent = remember(artworks) { artworks.take(12) }
+        val hero = recent.find { it.key == appearance.homeHeroKey } ?: recent.firstOrNull()
+        val notice = stringResource(Res.string.theme_home_shader_auto_disabled_toast)
+        DesktopBackdrop(controller, selection == 2, hero) {
+            appearance.homeShaderEnabled = false
+            scope.launch { feedback.showSnackbar(notice) }
+        }
+        val tabs: @Composable (Int) -> Unit = { tab ->
             when (tab) {
                 0 -> HomeDashboard(
                     artworks, thumbnail, open, create,
+                    selectedHero = hero?.key, onSelectHero = { appearance.homeHeroKey = it },
                     onQuickCreate = { width, height -> controller.session.create(width, height) },
                     onGallery = { controller.tab = 1 }, onSettings = { controller.tab = 2 },
                     statistics = activity,
@@ -220,14 +235,25 @@ internal fun DesktopHome(controller: DesktopController) {
                 else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.startTab }
             }
         }
-        if (selection == 0 || selection == 1) {
-            RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
-        }
-        if (selection != 1 || !overlay) {
-            HomeNavigation(
-                colors, selection, { controller.tab = it }, create, Modifier.align(Alignment.BottomCenter),
-                showHomeTab = state.homeEntry != 2, compact = maxWidth < 440.dp,
-            )
+        val compact = maxWidth < 440.dp
+        RevoGlassHost(Modifier.fillMaxSize(), background = {
+            DesktopWallpaperLayer(controller)
+            HomeTabs(selection, tabs)
+        }) {
+            if (selection == 0 || selection == 1) {
+                RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
+            }
+            if (selection != 1 || !overlay) {
+                HomeNavigation(
+                    colors, selection, { controller.tab = it }, create, Modifier.align(Alignment.BottomCenter),
+                    showHomeTab = state.homeEntry != 2, compact = compact,
+                    motion = when (appearance.speed) {
+                        UiAnimationSpeed.NORMAL -> DockMotion.NORMAL
+                        UiAnimationSpeed.FAST -> DockMotion.FAST
+                        UiAnimationSpeed.OFF -> DockMotion.OFF
+                    },
+                )
+            }
         }
     }
 }

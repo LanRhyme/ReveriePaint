@@ -1,0 +1,20 @@
+<resources>
+    <string name="theme_blur_title">背景毛玻璃效果</string>
+    <string name="theme_blur_desc">为所有面板与工具栏启用半透明背景高斯模糊</string>
+    <string name="theme_blur_unsupported">此设备系统版本不支持模糊效果</string>
+    <string name="theme_canvas_wave_title">画布开启波纹特效</string>
+    <string name="theme_canvas_wave_desc">打开或新建画布时显示有机光波转场，关闭后使用经典淡入缩放动画</string>
+    <string name="theme_canvas_wave_unsupported">需要 Android 12 及以上系统才能正常渲染此特效</string>
+    <string name="holiday_effects">节日彩蛋</string>
+    <string name="holiday_effects_summary">在主页或画廊显示节日礼物、飘雪和互动彩蛋</string>
+    <string name="theme_home_shader_title">动态流光背景</string>
+    <string name="theme_home_shader_desc">在主页和设置页显示动态光影，使用自定义壁纸时暂停</string>
+    <string name="theme_home_shader_preset_title">流光艺术风格</string>
+    <string name="theme_home_shader_watercolor">水彩流体</string>
+    <string name="theme_home_shader_silk">流光纱幕</string>
+    <string name="theme_home_shader_paper">纸纹波光</string>
+    <string name="theme_home_shader_follow_artwork_title">从焦点画作提取氛围色</string>
+    <string name="theme_home_shader_follow_artwork_desc">开启后随焦点画作自动取色；关闭则严格跟随当前主题色</string>
+    <string name="theme_home_shader_auto_disabled_toast">检测到动态背景掉帧，已自动关闭以保证流畅度，可在主题设置重新开启</string>
+    <string name="theme_blur_desktop_desc">为主页、画廊与设置页的底部导航栏启用背景模糊</string>
+</resources>
