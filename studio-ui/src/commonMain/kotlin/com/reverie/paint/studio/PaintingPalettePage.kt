@@ -167,7 +167,9 @@ fun PaintingPalettePage(
                 choosing = true
             }
             Box {
-                PaletteButton(Res.drawable.ic_plus, Res.string.color_pal_create_title, actions.canCreate) { plus = true }
+                PaletteButton(Res.drawable.ic_plus, Res.string.color_pal_create_title, actions.canCreate) {
+                    plus = true
+                }
                 RevoDropdownMenu(plus, { plus = false }) {
                     PaletteAction(Res.string.color_pal_create_title, Res.drawable.ic_folder_plus) {
                         plus = false
@@ -231,7 +233,9 @@ fun PaintingPalettePage(
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                RevoTextButton({ choosing = false }, contentColor = colors.subText) { Text(stringResource(Res.string.cancel)) }
+                RevoTextButton({ choosing = false }, contentColor = colors.subText) {
+                    Text(stringResource(Res.string.cancel))
+                }
             }
         }
     }
@@ -244,7 +248,9 @@ fun PaintingPalettePage(
             OutlinedTextField(
                 value, { value = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 placeholder = {
-                    if (creating) Text(stringResource(Res.string.color_pal_name_hint), color = colors.subText, fontSize = 13.sp)
+                    if (creating) {
+                        Text(stringResource(Res.string.color_pal_name_hint), color = colors.subText, fontSize = 13.sp)
+                    }
                 },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.text, unfocusedTextColor = colors.text,

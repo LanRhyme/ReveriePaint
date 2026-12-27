@@ -222,6 +222,8 @@ fun PaintingPresetRow(
                     }
                     Text(
                         text = titleText,
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),

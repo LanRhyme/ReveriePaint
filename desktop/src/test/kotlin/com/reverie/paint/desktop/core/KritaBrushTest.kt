@@ -149,10 +149,14 @@ class KritaBrushTest {
         val source = IntArray(side * side) { index ->
             if ((index % side / 8 + index / side / 8) % 2 == 0) 0xff82db30.toInt() else 0xff2055b0.toInt()
         }
-        val stroke = FloatArray(60 * 3)
+        // Traverse three bands in one continuous stroke. With random scatter and rotation a short
+        // pass can miss the textured pigment entirely (notably WaterC Water-Pattern).
+        val steps = 60
+        val stroke = FloatArray(3 * steps * 3)
         repeat(stroke.size / 3) { i ->
-            stroke[i * 3] = 21f + i * 1.5f
-            stroke[i * 3 + 1] = 50f + i % 15
+            val across = steps - kotlin.math.abs(i % (2 * steps) - steps)
+            stroke[i * 3] = 20f + across * 1.5f
+            stroke[i * 3 + 1] = 23f + (i / steps) * 34 + i % 15
             stroke[i * 3 + 2] = .9f
         }
         val painted = IntArray(source.size)
@@ -163,7 +167,7 @@ class KritaBrushTest {
             val settings = assertNotNull(Core.loadKritaPreset(name), name)
             assertTrue(
                 Core.beginPresetStroke(
-                    20f, 60f, 1f, 0xffd15577.toInt(), 32f, 1f, settings[3], settings[4], false, floatArrayOf(),
+                    20f, 23f, 1f, 0xffd15577.toInt(), 32f, 1f, settings[3], settings[4], false, floatArrayOf(),
                 ),
                 name,
             )

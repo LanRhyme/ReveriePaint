@@ -108,7 +108,9 @@ fun main(args: Array<String>) {
                     else -> {
                         val extract = stringResource(Res.string.palettes_extract)
                         val palettes = remember(controller, extract) {
-                            PaletteHost({ controller.paletteFile(extract, extract = true) }, controller::copyPaletteCodes)
+                            PaletteHost(
+                                { controller.paletteFile(extract, extract = true) }, controller::copyPaletteCodes,
+                            )
                         }
                         CompositionLocalProvider(
                             LocalBrushWorkbench provides controller::openBrushStudio,
@@ -116,7 +118,8 @@ fun main(args: Array<String>) {
                         ) {
                             StudioWorkspace(
                                 state, controller.title, logo, session, session.drawTiles, controller::execute,
-                                session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
+                                session::layer, cursors = DesktopDockCursors,
+                                onFrameDisplay = { session.showFrames(it) },
                             )
                         }
                     }

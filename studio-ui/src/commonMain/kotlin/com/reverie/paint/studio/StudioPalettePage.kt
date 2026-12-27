@@ -33,7 +33,9 @@ internal fun StudioPalettePage(state: StudioState) {
             label, stringResource(Res.string.cancel),
             onConfirm = {
                 deleting = null
-                if (library.delete(target.id) && library.current == null) library.select(library.users.firstOrNull()?.id)
+                if (library.delete(target.id) && library.current == null) {
+                    library.select(library.users.firstOrNull()?.id)
+                }
             },
             onDismissRequest = { deleting = null },
             isDestructive = true,

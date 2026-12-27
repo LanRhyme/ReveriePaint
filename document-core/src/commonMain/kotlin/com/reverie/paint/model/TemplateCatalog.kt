@@ -30,7 +30,8 @@ data class TemplateCatalog(
     fun filtered(category: String, search: String): List<CanvasTemplate> {
         val query = search.trim()
         return templates.filter {
-            (category == TemplateCategories.ALL || it.category == category) && it.name.contains(query, ignoreCase = true)
+            (category == TemplateCategories.ALL || it.category == category) &&
+                it.name.contains(query, ignoreCase = true)
         }
     }
 

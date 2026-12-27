@@ -1145,7 +1145,9 @@ fun BrushPanel(
                                                                 val strokePreviewBmp = rememberPresetStrokePreview(vm, preset)
                                                                 PaintingPresetTwoColumnCard(
                                                                     name = preset.name,
-                                                                    thumbnail = { rememberPresetThumb(preset)?.asImageBitmap() },
+                                                                    thumbnail = {
+                                                                        rememberPresetThumb(preset)?.asImageBitmap()
+                                                                    },
                                                                     isSelected = isSelected,
                                                                     isFav = vm.isFavoriteBrush(preset.id),
                                                                     isModified = vm.isBrushModified(preset.id),
@@ -1183,7 +1185,9 @@ fun BrushPanel(
                                                             } else {
                                                                 PaintingPresetGridCard(
                                                                     name = preset.name,
-                                                                    thumbnail = { rememberPresetThumb(preset)?.asImageBitmap() },
+                                                                    thumbnail = {
+                                                                        rememberPresetThumb(preset)?.asImageBitmap()
+                                                                    },
                                                                     isSelected = isSelected,
                                                                     isModified = vm.isBrushModified(preset.id),
                                                                     isBatchMode = isBatchMode,
