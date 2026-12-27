@@ -18,10 +18,16 @@ internal class StudioKeyboard(private val state: StudioState) {
         private set
     val holding get() = hold != null
 
-    private class Hold(val key: Key, val base: StudioTool, val tool: StudioTool, val start: Long) {
+    private class Hold(
+        val key: Key, val base: StudioTool, val tool: StudioTool, val start: Long, val gradientKind: Int,
+    ) {
         var used = false
         var released = false
     }
+
+    // The linear shortcut explicitly selects linear, even when another ramp shares its toolbar entry.
+    private fun selected(tool: StudioTool) =
+        state.tool == tool && (tool != StudioTool.LinearGradient || state.gradient.kind == 0)
 
     fun accept(key: Key, action: StudioAction, time: Long = now): Boolean {
         if (contact && action == InkAction.ToggleEraser) return false
@@ -39,9 +45,9 @@ internal class StudioKeyboard(private val state: StudioState) {
             ) return false
         } else if (action is StudioTool) {
             if (contact) return false
-            hold = if (state.shortcutBehavior.holdTemporary && state.tool != action &&
+            hold = if (state.shortcutBehavior.holdTemporary && !selected(action) &&
                 action != StudioTool.Move && action != StudioTool.Liquify
-            ) Hold(key, state.selectionMoveOrigin ?: state.tool, action, time) else null
+            ) Hold(key, state.selectionMoveOrigin ?: state.tool, action, time, state.gradient.kind) else null
         }
         last = key
         lastAction = action
@@ -81,10 +87,11 @@ internal class StudioKeyboard(private val state: StudioState) {
     private fun finish(time: Long, force: Boolean = false) {
         val current = hold ?: return
         hold = null
-        if (state.tool != current.tool) return
+        if (!selected(current.tool)) return
         val elapsed = time - current.start
         if (releaseTemporaryTool(elapsed, state.shortcutBehavior.threshold, current.used, force)) {
-            state.tool = current.base
+            if (current.tool.gradient) state.gradient = state.gradient.copy(kind = current.gradientKind)
+            state.restoreTool(current.base)
         }
     }
 }

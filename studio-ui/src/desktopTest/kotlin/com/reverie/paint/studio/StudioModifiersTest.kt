@@ -56,6 +56,75 @@ class StudioModifiersTest {
         assertEquals(StudioTool.Eraser, state.tool)
     }
 
+    @Test fun temporaryToolsAndOneShotSelectionMovesRestoreTheExactGradientShape() {
+        state.tool = StudioTool.LinearGradient
+        for (kind in 2..4) {
+            val original = StudioGradient(kind = kind, repeat = 2, reverse = true, opacity = .45f)
+            state.gradient = original
+            assertTrue(send(Key.E))
+            assertEquals(StudioTool.Eraser, state.tool)
+            assertTrue(send(Key.Escape))
+            assertEquals(StudioTool.LinearGradient, state.tool)
+            assertEquals(original, state.gradient)
+
+            state.beginSelectionMove(copy = true)
+            state.finishSelectionMove()
+            assertEquals(original, state.gradient)
+
+            for (temporary in listOf(StudioTool.RadialGradient, StudioTool.LinearGradient)) {
+                assertTrue(keyboard.accept(Key.G, temporary, 100))
+                state.activate(temporary) { fail("Unexpected command") }
+                assertEquals(if (temporary == StudioTool.RadialGradient) 1 else 0, state.gradient.kind)
+                keyboard.down(temporary)
+                assertTrue(keyboard.release(Key.G, 200))
+                keyboard.up()
+                assertEquals(original, state.gradient)
+            }
+        }
+    }
+
+    @Test fun cancellingAHeldToolInsideThePickerKeepsItsPreviousGradient() {
+        state.tool = StudioTool.LinearGradient
+        state.gradient = StudioGradient(kind = 4)
+        state.finishPicker(state.tool, StudioTool.Picker)
+        assertEquals(StudioTool.Picker, state.tool)
+        assertTrue(send(Key.E))
+        state.cancelShortcutInput()
+        assertEquals(StudioTool.Picker, state.tool)
+        assertEquals(StudioTool.LinearGradient, state.sampling.previousTool)
+        state.finishPicker(state.tool, state.sampling.previousTool)
+        assertEquals(4, state.gradient.kind)
+
+        state.tool = StudioTool.Picker
+        state.tool = StudioTool.Brush
+        state.finishPicker(StudioTool.Picker, StudioTool.LinearGradient)
+        assertEquals(StudioTool.Brush, state.tool)
+    }
+
+    @Test fun switchingToLinearDeliberatelyOrEditingTheTemporaryGradientKeepsTheNewShape() {
+        state.tool = StudioTool.LinearGradient
+        state.gradient = StudioGradient(kind = 4)
+        assertTrue(send(Key.E))
+        StudioToolbarEntry.Tool(StudioTool.LinearGradient).activate(state) { fail("Unexpected command") }
+        state.cancelShortcutInput()
+        assertEquals(StudioTool.LinearGradient, state.tool)
+        assertEquals(0, state.gradient.kind)
+
+        state.gradient = StudioGradient(kind = 3)
+        assertTrue(keyboard.accept(Key.G, StudioTool.LinearGradient, 100))
+        state.tool = StudioTool.LinearGradient
+        keyboard.release(Key.G, 101)
+        assertEquals(0, state.gradient.kind)
+
+        state.tool = StudioTool.Brush
+        assertTrue(keyboard.accept(Key.G, StudioTool.LinearGradient, 200))
+        state.tool = StudioTool.LinearGradient
+        state.gradient = StudioGradient(kind = 2)
+        keyboard.release(Key.G, 1200)
+        assertEquals(StudioTool.LinearGradient, state.tool)
+        assertEquals(2, state.gradient.kind)
+    }
+
     @Test fun oneShotMoveDoesNotBecomeTheBaseOfAHeldToolOrOverwriteAManualChoice() {
         state.tool = StudioTool.Lasso
         state.beginSelectionMove(copy = true)

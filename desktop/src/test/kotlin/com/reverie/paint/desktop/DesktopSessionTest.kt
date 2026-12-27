@@ -1957,6 +1957,53 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun pickerRestoresTheGradientShapeAndTheNextStrokeUsesIt() {
+        event { session.create(64, 64, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color.Red
+            down(2f, 2f, 1f, StudioTool.Fill)
+            up()
+        }
+        val diamond = StudioGradient(
+            kind = 4,
+            stops = listOf(GradientColorStop(0f, Color.Red.toArgb()), GradientColorStop(1f, Color.Blue.toArgb())),
+        )
+        edit {
+            state.tool = StudioTool.LinearGradient
+            state.gradient = diamond
+            state.color = Color.Green
+            down(3f, 3f, 1f, StudioTool.Picker)
+            cancel()
+            down(-2f, -2f, 1f, StudioTool.Picker)
+            up()
+        }
+        assertEquals(Color.Green, state.color)
+        assertEquals(diamond, state.gradient)
+        edit {
+            down(3f, 3f, 1f, StudioTool.Picker)
+            up()
+        }
+        assertEquals(Color.Red, state.color)
+        assertEquals(diamond, state.gradient)
+        edit {
+            state.tool = StudioTool.Picker
+            state.sampling.after = PickerAfterAction.PREVIOUS
+            down(3f, 3f, 1f, StudioTool.Picker)
+            up()
+        }
+        assertEquals(StudioTool.LinearGradient, state.tool)
+        assertEquals(diamond, state.gradient)
+        edit {
+            down(10.5f, 10.5f, 1f, state.tool)
+            move(30.5f, 10.5f, 1f)
+            up()
+        }
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Blue.toArgb(), pixel(10, 30)) // perpendicular to the drag, red for linear
+    }
+
+    @Test
     fun gradientFreezesBothColorsAtPressAndCancelsWithoutPainting() {
         edit {
             state.color = Color.Red

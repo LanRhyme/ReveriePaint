@@ -1077,7 +1077,7 @@ internal class DesktopSession(
                 val picked = gesture.sample()
                 if (picked ushr 24 != 0) publish {
                     state.selectColor(Color(picked))
-                    if (state.tool == gesture.origin && gesture.target != null) state.tool = gesture.target
+                    state.finishPicker(gesture.origin, gesture.target)
                 }
             }
             return

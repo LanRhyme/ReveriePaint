@@ -337,15 +337,26 @@ class StudioState {
             else -> StudioTool.LinearGradient
         }
         set(value) {
-            if (value != selectedTool) {
-                if (value == StudioTool.Picker) sampling.previousTool = tool
-                selectionMove = null
-                toolPreview.clear()
-                lasso.clear()
-            }
-            selectedTool = value
+            if (value == StudioTool.Picker && value != selectedTool) sampling.previousTool = tool
+            restoreTool(value)
             if (value.gradient) gradient = gradient.copy(kind = if (value == StudioTool.RadialGradient) 1 else 0)
         }
+
+    /** Return from a temporary tool without treating an angular, symmetric or diamond ramp as a linear choice. */
+    internal fun restoreTool(value: StudioTool) {
+        if (value == selectedTool) return
+        selectionMove = null
+        toolPreview.clear()
+        lasso.clear()
+        selectedTool = value
+    }
+
+    /** A delayed sample must not undo a manual tool change. Continuing with the picker is a new selection. */
+    fun finishPicker(origin: StudioTool, target: StudioTool?) {
+        if (target == null || target == origin || tool != origin) return
+        if (target.gradient) restoreTool(target) else tool = target
+    }
+
     var wheelShape by mutableStateOf("SQUARE")
     var colorModel by mutableStateOf("hsv")
     var harmonyMode by mutableStateOf(com.reverie.paint.model.ColorHarmonyMode.COMPLEMENTARY)
@@ -399,7 +410,7 @@ class StudioState {
     fun finishSelectionMove() {
         val origin = selectionMoveOrigin ?: return
         selectionMove = null
-        if (tool == StudioTool.Move) tool = origin
+        if (tool == StudioTool.Move) restoreTool(origin)
     }
 
     val lasso = LassoDraft()
