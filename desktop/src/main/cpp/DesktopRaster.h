@@ -89,6 +89,13 @@ enum class NodeAction {
     AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask
 };
 
+// Document history owns the immutable mapping, just like an adjustment's scalar parameters.
+// The first 256 entries are a render-ready table. The bounded tail preserves the editor handles.
+using Mapping = std::shared_ptr<const std::vector<Pixel>>;
+constexpr int MappingLevels = 256;
+constexpr int MaxControls = 4 + 8 * 256;
+Pixel mapTone(Pixel source, const Pixel *table, bool luminance);
+
 struct Layer {
     int64_t id = 0;
     std::u16string name;
@@ -112,6 +119,7 @@ struct Layer {
     std::shared_ptr<const Raster> mask = {};
     bool maskEnabled = true;
     bool maskSelected = false;
+    Mapping mapping = {};
 
     const auto &target() const { return maskSelected ? mask : image; }
     auto &target() { return maskSelected ? mask : image; }
@@ -160,7 +168,7 @@ struct FrameView {
 };
 
 struct ToneTable {
-    static constexpr int Levels = 256;
+    static constexpr int Levels = MappingLevels;
     Pixel entries[Levels];
     bool luminance;
     int opacity;
@@ -202,9 +210,10 @@ public:
     bool moveLayer(int from, int to);
     bool editBranches(int anchor, const int *indices, int count, NodeAction action,
                       bool aboveGroup, std::u16string name);
-    bool prepareAdjustment(Document &next, int index, NodeAction action, int value, bool original = false) const;
+    bool prepareAdjustment(Document &next, int index, NodeAction action, int value,
+                           const Mapping &mapping, bool original = false) const;
     bool renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
-    bool changeNode(int index, NodeAction action, int value, std::u16string name);
+    bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
     bool selectLayer(int index);
     bool setLayerVisible(int index, bool visible);
     bool setLayerLocked(int index, bool locked);

@@ -560,7 +560,7 @@ internal class DesktopSession(
                 Core.editBranches(i, change.indices.toIntArray(), change.action, change.aboveGroup, change.name)
             is LayerEdit.Node -> {
                 val label = if (change.action == NodeAction.AddPaintAbove) nextPaintName() else change.name
-                Core.editNode(i, change.action, change.value, label)
+                Core.editNode(i, change.action, change.value, label, change.mapping)
             }
             is LayerEdit.Select -> Core.selectLayer(i)
             is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
@@ -576,7 +576,9 @@ internal class DesktopSession(
 
     fun filterPreview(onFailure: (Throwable) -> Unit) =
         DesktopEditPreview<LayerFilterPreview>(state.document, engine, ::publish, onFailure) { w, h, plan ->
-            with(plan.node) { Core.renderAdjustmentPreview(w, h, index, action.code, value, plan.original) }
+            with(plan.node) {
+                Core.renderAdjustmentPreview(w, h, index, action.code, value, plan.original, mapping)
+            }
         }
 
     fun applyFilterLayer(original: StudioDocument, node: LayerEdit.Node) = edit(true) {

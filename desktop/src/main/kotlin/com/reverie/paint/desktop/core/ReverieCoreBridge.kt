@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop.core
 
 import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
@@ -141,6 +143,9 @@ object ReverieCoreBridge {
         val flags = IntArray(layers.size) { index ->
             val layer = layers[index]
             val mode = blendIndex(layer.blendMode)
+            if (layer.node.mapping?.let { !layer.node.adjustment || it.filter.encode() != layer.node.argument } == true) {
+                return false
+            }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
             layer.opacity or (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
                 (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT) or
@@ -151,12 +156,15 @@ object ReverieCoreBridge {
         return replace(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
             IntArray(layers.size) { layers[it].node.argument }, masks,
+            if (layers.none { it.node.mapping != null }) null else Array(layers.size) {
+                layers[it].node.mapping?.packet()
+            },
         )
     }
 
     private external fun replace(
         width: Int, height: Int, names: Array<String>, flags: IntArray, pixels: Array<IntArray>, active: Int,
-        arguments: IntArray, masks: Array<IntArray?>?,
+        arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
     ): Boolean
 
     fun info(): DocumentInfo {
@@ -166,16 +174,21 @@ object ReverieCoreBridge {
         } else null
         val layers = List((data.size - 10) / 3) { index ->
             val flags = data[11 + index * 3].toInt()
+            val argument = data[12 + index * 3].toInt()
+            val kind = LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) }
+            val mapping = if (kind == LayerKind.Adjustment) {
+                val filter = checkNotNull(LayerAdjustment.decode(argument))
+                if (filter.needsMapping) checkNotNull(LayerMapping.decode(filter, layerControls(index))) else null
+            } else null
             LayerInfo(
                 data[10 + index * 3], layerName(index), flags and VISIBLE != 0,
                 flags and 255, flags and LOCKED != 0,
                 BLEND_MODES[(flags ushr BLEND_SHIFT) and 31], flags and ALPHA_LOCKED != 0,
                 LayerNode(
-                    LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) },
-                    (flags ushr DEPTH_SHIFT) and 31, data[12 + index * 3].toInt(),
+                    kind, (flags ushr DEPTH_SHIFT) and 31, argument,
                     LayerAlpha.entries.single { it.code == ((flags ushr ALPHA_SHIFT) and 3) },
                     maskEnabled = if (flags and MASK != 0) flags and MASK_ENABLED != 0 else null,
-                    maskSelected = flags and MASK_SELECTED != 0,
+                    maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                 ),
             )
         }
@@ -193,10 +206,16 @@ object ReverieCoreBridge {
         anchor: Int, indices: IntArray, action: Int, aboveGroup: Boolean, name: String,
     ): Boolean
 
-    fun editNode(index: Int, action: NodeAction, value: Int = 0, name: String = "") =
-        changeNode(index, action.code, value, name)
+    // The table is computed once per edit or restore. Only controls flow back into UI snapshots and ORA.
+    private fun LayerMapping.packet(): IntArray = table() + controls()
 
-    private external fun changeNode(index: Int, action: Int, value: Int, name: String): Boolean
+    fun editNode(
+        index: Int, action: NodeAction, value: Int = 0, name: String = "", mapping: LayerMapping? = null,
+    ) = (mapping == null || mapping.filter.encode() == value) &&
+        changeNode(index, action.code, value, name, mapping?.packet())
+
+    private external fun layerControls(index: Int): IntArray
+    private external fun changeNode(index: Int, action: Int, value: Int, name: String, mapping: IntArray?): Boolean
 
     private external fun metadata(): LongArray
     private external fun layerName(index: Int): String
@@ -225,8 +244,15 @@ object ReverieCoreBridge {
      * Read-only, nearest-neighbor preview of the complete projection as premultiplied BGRA.
      * Each side must be 1..512. Null means the current layer cannot be edited or the input is invalid.
      */
-    external fun renderAdjustmentPreview(
-        width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean,
+    fun renderAdjustmentPreview(
+        width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean, mapping: LayerMapping? = null,
+    ): ByteArray? {
+        if (mapping != null && mapping.filter.encode() != value) return null
+        return adjustmentPreview(width, height, index, action, value, original, mapping?.packet())
+    }
+
+    private external fun adjustmentPreview(
+        width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean, mapping: IntArray?,
     ): ByteArray?
 
     external fun renderTonePreview(

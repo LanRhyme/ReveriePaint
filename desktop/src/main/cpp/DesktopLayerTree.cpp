@@ -57,6 +57,7 @@ bool Document::resolveNodes(bool editing)
             if (layer.kind != LayerKind::Paint || !layer.mask->fits(width, height)) return false;
             ++maskCount;
         } else if (layer.maskSelected) return false;
+        if (layer.mapping && layer.kind != LayerKind::Adjustment) return false;
         switch (layer.kind) {
         case LayerKind::Paint:
             if (!layer.image || !layer.image->fits(width, height)) return false;
@@ -68,7 +69,7 @@ bool Document::resolveNodes(bool editing)
             break;
         }
         case LayerKind::Adjustment:
-            if (!Adjustment(layer.argument).valid()) return false;
+            if (!Adjustment(layer.argument).valid(layer.mapping)) return false;
             Adjustment(layer.argument).prepare(layer);
             hasAdjustments = true;
             if (layer.visible && layer.opacity) {
@@ -282,9 +283,10 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
 
 // Build a detached stack for both the modal preview and commit. All source devices
 // are shared read-only. Discarding a preview never changes active layer, history or damage.
-bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction action, int value, bool original) const
+bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction action, int value,
+                                      const Mapping &mapping, bool original) const
 {
-    if (painting() || !hasLayer(index) || !Adjustment(Pixel(value)).valid()) return false;
+    if (painting() || !hasLayer(index) || !Adjustment(Pixel(value)).valid(mapping)) return false;
     const auto &selected = m_current.layers[index];
     if (action == NodeAction::SetAdjustment) {
         if (selected.kind != LayerKind::Adjustment || !m_current.unlocked(index)) return false;
@@ -314,6 +316,7 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
     }
     next.layers[next.active].argument = Pixel(value);
     next.layers[next.active].adjustmentLut.reset();
+    next.layers[next.active].mapping = mapping;
     return next.resolveNodes();
 }
 
@@ -380,18 +383,23 @@ bool DesktopRaster::flattenGroup(int index)
     return true;
 }
 
-bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16string name)
+bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping)
 {
+    if (mapping && action != NodeAction::AddAdjustment && action != NodeAction::AddAdjustmentAbove &&
+        action != NodeAction::SetAdjustment) return false;
     if (painting() || !hasLayer(index) || name.size() > MaxNameLength) return false;
     if (action == NodeAction::FlattenGroup) return flattenGroup(index);
     if (action >= NodeAction::AddMask && action <= NodeAction::RemoveMask) return changeMask(index, action, value);
     if (action == NodeAction::AddAdjustment || action == NodeAction::AddAdjustmentAbove ||
         action == NodeAction::SetAdjustment) {
         Document next;
-        if (!prepareAdjustment(next, index, action, value)) return false;
+        if (!prepareAdjustment(next, index, action, value, mapping)) return false;
         const bool add = action != NodeAction::SetAdjustment;
         if (add) next.layers[next.active].name = std::move(name);
-        else if (m_current.layers[index].argument == Pixel(value)) return true;
+        else if (m_current.layers[index].argument == Pixel(value)) {
+            const auto &existing = m_current.layers[index].mapping;
+            if (existing == mapping || (existing && mapping && *existing == *mapping)) return true;
+        }
         commit(std::move(next), 0);
         if (add) ++m_nextId;
         return true;

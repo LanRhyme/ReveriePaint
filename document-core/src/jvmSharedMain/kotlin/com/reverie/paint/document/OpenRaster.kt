@@ -14,7 +14,7 @@ private val commonAttributes = setOf(
 )
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
-    "reverie:mask-src", "reverie:mask-enabled",
+    "reverie:mask-src", "reverie:mask-enabled", "reverie:mapping",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of", "reverie:adjustment",
 )
 
@@ -81,6 +81,7 @@ private fun Element.layerNode(depth: Int, group: Boolean, clone: (String) -> Uni
     val fill = hasAttributeNS(EXTENSION, "fill-argb")
     val linked = hasAttributeNS(EXTENSION, "clone-of")
     val adjustment = hasAttributeNS(EXTENSION, "adjustment")
+    valid(adjustment || !hasAttributeNS(EXTENSION, "mapping"))
     valid(listOf(fill, linked, group, adjustment).count { it } <= 1)
     return when {
         group -> LayerNode(LayerKind.Group, depth)
@@ -92,7 +93,16 @@ private fun Element.layerNode(depth: Int, group: Boolean, clone: (String) -> Uni
         adjustment -> {
             val code = getAttributeNS(EXTENSION, "adjustment")
             valid(code.length == 8 && code.all { it.digitToIntOrNull(16) != null })
-            LayerNode(LayerKind.Adjustment, depth, code.toUInt(16).toInt())
+            val argument = code.toUInt(16).toInt()
+            val filter = LayerAdjustment.decode(argument) ?: fail(ProjectIssue.FEATURES)
+            val mapping = if (hasAttributeNS(EXTENSION, "mapping")) {
+                val raw = getAttributeNS(EXTENSION, "mapping")
+                valid(raw.length in 8..8 * LayerMapping.MAX_WORDS && raw.length % 8 == 0)
+                valid(raw.all { it.digitToIntOrNull(16) != null })
+                val controls = IntArray(raw.length / 8) { raw.substring(8 * it, 8 * it + 8).toUInt(16).toInt() }
+                LayerMapping.decode(filter, controls) ?: fail(ProjectIssue.DAMAGED)
+            } else null
+            LayerNode(LayerKind.Adjustment, depth, argument, mapping = mapping)
         }
         linked -> {
             clone(getAttributeNS(EXTENSION, "clone-of"))
@@ -189,9 +199,13 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
                     val color = node.argument.toUInt().toString(16).padStart(8, '0')
                     setAttributeNS(EXTENSION, "reverie:fill-argb", color)
                 }
-                LayerKind.Adjustment -> setAttributeNS(
-                    EXTENSION, "reverie:adjustment", node.argument.toString(16).padStart(8, '0'),
-                )
+                LayerKind.Adjustment -> {
+                    setAttributeNS(EXTENSION, "reverie:adjustment", node.argument.toString(16).padStart(8, '0'))
+                    node.mapping?.let { mapping ->
+                        val data = mapping.controls().joinToString("") { it.toUInt().toString(16).padStart(8, '0') }
+                        setAttributeNS(EXTENSION, "reverie:mapping", data)
+                    }
+                }
                 LayerKind.Clone -> setAttributeNS(EXTENSION, "reverie:clone-of", ORA.layerPath(node.argument))
                 LayerKind.Paint -> Unit
             }

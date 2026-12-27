@@ -7,7 +7,10 @@ import com.reverie.paint.document.JdkProjectXml
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.model.GradientColorStop
+import com.reverie.paint.model.Point2D
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.readEntry
 import java.awt.image.BufferedImage
@@ -248,6 +251,57 @@ class DocumentFilesTest {
             assertTrue(DocumentFiles.open(file))
             assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
             assertEquals(layers.lastIndex, Core.info().active)
+        }
+    }
+
+    @Test
+    fun `ORA round trips editable curves and gradient stop alpha and rejects corrupt controls`() {
+        val source = 0xff000000.toInt()
+        assertTrue(Core.newDocument(3, 1, 0))
+        assertTrue(Core.fill(0, 0, source))
+        val identity = LayerMapping.Curves()
+        val inverse = listOf(Point2D(0f, 255f), Point2D(127f, 44.5f), Point2D(255f, 0f))
+        val curves = LayerMapping.Curves(identity.channels.toMutableList().apply { this[0] = inverse })
+        val code = curves.filter.encode()
+        val initial = Core.info()
+        assertFalse(Core.editNode(0, NodeAction.AddAdjustment, code, "Missing"))
+        val preview = Core.renderAdjustmentPreview(3, 1, 0, NodeAction.AddAdjustment.code, code, false, curves)
+        assertContentEquals(ByteArray(12) { -1 }, preview)
+        assertEquals(initial, Core.info())
+        assertTrue(Core.editNode(0, NodeAction.AddAdjustment, code, "Map", curves))
+        assertEquals(-1, Core.pick(0, 0))
+        assertTrue(Core.editNode(1, NodeAction.SetAdjustment, code, mapping = identity))
+        assertEquals(source, Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertEquals(curves, Core.info().layers[1].node.mapping)
+        val transparentRed = 0x80ff0000.toInt()
+        val map = LayerMapping.Gradient(
+            listOf(GradientColorStop(0f, transparentRed), GradientColorStop(1f, -1)), reverse = true,
+        )
+        assertFalse(Core.editNode(1, NodeAction.SetAdjustment, code, mapping = map))
+        assertTrue(Core.editNode(1, NodeAction.AddAdjustment, map.filter.encode(), "Ramp", map))
+        assertEquals(transparentRed, Core.pick(0, 0))
+        val file = File(directory, "maps.ora")
+        DocumentFiles.save(file)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(file))
+        val layers = Core.info().layers
+        assertEquals(listOf(null, curves, map), layers.map { it.node.mapping })
+        assertEquals(transparentRed, Core.pick(1, 0))
+        assertTrue(Core.editNode(2, NodeAction.SetAdjustment, map.filter.encode(), mapping = map.copy(reverse = false)))
+        assertEquals(-1, Core.pick(1, 0))
+        assertTrue(Core.undo())
+        assertEquals(transparentRed, Core.pick(1, 0))
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        val xml = entries.getValue("stack.xml").decodeToString()
+        val controls = Regex("reverie:mapping=\"[^\"]*\"")
+        assertEquals(2, controls.findAll(xml).count())
+        for (replacement in listOf("", "reverie:mapping=\"00000002\"", "reverie:mapping=\"xxxx\"")) {
+            val invalid = xml.replaceFirst(controls, replacement)
+            file.archive(*(entries + ("stack.xml" to invalid.encodeToByteArray())).toList().toTypedArray())
+            assertReject(file)
         }
     }
 

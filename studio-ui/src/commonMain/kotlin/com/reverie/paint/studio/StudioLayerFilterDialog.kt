@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
@@ -19,7 +20,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAdjustment.*
+import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.model.Point2D
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoCircularProgressIndicator
@@ -74,7 +77,7 @@ private val LayerAdjustment.fields get() = when (this) {
         Res.string.filter_param_surface_blur_thresh,
     )
     Lineart -> listOf(Res.string.filter_param_lineart_thresh)
-    Luminosity -> emptyList()
+    Luminosity, Curves, GradientMap -> emptyList()
     Noise -> listOf(Res.string.filter_param_noise_amt)
     Invert -> listOf(Res.string.filter_param_invert_amt)
     Desaturate -> listOf(Res.string.filter_param_desaturate_amt)
@@ -138,12 +141,15 @@ fun StudioLayerFilterDialog(
     var input by remember(filter) { mutableStateOf(false) }
     val title = stringResource(filter.title)
     val name = if (editing) "" else stringResource(Res.string.layer_tag_filter_prefix) + title
-    val edit = LayerEdit.Node(index, action, filter.encode(values), name)
+    var mapping by remember(node, filter) {
+        mutableStateOf(if (editing) node.mapping else LayerMapping.defaultFor(filter))
+    }
+    val edit = LayerEdit.Node(index, action, filter.encode(values), name, mapping)
     val send by rememberUpdatedState(request)
     LaunchedEffect(edit, original) { send(LayerFilterPreview(edit, original)) }
 
     val labels = filter.fields.map { stringResource(it) }
-    val range = filter.ranges[selected]
+    val range = filter.ranges.getOrNull(selected) ?: 0..1
     fun update(value: Int) {
         values = filter.change(values, selected, value)
         original = false
@@ -192,7 +198,7 @@ fun StudioLayerFilterDialog(
             ) {
                 PaintingFilterTopBar(
                     if (label == null) title else "$title · $label", display,
-                    (values[selected] - range.first).toFloat() / span, original, { original = it },
+                    ((values.getOrNull(selected) ?: 0) - range.first).toFloat() / span, original, { original = it },
                     onSlide = { update(range.first + (it * span).roundToInt()) },
                     onEdit = { input = true },
                 )
@@ -203,11 +209,18 @@ fun StudioLayerFilterDialog(
             ) {
                 PaintingFilterDock(
                     filter.id, label?.let { "$it · $display" },
-                    onReset = { values = filter.defaults; original = false },
+                    onReset = {
+                        values = filter.defaults
+                        mapping = LayerMapping.defaultFor(filter)
+                        original = false
+                    },
                     onCancel = dismiss,
                     onApply = { if (!state.busy) apply(edit) },
                     editSingle = if (single) ({ input = true }) else null,
                     controls = if (single) null else ({
+                        mapping?.let { controls ->
+                            LayerMappingControls(controls) { mapping = it; original = false }
+                        }
                         for (i in labels.indices) {
                             PaintingFilterParameter(
                                 labels[i], filter.label(i, values[i]), i == selected, onSelect = { selected = i },
@@ -251,6 +264,30 @@ fun StudioLayerFilterDialog(
         ) {
             update(checkNotNull(parse(it)))
             input = false
+        }
+    }
+}
+
+@Composable
+private fun LayerMappingControls(mapping: LayerMapping, update: (LayerMapping) -> Unit) {
+    when (mapping) {
+        is LayerMapping.Curves -> {
+            val points = remember(mapping) {
+                mapping.channels.map { channel -> channel.map { Offset(it.x, it.y) } }
+            }
+            PaintingLayerCurves(points) { next ->
+                val channels = next.map { channel -> channel.map { Point2D(it.x, it.y) } }
+                // Reject coincident or out-of-range points while the pointer moves across handles.
+                val valid = try {
+                    LayerMapping.Curves(channels)
+                } catch (_: IllegalArgumentException) {
+                    return@PaintingLayerCurves
+                }
+                update(valid)
+            }
+        }
+        is LayerMapping.Gradient -> PaintingGradientMap(mapping.stops, mapping.reverse) { stops, reverse ->
+            update(LayerMapping.Gradient(stops, reverse))
         }
     }
 }

@@ -17,6 +17,7 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     Noise(10, listOf(1..100), listOf(20)),
     Glitch(11, listOf(1..40), listOf(8)),
     Desaturate(12, listOf(1..100), listOf(100)),
+    Curves(13, emptyList(), emptyList()),
     Levels(14, listOf(0..254, 1..255, 5..150), listOf(0, 255, 50)),
     Temperature(15, List(2) { -100..100 }, listOf(0, 0)),
     Threshold(16, listOf(1..255), listOf(128)),
@@ -33,10 +34,13 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     Shadows(27, List(2) { 0..100 }, listOf(30, 30)),
     Vibrance(28, listOf(-100..100), listOf(40)),
     ColorToAlpha(29, listOf(0..100, 0..50, 0..3), listOf(20, 15, 0)),
+    GradientMap(30, emptyList(), emptyList()),
     Ripple(31, listOf(1..30, 1..50), listOf(10, 12)),
     Twirl(32, listOf(-360..360, 20..400), listOf(90, 150)),
     SurfaceBlur(33, listOf(1..6, 5..80), listOf(6, 25)),
     Scanlines(34, listOf(2..12, 0..100), listOf(4, 40));
+
+    val needsMapping get() = this == Curves || this == GradientMap
 
     /** These filters share the Android QImage kernels in the desktop Krita build. */
     val requiresQt: Boolean get() = when (this) {

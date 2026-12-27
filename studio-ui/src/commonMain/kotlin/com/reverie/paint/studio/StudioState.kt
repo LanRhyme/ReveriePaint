@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import com.reverie.paint.studio.home.StudioAppearance
+import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import androidx.compose.runtime.*
@@ -181,6 +182,7 @@ sealed interface LayerEdit {
     val index: Int
     data class Node(
         override val index: Int, val action: NodeAction, val value: Int = 0, val name: String = "",
+        val mapping: LayerMapping? = null,
     ) : LayerEdit
     data class Branches(
         override val index: Int, val indices: List<Int>, val action: NodeAction,

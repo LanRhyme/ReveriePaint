@@ -2,72 +2,20 @@
 package com.reverie.paint.studio
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import com.reverie.paint.model.GradientColorStop
-import kotlin.math.abs
+import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.document.ToneSpline
+import com.reverie.paint.document.curveTable
+import com.reverie.paint.document.gradientTable
+import com.reverie.paint.model.Point2D
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/**
- * The Android layer editor's Steffen interpolation in 0..255 coordinates.
- * Sort, merge near-duplicate x positions and compute tangents once per edit.
- */
 class SteffenSpline(points: List<Offset>) {
-    private val x: FloatArray
-    private val y: FloatArray
-    private val tangent: FloatArray
-    private val first: Float
-    private val last: Float
-
-    init {
-        val sorted = points.filter { it.isFinite }.sortedBy { it.x }.distinctBy { (it.x * 10f).roundToInt() }
-        val n = sorted.size
-        first = sorted.firstOrNull()?.x ?: 0f
-        last = sorted.lastOrNull()?.x ?: 255f
-        x = FloatArray(n) { sorted[it].x.coerceIn(0f, 255f) }
-        y = FloatArray(n) { sorted[it].y.coerceIn(0f, 255f) }
-        tangent = FloatArray(n)
-        if (n >= 2) {
-            val width = FloatArray(n - 1) { x[it + 1] - x[it] }
-            val slope = FloatArray(n - 1) { if (width[it] == 0f) 0f else (y[it + 1] - y[it]) / width[it] }
-            tangent[0] = slope.first()
-            tangent[n - 1] = slope.last()
-            for (i in 1 until n - 1) {
-                val a = slope[i - 1]
-                val b = slope[i]
-                if (a * b <= 0f) continue
-                val sum = width[i - 1] + width[i]
-                val p = if (sum != 0f) (a * width[i] + b * width[i - 1]) / sum else 0f
-                val sign = if (b >= 0f) 1f else -1f
-                tangent[i] = sign * minOf(abs(a), abs(b), .5f * abs(p))
-            }
-        }
-    }
-
-    fun evaluate(curX: Float): Float {
-        if (curX.isNaN()) return 0f
-        if (x.isEmpty()) return curX.coerceIn(0f, 255f)
-        if (x.size == 1 || curX <= first) return y.first()
-        if (curX >= last) return y.last()
-        var left = 0
-        var right = x.lastIndex
-        while (left + 1 < right) {
-            val mid = (left + right) / 2
-            if (curX > x[mid]) left = mid else right = mid
-        }
-        val width = x[right] - x[left]
-        val t = if (width == 0f) 0f else (curX - x[left]) / width
-        val t2 = t * t
-        val t3 = t2 * t
-        val h00 = 2f * t3 - 3f * t2 + 1f
-        val h10 = t3 - 2f * t2 + t
-        val h01 = -2f * t3 + 3f * t2
-        val h11 = t3 - t2
-        val value = h00 * y[left] + h10 * width * tangent[left] + h01 * y[right] + h11 * width * tangent[right]
-        return value.coerceIn(0f, 255f)
-    }
+    private val curve = ToneSpline(points.map { Point2D(it.x, it.y) })
+    fun evaluate(curX: Float): Float = curve.evaluate(curX)
 }
 
 fun evaluateSteffenSpline(points: List<Offset>, curX: Float) = SteffenSpline(points).evaluate(curX)
@@ -82,51 +30,20 @@ private fun rgb(r: Int, g: Int, b: Int): Int =
 
 private fun gray(i: Int) = rgb(i, i, i)
 
-private class Sample(val position: Float, val color: Color)
-
-/** Snapshot both fields once, so Android's observable stops and the studio's ARGB stops use the same interpolation. */
+/** Snapshot both fields once to share the editor and document gradient sampler. */
 fun <T> generateGradientLUTFromStops(
     stops: List<T>,
     reverse: Boolean,
     position: (T) -> Float,
     color: (T) -> Color,
-): IntArray {
-    val sorted = stops.mapNotNull {
+): IntArray = gradientTable(
+    stops.mapNotNull {
         val x = position(it)
         val c = color(it)
-        if (x.isFinite() && c.isSpecified) Sample(x, c) else null
-    }.sortedBy { it.position }
-    if (sorted.isEmpty()) return IntArray(256, ::gray)
-    val lut = IntArray(256)
-    var right = 1
-    for (i in 0..255) {
-        val t = i / 255f
-        val c = when {
-            t <= sorted.first().position -> sorted.first().color
-            t >= sorted.last().position -> sorted.last().color
-            else -> {
-                while (sorted[right].position < t) right++
-                val a = sorted[right - 1]
-                val b = sorted[right]
-                val span = b.position - a.position
-                val f = if (span > 0f) (t - a.position) / span else 0f
-                // Keep the original straight-component Color quantization, including hidden RGB at zero alpha.
-                Color(
-                    a.color.red + f * (b.color.red - a.color.red),
-                    a.color.green + f * (b.color.green - a.color.green),
-                    a.color.blue + f * (b.color.blue - a.color.blue),
-                    a.color.alpha + f * (b.color.alpha - a.color.alpha),
-                )
-            }
-        }
-        val alpha = (c.alpha * 255).toInt().coerceIn(0, 255)
-        val red = (c.red * 255).toInt().coerceIn(0, 255)
-        val green = (c.green * 255).toInt().coerceIn(0, 255)
-        val blue = (c.blue * 255).toInt().coerceIn(0, 255)
-        lut[if (reverse) 255 - i else i] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
-    }
-    return lut
-}
+        if (x.isFinite() && c.isSpecified) GradientColorStop(x, c.toArgb()) else null
+    },
+    reverse,
+)
 
 internal val identityCurve = listOf(Offset.Zero, Offset(255f, 255f))
 
@@ -193,13 +110,6 @@ private fun Float.finite(default: Float) = if (isFinite()) this else default
 
 private fun gamma(value: Double, power: Double) = (value.coerceIn(0.0, 1.0).pow(power) * 255.0).toInt()
 
-private fun StudioTone.Curves.table(): IntArray {
-    val tables = Array(4) { channel ->
-        channels.getOrNull(channel)?.takeUnless { it == identityCurve }?.let(::calculateMonotoneCubicSplineLUT)
-    }
-    fun lookup(channel: Int, value: Int) = tables[channel]?.get(value)?.toInt()?.and(255) ?: value
-    return IntArray(256) {
-        val master = lookup(0, it)
-        rgb(lookup(1, master), lookup(2, master), lookup(3, master))
-    }
-}
+private fun StudioTone.Curves.table(): IntArray = curveTable(
+    channels.map { channel -> channel.map { Point2D(it.x, it.y) } },
+)

@@ -4,6 +4,17 @@
 #include <algorithm>
 
 namespace reverie::desktop {
+Pixel mapTone(Pixel source, const Pixel *table, bool luminance)
+{
+    const unsigned r = (source >> 16) & 255, g = (source >> 8) & 255, b = source & 255;
+    if (luminance) {
+        const Pixel color = table[(r * 299 + g * 587 + b * 114) / 1000];
+        const unsigned alpha = (source >> 24) * (color >> 24) / 255;
+        return (alpha << 24) | (color & 0xffffffu);
+    }
+    return (source & 0xff000000u) | (table[r] & 0xff0000u) | (table[g] & 0xff00u) | (table[b] & 255);
+}
+
 namespace {
 
 // Integer arithmetic mirrors the gradient-map and curves kernels and
@@ -12,16 +23,7 @@ Pixel adjust(Pixel source, const ToneTable &tone, bool alphaLocked)
 {
     const unsigned alpha = source >> 24;
     if (!alpha || !tone.opacity) return source; // Preserve hidden RGB.
-    const unsigned r = (source >> 16) & 255, g = (source >> 8) & 255, b = source & 255;
-    const auto *table = tone.entries;
-    Pixel result;
-    if (tone.luminance) {
-        const auto mapped = table[(r * 299 + g * 587 + b * 114) / 1000];
-        const unsigned value = alpha * (mapped >> 24) / 255;
-        result = (value << 24) | (mapped & 0xffffffu);
-    } else {
-        result = (source & 0xff000000u) | (table[r] & 0xff0000u) | (table[g] & 0xff00u) | (table[b] & 255);
-    }
+    Pixel result = mapTone(source, tone.entries, tone.luminance);
     if (result == source) return source;
     if (tone.opacity < 255) {
         const unsigned effect = (result >> 24) * tone.opacity;

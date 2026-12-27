@@ -75,11 +75,15 @@ data class RasterLimits(
             val node = layer.node
             valid(node.depth in 0..maxDepth)
             maxDepth = node.depth + if (node.group) 1 else 0
+            valid(node.adjustment || node.mapping == null)
             supported(node.paint || (!layer.alphaLocked && !node.hasMask))
             when (node.kind) {
                 LayerKind.Paint, LayerKind.Group -> valid(node.argument == 0)
                 LayerKind.Clone -> valid(document.layers.getOrNull(node.argument)?.node?.paint == true)
-                LayerKind.Adjustment -> supported(LayerAdjustment.decode(node.argument) != null)
+                LayerKind.Adjustment -> {
+                    val filter = LayerAdjustment.decode(node.argument) ?: fail(ProjectIssue.FEATURES)
+                    valid(node.mapping?.filter == filter.takeIf { it.needsMapping })
+                }
                 LayerKind.Fill -> Unit
             }
         }

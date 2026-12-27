@@ -15,6 +15,7 @@ data class LayerNode(
     /** null means no attached transparency mask. The selected edit target is transient. */
     val maskEnabled: Boolean? = null,
     val maskSelected: Boolean = false,
+    val mapping: LayerMapping? = null,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group

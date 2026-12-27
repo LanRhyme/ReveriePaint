@@ -42,6 +42,18 @@ jboolean edit(Work work) noexcept
     }
 }
 
+bool readMapping(JNIEnv *env, jintArray data, Mapping &out)
+{
+    if (!data) return true;
+    const int length = env->GetArrayLength(data);
+    if (length <= MappingLevels || length > MappingLevels + MaxControls) return false;
+    auto packet = std::make_shared<std::vector<Pixel>>(length);
+    env->GetIntArrayRegion(data, 0, length, reinterpret_cast<jint *>(packet->data()));
+    if (env->ExceptionCheck()) return false;
+    out = std::move(packet);
+    return true;
+}
+
 template<int Limit = MaxNameLength>
 bool readName(JNIEnv *env, jstring name, std::u16string &out)
 {
@@ -180,13 +192,14 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 
 JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                    jintArray flags, jobjectArray pixels, jint active, jintArray arguments,
-                                   jobjectArray masks)
+                                   jobjectArray masks, jobjectArray mappings)
 {
     if (!names || !flags || !pixels || !arguments) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
-        env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count)) return JNI_FALSE;
+        env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count) ||
+        (mappings && env->GetArrayLength(mappings) != count)) return JNI_FALSE;
     return edit([&] {
         Document next;
         next.width = w;
@@ -231,6 +244,11 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
                                    kind, depth, (kind == LayerKind::Fill || kind == LayerKind::Adjustment)
                                        ? Pixel(args[i]) : 0,
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
+            if (mappings) {
+                auto data = static_cast<jintArray>(env->GetObjectArrayElement(mappings, i));
+                if (env->ExceptionCheck() || !readMapping(env, data, next.layers.back().mapping)) return false;
+                if (data) env->DeleteLocalRef(data);
+            }
             auto mask = masks ? static_cast<jintArray>(env->GetObjectArrayElement(masks, i)) : nullptr;
             if (env->ExceptionCheck() || (mask != nullptr) != masked) return false;
             if (mask) {
@@ -336,11 +354,27 @@ JNIEXPORT jboolean BRIDGE(changeBranches)(JNIEnv *env, jobject, jint anchor, jin
     });
 }
 
-JNIEXPORT jboolean BRIDGE(changeNode)(JNIEnv *env, jobject, jint index, jint action, jint value, jstring name)
+JNIEXPORT jintArray BRIDGE(layerControls)(JNIEnv *env, jobject, jint index)
+{
+    const auto &layers = g_core.document().layers;
+    if (index < 0 || index >= int(layers.size()) || !layers[index].mapping) return nullptr;
+    const auto &mapping = *layers[index].mapping;
+    const int size = int(mapping.size()) - MappingLevels;
+    if (size < 1 || size > MaxControls) return nullptr;
+    jintArray result = env->NewIntArray(size);
+    if (!result) return nullptr;
+    env->SetIntArrayRegion(result, 0, size, reinterpret_cast<const jint *>(mapping.data() + MappingLevels));
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+JNIEXPORT jboolean BRIDGE(changeNode)(JNIEnv *env, jobject, jint index, jint action, jint value, jstring name,
+                                      jintArray data)
 {
     return edit([&] {
         std::u16string text;
-        return readName(env, name, text) && g_core.changeNode(index, NodeAction(action), value, std::move(text));
+        Mapping mapping;
+        return readMapping(env, data, mapping) && readName(env, name, text) &&
+            g_core.changeNode(index, NodeAction(action), value, std::move(text), mapping);
     });
 }
 
@@ -402,11 +436,15 @@ JNIEXPORT jboolean BRIDGE(filterLayer)(JNIEnv *, jobject, jint filter)
     return edit([&] { return g_core.filterLayer(filter); });
 }
 
-JNIEXPORT jbyteArray BRIDGE(renderAdjustmentPreview)(JNIEnv *env, jobject, jint width, jint height,
-                                                     jint index, jint action, jint value, jboolean original)
+JNIEXPORT jbyteArray BRIDGE(adjustmentPreview)(JNIEnv *env, jobject, jint width, jint height,
+                                               jint index, jint action, jint value, jboolean original, jintArray data)
 {
     Document preview;
-    if (!edit([&] { return g_core.prepareAdjustment(preview, index, NodeAction(action), value, original); })) {
+    if (!edit([&] {
+        Mapping mapping;
+        return readMapping(env, data, mapping) &&
+            g_core.prepareAdjustment(preview, index, NodeAction(action), value, mapping, original);
+    })) {
         return nullptr;
     }
     return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {

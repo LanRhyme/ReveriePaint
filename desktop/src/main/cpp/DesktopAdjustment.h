@@ -50,8 +50,24 @@ struct Adjustment {
         }
     }
 
-    bool valid() const
+    bool valid(const Mapping &mapping) const
     {
+        if (type == 13 || type == 30) {
+            if (a || b || c || !mapping || mapping->size() > MappingLevels + MaxControls) return false;
+            size_t pos = MappingLevels;
+            if (type == 30) {
+                return mapping->size() >= pos + 5 && mapping->size() <= pos + 129 &&
+                       (mapping->size() - pos) % 2 == 1 && ((*mapping)[pos] >> 1) == (mapping->size() - pos) / 2;
+            }
+            for (int channel = 0; channel < 4; ++channel) {
+                if (pos >= mapping->size()) return false;
+                const auto count = (*mapping)[pos++];
+                if (count < 2 || count > 256) return false;
+                pos += count * 2;
+            }
+            return pos == mapping->size();
+        }
+        if (mapping) return false;
         switch (type) {
 #ifdef REVERIE_KRITA
         case 2: return a >= 1 && a <= 100 && !b && !c;
@@ -182,6 +198,8 @@ struct Adjustment {
             const auto mix = [&](int x) { return int(x * (1.0 - amount) + (type == 6 ? 255 - x : gray) * amount); };
             return rgb(mix(r), mix(g), mix(blue));
         }
+        case 13:
+        case 30: return mapTone(src, layer.mapping->data(), type == 30);
         case 14:
         case 24: {
             const auto &lut = *layer.adjustmentLut;
