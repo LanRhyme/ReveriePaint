@@ -116,35 +116,48 @@ fun StudioLayouts(
     val selection = choice ?: layouts.entries.find { it.value.workspace == workspace.copy(locked = false) }?.key
     val colors = RevoTheme.colors
     RevoDialogSurface(onDismiss, maxWidth = 620.dp) {
+        // Keep the actions in reach while the presets scroll. In very short windows the
+        // footer itself can wrap, so let the whole dialog scroll instead of starving the list.
+        val scrollAll = container.height / scale < 360f
+        val scroll = rememberScrollState()
         Column(
-            Modifier.verticalScroll(rememberScrollState()),
+            if (scrollAll) Modifier.verticalScroll(scroll) else Modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 stringResource(Res.string.layout_presets), color = colors.text,
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
             )
-            StudioStyleOptions(draft) { draft = it }
-            if (studio) {
-                RevoSettingRow(
-                    stringResource(if (locked) Res.string.layout_locked else Res.string.layout_unlocked),
-                    Modifier.toggleable(locked, role = Role.Switch) { onWorkspaceChange(workspace.copy(locked = it)) },
-                ) { RevoSwitch(locked, onCheckedChange = null) }
-                if (locked) {
-                    Text(stringResource(Res.string.layout_lock_hint), color = colors.subText, fontSize = 13.sp)
-                }
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((preset, geometry) in layouts) {
-                        val selected = selection == preset
-                        RevoListItem(
-                            headline = stringResource(preset.title),
-                            supportingText = stringResource(preset.hint),
-                            modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
-                                .background(if (selected) colors.panelHi else colors.panel)
-                                .selectable(selected, enabled = !locked, role = Role.RadioButton) { choice = preset },
-                            leadingContent = { LayoutPreview(geometry) },
-                            trailingContent = { RevoRadioButton(selected, onClick = null, enabled = !locked) },
-                        )
+            Column(
+                if (scrollAll) Modifier else Modifier.weight(1f, fill = false).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StudioStyleOptions(draft) { draft = it }
+                if (studio) {
+                    RevoSettingRow(
+                        stringResource(if (locked) Res.string.layout_locked else Res.string.layout_unlocked),
+                        Modifier.toggleable(locked, role = Role.Switch) {
+                            onWorkspaceChange(workspace.copy(locked = it))
+                        },
+                    ) { RevoSwitch(locked, onCheckedChange = null) }
+                    if (locked) {
+                        Text(stringResource(Res.string.layout_lock_hint), color = colors.subText, fontSize = 13.sp)
+                    }
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for ((preset, geometry) in layouts) {
+                            val selected = selection == preset
+                            RevoListItem(
+                                headline = stringResource(preset.title),
+                                supportingText = stringResource(preset.hint),
+                                modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                                    .background(if (selected) colors.panelHi else colors.panel)
+                                    .selectable(selected, enabled = !locked, role = Role.RadioButton) {
+                                        choice = preset
+                                    },
+                                leadingContent = { LayoutPreview(geometry) },
+                                trailingContent = { RevoRadioButton(selected, onClick = null, enabled = !locked) },
+                            )
+                        }
                     }
                 }
             }

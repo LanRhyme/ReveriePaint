@@ -12,14 +12,14 @@ import com.reverie.paint.model.workspace.WorkspaceMode
 import kotlin.test.*
 
 class StudioLayoutsSceneTest {
-    private class Host(locked: Boolean) : AutoCloseable {
+    private class Host(locked: Boolean, width: Int = 1200, height: Int = 800) : AutoCloseable {
         var workspace by mutableStateOf(Workspace.default().copy(locked = locked))
         var style by mutableStateOf(StudioLayoutStyle())
         var exported: Workspace? = null
         val events = mutableListOf<String>()
         private var open by mutableStateOf(true)
         private var time = 0L
-        private val scene = ImageComposeScene(1200, 800) {
+        private val scene = ImageComposeScene(width, height) {
             if (open) {
                 StudioLayouts(
                     workspace,
@@ -62,6 +62,21 @@ class StudioLayoutsSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun shortWindowKeepsApplyAndCloseVisibleWhenSwitchingModes() {
+        for (mode in WorkspaceMode.entries) {
+            Host(locked = false, width = 800, height = 540).use { host ->
+                with(host) {
+                    click(controls(Role.RadioButton)[mode.ordinal])
+                    for (button in controls(Role.Button).takeLast(2)) {
+                        val visible = button.boundsInRoot
+                        assertTrue(visible.height >= 32f, "$mode: $visible")
+                        assertTrue(visible.width >= 40f, "$mode: $visible")
+                    }
+                }
+            }
+        }
     }
 
     @Test fun lockedLayoutCanBeExportedButNotReplaced() = Host(locked = true).use { host ->
