@@ -1,0 +1,112 @@
+# Android 与桌面端逐页对照
+
+桌面目标为 Windows x64 和 Linux x64，默认专业工作区。下表按 Android 可见入口查到桌面控件、状态和执行端。回归栏列出相关测试和复查步骤，实测范围见文末。能进入子页不代表其中所有行为均已验证。
+
+路径简写如下，Kotlin 文件省略扩展名。
+
+- A 对应 `app/src/main/java/com/reverie/paint/`
+- S 对应 `studio-ui/src/commonMain/kotlin/com/reverie/paint/studio/`
+- D 对应 `desktop/src/main/kotlin/com/reverie/paint/desktop/`
+- W 对应 `workspace-core/src/commonMain/kotlin/com/reverie/paint/model/workspace/`
+
+## 主页、画廊和新建画布
+
+| 入口 | Android 与桌面代码入口 | 共用组件与操作 | 主要缺口或差异 | 建议验证 |
+|---|---|---|---|---|
+| 启动与底栏 | A ui/home/HomePage、HomeBottomBar，D DesktopHome | S home/HomeTabs、HomeNavigation，切换画室、画廊、设置及新建 | 桌面由 homeEntry 决定默认页及是否隐藏画室，窄窗改紧凑底栏。Android 另有节日与赞助浮层 | 分别设置默认画廊和隐藏画室，重启，缩到窄窗后切页 |
+| 画室首页与作品 | A ui/home/StudioHomeContent，D DesktopHome，S home/HomeDashboard | HomeDashboardLayout、EaselSpotlightCard，切换最近作品、继续绘画、卡片排序和显隐、打开作者资料 | 桌面仅把前 12 个索引项目送入轮播，按内置卡片集排版，未接插件卡和笔迹回放 | 新建、保存、返回，切换两张作品，隐藏及恢复卡片，重启核对 |
+| 画室快捷入口 | A ui/home/StudioHomeContent，S home/HomeCardsLaunch、HomeDashboard | QuickCanvasCard，直建固定尺寸或动画、打开模板与自定义尺寸、恢复副本 | Android 可直建无限画布，另有协作、3D 画册。桌面相应快捷卡为画廊、设置、恢复 | 直建动画后看时间轴，模板入口应直接显示模板页 |
+| 画室内容卡 | A ui/home/StudioHomeContent、StudioHomeExtraCards，D DesktopNews、DesktopHome | S home/ 下的 DailyQuoteTile、StudioNews、HomeActivityCard、ColorInspirationCard、常用笔刷和里程碑。可复制、取色、存色板、打开统计 | 桌面动态卡接更新日志。Android 另接插件市场和手动检查更新。热力图无 Android 节日小游戏 | 空画廊和有作品时各试取色。进入统计和更新日志后返回 |
+| 画廊列表与导入 | A ui/home/HomePage、GalleryHeader，D DesktopGalleryImport、DesktopPreferences，S home/GalleryPage | GalleryGrid、GalleryEmptyState、GalleryHeader。搜索、排序、卡片密度与信息、刷新、恢复、多文件导入 | 桌面只索引用户打开、保存、导入的文件，最多 192 项。支持文件拖入、批次校验与取消，不扫描所在目录 | 混入损坏和重复文件，核对结果、取消与重启。搜索后 Esc |
+| 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径 | 桌面画集为虚拟组织，移除只改索引。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | 拖入画集并设封面，改名重启后检查封面，移除后确认原文件仍在 |
+| 画廊批量操作 | A ui/home/HomePage 的 onShare、core/PaintViewModelProjects.shareProjectFiles，S home/GalleryPage、GalleryFolderActions | GallerySelectionActions。全选、滑选、移动、建立副本、移除 | Android 分享选中的原文件。桌面用「复制文件」把原文件列表交给系统剪贴板。画集不参与，校验失败时保留选择 | 选两项跨目录复制，核对文件管理器粘贴、混选画集提示、过期文件和剪贴板不可用 |
+| 新建与尺寸 | A ui/create/CreatePage，D DesktopHome.CreateProjectPage，S create/CanvasCreationPage | CanvasCreateHeader、CanvasCreationTabs、CanvasCreationBody、CanvasDimensionsCard、纸张预览、单位与 DPI、方向切换、存取预设及大图提醒 | 桌面普通画布边长至多 8192，总像素不超过 16,777,216，可存 64 个预设。窄窗下按钮可从自定义回预设，Esc 逐级关闭数字输入、预设弹窗或模板操作，再返回上一级 | 调整尺寸，依次用 Esc 关输入浮窗、回预设、退出。保存及删除预设弹窗分别取消 |
+| 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。桌面另有透明底。动画直接打开时间轴 | Android 可选无限画布和协作建房。桌面图像入口限 PNG/JPEG，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
+| 模板 | A ui/create/TemplateComponents，S create/TemplateBrowser，D DesktopTemplates、DesktopTemplateStore | 搜索、分类、批量选择与编辑、导入、按模板创建，另可从画布保存模板 | Android 走系统分享。桌面导出到所选目录，使用自身模板库和可读取格式 | 建分类、筛选后批量移动、改名、打开模板和导出，核对模板与原文件各自不变 |
+
+## 三种布局、面板和工具
+
+| 入口 | 组件及可操作范围 | Android 与桌面差异 | 回归依据及建议验证 |
+|---|---|---|---|
+| 切换布局 | A ui/painting/PaintingPage、S StudioWorkspace、StudioLayouts，沿用 W WorkspaceMode。切换贴边、悬浮、专业时保留原画布和专业布局树 | 桌面默认专业，另有状态栏。桌面的“悬浮”专业预设仍属专业布局，与自由悬浮模式分开 | StudioLayoutsSceneTest、DesktopPreferencesTest。锁定专业布局，再切两种模式，重启核对 |
+| 贴边 | A ui/painting/TopBar、panels/ToolRail、S PaintingRails、PaintingPanelPlacement，工具和滑块按左右手互换，画笔、颜色、图层从所属栏弹出 | 在布局选项中开启面板固定与自由平移，可同时固定三个面板，未固定时点击画布先收起面板 | PaintingPopupSceneTest。左右手分别点面板内外，确认未固定时不误落笔 |
+| 自由悬浮 | A ui/painting/FloatingLayoutConfigDialog、S PaintingFloatingLayout、StudioFloatingLayout，W WorkspacePreview。三栏可选边和对齐位置，同槽叠放，比例、间距和顶栏动作可编辑 | Android 可加入插件和更多快捷动作。桌面顶栏只接受 S PaintingToolbar 的 topBarButtons，重复或不支持的 ID 会过滤。面板固定与贴边共用 | StudioFloatingLayoutSceneTest、WorkspacePreviewTest。三栏挤在同槽，缩小窗口后打开颜色面板 |
+| 专业工作区 | A ui/painting/workspace/StudioWorkspace、StudioDrag，S DockWorkspace、DockInteraction，W Workspace、WorkspaceGeometry、DockDrag。拖动、停靠、合并标签、浮窗缩放、锁定、恢复 | A ui/painting/workspace/StudioContent 还有插件窗。S StudioControls 的 studioPanels 未接插件窗，D DesktopPreferences.forDesktop 在导入时过滤。锁定时可临时打开隐藏的画笔等编辑器 | DockWorkspaceSceneTest、DockDragTest。按 Shift 浮出，拖动中 Esc 或失焦，核对原位置和单画布 |
+| 快捷面板 | A ui/painting/PaintingQuickWindows、workspace/StudioContent，S StudioWorkspace、StudioQuickActions。快捷操作、画笔、颜色、OKLCH、图层、混色、参考和时间轴 | 桌面非专业模式的扩展窗共用同一弹层，专业模式可分组。桌面参考面板也承载导航器，时间轴按帧图层工作 | StudioQuickPanelsSceneTest、StudioNavigatorSceneTest、StudioTimelineSceneTest。缩到窄窗切换多个面板，检查焦点和关闭 |
+| 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | A 可显示插件、文字、涂抹等入口。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，未列出插件工具及文字编辑 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
+| 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
+
+## 一级设置
+
+A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜索匹配和定位。D `DesktopHome.DesktopSettings` 注入统计、备份、运行环境和资源包，使 6 个常驻页和 4 个条件页均可达。首页设置与画布上方的设置共用此宿主。窄窗逐级返回，宽窗左右分栏。桌面自建搜索索引，不能由目录齐全推断搜索词也齐全。
+
+| 子页 | 桌面操作及实际落点 | Android 差异或限制 | 相关测试 |
+|---|---|---|---|
+| 通用 | 语言、默认页、返回首页前询问保存、自动保存间隔和副本数、提示、恢复历史、渲染调度、撤销上限。D `DesktopController.guard`、`DesktopSession`、`DesktopStrokePreview`、`Main` | 关闭询问会先保存再返回首页。自动保存写恢复副本。缺延时摄影开关、质量、分辨率、间隔和帧上限 | SettingsLanguageSceneTest、DesktopSessionTest、DesktopStrokePreviewTest |
+| 主题 | 明暗/跟随系统、对比度、风格、强调色、画布底色、壁纸导入/清除/透明度/模糊/缩放/蒙版、底栏毛玻璃、动画速度、三组动态背景及作品取色。S `SettingsAppearance`，D `DesktopAppearance`、`DesktopHomeShader` | 系统取色、节日特效未接。毛玻璃限支持的底栏，动态背景有慢帧监测，未移植移动端电量策略 | SettingsNavigationSceneTest、DesktopAppearanceTest、DesktopWallpaperTest、DesktopHomeShaderTest |
+| 主题 → 开启波纹 | D `DesktopSession.refresh(reset=true)` 成功后由 `Main` 挂载 `DesktopCanvasWave`，共用 `DistortionWaveMath`、S `WaveHighlights`。默认开，首笔结束，快速档缩短，均衡档减粒子，节能或无动效时跳过 | 从画布中心扩散，无 Android 卡片扭曲、整屏快照或回图库转场 | DesktopCanvasWaveTest、DesktopSessionTest、DistortionWaveMathTest |
+| 界面与布局 | 贴边、网格、界面/字体/绘画缩放、圆角、透明度、滑块、图层行高、继承透明度、选区遮罩、状态栏、撤销提示与历史条、布局预设和快捷键。S `LayoutPreferences`、`StudioWorkspace` | 专业、贴边、悬浮分别保留。悬浮配置仅该模式生效，其余模式搜索定位到选择项。左手选项限贴边。贴边和悬浮模式可固定与拖动绘画面板 | StudioFloatingLayoutSceneTest、StudioLayoutsSceneTest、DesktopLayoutsTest |
+| 手写笔与按键 | 速度模拟、强度、全局曲线预设/自定义/试画/清除、压感平滑、笔刷与橡皮光标、取色放大镜和偏移。S `SettingsPressureCurveEditor` 与 D `StrokeSamples` 共用压力输入计算，试笔切换同步全局偏好 | AWT 鼠标原始输入固定 100%。没有新增硬件压感、倾斜、笔尖校准、厂商/音量键、仅手指模拟、手写音效或预测 | SettingsPressureCurveSceneTest、PressureTestInkTest、StrokeSamplesTest |
+| 隐私与高级 | 清除已载入的参考图，开发者选项显示系统/引擎、预览诊断并复制或保存、开关性能标尺。D `DesktopDiagnostics`、`DesktopPerformanceHud` | 不删除原图。标尺默认关，显示瓦片渲染帧率、耗时及 JVM 堆，不等于屏幕刷新率或原生内存。Android 遥测、缓存和调试实验另有边界 | SettingsStorageSceneTest、DesktopTileMeterTest、DesktopSessionTest |
+| 作者档案 | 启用、创建/切换/管理预设、资料、联系方式、版权模板和清空。D `DesktopPreferences`、`DesktopSession`、`files/AuthorMetadata` | 工程、PNG 与 JPEG 按格式保留署名，JPEG 不写完整联系方式。便携设置备份排除作者联系方式 | SettingsAuthorSceneTest、AuthorMetadataTest |
+| 创作统计 | 共用 `CreationStatisticsContent`。D `DesktopCreationStats` 汇总创作时长、笔画、热图、画幅、笔刷及导出，支持重置 | 无 Android 桌面小组件 | SettingsStatisticsSceneTest、DesktopCreationStatsTest |
+| 同步与备份 | 本地选择目录、计划/立即备份、清除计划、导出、检查后选择恢复。WebDAV 连接/测试、选择分类、确认上传/恢复/双向交换。D `DesktopLocalBackups`、`DesktopSettingsBackup`、`DesktopSettingsSync` | 仅设置布局、快捷键与手写笔、色板三类。凭据限挂载会话，无全量作品、自动云备份、仅 Wi-Fi 或信任自签名选项 | DesktopLocalBackupsTest、DesktopSettingsBackupTest、SettingsCloudSceneTest、WebDavSettingsTest |
+| 插件管理 | 导入/替换确认、搜索、详情、授权、单个/批量启停、卸载、复制色板、应用渐变。S `SettingsPlugins`，D `DesktopPluginActions` | 限声明式资源包。无脚本、WASM、着色器运行环境、市场或插件快捷键注册 | DesktopResourcePacksTest、SettingsStorageSceneTest |
+| 关于 | 版本、项目链接、贡献者、赞助外链、离线更新日志、许可证、免责声明、诊断。S `SettingsAbout`、`SettingsLicenses` | 未接 Android 自动检查与安装更新、赞助榜。打开外链依赖系统浏览器 | SettingsAboutSceneTest、SettingsStorageSceneTest |
+
+## 绘画页及独立编辑器
+
+Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`ShortcutSettingsPage` 和 `ui/painting/brush/BrushStudioPage`。桌面由 D `Main` 注入 `DesktopGear` 与笔刷工作台，S `StudioGear`、`StudioGearPages` 调用 `DesktopController.execute` 或引擎队列。
+
+| 入口 | 桌面已接操作 | 剩余差异 | 相关测试 |
+|---|---|---|---|
+| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、导图为层、盖印、尺寸、水平/垂直视图翻转、滤镜。盖印走 `NodeAction.StampVisible`，翻转走 `viewport.mirror` | 无 Android 手动释放缓存/清空撤销历史、长按翻转整个文档。视图翻转不改像素 | StudioGearSceneTest、DesktopSessionTest |
+| 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
+| 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 未接重播引导 | StudioGearSceneTest、HomeSettingsSceneTest |
+| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。未接面板自动隐藏、图层闪烁、笔径随缩放和 ABR 混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
+| 设置 → 颜色设置 | S `PaintingLoupeSettings` 设置取色镜、偏移。色轮内圈与色方共用 `PaintingColorFieldPicker`，按下时保存原色，双半圆同时显示原色和实时色，外圈不触发。默认开启，开关随本地偏好和设置备份保存 | 未接移动端长按取色、灵敏度及仅笔模式。普通鼠标无笔尖或手指识别 | StudioGearSceneTest、StudioColorComparisonSceneTest、ColorCompareBubbleGeometryTest、DesktopAppearanceTest |
+| 设置 → 手势 | 滚轮/触控板缩放灵敏度 25–200%，画布与导航器均响应小数滚动，默认单格 1.2 倍。中键平移，Shift + 中键横拖绕按下点旋转。与视图页共用旋转开关和 0–30° 直角吸附，默认 1°，复用 Android `RotationSnapGesture`。可恢复手势默认值 | 快捷键及按钮旋转仍为 15°。触控板依赖系统投递滚动量。未接原生多指映射、长按取色或系统返回手势 | StudioGearSceneTest、StudioCanvasTest、StudioNavigatorSceneTest、SharedViewportTest、RotationSnapGestureTest |
+| 笔刷工作台 | S `StudioBrushEditor.editorTabs` 常驻通用、笔尖、笔画。预设增加动态、预设页，颜色、纹理、遮罩依引擎能力显示。原生栅格模式另接纹理和遮罩。D `DesktopSession`、`DesktopRasterSurface` | Android 列出八个标签。桌面按已有字段开放编辑，动态曲线的方向是运笔方向，不代表笔杆倾斜 | PresetDynamicsTest、DesktopBrushSurfaceTest、KritaBrushStrokeTest |
+| 笔刷管理与试画 | 有预设库时可新建、复制、导入、导出单项/组、改缩略图、重置、回退。D `DesktopBrushActions` 和 `DesktopScratchpad` 接试色、背景、展开/收起、撤销、清除、生成缩略图，试画独立于作品 | 重命名和删除限可编辑副本。无预设库时不显示库操作，支持的外部包和可调传感器有限 | StudioBrushLibraryTest、DesktopBrushExchangeTest、PaintingScratchpadSceneTest、DesktopSessionTest |
+| 快捷键 | 布局页、齿轮、默认 F1 均到 `ShortcutsDialog`。搜索/按键反查、筛选、双键位录制/清除、冲突转移、预设、文本方案导入导出、重置、应用或取消、临时工具阈值与连发。S `StudioShortcuts`、`StudioKeyboard`、`StudioKeys` | 录制与分发采用相同 Ctrl/Shift 支持表，Alt/Meta 不可绑定。空格、取色、拖动、滚轮是说明行。编辑框、绘画和弹窗限制分发，未接插件命令 | StudioKeySceneTest、StudioShortcutSchemesTest、DesktopShortcutBehaviorTest |
+
+## 打开、保存、恢复与导出
+
+| 场景 | Android 行为 | 桌面实际路径与差异 | 回归入口与建议验证 |
+|---|---|---|---|
+| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
+| 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
+| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。可写 ORA 与有限 REVP，组、蒙版等结构需 ORA。已有目标检查作者、清单和图层。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest。给 REVP 加组后另存 ORA，重开核对结构。并测外部修改 |
+| 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
+| 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。恢复列表只显示已释放的会话。可恢复成独立文稿或确认删除，不提供当前会话的历史还原 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
+| 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP、TIFF 未列入桌面图像打开格式 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
+| 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
+| 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
+
+### 写入时的文件保护
+
+D DesktopController 在文件选择器返回时记录目标是否存在、目录项标识、大小和修改时间。D files/DocumentFiles 在编码前核验该版本，在同目录写临时文件并刷盘，再次核对后原子替换。D files/RecoveryStore 只覆盖本会话已发布且版本匹配的单份快照。版本检查不读取文件内容，也不锁定外部程序，无法识别所有元数据相同的改写。
+
+已验证的回归包括选择后同名文件出现、覆盖确认期间换入另一份有效工程、编码中目标改变、单份恢复文件被换掉，以及由多份历史缩减到一份时目标已被占用。对应 DesktopSessionTest、files/DocumentFilesTest、ExportDestinationTest 和 RecoveryStoreTest。这些路径通过 Kotlin 与原生引擎测试核对。
+
+## 纹理、蒙版笔尖和图层
+
+| 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
+|---|---|---|
+| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理 |
+| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG。普通版含 118 个内置纹理和 153 个静态副笔尖 | 分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
+| 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可切换原图、取消预览、修改已有参数和随 ORA 重开 | DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
+
+## 本次窗口实测范围
+
+2026-12-28，应用代码对应 `e9e9d491`。下列操作在 Linux Xvfb 上运行普通桌面程序，输入来自鼠标、键盘和文件选择器。通过截图、独立解码的文件与系统剪贴板读回结果核对。开发过程中逐项实测，最后另用两份便携包重复绘画和导出。前文其余条目的操作建议仍需逐项复查。
+
+- 主页与画廊选中两个不同目录中的同名文件，复制后从另一个进程读到两个完整路径。窄窗在新建预设、尺寸页和弹窗中用 Esc 逐级返回。
+- 在专业工作区切换布局，800 × 540 窗口的三组操作按钮都完整可见。贴边模式移动并固定颜色面板，自由悬浮模式固定图层面板。分别在外部画布落笔再撤销，采样区恢复原值。
+- 在绘画设置切换像素网格、放大插值和颜色对比气泡，进入再退出子页，核对设置列表滚动位置。Shift + 中键旋转后转回原位，画布比对区无差异。关闭旋转后相同组合改为平移。
+- 只切换真实混色并保存，检查 ORA 混色标识已写入且图层像素未变，重开后开关仍启用。测试另存或导出时，在确认覆盖前从外部替换目标，程序拒绝覆盖并保留外部内容。
+- 导入条纹纹理，先后使用圆环和角形副笔尖试画。换回圆环完成作品，重开绘制。新建高斯模糊图层，从 8 调至 16 像素，对照原图后应用，连续撤销两次再重做两次。保存后重开确认图层仍能编辑，半径为 16。
+- 图层混合改为擦除后，合成图有 37,115 个像素变为非完全不透明。改动前后分别导出无损 WebP 和 TIFF，独立解码与各自的 ORA 合成图比对，含透明区域的 RGBA 差异为零。TIFF 的横纵分辨率均为 300 DPI。
+
+本轮 Android 验证限于源代码对照、共享模块和应用宿主测试、原生符号检查、调试包构建。Windows 运行环境为 Wine64。仍需用 Android 实机和原生 Windows 复查逐页画面、系统对话框、硬件笔压、触控和高频输入。双端数据见[桌面移植计划](DESKTOP-KMP.md)。

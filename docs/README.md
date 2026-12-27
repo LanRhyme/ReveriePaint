@@ -45,6 +45,7 @@
 - [平板专业工作区与画布停靠](./architecture/STUDIO-WORKSPACE.md)
 - [桌面端使用、文件互通和构建](./architecture/DESKTOP.md)
 - [Windows 与 Linux 桌面端移植计划](./plans/DESKTOP-KMP.md)
+- [Android 与桌面端逐页对照](./plans/DESKTOP-COMPARISON.md)
 - [Krita 上游同步机制](./architecture/KRITA-SYNC.md) · [核心库拆分规划](./plans/CORE-SPLIT.md)
 - [渲染性能与双缓冲优化](./architecture/RENDER-OPTIMIZATION.md) · [遥测数据契约](./architecture/TELEMETRY.md) · [主页画室资讯架构](./architecture/HOME-NEWS.md)
 - [ARM64 工程保存失败与 Android 系统 zlib](./incidents/INCIDENT-ANDROID-ZLIB.md)
