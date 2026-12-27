@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.reorderDragGesture
 import com.reverie.paint.studio.PaintingBrushViewMenu
 import com.reverie.paint.studio.PaintingBrushHeaderAction
 import com.reverie.paint.studio.PaintingEmptyBrushCategory
@@ -48,8 +49,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.unit.sp
@@ -80,9 +78,7 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import top.reverienook.revo.ui.RevoConfirmDialog
-import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
@@ -101,7 +97,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableFloatStateOf
+import com.reverie.paint.studio.PaintingBrushCategoryMenu
+import com.reverie.paint.studio.PaintingBrushPresetMenu
+import com.reverie.paint.studio.PaintingBrushMoveDialog
+import com.reverie.paint.studio.PaintingBrushBatchHeader
+import com.reverie.paint.studio.PaintingBrushLibraryBar
+import com.reverie.paint.studio.PaintingBrushDeleteGroup
 import com.reverie.paint.model.BrushReorderLogic
+import com.reverie.paint.model.brushLibraryEntries
+import com.reverie.paint.model.brushLibraryGroups
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
 import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
@@ -110,7 +114,6 @@ import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.painting.topCenteredPillGrip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Brush library panel with Krita's real bundled presets (.kpp).
@@ -134,26 +137,11 @@ fun BrushPanel(
 ) = PaintingRevoTheme(vm) {
     val motion = RevoTheme.motion
     val context = LocalContext.current
-    val rawCategories = remember(vm.brushPresets, vm.customBrushGroups) {
-        val groupsFromPresets = vm.brushPresets.map { it.group }.filter { it.isNotBlank() && it !in BrushGroupIds.PINNED }.distinct()
-        val baseGroups = if (groupsFromPresets.isEmpty()) {
-            com.reverie.paint.core.BUILT_IN_BRUSH_GROUPS.filter { it !in BrushGroupIds.PINNED }
-        } else {
-            groupsFromPresets
-        }
-        BrushGroupIds.PINNED + baseGroups +
-            vm.customBrushGroups.filter { g -> g !in BrushGroupIds.PINNED && g !in baseGroups }
-    }
-    val categories = remember(rawCategories, vm.categoryOrder) {
-        val pinned = BrushGroupIds.PINNED
-        val restRaw = rawCategories.filter { !pinned.contains(it) }
-        if (vm.categoryOrder.isEmpty()) {
-            (pinned + restRaw).distinct()
-        } else {
-            val ordered = vm.categoryOrder.filter { restRaw.contains(it) }
-            val remaining = restRaw.filter { !vm.categoryOrder.contains(it) }
-            (pinned + ordered + remaining).distinct()
-        }
+    val categories = remember(vm.brushPresets, vm.customBrushGroups, vm.categoryOrder) {
+        brushLibraryGroups(
+            vm.brushPresets.map { it.group }, vm.customBrushGroups, vm.categoryOrder,
+            com.reverie.paint.core.BUILT_IN_BRUSH_GROUPS,
+        )
     }
     var selectedCategory by remember { mutableStateOf(vm.brushPanelSelectedCategory) }
     LaunchedEffect(vm.brushPanelSelectedCategory) {
@@ -639,14 +627,10 @@ fun BrushPanel(
                 when (v) {
                     is BrushView.List -> {
                         val filtered = remember(selectedCategory, vm.brushPresets, vm.favoriteBrushIds, vm.recentBrushIds, searchQuery) {
-                            val baseList = when (selectedCategory) {
-                                BrushGroupIds.ALL -> vm.brushPresets
-                                BrushGroupIds.FAVORITE -> vm.brushPresets.filter { vm.isFavoriteBrush(it.id) }
-                                BrushGroupIds.RECENT -> vm.recentBrushIds.mapNotNull { id ->
-                                    vm.brushPresets.firstOrNull { it.id == id }
-                                }
-                                else -> vm.brushPresets.filter { it.group == selectedCategory }
-                            }
+                            val baseList = brushLibraryEntries(
+                                vm.brushPresets, selectedCategory, vm.favoriteBrushIds, vm.recentBrushIds,
+                                id = { it.id }, group = { it.group },
+                            )
                             if (searchQuery.isBlank()) {
                                 baseList
                             } else {
@@ -779,9 +763,9 @@ fun BrushPanel(
                                                 val isSpecialCat = cat in BrushGroupIds.PINNED.toSet()
                                                 val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(cat)
                                                 val catIndexInList = categories.indexOf(cat)
-                                                CategoryDropdownMenu(
+                                                PaintingBrushCategoryMenu(
                                                     expanded = categoryMenuTarget == cat,
-                                                    categoryName = cat,
+                                                    categoryName = brushCategoryDisplayName(cat),
                                                     isBuiltIn = isBuiltInCat,
                                                     isSpecialPinned = isSpecialCat,
                                                     canMoveUp = !isSpecialCat && catIndexInList > 3,
@@ -847,38 +831,18 @@ fun BrushPanel(
 
                                     PaintingBrushLibraryHeader {
                                         if (isBatchMode) {
-                                            Text(
-                                                stringResource(R.string.brush_batch_selected_count, selectedPresets.size),
-                                                color = Morandi.text,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Spacer(Modifier.weight(1f))
-                                            val allSelected = filtered.isNotEmpty() && filtered.all { it.name in selectedPresets }
-                                            Text(
-                                                if (allSelected) stringResource(R.string.brush_batch_deselect_all) else stringResource(R.string.brush_batch_select_all),
-                                                color = Morandi.subText,
-                                                fontSize = 12.sp,
-                                                modifier = Modifier
-                                                    .clip(Theme.cornerShape(6.dp))
-                                                    .clickable {
-                                                        selectedPresets = if (allSelected) emptySet() else filtered.map { it.name }.toSet()
-                                                    }
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                stringResource(R.string.brush_batch_done),
-                                                color = Morandi.accent,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier
-                                                    .clip(Theme.cornerShape(6.dp))
-                                                    .clickable {
-                                                        isBatchMode = false
-                                                        selectedPresets = emptySet()
-                                                    }
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            val allSelected = filtered.isNotEmpty() &&
+                                                filtered.all { it.name in selectedPresets }
+                                            PaintingBrushBatchHeader(
+                                                selectedPresets.size, allSelected,
+                                                onSelectAll = {
+                                                    selectedPresets = if (allSelected) emptySet()
+                                                    else filtered.map { it.name }.toSet()
+                                                },
+                                                onExit = {
+                                                    isBatchMode = false
+                                                    selectedPresets = emptySet()
+                                                },
                                             )
                                         } else if (isSearchActive) {
                                             PaintingBrushSearch(
@@ -913,9 +877,9 @@ fun BrushPanel(
                                                     val isSpecialCat = selectedCategory in BrushGroupIds.PINNED.toSet()
                                                     val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(selectedCategory)
                                                     val catIndexInList = categories.indexOf(selectedCategory)
-                                                    CategoryDropdownMenu(
+                                                    PaintingBrushCategoryMenu(
                                                         expanded = showCategoryOverflowMenu,
-                                                        categoryName = selectedCategory,
+                                                        categoryName = brushCategoryDisplayName(selectedCategory),
                                                         isBuiltIn = isBuiltInCat,
                                                         isSpecialPinned = isSpecialCat,
                                                         canMoveUp = !isSpecialCat && catIndexInList > 3,
@@ -1423,152 +1387,25 @@ fun BrushPanel(
                                 }
                             }
 
-                            // Bottom toolbar
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .background(Morandi.panel.copy(alpha = opacity))
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (isBatchMode) {
-                                    val hasSelection = selectedPresets.isNotEmpty()
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(Theme.cornerShape(8.dp))
-                                            .background(if (hasSelection) Morandi.panelHi else Morandi.panelHi.copy(alpha = 0.4f))
-                                            .clickable(enabled = hasSelection) { showBatchMoveDialog = true }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_folder),
-                                            contentDescription = null,
-                                            tint = if (hasSelection) Morandi.text else Morandi.subText.copy(alpha = 0.4f),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            stringResource(R.string.brush_batch_move),
-                                            color = if (hasSelection) Morandi.text else Morandi.subText.copy(alpha = 0.4f),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-
-                                    Spacer(Modifier.weight(1f))
-                                    RevoTextButton(
-                                        enabled = hasSelection,
-                                        onClick = {
-                                            exportSelection = BrushExportSelection(
-                                                selectedCategory,
-                                                vm.brushPresets.filter { it.name in selectedPresets },
-                                            )
-                                        },
-                                    ) {
-                                        Icon(painterResource(R.drawable.ic_export), null, Modifier.size(16.dp))
-                                        Text(stringResource(R.string.common_export), fontSize = 11.sp)
-                                    }
-                                    Spacer(Modifier.weight(1f))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(Theme.cornerShape(8.dp))
-                                            .background(if (hasSelection) Morandi.error.copy(alpha = 0.15f) else Morandi.panelHi.copy(alpha = 0.4f))
-                                            .clickable(enabled = hasSelection) { showBatchDeleteConfirm = true }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_trash),
-                                            contentDescription = null,
-                                            tint = if (hasSelection) Morandi.error else Morandi.subText.copy(alpha = 0.4f),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            stringResource(R.string.brush_batch_delete),
-                                            color = if (hasSelection) Morandi.error else Morandi.subText.copy(alpha = 0.4f),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(Theme.cornerShape(8.dp))
-                                            .background(Morandi.panelHi.copy(alpha = 0.65f))
-                                            .clickable { showNewBrushDialog = true }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(painterResource(R.drawable.ic_plus), contentDescription = null, tint = Morandi.icon, modifier = Modifier.size(13.dp))
-                                        Text(stringResource(R.string.brush_action_new), color = Morandi.text, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                                    }
-
-                                    Spacer(Modifier.width(8.dp))
-
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(Theme.cornerShape(8.dp))
-                                            .background(Morandi.panelHi.copy(alpha = 0.65f))
-                                            .clickable { importBrushLauncher.launch(arrayOf("*/*")) }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(painterResource(R.drawable.ic_export_tab), contentDescription = null, tint = Morandi.icon, modifier = Modifier.size(13.dp))
-                                        Text(stringResource(R.string.brush_action_import), color = Morandi.text, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                                    }
-
-                                    Spacer(Modifier.weight(1f))
-
-                                    Text(
-                                        pluralStringResource(R.plurals.brush_presets_count, filtered.size, filtered.size),
-                                        color = Morandi.subText,
-                                        fontSize = 11.5.sp,
+                            PaintingBrushLibraryBar(
+                                count = filtered.size,
+                                batch = isBatchMode,
+                                hasSelection = selectedPresets.isNotEmpty(),
+                                located = selectedCategory == activePresetCategory &&
+                                    activePresetCategory != BrushGroupIds.ALL,
+                                onNew = { showNewBrushDialog = true },
+                                onNewGroup = { showNewGroupDialog = true },
+                                onLocate = locateCurrentPreset,
+                                onMove = { showBatchMoveDialog = true },
+                                onDelete = { showBatchDeleteConfirm = true },
+                                onImport = { importBrushLauncher.launch(arrayOf("*/*")) },
+                                onExport = {
+                                    exportSelection = BrushExportSelection(
+                                        selectedCategory, vm.brushPresets.filter { it.name in selectedPresets },
                                     )
-
-                                    Spacer(Modifier.width(8.dp))
-
-                                    val isAlreadyLocated = selectedCategory == activePresetCategory && activePresetCategory != BrushGroupIds.ALL
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(Theme.cornerShape(8.dp))
-                                            .background(if (isAlreadyLocated) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.65f))
-                                            .clickable { locateCurrentPreset() },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_focus_view),
-                                            contentDescription = stringResource(R.string.brush_locate_current_preset),
-                                            tint = if (isAlreadyLocated) Morandi.accent else Morandi.icon,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-
-                                    Spacer(Modifier.width(6.dp))
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(Theme.cornerShape(8.dp))
-                                            .background(Morandi.panelHi.copy(alpha = 0.65f))
-                                            .clickable { showNewGroupDialog = true },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painterResource(R.drawable.ic_folder_plus),
-                                            contentDescription = stringResource(R.string.brush_action_new_group),
-                                            tint = Morandi.icon,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                            }
+                                },
+                                opacity = opacity,
+                            )
                         }
                     }
                     is BrushView.Detail -> {
@@ -1757,8 +1594,9 @@ fun BrushPanel(
     }
     reorderPresetId?.let { id -> vm.brushPresets.firstOrNull { it.id == id } }?.let { preset ->
         val rp = preset.name
-        ReorderBrushMenu(
+        PaintingBrushPresetMenu(
             presetName = rp,
+            translatedName = BrushPresetTranslations.getTranslatedDisplayName(context, rp),
             isBuiltIn = preset.isBuiltIn,
             isFavorite = vm.isFavoriteBrush(preset.id),
             isModified = vm.isBrushModified(preset.id),
@@ -1790,80 +1628,15 @@ fun BrushPanel(
         val customCount = presetsInGrp.count { !it.isBuiltIn }
         val builtInCount = presetsInGrp.count { it.isBuiltIn }
 
-        RevoDialogSurface(
-            onDismissRequest = { groupPendingDelete = null },
-            maxWidth = 360.dp,
+        PaintingBrushDeleteGroup(
+            brushCategoryDisplayName(grp), customCount, builtInCount, deleteGroupWithPresets,
+            onChange = { deleteGroupWithPresets = it }, dismiss = { groupPendingDelete = null },
         ) {
-            Text(
-                stringResource(R.string.brush_delete_group_title),
-                color = Morandi.text,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.brush_delete_group_msg, brushCategoryDisplayName(grp)),
-                color = Morandi.text,
-                fontSize = 13.5.sp,
-            )
-            if (customCount > 0) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(8.dp))
-                        .clickable { deleteGroupWithPresets = !deleteGroupWithPresets }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Checkbox(
-                        checked = deleteGroupWithPresets,
-                        onCheckedChange = { deleteGroupWithPresets = it },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = Morandi.accent,
-                            uncheckedColor = Morandi.subText,
-                            checkmarkColor = Color.White
-                        ),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.brush_delete_group_with_presets, customCount),
-                        color = Morandi.text,
-                        fontSize = 12.5.sp
-                    )
-                }
+            vm.deleteBrushGroup(grp, deletePresets = customCount > 0 && deleteGroupWithPresets) { ok ->
+                if (ok && selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
+                if (!ok) Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
             }
-            if (builtInCount > 0) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.brush_delete_group_builtin_note, builtInCount),
-                    color = Morandi.subText,
-                    fontSize = 11.5.sp
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                RevoTextButton(onClick = { groupPendingDelete = null }, contentColor = RevoTheme.colors.subText) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-                Spacer(Modifier.width(8.dp))
-                RevoTextButton(
-                    onClick = {
-                        vm.deleteBrushGroup(grp, deletePresets = customCount > 0 && deleteGroupWithPresets) { ok ->
-                            if (ok && selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
-                            if (!ok) {
-                                Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        groupPendingDelete = null
-                    },
-                    containerColor = RevoTheme.colors.error,
-                    contentColor = Color.White,
-                ) {
-                    Text(stringResource(R.string.common_delete), fontWeight = FontWeight.Bold)
-                }
-            }
+            groupPendingDelete = null
         }
     }
     exportSelection?.let { selection ->
@@ -1907,7 +1680,8 @@ fun BrushPanel(
         )
     }
     if (showBatchMoveDialog) {
-        MoveBrushGroupDialog(
+        PaintingBrushMoveDialog(
+            label = { brushCategoryDisplayName(it) },
             presetName = stringResource(R.string.brush_batch_selected_count, selectedPresets.size),
             groups = categories.filter { it !in BrushGroupIds.PINNED },
             onDismiss = { showBatchMoveDialog = false },
@@ -1929,7 +1703,8 @@ fun BrushPanel(
         )
     }
     if (movePresetName != null) {
-        MoveBrushGroupDialog(
+        PaintingBrushMoveDialog(
+            label = { brushCategoryDisplayName(it) },
             presetName = movePresetName!!,
             groups = categories.filter { it !in BrushGroupIds.PINNED },
             onDismiss = { movePresetName = null },

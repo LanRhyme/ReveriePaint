@@ -6,6 +6,7 @@ package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.PaintingBrushEditorLayout
 import com.reverie.paint.studio.PaintingBrushHeading
+import com.reverie.paint.studio.PaintingBrushWorkbenchActions
 import com.reverie.paint.studio.PaintingBrushRevertButton
 import com.reverie.paint.studio.PaintingBrushRevertDialog
 import com.reverie.paint.studio.PaintingCollapsedScratchpad
@@ -26,12 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.painting.PaintingIconButton
-import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.TextInputGuard
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTheme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
@@ -60,7 +57,6 @@ fun BrushStudioPage(
     val revertToast = stringResource(R.string.brush_studio_revert_toast)
     val preset = vm.brushPresets.firstOrNull { it.index == presetIndex }
     var selectedTab by remember { mutableStateOf(StudioTab.GENERAL) }
-    var showMenu by remember { mutableStateOf(false) }
     var showNewBrushDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var pendingAction by remember(preset?.id) { mutableStateOf<BrushPresetAction?>(null) }
@@ -186,99 +182,20 @@ fun BrushStudioPage(
                         PaintingScratchpadToggle(scratchpadVisible) { scratchpadVisible = !scratchpadVisible }
                     }
 
-                // 新建笔刷
-                PaintingIconButton(
-                    R.drawable.ic_plus,
-                    stringResource(R.string.brush_studio_new_brush),
-                    { showNewBrushDialog = true },
-                    tint = textSub,
-                    iconSize = 17.dp,
-                )
-
-                // 复制笔刷
-                PaintingIconButton(R.drawable.ic_copy, stringResource(R.string.brush_studio_duplicate_brush), {
-                    if (vm.brushPresets.any { it.index == presetIndex }) {
-                        vm.duplicateBrushPreset(presetIndex)
-                    }
-                }, tint = textSub, iconSize = 17.dp)
-
-                // 导入笔刷
-                PaintingIconButton(
-                    R.drawable.ic_export_tab,
-                    stringResource(R.string.brush_studio_import_brush),
-                    { importBrushLauncher.launch(arrayOf("*/*")) },
-                    tint = textSub,
-                    iconSize = 17.dp,
-                )
-
-                // 溢出菜单
-                Box {
-                    PaintingIconButton(
-                        R.drawable.ic_dots_vertical,
-                        stringResource(R.string.brush_studio_more_ops),
-                        { showMenu = true },
-                        tint = textSub,
-                        iconSize = 17.dp,
+                    PaintingBrushWorkbenchActions(
+                        create = { showNewBrushDialog = true },
+                        duplicate = {
+                            if (vm.brushPresets.any { it.index == presetIndex }) vm.duplicateBrushPreset(presetIndex)
+                        },
+                        rename = { showRenameDialog = true },
+                        reset = requestReset,
+                        delete = requestDelete.takeIf { preset?.isBuiltIn == false },
+                        importBrush = { importBrushLauncher.launch(arrayOf("*/*")) },
+                        importThumbnail = { importThumbnailLauncher.launch("image/*") },
+                        share = { preset?.let { exportSelection = BrushExportSelection.single(it) } },
+                        exportGroup = { preset?.let { exportSelection = vm.brushExportSelection(it.group) } },
                     )
-
-                    RevoDropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                    ) {
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.brush_studio_rename_brush),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_rename) },
-                            onClick = {
-                                showMenu = false
-                                showRenameDialog = true
-                            },
-                        )
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.brush_studio_import_thumbnail),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_image) },
-                            onClick = {
-                                showMenu = false
-                                importThumbnailLauncher.launch("image/*")
-                            },
-                        )
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.brush_share_action),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_share) },
-                            onClick = {
-                                showMenu = false
-                                preset?.let { exportSelection = BrushExportSelection.single(it) }
-                            },
-                        )
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.brush_export_group_action),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_export) },
-                            onClick = {
-                                showMenu = false
-                                preset?.let { exportSelection = vm.brushExportSelection(it.group) }
-                            },
-                        )
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.brush_studio_reset_params),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_refresh) },
-                            onClick = {
-                                showMenu = false
-                                requestReset()
-                            },
-                        )
-                        if (preset?.isBuiltIn == false) {
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.brush_studio_delete_brush),
-                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_trash) },
-                                isDestructive = true,
-                                onClick = {
-                                    showMenu = false
-                                    requestDelete()
-                                },
-                            )
-                        }
-                    }
                 }
-            }
 
                 PaintingBrushEditorLayout(
                     tabs = StudioTab.entries,

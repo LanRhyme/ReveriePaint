@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.fromProfileJson
 import com.reverie.paint.model.toProfileJson
@@ -38,6 +39,7 @@ internal class DesktopBrushStore(directory: File) {
     fun restore(library: StudioPresets) {
         try {
             loaded = read()
+            library.catalog = loaded[BRUSH_CATALOG]?.let(::readBrushCatalog) ?: BrushCatalog()
             library.edits.clear()
             loaded.forEach { (name, record) -> decode(name, record)?.let { library.edits[name] = it } }
         } catch (_: IOException) {
@@ -48,7 +50,12 @@ internal class DesktopBrushStore(directory: File) {
     }
 
     fun save(library: StudioPresets) {
-        val current = library.edits.mapValues { (_, settings) -> encode(settings) }
+        val current = library.edits.mapValuesTo(mutableMapOf()) { (_, settings) -> encode(settings) }
+        if (library.catalog != BrushCatalog()) {
+            val metadata = library.catalog.toCatalogJson()
+            if (readBrushCatalog(metadata) != library.catalog) throw IOException("Invalid brush catalog")
+            current[BRUSH_CATALOG] = metadata
+        }
         val changed = (current.keys + loaded.keys).filter { current[it] != loaded[it] }
         if (changed.isEmpty()) return
         withLibraryLock(guard) {
@@ -62,7 +69,7 @@ internal class DesktopBrushStore(directory: File) {
             }
             val data = Properties().apply {
                 putAll(merged)
-                setProperty("version", "1")
+                setProperty("version", if (BRUSH_CATALOG in merged) "2" else "1")
             }
             val text = java.io.StringWriter().also { data.store(it, null) }.toString()
             val bytes = text.encodeToByteArray()
@@ -82,9 +89,13 @@ internal class DesktopBrushStore(directory: File) {
             require(bytes.size <= SIZE_LIMIT)
             val values = Properties()
             bytes.decodeToString(throwOnInvalidSequence = true).reader().use { values.load(it) }
-            require(values.remove("version") == "1")
+            val version = values.remove("version")
+            require(version == "1" || version == "2")
+            require((version == "2") == values.containsKey(BRUSH_CATALOG))
             return values.stringPropertyNames().associateWith { name ->
-                values.getProperty(name).also { require(decode(name, it) != null) }
+                values.getProperty(name).also {
+                    require(if (name == BRUSH_CATALOG) readBrushCatalog(it) != null else decode(name, it) != null)
+                }
             }
         } catch (error: IllegalArgumentException) {
             throw IOException("Cannot replace unreadable brush settings", error)

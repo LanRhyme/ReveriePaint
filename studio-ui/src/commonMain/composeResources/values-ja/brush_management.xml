@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="common_export">エクスポート</string>
+    <string name="common_rename">名前変更</string>
+    <string name="brush_action_new">新規ブラシ</string>
+    <string name="brush_action_import">インポート</string>
+    <string name="brush_action_new_group">新規グループ</string>
+    <string name="brush_delete_group_title">ブラシグループの削除</string>
+    <string name="brush_delete_group_msg">ブラシグループ「%s」を削除してもよろしいですか？</string>
+    <string name="brush_delete_group_with_presets">グループ内のカスタムブラシも同時に削除 (計 %d 個)</string>
+    <string name="brush_delete_group_builtin_note">注: グループ内に %d 個の内蔵ブラシが含まれています。内蔵ブラシは保持され「すべて」に移動します</string>
+    <string name="brush_batch_manage">一括管理</string>
+    <string name="brush_batch_select_all">すべて選択(S)</string>
+    <string name="brush_batch_deselect_all">選択解除</string>
+    <string name="brush_batch_done">完了</string>
+    <string name="brush_batch_selected_count">%d 個選択中</string>
+    <string name="brush_batch_delete">削除</string>
+    <string name="brush_batch_delete_dialog_title">ブラシの一括削除</string>
+    <string name="brush_batch_delete_dialog_msg">選択した %d 個のカスタムブラシを完全に削除してもよろしいですか？この操作は取り消せません。</string>
+    <string name="brush_batch_delete_builtin_skipped">%d 個の内蔵読み取り専用ブラシを自動でスキップしました</string>
+    <string name="brush_batch_move">移動</string>
+    <string name="brush_batch_move_dialog_title">ブラシを一括でグループへ移動</string>
+    <string name="brush_group_more_options">グループ操作</string>
+    <string name="brush_group_header">カテゴリ: %s</string>
+    <string name="brush_group_move_up">カテゴリを上に移動</string>
+    <string name="brush_group_move_down">カテゴリを下に移動</string>
+    <string name="brush_group_rename">カテゴリの名前を変更</string>
+    <string name="brush_group_delete">このカテゴリを削除</string>
+    <string name="brush_group_builtin_tag">(内蔵カテゴリ・名前固定)</string>
+    <string name="brush_group_rename_title">カテゴリ名の変更</string>
+    <string name="brush_group_rename_hint">新しいカテゴリ名を入力</string>
+    <string name="brush_move_up">上へ移動</string>
+    <string name="brush_move_down">下へ移動</string>
+    <string name="brush_move_to_group">グループへ移動...</string>
+    <string name="brush_move_to_group_title">グループへ移動</string>
+    <string name="brush_delete_brush_item">このブラシを削除</string>
+    <string name="brush_new_dialog_title">新規ブラシ</string>
+    <string name="brush_new_dialog_hint">ブラシ名を入力</string>
+    <string name="brush_new_base_template">ベーステンプレート: Basic-1 (基本ブラシ)</string>
+    <string name="brush_new_group_title">新規ブラシグループ</string>
+    <string name="brush_new_group_hint">グループ名を入力</string>
+    <string name="brush_group_already_exists">グループが既に存在します</string>
+    <string name="brush_studio_new_brush">新規ブラシ</string>
+    <string name="brush_studio_duplicate_brush">ブラシを複製</string>
+    <string name="brush_studio_import_brush">外部ブラシをインポート</string>
+    <string name="brush_studio_rename_brush">現在のブラシ名を変更</string>
+    <string name="brush_studio_reset_params">現在のパラメータをデフォルトに戻す</string>
+    <string name="brush_studio_delete_brush">現在のブラシを削除</string>
+    <string name="brush_share_action">ブラシの共有とエクスポート</string>
+    <string name="brush_export_group_action">このブラシグループをエクスポート</string>
+    <string name="brush_studio_delete_dialog_title">ブラシの削除確認</string>
+    <string name="brush_studio_delete_dialog_msg">ブラシ「%s」を削除してもよろしいですか？この操作は取り消せません。</string>
+    <string name="brush_studio_rename_dialog_title">ブラシ名の変更</string>
+    <string name="brush_studio_rename_dialog_hint">新しい名前を入力</string>
+    <string name="brush_studio_duplicate_short">コピー</string>
+    <string name="brush_locate_current_preset">現在のブラシが属するグループを表示</string>
+    <string name="brush_copy_exists">同じ名前のブラシがすでにあります</string>
+    <plurals name="brush_presets_count">
+        <item quantity="other">%d プリセット</item>
+    </plurals>
+</resources>

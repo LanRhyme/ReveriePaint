@@ -79,7 +79,8 @@ fun StudioBrushWorkbench(
         Column(Modifier.fillMaxSize()) {
             PaintingBrushHeading(
                 title = stringResource(Res.string.brush_studio_workbench),
-                name = state.activePreset?.name ?: stringResource(Res.string.brush_studio_custom_brush),
+                name = state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
+                    ?: stringResource(Res.string.brush_studio_custom_brush),
                 back = stringResource(Res.string.preset_library),
                 onBack = onBack,
             ) {
@@ -87,7 +88,7 @@ fun StudioBrushWorkbench(
                 if (!wide && scratchpad != null && toggleScratchpad != null) {
                     PaintingScratchpadToggle(scratchpadVisible, toggleScratchpad)
                 }
-                StudioPresetReset(state)
+                StudioBrushWorkbenchActions(state)
             }
             StudioBrushEditor(state, scratchpad)
         }

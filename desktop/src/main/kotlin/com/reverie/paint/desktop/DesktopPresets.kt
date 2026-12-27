@@ -19,9 +19,11 @@ internal fun loadDesktopPreset(
     saved: StudioPreset? = null,
     customPatterns: Set<String> = emptySet(),
     customTips: Set<String> = emptySet(),
+    source: String = filename,
 ): LoadedPreset? {
-    if (filename !in Core.presetNames) return null
-    val settings = Core.loadKritaPreset(filename) ?: return null
+    // Local copies may only reference bundled paintops. Never hand the user-facing id to Krita.
+    if (source !in Core.presetNames) return null
+    val settings = Core.loadKritaPreset(source) ?: return null
     if (settings.size < 5 || settings.any { !it.isFinite() }) return null
     val angle = ((settings[3] % 360f + 540f) % 360f) - 180f
     val spacing = if (settings[4] > 0f) settings[4].coerceIn(.05f, 2f) else 0f

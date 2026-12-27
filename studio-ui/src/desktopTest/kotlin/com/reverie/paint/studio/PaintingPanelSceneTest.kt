@@ -479,6 +479,34 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun customNamesLocateTheBrushAndPreserveTheStableIdAcrossRenames() {
+        val state = StudioState()
+        val manager = StudioBrushLibrary(state)
+        state.presets.names = listOf("b)_Basic-1.kpp", "Ink_line.kpp")
+        state.presets.select = { state.presets.active = StudioPreset(it, .6f, 0f, .1f) }
+        assertTrue(manager.folder("Sketchbook"))
+        val folder = state.presets.category
+        assertTrue(manager.create("Cloud pen"))
+        val id = assertNotNull(state.activePreset).filename
+        state.presets.select("Ink_line.kpp")
+        Panel(360, 380) { StudioPresetBrowser(state) {} }.use { panel ->
+            val point = panel.text("Cloud pen").boundsInRoot.center
+            panel.click(point.x, point.y)
+            assertEquals(id, state.activePreset?.filename)
+            panel.click(Res.string.brush_fav_add)
+            assertEquals(setOf(id), state.presets.favorites)
+            assertTrue(manager.rename(id, "Storm pen"))
+            panel.click(Res.string.brush_tab_fav)
+            val renamed = panel.control {
+                it.getOrNull(SemanticsProperties.Text)?.any { line -> line.text.startsWith("Storm pen") } == true
+            }
+            assertTrue(renamed.boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_locate_current_preset)
+            assertEquals(folder, state.presets.category)
+            assertEquals(id, state.activePreset?.filename)
+        }
+    }
+
     @Test fun brushSearchCanBroadenTheCategoryAndReleasesItsShortcutGuard() {
         val state = StudioState().apply {
             presets.names = listOf("Basic_circle.kpp", "Ink_line.kpp")

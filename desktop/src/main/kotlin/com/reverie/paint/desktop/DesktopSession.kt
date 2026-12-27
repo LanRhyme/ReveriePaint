@@ -105,8 +105,12 @@ internal class DesktopSession(
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
         state.presets.select = ::choosePreset
-        state.presets.thumbnail = ::presetThumbnail
-        state.presets.stroke = DesktopBrushPreviews(engine) { inStroke }::render
+        state.presets.thumbnail = { presetThumbnail(state.presets.catalog.source(it)) }
+        val previews = DesktopBrushPreviews(engine) { inStroke }
+        state.presets.stroke = { id, settings ->
+            val source = state.presets.catalog.source(id)
+            previews.render(source, settings?.copy(preset = settings.preset.copy(filename = source)))
+        }
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
         engine.scheduleWithFixedDelay({ if (workerDocument != null) stats.tick() }, 1, 1, TimeUnit.SECONDS)
         engine.scheduleWithFixedDelay({ creationStats?.flush() }, 30, 30, TimeUnit.SECONDS)
@@ -216,13 +220,15 @@ internal class DesktopSession(
     private fun choosePreset(filename: String) {
         state.rememberPresetEdits()
         val saved = state.presets.edits[filename]
+        val catalog = state.presets.catalog
         submit(true) {
             val result = loadDesktopPreset(
                 filename, saved?.preset, state.presets.customPatterns.keys, state.presets.customMaskTips.keys,
+                source = catalog.source(filename),
             )
             if (result != null) {
                 appliedDynamics = null
-                creationStats?.recordBrush(result.preset.name)
+                creationStats?.recordBrush(catalog.displayName(filename))
             }
             publish {
                 if (result == null) {
@@ -260,7 +266,11 @@ internal class DesktopSession(
         val saved = state.presets.active
         val patterns = brushAssets?.patterns?.restore().orEmpty()
         val tips = brushAssets?.tips?.restore().orEmpty()
-        val restored = saved?.let { loadDesktopPreset(it.filename, it, patterns.keys, tips.keys) }
+        val restored = saved?.let {
+            loadDesktopPreset(
+                it.filename, it, patterns.keys, tips.keys, source = state.presets.catalog.source(it.filename),
+            )
+        }
         appliedDynamics = null
         libraryReady = true
         publish {

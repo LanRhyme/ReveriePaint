@@ -4,7 +4,6 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.model.inferBrushGroup
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
@@ -29,6 +28,7 @@ internal fun StudioBrushProperties(
         val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
         library.active = change(current)
     }
+    val group = library.catalog.group(preset.filename)
     val composite = preset.dynamics.composite
     if (picking && composite != null) {
         BrushBlendModePickerDialog(
@@ -38,10 +38,10 @@ internal fun StudioBrushProperties(
         )
     }
     PaintingBrushProperties(
-        name = preset.name,
+        name = library.catalog.displayName(preset.filename),
         translatedName = library.translations[preset.filename],
-        group = brushGroupLabel(inferBrushGroup(preset.filename.substringBeforeLast('.'))),
-        builtIn = true,
+        group = library.catalog.folders[group] ?: brushGroupLabel(group),
+        builtIn = preset.filename !in library.catalog.copies,
         modified = state.presetEdits(preset.filename) != null,
         thumbnail = thumb,
         onBack = back,

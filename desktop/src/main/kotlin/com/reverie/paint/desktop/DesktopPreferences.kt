@@ -232,6 +232,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
         fun isPreset(name: String) = name.endsWith(".kpp") || name.endsWith(".myb")
+        read("preset_category")?.let { state.presets.category = it }
         state.presets.mode = BrushPanelViewMode.fromPrefs(read("brush_panel_view_mode"), false)
         state.presets.favorites = read("preset_favorites")?.lines()?.filter(::isPreset)?.toSet().orEmpty()
         state.presets.recent = read("preset_recent")?.lines()?.filter(::isPreset)?.distinct()?.take(20).orEmpty()
@@ -334,6 +335,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("tip", state.tip.name)
             setProperty("brush_panel_view_mode", state.presets.mode.prefValue)
+            setProperty("preset_category", state.presets.category)
             setProperty("preset_recent", state.presets.recent.joinToString("\n"))
             setProperty("preset_favorites", state.presets.favorites.joinToString("\n"))
             state.activePreset?.let {

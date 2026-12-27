@@ -2,7 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -17,15 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.BrushSmoothing
-import com.reverie.paint.model.inferBrushGroup
+import com.reverie.paint.model.brushLibraryEntries
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 
@@ -46,6 +45,7 @@ data class StudioPreset(
 
 /** The host owns the KPP engine. Only present a new selection after it has loaded successfully. */
 class StudioPresets {
+    var catalog by mutableStateOf(BrushCatalog())
     var names by mutableStateOf<List<String>>(emptyList())
     var translations by mutableStateOf<Map<String, String>>(emptyMap())
     var active by mutableStateOf<StudioPreset?>(null)
@@ -74,165 +74,206 @@ internal fun StudioPresetBrowser(
 ) {
     val library = state.presets
     val active = state.activePreset?.filename
-    val groupByFile = remember(library.names) {
-        library.names.associateWith { inferBrushGroup(it.substringBeforeLast('.')) }
-    }
-    val groups = remember(groupByFile) {
-        BrushGroupIds.PINNED + BrushGroupIds.CATEGORIES.filter { it in groupByFile.values }
-    }
-    val labels = groups.associateWith { brushGroupLabel(it) }
+    val manager = remember(state) { StudioBrushLibrary(state) }
+    val catalog = library.catalog
+    val all = remember(catalog, library.names) { catalog.entries(library.names) }
+    val groups = remember(catalog, all) { catalog.groups(all) }
+    val labels = groups.associateWith { catalog.folders[it] ?: brushGroupLabel(it) }
     val category = library.category.takeIf { it in groups } ?: BrushGroupIds.ALL
+    val categoryScroll = rememberLazyListState()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val matches = remember(library.names, query, labels, library.translations) {
-        if (query.isBlank()) library.names else library.names.filter { filename ->
-            val group = groupByFile.getValue(filename)
+    val matches = remember(catalog, all, query, labels, library.translations) {
+        if (query.isBlank()) all else all.filter { filename ->
+            val group = catalog.group(filename)
             matchesBrushQuery(
-                filename.substringBeforeLast('.').replace('_', ' '), group, query,
-                labels[group] ?: group, library.translations[filename],
+                catalog.displayName(filename), group, query, labels[group] ?: group, library.translations[filename],
             )
         }
     }
-    val entries = when (category) {
-        BrushGroupIds.ALL -> matches
-        BrushGroupIds.FAVORITE -> matches.filter { it in library.favorites }
-        BrushGroupIds.RECENT -> library.recent.filter { it in matches }
-        else -> matches.filter { groupByFile[it] == category }
+    val entries = remember(matches, catalog, category, library.favorites, library.recent) {
+        brushLibraryEntries(matches, category, library.favorites, library.recent, id = { it }, group = catalog::group)
     }
-    Row(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.width(88.dp).fillMaxHeight().background(RevoTheme.colors.panelHi.copy(alpha = .35f)),
-        ) {
-            items(groups, key = { it }) { group ->
-                PaintingBrushCategory(
-                    group, labels.getValue(group), category == group,
-                    gesture = Modifier.clickable { library.category = group },
+    LaunchedEffect(category, groups) {
+        val index = groups.indexOf(category)
+        if (index > 0 && categoryScroll.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            categoryScroll.requestScrollToItem(index)
+        }
+    }
+    LaunchedEffect(manager.locateRequest) {
+        if (manager.locateRequest > 0) {
+            searching = false
+            query = ""
+        }
+    }
+    manager.Dialogs(state, all, entries, labels)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            Box(Modifier.width(88.dp).fillMaxHeight()) {
+                val reorder = rememberBrushReorder(
+                    groups, !searching && !manager.batch, list = categoryScroll, pinned = BrushGroupIds.PINNED.size,
+                ) { id, index -> library.catalog = catalog.reorderGroup(groups, id, index) }
+                LazyColumn(
+                    Modifier.fillMaxSize().background(RevoTheme.colors.panelHi.copy(alpha = .35f)),
+                    state = categoryScroll,
+                ) {
+                    items(reorder?.preview ?: groups, key = { it }) { group ->
+                        val choose = { manager.setCategory(group) }
+                        val menu = { if (!manager.batch && !searching) manager.menu = group }
+                        PaintingBrushCategory(
+                            group, labels.getValue(group), category == group,
+                            gesture = reorder?.gesture(group, choose, menu)
+                                ?: Modifier.combinedClickable(onClick = choose, onLongClick = menu),
+                            modifier = reorder?.placement(group) ?: Modifier,
+                        ) {
+                            if (manager.menu == group) manager.GroupMenu(group, groups, labels.getValue(group))
+                        }
+                    }
+                }
+                RevoTopRightScrollIndicator(
+                    listState = categoryScroll, topPadding = 4.dp, endPadding = 2.dp,
+                    minOverflowRatio = .75f, minOverflowDp = 180.dp,
                 )
             }
-        }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            PaintingBrushLibraryHeader {
-                if (searching) {
-                    var focused by remember { mutableStateOf(false) }
-                    if (focused) {
-                        DisposableEffect(state) {
-                            state.editingText = true
-                            onDispose { state.editingText = false }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                PaintingBrushLibraryHeader {
+                    if (manager.batch) {
+                        PaintingBrushBatchHeader(
+                            manager.selection.size, entries.isNotEmpty() && manager.selection.containsAll(entries),
+                            onSelectAll = { manager.selectAll(entries) }, onExit = { manager.setCategory(category) },
+                        )
+                    } else if (searching) {
+                        var focused by remember { mutableStateOf(false) }
+                        if (focused) {
+                            DisposableEffect(state) {
+                                state.editingText = true
+                                onDispose { state.editingText = false }
+                            }
+                        }
+                        PaintingBrushSearch(
+                            query = query,
+                            onChange = { query = it },
+                            onCancel = {
+                                searching = false
+                                query = ""
+                            },
+                            placeholder = stringResource(Res.string.brush_search_placeholder),
+                            clearLabel = stringResource(Res.string.brush_search_clear),
+                            cancelLabel = stringResource(Res.string.common_cancel),
+                            fieldModifier = Modifier.onFocusChanged { focused = it.isFocused },
+                        )
+                    } else {
+                        PaintingBrushCategoryHeading(labels.getValue(category)) {
+                            PaintingBrushSearchButton(stringResource(Res.string.brush_search_hint)) { searching = true }
+                            PaintingBrushViewMenu(library.mode) { library.mode = it }
+                            Box {
+                                PaintingBrushHeaderAction(
+                                    painterResource(Res.drawable.ic_dots_vertical),
+                                    stringResource(Res.string.brush_group_more_options), manager.menu == "",
+                                ) { manager.menu = "" }
+                                if (manager.menu == "") {
+                                    manager.GroupMenu(
+                                        category, groups, labels.getValue(category), active, openStudio ?: edit,
+                                    )
+                                }
+                            }
                         }
                     }
-                    PaintingBrushSearch(
-                        query = query,
-                        onChange = { query = it },
-                        onCancel = {
-                            searching = false
-                            query = ""
-                        },
-                        placeholder = stringResource(Res.string.brush_search_placeholder),
-                        clearLabel = stringResource(Res.string.brush_search_clear),
-                        cancelLabel = stringResource(Res.string.common_cancel),
-                        fieldModifier = Modifier.onFocusChanged { focused = it.isFocused },
-                    )
-                } else {
-                    PaintingBrushCategoryHeading(labels.getValue(category)) {
-                        PaintingBrushSearchButton(stringResource(Res.string.brush_search_hint)) { searching = true }
-                        PaintingBrushViewMenu(library.mode) { library.mode = it }
-                        BrushLibraryMenu(library, active, openStudio ?: edit)
+                }
+                if (entries.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
+                        if (query.isBlank()) {
+                            PaintingEmptyBrushCategory(category)
+                        } else if (matches.isEmpty()) {
+                            PaintingBrushSearchEmpty(
+                                stringResource(Res.string.brush_search_empty_title),
+                                stringResource(Res.string.brush_search_empty_desc),
+                                searchAll = null,
+                            )
+                        } else {
+                            PaintingBrushSearchEmpty(
+                                stringResource(Res.string.brush_search_empty_current_group),
+                                stringResource(Res.string.brush_search_in_all_count, matches.size),
+                            ) { library.category = BrushGroupIds.ALL }
+                        }
+                    }
+                } else key(category, query, library.mode, manager.locateRequest) {
+                    val start = if (query.isBlank()) (entries.indexOf(active) - 1).coerceAtLeast(0) else 0
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        val canReorder = !manager.batch && !searching && category != BrushGroupIds.RECENT
+                        val save: (String, Int) -> Unit = { id, target ->
+                            library.catalog = catalog.reorder(all, entries, id, target)
+                        }
+                        val cell: @Composable (String, StudioBrushReorder?) -> Unit = { filename, drag ->
+                            val subtitle = if (category == BrushGroupIds.ALL && query.isNotBlank()) {
+                                labels[catalog.group(filename)]
+                            } else null
+                            BrushLibraryEntry(state, manager, filename, subtitle, drag, edit)
+                        }
+                        if (library.mode.isGrid) {
+                            val scroll = rememberLazyGridState(initialFirstVisibleItemIndex = start)
+                            val drag = rememberBrushReorder(entries, canReorder, grid = scroll, save = save)
+                            val gap = if (library.mode == BrushPanelViewMode.TWO_COLUMN) 5.dp else 4.dp
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(library.mode.gridColumns),
+                                state = scroll,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(gap),
+                                verticalArrangement = Arrangement.spacedBy(gap),
+                            ) {
+                                items(drag?.preview ?: entries, key = { it }) { cell(it, drag) }
+                            }
+                            RevoTopRightScrollIndicator(
+                                gridState = scroll, topPadding = 6.dp, endPadding = 4.dp,
+                                minOverflowRatio = .75f, minOverflowDp = 180.dp,
+                            )
+                        } else {
+                            val scroll = rememberLazyListState(initialFirstVisibleItemIndex = start)
+                            val drag = rememberBrushReorder(entries, canReorder, list = scroll, save = save)
+                            LazyColumn(
+                                Modifier.fillMaxSize().padding(horizontal = 8.dp), state = scroll,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                items(drag?.preview ?: entries, key = { it }) { cell(it, drag) }
+                            }
+                            RevoTopRightScrollIndicator(
+                                listState = scroll, topPadding = 6.dp, endPadding = 4.dp,
+                                minOverflowRatio = .75f, minOverflowDp = 180.dp,
+                            )
+                        }
                     }
                 }
             }
-            if (entries.isEmpty()) {
-                Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
-                    if (query.isBlank()) {
-                        PaintingEmptyBrushCategory(category)
-                    } else if (matches.isEmpty()) {
-                        PaintingBrushSearchEmpty(
-                            stringResource(Res.string.brush_search_empty_title),
-                            stringResource(Res.string.brush_search_empty_desc),
-                            searchAll = null,
-                        )
-                    } else {
-                        PaintingBrushSearchEmpty(
-                            stringResource(Res.string.brush_search_empty_current_group),
-                            stringResource(Res.string.brush_search_in_all_count, matches.size),
-                        ) { library.category = BrushGroupIds.ALL }
-                    }
-                }
-            } else key(category, query, library.mode) {
-                val start = if (query.isBlank()) (entries.indexOf(active) - 1).coerceAtLeast(0) else 0
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    val cell: @Composable (String) -> Unit = { filename ->
-                        val subtitle = if (category == BrushGroupIds.ALL && query.isNotBlank()) {
-                            labels[groupByFile.getValue(filename)]
-                        } else null
-                        BrushLibraryEntry(state, filename, subtitle, edit)
-                    }
-                    if (library.mode.isGrid) {
-                        val scroll = rememberLazyGridState(initialFirstVisibleItemIndex = start)
-                        val gap = if (library.mode == BrushPanelViewMode.TWO_COLUMN) 5.dp else 4.dp
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(library.mode.gridColumns),
-                            state = scroll,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(gap),
-                            verticalArrangement = Arrangement.spacedBy(gap),
-                        ) {
-                            items(entries, key = { it }) { cell(it) }
-                        }
-                        RevoTopRightScrollIndicator(
-                            gridState = scroll, topPadding = 6.dp, endPadding = 4.dp,
-                            minOverflowRatio = .75f, minOverflowDp = 180.dp,
-                        )
-                    } else {
-                        val scroll = rememberLazyListState(initialFirstVisibleItemIndex = start)
-                        LazyColumn(
-                            Modifier.fillMaxSize().padding(horizontal = 8.dp), state = scroll,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(entries, key = { it }) { cell(it) }
-                        }
-                        RevoTopRightScrollIndicator(
-                            listState = scroll, topPadding = 6.dp, endPadding = 4.dp,
-                            minOverflowRatio = .75f, minOverflowDp = 180.dp,
-                        )
-                    }
-                }
-            }
         }
+        val selected = manager.selection
+        PaintingBrushLibraryBar(
+            count = entries.size,
+            batch = manager.batch,
+            hasSelection = selected.isNotEmpty(),
+            located = active != null && category == catalog.group(active),
+            onNew = { manager.prompt = BrushPrompt.Name() },
+            onNewGroup = { manager.prompt = BrushPrompt.Folder() },
+            onLocate = { if (active != null) manager.locate(active) },
+            onMove = { manager.prompt = BrushPrompt.Move(selected) },
+            onDelete = { manager.prompt = BrushPrompt.Delete(selected) },
+            onFavorite = if (selected.isEmpty()) null else { { manager.favorites(selected) } },
+            allFavorites = library.favorites.containsAll(selected),
+            canDelete = !state.busy && selected.any { it in catalog.copies },
+            canLocate = active != null,
+            canCreate = !state.busy && catalog.copies.size < BrushCatalog.MAX_COPIES,
+            canCreateFolder = catalog.folders.size < BrushCatalog.MAX_FOLDERS,
+        )
     }
-}
-
-private fun StudioPresets.toggleFavorite(name: String) {
-    favorites = if (name in favorites) favorites - name else favorites + name
 }
 
 @Composable
-private fun BrushLibraryMenu(library: StudioPresets, active: String?, edit: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        PaintingBrushHeaderAction(
-            painterResource(Res.drawable.ic_dots_vertical), stringResource(Res.string.brush_studio_more_ops), open,
-        ) { open = true }
-        RevoDropdownMenu(open, { open = false }) {
-            RevoDropdownMenuItem(stringResource(Res.string.preset_edit), onClick = {
-                open = false
-                edit()
-            })
-            if (active != null) {
-                val star = active in library.favorites
-                RevoDropdownMenuItem(
-                    stringResource(if (star) Res.string.brush_fav_remove else Res.string.brush_fav_add),
-                    onClick = { open = false; library.toggleFavorite(active) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BrushLibraryEntry(state: StudioState, filename: String, subtitle: String?, edit: () -> Unit) {
+private fun BrushLibraryEntry(
+    state: StudioState, manager: StudioBrushLibrary, filename: String, subtitle: String?,
+    drag: StudioBrushReorder?, edit: () -> Unit,
+) {
     val library = state.presets
     val mode = library.mode
-    val name = filename.substringBeforeLast('.').replace('_', ' ')
+    val name = library.catalog.displayName(filename)
     val selected = state.activePreset?.filename == filename
     val star = filename in library.favorites
     val edited = state.presetEdits(filename)
@@ -243,21 +284,37 @@ private fun BrushLibraryEntry(state: StudioState, filename: String, subtitle: St
         produceState<ImageBitmap?>(null, filename, edited) { value = library.stroke(filename, edited) }.value
     } else null
     val choose: () -> Unit = {
-        if (!state.busy) {
-            if (selected) edit() else library.select(filename)
+        when {
+            manager.batch -> manager.toggle(filename)
+            state.busy -> Unit
+            selected -> edit()
+            else -> library.select(filename)
         }
     }
-    val favorite = { library.toggleFavorite(filename) }
+    val favorite = { manager.favorites(setOf(filename)) }
+    val actions: () -> Unit = {
+        if (manager.batch) manager.toggle(filename)
+        else if (!state.busy) manager.prompt = BrushPrompt.Actions(filename)
+    }
+    val checked = filename in manager.selection
+    val gesture = drag?.gesture(filename, choose, actions)
+    val placement = drag?.placement(filename) ?: Modifier
     when (mode) {
         BrushPanelViewMode.GRID -> PaintingPresetGridCard(
-            name, thumbnail, selected, isModified = edited != null, onClick = choose, onLongClick = favorite,
+            name, thumbnail, selected, isModified = edited != null, onClick = choose, onLongClick = actions,
+            modifier = placement, itemGestureModifier = gesture,
+            isBatchMode = manager.batch, isChecked = checked,
         )
         BrushPanelViewMode.TWO_COLUMN -> PaintingPresetTwoColumnCard(
             name, thumbnail, selected, star, isModified = edited != null, strokePreview = stroke,
-            onClick = choose, onLongClick = favorite,
+            onClick = choose, onLongClick = actions,
+            modifier = placement, itemGestureModifier = gesture,
+            isBatchMode = manager.batch, isChecked = checked,
         )
         else -> PaintingPresetRow(
             name, selected, star, thumbnail, choose, favorite, isModified = edited != null,
+            modifier = placement, itemGestureModifier = gesture,
+            isBatchMode = manager.batch, isChecked = checked, onLongClick = actions,
             translatedName = library.translations[filename], subtitleText = subtitle,
             showStroke = mode.showsStrokePreview, showIcon = mode.showsPresetIcon,
             preview = { size, tint -> PaintingStrokePreviewStrip(stroke, tint, size) },
