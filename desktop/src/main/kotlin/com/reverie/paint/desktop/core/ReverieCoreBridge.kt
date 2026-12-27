@@ -26,6 +26,7 @@ data class LayerInfo @JvmOverloads constructor(
     val isReference: Boolean = false,
     val isBackground: Boolean = false,
     val uuid: String? = null,
+    val colorLabel: Int = 0,
 )
 
 data class SelectionRect(
@@ -101,6 +102,7 @@ object ReverieCoreBridge {
     private const val MASK_SELECTED = 1 shl 29
     private const val REFERENCE = 1 shl 30
     private const val BACKGROUND = 1 shl 31
+    private const val LABEL_SHIFT = 32
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
@@ -167,7 +169,7 @@ object ReverieCoreBridge {
             }
         }
         if (layers.size !in 1..MAX_LAYERS || layers.size != pixels.size || active !in layers.indices) return false
-        val flags = IntArray(layers.size) { index ->
+        val flags = LongArray(layers.size) { index ->
             val layer = layers[index]
             val mode = blendIndex(layer.blendMode)
             if (layer.uuid?.let { it.isBlank() || it.length > MAX_NAME_LENGTH } == true) return false
@@ -175,14 +177,17 @@ object ReverieCoreBridge {
                 return false
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
-            layer.opacity or (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
+            if (layer.colorLabel !in 0..8) return false
+            val attributes = layer.opacity or
+                (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
                 (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT) or
                 (layer.node.kind.code shl KIND_SHIFT) or (layer.node.depth shl DEPTH_SHIFT) or
                 (layer.node.alpha.code shl ALPHA_SHIFT) or (if (layer.node.hasMask) MASK else 0) or
                 (if (layer.node.maskEnabled == true) MASK_ENABLED else 0) or
                 (if (layer.isReference) REFERENCE else 0) or (if (layer.isBackground) BACKGROUND else 0)
+            (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT)
         }
-        return replace(
+        return replaceLayers(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
             IntArray(layers.size) { layers[it].node.argument }, masks,
             if (layers.none { it.node.mapping != null }) null else Array(layers.size) {
@@ -200,8 +205,8 @@ object ReverieCoreBridge {
         )
     }
 
-    private external fun replace(
-        width: Int, height: Int, names: Array<String>, flags: IntArray, pixels: Array<IntArray>, active: Int,
+    private external fun replaceLayers(
+        width: Int, height: Int, names: Array<String>, flags: LongArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
     ): Boolean
@@ -226,7 +231,8 @@ object ReverieCoreBridge {
         val data = metadata()
         val selection = selectionRect(data)
         val layers = List((data.size - 11) / 3) { index ->
-            val flags = data[11 + index * 3].toInt()
+            val attributes = data[11 + index * 3]
+            val flags = attributes.toInt()
             val argument = data[12 + index * 3].toInt()
             val kind = LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) }
             val mapping = if (kind == LayerKind.Adjustment) {
@@ -244,6 +250,7 @@ object ReverieCoreBridge {
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                 ),
                 flags and REFERENCE != 0, flags and BACKGROUND != 0, layerUuid(index),
+                (attributes ushr LABEL_SHIFT).toInt(),
             )
         }
         return DocumentInfo(
@@ -294,6 +301,7 @@ object ReverieCoreBridge {
     fun setLayerBlendMode(index: Int, mode: String): Boolean = setBlendMode(index, blendIndex(mode))
     private external fun setBlendMode(index: Int, mode: Int): Boolean
     external fun setLayerOpacity(index: Int, opacity: Int): Boolean
+    external fun setLayerColorLabel(index: Int, label: Int): Boolean
     external fun renameLayer(index: Int, name: String): Boolean
     external fun clearLayer(): Boolean
     external fun duplicateLayer(index: Int, name: String): Boolean
@@ -429,6 +437,12 @@ object ReverieCoreBridge {
     external fun updateSelection(id: String): Boolean
     external fun deleteSelection(id: String): Boolean
     external fun loadSelection(id: String, mode: Int): Boolean
+
+    /** 0 = replace, 1 = add, 2 = subtract, 3 = intersect. With no existing selection all create a new one. */
+    @JvmOverloads
+    fun selectFromLayer(index: Int, mode: Int = 0): Boolean = selectionFromLayer(index, mode)
+
+    private external fun selectionFromLayer(index: Int, mode: Int): Boolean
 
     /** Copy or cut into a new sibling without flattening, committing both layers in a single undo step. */
     external fun copySelectionToNewLayer(cut: Boolean, name: String): Boolean

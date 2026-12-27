@@ -6,12 +6,12 @@
     <string name="selection_combine_mode_desc">当前已有选区，请选择与现有选区的运算方式</string>
     <string name="selection_mode_replace">替换选区</string>
     <string name="layer_label_none">清除色签</string>
-    <string name="layer_label_red">红色色签</string>
-    <string name="layer_label_orange">橙色色签</string>
-    <string name="layer_label_yellow">黄色色签</string>
-    <string name="layer_label_green">绿色色签</string>
-    <string name="layer_label_blue">蓝色色签</string>
-    <string name="layer_label_purple">紫色色签</string>
-    <string name="layer_label_brown">棕色色签</string>
-    <string name="layer_label_gray">蓝灰色色签</string>
+    <string name="layer_label_red">红色标签</string>
+    <string name="layer_label_orange">橙色标签</string>
+    <string name="layer_label_yellow">黄色标签</string>
+    <string name="layer_label_green">绿色标签</string>
+    <string name="layer_label_blue">蓝色标签</string>
+    <string name="layer_label_purple">紫色标签</string>
+    <string name="layer_label_brown">棕色标签</string>
+    <string name="layer_label_gray">蓝灰色标签</string>
 </resources>

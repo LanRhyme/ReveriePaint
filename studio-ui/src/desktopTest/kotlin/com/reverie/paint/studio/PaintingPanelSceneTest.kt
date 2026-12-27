@@ -852,6 +852,128 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun layerLabelsWrapOnNarrowPanelsAndAllowClearingTheColor() {
+        for (width in listOf(188, 300)) {
+            val label = mutableStateOf(0)
+            Panel(width, 120) {
+                PaintingLayerLabels(label.value) { label.value = it }
+            }.use { panel ->
+                fun center(name: StringResource): Offset {
+                    val description = runBlocking { getString(name) }
+                    return panel.control {
+                        it.getOrNull(SemanticsProperties.ContentDescription)?.contains(description) == true
+                    }.boundsInRoot.center
+                }
+                val none = center(Res.string.layer_label_none)
+                val last = center(Res.string.layer_label_gray)
+                assertEquals(width == 188, last.y > none.y)
+                panel.click(Res.string.layer_label_gray)
+                assertEquals(8, label.value)
+                panel.click(Res.string.layer_label_none)
+                assertEquals(0, label.value)
+            }
+        }
+    }
+
+    @Test fun layerDetailsUseTheCurrentLayerForColorDuplicationVisibilityAndSelection() {
+        val source = StudioLayer(2, "Ink", true, false, 255, colorLabel = 1)
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(StudioLayer(1, "Paper", true, false, 255), source), 1, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        val commands = mutableListOf<Command>()
+        var closed = 0
+        Panel(300, 474) {
+            StudioLayerPanel(state, commands::add, edits::add, closeQuickDetails = { closed++ })
+        }.use { panel ->
+            panel.click(Res.string.layer_label_red)
+            assertTrue(edits.isEmpty())
+            panel.click(Res.string.layer_label_blue)
+            assertEquals(LayerEdit.ColorLabel(1, 5), edits.single())
+            panel.click(Res.string.layer_op_duplicate)
+            assertEquals(Command.Duplicate, commands.single())
+            val column = panel.control { SemanticsProperties.VerticalScrollAxisRange in it }
+            assertTrue(column.config[SemanticsActions.ScrollBy].action?.invoke(0f, 1000f) == true)
+            panel.settleBrushTab()
+            panel.click(Res.string.layer_visible)
+            assertEquals(LayerEdit.Show(1, false), edits.last())
+            panel.click(Res.string.layer_op_select_from_layer)
+            assertEquals(LayerEdit.FromLayer(1), edits.last())
+            assertEquals(1, closed)
+        }
+    }
+
+    @Test fun layerDetailsOpacityKeypadOnlyCommitsOnConfirm() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(300, 524) {
+            StudioTheme(state, painting = true) {
+                StudioLayerPanel(state, {}, edits::add, closeQuickDetails = {})
+            }
+        }.use { panel ->
+            fun enter() {
+                val readout = panel.text("100%").boundsInRoot.center
+                panel.click(readout.x, readout.y)
+                panel.settleDialog()
+                val digit = panel.text("7").boundsInRoot.center
+                panel.click(digit.x, digit.y)
+            }
+            enter()
+            panel.click(Res.string.cancel)
+            panel.settleDialog()
+            assertTrue(edits.isEmpty())
+            enter()
+            panel.click(Res.string.confirm)
+            assertEquals(LayerEdit.Opacity(0, 18), edits.single())
+        }
+    }
+
+    @Test fun layerSelectionDialogCommitsOnlyAnExplicitModeAndAcceptsGroupsAndMasks() {
+        val state = StudioState()
+        val edits = mutableListOf<LayerEdit>()
+        var closed = 0
+        val modes = listOf(
+            Res.string.selection_mode_replace, Res.string.selection_op_add,
+            Res.string.selection_op_subtract, Res.string.selection_op_intersect,
+        )
+        val sources = listOf(
+            LayerNode(), LayerNode(LayerKind.Group), LayerNode(maskEnabled = true, maskSelected = true),
+            LayerNode(LayerKind.Clone),
+        )
+        for ((mode, node) in sources.withIndex()) {
+            val paper = StudioLayer(1, "Paper", true, false, 255, node = LayerNode(depth = if (node.group) 1 else 0))
+            val source = StudioLayer(2, "Ink", true, false, 255, node = node)
+            state.document = StudioDocument(
+                64, 64, listOf(paper, source), 1, false, false, false, CanvasArea(0, 0, 4, 4),
+            )
+            Panel(380, 840) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    StudioLayerPanel(state, {}, edits::add, closeQuickDetails = { closed++ })
+                }
+            }.use { panel ->
+                val action = if (node.group) Res.string.layer_op_select_from_group else
+                    Res.string.layer_op_select_from_layer
+                panel.click(action)
+                panel.settleDialog()
+                panel.click(Res.string.common_cancel)
+                panel.settleDialog()
+                assertEquals(mode, edits.size)
+                assertEquals(mode, closed)
+                panel.click(action)
+                panel.settleDialog()
+                panel.click(modes[mode])
+                assertEquals(LayerEdit.FromLayer(1, mode), edits.last())
+                assertEquals(mode + 1, closed)
+            }
+        }
+    }
+
     @Test fun adjustmentLayerDetailsOpenTheEditorAndProtectPaintOnlyActions() {
         val filter = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())
         val state = StudioState().apply {
@@ -866,13 +988,16 @@ class PaintingPanelSceneTest {
             assertFalse(state.available(command))
         }
         val actions = mutableListOf<Pair<Int, NodeAction>>()
+        val edits = mutableListOf<LayerEdit>()
         Panel(380, 840) {
             CompositionLocalProvider(LocalLayerFilter provides { actions.add(it.index to it.action) }) {
-                StudioLayers(state, {}, {})
+                StudioLayers(state, {}, edits::add)
             }
         }.use { panel ->
             val point = panel.text("Result").boundsInRoot.center
             panel.click(point.x + 120f, point.y)
+            panel.click(Res.string.layer_op_select_from_layer)
+            assertTrue(edits.isEmpty())
             panel.click(Res.string.layer_filter_adjust_title)
             assertEquals(listOf(1 to NodeAction.SetAdjustment), actions)
         }
@@ -924,7 +1049,7 @@ class PaintingPanelSceneTest {
             assertEquals(LayerEdit.AlphaLock(0, true), edits.single())
             scrollDetails(-160f)
             panel.click(Res.string.style_blend)
-            panel.click(Res.string.mode_multiply)
+            panel.click(Res.string.blend_multiply)
             assertEquals(LayerEdit.Blend(0, LayerMode.Multiply), edits.last())
             panel.click(Res.string.common_back)
             panel.click(Res.string.common_back)
@@ -942,10 +1067,10 @@ class PaintingPanelSceneTest {
         }
         val edits = mutableListOf<LayerEdit>()
         Panel(380, 520) { StudioLayers(state, {}, edits::add) }.use { panel ->
-            panel.click(Res.string.mode_multiply)
+            panel.click(Res.string.blend_multiply)
             state.document = state.document.copy(layers = state.document.layers.reversed(), active = 0)
             panel.click(0f, 0f)
-            panel.click(Res.string.mode_screen)
+            panel.click(Res.string.blend_screen)
             assertEquals(LayerEdit.Blend(1, LayerMode.Screen), edits.single())
             panel.click(Res.string.common_back)
             assertTrue(panel.text("Ink").boundsInRoot.width > 0f)

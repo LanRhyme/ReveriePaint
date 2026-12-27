@@ -44,11 +44,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,7 +85,8 @@ import com.reverie.paint.document.LayerDropPlacement
 import com.reverie.paint.ui.painting.layers.LightCheckerboard
 import com.reverie.paint.ui.painting.layers.getAllDescendantIndices
 import com.reverie.paint.ui.painting.layers.layerDisplayName
-import com.reverie.paint.ui.painting.layers.layerLabelColor
+import com.reverie.paint.studio.layerLabelColor
+import com.reverie.paint.studio.layerRowBackground
 import com.reverie.paint.document.resolveDisplayDropSlot
 import com.reverie.paint.document.resolveLayerDropTarget
 import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
@@ -98,7 +96,6 @@ import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -581,16 +578,8 @@ fun QuickLayerWindow(
 
                             // 平滑动效: 选中背景色动画 (对齐主图层面板全行微染与选中不透明度)
                             val rowBgColor by animateColorAsState(
-                                targetValue =
-                                    when {
-                                        isDropGroupTarget -> Morandi.accent.copy(alpha = 0.28f)
-                                        layer.colorLabel > 0 ->
-                                            if (isSelected) labelColor.copy(alpha = 0.26f) else labelColor.copy(alpha = 0.12f)
-                                        isSelected ->
-                                            Morandi.accent.copy(alpha = 0.22f)
-                                        else ->
-                                            Color.Transparent
-                                    },
+                                targetValue = if (isDropGroupTarget) Morandi.accent.copy(alpha = .28f)
+                                    else layerRowBackground(layer.colorLabel, Morandi.accent, isSelected),
                                 animationSpec = Motion.enterSpring(),
                                 label = "rowBgColor"
                             )

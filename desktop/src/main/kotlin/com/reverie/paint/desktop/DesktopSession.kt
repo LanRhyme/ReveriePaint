@@ -579,6 +579,9 @@ internal class DesktopSession(
                 (change is LayerEdit.Node && (change.action == NodeAction.FlattenGroup ||
                     change.action == NodeAction.StampVisible || change.action == NodeAction.StampVisibleAbove))
             if (subtree && current != snapshot) return@edit true
+            if (change is LayerEdit.FromLayer && current[change.index].node.maskSelected !=
+                snapshot[change.index].node.maskSelected
+            ) return@edit true
             if (change is LayerEdit.Node && change.action in NodeAction.AddMask..NodeAction.RemoveMask &&
                 current[change.index] != snapshot[change.index]
             ) return@edit true
@@ -599,6 +602,8 @@ internal class DesktopSession(
                 val id = workerDocument?.layers?.getOrNull(i)?.id ?: return false
                 Core.setReferenceLayer(id, change.enabled)
             }
+            is LayerEdit.ColorLabel -> Core.setLayerColorLabel(i, change.label)
+            is LayerEdit.FromLayer -> Core.selectFromLayer(i, change.mode)
             is LayerEdit.Select -> Core.selectLayer(i)
             is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
             is LayerEdit.AlphaLock -> Core.setLayerAlphaLocked(i, change.locked)

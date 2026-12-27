@@ -6,6 +6,11 @@ package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.studio.PaintingAdjustFilterLayer
 import com.reverie.paint.studio.PaintingBlendModes
+import com.reverie.paint.studio.PaintingLayerCopyAndRename
+import com.reverie.paint.studio.PaintingLayerDivider
+import com.reverie.paint.studio.PaintingLayerLabels
+import com.reverie.paint.studio.PaintingLayerOpacityReadout
+import com.reverie.paint.studio.PaintingLayerSelectionAction
 import com.reverie.paint.studio.PaintingLayerOperations
 import com.reverie.paint.studio.PaintingReferenceLayerToggle
 import com.reverie.paint.studio.PaintingMaskAction
@@ -23,58 +28,23 @@ import com.reverie.paint.studio.resources.*
 import com.reverie.paint.ui.components.SliderReadout
 import com.reverie.paint.model.AdjustmentConfigCodec
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import com.reverie.paint.ui.theme.Theme
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,75 +52,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateMap
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.ui.util.lerp
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.util.lerp
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import top.reverienook.revo.ui.RevoConfirmDialog
-import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTextButton
-import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeChild
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.glassBorder
 
@@ -879,15 +805,7 @@ internal fun LayerDetailPage(
             }
         }
 
-        if (!isMaskLayer) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .height(1.dp)
-                    .background(Morandi.hairline),
-            )
-        }
+        if (!isMaskLayer) PaintingLayerDivider()
 
         // Opacity slider
         var localOpacity by remember(index) { mutableFloatStateOf((layer?.opacity ?: 1.0).toFloat()) }
@@ -927,71 +845,24 @@ internal fun LayerDetailPage(
                 vm.commitLayerOpacityScrub(index, from = startOpacity.toDouble(), to = localOpacity.toDouble())
             },
         ) {
-            SliderReadout(
-                "${(localOpacity * 100).roundToInt()}%", localOpacity, 0f..1f, "%", fontSize = 13.sp,
-                enabled = canModifyProps,
-            ) {
-                if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
+            PaintingLayerOpacityReadout(localOpacity, canModifyProps) {
+                if (!vm.ensureCollabLayerPropsEditable(index)) return@PaintingLayerOpacityReadout
                 vm.commitLayerOpacityScrub(index, from = localOpacity.toDouble(), to = it.toDouble())
                 localOpacity = it
             }
         }
 
-        // Krita 8-color label picker (蒙版图层隐藏)
         if (!isMaskLayer) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val currentLabel = layer?.colorLabel ?: 0
-                for (label in 0..8) {
-                    val color = layerLabelColor(label)
-                    val isSelected = currentLabel == label
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(if (label == 0) Morandi.panelHi else color)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.border(2.dp, Morandi.accent, CircleShape)
-                                    } else Modifier
-                                ).clickable(enabled = canModifyProps) { vm.setLayerColorLabel(index, label) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (label == 0) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(Morandi.subText.copy(alpha = 0.5f)))
-                        } else if (isSelected) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White))
-                        }
-                    }
-                }
-            }
+            PaintingLayerLabels(layer?.colorLabel ?: 0, canModifyProps) { vm.setLayerColorLabel(index, it) }
+            PaintingLayerDivider()
         }
-
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .height(1.dp)
-                .background(Morandi.hairline),
-        )
 
         var showGroupPicker by remember { mutableStateOf(false) }
         var showRasterizeConfirm by remember { mutableStateOf(false) }
-        var showSelectionModeDialog by remember { mutableStateOf(false) }
-        val triggerSelectFromLayer = {
-            if (vm.hasSelection) {
-                showSelectionModeDialog = true
-            } else {
-                vm.selectionFromLayer(index, 0)
-                onBack()
-                if (!vm.isLayerPanelPinned) {
-                    vm.layerPanelOpen = false
-                }
-            }
+        val selectFromLayer: (Int) -> Unit = { mode ->
+            vm.selectionFromLayer(index, mode)
+            onBack()
+            if (!vm.isLayerPanelPinned) vm.layerPanelOpen = false
         }
         val availableGroups =
             remember(vm.layers, vm.collab.isActive, vm.collab.selfPeerId, vm.collab.canManageRoom) {
@@ -1024,80 +895,6 @@ internal fun LayerDetailPage(
                 },
                 onDismiss = { showGroupPicker = false },
             )
-        }
-
-        if (showSelectionModeDialog) {
-            RevoDialogSurface(
-                onDismissRequest = { showSelectionModeDialog = false },
-                maxWidth = 360.dp,
-            ) {
-                Text(
-                    stringResource(if (layer?.isGroup == true) R.string.layer_op_select_from_group else R.string.layer_op_select_from_layer),
-                    color = Morandi.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.selection_combine_mode_desc),
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                )
-                Spacer(Modifier.height(14.dp))
-
-                val modes = listOf(
-                    Triple(0, R.drawable.ic_sel_mode_new, R.string.selection_mode_replace),
-                    Triple(1, R.drawable.ic_sel_mode_add, R.string.selection_op_add),
-                    Triple(2, R.drawable.ic_sel_mode_sub, R.string.selection_op_subtract),
-                    Triple(3, R.drawable.ic_sel_mode_intersect, R.string.selection_op_intersect),
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    modes.forEach { (mode, icon, textRes) ->
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(Theme.cornerShape(10.dp))
-                                    .background(Morandi.panel)
-                                    .clickable {
-                                        showSelectionModeDialog = false
-                                        vm.selectionFromLayer(index, mode)
-                                        onBack()
-                                        if (!vm.isLayerPanelPinned) {
-                                            vm.layerPanelOpen = false
-                                        }
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = painterResource(icon),
-                                contentDescription = null,
-                                tint = Morandi.text,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                stringResource(textRes),
-                                color = Morandi.text,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    RevoTextButton(
-                        onClick = { showSelectionModeDialog = false },
-                        contentColor = RevoTheme.colors.subText,
-                    ) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                }
-            }
         }
 
         val attachedMaskIdx = remember(vm.layers, vm.panels, index, layer) {
@@ -1148,9 +945,7 @@ internal fun LayerDetailPage(
                         }
                     },
                     extra = {
-                        OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_group)) {
-                            triggerSelectFromLayer()
-                        }
+                        PaintingLayerSelectionAction(vm.hasSelection, group = true, onSelect = selectFromLayer)
                     },
                 )
                 PaintingLayerAlphaToggles(
@@ -1196,10 +991,9 @@ internal fun LayerDetailPage(
                     clear = { vm.clearLayer(index) },
                     selection = {
                         val special = layer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK
-                        val title = if (special) R.string.layer_op_activate_selection_mask
-                            else R.string.layer_op_select_from_layer
-                        OpItem(R.drawable.ic_select, stringResource(title)) {
-                            triggerSelectFromLayer()
+                        val title = if (special) stringResource(R.string.layer_op_activate_selection_mask) else null
+                        PaintingLayerSelectionAction(vm.hasSelection, label = title) { mode ->
+                            selectFromLayer(mode)
                             if (special) android.widget.Toast.makeText(
                                 context, selectionActivatedMsg, android.widget.Toast.LENGTH_SHORT,
                             ).show()
@@ -1235,8 +1029,9 @@ internal fun LayerDetailPage(
                         }
                     }
                 }
-                OpItem(R.drawable.ic_copy, stringResource(R.string.layer_op_duplicate), enabled = canCopyInCollab) { vm.copyLayer(index) }
-                OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
+                PaintingLayerCopyAndRename(
+                    canCopyInCollab, canModifyProps, duplicate = { vm.copyLayer(index) }, rename = { onRename(name) },
+                )
                 if (!isBg && !isFilterLayer) {
                     PaintingMaskAction(attachedMaskIdx != null, canModifyProps) {
                         if (attachedMaskIdx != null) vm.setCurrentLayer(attachedMaskIdx)
@@ -1269,8 +1064,9 @@ internal fun LayerDetailPage(
                         )
                     },
                     selection = {
-                        OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_layer),
-                            enabled = !isFilterLayer) { triggerSelectFromLayer() }
+                        PaintingLayerSelectionAction(
+                            vm.hasSelection, enabled = !isFilterLayer, onSelect = selectFromLayer,
+                        )
                     },
                 )
                 PaintingLayerAlphaToggles(
@@ -1538,21 +1334,8 @@ private fun Layer3DDetailPage(
                 startOpacity = localOpacity
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.layer_opacity), color = Morandi.text, fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            SliderReadout(
-                "${(localOpacity * 100).roundToInt()}%", localOpacity, 0f..1f, "%", fontSize = 13.sp,
-            ) {
-                if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
-                vm.commitLayerOpacityScrub(index, from = localOpacity.toDouble(), to = it.toDouble())
-                localOpacity = it
-            }
-        }
-        RevoSlider(
+        PaintingLayerOpacity(
+            title = stringResource(R.string.layer_opacity),
             value = localOpacity,
             onValueChange = {
                 if (!isDraggingOpacity) {
@@ -1570,42 +1353,15 @@ private fun Layer3DDetailPage(
                 isDraggingOpacity = false
                 vm.commitLayerOpacityScrub(index, from = startOpacity.toDouble(), to = localOpacity.toDouble())
             },
-            modifier = Modifier.padding(horizontal = 14.dp).height(20.dp),
-        )
-
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.hairline))
-
-        // 4. Krita 8 色标签选择器
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            val currentLabel = layer.colorLabel
-            for (label in 0..8) {
-                val color = layerLabelColor(label)
-                val isSelected = currentLabel == label
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(if (label == 0) Morandi.panelHi else color)
-                        .then(
-                            if (isSelected) Modifier.border(2.dp, Morandi.accent, CircleShape)
-                            else Modifier
-                        ).clickable { vm.setLayerColorLabel(index, label) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (label == 0) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(Morandi.subText.copy(alpha = 0.5f)))
-                    } else if (isSelected) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White))
-                    }
-                }
+            PaintingLayerOpacityReadout(localOpacity) {
+                if (!vm.ensureCollabLayerPropsEditable(index)) return@PaintingLayerOpacityReadout
+                vm.commitLayerOpacityScrub(index, from = localOpacity.toDouble(), to = it.toDouble())
+                localOpacity = it
             }
         }
-
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.hairline))
+        PaintingLayerLabels(layer.colorLabel) { vm.setLayerColorLabel(index, it) }
+        PaintingLayerDivider()
 
         // 5. 3D 参考可用操作列表 (严格移除混合模式、剪切蒙版、Alpha锁定/继承、翻转、选区等无关项)
         Column {
@@ -1616,12 +1372,10 @@ private fun Layer3DDetailPage(
             OpItem(R.drawable.ic_refresh, stringResource(R.string.layer_3d_mode_reset)) {
                 vm.reset3DView()
             }
-            OpItem(R.drawable.ic_copy, stringResource(R.string.layer_op_duplicate)) {
-                vm.copyLayer(index)
-            }
-            OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename)) {
-                onRename(layer.name)
-            }
+            PaintingLayerCopyAndRename(
+                canDuplicate = true, canRename = true,
+                duplicate = { vm.copyLayer(index) }, rename = { onRename(layer.name) },
+            )
             PaintingLayerHierarchy(
                 layer.depth > 0, availableGroups.isNotEmpty(), true,
                 moveOut = { vm.moveLayerOut(index) }, moveIn = { showGroupPicker = true },

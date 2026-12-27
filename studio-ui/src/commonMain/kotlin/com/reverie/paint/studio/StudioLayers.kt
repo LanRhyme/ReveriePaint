@@ -10,12 +10,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
@@ -386,17 +383,14 @@ private fun StudioLayerRow(
     val colors = RevoTheme.colors
     val inside = target?.placement == LayerDropPlacement.INSIDE && target.anchorIndex == index
     val parent = target?.parentGroupIndex == index && !inside
-    val background = when {
-        dragging -> Color.Transparent
-        parent -> colors.accent.copy(.16f)
-        inside -> colors.accent.copy(.22f)
-        marked -> colors.accent.copy(.14f)
-        selected -> colors.accent.copy(.22f)
-        else -> Color.Transparent
-    }
+    val background = layerRowBackground(
+        layer.colorLabel, colors.accent, selected, multiSelected = marked,
+        dragging = dragging, insideGroup = inside, parentGroup = parent,
+    )
+    val border = if (layer.colorLabel in 1..8) layerLabelColor(layer.colorLabel) else colors.accent
     Box(
         Modifier.fillMaxWidth().height(rowHeight.dp).alpha(if (dragging) .35f else 1f)
-            .then(if (inside) Modifier.border(2.dp, colors.accent) else Modifier)
+            .then(if (inside) Modifier.border(2.dp, border) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         LayerSelection(background, colors.accent, selected && !dragging)
@@ -511,19 +505,18 @@ private fun StudioLayerDetails(
         )
     }
     var opacity by remember(layer.id, layer.opacity) { mutableIntStateOf(layer.opacity) }
-    var input by remember { mutableStateOf(false) }
-    val title = stringResource(Res.string.style_layer_opacity)
-    val percent = (opacity * 100f / 255f).roundToInt()
     fun apply(value: Int) {
         if (enabled && value != layer.opacity) edit(LayerEdit.Opacity(index, value))
     }
-    if (input) {
-        NameDialog(
-            state, "$title (0–100%)", percent.toString(), { input = false },
-            { it.toIntOrNull()?.let { v -> v in 0..100 } == true },
-        ) {
-            apply((it.toInt() * 255f / 100).roundToInt())
-            input = false
+    val selection: @Composable () -> Unit = {
+        PaintingLayerSelectionAction(
+            hasSelection = doc.selection != null,
+            enabled = enabled && !layer.node.adjustment,
+            group = layer.node.group,
+        ) { mode ->
+            edit(LayerEdit.FromLayer(index, mode))
+            back()
+            if (!state.studio && state.overlay == DockItem.LAYERS) state.showPanel(DockItem.LAYERS, false)
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -540,6 +533,7 @@ private fun StudioLayerDetails(
                 apply = { edit(LayerEdit.Node(index, NodeAction.ApplyMask)); back() },
                 clear = { edit(LayerEdit.Node(index, NodeAction.ClearMask)) },
                 remove = { edit(LayerEdit.Node(index, NodeAction.RemoveMask)); back() },
+                selection = selection,
             )
             return@Column
         }
@@ -550,19 +544,17 @@ private fun StudioLayerDetails(
             val available = state.available(Command.Filters)
             PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
         }
-        StudioInnerDivider()
+        PaintingLayerDivider()
         PaintingLayerOpacity(
-            title, opacity / 255f, { opacity = (it * 255).roundToInt() },
+            stringResource(Res.string.layer_opacity), opacity / 255f, { opacity = (it * 255).roundToInt() },
             { apply(opacity); opacity = layer.opacity }, enabled,
         ) {
-            RevoTextButton({ input = true }, enabled = enabled, modifier = Modifier.height(28.dp)) {
-                Text("$percent%", fontSize = 13.sp)
-            }
+            PaintingLayerOpacityReadout(opacity / 255f, enabled) { apply((it * 255).roundToInt()) }
         }
-        PaintingLayerToggle(
-            painterResource(Res.drawable.ic_eye), stringResource(Res.string.layer_visible), layer.visible, enabled,
-        ) { edit(LayerEdit.Show(index, !layer.visible)) }
-        StudioInnerDivider()
+        PaintingLayerLabels(layer.colorLabel, enabled) { label ->
+            if (label != layer.colorLabel) edit(LayerEdit.ColorLabel(index, label))
+        }
+        PaintingLayerDivider()
         val filter = LocalLayerFilter.current
         if (layer.node.adjustment && filter != null) {
             PaintingAdjustFilterLayer(enabled = unlocked) {
@@ -591,7 +583,10 @@ private fun StudioLayerDetails(
                 delete = remove,
                 merge = { edit(LayerEdit.Node(index, NodeAction.FlattenGroup)); back() },
                 toggleLock = toggleLock,
-                extra = hierarchy,
+                extra = {
+                    hierarchy()
+                    selection()
+                },
             )
         } else {
             if (layer.node.paint && !layer.isBackground) {
@@ -599,8 +594,11 @@ private fun StudioLayerDetails(
                     edit(LayerEdit.Reference(index, !layer.isReference))
                 }
             }
-            PaintingLayerAction(
-                painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), enabled, rename,
+            PaintingLayerCopyAndRename(
+                canDuplicate = enabled && state.available(Command.Duplicate),
+                canRename = enabled,
+                duplicate = { execute(Command.Duplicate) },
+                rename = rename,
             )
             if (layer.node.paint) {
                 PaintingMaskAction(layer.node.hasMask, unlocked) {
@@ -627,6 +625,7 @@ private fun StudioLayerDetails(
                 showAlpha = layer.node.paint,
                 showPixelActions = layer.node.paint,
                 hierarchy = hierarchy,
+                selection = selection,
             )
         }
         PaintingLayerAlphaToggles(
@@ -641,5 +640,8 @@ private fun StudioLayerDetails(
                 painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize), unlocked,
             ) { edit(LayerEdit.Node(index, NodeAction.Rasterize)) }
         }
+        PaintingLayerToggle(
+            painterResource(Res.drawable.ic_eye), stringResource(Res.string.layer_visible), layer.visible, enabled,
+        ) { edit(LayerEdit.Show(index, !layer.visible)) }
     }
 }

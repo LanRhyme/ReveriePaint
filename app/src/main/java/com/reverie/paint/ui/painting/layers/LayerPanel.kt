@@ -43,13 +43,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -630,20 +628,6 @@ internal fun TopIcon(
 internal fun LightCheckerboard(modifier: Modifier = Modifier) {
     LayerPreviewGrid(modifier)
 }
-
-@Composable
-internal fun layerLabelColor(label: Int): Color =
-    when (label) {
-        1 -> Color(0xFFEF5350)
-        2 -> Color(0xFFFFA726)
-        3 -> Color(0xFFFFEE58)
-        4 -> Color(0xFF66BB6A)
-        5 -> Color(0xFF42A5F5)
-        6 -> Color(0xFFAB47BC)
-        7 -> Color(0xFF8D6E63)
-        8 -> Color(0xFF78909C)
-        else -> Color.Transparent
-    }
 
 // ---------------------------------------------------------------------------
 // Detail page (replaces the list inside the same panel)

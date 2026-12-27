@@ -34,7 +34,9 @@ internal enum class StudioExportFormat(
 }
 
 fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
-    !hasSavedSelections && layers.all { !it.isReference && it.blend.canWritePsd(it.node) }
+    !hasSavedSelections && layers.all {
+        !it.isReference && it.colorLabel == 0 && it.blend.canWritePsd(it.node)
+    }
 
 internal fun StudioDocument.gearExportFormats(hasSavedSelections: Boolean = false) =
     StudioExportFormat.entries.filter { !it.isLayered || canExportPsd(hasSavedSelections) }

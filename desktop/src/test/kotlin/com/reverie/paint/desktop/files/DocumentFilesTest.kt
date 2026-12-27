@@ -164,6 +164,73 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `Android layer labels survive both project formats and recovery while flat exports leave the labels intact`() {
+        val layers = (0..8).map { LayerInfo(0, "Layer $it", true, 255, colorLabel = it) }
+        val pixels = Array(layers.size) { index -> intArrayOf(0xff123400.toInt() + index) }
+        assertTrue(Core.replaceDocument(1, 1, layers, pixels, 7))
+        fun verify(file: File) {
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(file))
+            assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+        }
+        val revp = File(directory, "labels.revp")
+        val ora = File(directory, "labels.ora")
+        for (file in listOf(revp, ora)) {
+            DocumentFiles.save(file)
+            verify(file)
+            DocumentFiles.save(file)
+        }
+        val (meta, xml) = revp.revpManifest()
+        val tree = JdkProjectXml.read(xml.encodeToByteArray(), "layers").nodes("paintlayer")
+        for (label in 1..8) {
+            assertEquals(label, meta.getJSONArray("layers").getJSONObject(label + 1).getInt("colorLabel"))
+            assertEquals(label.toString(), tree[label + 1].getAttribute("color_label"))
+        }
+        RecoveryStore(directory).use { it.checkpoint() }
+        RecoveryStore(directory).use { verify(it.abandoned().single()) }
+        val before = Core.info()
+        val png = File(directory, "flat.png")
+        assertEquals(FileError.EXTENSION, assertFailsWith<FileFailure> { DocumentFiles.save(png) }.issue)
+        DocumentFiles.export(png)
+        assertEquals(pixels.last()[0], ImageIO.read(png).getRGB(0, 0))
+        val psd = File(directory, "labels.psd")
+        assertEquals(FileError.PSD_FEATURES, assertFailsWith<FileFailure> { DocumentFiles.export(psd) }.issue)
+        assertFalse(psd.exists())
+        assertEquals(before, Core.info())
+    }
+
+    @Test
+    fun `legacy labels import as copies while conflicts prevent both opening and overwriting`() {
+        assertTrue(Core.newDocument(2, 2))
+        assertTrue(Core.setLayerColorLabel(1, 8))
+        val original = File(directory, "new.revp")
+        val copy = File(directory, "legacy.revp")
+        DocumentFiles.save(original)
+        val (meta, xml) = original.revpManifest()
+        val item = meta.getJSONArray("layers").getJSONObject(meta.getInt("selectedLayerIndex"))
+        assertEquals(8, item.getInt("colorLabel"))
+        val xmlOnly = xml.replace("color_label=\"8\"", "colorlabel=\"8\"")
+        val jsonOnly = xml.replace("color_label=\"8\"", "")
+        for (variant in listOf(jsonOnly, xmlOnly)) {
+            if (variant == xmlOnly) item.remove("colorLabel")
+            copy.rewriteRevp(original, meta, variant)
+            assertFalse(DocumentFiles.open(copy))
+            assertEquals(8, Core.info().layers.last().colorLabel)
+            assertSaveProtected(copy)
+        }
+        for (invalid in listOf(0, 9, -1, 1.25, "8")) {
+            item.put("colorLabel", invalid)
+            copy.rewriteRevp(original, meta, xml)
+            assertReject(copy)
+        }
+        item.remove("colorLabel")
+        for (invalid in listOf("9", "-1", "invalid", "1\" colorlabel=\"2")) {
+            copy.rewriteRevp(original, meta, xml.replace("color_label=\"8\"", "color_label=\"$invalid\""))
+            assertReject(copy)
+        }
+    }
+
+    @Test
     fun `REVP reuses only a locked opaque white bottom layer and keeps its real index across Android saves`() {
         val white = IntArray(4) { -1 }
         val painted = intArrayOf(-1, -1, -1, -2)
@@ -423,9 +490,9 @@ class DocumentFilesTest {
     fun `isolated ORA groups fills and forward clone references keep their pixels and editability`() {
         val fill = 0x882255cc.toInt()
         val layers = listOf(
-            LayerInfo(0, "色", true, 255, node = LayerNode(LayerKind.Fill, 1, fill)),
+            LayerInfo(0, "色", true, 255, node = LayerNode(LayerKind.Fill, 1, fill), colorLabel = 3),
             LayerInfo(0, "副本", true, 220, node = LayerNode(LayerKind.Clone, 2, 4)),
-            LayerInfo(0, "内层", true, 164, node = LayerNode(LayerKind.Group, 1)),
+            LayerInfo(0, "内层", true, 164, node = LayerNode(LayerKind.Group, 1), colorLabel = 7),
             LayerInfo(0, "图层组", true, 149, node = LayerNode(LayerKind.Group)),
             LayerInfo(0, "源", false, 255),
         )
@@ -443,6 +510,8 @@ class DocumentFilesTest {
         assertTrue("isolation=\"isolate\"" in xml)
         assertTrue("reverie:clone-of=\"data/layer4.png\"" in xml)
         assertTrue("reverie:fill-argb=\"882255cc\"" in xml)
+        assertTrue("reverie:color-label=\"7\"" in xml)
+        assertTrue("reverie:color-label=\"3\"" in xml)
         assertTrue(Core.newDocument(1, 1))
         assertTrue(DocumentFiles.open(file))
         assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
@@ -459,6 +528,9 @@ class DocumentFilesTest {
         }
         for (invalid in listOf(
             xml.replace("reverie:clone-of=\"data/layer4.png\"", "reverie:clone-of=\"data/layer0.png\""),
+            xml.replace("color-label=\"7\"", "color-label=\"9\""),
+            xml.replace("color-label=\"3\"", "color-label=\"-1\""),
+            xml.replace("color-label=\"3\"", "color-label=\"3\" colorlabel=\"2\""),
             xml.replace("882255cc", "ffffffff"),
             xml.replace("isolation=\"isolate\"", "isolation=\"auto\""),
         )) {

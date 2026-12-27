@@ -24,6 +24,7 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
+import kotlin.math.roundToInt
 
 @Composable
 fun PaintingLayerToggle(
@@ -175,7 +176,44 @@ fun PaintingLayerOpacity(
         value = value, onValueChange = onValueChange, onValueChangeFinished = onValueChangeFinished,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(20.dp), enabled = enabled,
     )
+    PaintingLayerDivider()
+}
+
+@Composable
+fun PaintingLayerDivider() {
     Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(RevoTheme.colors.hairline))
+}
+
+@Composable
+fun PaintingLayerOpacityReadout(value: Float, enabled: Boolean = true, onConfirm: (Float) -> Unit) {
+    val fraction = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+    val display = "${(fraction * 100).roundToInt()}%"
+    if (!enabled) {
+        Text(display, color = RevoTheme.colors.subText, fontSize = 13.sp)
+        return
+    }
+    val number = ((fraction * 10000).roundToInt() / 100.0).toString().removeSuffix(".0")
+    PaintNumberField(
+        NumberInputSpec(number, 0.0..100.0, decimals = 2, unit = "%"),
+        Modifier.heightIn(min = 22.dp), display, fontSize = 13.sp,
+    ) {
+        if (it.isFinite()) onConfirm((it / 100.0).toFloat().coerceIn(0f, 1f))
+    }
+}
+
+@Composable
+fun PaintingLayerCopyAndRename(
+    canDuplicate: Boolean,
+    canRename: Boolean,
+    duplicate: () -> Unit,
+    rename: () -> Unit,
+) {
+    PaintingLayerAction(
+        painterResource(Res.drawable.ic_copy), stringResource(Res.string.layer_op_duplicate), canDuplicate, duplicate,
+    )
+    PaintingLayerAction(
+        painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), canRename, rename,
+    )
 }
 
 /** The host supplies badges and gesture modifiers for collaboration, renaming, groups and masks. */

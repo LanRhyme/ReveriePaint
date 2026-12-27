@@ -10,7 +10,7 @@ import org.w3c.dom.Element
 
 private val commonAttributes = setOf(
     "name", "x", "y", "opacity", "visibility", "composite-op", "edit-locked", "selected",
-    "reverie:clipped", "reverie:inherit-alpha", "reverie:uuid",
+    "reverie:clipped", "reverie:inherit-alpha", "reverie:uuid", "reverie:color-label",
 )
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
@@ -126,7 +126,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     fun extensionFlag(name: String) = if (hasAttributeNS(EXTENSION, name)) {
         getAttributeNS(EXTENSION, name).toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
     } else false
-    for (name in listOf("reference", "background", "uuid")) {
+    for (name in listOf("reference", "background", "uuid", "color-label")) {
         supported(!hasAttribute("reverie:$name") || hasAttributeNS(EXTENSION, name))
     }
     val hasMask = hasAttributeNS(EXTENSION, "mask-src")
@@ -148,6 +148,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
         node.copy(alpha = alpha, maskEnabled = maskEnabled),
         isReference = extensionFlag("reference"), isBackground = extensionFlag("background"),
         uuid = getAttributeNodeNS(EXTENSION, "uuid")?.value,
+        colorLabel = layerColorLabel(),
     )
 }
 
@@ -158,7 +159,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("h", info.height.toString())
         if (metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
-            info.layers.any { it.isReference || it.isBackground || it.uuid != null } ||
+            info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
             info.layers.any { it.alphaLocked || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
                 it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
@@ -184,6 +185,7 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             setAttribute("opacity", (layer.opacity / 255.0).toString())
             setAttribute("visibility", if (layer.visible) "visible" else "hidden")
             setAttribute("edit-locked", layer.locked.toString())
+            if (layer.colorLabel != 0) setAttributeNS(EXTENSION, "reverie:color-label", layer.colorLabel.toString())
             if (layer.isReference) setAttributeNS(EXTENSION, "reverie:reference", "true")
             if (layer.isBackground) setAttributeNS(EXTENSION, "reverie:background", "true")
             layer.uuid?.let { setAttributeNS(EXTENSION, "reverie:uuid", it) }

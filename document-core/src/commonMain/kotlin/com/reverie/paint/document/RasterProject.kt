@@ -13,6 +13,7 @@ data class RasterLayer(
     val isReference: Boolean = false,
     val isBackground: Boolean = false,
     val uuid: String? = null,
+    val colorLabel: Int = 0,
 )
 
 data class RasterDocument(
@@ -79,6 +80,7 @@ data class RasterLimits(
         var maxDepth = 0
         for (layer in document.layers.asReversed()) {
             valid(layer.name.length <= maxNameLength && layer.opacity in 0..255)
+            valid(layer.colorLabel in 0..8)
             supported(layer.blendMode in blendModes)
             val node = layer.node
             valid(node.depth in 0..maxDepth)

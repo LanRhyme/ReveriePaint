@@ -132,6 +132,7 @@ struct Layer {
     bool reference = false;
     bool background = false;
     std::u16string uuid = {};
+    int colorLabel = 0;
 
     const auto &target() const { return maskSelected ? mask : image; }
     auto &target() { return maskSelected ? mask : image; }
@@ -255,6 +256,8 @@ public:
     bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
     bool selectLayer(int index);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
+    bool setLayerColorLabel(int index, int label);
+    bool selectFromLayer(int index, int mode);
     bool setLayerVisible(int index, bool visible);
     bool setLayerLocked(int index, bool locked);
     bool setLayerAlphaLocked(int index, bool locked);
@@ -429,6 +432,8 @@ private:
     bool changeMask(int index, NodeAction action, int value);
     bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;
     bool canInsertLayer() const;
+    // Return the number of child planes, or -1 if the subtree could not be rendered.
+    int renderGroupRows(int index, const std::function<void(int, const Pixel *)> &consume);
     bool flattenGroup(int index);
     void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
                      std::shared_ptr<Raster> afterCut = {});

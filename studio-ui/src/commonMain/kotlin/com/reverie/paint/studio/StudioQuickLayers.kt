@@ -95,7 +95,12 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                 items(document.layers.size, key = { document.layers[document.layers.lastIndex - it].id }) { reverse ->
                     val i = document.layers.lastIndex - reverse
                     val layer = document.layers[i]
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val selected = i == document.active
+                    val labeled = layer.colorLabel in 1..8
+                    val tint = if (labeled) {
+                        Modifier.background(layerRowBackground(layer.colorLabel, colors.accent, selected))
+                    } else Modifier
+                    Row(Modifier.fillMaxWidth().then(tint), verticalAlignment = Alignment.CenterVertically) {
                         ActionIcon(
                             if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                             stringResource(if (layer.visible) Res.string.layer_hidden else Res.string.layer_visible),
@@ -103,7 +108,7 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                         ) { onLayerEdit(LayerEdit.Show(i, !layer.visible)) }
                         RevoTextButton(
                             { onLayerEdit(LayerEdit.Select(i)) }, Modifier.weight(1f),
-                            primary = i == document.active, enabled = !state.busy,
+                            primary = selected && !labeled, enabled = !state.busy,
                         ) {
                             if (showPreview && layer.preview != null) {
                                 Image(

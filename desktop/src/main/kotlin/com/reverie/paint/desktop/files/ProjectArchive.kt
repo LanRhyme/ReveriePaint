@@ -80,7 +80,7 @@ private fun installDocument(
     val layers = document.layers.map {
         LayerInfo(
             0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node,
-            it.isReference, it.isBackground, it.uuid,
+            it.isReference, it.isBackground, it.uuid, it.colorLabel,
         )
     }
     transfer(Core.replaceDocument(
@@ -205,7 +205,7 @@ internal fun writeProject(
     val layers = info.layers.map {
         RasterLayer(
             it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node,
-            it.isReference, it.isBackground, it.uuid,
+            it.isReference, it.isBackground, it.uuid, it.colorLabel,
         )
     }
     val document = RasterDocument(info.width, info.height, layers, info.active, Core.storedSelections())

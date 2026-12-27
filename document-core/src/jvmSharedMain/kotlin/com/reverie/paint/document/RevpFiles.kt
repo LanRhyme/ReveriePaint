@@ -20,6 +20,8 @@ private val paper = RasterLayer("Background", false, 255, locked = true, alphaLo
 fun RasterDocument.canUseRevpBackground(): Boolean {
     val bottom = layers.firstOrNull() ?: return false
     if (bottom.isReference || layers.indexOfFirst { it.isBackground } > 0) return false
+    // Android does not allow changing a paper's label. Keep a tagged ordinary paint layer editable.
+    if (bottom.colorLabel != 0 && !bottom.isBackground) return false
     return active in 1..layers.lastIndex && bottom.visible && bottom.locked && bottom.alphaLocked &&
         bottom.opacity == 255 && bottom.blendMode == "normal" && bottom.node == LayerNode()
 }
@@ -32,6 +34,7 @@ private val layerFields = setOf(
     "index", "name", "visible", "opacity", "blendMode", "locked", "alphaLocked", "clipped",
     "alphaInherited", "isGroup", "depth", "background", "isStrokeLayer", "nodeType",
 )
+private val labeledLayerFields = layerFields + "colorLabel"
 private val nodeAttributes = setOf(
     "name", "filename", "visible", "opacity", "compositeop", "locked", "alpha_locked",
     "background", "x", "y", "clipped", "inherit_alpha",
@@ -74,7 +77,7 @@ private fun checkStaticProject(meta: JSONObject) {
     }
 }
 
-private fun readPaintLayer(layer: JSONObject, index: Int): RasterLayer {
+private fun readPaintLayer(layer: JSONObject, index: Int, xml: Element?): RasterLayer {
     valid(layer.int("index", index) == index)
     supported(layer.int("nodeType", 0) == 0 && layer.int("depth", 0) == 0)
     val mode = blendMode(layer.optString("blendMode", "normal"))
@@ -92,12 +95,14 @@ private fun readPaintLayer(layer: JSONObject, index: Int): RasterLayer {
     supported(index > 0 || compositing == LayerAlpha.Normal)
     val background = layer.flag("background", index == 0)
     supported(background == (index == 0) && (!background || mode == "normal"))
+    val label = if (layer.has("colorLabel")) layer.int("colorLabel") else null
     val alpha = layer.number("opacity", 1.0)
     valid(alpha in 0.0..1.0)
     return RasterLayer(
         layer.getString("name"), layer.flag("visible", true),
         (alpha * 255).roundToInt(), layer.flag("locked", background),
         mode, layer.flag("alphaLocked", background), LayerNode(alpha = compositing),
+        colorLabel = xml?.layerColorLabel(label) ?: label ?: 0,
     )
 }
 
@@ -178,7 +183,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val layers = MutableList(list.length()) { i ->
         val json = list.getJSONObject(i)
         val id = ids.getOrNull(i)
-        val layer = readPaintLayer(json, i).copy(isReference = id != null && id == reference, uuid = id)
+        val layer = readPaintLayer(json, i, nodes?.get(i)).copy(
+            isReference = id != null && id == reference, uuid = id,
+        )
         if (nodes != null) {
             checkPaintNode(nodes[i], layer, i)
             // REVP snapshots use canvas coordinates. ReverieCoreLayerIO applies node offsets
@@ -187,8 +194,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             val y = nodes[i].int("y", 0)
             val hasId = id != null || (i == 0 && nodes[i].getAttribute("uuid") == PAPER_UUID)
             val keys = if (hasId) nodeAttributesWithUuid else nodeAttributes
-            editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(keys) &&
-                json.keys().asSequence().toSet() == layerFields
+            val labeled = layer.colorLabel != 0
+            val allowed = if (labeled) keys + "color_label" else keys
+            editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
+                (!labeled || nodes[i].hasAttribute("color_label")) &&
+                json.keys().asSequence().toSet() == (if (labeled) labeledLayerFields else layerFields)
         }
         layer
     }
@@ -257,6 +267,7 @@ internal fun ProjectArchiveCodec.writeRevp(
             JSONObject().apply {
                 put("index", index)
                 put("name", layer.name)
+                if (layer.colorLabel != 0) put("colorLabel", layer.colorLabel)
                 put("visible", layer.visible)
                 put("opacity", layer.opacity / 255.0)
                 put("blendMode", blendMode(layer.blendMode))
@@ -277,6 +288,7 @@ internal fun ProjectArchiveCodec.writeRevp(
         layers.forEachIndexed { index, layer ->
             child("paintlayer") {
                 setLayerName(layer.name)
+                if (layer.colorLabel != 0) setAttribute("color_label", layer.colorLabel.toString())
                 setAttribute("filename", REVP.layerPath(index))
                 val id = when {
                     index == 0 && !useExistingPaper -> PAPER_UUID

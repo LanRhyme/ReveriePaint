@@ -167,6 +167,7 @@ data class StudioLayer(
     val maskPreview: androidx.compose.ui.graphics.ImageBitmap? = null,
     val isReference: Boolean = false,
     val isBackground: Boolean = false,
+    val colorLabel: Int = 0,
 ) {
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
 }
@@ -201,6 +202,8 @@ sealed interface LayerEdit {
     ) : LayerEdit
     data class Select(override val index: Int) : LayerEdit
     data class Reference(override val index: Int, val enabled: Boolean) : LayerEdit
+    data class ColorLabel(override val index: Int, val label: Int) : LayerEdit
+    data class FromLayer(override val index: Int, val mode: Int = 0) : LayerEdit
     data class Show(override val index: Int, val visible: Boolean) : LayerEdit
     data class Lock(override val index: Int, val locked: Boolean) : LayerEdit
     data class Blend(override val index: Int, val mode: LayerMode) : LayerEdit

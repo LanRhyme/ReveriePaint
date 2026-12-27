@@ -54,3 +54,18 @@ internal fun Element.int(name: String, default: Int? = null): Int {
     if (default != null && !hasAttribute(name)) return default
     return getAttribute(name).toIntOrNull() ?: fail(ProjectIssue.DAMAGED)
 }
+
+/** REVP and Krita spell the same index differently. Never silently prefer one contradictory label. */
+internal fun Element.layerColorLabel(json: Int? = null): Int {
+    var label = json
+    fun add(value: String?) {
+        if (value == null) return
+        val next = value.toIntOrNull() ?: fail(ProjectIssue.DAMAGED)
+        valid(label == null || label == next)
+        label = next
+    }
+    add(getAttributeNode("color_label")?.value)
+    add(getAttributeNode("colorlabel")?.value)
+    add(getAttributeNodeNS(EXTENSION, "color-label")?.value)
+    return label ?: 0
+}

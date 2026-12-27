@@ -169,6 +169,33 @@ bool DesktopRaster::applySelection(const SelectionRegion &incoming, int mode)
     return true;
 }
 
+bool DesktopRaster::selectFromLayer(int index, int mode)
+{
+    if (painting() || m_selectionPreview || !hasLayer(index) || mode < Replace || mode > Intersect) return false;
+    const auto &layer = m_current.layers[index];
+    if (layer.kind == LayerKind::Adjustment || !layer.target()) return false;
+    const int w = m_current.width, h = m_current.height;
+    std::vector<uint8_t> alpha(w * h);
+    const auto collect = [&](int y, const Pixel *row) {
+        for (int x = 0; x < w; ++x) {
+            alpha[y * w + x] = uint8_t(layer.maskSelected ? Layer::coverage(row[x]) : row[x] >> 24);
+        }
+    };
+    if (layer.kind == LayerKind::Group) {
+        if (renderGroupRows(index, collect) < 0) return false;
+    } else {
+        Pixel row[MaxSide];
+        for (int y = 0; y < h; ++y) {
+            layer.target()->readRow(y, row);
+            collect(y, row);
+        }
+    }
+    // Unlike a stored mask, a completely empty layer is valid input. It can clear the live clip.
+    SelectionRegion incoming;
+    if (!buildMask(incoming, 0, 0, w, h, [&](int x, int y) { return alpha[y * w + x]; })) return false;
+    return applySelection(incoming, dirtyRectEmpty(m_current.selection) ? Replace : mode);
+}
+
 bool SelectionRegion::assignMask(int left, int top, int width, int height, const uint8_t *pixels)
 {
     if (!pixels || !validDimensions(width, height, 1) ||

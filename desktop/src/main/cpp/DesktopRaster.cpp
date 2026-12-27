@@ -228,7 +228,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     constexpr size_t maxHistoryBytes = 128u * 1024 * 1024;
     constexpr size_t maxEntries = 128;
     for (const auto &layer : m_current.layers) {
-        cost += sizeof(Layer) + layer.name.size() * sizeof(char16_t);
+        cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size()) * sizeof(char16_t);
     }
     cost += m_current.selectionChangeCost(next);
     if (restoreSelection && m_current.selection.shape) {
@@ -396,6 +396,16 @@ bool DesktopRaster::setLayerLocked(int index, bool locked)
     if (m_current.layers[index].locked == locked) return true;
     auto next = m_current;
     next.layers[index].locked = locked;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setLayerColorLabel(int index, int label)
+{
+    if (painting() || !hasLayer(index) || label < 0 || label > 8 || m_current.layers[index].background) return false;
+    if (m_current.layers[index].colorLabel == label) return true;
+    auto next = m_current;
+    next.layers[index].colorLabel = label;
     commit(std::move(next));
     return true;
 }

@@ -31,10 +31,10 @@ import com.reverie.paint.studio.LayerOpacityChip
 import com.reverie.paint.studio.LayerOpacityScrub
 import com.reverie.paint.studio.LayerRowPressGate
 import com.reverie.paint.studio.LayerSelection
+import com.reverie.paint.studio.layerLabelColor
+import com.reverie.paint.studio.layerRowBackground
 import com.reverie.paint.studio.PaintingLayerRow
 import com.reverie.paint.studio.PaintingLayerThumbnail
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -42,33 +42,22 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.compositeOver
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,44 +67,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -126,7 +100,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.CollabTopologyPolicy
@@ -135,12 +108,7 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.optimalTextColor
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDropdownMenu
@@ -481,30 +449,19 @@ internal fun LayerRow(
             animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
             label = "groupScale",
         )
-        val labelColor = if (layer.colorLabel > 0) layerLabelColor(layer.colorLabel) else Color.Transparent
         val selectionBg by animateColorAsState(
-            targetValue =
-                when {
-                    isDragging -> Color.Transparent
-                    layer.colorLabel > 0 ->
-                        when {
-                            dragOnGroup || selected -> labelColor.copy(alpha = 0.26f)
-                            multiSelected -> labelColor.copy(alpha = 0.18f)
-                            else -> labelColor.copy(alpha = 0.12f)
-                        }
-                    else ->
-                        when {
-                            isDropTargetParent -> Morandi.accent.copy(alpha = 0.16f)
-                            dragOnGroup || selected -> Morandi.accent.copy(alpha = 0.22f)
-                            multiSelected -> Morandi.accent.copy(alpha = 0.14f)
-                            else -> Color.Transparent
-                        }
-                },
+            targetValue = layerRowBackground(
+                layer.colorLabel, Morandi.accent, selected, multiSelected, isDragging, dragOnGroup, isDropTargetParent,
+            ),
             animationSpec = spring(dampingRatio = 0.90f, stiffness = 500f),
             label = "selectionBg",
         )
         val groupBorderColor by animateColorAsState(
-            targetValue = if (dragOnGroup) (if (layer.colorLabel > 0) labelColor else Morandi.accent) else Color.Transparent,
+            targetValue = when {
+                !dragOnGroup -> Color.Transparent
+                layer.colorLabel in 1..8 -> layerLabelColor(layer.colorLabel)
+                else -> Morandi.accent
+            },
             animationSpec = tween(180),
             label = "groupBorderColor",
         )

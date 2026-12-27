@@ -327,6 +327,45 @@ bool DesktopRaster::renderAdjustmentRow(LayerArea &area, const Document &preview
     return renderPreviewRow(area, width, height, y, out, [](Pixel p, int, int) { return p; }, &preview);
 }
 
+// Render only children. Group visibility, opacity, blend mode and clipping belong to the
+// surrounding stack, not to the group's own alpha channel or the new flattened paint plane.
+int DesktopRaster::renderGroupRows(int index, const std::function<void(int, const Pixel *)> &consume)
+{
+    const auto &group = m_current.layers[index];
+    const int first = m_current.firstInBranch(index);
+    if (first == index) return 0;
+    Document children;
+    children.width = m_current.width;
+    children.height = m_current.height;
+    children.layers.assign(m_current.layers.begin() + first, m_current.layers.begin() + index);
+    for (auto &child : children.layers) {
+        child.depth -= group.depth + 1;
+        if (child.kind == LayerKind::Clone) {
+            // Its read-only device is already resolved, including for an external source.
+            child.kind = LayerKind::Paint;
+            child.sourceId = 0;
+        }
+    }
+    if (!children.resolveNodes()) return -1;
+    Pixel row[MaxSide];
+    if (children.filterMargin) projectArea(children, first, {0, 0, children.width, children.height});
+    for (int y = 0; y < children.height; ++y) {
+        if (children.filterMargin) {
+            consume(y, m_filterArea.pixels.data() + y * children.width);
+            continue;
+        }
+        std::fill_n(row, children.width, 0u);
+        for (int x = 0; x < children.width; x += Raster::Side) {
+            const int end = std::min(x + Raster::Side, children.width);
+            compositeStack<Raster::Side>(children, row + x, end - x, y, x, nullptr, [&](int i, Pixel *target) {
+                compositeLayer(first + i, x, end, y, target);
+            });
+        }
+        consume(y, row);
+    }
+    return children.planeCount();
+}
+
 bool DesktopRaster::flattenGroup(int index)
 {
     const auto &group = m_current.layers[index];
@@ -344,44 +383,16 @@ bool DesktopRaster::flattenGroup(int index)
         }
     }
 
-    // Render only the children. Keep the group's visibility, opacity, blend and alpha
-    // on the replacement paint layer so the surrounding stack applies them exactly once.
-    Document children;
-    children.width = m_current.width;
-    children.height = m_current.height;
-    children.layers.assign(m_current.layers.begin() + first, m_current.layers.begin() + index);
-    for (auto &child : children.layers) {
-        child.depth -= group.depth + 1;
-        if (child.kind == LayerKind::Clone) {
-            // Its read-only device is already resolved, including for an external source.
-            child.kind = LayerKind::Paint;
-            child.sourceId = 0;
-        }
-    }
-    if (!children.resolveNodes()) return false;
-    auto image = std::make_shared<Raster>(children.width, children.height);
-    Pixel row[MaxSide];
-    if (children.filterMargin) projectArea(children, first, {0, 0, children.width, children.height});
-    for (int y = 0; y < children.height; ++y) {
-        if (children.filterMargin) {
-            image->putRow(y, m_filterArea.pixels.data() + y * children.width);
-            continue;
-        }
-        std::fill_n(row, children.width, 0u);
-        for (int x = 0; x < children.width; x += Raster::Side) {
-            const int end = std::min(x + Raster::Side, children.width);
-            compositeStack<Raster::Side>(children, row + x, end - x, y, x, nullptr, [&](int i, Pixel *target) {
-                compositeLayer(first + i, x, end, y, target);
-            });
-        }
-        image->putRow(y, row);
-    }
+    auto image = std::make_shared<Raster>(m_current.width, m_current.height);
+    const int planes = renderGroupRows(index, [&](int y, const Pixel *row) { image->putRow(y, row); });
+    if (planes < 1) return false;
     auto next = m_current;
     next.layers[index].kind = LayerKind::Paint;
     next.layers[index].image = std::move(image);
     next.layers.erase(next.layers.begin() + first, next.layers.begin() + index);
     next.active = first;
-    commit(std::move(next), size_t(children.planeCount()) * children.width * children.height * sizeof(Pixel));
+    const size_t cost = size_t(planes) * next.width * next.height * sizeof(Pixel);
+    commit(std::move(next), cost);
     return true;
 }
 
