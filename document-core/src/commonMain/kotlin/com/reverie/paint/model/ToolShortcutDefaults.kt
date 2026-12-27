@@ -21,3 +21,6 @@ fun toolShortcutDefaults(bindingId: String): List<String> = when (bindingId) {
 }
 
 const val MIRROR_CANVAS_SHORTCUT = "LeftShift + H"
+const val OPACITY_INCREASE_SHORTCUT = "LeftCtrl + ]"
+const val OPACITY_DECREASE_SHORTCUT = "LeftCtrl + ["
+const val TOGGLE_ERASER_SHORTCUT = "PageDown"

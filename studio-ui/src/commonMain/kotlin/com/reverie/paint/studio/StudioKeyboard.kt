@@ -23,12 +23,14 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     fun accept(key: Key, action: StudioAction, time: Long = now): Boolean {
+        if (contact && action == InkAction.ToggleEraser) return false
         if (key == last) {
             if (action != lastAction) return false
             val repeat = when (action) {
                 Command.Undo, Command.Redo -> ShortcutRepeat.SLOW
                 Command.ZoomIn, Command.ZoomOut, Command.PreviousFrame, Command.NextFrame,
-                InkAction.Larger, InkAction.Smaller -> ShortcutRepeat.FAST
+                InkAction.IncreaseOpacity, InkAction.DecreaseOpacity, InkAction.Larger, InkAction.Smaller ->
+                    ShortcutRepeat.FAST
                 else -> ShortcutRepeat.NONE
             }
             if (!state.shortcutBehavior.autoRepeat || repeat == ShortcutRepeat.NONE ||
@@ -55,6 +57,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     fun down(tool: StudioTool) {
+        state.toolPreview.clear()
         contact = true
         val current = hold ?: return
         if (current.tool == tool) current.used = true
@@ -67,6 +70,7 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
     fun cancel() {
+        state.toolPreview.clear()
         last = null
         contact = false
         state.handHeld = false

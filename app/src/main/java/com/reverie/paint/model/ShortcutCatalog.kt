@@ -261,9 +261,9 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
     add(defRepeat("brush_size_dec", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
         R.string.shortcut_def_brush_size_dec, ShortcutRepeat.FAST, "["))
     add(defRepeat("brush_opacity_inc", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
-        R.string.shortcut_def_brush_opacity_inc, ShortcutRepeat.FAST, "LeftCtrl + ]"))
+        R.string.shortcut_def_brush_opacity_inc, ShortcutRepeat.FAST, OPACITY_INCREASE_SHORTCUT))
     add(defRepeat("brush_opacity_dec", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
-        R.string.shortcut_def_brush_opacity_dec, ShortcutRepeat.FAST, "LeftCtrl + ["))
+        R.string.shortcut_def_brush_opacity_dec, ShortcutRepeat.FAST, OPACITY_DECREASE_SHORTCUT))
     add(defRepeat("brush_flow_inc", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
         R.string.shortcut_def_brush_flow_inc, ShortcutRepeat.FAST))
     add(defRepeat("brush_flow_dec", ShortcutCategory.PAINTING, ShortcutSection.BRUSH_CTRL,
@@ -283,7 +283,7 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
 
     // ---- 绘画：工具切换 ----
     add(def("toggle_eraser", ShortcutCategory.PAINTING, ShortcutSection.TOOL_SWITCH,
-        R.string.shortcut_def_toggle_eraser, "PageDown"))
+        R.string.shortcut_def_toggle_eraser, TOGGLE_ERASER_SHORTCUT))
     add(def("eraser_mode", ShortcutCategory.PAINTING, ShortcutSection.TOOL_SWITCH,
         R.string.shortcut_def_eraser_mode))
     add(def("toggle_last_tool", ShortcutCategory.PAINTING, ShortcutSection.TOOL_SWITCH,

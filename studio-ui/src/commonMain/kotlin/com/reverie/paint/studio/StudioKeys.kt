@@ -52,7 +52,15 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
         }
         is StudioTool -> tool = action
         InkAction.Swap -> selectColor(previousColor)
-        InkAction.Smaller -> resizeTip(1f / 1.2f)
-        InkAction.Larger -> resizeTip(1.2f)
+        InkAction.Smaller, InkAction.Larger -> {
+            resizeTip(if (action == InkAction.Larger) 1.25f else 1f / 1.25f)
+            toolPreview.show(size = true)
+        }
+        InkAction.DecreaseOpacity, InkAction.IncreaseOpacity -> {
+            val value = tool.opacityTarget.stepped(toolOpacity, increase = action == InkAction.IncreaseOpacity)
+            updateToolOpacity(tool, value)
+            toolPreview.show(size = false)
+        }
+        InkAction.ToggleEraser -> tool = if (tool == StudioTool.Eraser) StudioTool.Brush else StudioTool.Eraser
     }
 }

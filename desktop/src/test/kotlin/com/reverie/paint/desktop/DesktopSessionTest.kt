@@ -1611,19 +1611,50 @@ class DesktopSessionTest {
         assertEquals(changed, (470..555).map { pixel(it, 230) })
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun opacityShortcutUsesFillOptionsAndCannotReachThroughAModalOrAnActiveStroke() {
+        fun adjust() = controller.key(KeyEvent(Key.LeftBracket, KeyEventType.KeyDown, isCtrlPressed = true))
+        event { session.create(32, 32, transparent = true) }
+        waitForIo()
+        edit {
+            state.tool = StudioTool.Fill
+            state.color = Color.Red
+            state.opacity = .35f
+            state.sampling.fill = state.sampling.fill.copy(opacity = .6)
+            controller.modal = Modal.New
+            assertFalse(adjust())
+            assertFalse(controller.key(KeyEvent(Key.PageDown, KeyEventType.KeyDown)))
+            controller.modal = null
+            assertTrue(adjust())
+            controller.key(KeyEvent(Key.LeftBracket, KeyEventType.KeyUp))
+            assertEquals(.5, state.sampling.fill.opacity, .00001)
+            assertEquals(.35f, state.opacity)
+            down(8f, 8f, 1f, state.tool)
+            assertFalse(adjust())
+            assertFalse(controller.key(KeyEvent(Key.PageDown, KeyEventType.KeyDown)))
+            up()
+        }
+        assertEquals(StudioTool.Fill, state.tool)
+        assertEquals(128, pixel(8, 8) ushr 24)
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(8, 8))
+        assertFalse(state.document.canUndo)
+    }
+
     @Test
     fun gradientFreezesShapeSpreadRampAndOpacityWhenPressed() {
         edit {
             state.tool = StudioTool.LinearGradient
             state.gradient = StudioGradient(
-                kind = 4, repeat = 2, reverse = true,
+                kind = 4, repeat = 2, reverse = true, opacity = .5f,
                 stops = listOf(
                     GradientColorStop(0f, Color.Red.toArgb()),
                     GradientColorStop(.75f, Color.Green.toArgb()),
                     GradientColorStop(1f, 0x800000ff.toInt()),
                 ),
             )
-            state.opacity = .5f
+            state.opacity = .25f
             down(100.5f, 100.5f, 1f, state.tool)
             state.gradient = StudioGradient(kind = 1)
             state.opacity = 1f

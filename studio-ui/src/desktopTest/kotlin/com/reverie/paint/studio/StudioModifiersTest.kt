@@ -7,11 +7,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import com.reverie.paint.model.ShortcutBehavior
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.model.workspace.RailFlow
 import kotlin.test.*
 
 class StudioModifiersTest {
@@ -104,6 +109,110 @@ class StudioModifiersTest {
         assertFalse(keyboard.accept(Key.Z, Command.Undo, 1500))
         keyboard.release(Key.Z, 1600)
         assertTrue(keyboard.accept(Key.Z, Command.Undo, 1700))
+    }
+
+    @Test fun opacityStepsAndToggleRespectRepeatTextAndDrawingGuards() {
+        state.opacity = .4f
+        state.tool = StudioTool.Fill
+        assertTrue(send(Key.LeftBracket, ctrl = true))
+        send(Key.CtrlLeft, release = true)
+        send(Key.LeftBracket, release = true)
+        assertEquals(.9, state.sampling.fill.opacity, .00001)
+        assertEquals(.4f, state.opacity)
+        assertTrue(state.toolPreview.visible)
+        assertTrue(send(Key.PageDown))
+        assertTrue(send(Key.PageDown))
+        assertEquals(StudioTool.Eraser, state.tool)
+        assertFalse(state.toolPreview.visible)
+        send(Key.PageDown, release = true)
+        assertTrue(send(Key.RightBracket, ctrl = true))
+        send(Key.RightBracket, release = true)
+        assertEquals(.5f, state.opacity, .00001f)
+        assertTrue(send(Key.PageDown))
+        send(Key.PageDown, release = true)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertFalse(send(Key.RightBracket, ctrl = true, drawing = true))
+        assertFalse(send(Key.PageDown, drawing = true))
+        keyboard.down(StudioTool.Hand)
+        assertFalse(keyboard.accept(Key.PageDown, InkAction.ToggleEraser))
+        keyboard.up()
+        state.editingText = true
+        assertFalse(send(Key.LeftBracket, ctrl = true))
+        assertFalse(send(Key.PageDown))
+        assertEquals(.5f, state.opacity, .00001f)
+        assertEquals(StudioTool.Brush, state.tool)
+        state.editingText = false
+        assertTrue(keyboard.accept(Key.LeftBracket, InkAction.DecreaseOpacity, 100))
+        assertFalse(keyboard.accept(Key.LeftBracket, InkAction.DecreaseOpacity, 149))
+        assertTrue(keyboard.accept(Key.LeftBracket, InkAction.DecreaseOpacity, 150))
+        state.cancelShortcutInput()
+        assertFalse(state.toolPreview.visible)
+    }
+
+    @Test fun opacityFollowsTheActiveToolAndIgnoresLateSamplesAfterSwitching() {
+        state.tool = StudioTool.RadialGradient
+        repeat(12) {
+            assertTrue(send(Key.LeftBracket, ctrl = true))
+            send(Key.LeftBracket, release = true)
+        }
+        assertEquals(.01f, state.gradient.opacity)
+        state.tool = StudioTool.LinearGradient
+        assertEquals(.01, state.toolOpacity, .00001)
+        state.tool = StudioTool.Fill
+        state.updateToolOpacity(StudioTool.RadialGradient, .7)
+        assertEquals(1.0, state.sampling.fill.opacity)
+        state.updateToolOpacity(StudioTool.Fill, 0.0)
+        assertEquals(0.0, state.toolOpacity)
+        state.tool = StudioTool.Brush
+        assertEquals(1.0, state.toolOpacity)
+        state.shortcuts = state.shortcuts.assign(InkAction.DecreaseOpacity, 0, "F6")
+        assertFalse(send(Key.LeftBracket, ctrl = true))
+        assertTrue(send(Key.F6))
+        assertEquals(.9f, state.opacity, .00001f)
+    }
+
+    @Test fun fillSliderPreviewsOnTheCanvasAndReleasesWithoutChangingBrushOpacity() {
+        state.tool = StudioTool.Fill
+        state.color = Color.Red
+        state.opacity = .3f
+        state.appearance.speed = UiAnimationSpeed.OFF
+        val rail = ImageComposeScene(400, 48) { StudioSliders(state, RailFlow(false, 1)) }
+        val overlay = ImageComposeScene(336, 336) { StudioToolPreviewOverlay(state) }
+        var time = 0L
+        fun render(): Color {
+            Snapshot.sendApplyNotifications()
+            rail.render(time).close()
+            val center = overlay.render(time).use { it.toComposeImageBitmap().toPixelMap()[168, 168] }
+            time += 16_000_000L
+            return center
+        }
+        fun pointer(type: PointerEventType, x: Float) {
+            rail.sendPointerEvent(
+                type, Offset(x, 24f), type = PointerType.Mouse,
+                buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
+                button = if (type == PointerEventType.Move) null else PointerButton.Primary,
+            )
+        }
+        try {
+            repeat(3) { render() }
+            pointer(PointerEventType.Press, 375f)
+            pointer(PointerEventType.Move, 295f)
+            repeat(3) { render() }
+            assertTrue(state.toolPreview.pinned)
+            assertFalse(state.toolPreview.size)
+            assertTrue(state.toolOpacity in 0.25..0.75)
+            assertEquals(.3f, state.opacity)
+            val swatch = render()
+            assertTrue(swatch.red > swatch.green && swatch.alpha == 1f)
+            pointer(PointerEventType.Release, 295f)
+            assertFalse(state.toolPreview.pinned)
+            state.cancelShortcutInput()
+            repeat(3) { render() }
+            assertEquals(0f, render().alpha)
+        } finally {
+            overlay.close()
+            rail.close()
+        }
     }
 
     @Test fun canvasDefersRestorationUntilPointerUpAndClearsCapturesWhenFocusIsLost() {

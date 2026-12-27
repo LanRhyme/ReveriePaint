@@ -80,6 +80,7 @@ fun StudioWorkspace(
                         }
                     }
                     StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden)
+                    StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
                 }
                 if (canvasOverlay != null) {
                     val style = state.style

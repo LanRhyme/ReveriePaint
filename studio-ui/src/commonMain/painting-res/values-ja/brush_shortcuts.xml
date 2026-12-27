@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_def_brush_opacity_inc">不透明度を上げる</string>
+    <string name="shortcut_def_brush_opacity_dec">不透明度を下げる</string>
+    <string name="shortcut_def_toggle_eraser">ブラシ / 消しゴムの切り替え</string>
+</resources>

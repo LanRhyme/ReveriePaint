@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_def_brush_opacity_inc">Increase Opacity</string>
+    <string name="shortcut_def_brush_opacity_dec">Decrease Opacity</string>
+    <string name="shortcut_def_toggle_eraser">Toggle Brush / Eraser</string>
+</resources>

@@ -45,6 +45,27 @@ class StudioShortcutsTest {
         assertEquals(saved, StudioShortcuts.decode(saved).encode())
     }
 
+    @Test fun brushControlsUseMobileIdsAndDoNotOverrideExistingCustomBindings() {
+        val defaults = StudioShortcuts.Default
+        assertEquals(InkAction.DecreaseOpacity, defaults.owner("Ctrl+["))
+        assertEquals(InkAction.IncreaseOpacity, defaults.owner("Ctrl+]"))
+        assertEquals(InkAction.ToggleEraser, defaults.owner("PageDown"))
+        val legacy = StudioShortcuts.decode("undo\tCtrl+[\nredo\tCtrl+]\ntool_brush\tPageDown")
+        assertEquals(Command.Undo, legacy.owner("Ctrl+["))
+        assertEquals(Command.Redo, legacy.owner("Ctrl+]"))
+        assertEquals(StudioTool.Brush, legacy.owner("PageDown"))
+        assertTrue(legacy.keys(InkAction.DecreaseOpacity).isEmpty())
+        val saved = StudioShortcuts.decode(legacy.encode())
+        assertEquals(legacy.encode(), saved.encode())
+        val custom = assertNotNull(defaults.merge("brush_opacity_inc\tF5\ntoggle_eraser\tF6"))
+        assertEquals(InkAction.IncreaseOpacity, custom.owner("F5"))
+        assertNull(custom.owner("Ctrl+]"))
+        assertEquals(InkAction.ToggleEraser, custom.owner("F6"))
+        assertNull(custom.owner("PageDown"))
+        val oneHand = StudioShortcuts.preset(com.reverie.paint.model.ShortcutPreset.ONE_HAND)
+        assertNull(oneHand.owner("Ctrl+["))
+    }
+
     @Test fun explicitTransferKeepsTheOtherKeyAndPersistsUnbinding() {
         val initial = StudioShortcuts.Default
         assertFailsWith<IllegalArgumentException> { initial.assign(StudioTool.Brush, 1, "Ctrl+Y") }

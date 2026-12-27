@@ -3,6 +3,9 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.input.key.*
 import com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION
+import com.reverie.paint.model.OPACITY_DECREASE_SHORTCUT
+import com.reverie.paint.model.OPACITY_INCREASE_SHORTCUT
+import com.reverie.paint.model.TOGGLE_ERASER_SHORTCUT
 import com.reverie.paint.model.ShortcutPreset
 import com.reverie.paint.model.bindings
 import com.reverie.paint.model.mergeShortcutScheme
@@ -28,9 +31,12 @@ internal enum class InkAction(
     Swap("swap_colors", Res.string.palette_swap, "X"),
     Smaller("brush_size_dec", Res.string.keys_smaller, "["),
     Larger("brush_size_inc", Res.string.keys_larger, "]"),
+    DecreaseOpacity("brush_opacity_dec", Res.string.shortcut_def_brush_opacity_dec, OPACITY_DECREASE_SHORTCUT),
+    IncreaseOpacity("brush_opacity_inc", Res.string.shortcut_def_brush_opacity_inc, OPACITY_INCREASE_SHORTCUT),
+    ToggleEraser("toggle_eraser", Res.string.shortcut_def_toggle_eraser, TOGGLE_ERASER_SHORTCUT),
     ;
 
-    override val defaults = listOf(key)
+    override val defaults = listOf(desktopShortcut(key))
 }
 
 /** The logical keys shared by recording and dispatch. Keep system, navigation and hold keys free. */
@@ -47,6 +53,7 @@ private val keyNames = buildMap {
     listOf(
         Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12,
     ).forEachIndexed { i, key -> put(key, "F${i + 1}") }
+    put(Key.PageDown, "PageDown")
     put(Key.LeftBracket, "[")
     put(Key.RightBracket, "]")
     put(Key.Delete, "Delete")
@@ -193,6 +200,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
             // Keep the other key of a two-key action (e.g. Ctrl+T) if only its new key is taken.
             val claimed = overrides.values.flatten().toSet()
             for (action in listOf(
+                InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser,
                 Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.Transform, Command.Crop,
                 StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
             )) {

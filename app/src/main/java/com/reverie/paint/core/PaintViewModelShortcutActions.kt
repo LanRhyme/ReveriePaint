@@ -55,11 +55,11 @@ private fun PaintViewModel.executeBrushShortcutAction(id: String, ephemeral: Boo
         }
 
         "brush_opacity_inc" -> {
-            updateToolOpacity((toolOpacity + 0.1).coerceAtMost(1.0))
+            updateToolOpacity(opacityTarget.stepped(toolOpacity, increase = true))
             triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY)
         }
         "brush_opacity_dec" -> {
-            updateToolOpacity((toolOpacity - 0.1).coerceAtLeast(0.01))
+            updateToolOpacity(opacityTarget.stepped(toolOpacity, increase = false))
             triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY)
         }
         "brush_flow_inc" -> updateBrushFlow((brushFlow + 0.1).coerceAtMost(1.0))

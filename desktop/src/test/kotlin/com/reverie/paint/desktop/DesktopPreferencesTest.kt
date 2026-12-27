@@ -433,7 +433,9 @@ class DesktopPreferencesTest {
         val state = StudioState()
         assertFalse(state.speedPressure)
         state.tool = StudioTool.LinearGradient
+        state.opacity = .2f
         state.gradient = StudioGradient(
+            opacity = .7f,
             kind = 3, repeat = 2, reverse = true,
             stops = listOf(GradientColorStop(.12345679f, -1), GradientColorStop(.9f, 0x00112233)),
         )
@@ -445,13 +447,15 @@ class DesktopPreferencesTest {
         val values = Properties().apply {
             setProperty("version", "1")
             setProperty("tool", "RadialGradient")
+            setProperty("opacity", ".45")
             setProperty("speed_pressure_influence", "NaN")
             setProperty("gradient_stops", "0.34:-1,0.15:-1")
         }
         file.writer().use { values.store(it, null) }
         DesktopPreferences(root).restore(loaded)
         assertEquals(StudioTool.RadialGradient, loaded.tool)
-        assertEquals(StudioGradient(kind = 1), loaded.gradient)
+        assertEquals(StudioGradient(kind = 1, opacity = .45f), loaded.gradient)
+        assertEquals(.45f, loaded.opacity)
         assertEquals(.7f, loaded.speedPressureInfluence)
         assertFalse(loaded.speedPressure)
         loaded.tool = StudioTool.LinearGradient

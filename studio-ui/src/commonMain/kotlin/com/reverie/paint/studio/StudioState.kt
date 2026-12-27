@@ -285,6 +285,7 @@ class StudioState {
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
     var shortcutBehavior by mutableStateOf(com.reverie.paint.model.ShortcutBehavior())
     internal val keyboard = StudioKeyboard(this)
+    internal val toolPreview = StudioToolPreview()
     var resourcePacks by mutableStateOf<List<ResourcePack>>(emptyList())
     var gradient by mutableStateOf(StudioGradient())
     var editingGradient by mutableStateOf(false)
@@ -299,6 +300,7 @@ class StudioState {
             if (value != selectedTool) {
                 if (value == StudioTool.Picker) sampling.previousTool = tool
                 selectionMove = null
+                toolPreview.clear()
                 lasso.clear()
             }
             selectedTool = value

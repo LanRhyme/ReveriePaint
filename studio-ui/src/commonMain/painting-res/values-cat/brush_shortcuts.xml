@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_def_brush_opacity_inc">不透明度提高</string>
+    <string name="shortcut_def_brush_opacity_dec">不透明度降低</string>
+    <string name="shortcut_def_toggle_eraser">画笔与橡皮切换</string>
+</resources>

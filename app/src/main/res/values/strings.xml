@@ -848,8 +848,6 @@
     <string name="shortcut_def_brush">Brush Tool</string>
     <string name="shortcut_def_brush_size_inc">Increase Brush Size</string>
     <string name="shortcut_def_brush_size_dec">Decrease Brush Size</string>
-    <string name="shortcut_def_brush_opacity_inc">Increase Opacity</string>
-    <string name="shortcut_def_brush_opacity_dec">Decrease Opacity</string>
     <string name="shortcut_def_eraser">Eraser Tool</string>
     <string name="shortcut_def_smudge">Smudge Tool</string>
     <string name="shortcut_def_color">Color Tool</string>
@@ -862,7 +860,6 @@
     <string name="shortcut_def_save_document">Save</string>
     <string name="shortcut_def_undo">Undo</string>
     <string name="shortcut_def_redo">Redo</string>
-    <string name="shortcut_def_toggle_eraser">Toggle Brush / Eraser</string>
     <string name="shortcut_def_toggle_last_tool">Toggle Last Tool</string>
     <string name="shortcut_def_deselect">Deselect</string>
     <string name="shortcut_def_select_rect">Rectangular Selection</string>

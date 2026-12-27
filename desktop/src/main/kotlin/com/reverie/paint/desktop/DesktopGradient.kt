@@ -24,7 +24,7 @@ internal class GradientStroke(state: StudioState, tool: StudioTool) {
         }
         repeat = config.repeat
         val stops = config.effectiveStops(state)
-        val opacity = state.opacity.coerceIn(0f, 1f)
+        val opacity = config.opacity.coerceIn(.01f, 1f)
         positions = FloatArray(stops.size)
         colors = IntArray(stops.size)
         for (i in stops.indices) {
@@ -37,6 +37,7 @@ internal class GradientStroke(state: StudioState, tool: StudioTool) {
 }
 
 internal fun Properties.storeGradient(config: StudioGradient) {
+    setProperty("grad_op", config.opacity.toString())
     setProperty("gradient_shape", config.kind.toString())
     setProperty("gradient_repeat", config.repeat.toString())
     setProperty("gradient_reversed", config.reverse.toString())
@@ -48,6 +49,9 @@ internal fun Properties.restoreGradient(tool: StudioTool): StudioGradient {
     val kind = saved?.takeIf { it in 0..4 } ?: if (tool == StudioTool.RadialGradient) 1 else 0
     return StudioGradient(
         kind = kind,
+        // Older desktops used the brush opacity for both tools.
+        opacity = (getProperty("grad_op") ?: getProperty("opacity"))?.toFloatOrNull()
+            ?.takeIf { it in .01f..1f } ?: 1f,
         repeat = getProperty("gradient_repeat")?.toIntOrNull()?.takeIf { it in 0..2 } ?: 0,
         reverse = getProperty("gradient_reversed")?.toBooleanStrictOrNull() ?: false,
         stops = restoreStops(getProperty("gradient_stops").orEmpty()),

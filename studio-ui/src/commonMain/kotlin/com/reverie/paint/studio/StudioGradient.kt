@@ -14,6 +14,7 @@ data class StudioGradient(
     val repeat: Int = 0,
     val reverse: Boolean = false,
     val stops: List<GradientColorStop> = emptyList(),
+    val opacity: Float = 1f,
 ) {
     companion object {
         const val MAX_STOPS = EditableGradient.MAX_STOPS

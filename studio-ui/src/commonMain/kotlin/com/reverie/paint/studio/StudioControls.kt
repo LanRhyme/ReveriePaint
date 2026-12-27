@@ -72,40 +72,61 @@ internal fun ActionIcon(
 fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = false) {
     val sliders = state.appearance.panels
     val orientation = if (flow.vertical) Orientation.Vertical else Orientation.Horizontal
-    val liquify = state.tool == StudioTool.Liquify
-    val shape = state.tool.shapeType != null
+    val owner = state.tool
+    val preview = state.toolPreview
+    val liquify = owner == StudioTool.Liquify
+    val shape = owner.shapeType != null
+    DisposableEffect(preview, owner) {
+        onDispose { if (preview.pinned) preview.release() }
+    }
     val limits = state.brushLimits
     val scale = remember(limits, shape) {
         if (shape) BrushSizeScale(1.0, 100.0) else BrushSizeScale(limits.minimum, limits.effectiveMaximum)
     }
     val size = if (shape) state.shapeOptions.strokeWidth else state.diameter
     val diameter: @Composable (Modifier) -> Unit = { modifier ->
-        RevoQuickSlider(
-            if (liquify) state.liquify.position else scale.fraction(size.toDouble()),
-            {
-                if (liquify) state.liquify = state.liquify.adjusted(it)
-                else if (shape) state.shapeOptions = state.shapeOptions.copy(strokeWidth = scale.size(it).toFloat())
-                else state.diameter = scale.size(it).toFloat()
-            },
-            stringResource(if (shape) Res.string.shape_stroke_width else Res.string.brush_size),
-            when {
-                liquify -> state.liquify.sizeText
-                shape -> state.shapeWidthText
-                else -> state.diameterText
-            }, modifier, orientation,
-            style = sliders.sliderStyle.revo(), tapered = true,
-        )
+        key(owner) {
+            RevoQuickSlider(
+                if (liquify) state.liquify.position else scale.fraction(size.toDouble()),
+                {
+                    if (owner == state.tool) {
+                        if (liquify) state.liquify = state.liquify.adjusted(it)
+                        else if (shape) {
+                            state.shapeOptions = state.shapeOptions.copy(strokeWidth = scale.size(it).toFloat())
+                        } else state.diameter = scale.size(it).toFloat()
+                        preview.show(size = true, pinned = true)
+                    }
+                },
+                stringResource(if (shape) Res.string.shape_stroke_width else Res.string.brush_size),
+                when {
+                    liquify -> state.liquify.sizeText
+                    shape -> state.shapeWidthText
+                    else -> state.diameterText
+                }, modifier = modifier, orientation = orientation, tooltip = {},
+                style = sliders.sliderStyle.revo(), tapered = true,
+                onInteractionEnd = { _, _ -> if (owner == state.tool && preview.size) preview.release() },
+            )
+        }
     }
     val opacity: @Composable (Modifier) -> Unit = { modifier ->
-        val value = if (liquify) state.liquify.strength else state.opacity
-        RevoQuickSlider(
-            value, {
-                if (liquify) state.liquify = state.liquify.copy(strength = it.coerceAtLeast(.05f))
-                else state.opacity = it.coerceAtLeast(.01f)
-            },
-            stringResource(if (liquify) Res.string.liquify_strength else Res.string.opacity),
-            "${(value * 100).roundToInt()}%", modifier, orientation, style = sliders.sliderStyle.revo(),
-        )
+        key(owner) {
+            val value = if (liquify) state.liquify.strength else state.toolOpacity.toFloat()
+            RevoQuickSlider(
+                value, {
+                    if (owner == state.tool) {
+                        if (liquify) state.liquify = state.liquify.copy(strength = it.coerceAtLeast(.05f))
+                        else {
+                            state.updateToolOpacity(owner, it.toDouble())
+                            preview.show(size = false, pinned = true)
+                        }
+                    }
+                },
+                stringResource(if (liquify) Res.string.liquify_strength else Res.string.opacity),
+                "${(value * 100).roundToInt()}%", modifier = modifier, orientation = orientation,
+                style = sliders.sliderStyle.revo(), tooltip = {},
+                onInteractionEnd = { _, _ -> if (owner == state.tool && !preview.size) preview.release() },
+            )
+        }
     }
     if (includeColor) {
         val length = sliders.sliderHeight.dp

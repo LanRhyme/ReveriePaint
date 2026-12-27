@@ -580,8 +580,6 @@
     <string name="shortcut_def_brush">画笔工具</string>
     <string name="shortcut_def_brush_size_inc">画笔变粗</string>
     <string name="shortcut_def_brush_size_dec">画笔变细</string>
-    <string name="shortcut_def_brush_opacity_inc">不透明度提高</string>
-    <string name="shortcut_def_brush_opacity_dec">不透明度降低</string>
     <string name="shortcut_def_eraser">橡皮工具</string>
     <string name="shortcut_def_smudge">涂抹工具</string>
     <string name="shortcut_def_color">颜色工具</string>
@@ -594,7 +592,6 @@
     <string name="shortcut_def_save_document">藏好</string>
     <string name="shortcut_def_undo">倒退一爪</string>
     <string name="shortcut_def_redo">重新抓一爪</string>
-    <string name="shortcut_def_toggle_eraser">画笔与橡皮切换</string>
     <string name="shortcut_def_toggle_last_tool">当前工具与上次工具互换</string>
     <string name="shortcut_def_deselect">不要这个选区</string>
     <string name="shortcut_def_select_rect">矩形选区</string>
