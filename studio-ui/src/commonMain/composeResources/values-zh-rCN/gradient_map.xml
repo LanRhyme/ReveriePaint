@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="gradient_preset_sunset_gold">日落暖金</string>
+    <string name="gradient_preset_cyber_neon">赛博霓虹</string>
+    <string name="gradient_preset_deep_sea_blue">深海幽蓝</string>
+    <string name="gradient_preset_vintage">复古怀旧</string>
+    <string name="gradient_preset_lava">烈焰熔岩</string>
+    <string name="gradient_preset_dreamy_purple">梦幻粉紫</string>
+    <string name="gradient_preset_forest_green">森系翠绿</string>
+    <string name="gradient_preset_bw_film">黑白胶片</string>
+    <string name="gradient_stop_pos_format">色标 %1$s</string>
+    <string name="gradient_tap_to_adjust_color">点击调色</string>
+    <string name="gradient_reverse_action">反转渐变</string>
+    <string name="gradient_reverse_btn">反转</string>
+    <string name="gradient_delete_stop">删除色标</string>
+    <string name="gradient_set_stop_color">设置色标颜色</string>
+    <string name="gradient_load_classic_presets">载入经典预设</string>
+    <string name="gradient_map_add_stop">添加色标</string>
+</resources>

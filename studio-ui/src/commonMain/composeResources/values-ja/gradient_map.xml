@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="gradient_preset_sunset_gold">サンセットゴールド</string>
+    <string name="gradient_preset_cyber_neon">サイバーネオン</string>
+    <string name="gradient_preset_deep_sea_blue">ディープシーブルー</string>
+    <string name="gradient_preset_vintage">ヴィンテージノスタルジア</string>
+    <string name="gradient_preset_lava">ファイアラバ</string>
+    <string name="gradient_preset_dreamy_purple">ドリーミーパープル</string>
+    <string name="gradient_preset_forest_green">フォレストグリーン</string>
+    <string name="gradient_preset_bw_film">モノクロフィルム</string>
+    <string name="gradient_stop_pos_format">分岐点 %1$s</string>
+    <string name="gradient_tap_to_adjust_color">タップして色を調整</string>
+    <string name="gradient_reverse_action">グラデーションを反転</string>
+    <string name="gradient_reverse_btn">反対</string>
+    <string name="gradient_delete_stop">グラデーションストップを削除</string>
+    <string name="gradient_set_stop_color">分岐点の色を設定</string>
+    <string name="gradient_load_classic_presets">クラシックプリセットを読み込む</string>
+    <string name="gradient_map_add_stop">分岐点を追加</string>
+</resources>

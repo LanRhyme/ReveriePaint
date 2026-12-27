@@ -1,0 +1,9 @@
+<resources>
+    <string name="curves_ch_blue">ブルー (B)</string>
+    <string name="curves_ch_green">グリーン (G)</string>
+    <string name="curves_ch_red">レッド (R)</string>
+    <string name="curves_delete_point">アンカーポイントを削除</string>
+    <string name="curves_hint">タップしてコントロールポイントを追加し、ドラッグで調整</string>
+    <string name="curves_in_out">入力: %1$d 出力: %2$d</string>
+    <string name="curves_reset_channel">チャンネルをリセット</string>
+</resources>

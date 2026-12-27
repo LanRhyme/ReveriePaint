@@ -149,19 +149,19 @@ class StudioToneSceneTest {
 
     @Test fun realCurveGesturesEditOnlyTheirChannelAndSupportPointRemovalAndReset() {
         Editor().use { ui ->
-            ui.click(Res.string.tones_red)
-            ui.dragCurve(Res.string.tones_red)
+            ui.click(Res.string.curves_ch_red)
+            ui.dragCurve(Res.string.curves_ch_red)
             val channels = assertIs<Curves>(ui.last.adjustment).channels
             assertEquals(listOf(2, 3, 2, 2), channels.map { it.size })
             val mapped = ui.last.table()[128]
             assertTrue((mapped shr 16 and 255) > 160)
             assertEquals(0x8080, mapped and 0xffff)
-            ui.click(Res.string.tones_remove)
+            ui.click(Res.string.curves_delete_point)
             assertEquals(StudioTone(), ui.last)
-            ui.click(Res.string.tones_blue)
-            ui.dragCurve(Res.string.tones_blue)
+            ui.click(Res.string.curves_ch_blue)
+            ui.dragCurve(Res.string.curves_ch_blue)
             assertTrue((ui.last.table()[128] and 255) > 160)
-            ui.click(Res.string.tones_reset_channel)
+            ui.click(Res.string.curves_reset_channel)
             assertEquals(StudioTone(), ui.last)
             ui.click(Res.string.cancel)
             assertTrue(ui.cancelled)
@@ -178,8 +178,12 @@ class StudioToneSceneTest {
         Editor(state = state).use { ui ->
             ui.choose(Res.string.tones_map)
             assertEquals(GradientMap(stops, true), ui.last.adjustment)
-            ui.click(Res.string.gradients_reverse)
+            ui.click(Res.string.gradient_reverse_action)
             assertEquals(GradientMap(stops, false), ui.last.adjustment)
+            ui.click(Res.string.gradient_preset_deep_sea_blue)
+            val mapped = GradientMap(gradientMapPresets[2].stops, false)
+            assertEquals(mapped, ui.last.adjustment)
+            assertTrue(state.editingText)
             assertSame(original, state.gradient)
             ui.choose(Res.string.tones_levels)
             ui.adjust(Res.string.tones_black, 67f)
@@ -187,7 +191,7 @@ class StudioToneSceneTest {
             ui.adjust(Res.string.tones_gamma, 1.3f)
             assertEquals(Levels(67f, 68f, 1.3f), ui.last.adjustment)
             ui.choose(Res.string.tones_map)
-            assertEquals(GradientMap(stops, false), ui.last.adjustment)
+            assertEquals(mapped, ui.last.adjustment)
             ui.click(Res.string.tones_reset)
             assertEquals(GradientMap(stops, true), ui.last.adjustment)
             assertSame(original, state.gradient)

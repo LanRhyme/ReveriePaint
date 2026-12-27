@@ -1,0 +1,9 @@
+<resources>
+    <string name="curves_ch_blue">蓝 (B)</string>
+    <string name="curves_ch_green">绿 (G)</string>
+    <string name="curves_ch_red">红 (R)</string>
+    <string name="curves_delete_point">拍飞点</string>
+    <string name="curves_hint">点一下加控制点，拖一拖调曲线</string>
+    <string name="curves_in_out">入: %1$d 出: %2$d</string>
+    <string name="curves_reset_channel">重置通道</string>
+</resources>

@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -169,7 +168,7 @@ private fun TonePreview(preview: ImageBitmap?, original: Boolean, compare: (Bool
 @Composable
 private fun ToneFields(adjustment: Adjustment, update: (Adjustment) -> Unit) {
     when (val a = adjustment) {
-        is Curves -> ToneCurves(a, update)
+        is Curves -> PaintingLayerCurves(a.channels) { update(a.copy(channels = it)) }
         is GradientMap -> ToneMap(a, update)
         is Levels -> {
             ToneSlider(Res.string.tones_black, a.black, 0f..254f) { update(a.copy(black = minOf(it, a.white - 1))) }
@@ -229,72 +228,5 @@ private fun ToneSlider(
 
 @Composable
 private fun ToneMap(map: GradientMap, update: (Adjustment) -> Unit) {
-    val ramp = remember(map.stops) {
-        Brush.horizontalGradient(*map.stops.map { it.position to Color(it.colorArgb) }.toTypedArray())
-    }
-    Box(
-        Modifier.fillMaxWidth().height(52.dp).clip(RevoTheme.current.smoothCardShape)
-            .background(rememberChecker()).graphicsLayer { scaleX = if (map.reverse) -1f else 1f }.background(ramp),
-    )
-    val label = stringResource(Res.string.gradients_reverse)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        RevoCheckbox(map.reverse, { update(map.copy(reverse = it)) }, Modifier.semantics { contentDescription = label })
-        Text(label, color = RevoTheme.colors.text, fontSize = 13.sp)
-    }
-    Text(stringResource(Res.string.tones_map_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
-}
-
-@Composable
-private fun ToneCurves(curves: Curves, update: (Adjustment) -> Unit) {
-    var channel by remember { mutableIntStateOf(0) }
-    val labels = listOf(
-        stringResource(Res.string.tones_rgb), stringResource(Res.string.tones_red),
-        stringResource(Res.string.tones_green), stringResource(Res.string.tones_blue),
-    )
-    RevoSegmentedBar(labels, channel, { channel = it })
-    key(channel) {
-        val points = curves.channels[channel]
-        var selected by remember { mutableIntStateOf(-1) }
-        fun replace(next: List<Offset>) {
-            update(curves.copy(channels = curves.channels.toMutableList().also { it[channel] = next }))
-        }
-        val colors = RevoTheme.colors
-        // Match the RGB plot colors in Android's layer curve editor.
-        val inks = listOf(colors.accent, Color(0xFFFF5252), Color(0xFF4CAF50), Color(0xFF448AFF))
-        val refs = mutableListOf<RevoCurveReference>()
-        for (i in 0..3) {
-            if (i == channel) continue
-            val spline = remember(curves.channels[i]) { SteffenSpline(curves.channels[i]) }
-            val ink = inks[i].copy(alpha = if (i == 0) .25f else .35f)
-            refs += RevoCurveReference(ink) { spline.evaluate(it * 255f) / 255f }
-        }
-        val spline = remember(points) { SteffenSpline(points) }
-        val title = labels[channel]
-        RevoCurveEditor(
-            points = remember(points) { points.map { it / 255f } },
-            onPointsChange = { next -> replace(next.map { it * 255f }) },
-            modifier = Modifier.fillMaxWidth().height(212.dp).clip(RevoTheme.current.smoothCardShape)
-                .background(colors.panelHi).semantics { contentDescription = title },
-            style = RevoCurveStyle.Tone, color = inks[channel],
-            selectedIndex = selected, onSelectionChange = { selected = it },
-            evaluate = { spline.evaluate(it * 255f) / 255f }, references = refs,
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val point = points.getOrNull(selected)
-            val text = if (point == null) stringResource(Res.string.tones_curve_hint)
-            else stringResource(Res.string.tones_point, point.x.roundToInt(), point.y.roundToInt())
-            Text(text, Modifier.weight(1f), color = colors.subText, fontSize = 12.sp)
-            ActionIcon(
-                Icons.Rounded.DeleteOutline, stringResource(Res.string.tones_remove),
-                enabled = selected in 1 until points.lastIndex,
-            ) {
-                replace(points.filterIndexed { i, _ -> i != selected })
-                selected = -1
-            }
-            ActionIcon(Icons.Rounded.Refresh, stringResource(Res.string.tones_reset_channel)) {
-                replace(identityCurve)
-                selected = -1
-            }
-        }
-    }
+    PaintingGradientMap(map.stops, map.reverse) { stops, reversed -> update(GradientMap(stops, reversed)) }
 }

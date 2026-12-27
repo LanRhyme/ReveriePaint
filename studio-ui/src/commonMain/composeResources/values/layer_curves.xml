@@ -1,0 +1,9 @@
+<resources>
+    <string name="curves_ch_blue">Blue (B)</string>
+    <string name="curves_ch_green">Green (G)</string>
+    <string name="curves_ch_red">Red (R)</string>
+    <string name="curves_delete_point">Delete Point</string>
+    <string name="curves_hint">Tap to add control points, drag to adjust smoothly</string>
+    <string name="curves_in_out">In: %1$d Out: %2$d</string>
+    <string name="curves_reset_channel">Reset Channel</string>
+</resources>

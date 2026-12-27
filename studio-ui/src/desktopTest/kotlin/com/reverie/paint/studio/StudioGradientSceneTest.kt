@@ -12,6 +12,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.reverie.paint.model.EditableGradient
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
@@ -20,7 +21,7 @@ import org.jetbrains.compose.resources.getString
 import kotlin.test.*
 
 class StudioGradientSceneTest {
-    private class Editor(width: Int = 930, height: Int = 1120) : AutoCloseable {
+    private class Editor(width: Int = 930, height: Int = 1120, mapOnly: Boolean = false) : AutoCloseable {
         val state = StudioState()
         var open by mutableStateOf(true)
         var imported = false
@@ -29,7 +30,14 @@ class StudioGradientSceneTest {
         private var time = 0L
         private val scene = ImageComposeScene(width, height, Density(1.5f)) {
             shape = state.gradient.title()
-            if (open) StudioGradientDialog(state, { open = false }, { imported = true }, { exported = it })
+            if (mapOnly) {
+                PaintingGradientMap(state.gradient.stops, state.gradient.reverse) { stops, reverse ->
+                    assertTrue(EditableGradient.validStops(stops))
+                    state.gradient = StudioGradient(stops = stops, reverse = reverse)
+                }
+            } else if (open) {
+                StudioGradientDialog(state, { open = false }, { imported = true }, { exported = it })
+            }
         }
 
         init { render(32) }
@@ -88,6 +96,76 @@ class StudioGradientSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun mapUsesClassicPalettesAndAllowsInsertingMovingAndDeletingReversedStops() {
+        Editor(348, 880, mapOnly = true).use { ui ->
+            assertTrue(ui.state.gradient.stops.isEmpty())
+            assertEquals(8, gradientMapPresets.size)
+            gradientMapPresets.forEach { preset ->
+                ui.click(preset.name)
+                assertEquals(preset.stops, ui.state.gradient.stops)
+            }
+            val film = ui.state.gradient.stops
+            ui.click(Res.string.gradient_reverse_action)
+            assertTrue(ui.state.gradient.reverse)
+            ui.insertAt(.75f)
+            assertEquals(4, ui.state.gradient.stops.size)
+            assertEquals(.25f, ui.state.gradient.stops[1].position, .004f)
+            ui.adjust(Res.string.gradients_position, .9f)
+            assertTrue(ui.state.gradient.stops[1].position < film[1].position)
+            ui.click(Res.string.gradient_delete_stop)
+            assertEquals(film, ui.state.gradient.stops)
+            ui.click(Res.string.gradient_delete_stop)
+            assertEquals(2, ui.state.gradient.stops.size)
+            assertTrue(SemanticsProperties.Disabled in ui.control(Res.string.gradient_delete_stop).config)
+        }
+    }
+
+    @Test fun mapStopColorRequiresValidHexAndOnlyCommitsAfterConfirmation() {
+        Editor(mapOnly = true).use { ui ->
+            val stops = listOf(GradientColorStop(.1f, 0x80202020.toInt()), GradientColorStop(.8f, -1))
+            ui.state.gradient = StudioGradient(stops = stops)
+            ui.render()
+            ui.click(Res.string.gradient_map_add_stop)
+            val initial = ui.state.gradient
+            assertEquals(.45f, initial.stops[1].position, .001f)
+            assertEquals(0xc0909090.toInt(), initial.stops[1].colorArgb)
+            ui.click(Res.string.gradient_set_stop_color)
+            val input = ui.find { SemanticsActions.SetText in it }
+            fun type(value: String) {
+                assertTrue(input.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
+                ui.render()
+            }
+            type("-01234")
+            assertTrue(SemanticsProperties.Disabled in ui.control(Res.string.confirm).config)
+            type("#7A0102")
+            ui.adjust(Res.string.opacity, .5f)
+            assertEquals(initial, ui.state.gradient)
+            ui.click(Res.string.confirm)
+            assertEquals(0x807A0102.toInt(), ui.state.gradient.stops[1].colorArgb)
+            assertEquals(stops.first(), ui.state.gradient.stops.first())
+            assertEquals(stops.last(), ui.state.gradient.stops.last())
+            ui.click(Res.string.gradient_set_stop_color)
+            ui.adjust(Res.string.opacity, .9f)
+            ui.click(Res.string.common_cancel)
+            assertEquals(0x807A0102.toInt(), ui.state.gradient.stops[1].colorArgb)
+        }
+    }
+
+    @Test fun mapKeepsTheLimitAndNeverPublishesAnInvalidRamp() {
+        Editor(mapOnly = true).use { ui ->
+            val full = List(EditableGradient.MAX_STOPS) { GradientColorStop(it / 63f, -1) }
+            ui.state.gradient = StudioGradient(stops = full)
+            ui.render()
+            assertTrue(SemanticsProperties.Disabled in ui.control(Res.string.gradient_map_add_stop).config)
+            ui.insertAt(.2f)
+            assertEquals(full, ui.state.gradient.stops)
+            ui.state.gradient = StudioGradient(stops = listOf(GradientColorStop(Float.NaN, 0)))
+            ui.render()
+            ui.click(Res.string.gradient_reverse_action)
+            assertEquals(gradientMapPresets.first().stops, ui.state.gradient.stops)
+        }
     }
 
     @Test fun shapeAndRepeatAreIndependentAndAngularRampsDisableRepeat() {
