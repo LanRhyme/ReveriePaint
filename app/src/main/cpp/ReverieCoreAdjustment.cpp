@@ -119,8 +119,7 @@ private:
     void refresh()
     {
         if (m_image) {
-            m_image->refreshGraphAsync();
-            m_image->waitForDone();
+            reverie::refreshAdjustmentProjection(*m_image);
         }
     }
 
@@ -205,11 +204,7 @@ bool ReverieCore::setAdjustmentLayerConfig(int index, int filterType,
         return true;
     }
     if (m_document) {
-        m_document->refreshGraphAsync();
-        // 锁住 (对称笔画撤销宏) 时只入队不等, 否则卡死 (见 RenderLockGate.h)。
-        if (reverie::mayWaitForImage(m_document->locked())) {
-            m_document->waitForDone();
-        }
+        reverie::refreshAdjustmentProjection(*m_document);
     }
     syncLayersFromImage();
     markDirty();

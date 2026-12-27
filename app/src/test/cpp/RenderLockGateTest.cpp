@@ -89,6 +89,9 @@ struct FakeScheduler {
 struct FakeImage {
     FakeScheduler sched;
     int lockCount = 0;
+    int waits = 0;
+    void refreshGraphAsync() { ++sched.queued; }
+    void waitForDone() { ++waits; sched.waitForDone(); }
     bool locked() const { return lockCount != 0; }
     void barrierLock() { if (!locked()) sched.barrierLock(); ++lockCount; }
     void unlock() { if (--lockCount == 0) sched.unlock(); }
@@ -176,6 +179,19 @@ int main()
         img.sched.queued += 2;              // setDirty, refreshGraphAsync
         check(mayWaitForImage(img.locked()) && img.sched.waitForDone(),
               "cancel: recomposite after endMacro -> waitForDone completes");
+    }
+
+    {
+        FakeImage img;
+        reverie::refreshAdjustmentProjection(img);
+        check(img.waits == 1 && img.sched.dispatched == 1, "adjustment: direct commit drains projection");
+        img.barrierLock();
+        img.barrierLock();
+        reverie::refreshAdjustmentProjection(img);
+        img.unlock();
+        check(img.waits == 1 && img.sched.queued == 1, "adjustment: replay under a macro never waits");
+        img.unlock();
+        check(img.sched.queued == 0 && img.sched.dispatched == 2, "adjustment: outer unlock runs the update");
     }
 
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);

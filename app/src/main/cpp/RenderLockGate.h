@@ -60,6 +60,17 @@ inline bool mayWaitForImage(bool imageLocked)
     return !imageLocked;
 }
 
+// 调整层直接提交时同步刷新。回放命令在图像屏障内执行，只能入队，
+// 由 replayHistoryCommand 在最外层解锁后等待合成。
+template <typename Image>
+inline void refreshAdjustmentProjection(Image &image)
+{
+    image.refreshGraphAsync();
+    if (mayWaitForImage(image.locked())) {
+        image.waitForDone();
+    }
+}
+
 } // namespace reverie
 
 #endif // REVERIE_RENDER_LOCK_GATE_H
