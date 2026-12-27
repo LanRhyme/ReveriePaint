@@ -125,9 +125,8 @@ fun PaintingMaskTip(
                     .padding(2.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                PaintingCheckerboard(
+                BrushAssetCheckerboard(
                     Modifier.fillMaxSize().clip(RevoSmoothCornerShape(RevoTheme.corners.sm)),
-                    RevoTheme.colors.panel, RevoTheme.colors.panelHi,
                 )
                 if (filename.isBlank()) GeneratedMaskTip(shape.value) else thumbnail()
             }

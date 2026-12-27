@@ -2,8 +2,8 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.files.readImage
 import com.reverie.paint.desktop.files.thumbnail

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +79,16 @@ fun brushPatternItems(builtins: List<String>, custom: Map<String, String>): List
     for (file in builtins.sorted()) {
         if (supported(file) && seen.add(file)) add(BrushPatternItem(file))
     }
+}
+
+/** Keep black ink and white cutouts visible on transparent tips in both themes. */
+@Composable
+internal fun BrushAssetCheckerboard(modifier: Modifier) {
+    val colors = RevoTheme.colors
+    PaintingCheckerboard(
+        modifier, colors.text.copy(alpha = .36f).compositeOver(colors.panel),
+        colors.text.copy(alpha = .46f).compositeOver(colors.panel), gridSize = 8.dp,
+    )
 }
 
 @Composable
@@ -243,7 +254,7 @@ internal fun PaintingPatternGrid(
                         .clip(RevoSmoothCornerShape(RevoTheme.corners.sm)).background(colors.panel),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PaintingCheckerboard(Modifier.fillMaxSize(), colors.panel, colors.panelHi)
+                    BrushAssetCheckerboard(Modifier.fillMaxSize())
                     thumbnail(item)
                 }
                 Text(

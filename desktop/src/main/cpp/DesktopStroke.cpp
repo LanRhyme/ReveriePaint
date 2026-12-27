@@ -347,7 +347,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
 // Only the session's engine thread enters this method. No operation changes the active
 // surface, so autosaving and reading the original document remain safe between input batches.
 int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
-                           int brush, Pixel ink, float size, float flow, float angle, float spacing,
+                           int brush, Pixel ink, float size, [[maybe_unused]] float flow, float angle, float spacing,
                            int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
                            const SampledTip &stamp, int64_t surfaceKey)
 {

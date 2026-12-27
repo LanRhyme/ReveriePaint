@@ -170,9 +170,8 @@ fun PaintingBrushTip(
                                 .padding(3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            PaintingCheckerboard(
+                            BrushAssetCheckerboard(
                                 Modifier.fillMaxSize().clip(RevoSmoothCornerShape(RevoTheme.corners.sm)),
-                                colors.panel, colors.panelHi,
                             )
                             thumbnail()
                         }
