@@ -115,7 +115,8 @@ class LayerTransformTest {
         assertTrue(Core.setSelection(1, 0, 1, 1))
         assertTrue(transform(tx = .5f))
         assertContentEquals(intArrayOf(green, 0x80ff0000.toInt(), 0xff80007f.toInt(), 0), pixels())
-        assertEquals(SelectionRect(1, 0, 2, 1), Core.info().selection)
+        assertTrue(Core.saveSelection("a", "Half"))
+        assertContentEquals(byteArrayOf(0, -128, -128, 0), Core.storedSelectionMask("a"))
         open(2, 2, intArrayOf(red, 0, 0, 0))
         assertTrue(Core.setSelection(0, 0, 1, 1))
         assertTrue(transform(.5f, .5f))
@@ -143,7 +144,8 @@ class LayerTransformTest {
         val alpha = pixels().map { it ushr 24 }
         assertEquals(listOf(0, 11, 0, 11, 211, 11, 0, 11, 0), alpha)
         assertEquals(255, alpha.sum())
-        assertEquals(SelectionRect(0, 0, 3, 3), Core.info().selection)
+        assertTrue(Core.saveSelection("a", "Rotated"))
+        assertContentEquals(alpha.map { it.toByte() }.toByteArray(), Core.storedSelectionMask("a"))
     }
 
     @Test
@@ -202,7 +204,7 @@ class LayerTransformTest {
             assertTrue(pixels().all { it == red })
         }
         assertTrue(transform(-2.75f, -2.75f, angle = 45f, nearest = true))
-        assertEquals(SelectionRect(0, 0, 2, 2), Core.info().selection)
+        assertEquals(SelectionRect(0, 0, 1, 1), Core.info().selection)
         assertContentEquals(IntArray(16) { if (it == 0) red else 0 }, pixels())
     }
 

@@ -8,7 +8,8 @@ namespace {
 bool sameCoverage(const SelectionRegion &a, const SelectionRegion &b)
 {
     if (a.x != b.x || a.y != b.y || a.w != b.w || a.h != b.h) return false;
-    return a.shape == b.shape || (a.shape && b.shape && a.shape->bits == b.shape->bits);
+    return a.shape == b.shape || (a.shape && b.shape && a.shape->bits == b.shape->bits &&
+                                   a.shape->alpha == b.shape->alpha);
 }
 
 size_t snapshotBytes(const Document &doc, const Document &other)
@@ -21,7 +22,7 @@ size_t snapshotBytes(const Document &doc, const Document &other)
         if (!shape) continue;
         const auto *peer = other.findSelection(item.id);
         if (peer && peer->region.shape == shape) continue;
-        cost += shape->bits.size() * sizeof(uint64_t) + shape->outline.size() * sizeof(int32_t);
+        cost += shape->bytes();
     }
     return cost;
 }
@@ -62,7 +63,7 @@ void StoredSelection::maskRow(int width, int y, uint8_t *out) const
     std::fill_n(out, width, 0);
     if (y < region.y || y >= region.y + region.h) return;
     for (int x = region.x; x < region.x + region.w; ++x) {
-        if (region.contains(x, y)) out[x] = 255;
+        out[x] = region.coverage(x, y);
     }
 }
 
@@ -73,7 +74,8 @@ void StoredSelection::thumbnail(int width, int height, uint32_t *out) const
     for (int y = 0; y < side; ++y) {
         for (int x = 0; x < side; ++x) {
             const uint32_t background = ((x / 6) ^ (y / 6)) & 1 ? 0xff2a2d32u : 0xff222428u;
-            out[y * side + x] = region.contains(x * width / side, y * height / side) ? 0xffd8d2c6u : background;
+            const auto value = region.coverage(x * width / side, y * height / side);
+            out[y * side + x] = value > 127 ? 0xffd8d2c6u : background;
         }
     }
 }

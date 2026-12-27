@@ -182,14 +182,14 @@ void DesktopRaster::commitResize(Document next)
 
 bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 {
-    if (painting() || m_current.selection.shape || !validDimensions(width, height, m_current.planeCount())) return false;
+    if (painting() || !validDimensions(width, height, m_current.planeCount())) return false;
     if (m_current.width == width && m_current.height == height) return true;
     auto next = m_current;
     next.width = width;
     next.height = height;
-    // Named masks are binary. Preserve hard edges even when the painting is resampled smoothly.
+    // Keep the sampled mask value exact even when the painting is resampled smoothly.
     if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
-        return mask.contains(nearestCenter(x, m_current.width, width), nearestCenter(y, m_current.height, height));
+        return mask.coverage(nearestCenter(x, m_current.width, width), nearestCenter(y, m_current.height, height));
     })) return false;
     if (nearest) {
         for (auto &layer : next.layers) {
@@ -205,7 +205,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     }
     // Retain every pixel touched by the old selection, including subpixel edges.
     const auto rect = m_current.selection;
-    if (!dirtyRectEmpty(rect)) {
+    if (!dirtyRectEmpty(rect) && !rect.shape) {
         const int left = rect.x * width / m_current.width;
         const int top = rect.y * height / m_current.height;
         const int right = ((rect.x + rect.w) * width + m_current.width - 1) / m_current.width;
@@ -219,7 +219,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY)
 {
     // Require overlap before performing any arithmetic on untrusted offsets.
-    if (painting() || m_current.selection.shape || !validDimensions(width, height, m_current.planeCount()) ||
+    if (painting() || !validDimensions(width, height, m_current.planeCount()) ||
         offsetX <= -m_current.width || offsetX >= width || offsetY <= -m_current.height || offsetY >= height) {
         return false;
     }
@@ -228,9 +228,8 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     next.width = width;
     next.height = height;
     if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
-        return mask.contains(x - offsetX, y - offsetY);
+        return mask.coverage(x - offsetX, y - offsetY);
     })) return false;
-    next.selection = translateAndClip(m_current.selection, width, height, offsetX, offsetY);
     const DirtyRect old{0, 0, m_current.width, m_current.height};
     const auto overlap = translateAndClip(old, width, height, offsetX, offsetY);
     Pixel input[MaxSide], output[MaxSide];

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopRaster.h"
+#include "DesktopSelectionBlend.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +11,10 @@ void clearRect(Raster &image, const SelectionRegion &rect)
 {
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            if (rect.contains(x, y) && image.pixel(x, y)) image.setPixel(x, y, 0);
+            const auto amount = rect.coverage(x, y);
+            if (!amount) continue;
+            const auto pixel = image.pixel(x, y);
+            if (pixel) image.setPixel(x, y, selectionBlend(pixel, 0, amount));
         }
     }
 }
@@ -21,15 +25,23 @@ bool traceContours(const SelectionRegion &region, std::vector<int32_t> &outline)
 {
     const int stride = region.w + 1;
     std::vector<uint8_t> edges(stride * (region.h + 1));
-    for (int y = 0; y < region.h; ++y) {
-        for (int x = 0; x < region.w; ++x) {
-            const int col = region.x + x, row = region.y + y;
-            if (!region.contains(col, row)) continue;
+    // A crossing changes the winding. Check one coverage value per pixel, including an
+    // empty sentinel row and column to close the right and bottom sides of the mask.
+    std::vector<uint8_t> above(stride);
+    for (int y = 0; y <= region.h; ++y) {
+        bool left = false;
+        for (int x = 0; x <= region.w; ++x) {
+            const bool inside = region.contains(region.x + x, region.y + y);
             const int at = stride * y + x;
-            if (!region.contains(col, row - 1)) edges[at] |= 1;
-            if (!region.contains(col + 1, row)) edges[at + 1] |= 2;
-            if (!region.contains(col, row + 1)) edges[at + stride + 1] |= 4;
-            if (!region.contains(col - 1, row)) edges[at + stride] |= 8;
+            if (inside != left) {
+                if (inside) edges[at + stride] |= 8;
+                else edges[at] |= 2;
+            }
+            if (inside != above[x]) {
+                if (inside) edges[at] |= 1;
+                else edges[at + 1] |= 4;
+            }
+            above[x] = left = inside;
         }
     }
     auto add = [&](int x, int y) {
@@ -64,11 +76,13 @@ template<class Selected>
 bool buildMask(SelectionRegion &current, int x0, int y0, int x1, int y1, Selected selected, bool changed = true)
 {
     int left = x1, top = y1, right = x0, bottom = y0, count = 0;
+    bool soft = false;
     for (int y = y0; y < y1; ++y) {
         for (int x = x0; x < x1; ++x) {
-            const bool covered = selected(x, y);
-            if (!changed && covered != current.contains(x, y)) changed = true;
-            if (!covered) continue;
+            const uint8_t value = selected(x, y);
+            if (!changed && value != current.coverage(x, y)) changed = true;
+            if (!value) continue;
+            soft |= value != 255;
             left = std::min(left, x);
             top = std::min(top, y);
             right = std::max(right, x + 1);
@@ -82,12 +96,16 @@ bool buildMask(SelectionRegion &current, int x0, int y0, int x1, int y1, Selecte
         return true;
     }
     SelectionRegion result(left, top, right - left, bottom - top);
-    if (count != result.w * result.h) {
+    if (soft || count != result.w * result.h) {
         auto shape = std::make_shared<SelectionShape>();
-        shape->bits.resize((result.w * result.h + 63) / 64);
+        if (soft) shape->alpha.resize(result.w * result.h);
+        else shape->bits.resize((result.w * result.h + 63) / 64);
         for (int y = top; y < bottom; ++y) {
             for (int x = left; x < right; ++x) {
-                if (selected(x, y)) shape->include((y - top) * result.w + x - left);
+                const int at = (y - top) * result.w + x - left;
+                const uint8_t value = selected(x, y);
+                if (soft) shape->alpha[at] = value;
+                else if (value) shape->include(at);
             }
         }
         result.shape = shape;
@@ -109,10 +127,15 @@ bool combine(SelectionRegion &current, const SelectionRegion &incoming, int mode
         if (mode == Replace || mode == Add) current = incoming;
         return true;
     }
-    const auto selected = [&](int x, int y) {
-        const bool in = incoming.contains(x, y);
-        if (mode == Add) return in || current.contains(x, y);
-        return current.contains(x, y) && (mode == Intersect ? in : !in);
+    if (dirtyRectEmpty(incoming)) {
+        if (mode == Intersect) current = {};
+        return true;
+    }
+    const auto selected = [&](int x, int y) -> uint8_t {
+        const auto a = current.coverage(x, y), b = incoming.coverage(x, y);
+        if (mode == Add) return std::max(a, b);
+        if (mode == Intersect) return std::min(a, b);
+        return PixelAlpha::premultiply(a, 255 - b);
     };
     int x0 = current.x, y0 = current.y, x1 = x0 + current.w, y1 = y0 + current.h;
     if (mode == Add) {
@@ -134,35 +157,59 @@ bool combine(SelectionRegion &current, const SelectionRegion &incoming, int mode
 }
 } // namespace
 
-bool StoredSelection::importMask(int width, int height, const uint8_t *pixels)
+bool SelectionRegion::merge(const SelectionRegion &incoming, int mode)
 {
-    if (!pixels || !validDimensions(width, height, 1)) return false;
-    const auto end = pixels + width * height;
-    if (std::any_of(pixels, end, [](uint8_t v) { return v != 0 && v != 255; })) return false;
-    return buildMask(region, 0, 0, width, height, [&](int x, int y) {
-        return pixels[y * width + x] != 0;
-    }) && !dirtyRectEmpty(region);
+    return combine(*this, incoming, mode);
 }
 
-bool Document::mapSelections(const std::function<bool(const SelectionRegion &, int, int)> &selected)
+bool DesktopRaster::applySelection(const SelectionRegion &incoming, int mode)
 {
-    if (!selections) return true;
-    if (!validDimensions(width, height, int(selections->size()))) return false;
-    auto mapped = std::make_shared<StoredSelections>(*selections);
+    if (painting() || !m_current.selection.merge(incoming, mode)) return false;
+    resetSelectionModifiers();
+    return true;
+}
+
+bool SelectionRegion::assignMask(int left, int top, int width, int height, const uint8_t *pixels)
+{
+    if (!pixels || !validDimensions(width, height, 1) ||
+        left < 0 || top < 0 || left > MaxSide - width || top > MaxSide - height) return false;
+    SelectionRegion result;
+    if (!buildMask(result, left, top, left + width, top + height, [&](int col, int row) {
+        return pixels[(row - top) * width + col - left];
+    }) || dirtyRectEmpty(result)) return false;
+    *this = std::move(result);
+    return true;
+}
+
+bool StoredSelection::importMask(int width, int height, const uint8_t *pixels)
+{
+    return region.assignMask(0, 0, width, height, pixels);
+}
+
+bool Document::mapSelections(const std::function<uint8_t(const SelectionRegion &, int, int)> &selected)
+{
+    if (selections && !validDimensions(width, height, int(selections->size()))) return false;
     bool changed = false;
-    for (auto &item : *mapped) {
+    const auto map = [&](SelectionRegion &old) {
         // Preserve exact curves and the thumbnail cache when a symmetric mask maps onto itself.
-        auto &old = item.region;
         auto result = old;
         const bool clipped = old.x + old.w > width || old.y + old.h > height;
         if (!buildMask(result, 0, 0, width, height, [&](int x, int y) {
             return selected(old, x, y);
-        }, clipped) || dirtyRectEmpty(result)) return false;
+        }, clipped)) return false;
         if (result.x != old.x || result.y != old.y || result.w != old.w || result.h != old.h ||
             result.shape != old.shape) {
             old = std::move(result);
             changed = true;
         }
+        return true;
+    };
+    if (!dirtyRectEmpty(selection) && !map(selection)) return false;
+    if (!selections) return true;
+    auto mapped = std::make_shared<StoredSelections>(*selections);
+    changed = false;
+    for (auto &item : *mapped) {
+        if (!map(item.region) || dirtyRectEmpty(item.region)) return false;
     }
     if (changed) selections = std::move(mapped);
     return true;
@@ -194,7 +241,7 @@ bool DesktopRaster::commitSelections(StoredSelections items)
 bool DesktopRaster::loadSelection(const std::u16string &id, int mode)
 {
     const auto *item = m_current.findSelection(id);
-    return !painting() && item && combine(m_current.selection, item->region, mode);
+    return item && applySelection(item->region, mode);
 }
 
 DirtyRect DesktopRaster::editBounds() const
@@ -207,7 +254,7 @@ bool DesktopRaster::setSelection(int x, int y, int width, int height, int mode)
 {
     if (painting() || x < 0 || y < 0 || width < 1 || height < 1 ||
         x > m_current.width - width || y > m_current.height - height) return false;
-    return combine(m_current.selection, {x, y, width, height}, mode);
+    return applySelection({x, y, width, height}, mode);
 }
 
 bool DesktopRaster::selectEllipse(int x, int y, int width, int height, int mode)
@@ -228,7 +275,7 @@ bool DesktopRaster::selectEllipse(int x, int y, int width, int height, int mode)
         }
     }
     region.shape = std::move(shape);
-    return combine(m_current.selection, region, mode);
+    return applySelection(region, mode);
 }
 
 bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
@@ -276,7 +323,7 @@ bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
     if (!covered) return false;
     shape->outline = std::move(points);
     region.shape = std::move(shape);
-    return combine(m_current.selection, region, mode);
+    return applySelection(region, mode);
 }
 
 bool DesktopRaster::invertSelection()
@@ -284,15 +331,13 @@ bool DesktopRaster::invertSelection()
     if (painting() || m_current.layers.empty()) return false;
     SelectionRegion inverse(0, 0, m_current.width, m_current.height);
     if (!dirtyRectEmpty(m_current.selection) && !combine(inverse, m_current.selection, Subtract)) return false;
-    m_current.selection = std::move(inverse);
-    return true;
+    return applySelection(inverse, Replace);
 }
 
 bool DesktopRaster::deselect()
 {
     if (painting() || m_current.layers.empty()) return false;
-    m_current.selection = {};
-    return true;
+    return applySelection({}, Replace);
 }
 
 bool DesktopRaster::clearLayer()
@@ -309,7 +354,8 @@ bool DesktopRaster::clearLayer()
             for (int y = rect.y; y < rect.y + rect.h; ++y) {
                 if (!rect.shape) out->fillSpan(rect.x, rect.x + rect.w, y, 0xffffffffu);
                 else for (int x = rect.x; x < rect.x + rect.w; ++x) {
-                    if (rect.contains(x, y)) out->setPixel(x, y, 0xffffffffu);
+                    const auto amount = rect.coverage(x, y);
+                    if (amount) out->setPixel(x, y, selectionBlend(out->pixel(x, y), 0xffffffffu, amount));
                 }
             }
         } else {
@@ -332,11 +378,13 @@ bool DesktopRaster::copySelectionToNewLayer(bool cut, std::u16string name)
     bool copied = false;
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            if (!rect.contains(x, y)) continue;
+            const auto amount = rect.coverage(x, y);
+            if (!amount) continue;
             const auto pixel = layer.image->pixel(x, y);
-            if (!(pixel >> 24)) continue;
-            image->setPixel(x, y, pixel);
-            if (cut) afterCut->setPixel(x, y, 0);
+            const auto part = selectionBlend(0, pixel, amount);
+            if (!(part >> 24)) continue;
+            image->setPixel(x, y, part);
+            if (cut) afterCut->setPixel(x, y, selectionBlend(pixel, 0, amount));
             copied = true;
         }
     }
@@ -360,8 +408,9 @@ bool DesktopRaster::moveSelection(int dx, int dy, bool copy)
     if (!copy) clearRect(*out, rect);
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            if (!rect.contains(x, y)) continue;
-            const auto src = source.pixel(x, y);
+            const auto amount = rect.coverage(x, y);
+            if (!amount) continue;
+            const auto src = selectionBlend(0, source.pixel(x, y), amount);
             if (!(src >> 24)) continue;
             const auto dst = out->pixel(x + dx, y + dy);
             out->setPixel(x + dx, y + dy, over(dst, src, src >> 24));
@@ -386,11 +435,12 @@ bool DesktopRaster::pasteSelection(int x, int y, const Raster &source)
     auto out = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
     for (int row = top; row < bottom; ++row) {
         for (int col = left; col < right; ++col) {
-            if (m_current.selection.shape && !m_current.selection.contains(col, row)) continue;
+            const auto amount = m_current.selection.shape ? m_current.selection.coverage(col, row) : 255;
+            if (!amount) continue;
             const auto src = source.pixel(col - x, row - y);
             if (!(src >> 24)) continue;
             const auto dst = out->pixel(col, row);
-            const auto color = paintOver(dst, src, src >> 24);
+            const auto color = paintOver(dst, src, PixelAlpha::premultiply(src >> 24, amount));
             if (color != dst) out->setPixel(col, row, color);
         }
     }

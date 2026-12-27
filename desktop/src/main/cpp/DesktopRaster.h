@@ -154,7 +154,7 @@ struct Document {
     const StoredSelection *findSelection(const std::u16string &id) const;
     bool validSelections() const;
     size_t selectionChangeCost(const Document &next) const;
-    bool mapSelections(const std::function<bool(const SelectionRegion &, int, int)> &selected);
+    bool mapSelections(const std::function<uint8_t(const SelectionRegion &, int, int)> &selected);
     bool hasGroups = false;
     bool hasClips = false;
     bool hasAdjustments = false;
@@ -265,6 +265,12 @@ public:
     bool selectEllipse(int x, int y, int width, int height, int mode = 0);
     bool selectLasso(std::vector<int32_t> points, int mode = 0);
     bool invertSelection();
+    bool applySelectionModifiers(int expand, int smooth, int feather);
+    bool colorSelection(ColorSelection options, bool preview);
+    bool updateSelectionPreview(int tolerance);
+    bool commitSelectionPreview();
+    bool cancelSelectionPreview();
+    const SelectionRegion &displayedSelection() const;
     bool saveSelection(std::u16string id, std::u16string name);
     bool renameSelection(const std::u16string &id, std::u16string name);
     bool updateSelection(const std::u16string &id);
@@ -391,6 +397,9 @@ private:
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
     void clearDocument();
     bool commitSelections(StoredSelections items);
+    bool applySelection(const SelectionRegion &incoming, int mode);
+    bool previewValid() const;
+    void resetSelectionModifiers();
     bool editable() const;
     bool changeMask(int index, NodeAction action, int value);
     bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;
@@ -454,6 +463,8 @@ private:
 #endif
     std::unique_ptr<DesktopRaster> m_scratch;
     Document m_current;
+    SelectionBaseline m_selectionBase;
+    std::unique_ptr<SelectionPreview> m_selectionPreview;
     int64_t m_nextId = 1;
     int64_t m_nextRevision = 1;
     std::deque<History> m_undo;

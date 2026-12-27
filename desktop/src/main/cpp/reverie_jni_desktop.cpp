@@ -172,7 +172,7 @@ jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect
         plane->readRow(rect.y + y, row);
         if (clipSelection && doc.selection.shape) {
             for (int x = rect.x; x < rect.x + rect.w; ++x) {
-                if (!doc.selection.contains(x, rect.y + y)) row[x] = 0;
+                row[x] = doc.selection.clipped(row[x], x, rect.y + y);
             }
         }
         env->SetIntArrayRegion(pixels, y * rect.w, rect.w, reinterpret_cast<const jint *>(row + rect.x));
@@ -305,9 +305,10 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
 JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
 {
     const auto &doc = g_core.document();
+    const auto &selection = g_core.displayedSelection();
     jlong values[11 + MaxLayers * 3] = {
         doc.width, doc.height, doc.active, doc.revision, g_core.undoCount(), g_core.redoCount(),
-        doc.selection.x, doc.selection.y, doc.selection.w, doc.selection.h
+        selection.x, selection.y, selection.w, selection.h
     };
     int count = 10;
     for (const auto &layer : doc.layers) {
@@ -596,7 +597,7 @@ JNIEXPORT jboolean BRIDGE(selectLasso)(JNIEnv *env, jobject, jintArray xy, jint 
 
 JNIEXPORT jintArray BRIDGE(selectionOutline)(JNIEnv *env, jobject)
 {
-    const auto &shape = g_core.document().selection.shape;
+    const auto &shape = g_core.displayedSelection().shape;
     if (!shape) return nullptr;
     const auto &xy = shape->outline;
     auto result = env->NewIntArray(jsize(xy.size()));
@@ -609,6 +610,36 @@ JNIEXPORT jintArray BRIDGE(selectionOutline)(JNIEnv *env, jobject)
 JNIEXPORT jboolean BRIDGE(deselect)(JNIEnv *, jobject)
 {
     return g_core.deselect();
+}
+
+JNIEXPORT jboolean BRIDGE(applySelectionModifiers)(JNIEnv *, jobject, jint expand, jint smooth, jint feather)
+{
+    return edit([&] { return g_core.applySelectionModifiers(expand, smooth, feather); });
+}
+
+JNIEXPORT jboolean BRIDGE(colorSelection)(JNIEnv *, jobject, jboolean similar, jint x, jint y, jint tolerance,
+                                         jint sampleLayers, jint expand, jint feather, jint closeGap, jint smooth,
+                                         jint mode, jboolean preview)
+{
+    return edit([&] {
+        return g_core.colorSelection({similar == JNI_TRUE, x, y, tolerance, sampleLayers, expand,
+                                      feather, closeGap, smooth, mode}, preview);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(updateSelectionPreview)(JNIEnv *, jobject, jint tolerance)
+{
+    return edit([&] { return g_core.updateSelectionPreview(tolerance); });
+}
+
+JNIEXPORT jboolean BRIDGE(commitSelectionPreview)(JNIEnv *, jobject)
+{
+    return edit([] { return g_core.commitSelectionPreview(); });
+}
+
+JNIEXPORT jboolean BRIDGE(cancelSelectionPreview)(JNIEnv *, jobject)
+{
+    return g_core.cancelSelectionPreview();
 }
 
 JNIEXPORT jobjectArray BRIDGE(storedSelectionFields)(JNIEnv *env, jobject)

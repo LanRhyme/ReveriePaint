@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopPreview.h"
+#include "DesktopSelectionBlend.h"
 
 #include <algorithm>
 #include <cmath>
@@ -116,16 +117,21 @@ struct Weights {
     double at(int i) const { return i == first ? head : i == last ? tail : step; }
 };
 
-Pixel smooth(const Raster &image, DirtyRect rect, double u, double v, double sx, double sy, double coverage)
+Pixel smooth(const Raster &image, const SelectionRegion &rect, double u, double v, double sx, double sy,
+             double coverage, uint8_t *mapped)
 {
     const Weights horizontal(u, sx, rect.w);
     const Weights vertical(v, sy, rect.h);
-    double alpha = 0, red = 0, green = 0, blue = 0;
+    double alpha = 0, red = 0, green = 0, blue = 0, selected = 0;
     for (int y = vertical.first; y <= vertical.last; ++y) {
         const double weight = vertical.at(y);
         for (int x = horizontal.first; x <= horizontal.last; ++x) {
+            const auto mask = rect.coverage(rect.x + x, rect.y + y);
+            if (!mask) continue;
+            const double part = weight * horizontal.at(x) * (mask / 255.);
+            selected += part;
             const auto color = image.pixel(rect.x + x, rect.y + y);
-            const double a = (color >> 24) * weight * horizontal.at(x);
+            const double a = (color >> 24) * part;
             alpha += a;
             red += a * ((color >> 16) & 255);
             green += a * ((color >> 8) & 255);
@@ -134,6 +140,8 @@ Pixel smooth(const Raster &image, DirtyRect rect, double u, double v, double sx,
     }
     // At 1% scale thousands of samples can contribute. Allow for roundoff at half a channel unit.
     const auto rounded = [](double value) { return Pixel(value + .5 + 1e-9); };
+    // The transformed selection survives over empty pixels, independently of the layer's alpha.
+    if (mapped) *mapped = uint8_t(rounded(selected * coverage * 255));
     const auto opacity = rounded(alpha * coverage);
     if (!opacity) return 0;
     return (opacity << 24) | (rounded(red / alpha) << 16) | (rounded(green / alpha) << 8) | rounded(blue / alpha);
@@ -147,11 +155,12 @@ bool LayerTransform::valid() const
 }
 
 struct DesktopRaster::Transform {
-    DirtyRect source, target;
+    SelectionRegion source;
+    DirtyRect target;
     double cx, cy, cosine, sine, sx, sy, halfWidth, halfHeight, reach;
     bool nearest, identity;
 
-    Transform(DirtyRect rect, int width, int height, const LayerTransform &t)
+    Transform(const SelectionRegion &rect, int width, int height, const LayerTransform &t)
         : source(rect), cx(rect.x + rect.w * .5 + t.tx), cy(rect.y + rect.h * .5 + t.ty),
           sx(t.scaleX), sy(t.scaleY), nearest(t.nearest)
     {
@@ -198,10 +207,10 @@ struct DesktopRaster::Transform {
         return area(points, count);
     }
 
-    Pixel compose(const Raster &image, Pixel before, int x, int y) const
+    Pixel compose(const Raster &image, Pixel before, int x, int y, uint8_t *mapped = nullptr) const
     {
         if (identity) return before;
-        const auto base = contains(source, x, y) ? 0 : before;
+        const auto base = selectionBlend(before, 0, source.coverage(x, y));
         if (!contains(target, x, y)) return base;
         const double dx = x + .5 - cx, dy = y + .5 - cy;
         const double localX = dx * cosine + dy * sine, localY = dy * cosine - dx * sine;
@@ -213,11 +222,16 @@ struct DesktopRaster::Transform {
             // the sine and cosine can differ by one ulp across math libraries.
             const double col = u + 1e-9, row = v + 1e-9;
             if (col < 0 || col >= source.w || row < 0 || row >= source.h) return base;
-            sample = image.pixel(source.x + int(col), source.y + int(row));
+            const int ix = source.x + int(col), iy = source.y + int(row);
+            const unsigned amount = source.coverage(ix, iy);
+            if (mapped) *mapped = uint8_t(amount);
+            if (!amount) return base;
+            sample = image.pixel(ix, iy);
+            return over(base, sample, PixelAlpha::premultiply(sample >> 24, amount));
         } else {
             const double fraction = coverage(localX, localY);
             if (!fraction) return base;
-            sample = smooth(image, source, u, v, std::abs(sx), std::abs(sy), fraction);
+            sample = smooth(image, source, u, v, std::abs(sx), std::abs(sy), fraction, mapped);
         }
         return over(base, sample, sample >> 24);
     }
@@ -225,8 +239,10 @@ struct DesktopRaster::Transform {
 
 bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &t, uint8_t *out) const
 {
-    if (!editable() || alphaLocked() || m_current.selection.shape || !t.valid()) return false;
-    const Transform plan(editBounds(), m_current.width, m_current.height, t);
+    if (!editable() || alphaLocked() || !t.valid()) return false;
+    const auto &region = m_current.selection;
+    const Transform plan(dirtyRectEmpty(region) ? SelectionRegion(editBounds()) : region,
+                         m_current.width, m_current.height, t);
     const auto &image = *m_current.layers[m_current.active].target();
     return renderPreviewRow(area, w, h, y, out, [&](Pixel before, int col, int row) {
         return plan.compose(image, before, col, row);
@@ -235,12 +251,21 @@ bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int
 
 bool DesktopRaster::applyTransform(const LayerTransform &t)
 {
-    if (!editable() || alphaLocked() || m_current.selection.shape || !t.valid()) return false;
-    const Transform plan(editBounds(), m_current.width, m_current.height, t);
+    if (!editable() || alphaLocked() || !t.valid()) return false;
+    const auto &region = m_current.selection;
+    const Transform plan(dirtyRectEmpty(region) ? SelectionRegion(editBounds()) : region,
+                         m_current.width, m_current.height, t);
     if (plan.identity) return true;
-    const auto from = plan.source;
-    const SelectionRegion to = plan.target;
+    const auto &from = plan.source;
+    SelectionRegion to = plan.target;
     if (dirtyRectEmpty(to)) return false;
+    const bool selected = !dirtyRectEmpty(region);
+    const bool translate = t.scaleX == 1 && t.scaleY == 1 && t.rotation == 0 &&
+        to.w == from.w && to.h == from.h && to.x == from.x + t.tx && to.y == from.y + t.ty;
+    // Never collapse a rotated selection to its bounding box. A pure integral translation
+    // can share the source mask and its original ellipse or lasso outline with history.
+    std::vector<uint8_t> mapped;
+    if (selected && !translate) mapped.resize(to.w * to.h);
     const auto &image = *m_current.layers[m_current.active].target();
     std::shared_ptr<Raster> output;
     const auto write = [&](int x, int y, Pixel color) {
@@ -252,7 +277,10 @@ bool DesktopRaster::applyTransform(const LayerTransform &t)
     for (int y = from.y; y < from.y + from.h; ++y) {
         const auto clear = [&](int start, int end) {
             for (int x = start; x < end; ++x) {
-                if (image.pixel(x, y)) write(x, y, 0);
+                const auto original = image.pixel(x, y);
+                if (!original) continue;
+                const auto remainder = selectionBlend(original, 0, from.coverage(x, y));
+                if (remainder != original) write(x, y, remainder);
             }
         };
         if (y < to.y || y >= to.y + to.h) {
@@ -265,13 +293,19 @@ bool DesktopRaster::applyTransform(const LayerTransform &t)
     for (int y = to.y; y < to.y + to.h; ++y) {
         for (int x = to.x; x < to.x + to.w; ++x) {
             const auto before = image.pixel(x, y);
-            const auto after = plan.compose(image, before, x, y);
+            auto *mask = mapped.empty() ? nullptr : &mapped[(y - to.y) * to.w + x - to.x];
+            const auto after = plan.compose(image, before, x, y, mask);
             if (before != after) write(x, y, after);
         }
     }
-    const bool selected = !dirtyRectEmpty(m_current.selection);
+    if (translate) to.shape = region.shape;
+    // A narrow sliver of the bounding box may hit the canvas but contain no selected samples.
+    if (!mapped.empty() && !to.assignMask(to.x, to.y, to.w, to.h, mapped.data())) return false;
     if (output) commitLayer(std::move(output), selected ? &to : nullptr);
-    else if (selected) m_current.selection = to;
+    else if (selected) {
+        m_current.selection = to;
+        resetSelectionModifiers();
+    }
     return true;
 }
 } // namespace reverie::desktop

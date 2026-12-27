@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopSelectionBlend.h"
 #include "DesktopRaster.h"
 #include "PigmentMix.h"
 #include "PixelAlpha.h"
@@ -451,9 +452,12 @@ bool DesktopRaster::endStroke()
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
             const int at = y * m_current.width + x;
-            if ((!gradient() && !m_coverage[at]) || !m_current.selection.contains(x, y)) continue;
+            if (!gradient() && !m_coverage[at]) continue;
+            const auto amount = m_current.selection.coverage(x, y);
+            if (!amount) continue;
             const Pixel prev = image->pixel(x, y);
-            const Pixel next = gradient() ? gradientPixel(prev, x, y) : strokePixel(prev, at);
+            const Pixel painted = gradient() ? gradientPixel(prev, x, y) : strokePixel(prev, at);
+            const Pixel next = selectionBlend(prev, painted, amount);
             if (prev != next) image->setPixel(x, y, next);
         }
     }
@@ -490,8 +494,14 @@ bool DesktopRaster::fill(int x, int y, Pixel color)
     struct Run { uint16_t left, right, row; };
     static_assert(MaxSide <= UINT16_MAX);
     std::vector<Run> pending;
+    // With fractional coverage a visit can round back to the original color. Track those
+    // runs explicitly so even a 1/255 mask cannot cause the scanline walk to loop.
+    std::vector<bool> visited;
+    if (m_current.selection.shape && !m_current.selection.shape->alpha.empty()) visited.resize(rect.w * rect.h);
+    const auto offset = [&](int col, int row) { return (row - rect.y) * rect.w + col - rect.x; };
     const auto matches = [&](int column, int row) {
         if (!m_current.selection.contains(column, row)) return false;
+        if (!visited.empty() && visited[offset(column, row)]) return false;
         const auto target = image->pixel(column, row);
         return target == old || !((target | old) >> 24);
     };
@@ -500,7 +510,16 @@ bool DesktopRaster::fill(int x, int y, Pixel color)
         int right = column + 1;
         while (left > rect.x && matches(left - 1, row)) --left;
         while (right < rect.x + rect.w && matches(right, row)) ++right;
-        image->fillSpan(left, right, row, replacement);
+        if (visited.empty()) {
+            image->fillSpan(left, right, row, replacement);
+        } else {
+            for (int col = left; col < right; ++col) {
+                visited[offset(col, row)] = true;
+                const auto before = base->pixel(col, row);
+                const auto after = selectionBlend(before, replacement, m_current.selection.coverage(col, row));
+                if (before != after) image->setPixel(col, row, after);
+            }
+        }
         pending.push_back({uint16_t(left), uint16_t(right), uint16_t(row)});
         return right;
     };

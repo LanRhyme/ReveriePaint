@@ -121,6 +121,66 @@ class StoredSelectionFilesTest {
     }
 
     @Test
+    fun androidCoverageSurvivesOraRevpAndRecoveryWithoutThresholdOrGammaConversion() {
+        val source = File(directory, "feathered.revp")
+        assertTrue(Core.newDocument(16, 16))
+        saveSelections()
+        DocumentFiles.save(source)
+        val entries = source.entries().toMutableMap()
+        val meta = JSONObject(entries.getValue("meta.json").decodeToString()).put("appName", "ReveriePaint")
+        entries["meta.json"] = meta.toString().encodeToByteArray()
+        val masks = listOf(ByteArray(256) { it.toByte() }, ByteArray(256).apply { this[37] = 1 })
+        masks.forEachIndexed { index, samples ->
+            val image = BufferedImage(16, 16, BufferedImage.TYPE_BYTE_GRAY)
+            image.raster.setDataElements(0, 0, 16, 16, samples)
+            entries[selectionPath(index)] = image.png()
+        }
+        source.replaceEntries(entries)
+
+        fun verify(file: File) {
+            assertTrue(Core.newDocument(1, 1))
+            assertEquals(file != source, DocumentFiles.open(file))
+            assertEquals(listOf(first, second), Core.storedSelections())
+            ZipFile(file).use { zip ->
+                Core.storedSelections().forEachIndexed { index, item ->
+                    val png = zip.readEntry(selectionPath(index))
+                    val raster = ImageIO.read(png.inputStream()).raster
+                    assertContentEquals(masks[index], raster.getDataElements(0, 0, 16, 16, null) as ByteArray)
+                    assertContentEquals(masks[index], Core.storedSelectionMask(item.id))
+                }
+            }
+        }
+
+        verify(source)
+        for (extension in listOf("ora", "revp")) {
+            val output = File(directory, "feathered-copy.$extension")
+            DocumentFiles.save(output)
+            verify(output)
+            DocumentFiles.save(output)
+            verify(output)
+        }
+        RecoveryStore(directory).use { it.checkpoint() }
+        RecoveryStore(directory).use { verify(it.abandoned().single()) }
+    }
+
+    @Test
+    fun extraPngMetadataOnSoftSelectionStillRequiresSaveAs() {
+        assertTrue(Core.newDocument(5, 3))
+        saveSelections()
+        val source = File(directory, "tagged.ora")
+        DocumentFiles.save(source)
+        val image = BufferedImage(5, 3, BufferedImage.TYPE_BYTE_GRAY)
+        image.raster.setSample(2, 1, 0, 254)
+        val tagged = ByteArrayOutputStream().apply { writePng(this, image, dpi = 144) }.toByteArray()
+        source.replaceEntries(source.entries() + (selectionPath(1) to tagged))
+        val before = source.readBytes()
+        assertFalse(DocumentFiles.open(source))
+        assertContentEquals(ByteArray(15).apply { this[7] = 254.toByte() }, Core.storedSelectionMask(second.id))
+        assertEquals(FileError.SAVE_COPY, assertFailsWith<FileFailure> { DocumentFiles.save(source) }.issue)
+        assertContentEquals(before, source.readBytes())
+    }
+
+    @Test
     fun invalidSecondSelectionCannotChangeCurrentImageOrOverwriteSource() {
         for (ext in listOf("revp", "ora")) {
             val file = File(directory, "damaged.$ext")
@@ -137,7 +197,9 @@ class StoredSelectionFilesTest {
             val kept = Core.storedSelectionMask("kept")
             val invalid = listOf(
                 null, mask.copyOf(42), mask.clone().apply { this[lastIndex] = 0 },
-                gray(0), gray(1), gray(254), gray(255, width = 4), gray(255, type = BufferedImage.TYPE_INT_ARGB),
+                gray(0), gray(255, width = 4), gray(255, type = BufferedImage.TYPE_INT_ARGB),
+                gray(1, type = BufferedImage.TYPE_BYTE_BINARY), gray(255, type = BufferedImage.TYPE_BYTE_INDEXED),
+                gray(65535, type = BufferedImage.TYPE_USHORT_GRAY),
             )
             for (bytes in invalid) {
                 file.replaceEntries(if (bytes == null) entries - path else entries + (path to bytes))
@@ -155,8 +217,10 @@ class StoredSelectionFilesTest {
     private fun gray(value: Int, width: Int = 5, type: Int = BufferedImage.TYPE_BYTE_GRAY): ByteArray {
         val image = BufferedImage(width, 3, type)
         image.raster.setSample(0, 0, 0, value)
-        return ByteArrayOutputStream().apply { ImageIO.write(image, "png", this) }.toByteArray()
+        return image.png()
     }
+
+    private fun BufferedImage.png() = ByteArrayOutputStream().also { ImageIO.write(this, "png", it) }.toByteArray()
 
     private fun File.entries() = ZipFile(this).use { zip ->
         zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }

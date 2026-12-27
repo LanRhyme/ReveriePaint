@@ -157,7 +157,7 @@ class DesktopSelectionShapeTest {
         assertEquals(SelectionShape.Ellipse, Core.info().selection?.shape)
     }
 
-    @Test fun invalidOutlinesAndUnsupportedTransformsAreAtomicAndShapeDoesNotSurviveReplacement() {
+    @Test fun invalidOutlinesAreAtomicAndShapeDoesNotSurviveReplacement() {
         assertTrue(Core.newDocument(w, h, 0))
         assertTrue(Core.fill(0, 0, cyan))
         assertTrue(Core.selectEllipse(0, 0, w, h))
@@ -170,11 +170,11 @@ class DesktopSelectionShapeTest {
         assertFalse(Core.selectEllipse(-1, 0, 2, 2))
         assertFalse(Core.selectEllipse(0, 0, Int.MAX_VALUE, h))
         assertFalse(Core.selectEllipse(0, 0, w, 0))
-        assertNull(Core.renderTransformPreview(w, h, 1f, 0f, 1f, 1f, 0f, true))
-        assertFalse(Core.applyTransform(1f, 0f, 1f, 1f, 0f, true))
-        assertFalse(Core.flipLayer(true))
-        assertFalse(Core.resizeCanvas(40, 30, 0, 0))
-        assertFalse(Core.resizeImage(40, 30, false))
+        assertNull(Core.renderTransformPreview(w, h, 1f, 0f, 1f, 0f, 0f, true))
+        // The bounding box touches one pixel but the ellipse is completely off canvas.
+        assertFalse(Core.applyTransform(127f, 63f, 1f, 1f, 0f, true))
+        assertFalse(Core.resizeCanvas(40, 30, w, 0))
+        assertFalse(Core.resizeImage(40, 0, false))
         assertEquals(before, Core.info())
         assertContentEquals(IntArray(w * h) { cyan }, pixels())
         assertTrue(Core.setSelection(0, 0, w, h))

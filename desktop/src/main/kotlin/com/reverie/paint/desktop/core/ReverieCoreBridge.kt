@@ -195,9 +195,11 @@ object ReverieCoreBridge {
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>,
     ): Boolean
 
-    fun info(): DocumentInfo {
-        val data = metadata()
-        val selection = if (data[8] > 0) {
+    /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
+    internal fun displayedSelection(): SelectionRect? = selectionRect(metadata())
+
+    private fun selectionRect(data: LongArray): SelectionRect? {
+        return if (data[8] > 0) {
             val xy = selectionOutline()
             val shape = when {
                 xy == null -> SelectionShape.Rectangle
@@ -207,6 +209,11 @@ object ReverieCoreBridge {
             }
             SelectionRect(data[6].toInt(), data[7].toInt(), data[8].toInt(), data[9].toInt(), shape)
         } else null
+    }
+
+    fun info(): DocumentInfo {
+        val data = metadata()
+        val selection = selectionRect(data)
         val layers = List((data.size - 11) / 3) { index ->
             val flags = data[11 + index * 3].toInt()
             val argument = data[12 + index * 3].toInt()
@@ -349,6 +356,35 @@ object ReverieCoreBridge {
     external fun deselect(): Boolean
     external fun invertSelection(): Boolean
 
+    /** Always reapply the entire pipeline to the original selection, before any color-tool merge. */
+    external fun applySelectionModifiers(expandPx: Int, smoothRadius: Int, featherRadius: Int): Boolean
+
+    /** Sample the active device (0) or the complete document projection (1). */
+    fun selectContiguousAt(
+        x: Int, y: Int, tolerance: Int, sampleLayers: Int = 1, expand: Int = 0, feather: Int = 0,
+        closeGap: Int = 4, smooth: Int = 0, mode: Int = 0,
+    ): Boolean = colorSelection(false, x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth, mode, false)
+
+    fun selectSimilarAt(
+        x: Int, y: Int, tolerance: Int, sampleLayers: Int = 1, expand: Int = 0, feather: Int = 0,
+        smooth: Int = 0, mode: Int = 0,
+    ): Boolean = colorSelection(true, x, y, tolerance, sampleLayers, expand, feather, 0, smooth, mode, false)
+
+    /** The tentative outline is available via info().selection. Pixel edits always use committed coverage. */
+    fun beginSelectionPreview(
+        isSimilar: Boolean, x: Int, y: Int, tolerance: Int, sampleLayers: Int = 1, expand: Int = 0,
+        feather: Int = 0, closeGap: Int = 4, smooth: Int = 0, mode: Int = 0,
+    ): Boolean = colorSelection(isSimilar, x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth, mode, true)
+
+    private external fun colorSelection(
+        isSimilar: Boolean, x: Int, y: Int, tolerance: Int, sampleLayers: Int, expand: Int,
+        feather: Int, closeGap: Int, smooth: Int, mode: Int, preview: Boolean,
+    ): Boolean
+
+    external fun updateSelectionPreview(tolerance: Int): Boolean
+    external fun commitSelectionPreview(): Boolean
+    external fun cancelSelectionPreview(): Boolean
+
     /** IDs, not indices, identify items across queued document edits and list refreshes. */
     fun storedSelections(): List<StoredSelectionInfo> {
         val fields = storedSelectionFields()
@@ -357,7 +393,7 @@ object ReverieCoreBridge {
 
     private external fun storedSelectionFields(): Array<String>
 
-    /** Row-major, full-canvas binary mask (0 or 255). The caller owns the transfer buffer. */
+    /** Row-major, full-canvas 8-bit mask, unsigned 0..255. The caller owns the transfer buffer. */
     external fun storedSelectionMask(id: String): ByteArray?
 
     /** 64 x 64 straight ARGB using the same sampling and checkerboard as Android. */

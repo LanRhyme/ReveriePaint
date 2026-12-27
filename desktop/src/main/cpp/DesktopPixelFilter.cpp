@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopSelectionBlend.h"
 #include "DesktopPreview.h"
 
 namespace reverie::desktop {
@@ -51,10 +52,11 @@ bool DesktopRaster::renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int
     const bool locked = alphaLocked();
     const Adjustment filter(plan.config.argument);
     return renderPreviewRow(area, width, height, y, out, [&](Pixel src, int x, int row) {
-        if (plan.original || !m_current.selection.contains(x, row)) return src;
+        const auto amount = m_current.selection.coverage(x, row);
+        if (plan.original || !amount) return src;
         const int sx = (2 * x + 1) * width / (2 * m_current.width);
         const int sy = (2 * row + 1) * height / (2 * m_current.height);
-        return adjusted(plan, filter, src, x, row, sy * width + sx, locked);
+        return selectionBlend(src, adjusted(plan, filter, src, x, row, sy * width + sx, locked), amount);
     });
 }
 
@@ -74,8 +76,10 @@ bool DesktopRaster::applyPixelFilter(int index, Pixel value, const Mapping &mapp
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         image.readRow(y, row);
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            if (!m_current.selection.contains(x, y)) continue;
-            const Pixel after = adjusted(plan, filter, row[x], x, y, y * m_current.width + x, locked);
+            const auto amount = m_current.selection.coverage(x, y);
+            if (!amount) continue;
+            const Pixel effect = adjusted(plan, filter, row[x], x, y, y * m_current.width + x, locked);
+            const Pixel after = selectionBlend(row[x], effect, amount);
             if (after == row[x]) continue;
             if (!output) output = std::make_shared<Raster>(image);
             output->setPixel(x, y, after);

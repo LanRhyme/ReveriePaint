@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopSelectionBlend.h"
 #include "DesktopPreview.h"
 
 #include <algorithm>
@@ -67,9 +68,10 @@ bool DesktopRaster::applyTone(const ToneTable &tone)
             const int end = std::min(rect.x + rect.w, x + Raster::Side - x % Raster::Side);
             if (const auto *span = image.span(x, y)) {
                 for (int col = x; col < end; ++col) {
-                    if (!m_current.selection.contains(col, y)) continue;
+                    const auto amount = m_current.selection.coverage(col, y);
+                    if (!amount) continue;
                     const auto before = span[col - x];
-                    const auto after = adjust(before, tone, locked);
+                    const auto after = selectionBlend(before, adjust(before, tone, locked), amount);
                     if (before == after) continue;
                     if (!output) output = std::make_shared<Raster>(image);
                     output->setPixel(col, y, after);
@@ -87,8 +89,8 @@ bool DesktopRaster::renderTonePreviewRow(LayerArea &area, int width, int height,
     if (!editable() || !tone.valid()) return false;
     const bool locked = alphaLocked();
     return renderPreviewRow(area, width, height, y, out, [&](Pixel src, int col, int row) {
-        if (!m_current.selection.contains(col, row)) return src;
-        return adjust(src, tone, locked);
+        const auto amount = m_current.selection.coverage(col, row);
+        return amount ? selectionBlend(src, adjust(src, tone, locked), amount) : src;
     });
 }
 } // namespace reverie::desktop

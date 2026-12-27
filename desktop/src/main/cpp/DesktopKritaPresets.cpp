@@ -352,7 +352,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         auto pixels = selection->pixelSelection();
         for (int y = bounds.y; y < bounds.y + bounds.h; ++y) {
             for (int dx = 0; dx < bounds.w; ++dx) {
-                row[dx] = m_current.selection.contains(bounds.x + dx, y) ? 255 : 0;
+                row[dx] = m_current.selection.coverage(bounds.x + dx, y);
             }
             pixels->writeBytes(row, bounds.x, y, bounds.w, 1);
         }

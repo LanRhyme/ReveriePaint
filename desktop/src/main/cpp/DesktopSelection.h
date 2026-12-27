@@ -18,7 +18,12 @@ constexpr int MaxContourPairs = 131072;
 struct SelectionShape {
     // Empty for an ellipse. A lasso is local XY pairs. Compound masks start each contour with (-1, -1).
     std::vector<int32_t> outline;
+    // Hard selections retain the compact bitset. Only feathered masks need a full byte per pixel.
     std::vector<uint64_t> bits;
+    std::vector<uint8_t> alpha;
+    size_t bytes() const {
+        return bits.size() * sizeof(uint64_t) + alpha.size() + outline.size() * sizeof(int32_t);
+    }
     void include(int at) { bits[at / 64] |= uint64_t(1) << (at % 64); }
 };
 
@@ -30,13 +35,42 @@ struct SelectionRegion : DirtyRect {
     SelectionRegion(int x, int y, int w, int h) : DirtyRect{x, y, w, h} {}
 
     // Inputs may lie outside the bounds (full-frame refresh, copy, flood-fill seed).
-    bool contains(int col, int row) const {
-        if (dirtyRectEmpty(*this)) return true;
-        if (col < x || col >= x + w || row < y || row >= y + h) return false;
-        if (!shape) return true;
+    uint8_t coverage(int col, int row) const {
+        if (dirtyRectEmpty(*this)) return 255;
+        if (col < x || col >= x + w || row < y || row >= y + h) return 0;
+        if (!shape) return 255;
         const int at = (row - y) * w + col - x;
-        return (shape->bits[at / 64] >> (at % 64)) & 1;
+        if (!shape->alpha.empty()) return shape->alpha[at];
+        return (shape->bits[at / 64] >> (at % 64)) & 1 ? 255 : 0;
     }
+    bool contains(int col, int row) const { return coverage(col, row) != 0; }
+    bool merge(const SelectionRegion &incoming, int mode);
+    bool assignMask(int left, int top, int width, int height, const uint8_t *pixels);
+    uint32_t clipped(uint32_t pixel, int col, int row) const {
+        const uint32_t alpha = ((pixel >> 24) * coverage(col, row) + 127) / 255;
+        return alpha ? (pixel & 0xffffffu) | (alpha << 24) : 0;
+    }
+};
+
+struct ColorSelection {
+    bool similar;
+    int x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth, mode;
+};
+
+// A slider always starts from raw coverage, not the already modified last result.
+struct SelectionBaseline {
+    std::vector<uint8_t> raw;
+    SelectionRegion original;
+    SelectionRegion result;
+    int mode = 0;
+    bool fromLive = false;
+};
+
+struct SelectionPreview {
+    ColorSelection options;
+    SelectionBaseline baseline;
+    int layer;
+    bool mask;
 };
 
 struct StoredSelection {

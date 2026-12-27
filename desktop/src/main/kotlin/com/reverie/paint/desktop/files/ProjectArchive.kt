@@ -166,13 +166,13 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                 }
             }
         }
-        // Overwrite checks must inspect every sample too. An eight-bit PNG may carry a soft mask.
+        // Decode even on overwrite. Corrupt or empty masks must never be replaced silently.
         for (index in selections.indices) {
             layerInput(selectionPath(index)).use { input ->
                 writable = input.checkPng(width, height, selectionMask = true) && writable
                 val raster = readImage(input, true, width, height).raster
                 supported(raster.numBands == 1 && raster.transferType == DataBuffer.TYPE_BYTE)
-                // getRGB performs a gray-to-sRGB conversion and can round 254 up to white.
+                // Android stores coverage as raw bytes. getRGB would apply a gray-to-sRGB conversion.
                 val mask = raster.getDataElements(0, 0, width, height, null) as ByteArray
                 checkSelectionMask(mask, width * height)
                 if (target != null) target.selectionMasks[index] = mask
@@ -242,14 +242,7 @@ internal fun writeProject(
 }
 
 private fun checkSelectionMask(mask: ByteArray, area: Int) {
-    valid(mask.size == area)
-    var nonempty = false
-    for (sample in mask) {
-        if (sample == 0.toByte()) continue
-        supported(sample == (-1).toByte())
-        nonempty = true
-    }
-    valid(nonempty)
+    valid(mask.size == area && mask.any { it != 0.toByte() })
 }
 
 private fun ZipOutputStream.png(name: String, image: BufferedImage) {

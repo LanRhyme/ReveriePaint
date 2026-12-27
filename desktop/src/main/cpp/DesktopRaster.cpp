@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopSelectionBlend.h"
 #include "DesktopRaster.h"
 #include "DesktopLayerRows.h"
 #include "PixelAlpha.h"
@@ -173,6 +174,7 @@ void DesktopRaster::close()
 
 void DesktopRaster::clearDocument()
 {
+    resetSelectionModifiers();
     m_scratch.reset();
     m_filterArea = {};
 #ifdef REVERIE_KRITA
@@ -217,7 +219,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     cost += m_current.selectionChangeCost(next);
     if (restoreSelection && m_current.selection.shape) {
         const auto &shape = *m_current.selection.shape;
-        cost += shape.bits.size() * sizeof(uint64_t) + shape.outline.size() * sizeof(int32_t);
+        cost += shape.bytes();
     }
     if (next.selections != m_current.selections || next.width != m_current.width || next.height != m_current.height) {
         next.storedSelectionRevision = m_nextRevision;
@@ -226,6 +228,8 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     m_undo.emplace_back();
     // Ordinary steps always inherit the current selection on undo and redo.
     if (!restoreSelection) m_current.selection = {};
+    else m_selectionBase = {};
+    m_selectionPreview.reset();
     m_undo.back() = {std::move(m_current), cost, restoreSelection};
     m_undoBytes += cost;
     next.revision = m_nextRevision++;
@@ -245,7 +249,10 @@ void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRe
 {
     const size_t bytes = image->changeCost(*m_current.layers[m_current.active].target());
     if (!bytes) {
-        if (selection) m_current.selection = *selection;
+        if (selection) {
+            m_current.selection = *selection;
+            resetSelectionModifiers();
+        }
         return;
     }
     auto next = m_current;
@@ -259,6 +266,8 @@ bool DesktopRaster::undo()
     if (!canUndo()) return false;
     m_redo.emplace_back();
     const auto &step = m_undo.back();
+    if (step.restoreSelection) m_selectionBase = {};
+    m_selectionPreview.reset();
     m_redo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
     m_undoBytes -= m_undo.back().bytes;
     m_current = std::move(m_undo.back().state);
@@ -273,6 +282,8 @@ bool DesktopRaster::redo()
     if (!canRedo()) return false;
     m_undo.emplace_back();
     const auto &step = m_redo.back();
+    if (step.restoreSelection) m_selectionBase = {};
+    m_selectionPreview.reset();
     m_undo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
     m_undoBytes += m_redo.back().bytes;
     m_current = std::move(m_redo.back().state);
@@ -349,6 +360,7 @@ bool DesktopRaster::importLayer(std::u16string name, int width, int height, int 
 bool DesktopRaster::selectLayer(int index)
 {
     if (painting() || !hasLayer(index)) return false;
+    m_selectionPreview.reset();
     m_current.layers[m_current.active].maskSelected = false;
     m_current.active = index;
     return true;
@@ -459,9 +471,11 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
                 const int at = row + column;
                 Pixel color = src ? src[column - x] : 0;
                 Pixel factor = coverage ? coverage[column - x] : 0;
-                if (live && !warp && m_current.selection.contains(column, y)) {
+                const auto amount = live && !warp ? m_current.selection.coverage(column, y) : 0;
+                if (amount) {
                     auto &target = layer.maskSelected ? factor : color;
-                    target = gradient() ? gradientPixel(target, column, y) : strokePixel(target, at);
+                    const auto painted = gradient() ? gradientPixel(target, column, y) : strokePixel(target, at);
+                    target = selectionBlend(target, painted, amount);
                 }
                 if (mask) color = Layer::masked(color, factor);
                 if (color >> 24) {

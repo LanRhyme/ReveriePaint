@@ -101,7 +101,7 @@ class DesktopStoredSelectionTest {
         assertTrue(Core.storedSelections().isEmpty())
     }
 
-    @Test fun importRejectsPartialCoverageDuplicateIdsAndMalformedEntriesWithoutReplacingTheDocument() {
+    @Test fun importRejectsDuplicateIdsAndMalformedEntriesWithoutReplacingTheDocument() {
         val first = mask(4, 3) { x, y -> x == y }
         val second = mask(4, 3) { x, _ -> x > 1 }
         fun replace(ids: List<StoredSelectionInfo>, vararg masks: ByteArray) = Core.replaceDocument(
@@ -125,7 +125,6 @@ class DesktopStoredSelectionTest {
         assertFalse(replace(names, first, ByteArray(12)))
         assertFalse(replace(names, first, first.copyOf(11)))
         assertFalse(replace(names, first, first.copyOf(13)))
-        assertFalse(replace(names, first, first.copyOf().apply { this[5] = 1 }))
         for (bad in listOf("", "   ", "A\u0000B", "\uD800", "\uDDFF", "\uFFFE", "x".repeat(Core.MAX_NAME_LENGTH + 1))) {
             assertFalse(replace(listOf(item.copy(name = bad)), first))
             assertFalse(Core.saveSelection(bad, "New"))
@@ -236,7 +235,7 @@ class DesktopStoredSelectionTest {
         assertFalse(Core.deleteSelection(item.id))
         assertFalse(Core.replaceDocument(
             1, 1, listOf(layer), arrayOf(intArrayOf(0)), 0,
-            selections = listOf(item), selectionMasks = arrayOf(byteArrayOf(127)),
+            selections = listOf(item), selectionMasks = arrayOf(byteArrayOf(0)),
         ))
         assertTrue(Core.moveStroke(floatArrayOf(4f, 4f, 1f), 1))
         Core.cancelStroke()

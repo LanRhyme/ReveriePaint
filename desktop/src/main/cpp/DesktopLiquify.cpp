@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopSelectionBlend.h"
 #include "DesktopRaster.h"
 #include "LiquifyInverseField.h"
 #include "LiquifyPixelSampling.h"
@@ -187,14 +188,16 @@ const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *so
         const Pixel original = originalRow[i];
         out[i] = original;
         const auto off = offsets[i];
+        const auto amount = m_current.selection.coverage(x + i, y);
         if ((off.x == 0 && off.y == 0) || x + i < bounds.x || x + i >= bounds.x + bounds.w ||
-            !m_current.selection.contains(x + i, y) || (keepAlpha && !(original >> 24))) continue;
+            !amount || (keepAlpha && !(original >> 24))) continue;
         const Pixel warped = sample(image, bounds, x + i - off.x, y - off.y);
         if (warped >> 24) {
             out[i] = keepAlpha ? (original & 0xff000000u) | (warped & 0xffffffu) : warped;
         } else if (!keepAlpha && original >> 24) {
             out[i] = 0;
         }
+        out[i] = selectionBlend(original, out[i], amount);
     }
     return out;
 }

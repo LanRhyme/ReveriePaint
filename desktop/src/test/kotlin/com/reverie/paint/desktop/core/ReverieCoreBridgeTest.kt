@@ -641,7 +641,7 @@ class ReverieCoreBridgeTest {
     }
 
     @Test
-    fun selectionRejectsInvalidAndLockedEditsAndClearsAfterGeometryChanges() {
+    fun selectionRejectsInvalidAndLockedEditsAndTracksGeometryChanges() {
         assertTrue(Core.newDocument(6, 5, 0))
         val data = intArrayOf(red)
         assertTrue(Core.setSelection(1, 2, 2, 3))
@@ -662,7 +662,7 @@ class ReverieCoreBridgeTest {
         assertFalse(Core.pasteSelection(0, 0, 1, 1, data))
         assertTrue(Core.copySelection(IntArray(6)))
         assertTrue(Core.rotateCanvas(true))
-        assertNull(Core.info().selection)
+        assertEquals(SelectionRect(0, 1, 3, 2), Core.info().selection)
         assertTrue(Core.undo())
         assertEquals(before.selection, Core.info().selection)
         assertTrue(Core.cropCanvas(0, 0, 1, 1))

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopSelectionBlend.h"
 #include "DesktopRaster.h"
 #include "PixelAlpha.h"
 
@@ -139,7 +140,10 @@ bool DesktopRaster::mergeDown(int index)
 
 bool DesktopRaster::flipLayer(bool horizontal)
 {
-    if (!editable() || alphaLocked() || m_current.selection.shape) return false;
+    if (!editable() || alphaLocked()) return false;
+    if (m_current.selection.shape) {
+        return applyTransform({0, 0, horizontal ? -1.f : 1.f, horizontal ? 1.f : -1.f, 0, true});
+    }
     const auto &image = *m_current.layers[m_current.active].target();
     auto out = std::make_shared<Raster>(image);
     const auto rect = editBounds();
@@ -163,7 +167,8 @@ bool DesktopRaster::filterLayer(int filter)
     const auto rect = editBounds();
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            if (!m_current.selection.contains(x, y)) continue;
+            const auto amount = m_current.selection.coverage(x, y);
+            if (!amount) continue;
             const auto original = image.pixel(x, y);
             Pixel result;
             if (filter == Blur) {
@@ -182,6 +187,7 @@ bool DesktopRaster::filterLayer(int filter)
                                                                  original & 255, 255);
                 result = (original & 0xff000000u) | (gray * 0x010101u);
             }
+            result = selectionBlend(original, result, amount);
             if (result != original) out->setPixel(x, y, result);
         }
     }
@@ -197,8 +203,8 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
     auto next = m_current;
     std::swap(next.width, next.height);
     if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
-        return clockwise ? mask.contains(y, m_current.height - 1 - x)
-                         : mask.contains(m_current.width - 1 - y, x);
+        return clockwise ? mask.coverage(y, m_current.height - 1 - x)
+                         : mask.coverage(m_current.width - 1 - y, x);
     })) return false;
     for (auto &layer : next.layers) {
         if (layer.kind != LayerKind::Paint) continue;
@@ -211,7 +217,6 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
         layer.image = rotate(*layer.image);
         if (layer.mask) layer.mask = rotate(*layer.mask);
     }
-    next.selection = {};
     commit(std::move(next), documentBytes(m_current), true);
     return true;
 }
@@ -225,7 +230,7 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     next.width = width;
     next.height = height;
     if (!next.mapSelections([&](const SelectionRegion &mask, int col, int row) {
-        return mask.contains(x + col, y + row);
+        return mask.coverage(x + col, y + row);
     })) return false;
     for (auto &layer : next.layers) {
         if (layer.kind != LayerKind::Paint) continue;
@@ -235,7 +240,6 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
         layer.image = crop(*layer.image);
         if (layer.mask) layer.mask = crop(*layer.mask);
     }
-    next.selection = {};
     commit(std::move(next), documentBytes(m_current), true);
     return true;
 }
