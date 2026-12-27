@@ -58,9 +58,12 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
         }
         val keep = maxSnapshots.coerceIn(1, SnapshotLimits.MAX)
         val path = if (keep == 1) lease.work else lease.nextSnapshot()
-        DocumentFiles.saveProject(path.toFile(), null, metadata)
+        // Only overwrite a copy we published ourselves. A newly selected slot must still be absent.
+        val expected = lease.published[path]?.takeUnless { Files.notExists(path, NOFOLLOW_LINKS) }
+            ?: FileVersion.absent(path)
+        val saved = DocumentFiles.saveProject(path.toFile(), null, metadata, expected)
         lease.published.remove(path)
-        lease.published[path] = stamp(path)
+        lease.published[path] = saved
         trim(lease, keep)
     }
 
@@ -70,7 +73,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
             val (path, expected) = lease.published.entries.first()
             if (!lease.ownsSession()) fail(FileError.RECOVERY)
             if (!Files.notExists(path, NOFOLLOW_LINKS)) {
-                if (stamp(path) != expected) fail(FileError.RECOVERY)
+                expected.checkCurrent()
                 Files.delete(path)
             }
             lease.published.remove(path)
@@ -143,7 +146,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
 
     private class Lease(private val session: Path, private val lock: FileLock) : AutoCloseable {
         val work: Path = session.resolve("work.ora")
-        val published = linkedMapOf<Path, Stamp>()
+        val published = linkedMapOf<Path, FileVersion>()
         private var serial = 0L
 
         fun nextSnapshot(): Path {

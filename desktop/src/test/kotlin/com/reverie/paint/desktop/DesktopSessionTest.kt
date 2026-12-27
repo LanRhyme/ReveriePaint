@@ -34,9 +34,11 @@ import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.file_error
+import com.reverie.paint.studio.resources.file_issue_changed
 import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_files_copied
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
+import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.RecoveryStore
 import kotlinx.coroutines.runBlocking
@@ -2482,6 +2484,62 @@ class DesktopSessionTest {
         event { session.open(copy) }
         waitForIo()
         assertEquals(state.ink, pixel(77, 89))
+    }
+
+    @Test
+    fun saveAsAndExportKeepTheExactDestinationChosenBeforeConfirmationOrDispatch() {
+        val project = directory.resolve("valid.ora")
+        event { session.save(project) }
+        waitForIo()
+        assertNull(session.error)
+        edit { command(Command.AddLayer) }
+        for (export in listOf(true, false)) {
+            val edited = state.document
+            assertTrue(edited.modified)
+            val path = directory.resolve(if (export) "image.png" else "copy.ora")
+            var completed = false
+            fun checkConflict() {
+                waitForIo()
+                assertEquals(Res.string.file_issue_changed, session.error?.description)
+                assertContentEquals(project.readBytes(), path.readBytes())
+                assertEquals(edited, state.document)
+                assertEquals(project, session.target)
+                assertFalse(completed)
+                event { session.error = null }
+            }
+            // The picker saw a free name. Someone else creates a valid project before our worker starts.
+            val missing = FileVersion.observe(path)
+            project.copyTo(path)
+            event { controller.saveTo(missing, export) { completed = true } }
+            checkConflict()
+
+            // The user agreed to replace an empty file, not the project that took its place.
+            path.writeBytes(byteArrayOf())
+            val empty = FileVersion.observe(path)
+            event { controller.saveTo(empty, export) { completed = true } }
+            val prompt = assertIs<Modal.Replace>(controller.modal)
+            assertEquals(path, prompt.file)
+            project.copyTo(path, overwrite = true)
+            event {
+                controller.modal = null
+                prompt.write()
+            }
+            checkConflict()
+
+            // With no intervening edit the same confirmation succeeds.
+            val current = FileVersion.observe(path)
+            event { controller.saveTo(current, export) { completed = true } }
+            val approved = assertIs<Modal.Replace>(controller.modal)
+            event {
+                controller.modal = null
+                approved.write()
+            }
+            waitForIo()
+            assertNull(session.error)
+            assertTrue(completed)
+            assertEquals(if (export) project else path, session.target)
+            assertEquals(export, state.document.modified)
+        }
     }
 
     @Test

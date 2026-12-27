@@ -47,18 +47,18 @@ object DocumentFiles {
     }
 
     internal fun saveProject(
-        file: File, previous: FileVersion?, metadata: RasterMetadata? = null,
+        file: File, previous: FileVersion?, metadata: RasterMetadata? = null, destination: FileVersion? = null,
     ): FileVersion = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
         val info = Core.info()
         supported(format == RasterFormat.ORA || info.layers.all { it.node.paint && !it.node.hasMask })
-        val expected = FileVersion.observe(file)
+        val expected = FileVersion.observe(file, destination)
         // A deleted destination may be recreated. A replacement that appears during encoding still wins.
         if (expected.exists && previous != null && previous.path.normalize() == expected.path.normalize()) {
             previous.checkCurrent()
         }
         // Save As can point back at an imported project. Never strip its extra data by accident.
-        val existing = if (file.exists() && file.length() != 0L) {
+        val existing = if (expected.hasData) {
             reading {
                 checkFileSize(file)
                 checkTarget(file, format)
@@ -74,13 +74,15 @@ object DocumentFiles {
     }
 
     @Throws(IOException::class)
-    fun export(file: File, dpi: Int? = null, author: AuthorProfile? = null) {
+    fun export(file: File, dpi: Int? = null, author: AuthorProfile? = null) = export(file, dpi, author, null)
+
+    internal fun export(file: File, dpi: Int?, author: AuthorProfile?, destination: FileVersion?) {
         val ext = file.extension.lowercase()
-        if (ext == "psd") return exportPsd(file, dpi)
+        if (ext == "psd") return exportPsd(file, dpi, destination)
         if (ext !in flatExportExtensions) fail(FileError.EXTENSION)
         val info = Core.info()
         checkCanvas(info.width, info.height, info.planeCount)
-        atomicWrite(file) { stream ->
+        atomicWrite(file, destination) { stream ->
             when (ext) {
                 "webp" -> stream.write(Core.encodeWebp() ?: fail(FileError.WRITE))
                 "png" -> writePng(stream, renderTransfer(info), dpi, author)
@@ -152,8 +154,12 @@ internal fun <T> fileIO(error: FileError, block: () -> T): T = try {
 
 private fun <T> reading(block: () -> T): T = fileIO(FileError.DAMAGED, block)
 
-internal fun atomicWrite(file: File, write: (OutputStream) -> Unit): Unit = fileIO(FileError.WRITE) {
-    replace(FileVersion.observe(file), write)
+internal fun atomicWrite(file: File, write: (OutputStream) -> Unit) = atomicWrite(file, null, write)
+
+internal fun atomicWrite(
+    file: File, destination: FileVersion?, write: (OutputStream) -> Unit,
+): Unit = fileIO(FileError.WRITE) {
+    replace(FileVersion.observe(file, destination), write)
 }
 
 private fun replace(target: FileVersion, write: (OutputStream) -> Unit): FileVersion {

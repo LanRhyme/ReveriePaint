@@ -22,7 +22,9 @@ import javax.imageio.stream.MemoryCacheImageOutputStream
 
 /** Engine thread only. The caller supplies playback order, including any return leg. */
 @Throws(IOException::class)
-internal fun exportAnimation(file: File, indices: List<Int>, background: Int, fps: Int, loop: Boolean) {
+internal fun exportAnimation(
+    file: File, indices: List<Int>, background: Int, fps: Int, loop: Boolean, destination: FileVersion? = null,
+) {
     val gif = when (file.extension.lowercase()) {
         "gif" -> true
         "zip" -> false
@@ -41,7 +43,7 @@ internal fun exportAnimation(file: File, indices: List<Int>, background: Int, fp
     // One forward and one reverse traversal of the largest supported document.
     if (width.toLong() * height * order.size > 2L * Core.MAX_TOTAL_PIXELS) fail(FileError.LIMIT)
 
-    atomicWrite(file) { output ->
+    atomicWrite(file, destination) { output ->
         val type = if (gif) BufferedImage.TYPE_INT_RGB else BufferedImage.TYPE_INT_ARGB
         val image = BufferedImage(width, height, type)
         val argb = (image.raster.dataBuffer as DataBufferInt).data

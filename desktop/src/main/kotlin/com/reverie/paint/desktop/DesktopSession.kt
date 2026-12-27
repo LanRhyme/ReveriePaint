@@ -545,13 +545,13 @@ internal class DesktopSession(
         }
     }
 
-    fun writeFrames(file: File, preview: Flipbook) {
+    fun writeFrames(file: File, preview: Flipbook, destination: FileVersion? = null) {
         val speed = state.flipbook.fps
         val mode = state.flipbook.mode
         val indices = preview.sequence.playbackOrder(mode)
         val background = preview.sequence.background
         submit(true) {
-            exportAnimation(file, indices, background, speed, mode != AnimationPlaybackMode.ONCE)
+            exportAnimation(file, indices, background, speed, mode != AnimationPlaybackMode.ONCE, destination)
             creationStats?.recordExport()
             publish { state.busy = false }
         }
@@ -562,7 +562,9 @@ internal class DesktopSession(
         refresh { state.busy = false }
     }
 
-    fun save(file: File, export: Boolean = false, done: () -> Unit = {}) {
+    fun save(
+        file: File, export: Boolean = false, destination: FileVersion? = null, done: () -> Unit = {},
+    ) {
         val imported = source?.takeIf { target == null }
         val activeCredit = state.authorProfiles.active.profile.forExport()
         submit(true) {
@@ -576,7 +578,7 @@ internal class DesktopSession(
                 return@submit
             }
             if (export) {
-                DocumentFiles.export(file, stats.dpi, activeCredit)
+                DocumentFiles.export(file, stats.dpi, activeCredit, destination)
                 creationStats?.recordExport()
                 publish {
                     state.busy = false
@@ -585,7 +587,9 @@ internal class DesktopSession(
             } else {
                 val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
                 val credit = sourceAuthor?.takeIf { sameTarget } ?: activeCredit
-                savedFile = DocumentFiles.saveProject(file, savedFile, stats.snapshot().copy(author = credit))
+                savedFile = DocumentFiles.saveProject(
+                    file, savedFile, stats.snapshot().copy(author = credit), destination,
+                )
                 sourceAuthor = credit
                 creationStats?.flush()
                 clearRecovery(includeRestored = true)

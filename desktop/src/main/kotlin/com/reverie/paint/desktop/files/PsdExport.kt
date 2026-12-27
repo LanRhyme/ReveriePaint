@@ -15,7 +15,9 @@ import java.nio.file.attribute.BasicFileAttributes
 
 /** Export a copy on the engine thread. An existing PSD may carry data outside our raster subset. */
 @Throws(IOException::class)
-internal fun exportPsd(file: File, dpi: Int? = null) = fileIO(FileError.WRITE) {
+internal fun exportPsd(
+    file: File, dpi: Int? = null, destination: FileVersion? = null,
+) = fileIO(FileError.WRITE) {
     if (!file.extension.equals("psd", ignoreCase = true)) fail(FileError.EXTENSION)
     checkPsdTarget(file)
     val info = Core.info()
@@ -29,7 +31,7 @@ internal fun exportPsd(file: File, dpi: Int? = null) = fileIO(FileError.WRITE) {
         RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
     val document = RasterDocument(info.width, info.height, layers, info.active)
-    atomicWrite(file) { out ->
+    atomicWrite(file, destination) { out ->
         // Recheck after atomicWrite captured the target version. It also checks for changes before rename.
         checkPsdTarget(file)
         writePsd(

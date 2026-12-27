@@ -8,6 +8,7 @@ import androidx.compose.ui.window.WindowState
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
+import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
@@ -355,25 +356,37 @@ internal class DesktopController(
             return
         }
         val command = if (export) Command.Export else Command.SaveAs
-        chooseFile({ selectFile(command, format) }) { file ->
-            if (state.document.structured && file.extension.lowercase() in setOf("revp", "psd")) {
-                session.error = SessionError(Res.string.file_error, description = Res.string.tree_ora_only)
-                return@chooseFile
-            }
-            if (export && file.extension.equals("psd", ignoreCase = true) && file.length() > 0) {
-                session.error = SessionError(Res.string.file_error, description = Res.string.psd_new_file)
-                return@chooseFile
-            }
-            val write = { session.save(file, export, done) }
-            if (file.exists()) modal = Modal.Replace(file, write) else write()
+        chooseDestination(command, format) { saveTo(it, export, done) }
+    }
+
+    // Capture metadata when the picker returns, before a confirmation dialog or queued engine work.
+    private fun chooseDestination(command: Command, format: String? = null, selected: (FileVersion) -> Unit) {
+        showFileDialog({ selectFile(command, format)?.let { FileVersion.observe(it) } }) { destination ->
+            prefs.directory = destination.path.toFile().parentFile
+            selected(destination)
         }
+    }
+
+    internal fun saveTo(destination: FileVersion, export: Boolean, done: () -> Unit = {}) {
+        val file = destination.path.toFile()
+        if (state.document.structured && file.extension.lowercase() in setOf("revp", "psd")) {
+            session.error = SessionError(Res.string.file_error, description = Res.string.tree_ora_only)
+            return
+        }
+        if (export && file.extension.equals("psd", ignoreCase = true) && destination.hasData) {
+            session.error = SessionError(Res.string.file_error, description = Res.string.psd_new_file)
+            return
+        }
+        val write = { session.save(file, export, destination, done) }
+        if (destination.exists) modal = Modal.Replace(file, write) else write()
     }
 
     fun exportFrames(preview: Modal.Preview) {
         modal = null
-        choose(Command.Animation) { file ->
-            val write = { session.writeFrames(file, preview.book) }
-            if (file.exists()) modal = Modal.Replace(file, write) else write()
+        chooseDestination(Command.Animation) { destination ->
+            val file = destination.path.toFile()
+            val write = { session.writeFrames(file, preview.book, destination) }
+            if (destination.exists) modal = Modal.Replace(file, write) else write()
         }
     }
 

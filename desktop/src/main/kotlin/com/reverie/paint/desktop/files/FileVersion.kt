@@ -21,6 +21,7 @@ internal class FileVersion private constructor(
     private data class Stamp(val key: Any?, val size: Long, val modified: FileTime)
 
     val exists: Boolean get() = stamp != null
+    val hasData: Boolean get() = stamp != null && stamp.size > 0L
 
     fun checkCurrent() {
         if (stamp != read(path)) fail(FileError.CHANGED)
@@ -30,8 +31,17 @@ internal class FileVersion private constructor(
     fun replacement(temp: Path): FileVersion = FileVersion(path, checkNotNull(read(temp)))
 
     companion object {
-        fun observe(file: File): FileVersion {
+        fun absent(path: Path) = FileVersion(path.toAbsolutePath(), null)
+
+        fun observe(file: File): FileVersion = observe(file, null)
+
+        fun observe(file: File, expected: FileVersion?): FileVersion {
             val path = file.toPath().toAbsolutePath()
+            if (expected != null) {
+                if (expected.path != path) fail(FileError.CHANGED)
+                expected.checkCurrent()
+                return expected
+            }
             return FileVersion(path, read(path))
         }
 

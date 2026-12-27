@@ -170,6 +170,32 @@ class RecoveryStoreTest {
     }
 
     @Test
+    fun singleCheckpointNeverOverwritesAnotherProjectInAnOccupiedOrReplacedSlot() {
+        for (keep in listOf(1, 3)) {
+            assertTrue(Core.newDocument(7, 3))
+            val root = directory.resolve("keep-$keep")
+            RecoveryStore(root).use { writer ->
+                writer.checkpoint(maxSnapshots = keep)
+                val prior = root.walkTopDown().single { it.extension == "ora" }
+                val target = prior.resolveSibling("work.ora")
+                val previous = prior.readBytes()
+                assertTrue(Core.newDocument(20, 10))
+                val other = directory.resolve("external-$keep.ora")
+                DocumentFiles.save(other)
+                other.copyTo(target, overwrite = true)
+                Files.setLastModifiedTime(target.toPath(), FileTime.fromMillis(1000))
+                assertTrue(Core.newDocument(3, 4))
+                assertEquals(FileError.CHANGED, assertFailsWith<FileFailure> {
+                    writer.checkpoint(maxSnapshots = 1)
+                }.issue)
+                assertContentEquals(other.readBytes(), target.readBytes())
+                if (keep > 1) assertContentEquals(previous, prior.readBytes())
+                assertFalse(root.walkTopDown().any { it.extension == "tmp" })
+            }
+        }
+    }
+
+    @Test
     fun `reducing retention prunes only this session after successful publication`() {
         assertTrue(Core.newDocument(4, 3))
         RecoveryStore(directory).use { it.checkpoint() }
