@@ -93,7 +93,7 @@ class DesktopSessionTest {
             session = DesktopSession(
                 state, "Layer", "Paper", "Copy",
                 DesktopClipboard { clipboard }, RecoveryStore(recoveryRoot), preferences.stampStore::mask,
-                creationStats = preferences.creationStats,
+                creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
             )
             controller = DesktopController(
                 session, preferences, WindowState(size = DpSize(1024.dp, 720.dp)),
@@ -1001,6 +1001,44 @@ class DesktopSessionTest {
         event { session.error = null }
         edit { command(Command.Undo) }
         assertFalse(state.document.modified)
+    }
+
+    @Test
+    fun rasterTextureAndSecondaryTipAreCapturedBeforeTheEngineReceivesTheStroke() {
+        if (state.kritaAvailable) return
+        val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
+        val source = directory.resolve("split.png")
+        for (y in 0..1) {
+            image.setRGB(0, y, -1)
+            image.setRGB(1, y, 0xff000000.toInt())
+        }
+        assertTrue(ImageIO.write(image, "png", source))
+        val assets = preferences.brushAssets
+        val pattern = assets.patterns.install(source)
+        val tip = assets.tips.install(source)
+        val config = RasterSurface(
+            texture = true, pattern = pattern.filename, strength = 1f, masking = true, maskTip = tip.filename,
+        )
+        edit {
+            state.diameter = 32f
+            state.opacity = 1f
+            state.rasterSurface = config
+            down(64f, 64f, 1f, StudioTool.Brush)
+            state.rasterSurface = RasterSurface()
+            up()
+        }
+        assertEquals(0, pixel(54, 64) ushr 24)
+        assertEquals(8, pixel(56, 64) ushr 24) // Bilinear ramp starts half a texel before the split.
+        assertEquals(255, pixel(72, 64) ushr 24)
+        assertEquals(0, pixel(73, 64) ushr 24)
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(72, 64) ushr 24)
+        edit {
+            down(64f, 64f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(255, pixel(56, 64) ushr 24)
+        assertEquals(255, pixel(73, 64) ushr 24)
     }
 
     @Test

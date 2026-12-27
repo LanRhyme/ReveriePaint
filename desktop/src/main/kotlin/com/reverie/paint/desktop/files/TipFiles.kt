@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import com.reverie.paint.document.AbrSampleReader
 import java.awt.color.ColorSpace
+import java.awt.image.BufferedImage
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -29,7 +30,7 @@ internal fun readTips(file: File): List<ImportedTip> = fileIO(FileError.DAMAGED)
     checkFileSize(file)
     val stem = tipName(file.nameWithoutExtension.ifBlank { "Brush" })
     when (file.extension.lowercase()) {
-        "png" -> listOf(readPngTip(file, stem))
+        "png" -> listOf(readImageTip(readRaster(file, png = true), stem))
         "gbr" -> listOf(readGbr(file, stem))
         "abr" -> buildList {
             val base = stem.take(MAX_TIP_NAME - 6).dropLastWhile { it.isHighSurrogate() }
@@ -48,8 +49,7 @@ private fun tipName(name: String): String {
     return value
 }
 
-private fun readPngTip(file: File, name: String): ImportedTip {
-    val image = readRaster(file, png = true)
+internal fun readImageTip(image: BufferedImage, name: String): ImportedTip {
     val w = image.width
     val h = image.height
     val mask = ByteArray(w * h)

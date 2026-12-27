@@ -68,7 +68,7 @@ fun StudioBrushWorkbench(
     scratchpadVisible: Boolean = true,
     toggleScratchpad: (() -> Unit)? = null,
 ) {
-    val initial = remember(state.activePreset?.filename, state.tip, state.stamps.selectedId) {
+    val initial = remember(state.activePreset?.filename, state.tip, state.stamps.selectedId, state.kritaAvailable) {
         BrushWorkbenchSnapshot(state)
     }
     var revert by remember(initial) { mutableStateOf(false) }
@@ -105,8 +105,10 @@ private fun StudioBrushEditor(
     state: StudioState, scratchpad: (@Composable (Boolean, Modifier) -> Unit)? = null,
 ) {
     val preset = state.activePreset
-    val tabs = remember(preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine) {
-        preset.editorTabs()
+    val raster = state.canEditRasterSurface
+    val tabs = remember(preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster) {
+        val tabs = preset.editorTabs()
+        if (raster) tabs + listOf(StudioTab.TEXTURE, StudioTab.MASKING) else tabs
     }
     var selected by remember(preset?.filename) { mutableStateOf(StudioTab.GENERAL) }
     val current = selected.takeIf { it in tabs } ?: StudioTab.GENERAL
@@ -159,6 +161,8 @@ private fun StudioBrushEditor(
                     }
                     else -> if (preset != null) {
                         PresetDynamicsEditor(state, preset, tab)
+                    } else if (raster) {
+                        StudioRasterSurface(state, tab)
                     }
                 }
             }

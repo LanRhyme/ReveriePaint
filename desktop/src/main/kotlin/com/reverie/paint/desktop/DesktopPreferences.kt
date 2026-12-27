@@ -218,6 +218,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.colorTab = StudioColorTab.entries.find { it.name == read("color_panel_tab") } ?: StudioColorTab.Wheel
         state.guides = values.restoreGuides()
         state.stamps.select(read("stamp_id"))
+        state.rasterSurface = values.readRasterSurface()
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
         val behavior = ShortcutBehavior()
@@ -476,6 +477,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("tip", state.tip.name)
                 setProperty("diameter", state.diameter.toString())
             }
+            storeRasterSurface(state.rasterSurface)
             setProperty("brush_panel_view_mode", state.presets.mode.prefValue)
             setProperty("preset_category", state.presets.category)
             setProperty("preset_recent", state.presets.recent.joinToString("\n"))

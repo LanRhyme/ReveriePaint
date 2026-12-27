@@ -65,10 +65,12 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val speedPressureInfluence = state.speedPressureInfluence
     private val tip = state.autoTip
     private val stamp = state.stamps.current
+    private val surface = state.rasterSurface.takeIf { state.canEditRasterSurface }
 
     fun changed(state: StudioState): Boolean =
         preset != state.activePreset || diameter != state.diameter || opacity != state.opacity ||
             smoothing != state.smoothing || tip != state.autoTip ||
+            (surface != null && surface != state.rasterSurface) ||
             credits != state.presets.catalog.copies[preset?.filename]?.credits ||
             limits != state.presets.catalog.sizeLimits[preset?.filename] ||
             pressureSmoothing != state.pressureSmoothing || speedPressure != state.speedPressure ||
@@ -94,6 +96,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         state.speedPressure = speedPressure
         state.speedPressureInfluence = speedPressureInfluence
         state.autoTip = tip
+        if (surface != null && state.canEditRasterSurface) state.rasterSurface = surface
         if (stamp != null) {
             state.stamps.setSpacing(stamp.spacing)
             state.stamps.setAngle(stamp.angle)

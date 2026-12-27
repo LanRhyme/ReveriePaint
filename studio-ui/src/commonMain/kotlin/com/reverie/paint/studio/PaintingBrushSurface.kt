@@ -107,12 +107,12 @@ fun PaintingSmudgeControls(
 @Composable
 fun PaintingBrushTexture(
     textureEnabled: BrushValue<Boolean>,
-    textureMode: BrushValue<Int>,
+    textureMode: BrushValue<Int>?,
     textureScale: BrushValue<Double>,
     textureStrength: BrushValue<Double>,
-    textureStrengthPressureMin: BrushValue<Double>,
+    textureStrengthPressureMin: BrushValue<Double>?,
     textureInvert: BrushValue<Boolean>,
-    textureSoft: BrushValue<Boolean>,
+    textureSoft: BrushValue<Boolean>?,
     textureBrightness: BrushValue<Double>,
     textureContrast: BrushValue<Double>,
     patternName: String?,
@@ -143,7 +143,7 @@ fun PaintingBrushTexture(
         Res.string.brush_studio_texmode_height_photoshop,
         Res.string.brush_studio_texmode_linear_height_photoshop,
     )
-    val curCode = textureMode.value.coerceIn(0, texModes.lastIndex)
+    val curCode = textureMode?.value?.coerceIn(0, texModes.lastIndex)
 
     StudioCard {
         StudioSwitchItem(
@@ -209,43 +209,52 @@ fun PaintingBrushTexture(
 
             StudioInnerDivider()
 
-            StudioSelectorRow(
-                label = stringResource(Res.string.brush_studio_tex_blend_mode),
-                valueText = stringResource(texModes[curCode]),
-                textMain = textMain,
-                textSub = textSub,
-                onClick = { showTexModePicker = true },
-            )
+            if (curCode != null) {
+                StudioSelectorRow(
+                    label = stringResource(Res.string.brush_studio_tex_blend_mode),
+                    valueText = stringResource(texModes[curCode]),
+                    textMain = textMain,
+                    textSub = textSub,
+                    onClick = { showTexModePicker = true },
+                )
+            }
 
             slider(stringResource(Res.string.brush_studio_tex_scale), textureScale, 0.2, 4.0, "%")
             slider(stringResource(Res.string.brush_studio_tex_strength), textureStrength, 0.0, 1.0, "%")
         }
 
         StudioGroupCard(stringResource(Res.string.brush_studio_tex_adjustments)) {
-            val pressureDepth = textureStrengthPressureMin.value >= 0.0
-            StudioSwitchItem(
-                label = stringResource(Res.string.brush_studio_tex_depth_pressure),
-                checked = pressureDepth,
-                textMain = textMain,
-            ) { enabled ->
-                textureStrengthPressureMin.change(if (enabled) 0.0 else -1.0)
-            }
-            if (pressureDepth) {
-                slider(stringResource(Res.string.brush_studio_tex_depth_min), textureStrengthPressureMin, 0.0, 1.0, "%")
-            }
+            if (textureStrengthPressureMin != null) {
+                val pressureDepth = textureStrengthPressureMin.value >= 0.0
+                StudioSwitchItem(
+                    label = stringResource(Res.string.brush_studio_tex_depth_pressure),
+                    checked = pressureDepth,
+                    textMain = textMain,
+                ) { enabled ->
+                    textureStrengthPressureMin.change(if (enabled) 0.0 else -1.0)
+                }
+                if (pressureDepth) {
+                    slider(
+                        stringResource(Res.string.brush_studio_tex_depth_min),
+                        textureStrengthPressureMin, 0.0, 1.0, "%",
+                    )
+                }
 
-            StudioInnerDivider()
+                StudioInnerDivider()
+            }
 
             StudioSwitchItem(
                 label = stringResource(Res.string.brush_studio_tex_invert),
                 checked = textureInvert.value,
                 textMain = textMain,
             ) { textureInvert.change(it) }
-            StudioSwitchItem(
-                label = stringResource(Res.string.brush_studio_tex_soft),
-                checked = textureSoft.value,
-                textMain = textMain,
-            ) { textureSoft.change(it) }
+            if (textureSoft != null) {
+                StudioSwitchItem(
+                    label = stringResource(Res.string.brush_studio_tex_soft),
+                    checked = textureSoft.value,
+                    textMain = textMain,
+                ) { textureSoft.change(it) }
+            }
 
             StudioInnerDivider()
 
@@ -254,7 +263,7 @@ fun PaintingBrushTexture(
         }
     }
 
-    if (showTexModePicker) {
+    if (showTexModePicker && textureMode != null && curCode != null) {
         val opts = texModes.mapIndexed { code, res ->
             StudioPickerOption(
                 id = code.toString(),
@@ -322,17 +331,21 @@ fun PaintingMaskGeometry(
     maskingSizeRatio: BrushValue<Double>,
     maskingSpacing: BrushValue<Double>,
     maskingAngle: BrushValue<Double>,
-    maskingScatter: BrushValue<Double>,
+    maskingScatter: BrushValue<Double>?,
     slider: BrushValueSlider,
     softness: @Composable () -> Unit = {},
     extras: @Composable () -> Unit = {},
 ) {
-    StudioGroupCard(stringResource(Res.string.brush_studio_masking_geo_section)) {
+    val title = if (maskingScatter == null) Res.string.brush_studio_geo_title
+    else Res.string.brush_studio_masking_geo_section
+    StudioGroupCard(stringResource(title)) {
         slider(stringResource(Res.string.brush_studio_masking_ratio), maskingSizeRatio, 0.1, 3.0, "x")
         slider(stringResource(Res.string.brush_studio_masking_spacing), maskingSpacing, 0.02, 1.5, "%")
         softness()
         slider(stringResource(Res.string.brush_studio_masking_angle), maskingAngle, 0.0, 360.0, "°")
-        slider(stringResource(Res.string.brush_studio_masking_scatter), maskingScatter, 0.0, 1.0, "%")
+        if (maskingScatter != null) {
+            slider(stringResource(Res.string.brush_studio_masking_scatter), maskingScatter, 0.0, 1.0, "%")
+        }
         extras()
     }
 }

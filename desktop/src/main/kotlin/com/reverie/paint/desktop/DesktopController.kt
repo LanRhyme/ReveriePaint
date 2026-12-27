@@ -423,7 +423,8 @@ internal class DesktopController(
 
     private fun importBrushAsset(title: String, store: DesktopBrushAssetStore, selected: (String) -> Unit) {
         val library = state.presets
-        val preset = state.activePreset?.filename ?: return
+        val preset = state.activePreset?.filename
+        if (preset == null && state.kritaAvailable) return
         assetFile(title, store.extensions, false, store::install) { asset ->
             val entry = asset.filename to asset.label
             if (store === prefs.brushAssets.patterns) library.customPatterns = library.customPatterns + entry

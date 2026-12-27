@@ -41,7 +41,7 @@ internal class DesktopBrushAssetStore(
     val extensions = if (pattern) listOf("png", "jpg", "jpeg", "pat") else listOf("png", "jpg", "jpeg")
 
     fun restore(): Map<String, String> {
-        val target = runtime() ?: return emptyMap()
+        val target = runtime()
         if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) return emptyMap()
         val result = linkedMapOf<String, String>()
         for (file in folder.listFiles().orEmpty().sortedBy { it.name }) {
@@ -53,7 +53,9 @@ internal class DesktopBrushAssetStore(
                     valid(hash(png) == digest)
                     MemoryCacheImageInputStream(png.inputStream()).use { input ->
                         input.checkPng()
-                        withImageReader(input, true, IMPORT_PATTERN_EDGE, IMPORT_PATTERN_EDGE) { _, _, _ -> Unit }
+                        withImageReader(input, true, IMPORT_PATTERN_EDGE, IMPORT_PATTERN_EDGE) { reader, _, _ ->
+                            if (!pattern && target == null) readImageTip(reader.read(0), label)
+                        }
                     }
                     png
                 }
@@ -90,8 +92,14 @@ internal class DesktopBrushAssetStore(
     /** Never resolve an archive path directly against a local directory. */
     fun archivePng(name: String): ByteArray {
         valid(name.startsWith(prefix) && runtimeName.matches(name))
-        val target = runtime() ?: fail(FileError.FEATURES)
-        val bytes = readCopy(target.resolve(name))
+        val file = runtime()?.resolve(name) ?: run {
+            valid(Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS))
+            val digest = name.removePrefix(prefix).removeSuffix(".png")
+            folder.listFiles()?.firstOrNull {
+                it.name.startsWith("${digest}_") && stored.matches(it.name)
+            }?.toPath() ?: fail(FileError.DAMAGED)
+        }
+        val bytes = readCopy(file)
         valid(filename(bytes) == name)
         return bytes
     }
@@ -127,7 +135,9 @@ internal class DesktopBrushAssetStore(
     }
 
     private fun installPng(requestedLabel: String, bytes: ByteArray): ImportedBrushAsset {
-        val target = runtime() ?: fail(FileError.FEATURES)
+        val target = runtime()
+        // Reject an empty mask before it can become the selected secondary tip.
+        if (!pattern && target == null) readImageTip(decode(bytes), requestedLabel)
         val digest = hash(bytes)
         val label = requestedLabel.filterNot { it.isISOControl() || it == '\\' || it == '/' }
             .trim().take(48).removeSuffixIfSurrogate().ifBlank { "image" }
@@ -148,22 +158,36 @@ internal class DesktopBrushAssetStore(
         }
     }
 
+    fun image(name: String): BufferedImage = decode(archivePng(name))
+
+    private fun decode(bytes: ByteArray, edge: Int = IMPORT_PATTERN_EDGE) = fileIO(FileError.DAMAGED) {
+        MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
+            input.checkPng()
+            withImageReader(input, true, IMPORT_PATTERN_EDGE, IMPORT_PATTERN_EDGE) { reader, width, height ->
+                val step = maxOf(1, maxOf(width, height) / edge)
+                val params = reader.defaultReadParam.apply { setSourceSubsampling(step, step, 0, 0) }
+                reader.read(0, params).thumbnail(edge)
+            }
+        }
+    }
+
     suspend fun thumbnail(filename: String): ImageBitmap? {
         if (!runtimeName.matches(filename)) {
             return if (pattern) desktopPatternThumbnail(filename) else desktopMaskTipThumbnail(filename)
         }
-        val path = runtime()?.resolve(filename) ?: return null
         return withContext(Dispatchers.IO) {
             try {
-                readRaster(path.toFile(), png = true, maxEdge = PREVIEW_EDGE).toComposeImageBitmap()
+                decode(archivePng(filename), PREVIEW_EDGE).toComposeImageBitmap()
             } catch (_: IOException) {
                 null
             }
         }
     }
 
-    private fun stage(target: Path, digest: String, png: ByteArray): String {
+    private fun stage(target: Path?, digest: String, png: ByteArray): String {
         val name = prefix + digest + ".png"
+        // The ordinary renderer decodes the verified persistent copy directly.
+        if (target == null) return name
         val file = target.resolve(name)
         if (Files.exists(file, NOFOLLOW_LINKS)) {
             if (!readCopy(file).contentEquals(png)) fail(FileError.CHANGED)

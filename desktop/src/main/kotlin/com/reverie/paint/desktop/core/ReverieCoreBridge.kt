@@ -468,13 +468,19 @@ object ReverieCoreBridge {
     external fun undo(): Boolean
     external fun redo(): Boolean
 
+    /** Replaces the engine's single immutable brush asset cache. Zero means invalid input or no surface. */
+    external fun configureRasterSurface(
+        patternWidth: Int, patternHeight: Int, pattern: ByteArray?, scale: Float,
+        maskWidth: Int, maskHeight: Int, mask: ByteArray?, ratio: Float, spacing: Float, angle: Float, blend: Int,
+    ): Long
+
     /**
      * Colors include their opacity. Size is the brush diameter in document pixels.
      * Gradients follow the latest drag position and default to fading the start color to transparent.
      */
     external fun beginStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, brush: Int,
-        endColor: Int = color and 0x00ffffff,
+        endColor: Int = color and 0x00ffffff, surface: Long = 0,
     ): Boolean
 
     /**
@@ -483,6 +489,7 @@ object ReverieCoreBridge {
      */
     external fun beginSymmetricStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, brush: Int, copies: FloatArray,
+        surface: Long = 0,
     ): Boolean
 
     /** Polygon vertices are interleaved XY pairs on the unit disk. Other shapes use an empty array. */
@@ -498,7 +505,7 @@ object ReverieCoreBridge {
      */
     external fun beginStampStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, width: Int, height: Int,
-        mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray,
+        mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray, surface: Long = 0,
     ): Boolean
 
     /**
@@ -623,7 +630,7 @@ object ReverieCoreBridge {
         action: Int, width: Int, height: Int, input: FloatArray, count: Int,
         brush: Int, ink: Int, size: Float, flow: Float, angle: Float, spacing: Float,
         shape: Int, ratio: Float, hardness: Float, output: ByteArray, elapsedMs: IntArray? = null,
-        stampWidth: Int = 0, stampHeight: Int = 0, stampMask: ByteArray? = null,
+        stampWidth: Int = 0, stampHeight: Int = 0, stampMask: ByteArray? = null, surface: Long = 0,
     ): Int
 
     /**

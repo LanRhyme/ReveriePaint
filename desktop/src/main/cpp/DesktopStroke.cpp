@@ -63,9 +63,13 @@ void DesktopRaster::clearMask()
         m_extent = {};
         return;
     }
+    const bool masked = m_surface && !m_surface->mask.empty();
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
-        std::fill_n(m_coverage.data() + y * m_current.width + m_extent.x, m_extent.w, 0);
+        const int at = y * m_current.width + m_extent.x;
+        std::fill_n(m_coverage.data() + at, m_extent.w, 0);
+        if (masked) std::fill_n(m_maskCoverage.data() + at, m_extent.w, 0);
     }
+    m_surface.reset();
     m_extent = {};
 }
 
@@ -233,7 +237,8 @@ void DesktopRaster::ellipse(Point a, Point b, const StrokeCopy *copy)
 
 Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
 {
-    const unsigned alpha = PixelAlpha::premultiply(m_color >> 24, m_coverage[at]);
+    const unsigned coverage = m_surface ? surfaceAlpha(m_coverage[at], at) : m_coverage[at];
+    const unsigned alpha = PixelAlpha::premultiply(m_color >> 24, coverage);
     if (!alpha) return dst;
     if (m_brush == Eraser || (m_brush == StampBrush && m_stamp->erase)) {
         const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
@@ -331,8 +336,9 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         const Point next{p[0], p[1], p[2]};
-        if (m_brush == StampBrush) moveStamp(next);
+        if (m_brush == StampBrush) moveStamp(*m_stamp, m_coverage, next);
         else traceAll(m_last, next);
+        if (m_surface && !m_surface->mask.empty()) moveStamp(*m_maskTip, m_maskCoverage, next);
         m_last = next;
     }
     return true;
@@ -343,7 +349,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
 int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
                            int brush, Pixel ink, float size, float flow, float angle, float spacing,
                            int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
-                           const SampledTip &stamp)
+                           const SampledTip &stamp, int64_t surfaceKey)
 {
     pixels = nullptr;
     if (action == ScratchOp::Clear) {
@@ -383,7 +389,8 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                        brush == Spray || brush == Pigment) {
                 accepted = pad.beginStroke(x, y, pressure, ink, size, brush);
             }
-            return accepted && (count == 1 || pad.moveStroke(points + 3, count - 1, times ? times + 1 : nullptr));
+            return accepted && (!surfaceKey || pad.attachSurface(size, surfaceKey, *this)) &&
+                   (count == 1 || pad.moveStroke(points + 3, count - 1, times ? times + 1 : nullptr));
         }
         case ScratchOp::Move:
             return pad.painting() && count > 0 && pad.moveStroke(points, count, times);

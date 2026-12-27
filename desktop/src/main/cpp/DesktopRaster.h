@@ -318,6 +318,15 @@ public:
     bool undo();
     bool redo();
 
+    // Immutable brush assets are shared by the trial pad and document. A zero key opts out.
+    struct BrushSurface {
+        int patternWidth, patternHeight, maskWidth, maskHeight;
+        float scale, ratio, spacing, angle;
+        int blend;
+        std::vector<uint8_t> pattern, mask;
+    };
+    int64_t configureSurface(BrushSurface surface);
+    bool withSurface(bool started, float size, int64_t key);
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                               const float *copies, int count);
@@ -354,7 +363,7 @@ public:
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
                 int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
-                const SampledTip &stamp);
+                const SampledTip &stamp, int64_t surfaceKey);
     bool moveStroke(const float *samples, int count, const int *times = nullptr);
     bool endStroke();
     void cancelStroke();
@@ -494,8 +503,11 @@ private:
     const Pixel *liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out);
     void commitLiquify();
     int prepareCopies(const float *copies, int count);
-    void moveStamp(Point point);
-    DirtyRect stampDab(int branch, float x, float y, float pressure);
+    bool attachSurface(float size, int64_t key, const DesktopRaster &owner);
+    unsigned surfaceAlpha(unsigned coverage, int at) const;
+    void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle);
+    void moveStamp(Stamp &tip, std::vector<uint8_t> &field, Point point);
+    DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, float x, float y, float pressure);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);
@@ -551,6 +563,10 @@ private:
     int m_copyCount = 0;
     Gradient m_gradient;
     std::unique_ptr<Stamp> m_stamp;
+    int64_t m_surfaceKey = 0;
+    std::shared_ptr<const BrushSurface> m_loadedSurface, m_surface;
+    std::unique_ptr<Stamp> m_maskTip;
+    std::vector<uint8_t> m_maskCoverage;
     std::shared_ptr<LiquifyState> m_liquify;
     bool m_pigmentMixing = false;
     int m_brush = -1;

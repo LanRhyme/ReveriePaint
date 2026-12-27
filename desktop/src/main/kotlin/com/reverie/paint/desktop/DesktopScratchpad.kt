@@ -49,7 +49,10 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
     var background by remember { mutableIntStateOf(0) }
     val pad = remember(session) { session.brushPreview() }
     DisposableEffect(pad) { onDispose { pad.dispose() } }
-    LaunchedEffect(state.activePreset, state.tip, state.autoTip, state.stamps.current, state.diameter, state.opacity) {
+    LaunchedEffect(
+        state.activePreset, state.tip, state.autoTip, state.stamps.current, state.diameter, state.opacity,
+        state.rasterSurface,
+    ) {
         if (!pad.drawing && pad.hasInk) pad.clear()
     }
     val focused = LocalWindowInfo.current.isWindowFocused
@@ -128,6 +131,7 @@ internal class DesktopScratchpad(
     private val engine: ScheduledExecutorService,
     private val publish: (() -> Unit) -> Unit,
     private val preparePreset: (StudioPreset, Int) -> Boolean,
+    private val surfaces: DesktopRasterSurface,
     private val tipMask: (String) -> ByteArray?,
     private val report: (Throwable) -> Unit,
 ) {
@@ -139,6 +143,7 @@ internal class DesktopScratchpad(
         var preset: StudioPreset? = null
         var stamp: StudioStamp? = null
         var mask: ByteArray? = null
+        var surface: RasterSurface? = null
         var tip = KritaTip()
         var brush = Core.ROUND
         var ink = 0
@@ -208,6 +213,7 @@ internal class DesktopScratchpad(
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset
+        start.surface = state.strokeSurface()
         start.stamp = stamp
         start.mask = mask
         start.secondary = state.previousColor.toArgb()
@@ -303,6 +309,7 @@ internal class DesktopScratchpad(
                     if (!closed) {
                         b.stamp = null
                         b.mask = null
+                        b.surface = null
                         pool.addLast(b)
                         if (result == null) {
                             pending.clear()
@@ -334,7 +341,7 @@ internal class DesktopScratchpad(
             preset?.flow ?: 1f, stamp?.angle ?: preset?.angle ?: b.tip.angle,
             stamp?.spacing ?: preset?.spacing ?: b.tip.spacing,
             b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer, b.times,
-            stamp?.width ?: 0, stamp?.height ?: 0, b.mask,
+            stamp?.width ?: 0, stamp?.height ?: 0, b.mask, surfaces.prepare(b.surface),
         )
         check(flags >= 0) { "Brush preview failed" }
         if (flags == 0) return null to false

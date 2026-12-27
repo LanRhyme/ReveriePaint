@@ -316,6 +316,7 @@ class StudioState {
     var layerBlendModes by mutableStateOf(LayerMode.portable)
     var kritaAvailable by mutableStateOf(false)
     var autoTip by mutableStateOf(KritaTip())
+    var rasterSurface by mutableStateOf(RasterSurface())
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())
     var shapeOptions by mutableStateOf(ShapeOptions())

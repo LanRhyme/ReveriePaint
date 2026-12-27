@@ -21,13 +21,7 @@ internal fun StudioBrushSurface(
     fun code(key: PresetField) = BrushValue(config[key]?.toIntOrNull() ?: 0) { change(key, it.toString()) }
     fun flag(key: PresetField) = BrushValue(config[key] == "1") { change(key, if (it) "1" else "0") }
 
-    val slider: BrushValueSlider = { title, binding, min, max, unit ->
-        val raw = unit != "%" && unit != "°" && unit != "px"
-        BrushParameter(
-            state, title, binding.value.coerceIn(min, max).toFloat(), min.toFloat()..max.toFloat(),
-            if (raw) "" else unit, decimal = raw,
-        ) { binding.change(it.toDouble()) }
-    }
+    val slider = state.surfaceSlider()
     when (tab) {
         StudioTab.TIP -> {
             val preset = state.activePreset ?: return
@@ -153,26 +147,15 @@ internal fun StudioBrushSurface(
                 }
             }
         }
-        StudioTab.TEXTURE -> {
-            val pattern = config[PresetField.Pattern].orEmpty()
-            var open by remember { mutableStateOf(false) }
-            PaintingBrushTexture(
-                flag(PresetField.Texture), code(PresetField.TextureMode), number(PresetField.TextureScale),
-                number(PresetField.TextureStrength), number(PresetField.TextureMinimum),
-                flag(PresetField.TextureInvert), flag(PresetField.TextureSoft),
-                number(PresetField.TextureBrightness), number(PresetField.TextureContrast),
-                patternName = state.presets.patternItem(pattern).displayName().takeIf { it.isNotEmpty() },
-                customPattern = pattern in state.presets.customPatterns,
-                thumbnail = { StudioPatternThumb(state.presets, pattern) },
-                onOpenPatternPicker = { open = true },
-                slider = slider,
-            )
-            if (open) {
-                StudioPatternPicker(state.presets, pattern, onSelect = {
-                    change(PresetField.Pattern, it)
-                }, dismiss = { open = false })
-            }
-        }
+        StudioTab.TEXTURE -> StudioTexture(
+            state.presets,
+            pattern = BrushValue(config[PresetField.Pattern].orEmpty()) { change(PresetField.Pattern, it) },
+            enabled = flag(PresetField.Texture), scale = number(PresetField.TextureScale),
+            strength = number(PresetField.TextureStrength), invert = flag(PresetField.TextureInvert),
+            brightness = number(PresetField.TextureBrightness), contrast = number(PresetField.TextureContrast),
+            slider = slider, mode = code(PresetField.TextureMode), minimum = number(PresetField.TextureMinimum),
+            soft = flag(PresetField.TextureSoft),
+        )
         StudioTab.MASKING -> {
             val enabled = config.masking ?: return
             PaintingMaskSwitch(enabled, { value -> update { it.withMask(value) } }) {
@@ -184,13 +167,8 @@ internal fun StudioBrushSurface(
                 val tip = config[PresetField.MaskTip]
                 if (tip != null) {
                     val asset = if (tip == "auto") "" else tip
-                    var open by remember { mutableStateOf(false) }
-                    val item = state.presets.tipItem(asset)
-                    val label = item.displayName()
-                    // Imported desktop assets are normalized to PNG and stored by digest.
-                    val displayFile = if (item.isCustom) "${item.name}.png" else asset
-                    PaintingMaskTip(displayFile, label, code(PresetField.MaskShape), blend, choose = { open = true }) {
-                        PaintingPatternThumbnail(asset, label, state.presets.maskTipThumbnail)
+                    StudioMaskTip(state.presets, asset, code(PresetField.MaskShape), blend) {
+                        change(PresetField.MaskTip, it.ifBlank { "auto" })
                     }
                     PaintingMaskParameters(
                         asset.isBlank(), number(PresetField.MaskRatio), number(PresetField.MaskSpacing),
@@ -198,11 +176,6 @@ internal fun StudioBrushSurface(
                         number(if (asset.isBlank()) PresetField.MaskFade else PresetField.MaskSoftness),
                         flag(PresetField.MaskAxisX), flag(PresetField.MaskFlipX), flag(PresetField.MaskFlipY), slider,
                     )
-                    if (open) {
-                        StudioBrushTipPicker(state.presets, asset, onSelect = {
-                            change(PresetField.MaskTip, it.ifBlank { "auto" })
-                        }, dismiss = { open = false }, automatic = true)
-                    }
                 } else {
                     StudioGroupCard(stringResource(Res.string.brush_studio_masking_tip_section)) {
                         PaintingMaskBlend(blend)
@@ -230,4 +203,62 @@ internal fun StudioBrushSurface(
         }
         else -> Unit
     }
+}
+
+internal fun StudioState.surfaceSlider(): BrushValueSlider = { title, binding, min, max, unit ->
+    val raw = unit != "%" && unit != "°" && unit != "px"
+    BrushParameter(
+        this, title, binding.value.coerceIn(min, max).toFloat(), min.toFloat()..max.toFloat(),
+        if (raw) "" else unit, decimal = raw,
+    ) { binding.change(it.toDouble()) }
+}
+
+@Composable
+internal fun StudioTexture(
+    library: StudioPresets,
+    pattern: BrushValue<String>,
+    enabled: BrushValue<Boolean>,
+    scale: BrushValue<Double>,
+    strength: BrushValue<Double>,
+    invert: BrushValue<Boolean>,
+    brightness: BrushValue<Double>,
+    contrast: BrushValue<Double>,
+    slider: BrushValueSlider,
+    mode: BrushValue<Int>? = null,
+    minimum: BrushValue<Double>? = null,
+    soft: BrushValue<Boolean>? = null,
+    requirePattern: Boolean = false,
+) {
+    var open by remember { mutableStateOf(false) }
+    // Factory presets can embed a texture. A raster brush needs an explicit image first.
+    val chooseFirst = requirePattern && pattern.value.isBlank()
+    val toggle = if (chooseFirst) BrushValue(false) { open = it } else enabled
+    PaintingBrushTexture(
+        toggle, mode, scale, strength, minimum, invert, soft, brightness, contrast,
+        patternName = library.patternItem(pattern.value).displayName().takeIf { it.isNotEmpty() },
+        customPattern = pattern.value in library.customPatterns,
+        thumbnail = { StudioPatternThumb(library, pattern.value) },
+        onOpenPatternPicker = { open = true },
+        slider = slider,
+    )
+    if (open) StudioPatternPicker(library, pattern.value, pattern.change, dismiss = { open = false })
+}
+
+@Composable
+internal fun StudioMaskTip(
+    library: StudioPresets,
+    asset: String,
+    shape: BrushValue<Int>,
+    blend: BrushValue<String>,
+    select: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val item = library.tipItem(asset)
+    val label = item.displayName()
+    // Imported desktop assets are normalized to PNG and stored by digest.
+    val displayFile = if (item.isCustom) "${item.name}.png" else asset
+    PaintingMaskTip(displayFile, label, shape, blend, choose = { open = true }) {
+        PaintingPatternThumbnail(asset, label, library.maskTipThumbnail)
+    }
+    if (open) StudioBrushTipPicker(library, asset, select, dismiss = { open = false }, automatic = true)
 }

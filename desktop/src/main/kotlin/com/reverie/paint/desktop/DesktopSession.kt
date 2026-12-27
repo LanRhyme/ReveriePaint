@@ -296,7 +296,9 @@ internal class DesktopSession(
         return true
     }
 
-    fun brushPreview() = DesktopScratchpad(state, engine, ::publish, ::applyDynamics, { id ->
+    private val surfaces = DesktopRasterSurface(brushAssets)
+
+    fun brushPreview() = DesktopScratchpad(state, engine, ::publish, ::applyDynamics, surfaces, { id ->
         tipMask(id).also { if (it == null) error = SessionError(Res.string.tip_missing) }
     }) { fail(it, false) }
 
@@ -332,6 +334,7 @@ internal class DesktopSession(
             else ::desktopMaskTipThumbnail
             state.presets.patterns = DesktopNativeLibrary.patterns
             state.presets.customPatterns = patterns
+            state.rasterSurface = state.rasterSurface.withAvailableAssets(patterns.keys, tips.keys)
             state.presets.patternThumbnail = if (brushAssets != null) brushAssets.patterns::thumbnail
             else ::desktopPatternThumbnail
             state.presets.defaults = (restored ?: first)?.defaults
@@ -1110,6 +1113,7 @@ internal class DesktopSession(
         private val clock: DesktopStrokeClock? = null,
     ) : Runnable {
         private val secondary = state.previousColor.toArgb()
+        private val surface = state.strokeSurface()
         private var lastPressure = 0f
         private var lastTime = 0L
         val direct = tool.gradient || tool == StudioTool.Liquify
@@ -1140,8 +1144,9 @@ internal class DesktopSession(
         fun begin(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, copies: FloatArray?,
         ) = guarded {
-            val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush)
-            else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies)
+            val key = surfaces.prepare(surface)
+            val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush, surface = key)
+            else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies, key)
             opened(accepted)
         }
 
@@ -1191,7 +1196,7 @@ internal class DesktopSession(
             opened(
                 Core.beginStampStroke(
                     x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
-                    tool == StudioTool.Eraser, copies,
+                    tool == StudioTool.Eraser, copies, surfaces.prepare(surface),
                 ),
             )
         }

@@ -1533,6 +1533,111 @@ class PaintingPanelSceneTest {
         getString(Res.string.brush_studio_asset_custom_prefix, name)
     }
 
+    @Test fun rasterTextureRequiresAnImageAndOmitsUnsupportedKritaControls() {
+        val pattern = "rp_p_${"a".repeat(64)}.png"
+        val state = StudioState()
+        var imported: ((String) -> Unit)? = null
+        state.presets.importPattern = { _, select -> imported = select }
+        Panel(860, 980) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_texture)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_tex_enable)
+            panel.settleDialog()
+            panel.click(Res.string.common_close)
+            panel.settleDialog()
+            assertEquals(RasterSurface(), state.rasterSurface)
+            panel.click(Res.string.brush_studio_tex_enable)
+            panel.settleDialog()
+            panel.click(Res.string.brush_studio_pattern_import)
+            state.rasterSurface = state.rasterSurface.copy(masking = true)
+            state.presets.customPatterns = mapOf(pattern to "Canvas")
+            assertNotNull(imported).invoke(pattern)
+            panel.settleDialog()
+            panel.click(Res.string.common_close)
+            panel.settleDialog()
+            panel.text(customAssetLabel("Canvas"))
+            val selected = RasterSurface(texture = true, pattern = pattern, masking = true)
+            assertEquals(selected, state.rasterSurface)
+            val strength = panel.text("50%").boundsInRoot.center
+            panel.click(strength.x, strength.y)
+            panel.settleDialog()
+            panel.type("75")
+            panel.click(Res.string.confirm)
+            panel.settleDialog()
+            val expected = selected.copy(strength = .75f)
+            assertEquals(expected, state.rasterSurface)
+            for (label in listOf(
+                Res.string.brush_studio_tex_blend_mode, Res.string.brush_studio_tex_depth_pressure,
+                Res.string.brush_studio_tex_soft,
+            )) {
+                val text = runBlocking { getString(label) }
+                assertNull(panel.findControl { config ->
+                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+                })
+            }
+            panel.click(Res.string.brush_studio_tex_invert)
+            panel.click(Res.string.brush_studio_tex_enable)
+            assertEquals(expected.copy(texture = false, invert = true), state.rasterSurface)
+            panel.click(Res.string.brush_studio_tex_enable)
+            assertEquals(expected.copy(invert = true), state.rasterSurface)
+            panel.click(Res.string.common_reset)
+            assertEquals(RasterSurface(masking = true), state.rasterSurface)
+        }
+    }
+
+    @Test fun rasterStampUsesAnIndependentMaskTipAndWorkbenchRevertRestoresTheSurface() {
+        val state = StudioState()
+        val stamp = StudioStamp("main", "Primary", ImageBitmap(2, 2), 2, 2)
+        state.stamps.restore(listOf(stamp), stamp.id)
+        val mask = "rp_b_${"b".repeat(64)}.png"
+        state.presets.importMaskTip = { _, select ->
+            state.presets.customMaskTips = mapOf(mask to "Stencil")
+            select(mask)
+        }
+        Panel(860, 980) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_masking_enable)
+            panel.click(Res.string.brush_studio_tip_square)
+            val spacing = panel.text("10%").boundsInRoot.center
+            panel.click(spacing.x, spacing.y)
+            panel.settleDialog()
+            panel.type("42")
+            panel.click(Res.string.confirm)
+            panel.settleDialog()
+            panel.click(Res.string.brush_studio_masking_mode)
+            panel.settleDialog()
+            panel.click(Res.string.brush_studio_blend_overlay)
+            panel.settleDialog()
+            val square = RasterSurface(masking = true, shape = 1, spacing = .42f, blend = "overlay")
+            assertEquals(square, state.rasterSurface)
+            panel.click(Res.string.brush_studio_masking_tip_choose)
+            panel.settleDialog()
+            panel.click(Res.string.brush_studio_tip_import_btn)
+            panel.settleDialog()
+            panel.click(Res.string.common_close)
+            panel.settleDialog()
+            panel.text(customAssetLabel("Stencil"))
+            assertEquals(square.copy(maskTip = mask), state.rasterSurface)
+            panel.click(Res.string.brush_studio_masking_tip_choose)
+            panel.settleDialog()
+            panel.click(Res.string.brush_studio_prop_auto_vector)
+            panel.settleDialog()
+            assertEquals(square, state.rasterSurface)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(RasterSurface(), state.rasterSurface)
+            assertEquals(stamp, state.stamps.current)
+            assertNull(state.activePreset)
+        }
+    }
+
     @Test fun importedTextureAndMaskUseDisplayNamesAndKeepThePickerOpenUntilSelection() {
         val tip = "rp_b_${"b".repeat(64)}.png"
         val pattern = "rp_p_${"a".repeat(64)}.png"

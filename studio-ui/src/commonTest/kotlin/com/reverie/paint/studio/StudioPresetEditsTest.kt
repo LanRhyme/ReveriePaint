@@ -50,4 +50,66 @@ class StudioPresetEditsTest {
         initial.revert(state)
         assertEquals(other, state.currentSettings())
     }
+
+    @Test fun rasterSurfaceUsesTheMaskBlendOrderAndResetsOnlyOneTabAtATime() {
+        val texture = RasterSurface(
+            texture = true, pattern = "Paper.png", scale = 2f, strength = .75f,
+            invert = true, brightness = -.2f, contrast = 1.8f,
+        )
+        val both = texture.copy(
+            masking = true, maskTip = "Bristles.png", shape = 1, ratio = 2f, spacing = .3f,
+            angle = 270f, blend = "subtract",
+        )
+        val mask = both.resetTab(StudioTab.TEXTURE)
+        assertTrue(mask.masking)
+        assertEquals("Bristles.png", mask.maskTip)
+        assertEquals(RasterSurface(), mask.resetTab(StudioTab.MASKING))
+        assertEquals(texture, both.resetTab(StudioTab.MASKING))
+        val modes = listOf(
+            "multiply", "darken", "overlay", "dodge", "burn", "linear_dodge", "linear_burn",
+            "hard_mix_photoshop", "hard_mix_softer_photoshop", "subtract",
+        )
+        modes.forEachIndexed { index, blend -> assertEquals(index, both.copy(blend = blend).blendCode) }
+        assertEquals(0, both.copy(blend = "unknown").blendCode)
+    }
+
+    @Test fun missingRasterAssetsDisableOnlyTheAffectedOptionAndNeverSubstituteAGeneratedTip() {
+        val surface = RasterSurface(
+            texture = true, pattern = "Paper.png", masking = true, maskTip = "Bristles.png", shape = 1,
+        )
+        val patterns = setOf(surface.pattern)
+        val tips = setOf(surface.maskTip)
+        assertEquals(surface, surface.withAvailableAssets(patterns, tips))
+        assertEquals(
+            surface.copy(texture = false, pattern = ""),
+            surface.withAvailableAssets(emptySet(), tips),
+        )
+        assertEquals(
+            surface.copy(masking = false, maskTip = ""),
+            surface.withAvailableAssets(patterns, emptySet()),
+        )
+        val generated = surface.copy(maskTip = "")
+        assertEquals(generated, generated.withAvailableAssets(patterns, emptySet()))
+        assertEquals(RasterSurface(), RasterSurface(texture = true).withAvailableAssets(emptySet(), emptySet()))
+    }
+
+    @Test fun rasterWorkbenchRevertsBothTabsIndependentlyOfThePresetLibrary() {
+        val state = StudioState()
+        val before = RasterSurface(texture = true, pattern = "Paper.png", masking = true, shape = 1)
+        state.rasterSurface = before
+        val initial = BrushWorkbenchSnapshot(state)
+        assertFalse(initial.changed(state))
+        state.rasterSurface = before.copy(texture = false, maskTip = "Ink.png")
+        assertTrue(initial.changed(state))
+        initial.revert(state)
+        assertEquals(before, state.rasterSurface)
+        assertFalse(initial.changed(state))
+        assertTrue(state.presets.edits.isEmpty())
+        state.kritaAvailable = true
+        val krita = BrushWorkbenchSnapshot(state)
+        state.rasterSurface = RasterSurface()
+        assertFalse(krita.changed(state))
+        krita.revert(state)
+        assertEquals(RasterSurface(), state.rasterSurface)
+    }
 }

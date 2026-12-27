@@ -117,9 +117,9 @@ float DesktopRaster::Stamp::sample(float x, float y, float zoom, float inverse) 
     return (first + (py - y0) * (last - first)) * wx * wy;
 }
 
-DirtyRect DesktopRaster::stampDab(int branch, float x, float y, float pressure)
+DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch,
+                                  float x, float y, float pressure)
 {
-    const auto &tip = *m_stamp;
     const auto &axis = tip.branches[branch];
     const float opacity = std::sqrt(pressure);
     const auto cap = uint8_t(tip.maximum * opacity + .5f);
@@ -148,7 +148,7 @@ DirtyRect DesktopRaster::stampDab(int branch, float x, float y, float pressure)
             start = std::max(start, int(std::floor(x + from)));
             end = std::min(end, int(std::ceil(x + to)));
         }
-        auto *coverage = m_coverage.data() + row * m_current.width;
+        auto *coverage = field.data() + row * m_current.width;
         for (int col = start; col < end; ++col) {
             if (coverage[col] >= cap) continue;
             const float dx = col + .5f - x;
@@ -188,7 +188,14 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     m_last = {x, y, pressure};
     auto &tip = *m_stamp;
     tip.prepare(width, height, mask, size, spacing, erase);
-    if (!tip.maximum || !(color >> 24)) return true;
+    startStamp(tip, m_coverage, angle);
+    return true;
+}
+
+void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle)
+{
+    if (!tip.maximum || !(m_color >> 24)) return;
+    const int width = tip.width, height = tip.height, used = m_copyCount;
     // Building the extra bounds table pays off for many overlapping branches.
     tip.bounded = !tip.solid && used >= 4 && .5f / tip.scale <= Stamp::Block;
     if (tip.bounded) tip.prepareMaxima();
@@ -204,14 +211,12 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
                            (std::abs(a) * width + std::abs(b) * height) * .5f,
                            (std::abs(c) * width + std::abs(d) * height) * .5f};
         const auto point = m.map(m_last);
-        maskBounds(stampDab(i, point.x, point.y, pressure));
+        maskBounds(stampDab(tip, field, i, point.x, point.y, point.pressure));
     }
-    return true;
 }
 
-void DesktopRaster::moveStamp(Point point)
+void DesktopRaster::moveStamp(Stamp &tip, std::vector<uint8_t> &field, Point point)
 {
-    auto &tip = *m_stamp;
     if (!tip.maximum || !(m_color >> 24)) return;
     const auto &origin = m_last;
     const double length = std::hypot(double(point.x) - origin.x, double(point.y) - origin.y);
@@ -219,7 +224,7 @@ void DesktopRaster::moveStamp(Point point)
         if (point.pressure > origin.pressure && tip.untilNext == tip.spacing) {
             for (int i = 0; i <= m_copyCount; ++i) {
                 const auto at = i ? m_copies[i - 1].map(point) : point;
-                maskBounds(stampDab(i, at.x, at.y, at.pressure));
+                maskBounds(stampDab(tip, field, i, at.x, at.y, at.pressure));
             }
         }
         return;
@@ -249,7 +254,7 @@ void DesktopRaster::moveStamp(Point point)
         for (int k = begin; k < limit; ++k) {
             const double t = std::min(1.0, (first + k * tip.spacing) / length);
             const float pressure = float(origin.pressure + (double(point.pressure) - origin.pressure) * t);
-            const auto dab = stampDab(i, float(start.x + dx * t), float(start.y + dy * t), pressure);
+            const auto dab = stampDab(tip, field, i, float(start.x + dx * t), float(start.y + dy * t), pressure);
             damage = dirtyRectUnited(damage, dab);
         }
         maskBounds(damage);
