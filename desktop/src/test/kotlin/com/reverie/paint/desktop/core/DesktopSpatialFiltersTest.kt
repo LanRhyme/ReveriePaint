@@ -21,7 +21,8 @@ class DesktopSpatialFiltersTest {
         val source = IntArray(width * height) { i ->
             if (i % 11 == 0) 0 else ((i * 1103515245) or 0x80000000.toInt())
         }
-        val spatial = LayerAdjustment.entries.filter { it.requiresQt || it == Gaussian || it == Defocus }
+        val portable = setOf(Gaussian, Defocus, Sharpen, Mosaic, Edges, Emboss)
+        val spatial = LayerAdjustment.entries.filter { it.requiresQt || it in portable }
         for (filter in spatial) {
             assertTrue(Core.newDocument(width, height, 0))
             assertTrue(Core.importLayer("Pixels", source, width, height, 0, 0))
@@ -97,6 +98,57 @@ class DesktopSpatialFiltersTest {
         assertTrue(Core.replaceDocument(33, 1, listOf(layer), arrayOf(IntArray(33) { source[it * 2 + 1] }), 0))
         assertTrue(Core.editNode(0, AddAdjustment, Gaussian.encode(listOf(4))))
         assertContentEquals(preview, frame(33, 1))
+    }
+
+    @Test
+    fun detailEffectsMatchAndroidForTranslucentColorsAndPartialMosaicBlocks() {
+        fun argb(vararg values: Long) = IntArray(values.size) { values[it].toInt() }
+        val input = argb(0xff101040, 0x40831f30, 0, 0x80402510, 0xffffe070, 0x30063010)
+        // Reference output of the RGB8 kernels in ReverieCoreFilterKernels.cpp on a 3 by 2 image.
+        val cases = listOf(
+            Sharpen.encode() to argb(0xff000034, 0x0a0a060a, 0, 0x4f240d00, 0xffffff8a, 0x0b000b03),
+            Mosaic.encode(listOf(2)) to
+                argb(0xaf744d3c, 0xaf744d3c, 0x18031808, 0xaf744d3c, 0xaf744d3c, 0x18031808),
+            Edges.encode(listOf(20, 0)) to
+                argb(0xff747474, 0xff000000, 0xff505050, 0xffacacac, 0xff262626, 0xff545454),
+            Edges.encode(listOf(20, 1)) to
+                argb(0xff544717, 0xff655d46, 0xff5f5534, 0xff63590f, 0xff675c2e, 0xff7a693b),
+            Edges.encode(listOf(20, 2)) to
+                argb(0x8b000000, 0xff000000, 0xaf000000, 0x53000000, 0xd9000000, 0xab000000),
+            Emboss.encode(listOf(20, 45, 0)) to
+                argb(0xff323232, 0x40555555, 0, 0x80383838, 0xff525252, 0x309f9f9f),
+            Emboss.encode(listOf(20, 45, 1)) to
+                argb(0xff07071e, 0x404e121c, 0, 0x801f1207, 0xff968442, 0x3005290d),
+        )
+        for ((code, expected) in cases) {
+            assertTrue(Core.replaceDocument(3, 2, listOf(LayerInfo(0, "Ink", true, 255)), arrayOf(input), 0))
+            assertTrue(Core.editNode(0, AddAdjustment, code))
+            assertContentEquals(expected, IntArray(6) { Core.pick(it % 3, it / 3) })
+            assertTrue(Core.undo())
+            assertTrue(Core.applyPixelFilter(0, code))
+            assertContentEquals(expected, IntArray(6).also { assertTrue(Core.readLayer(0, it)) })
+        }
+    }
+
+    @Test
+    fun localStrokesMatchFullRedrawAcrossTilesAndKeepMosaicAnchoredAtTheCanvasOrigin() {
+        val w = 193
+        val h = 67
+        for (filter in listOf(Sharpen, Mosaic, Edges, Emboss)) {
+            assertTrue(Core.newDocument(w, h, 0))
+            assertTrue(Core.editNode(0, AddAdjustment, filter.encode()))
+            assertTrue(Core.selectLayer(0))
+            val original = frame(w, h)
+            assertTrue(Core.beginStroke(127.5f, 31.5f, 1f, 0xff297bd5.toInt(), 19f, Core.ROUND))
+            val live = frame(w, h)
+            assertFalse(live.contentEquals(original))
+            assertTrue(Core.endStroke())
+            assertContentEquals(live, frame(w, h))
+            assertTrue(Core.setLayerVisible(1, false))
+            frame(w, h)
+            assertTrue(Core.setLayerVisible(1, true))
+            assertContentEquals(live, frame(w, h))
+        }
     }
 
     @Test

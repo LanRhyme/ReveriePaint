@@ -52,8 +52,11 @@ class StudioLayerTreeTest {
         assertTrue(ids.all { it in filterItems })
         assertTrue(supportedFilterCategories(emptySet()).isEmpty())
         val state = StudioState()
-        assertEquals(LayerAdjustment.Gaussian, state.supportedFilters[2])
-        assertEquals(LayerAdjustment.Defocus, state.supportedFilters[26])
+        val portable = supportedFilterCategories(state.supportedFilters.keys).flatMap { it.filters }.map { it.id }
+        for (id in listOf(2, 4, 5, 8, 9, 26)) {
+            assertEquals(id, state.supportedFilters[id]?.id)
+            assertTrue(id in portable)
+        }
         assertNull(state.supportedFilters[3])
         state.kritaAvailable = true
         assertEquals(ids, state.supportedFilters.keys)

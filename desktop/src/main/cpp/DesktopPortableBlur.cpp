@@ -1,21 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "DesktopAdjustment.h"
+#include "DesktopPortableBlur.h"
 
 namespace reverie::desktop {
 namespace {
-// Match the RGB8 box passes in ReverieCoreFilterKernels.cpp, including truncation after
-// every axis. Only these two spatial effects are accepted without the Qt kernels.
-struct Blur {
-    int passes, radius;
-};
-
-constexpr Blur blur(int type, int radius)
-{
-    if (type == 2) return {3, std::max(1, int(std::clamp(radius, 1, 100) * .577))};
-    if (type == 26) return {2, std::max(1, int(std::clamp(radius, 1, 30) * .7))};
-    return {0, 0};
-}
-
 struct Sum {
     int a = 0, r = 0, g = 0, b = 0;
 
@@ -41,7 +28,7 @@ template<bool Vertical>
 void boxPass(Pixel *pixels, int width, int height, int radius)
 {
     constexpr int lanes = Vertical ? 16 : 1;
-    constexpr int maxRadius = std::max(blur(2, 100).radius, blur(26, 30).radius);
+    constexpr int maxRadius = std::max(PortableBlur::plan(2, 100).radius, PortableBlur::plan(26, 30).radius);
     Pixel ring[2 * maxRadius + 1][lanes];
     const int count = 2 * radius + 1;
     const float inverse = 1.f / float(count);
@@ -74,19 +61,11 @@ void boxPass(Pixel *pixels, int width, int height, int radius)
 }
 } // namespace
 
-int Adjustment::margin() const
+void PortableBlur::apply(Pixel *pixels, int width, int height) const
 {
-    const auto plan = blur(type, a);
-    return plan.passes * plan.radius;
-}
-
-void Adjustment::applyArea(Pixel *pixels, int width, int height, double scale) const
-{
-    if (!pixels || width < 1 || height < 1) return;
-    const auto plan = blur(type, int(std::lround(a * scale)));
-    for (int pass = 0; pass < plan.passes; ++pass) {
-        boxPass<false>(pixels, width, height, plan.radius);
-        boxPass<true>(pixels, width, height, plan.radius);
+    for (int pass = 0; pass < passes; ++pass) {
+        boxPass<false>(pixels, width, height, radius);
+        boxPass<true>(pixels, width, height, radius);
     }
 }
 } // namespace reverie::desktop

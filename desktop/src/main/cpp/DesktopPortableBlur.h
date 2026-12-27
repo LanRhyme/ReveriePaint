@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "DesktopRaster.h"
+#include <algorithm>
+
+namespace reverie::desktop {
+// Match the RGB8 box passes in ReverieCoreFilterKernels.cpp, including truncation after every axis.
+struct PortableBlur {
+    const int passes, radius;
+
+    static constexpr PortableBlur plan(int type, int radius)
+    {
+        if (type == 2) return {3, std::max(1, int(std::clamp(radius, 1, 100) * .577))};
+        if (type == 26) return {2, std::max(1, int(std::clamp(radius, 1, 30) * .7))};
+        return {0, 0};
+    }
+
+    void apply(Pixel *pixels, int width, int height) const;
+
+private:
+    constexpr PortableBlur(int count, int size) : passes(count), radius(size) {}
+};
+} // namespace reverie::desktop

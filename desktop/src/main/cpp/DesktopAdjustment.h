@@ -71,17 +71,17 @@ struct Adjustment {
         switch (type) {
         case 2: return a >= 1 && a <= 100 && !b && !c;
         case 26: return a >= 1 && a <= 30 && !b && !c;
-#ifdef REVERIE_KRITA
-        case 3: return a <= 360;
-        case 4:
-        case 22: return a >= 1 && a <= 50 && !b && !c;
+        case 4: return a >= 1 && a <= 50 && !b && !c;
         case 5: return a >= 2 && a <= 64 && !b && !c;
         case 8: return a >= 5 && a <= 50 && b <= 2 && !c;
         case 9: return a <= 100;
+#ifdef REVERIE_KRITA
+        case 3: return a <= 360;
         case 11: return a >= 1 && a <= 40 && !b && !c;
         case 18: return a >= 1 && a <= 30 && b >= 1 && b <= 60;
         case 19: return a <= 40;
         case 21: return a >= 1 && a <= 5 && !b && !c;
+        case 22: return a >= 1 && a <= 50 && !b && !c;
         case 23: return a >= 4 && a <= 24 && !b && !c;
         case 25: return a >= 5 && a <= 50 && b >= 1 && b <= 30 && c <= 3;
         case 29: return a <= 100 && b <= 50 && c <= 3;
