@@ -112,11 +112,11 @@ fun StudioLayerFilterDialog(
     val dock = RevoSmoothCornerShape(RevoTheme.corners.panel)
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
-            Modifier.fillMaxSize().background(colors.panel).padding(horizontal = 12.dp, vertical = 18.dp),
+            Modifier.fillMaxSize().studioCanvasBackdrop(state).padding(horizontal = 12.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.fillMaxSize().padding(vertical = 54.dp).pointerInput(filter, selected) {
+                Modifier.fillMaxSize().padding(vertical = 42.dp).pointerInput(filter, selected) {
                     // Accumulate fractional movement. Rounding every pointer event loses slow adjustments.
                     var start = 0
                     var offset = 0f

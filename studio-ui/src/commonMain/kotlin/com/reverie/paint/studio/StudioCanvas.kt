@@ -46,6 +46,14 @@ interface CanvasInput {
 }
 
 @Composable
+internal fun Modifier.studioCanvasBackdrop(state: StudioState): Modifier {
+    val display = state.appearance.canvasDisplay
+    val background = state.appearance.canvasBackground ?: if (state.dark) Color(0xff242428) else Color(0xffe0e0e4)
+    val grid = rememberCanvasGrid(background, display.grid, display.opacity, display.sizeDp)
+    return canvasBackdrop(background, grid)
+}
+
+@Composable
 fun StudioCanvas(
     state: StudioState,
     input: CanvasInput,
@@ -60,8 +68,6 @@ fun StudioCanvas(
     val brushCursor = remember(state, input) { StudioBrushCursor() }
     val focused = LocalWindowInfo.current.isWindowFocused
     val display = state.appearance.canvasDisplay
-    val background = state.appearance.canvasBackground ?: if (state.dark) Color(0xff242428) else Color(0xffe0e0e4)
-    val grid = rememberCanvasGrid(background, display.grid, display.opacity, display.sizeDp)
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
     val selectionMask = rememberSelectionMask(state)
@@ -85,7 +91,7 @@ fun StudioCanvas(
     }
     Canvas(
         modifier.fillMaxSize().clipToBounds()
-            .canvasBackdrop(background, grid)
+            .studioCanvasBackdrop(state)
             .onSizeChanged {
                 area = it
                 viewport.resize(it.width, it.height, state.document.width, state.document.height, display.fitToEdges)
