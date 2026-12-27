@@ -55,14 +55,16 @@ Pixel sharpen(const Window &samples, double strength)
     return out;
 }
 
-void mosaic(Pixel *pixels, int width, int height, int size)
+void mosaic(Pixel *pixels, DirtyRect rect, int size)
 {
-    // Average straight channels independently, including the smaller blocks at the two far edges.
-    for (int y = 0; y < height; y += size) {
-        const int h = std::min(size, height - y);
-        for (int x = 0; x < width; x += size) {
-            const int w = std::min(size, width - x);
-            auto *base = pixels + y * width + x;
+    // Anchor the grid to the canvas. A size-1 halo includes the entire block of any published
+    // pixel. Only blocks outside that inner region may be truncated by the working rectangle.
+    const int width = rect.w;
+    for (int y = -(rect.y % size); y < rect.h; y += size) {
+        const int top = std::max(0, y), h = std::min(y + size, rect.h) - top;
+        for (int x = -(rect.x % size); x < width; x += size) {
+            const int left = std::max(0, x), w = std::min(x + size, width) - left;
+            auto *base = pixels + top * width + left;
             int sums[4]{};
             for (int row = 0; row < h; ++row) {
                 for (int col = 0; col < w; ++col) {
@@ -144,29 +146,174 @@ void emboss(Pixel *pixels, int width, int height, double depth, int angle, bool 
         return out;
     });
 }
+
+void glitch(Pixel *pixels, int width, int height, int offset)
+{
+    // Opposite traversal orders keep each channel's source intact without copying whole rows.
+    for (int y = 0; y < height; ++y) {
+        auto *row = pixels + y * width;
+        for (int x = 0; x < width; ++x) {
+            row[x] = (row[x] & 0xff00ffffu) | (row[std::min(width - 1, x + offset)] & 0xff0000u);
+        }
+        for (int x = width - 1; x >= 0; --x) {
+            row[x] = (row[x] & 0xffffff00u) | (row[std::max(0, x - offset)] & 255);
+        }
+    }
+}
+
+void colorToAlpha(Pixel *pixels, int count, Pixel key, int tolerance, int softness)
+{
+    const double lower = (tolerance / 100.) * .5;
+    const double span = (softness / 50.) * (1. - lower);
+    for (int i = 0; i < count; ++i) {
+        const Pixel p = pixels[i];
+        if (!(p >> 24)) continue;
+        // The four key colors have only 0 and 255 channels, so the inverse-over constraint
+        // reduces to the largest channel difference divided by 255.
+        int difference = 0;
+        for (int s = 0; s < 24; s += 8) difference = std::max(difference, std::abs(channel(p, s) - channel(key, s)));
+        const double minimum = difference / 255.;
+        if (minimum <= lower + 1e-6) {
+            pixels[i] = 0;
+        } else if (minimum < lower + span) {
+            const double factor = (minimum - lower) / span;
+            const double amount = std::max(minimum, factor);
+            Pixel out = Pixel(std::lround((p >> 24) * factor)) << 24;
+            for (int s = 0; out && s < 24; s += 8) {
+                const int target = channel(key, s);
+                const auto color = std::lround((channel(p, s) - target) / amount + target);
+                out |= Pixel(std::clamp(color, 0L, 255L)) << s;
+            }
+            pixels[i] = out;
+        }
+    }
+}
+
+int luminance(Pixel p)
+{
+    return (299 * channel(p, 16) + 587 * channel(p, 8) + 114 * channel(p, 0)) / 1000;
+}
+
+Pixel highlight(Pixel p, int threshold)
+{
+    const int lum = luminance(p);
+    if (!(p >> 24) || lum < threshold) return 0;
+    const double weight = threshold < 255 ? double(lum - threshold) / (255 - threshold) : 1.;
+    Pixel glow = Pixel(std::max(1, int((p >> 24) * weight))) << 24;
+    for (int s = 0; s < 24; s += 8) glow |= Pixel(channel(p, s) * weight) << s;
+    return glow;
+}
+
+Pixel neon(const Window &w, double strength, int hue)
+{
+    // Detect edges of both luminance and alpha. Dark linework defaults to cyan in source-color mode.
+    const auto magnitude = [&](auto sample) {
+        const auto v = [&](int i) { return sample(w[i]); };
+        const int gx = v(2) - v(0) + 2 * (v(5) - v(3)) + v(8) - v(6);
+        const int gy = v(6) - v(0) + 2 * (v(7) - v(1)) + v(8) - v(2);
+        return int(std::sqrt(gx * gx + gy * gy) * strength);
+    };
+    const int alpha = magnitude([](Pixel p) { return int(p >> 24); });
+    const int edge = std::min(255, std::max(alpha, magnitude(luminance)));
+    if (!edge) return 0;
+    constexpr Pixel palette[] = {0x00e6ffu, 0x00f5ffu, 0xff1493u, 0xffd700u};
+    Pixel color = palette[hue];
+    const int peak = std::max({channel(w[4], 16), channel(w[4], 8), channel(w[4], 0)});
+    if (!hue && peak > 10) {
+        color = 0;
+        for (int s = 0; s < 24; s += 8) color |= Pixel(channel(w[4], s) * 255 / peak) << s;
+    }
+    return (Pixel(edge) << 24) | color;
+}
+
+Pixel screenGlow(Pixel source, Pixel glow, double intensity)
+{
+    const int alpha = glow >> 24;
+    if (!alpha) return source;
+    const double strength = (alpha / 255.) * intensity;
+    Pixel out = Pixel(std::max(int(source >> 24), std::min(255, int(alpha * intensity)))) << 24;
+    for (int s = 0; s < 24; s += 8) {
+        const int add = int(channel(glow, s) * strength);
+        out |= Pixel(255 - (255 - channel(source, s)) * std::max(0, 255 - add) / 255) << s;
+    }
+    return out;
+}
+
+Pixel overShadow(Pixel source, Pixel shadow)
+{
+    const int alpha = source >> 24;
+    const int result = alpha + int(shadow >> 24) * (255 - alpha) / 255;
+    if (!result) return 0;
+    Pixel out = Pixel(result) << 24;
+    for (int s = 0; s < 24; s += 8) out |= Pixel(channel(source, s) * alpha / result) << s;
+    return out;
+}
+
+void lighting(const Adjustment &f, Pixel *pixels, const Pixel *source, int width, int height, double scale)
+{
+    // The compositor already has both buffers. Only a direct, in-place pixel edit needs a snapshot.
+    const int count = width * height;
+    std::vector<Pixel> original;
+    if (!source) {
+        original.assign(pixels, pixels + count);
+        source = original.data();
+    }
+    const bool shadow = f.type == 19;
+    const double intensity = f.type == 18 ? f.a / 10. : 1.;
+    if (shadow) {
+        const double angle = f.c * std::acos(-1.) / 180.;
+        const double distance = std::round(f.b * scale);
+        const int dx = int(std::round(distance * std::cos(angle)));
+        const int dy = int(std::round(distance * std::sin(angle)));
+        const double opacity = f.d / 100.;
+        for (int y = 0; y < height; ++y) {
+            const int sy = y - dy;
+            for (int x = 0; x < width; ++x) {
+                const int sx = x - dx;
+                const bool inside = sx >= 0 && sx < width && sy >= 0 && sy < height;
+                pixels[y * width + x] = inside ? Pixel((source[sy * width + sx] >> 24) * opacity) << 24 : 0;
+            }
+        }
+    } else if (f.type == 18) {
+        for (int i = 0; i < count; ++i) pixels[i] = highlight(source[i], f.c);
+    } else {
+        neighborhood(pixels, width, height, [&](const Window &w) { return neon(w, f.a / 10., f.c); });
+    }
+    const int radius = int(std::lround((shadow ? f.a : f.b) * scale));
+    PortableBlur::plan(f.type, radius).apply(pixels, width, height);
+    for (int i = 0; i < count; ++i) {
+        pixels[i] = shadow ? overShadow(source[i], pixels[i]) : screenGlow(source[i], pixels[i], intensity);
+    }
+}
 } // namespace
 
 int Adjustment::margin() const
 {
     switch (type) {
-    case 4: case 9: return 1;
-    case 5: return MaxSide; // Block positions are relative to the canvas origin.
+    case 4: case 9: case 29: return 1;
+    case 5: return a - 1;
     case 8: return 2; // A one-pixel smoothing pass followed by a 3x3 Scharr kernel.
+    case 11: return a;
     default:
-        const auto blur = PortableBlur::plan(type, a);
-        return blur.passes * blur.radius;
+        const auto blur = PortableBlur::plan(type, type == 18 || type == 25 ? b : a);
+        const int extra = type == 19 ? b : (type == 25 ? 1 : 0);
+        return blur.passes * blur.radius + extra;
     }
 }
 
-void Adjustment::applyArea(Pixel *pixels, int width, int height, double scale) const
+void Adjustment::applyArea(Pixel *pixels, DirtyRect rect, double scale, const Pixel *source) const
 {
+    const int width = rect.w, height = rect.h;
     if (!pixels || width < 1 || height < 1 || width > MaxSide || height > MaxSide) return;
     const int scaled = int(std::lround(a * scale));
     switch (type) {
     case 4: return neighborhood(pixels, width, height, [this](const Window &w) { return sharpen(w, a / 10.); });
-    case 5: return mosaic(pixels, width, height, std::clamp(scaled, 2, 64));
+    case 5: return mosaic(pixels, rect, std::clamp(scaled, 2, 64));
     case 8: return edges(pixels, width, height, a / 10., b);
     case 9: return emboss(pixels, width, height, a / 10., b, c != 0);
+    case 11: return glitch(pixels, width, height, std::clamp(scaled, 1, 40));
+    case 18: case 19: case 25: return lighting(*this, pixels, source, width, height, scale);
+    case 29: return colorToAlpha(pixels, width * height, KeyColors[c], a, b);
     default: return PortableBlur::plan(type, scaled).apply(pixels, width, height);
     }
 }

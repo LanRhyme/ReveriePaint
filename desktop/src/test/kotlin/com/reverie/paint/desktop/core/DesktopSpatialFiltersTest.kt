@@ -21,7 +21,9 @@ class DesktopSpatialFiltersTest {
         val source = IntArray(width * height) { i ->
             if (i % 11 == 0) 0 else ((i * 1103515245) or 0x80000000.toInt())
         }
-        val portable = setOf(Gaussian, Defocus, Sharpen, Mosaic, Edges, Emboss)
+        val portable = setOf(
+            Gaussian, Defocus, Sharpen, Mosaic, Edges, Emboss, Glitch, Bloom, DropShadow, EdgeGlow, ColorToAlpha,
+        )
         val spatial = LayerAdjustment.entries.filter { it.requiresQt || it in portable }
         for (filter in spatial) {
             assertTrue(Core.newDocument(width, height, 0))
@@ -119,6 +121,28 @@ class DesktopSpatialFiltersTest {
                 argb(0xff323232, 0x40555555, 0, 0x80383838, 0xff525252, 0x309f9f9f),
             Emboss.encode(listOf(20, 45, 1)) to
                 argb(0xff07071e, 0x404e121c, 0, 0x801f1207, 0xff968442, 0x3005290d),
+            Glitch.encode(listOf(1)) to
+                argb(0xff831040, 0x40001f40, 0, 0x80ff2510, 0xff06e010, 0x30063070),
+            Bloom.encode(listOf(15, 1, 40)) to
+                argb(0xff36314d, 0x40973e3e, 0x33292311, 0x80614622, 0xffffe57b, 0x37315022),
+            EdgeGlow.encode(listOf(25, 1, 0)) to
+                argb(0xffae86ae, 0xffc7a9a9, 0xff6cbb97, 0xffc79b8d, 0xfffff5bd, 0xff74d093),
+            EdgeGlow.encode(listOf(25, 1, 1)) to
+                argb(0xff10f6ff, 0xff83f7ff, 0xff00f5ff, 0xff40f7ff, 0xfffffeff, 0xff06f7ff),
+            EdgeGlow.encode(listOf(25, 1, 2)) to
+                argb(0xffff23af, 0xffff31a8, 0xffff1493, 0xffff379a, 0xffffe3c3, 0xffff419a),
+            EdgeGlow.encode(listOf(25, 1, 3)) to
+                argb(0xffffda40, 0xffffdc30, 0xffffd700, 0xffffdd10, 0xfffffb70, 0xffffdf10),
+            ColorToAlpha.encode(listOf(20, 50, 0)) to
+                argb(0xed000033, 0x37720013, 0, 0x77331600, 0x83ffc800, 0x2f002b0a),
+            ColorToAlpha.encode(listOf(20, 50, 1)) to
+                argb(0x2b4040ff, 0x1dff3c5d, 0, 0x15ff9340, 0xffffe070, 0x0520ff55),
+            ColorToAlpha.encode(listOf(20, 50, 2)) to
+                argb(0xed110044, 0x37950037, 0, 0x6b4b0013, 0xffffe070, 0x26070014),
+            ColorToAlpha.encode(listOf(20, 50, 3)) to
+                argb(0xb8151500, 0x33a12600, 0, 0x77442700, 0xffffe070, 0x2d063300),
+            DropShadow.encode(listOf(1, 1, 0, 70)) to
+                argb(0xff101040, 0x7b441018, 0x67000000, 0x9b341e0d, 0xffffe070, 0x87021105),
         )
         for ((code, expected) in cases) {
             assertTrue(Core.replaceDocument(3, 2, listOf(LayerInfo(0, "Ink", true, 255)), arrayOf(input), 0))
@@ -132,14 +156,21 @@ class DesktopSpatialFiltersTest {
 
     @Test
     fun localStrokesMatchFullRedrawAcrossTilesAndKeepMosaicAnchoredAtTheCanvasOrigin() {
-        val w = 193
-        val h = 67
-        for (filter in listOf(Sharpen, Mosaic, Edges, Emboss)) {
-            assertTrue(Core.newDocument(w, h, 0))
+        val w = 293
+        val h = 177
+        val source = IntArray(w * h) { i -> if (i % 11 == 0) 0 else (i * 1103515245) or 0x80000000.toInt() }
+        val filters = listOf(Sharpen, Mosaic, Edges, Emboss, Glitch, Bloom, DropShadow, EdgeGlow, ColorToAlpha)
+        for (filter in filters) {
+            assertTrue(Core.replaceDocument(w, h, listOf(LayerInfo(0, "Ink", true, 255)), arrayOf(source), 0))
             assertTrue(Core.editNode(0, AddAdjustment, filter.encode()))
+            if (filter == EdgeGlow) assertTrue(Core.editNode(0, AddAdjustment, Mosaic.encode(listOf(11))))
             assertTrue(Core.selectLayer(0))
             val original = frame(w, h)
-            assertTrue(Core.beginStroke(127.5f, 31.5f, 1f, 0xff297bd5.toInt(), 19f, Core.ROUND))
+            val damage = IntArray(32)
+            Core.beginRenderTiles(damage)
+            assertTrue(Core.beginStroke(127.5f, 63.5f, 1f, 0xff297bd5.toInt(), 19f, Core.ROUND))
+            assertTrue(Core.beginRenderTiles(damage) > 0)
+            if (!Core.hasKritaBrushes()) assertTrue(damage[2] < w && damage[3] < h, filter.name)
             val live = frame(w, h)
             assertFalse(live.contentEquals(original))
             assertTrue(Core.endStroke())
@@ -158,7 +189,7 @@ class DesktopSpatialFiltersTest {
         assertTrue(Core.newDocument(w, h, 0))
         assertTrue(Core.editNode(0, Group, name = "Blurred"))
         assertTrue(Core.editNode(1, AddAdjustment, Gaussian.encode(listOf(6)), "Halo"))
-        val second = if (Core.hasKritaBrushes()) DropShadow.encode(listOf(4, 7, 320, 100)) else Defocus.encode()
+        val second = DropShadow.encode(listOf(4, 7, 320, 100))
         assertTrue(Core.editNode(2, AddAdjustment, second, "Second"))
         assertTrue(Core.selectLayer(0))
         assertTrue(frame(w, h).all { it == 0.toByte() })

@@ -75,16 +75,16 @@ struct Adjustment {
         case 5: return a >= 2 && a <= 64 && !b && !c;
         case 8: return a >= 5 && a <= 50 && b <= 2 && !c;
         case 9: return a <= 100;
-#ifdef REVERIE_KRITA
-        case 3: return a <= 360;
         case 11: return a >= 1 && a <= 40 && !b && !c;
         case 18: return a >= 1 && a <= 30 && b >= 1 && b <= 60;
         case 19: return a <= 40;
+        case 25: return a >= 5 && a <= 50 && b >= 1 && b <= 30 && c <= 3;
+        case 29: return a <= 100 && b <= 50 && c <= 3;
+#ifdef REVERIE_KRITA
+        case 3: return a <= 360;
         case 21: return a >= 1 && a <= 5 && !b && !c;
         case 22: return a >= 1 && a <= 50 && !b && !c;
         case 23: return a >= 4 && a <= 24 && !b && !c;
-        case 25: return a >= 5 && a <= 50 && b >= 1 && b <= 30 && c <= 3;
-        case 29: return a <= 100 && b <= 50 && c <= 3;
         case 31: return a >= 1 && a <= 30 && b >= 1 && b <= 50 && !c;
         case 32: return a <= 360;
         case 33: return a >= 1 && a <= 6 && b >= 5 && b <= 80 && !c;
@@ -109,8 +109,12 @@ struct Adjustment {
         }
     }
 
+    // Stable ORA palette indices shared with PaintingKeyColor.
+    static constexpr Pixel KeyColors[] = {0xffffff, 0, 0x00ff00, 0x0000ff};
+
     int margin() const;
-    void applyArea(Pixel *pixels, int width, int height, double scale) const;
+    // For adjustments, pixels starts as a copy of source. A direct pixel edit owns only pixels.
+    void applyArea(Pixel *pixels, DirtyRect rect, double scale, const Pixel *source = nullptr) const;
 
     // Gamma is in steps of 0.02. Compute this table once when a filter configuration changes.
     void prepare(Layer &layer) const

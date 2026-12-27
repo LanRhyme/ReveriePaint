@@ -10,7 +10,9 @@ struct PortableBlur {
 
     static constexpr PortableBlur plan(int type, int radius)
     {
-        if (type == 2) return {3, std::max(1, int(std::clamp(radius, 1, 100) * .577))};
+        const int box = std::max(1, int(std::clamp(radius, 1, 100) * .577));
+        if (type == 2 || type == 18) return {3, box};
+        if (type == 19 || type == 25) return {2, box};
         if (type == 26) return {2, std::max(1, int(std::clamp(radius, 1, 30) * .7))};
         return {0, 0};
     }

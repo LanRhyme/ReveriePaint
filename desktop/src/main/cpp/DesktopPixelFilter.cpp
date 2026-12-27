@@ -35,7 +35,7 @@ bool DesktopRaster::preparePixelFilter(PixelFilter &plan, int index, int width, 
         }
     }
     const double scale = std::min({1.0, double(width) / m_current.width, double(height) / m_current.height});
-    filter.applyArea(plan.samples.data(), width, height, scale);
+    filter.applyArea(plan.samples.data(), {0, 0, width, height}, scale);
     return true;
 }
 

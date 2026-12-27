@@ -53,7 +53,7 @@ class StudioLayerTreeTest {
         assertTrue(supportedFilterCategories(emptySet()).isEmpty())
         val state = StudioState()
         val portable = supportedFilterCategories(state.supportedFilters.keys).flatMap { it.filters }.map { it.id }
-        for (id in listOf(2, 4, 5, 8, 9, 26)) {
+        for (id in listOf(2, 4, 5, 8, 9, 11, 18, 19, 25, 26, 29)) {
             assertEquals(id, state.supportedFilters[id]?.id)
             assertTrue(id in portable)
         }

@@ -25,8 +25,9 @@ int Adjustment::margin() const
     }
 }
 
-void Adjustment::applyArea(Pixel *pixels, int width, int height, double scale) const
+void Adjustment::applyArea(Pixel *pixels, DirtyRect rect, double scale, const Pixel *) const
 {
+    const int width = rect.w, height = rect.h;
     // The core kernels take straight BGRA, identical to the x64 projection before presentation.
     QImage image(reinterpret_cast<uchar *>(pixels), width, height, width * 4, QImage::Format_ARGB32);
     if (image.isNull()) throw std::bad_alloc();
@@ -43,9 +44,7 @@ void Adjustment::applyArea(Pixel *pixels, int width, int height, double scale) c
     case 22: p2 = p3 = .5; break;
     case 25: p1 = a / 10.; p2 = length(b); break;
     case 29: {
-        // Stable ORA palette indices shared with PaintingKeyColor.
-        constexpr Pixel targets[] = {0xffffff, 0, 0x00ff00, 0x0000ff};
-        p1 = targets[c];
+        p1 = KeyColors[c];
         p2 = a;
         p3 = b;
         break;

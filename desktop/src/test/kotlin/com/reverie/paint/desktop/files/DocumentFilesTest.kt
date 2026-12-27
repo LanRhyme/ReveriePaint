@@ -465,9 +465,13 @@ class DocumentFilesTest {
             LayerAdjustment.Mosaic.encode(listOf(18)),
             LayerAdjustment.Edges.encode(listOf(15, 1)),
             LayerAdjustment.Emboss.encode(listOf(22, 359, 1)),
+            LayerAdjustment.Glitch.encode(listOf(13)),
+            LayerAdjustment.Bloom.encode(listOf(16, 21, 110)),
+            LayerAdjustment.DropShadow.encode(listOf(18, 11, 291, 60)),
+            LayerAdjustment.EdgeGlow.encode(listOf(41, 9, 2)),
+            LayerAdjustment.ColorToAlpha.encode(listOf(21, 26, 3)),
         ) + if (Core.hasKritaBrushes()) listOf(
             LayerAdjustment.Twirl.encode(listOf(-298, 311)),
-            LayerAdjustment.DropShadow.encode(listOf(18, 11, 291, 60)),
         ) else emptyList()
         for ((i, code) in codes.withIndex()) {
             assertTrue(Core.editNode(i, NodeAction.AddAdjustment, code, "Filter #$i"))

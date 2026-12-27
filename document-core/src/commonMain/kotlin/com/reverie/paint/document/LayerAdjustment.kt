@@ -44,8 +44,7 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
 
     /** These filters share the Android QImage kernels in the desktop Krita build. */
     val requiresQt: Boolean get() = when (this) {
-        MotionBlur, Glitch, Bloom, DropShadow, OilPaint, RadialBlur, Halftone,
-        EdgeGlow, ColorToAlpha, Ripple, Twirl, SurfaceBlur -> true
+        MotionBlur, OilPaint, RadialBlur, Halftone, Ripple, Twirl, SurfaceBlur -> true
         else -> false
     }
 
