@@ -9,6 +9,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.model.HomeCardLayoutConfig
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
@@ -34,6 +35,7 @@ class HomeDashboardSceneTest {
         var created = false
         var selectedLayout = false
         var size: Pair<Int, Int>? = null
+        var animation: Pair<Int, Int>? = null
         var opened: String? = null
         val artworks = mutableStateOf(emptyList<HomeArtwork>())
         val scene = ImageComposeScene(1440, 960) {
@@ -41,6 +43,7 @@ class HomeDashboardSceneTest {
                 artworks = artworks.value, thumbnail = { null },
                 onOpen = { opened = it.key }, onNew = { created = true },
                 onQuickCreate = { w, h -> size = w to h },
+                onQuickAnimation = { w, h -> animation = w to h },
                 onGallery = {}, onSettings = {}, onRecovery = {},
                 onLayouts = { selectedLayout = true }, localEpochMillis = 0L,
             )
@@ -84,6 +87,8 @@ class HomeDashboardSceneTest {
             assertTrue(selectedLayout)
             click(Res.string.home_quick_preset_square)
             assertEquals(2048 to 2048, size)
+            click(Res.string.home_quick_preset_animation)
+            assertEquals(1920 to 1080, animation)
             artworks.value = listOf(HomeArtwork("file", "Canvas", 1L, 400, 300, 4))
             draw()
             time += 750L
@@ -103,9 +108,34 @@ class HomeDashboardSceneTest {
         assertEquals(4, savedArtworkWeeks(4, List(10) { 4L }, 1).single().first())
     }
 
-    @Test fun persistedOrderIgnoresUnknownAndDuplicateIdsAndNeverLeavesAnEmptyHome() {
-        assertEquals(DashboardCard.entries.toList(), DashboardCard.visible(listOf("unknown")))
-        val subset = listOf("quick_canvas", "unknown", "quick_canvas", "continue_artwork")
-        assertEquals(listOf(DashboardCard.Quick, DashboardCard.Artwork), DashboardCard.visible(subset))
+    @Test fun dashboardShowsSixCardsUntilUserRestoresAnExtraCard() {
+        val layout = HomeCardLayoutConfig()
+        assertEquals(6, layout.visibleCards().size)
+        val restore = layout.hidden.single { it.key == "color_inspiration" }
+        val edited = layout.toggleVisibility(restore).moveTo(restore, layout.visibleCards().first())
+        assertEquals(restore, HomeCardLayoutConfig.fromJson(edited.toJson()).visibleCards().first())
+        assertEquals(layout.visibleCards(), edited.toggleVisibility(restore).visibleCards())
+    }
+
+    @Test fun inspirationAvoidsEmptyThumbnailsAndWhiteBackgrounds() {
+        assertNull(extractArtworkPalette(0, 5) { _, _ -> error("no pixels") })
+        assertNull(extractArtworkPalette(20, 20) { _, _ -> 0x00FF0000 })
+        val palette = assertNotNull(extractArtworkPalette(20, 20) { x, _ ->
+            if (x == 0) 0xFFFF0000.toInt() else -1
+        })
+        assertEquals(5, palette.distinct().size)
+        assertTrue("#FF0000" in palette)
+        assertFalse("#FFFFFF" in palette)
+        assertEquals(5, extractArtworkPalette(1, 1) { _, _ -> -1 }?.distinct()?.size)
+    }
+
+    @Test fun generatedHarmonyHasFiveValidSwatchesInEveryMode() {
+        val samples = List(500) { generateHarmonyPalette(it.toLong()) }
+        assertEquals(HarmonyRule.entries.toSet(), samples.map { it.rule }.toSet())
+        val rgb = Regex("#[0-9A-F]{6}")
+        for (palette in samples) {
+            assertEquals(5, palette.hexes.size)
+            assertTrue(palette.hexes.all(rgb::matches))
+        }
     }
 }

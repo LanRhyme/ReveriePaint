@@ -1,0 +1,25 @@
+<resources>
+    <string name="home_card_palette_title">今日靈感毛線球</string>
+    <string name="home_palette_refresh">換一組配色</string>
+    <string name="home_palette_save">收進色板</string>
+    <string name="home_palette_saved_toast">收好色板「%1$s」啦喵</string>
+    <string name="home_palette_color_applied">爪爪沾上 %1$s 顏色囉</string>
+    <string name="home_card_brushes_title">愛不釋爪筆刷榜</string>
+    <string name="home_brushes_empty">多蹭幾筆畫畫之後，這裡就會記得你最愛的筆刷喵</string>
+    <string name="home_brushes_strokes_count">%1$s 筆</string>
+    <string name="home_milestones_canvases">存下畫布</string>
+    <string name="home_milestones_time">窩著畫畫</string>
+    <string name="home_milestones_streak">最長連續</string>
+    <string name="home_milestones_days">%1$d 天</string>
+    <string name="home_palette_mode_harmony">隨緣調和</string>
+    <string name="home_palette_mode_artwork">從畫裡捉色</string>
+    <string name="home_palette_rule_analogous">相鄰乖乖色</string>
+    <string name="home_palette_rule_complementary">冷暖對比色</string>
+    <string name="home_palette_rule_split_comp">分裂對比</string>
+    <string name="home_palette_rule_triadic">三角平衡</string>
+    <string name="home_palette_rule_morandi">莫蘭迪軟呼呼</string>
+    <string name="home_palette_rule_monochrome">深淺漸變</string>
+    <string name="home_palette_from_art_label">抓自《%1$s》</string>
+    <string name="home_palette_no_art_hint">還沒找到畫作，先吐一組和諧毛線球配色喵</string>
+    <string name="home_card_milestones_title">小貓創作足跡</string>
+</resources>

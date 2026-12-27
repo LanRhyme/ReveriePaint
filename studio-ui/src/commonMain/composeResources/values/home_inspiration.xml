@@ -1,0 +1,25 @@
+<resources>
+    <string name="home_card_palette_title">Color Inspiration</string>
+    <string name="home_palette_refresh">Shuffle</string>
+    <string name="home_palette_save">Save palette</string>
+    <string name="home_palette_saved_toast">Saved palette "%1$s"</string>
+    <string name="home_palette_color_applied">Brush color set to %1$s</string>
+    <string name="home_card_brushes_title">Favorite Brushes</string>
+    <string name="home_brushes_empty">Paint a few strokes to see your most-used brushes</string>
+    <string name="home_brushes_strokes_count">%1$s strokes</string>
+    <string name="home_milestones_canvases">Canvases</string>
+    <string name="home_milestones_time">Created</string>
+    <string name="home_milestones_streak">Best Streak</string>
+    <string name="home_milestones_days">%1$d d</string>
+    <string name="home_palette_mode_harmony">Harmony</string>
+    <string name="home_palette_mode_artwork">From Art</string>
+    <string name="home_palette_rule_analogous">Analogous</string>
+    <string name="home_palette_rule_complementary">Complementary</string>
+    <string name="home_palette_rule_split_comp">Split Comp</string>
+    <string name="home_palette_rule_triadic">Triadic</string>
+    <string name="home_palette_rule_morandi">Morandi Soft</string>
+    <string name="home_palette_rule_monochrome">Value Ramp</string>
+    <string name="home_palette_from_art_label">From %1$s</string>
+    <string name="home_palette_no_art_hint">No artwork yet, showing harmony palette</string>
+    <string name="home_card_milestones_title">Studio Overview</string>
+</resources>

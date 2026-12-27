@@ -1,0 +1,25 @@
+<resources>
+    <string name="home_card_palette_title">今日靈感色板</string>
+    <string name="home_palette_refresh">換一組</string>
+    <string name="home_palette_save">存為色板</string>
+    <string name="home_palette_saved_toast">已儲存色板「%1$s」</string>
+    <string name="home_palette_color_applied">已設為畫筆顏色 %1$s</string>
+    <string name="home_card_brushes_title">常用筆刷榜</string>
+    <string name="home_brushes_empty">落筆創作幾幅作品後，這裡會記錄你最順手的筆刷</string>
+    <string name="home_brushes_strokes_count">%1$s 筆</string>
+    <string name="home_milestones_canvases">累計畫布</string>
+    <string name="home_milestones_time">創作時長</string>
+    <string name="home_milestones_streak">最長連畫</string>
+    <string name="home_milestones_days">%1$d 天</string>
+    <string name="home_palette_mode_harmony">隨機靈感</string>
+    <string name="home_palette_mode_artwork">畫作取色</string>
+    <string name="home_palette_rule_analogous">鄰近協調</string>
+    <string name="home_palette_rule_complementary">冷暖互補</string>
+    <string name="home_palette_rule_split_comp">分裂互補</string>
+    <string name="home_palette_rule_triadic">三角平衡</string>
+    <string name="home_palette_rule_morandi">莫蘭迪灰調</string>
+    <string name="home_palette_rule_monochrome">同色明度階</string>
+    <string name="home_palette_from_art_label">取自《%1$s》</string>
+    <string name="home_palette_no_art_hint">暫無畫作，顯示隨機和諧配色</string>
+    <string name="home_card_milestones_title">創作里程碑</string>
+</resources>

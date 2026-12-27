@@ -28,6 +28,7 @@ import com.reverie.paint.studio.home.SettingsBackupPreview
 import com.reverie.paint.studio.home.autoSaveMinutes
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.backup_restore_failed_toast
+import com.reverie.paint.model.HomeCardLayoutConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,7 +40,11 @@ private fun String.rgb(): Color {
 }
 
 /** Only portable preferences. Never include local paths, gallery history, author contacts or secrets. */
-internal fun StudioState.captureSettingsBackup(presets: List<CanvasPresetItem>): SettingsBackup {
+internal fun StudioState.captureSettingsBackup(
+    presets: List<CanvasPresetItem>,
+    homeLayout: HomeCardLayoutConfig = HomeCardLayoutConfig(),
+    homePaletteMode: Int = 0,
+): SettingsBackup {
     val canvas = appearance.canvasDisplay
     val settings = mapOf(
         "themeMode" to if (appearance.followSystem) "SYSTEM" else if (dark) "DARK" else "LIGHT",
@@ -60,6 +65,8 @@ internal fun StudioState.captureSettingsBackup(presets: List<CanvasPresetItem>):
         "leftHandMode" to style.leftHand,
         "studio_home_visible" to (homeEntry != 2),
         "home_default_tab" to homeEntry.coerceAtMost(1),
+        "home_card_layout" to homeLayout.toJson(),
+        "home_palette_mode" to homePaletteMode,
         "autoSaveEnabled" to autoSaveEnabled,
         "autoSaveIntervalMinutes" to autoSaveIntervalMinutes,
         "autoSaveMaxSnapshots" to autoSaveMaxSnapshots,
@@ -123,6 +130,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
+            "home_card_layout", "home_palette_mode",
             "leftHandMode", "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
             "autoSaveMaxSnapshots", "autoSaveToastEnabled",
         )
@@ -157,6 +165,8 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
                 mode = layout ?: state.style.mode,
                 leftHand = values["leftHandMode"] as? Boolean ?: state.style.leftHand,
             ))
+            (values["home_card_layout"] as? String)?.let { prefs.homeLayout = HomeCardLayoutConfig.fromJson(it) }
+            (values["home_palette_mode"] as? Int)?.let { prefs.homePaletteMode = it.coerceIn(0, 1) }
             val tab = (values["home_default_tab"] as? Int)?.takeIf { it in 0..1 }
             if (values["studio_home_visible"] == false) state.homeEntry = 2
             else if (tab != null) state.homeEntry = tab
@@ -251,7 +261,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
 
 internal fun DesktopController.backupActions() = SettingsBackupActions(
     export = { title, selected, done ->
-        val data = state.captureSettingsBackup(prefs.canvasPresets)
+        val data = state.captureSettingsBackup(prefs.canvasPresets, prefs.homeLayout, prefs.homePaletteMode)
         assetFile(title, listOf("revpbak"), save = true, transfer = { file ->
             atomicWrite(file) { data.write(it, selected) }
         }) { done() }

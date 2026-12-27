@@ -84,7 +84,8 @@ class DesktopPreferencesTest {
         prefs.rememberProject(files[4])
         prefs.forgetProjects(setOf(files[8].path))
         assertTrue(files[8].exists())
-        prefs.cardOrder = listOf("hero", "rhythm")
+        prefs.homeLayout = legacyHomeLayout("quick_canvas,unknown,quick_canvas,continue_artwork,color_inspiration")
+        prefs.homePaletteMode = 1
         prefs.galleryOptions.sort = "NAME"
         prefs.galleryOptions.cardSize = "LARGE"
         prefs.galleryOptions.showMeta = false
@@ -101,7 +102,13 @@ class DesktopPreferencesTest {
         assertEquals(12, restored.autoSaveMaxSnapshots)
         assertFalse(restored.autoSaveToastEnabled)
         assertEquals("mask=1", restored.presets.active?.dynamics?.encoded)
-        assertEquals(prefs.cardOrder, next.cardOrder)
+        assertEquals(prefs.homeLayout, next.homeLayout)
+        assertEquals(1, next.homePaletteMode)
+        assertEquals(
+            listOf("quick_canvas", "continue_artwork", "color_inspiration"),
+            next.homeLayout.visibleCards().map { it.key },
+        )
+        assertEquals(6, legacyHomeLayout("future_card").visibleCards().size)
         assertEquals("LARGE", next.galleryOptions.cardSize)
         assertEquals("NAME", next.galleryOptions.sort)
         assertFalse(next.galleryOptions.showMeta)

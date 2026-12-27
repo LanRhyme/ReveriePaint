@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.model.AuthorProfilePreset
 import com.reverie.paint.model.AuthorProfiles
+import com.reverie.paint.model.HomeCardId
+import com.reverie.paint.model.HomeCardKey
+import com.reverie.paint.model.HomeCardLayoutConfig
 import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushPanelViewMode
@@ -99,7 +102,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     var galleryOptions = GalleryPreferences()
         private set
     var canvasPresets by mutableStateOf<List<CanvasPresetItem>>(emptyList())
-    var cardOrder by mutableStateOf<List<String>>(emptyList())
+    var homeLayout by mutableStateOf(HomeCardLayoutConfig())
+    var homePaletteMode by androidx.compose.runtime.mutableIntStateOf(0)
 
     fun rememberProject(file: File) {
         val entry = file.absoluteFile.normalize()
@@ -269,7 +273,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.autoSaveToastEnabled = read("auto_save_toast_enabled")?.toBooleanStrictOrNull() ?: true
         state.homeEntry = read("home_entry")?.toIntOrNull()?.takeIf { it in 0..2 } ?: 0
         read("accent")?.toIntOrNull()?.let { state.accent = Color(it).copy(alpha = 1f) }
-        cardOrder = read("home_cards").orEmpty().split(',').filter(String::isNotBlank).distinct()
+        homeLayout = read("home_card_layout")?.let(HomeCardLayoutConfig::fromJson)
+            ?: legacyHomeLayout(read("home_cards"))
+        homePaletteMode = read("home_palette_mode")?.toIntOrNull()?.coerceIn(0, 1) ?: 0
         directory = path("directory")
         recent = (0 until MAX_RECENT).mapNotNull { path("recent_$it") ?: path("recent.$it") }
         gallery = ((0 until MAX_GALLERY).mapNotNull { path("gallery_$it") } + recent).distinct().take(MAX_GALLERY)
@@ -311,7 +317,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("auto_save_max_snapshots", state.autoSaveMaxSnapshots.toString())
             setProperty("auto_save_toast_enabled", state.autoSaveToastEnabled.toString())
             setProperty("home_entry", state.homeEntry.toString())
-            setProperty("home_cards", cardOrder.joinToString(","))
+            setProperty("home_card_layout", homeLayout.toJson())
+            setProperty("home_palette_mode", homePaletteMode.toString())
             setProperty("accent", state.accent.toArgb().toString())
             gallery.forEachIndexed { i, entry -> setProperty("gallery_$i", entry.path) }
             setProperty("tool", state.tool.name)
@@ -405,4 +412,11 @@ private fun Properties.storeOnion(settings: OnionSettings) {
     setProperty("onion_opacity", settings.opacity.toString())
     setProperty("onion_tint", settings.tint.toString())
     setProperty("onion_decay", settings.decay.name)
+}
+
+// Early desktop builds stored only the visible built-ins, in order.
+internal fun legacyHomeLayout(keys: String?): HomeCardLayoutConfig {
+    val cards = keys.orEmpty().split(',').mapNotNull(HomeCardId::fromKey).distinct().map(HomeCardKey::Builtin)
+    if (cards.isEmpty()) return HomeCardLayoutConfig()
+    return HomeCardLayoutConfig(cards, HomeCardLayoutConfig().order.toSet() - cards.toSet()).normalized()
 }

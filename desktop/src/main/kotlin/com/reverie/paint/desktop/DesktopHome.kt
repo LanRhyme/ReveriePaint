@@ -3,23 +3,33 @@ package com.reverie.paint.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.readRecentPreview
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.Command
+import com.reverie.paint.studio.FrameMode
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.home.*
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.create_from_image
 import com.reverie.paint.studio.resources.stats_storage_unavailable
+import com.reverie.paint.studio.resources.home_palette_color_applied
+import com.reverie.paint.studio.resources.home_palette_saved_toast
+import com.reverie.paint.studio.resources.palettes_full
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
 import java.io.File
@@ -112,6 +122,9 @@ internal fun DesktopHome(controller: DesktopController) {
             }.value
         }
     }
+    val feedback = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val profile = state.authorProfiles.active.profile
     val open: (HomeArtwork) -> Unit = { controller.open(File(it.key)) }
     val create = { controller.execute(Command.New) }
     val now = remember { System.currentTimeMillis() }
@@ -141,7 +154,36 @@ internal fun DesktopHome(controller: DesktopController) {
                     onLayouts = { controller.execute(Command.Layouts) },
                     localEpochMillis = now + TimeZone.getDefault().getOffset(now),
                     localOffsetMillis = TimeZone.getDefault().getOffset(now).toLong(),
-                    cardOrder = prefs.cardOrder, onCardOrderChange = { prefs.cardOrder = it },
+                    layout = prefs.homeLayout, onLayoutChange = { prefs.homeLayout = it },
+                    artist = profile.nickname.ifBlank { profile.name },
+                    onAuthor = {
+                        initialPage = SettingsSubPage.AUTHOR
+                        controller.tab = 2
+                    },
+                    inspiration = DashboardColors(
+                        mode = prefs.homePaletteMode,
+                        onMode = { prefs.homePaletteMode = it },
+                        load = { withContext(previewIo) { artworkPalette(it) } },
+                        save = { name, swatches ->
+                            if (state.palettes.create(name, swatches, select = false)) {
+                                scope.launch {
+                                    feedback.currentSnackbarData?.dismiss()
+                                    feedback.showSnackbar(getString(Res.string.home_palette_saved_toast, name))
+                                }
+                            } else {
+                                controller.session.error = SessionError(Res.string.palettes_full)
+                            }
+                        },
+                        select = { hex, color ->
+                            state.selectColor(color)
+                            controller.copyPaletteCodes(hex)
+                            scope.launch {
+                                feedback.currentSnackbarData?.dismiss()
+                                feedback.showSnackbar(getString(Res.string.home_palette_color_applied, hex))
+                            }
+                        },
+                    ),
+                    onQuickAnimation = controller::createAnimatedCanvas,
                 )
                 1 -> HomeGallery(
                     artworks, thumbnail, open, create, onImport = { controller.execute(Command.Open) },
@@ -153,11 +195,29 @@ internal fun DesktopHome(controller: DesktopController) {
                 else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.startTab }
             }
         }
+        if (selection == 0) {
+            SnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
+        }
         if (selection != 1 || !overlay) {
             HomeNavigation(
                 colors, selection, { controller.tab = it }, create, Modifier.align(Alignment.BottomCenter),
                 showHomeTab = state.homeEntry != 2, compact = maxWidth < 440.dp,
             )
+        }
+    }
+}
+
+private fun artworkPalette(art: HomeArtwork): List<String>? {
+    val image = readRecentPreview(File(art.key))?.image ?: return null
+    val pixels = image.toPixelMap()
+    return extractArtworkPalette(image.width, image.height) { x, y -> pixels[x, y].toArgb() }
+}
+
+/** Use the layer timeline and pin the initial paper outside the frame sequence. */
+internal fun DesktopController.createAnimatedCanvas(width: Int, height: Int) {
+    session.create(width, height) {
+        session.showFrames(state.flipbook.display.copy(mode = FrameMode.CURRENT, pin = true)) {
+            state.showPanel(DockItem.TIMELINE)
         }
     }
 }

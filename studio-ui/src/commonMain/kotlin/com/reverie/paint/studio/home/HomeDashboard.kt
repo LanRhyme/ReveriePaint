@@ -16,26 +16,34 @@ import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.CreationStatsSummary
+import com.reverie.paint.model.HomeCardId
+import com.reverie.paint.model.HomeCardKey.Builtin
+import com.reverie.paint.model.HomeCardLayoutConfig
 import com.reverie.paint.studio.resources.*
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
-internal enum class DashboardCard(val id: String, val title: StringResource) {
-    Artwork("continue_artwork", Res.string.home_card_continue_title),
-    Quote("daily_quote", Res.string.home_card_quote_title),
-    Rhythm("creation_rhythm", Res.string.home_card_rhythm_title),
-    News("studio_news", Res.string.home_card_news_title),
-    Quick("quick_canvas", Res.string.home_card_quick_canvas_title),
-    Shortcuts("studio_shortcuts", Res.string.home_card_shortcuts_title),
-    ;
+@Composable
+fun homeCardTitle(id: HomeCardId): String = stringResource(when (id) {
+    HomeCardId.CONTINUE_ARTWORK -> Res.string.home_card_continue_title
+    HomeCardId.DAILY_QUOTE -> Res.string.home_card_quote_title
+    HomeCardId.CREATION_RHYTHM -> Res.string.home_card_rhythm_title
+    HomeCardId.STUDIO_NEWS -> Res.string.home_card_news_title
+    HomeCardId.QUICK_CANVAS -> Res.string.home_card_quick_canvas_title
+    HomeCardId.STUDIO_SHORTCUTS -> Res.string.home_card_shortcuts_title
+    HomeCardId.COLOR_INSPIRATION -> Res.string.home_card_palette_title
+    HomeCardId.TOP_BRUSHES -> Res.string.home_card_brushes_title
+    HomeCardId.CREATION_MILESTONES -> Res.string.home_card_milestones_title
+})
 
-    companion object {
-        fun visible(order: List<String>): List<DashboardCard> =
-            order.mapNotNull { id -> entries.find { it.id == id } }.distinct().ifEmpty { entries }
-    }
-}
+class DashboardColors(
+    val mode: Int,
+    val onMode: (Int) -> Unit,
+    val load: suspend (HomeArtwork) -> List<String>?,
+    val save: (String, List<String>) -> Unit,
+    val select: (String, androidx.compose.ui.graphics.Color) -> Unit,
+)
 
 private const val DAY = 86_400_000L
 
@@ -74,8 +82,12 @@ fun HomeDashboard(
     modifier: Modifier = Modifier,
     localEpochMillis: Long = Clock.System.now().toEpochMilliseconds(),
     localOffsetMillis: Long = 0L,
-    cardOrder: List<String> = emptyList(),
-    onCardOrderChange: (List<String>) -> Unit = {},
+    layout: HomeCardLayoutConfig = HomeCardLayoutConfig(),
+    onLayoutChange: (HomeCardLayoutConfig) -> Unit = {},
+    artist: String = "",
+    onAuthor: () -> Unit = onSettings,
+    inspiration: DashboardColors? = null,
+    onQuickAnimation: ((Int, Int) -> Unit)? = null,
     onOpenTemplates: (() -> Unit)? = null,
     statistics: CreationStatsSummary? = null,
     onStatistics: () -> Unit = onGallery,
@@ -103,31 +115,28 @@ fun HomeDashboard(
     }
     val total = formatStrokeCount(strokes, Locale.current.toLanguageTag())
     var editing by remember { mutableStateOf(false) }
-    var cards by remember(cardOrder) { mutableStateOf(DashboardCard.visible(cardOrder)) }
-    fun update(next: List<DashboardCard>) {
-        cards = next
-        onCardOrderChange(next.map { it.id })
+    val cards = remember(layout) { layout.visibleCards().filterIsInstance<Builtin>() }
+    val hidden = remember(layout) {
+        layout.effectiveOrder().filterIsInstance<Builtin>().filter { it in layout.hidden }
     }
-    val hidden = DashboardCard.entries.filterNot { it in cards }
+    val languageTag = Locale.current.toLanguageTag()
+    val summary = statistics ?: CreationStatsSummary()
+    val openStats = { if (!editing) onStatistics() }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val phone = maxWidth < 600.dp
         HomeDashboardLayout(
-            colors, cards, DashboardCard.Artwork, editing,
+            colors, cards, Builtin(HomeCardId.CONTINUE_ARTWORK), editing,
             onStartEditing = { editing = true },
-            onMove = { from, target ->
-                val index = cards.indexOf(target)
-                if (index >= 0 && from in cards) {
-                    update(cards.toMutableList().apply { remove(from); add(index, from) })
-                }
-            },
-            onHide = { if (cards.size > 1) update(cards - it) },
+            onMove = { from, target -> onLayoutChange(layout.moveTo(from, target)) },
+            onHide = { onLayoutChange(layout.toggleVisibility(it)) },
             header = { isPhone ->
                 StudioGreetingHeader(
                     hour, colors, null, isPhone, editing,
-                    onClickAuthor = onSettings,
+                    artist = artist,
+                    onClickAuthor = onAuthor,
                     onToggleEdit = { editing = !editing },
-                    onResetLayout = { update(DashboardCard.entries) },
+                    onResetLayout = { onLayoutChange(HomeCardLayoutConfig()) },
                 )
                 if (editing) Text(
                     stringResource(Res.string.home_edit_drag_hint),
@@ -136,8 +145,8 @@ fun HomeDashboard(
                 )
             },
             renderCardBody = { card ->
-                when (card) {
-                    DashboardCard.Artwork -> EaselSpotlightCard(
+                when (card.id) {
+                    HomeCardId.CONTINUE_ARTWORK -> EaselSpotlightCard(
                         colors, null, hero, recent, phone,
                         preview = { thumbnail(it)?.let { image -> HeroImage(image) } },
                         thumbnail = thumbnail,
@@ -146,7 +155,7 @@ fun HomeDashboard(
                         onStartNew = { if (!editing) onNew() },
                         formatDuration = ::dashboardDuration,
                     )
-                    DashboardCard.Quote -> DailyQuoteCard(
+                    HomeCardId.DAILY_QUOTE -> DailyQuoteCard(
                         colors, null, quote, chinese, isLoading = false, isEditing = editing,
                         onRefresh = { quoteIndex = (quoteIndex + 1) % quotes.size },
                         onCopy = {
@@ -154,14 +163,14 @@ fun HomeDashboard(
                             clipboard.setText(AnnotatedString("${quote.text} $dash ${quote.author}"))
                         },
                     )
-                    DashboardCard.Rhythm -> HomeActivityCard(
+                    HomeCardId.CREATION_RHYTHM -> HomeActivityCard(
                         colors, null, phone,
                         weekLabels = List(7) { if (it % 2 == 0) labels[it / 2] else "" },
                         levels = { weeks.takeLast(it) },
                         summary = stringResource(Res.string.home_heatmap_total_strokes, total),
                         onClick = { if (!editing) onStatistics() },
                     )
-                    DashboardCard.News -> HomeCardSurface(
+                    HomeCardId.STUDIO_NEWS -> HomeCardSurface(
                         colors, null, onClick = { if (!editing) onLayouts() },
                     ) {
                         StudioNewsSlide(
@@ -171,13 +180,29 @@ fun HomeDashboard(
                             stringResource(Res.string.home_workspace_action),
                         )
                     }
-                    DashboardCard.Quick -> QuickCanvasCard(
+                    HomeCardId.QUICK_CANVAS -> QuickCanvasCard(
                         colors, null,
-                        onLaunchPreset = { if (!editing) onQuickCreate(it.width, it.height) },
+                        animation = onQuickAnimation != null,
+                        onLaunchPreset = {
+                            if (!editing) {
+                                if (it.animation) onQuickAnimation?.invoke(it.width, it.height)
+                                else onQuickCreate(it.width, it.height)
+                            }
+                        },
                         onOpenTemplates = onOpenTemplates?.let { open -> { if (!editing) open() } },
                         onOpenCustomCreate = { if (!editing) onNew() },
                     )
-                    DashboardCard.Shortcuts -> Row(
+                    HomeCardId.COLOR_INSPIRATION -> inspiration?.let { host ->
+                        ColorInspirationCard(
+                            colors, null, host.mode, host.onMode, hero?.let { "${it.key}:${it.modified}" }, hero?.name,
+                            loadColors = { hero?.let { host.load(it) } },
+                            onSave = host.save, onSelect = host.select, isEditing = editing,
+                        )
+                    }
+                    HomeCardId.TOP_BRUSHES -> TopBrushesCard(colors, null, summary, languageTag, openStats)
+                    HomeCardId.CREATION_MILESTONES ->
+                        CreationMilestonesCard(colors, null, summary, languageTag, openStats)
+                    HomeCardId.STUDIO_SHORTCUTS -> Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -201,7 +226,9 @@ fun HomeDashboard(
             },
             footer = {
                 if (editing && hidden.isNotEmpty()) {
-                    HiddenCardsTray(hidden, { stringResource(it.title) }, colors, null) { update(cards + it) }
+                    HiddenCardsTray(hidden, { homeCardTitle(it.id) }, colors, null) {
+                        onLayoutChange(layout.toggleVisibility(it))
+                    }
                 }
             },
         )

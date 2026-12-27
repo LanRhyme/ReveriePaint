@@ -675,28 +675,27 @@ internal fun StudioHomeContent(
                 },
             )
 
-            HomeCardId.COLOR_INSPIRATION -> ColorInspirationCard(
+            HomeCardId.COLOR_INSPIRATION -> ArtworkInspirationCard(
                 vm = vm,
-                colors = colors,
-                hazeState = effectiveHaze,
-                heroProject = heroProject,
-                preferChinese = preferChinese,
+                colors = colors.homePalette(),
+                backdrop = colors.dashboardBackdrop(effectiveHaze),
+                project = heroProject,
                 isEditing = isEditingLayout,
             )
 
             HomeCardId.TOP_BRUSHES -> TopBrushesCard(
-                colors = colors,
-                hazeState = effectiveHaze,
+                colors = colors.homePalette(),
+                backdrop = colors.dashboardBackdrop(effectiveHaze),
                 stats = stats,
-                uiLocale = uiLocale,
+                languageTag = uiLocale.toLanguageTag(),
                 onClick = { if (!isEditingLayout) onOpenStats() },
             )
 
             HomeCardId.CREATION_MILESTONES -> CreationMilestonesCard(
-                colors = colors,
-                hazeState = effectiveHaze,
+                colors = colors.homePalette(),
+                backdrop = colors.dashboardBackdrop(effectiveHaze),
                 stats = stats,
-                uiLocale = uiLocale,
+                languageTag = uiLocale.toLanguageTag(),
                 onClick = { if (!isEditingLayout) onOpenStats() },
             )
         }
@@ -781,7 +780,7 @@ internal fun StudioHomeContent(
                     hiddenCards = hiddenCards,
                     title = { card ->
                         when (card) {
-                            is HomeCardKey.Builtin -> stringResource(cardTitleRes(card.id))
+                            is HomeCardKey.Builtin -> homeCardTitle(card.id)
                             is HomeCardKey.PluginWidget -> pluginWidgetTitles[card] ?: card.widgetId
                         }
                     },
@@ -1189,18 +1188,6 @@ private fun StudioShortcutsRowCard(
             modifier = Modifier.weight(1f),
         )
     }
-}
-
-private fun cardTitleRes(id: HomeCardId): Int = when (id) {
-    HomeCardId.CONTINUE_ARTWORK -> R.string.home_card_continue_title
-    HomeCardId.DAILY_QUOTE -> R.string.home_card_quote_title
-    HomeCardId.CREATION_RHYTHM -> R.string.home_card_rhythm_title
-    HomeCardId.STUDIO_NEWS -> R.string.home_card_news_title
-    HomeCardId.QUICK_CANVAS -> R.string.home_card_quick_canvas_title
-    HomeCardId.STUDIO_SHORTCUTS -> R.string.home_card_shortcuts_title
-    HomeCardId.COLOR_INSPIRATION -> R.string.home_card_palette_title
-    HomeCardId.TOP_BRUSHES -> R.string.home_card_brushes_title
-    HomeCardId.CREATION_MILESTONES -> R.string.home_card_milestones_title
 }
 
 private fun formatCompactDuration(seconds: Long, locale: Locale): String {

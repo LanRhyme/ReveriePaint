@@ -1,0 +1,25 @@
+<resources>
+    <string name="home_card_palette_title">カラーインスピレーション</string>
+    <string name="home_palette_refresh">シャッフル</string>
+    <string name="home_palette_save">パレット保存</string>
+    <string name="home_palette_saved_toast">パレット「%1$s」を保存しました</string>
+    <string name="home_palette_color_applied">ブラシ色を %1$s に設定しました</string>
+    <string name="home_card_brushes_title">お気に入りブラシ</string>
+    <string name="home_brushes_empty">数ストローク描くとよく使うブラシがここに記録されます</string>
+    <string name="home_brushes_strokes_count">%1$s 筆</string>
+    <string name="home_milestones_canvases">キャンバス数</string>
+    <string name="home_milestones_time">制作時間</string>
+    <string name="home_milestones_streak">最長連続</string>
+    <string name="home_milestones_days">%1$d 日</string>
+    <string name="home_palette_mode_harmony">ハーモニー</string>
+    <string name="home_palette_mode_artwork">作品から抽出</string>
+    <string name="home_palette_rule_analogous">類似色</string>
+    <string name="home_palette_rule_complementary">補色</string>
+    <string name="home_palette_rule_split_comp">スプリット補色</string>
+    <string name="home_palette_rule_triadic">トライアド</string>
+    <string name="home_palette_rule_morandi">モランディ調</string>
+    <string name="home_palette_rule_monochrome">明度グラデ</string>
+    <string name="home_palette_from_art_label">「%1$s」より</string>
+    <string name="home_palette_no_art_hint">作品がないため調和パレットを表示中</string>
+    <string name="home_card_milestones_title">制作マイルストーン</string>
+</resources>
