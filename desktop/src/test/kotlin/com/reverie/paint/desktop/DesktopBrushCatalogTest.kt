@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.studio.*
 import java.io.IOException
 import java.nio.file.Files
@@ -20,6 +21,8 @@ class DesktopBrushCatalogTest {
         assignments = mapOf(copy to folder, factory to folder),
         folderOrder = listOf(folder, "ink"),
         order = listOf(copy, factory),
+        icons = mapOf(factory to "b".repeat(64), copy to "a".repeat(64)),
+        sizeLimits = mapOf(copy to BrushSizeLimits(12.0, 107.0)),
     )
 
     @AfterTest fun cleanup() {
@@ -52,6 +55,8 @@ class DesktopBrushCatalogTest {
         val text = catalog.toCatalogJson()
         assertEquals(catalog, readBrushCatalog(text))
         assertNull(readBrushCatalog(text.replace(factory, "../other.kpp")))
+        assertNull(readBrushCatalog(text.replace("b".repeat(64), "../other.png")))
+        assertNull(readBrushCatalog(text.replace("107", "49")))
         assertNull(readBrushCatalog(text.replace(factory, copy)))
         assertNull(readBrushCatalog(text.replace(folder, "all")))
         assertNull(readBrushCatalog(text.replace(copy, "legacy.kpp")))

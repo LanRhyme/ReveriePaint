@@ -2,6 +2,8 @@
 package com.reverie.paint.studio
 
 import com.reverie.paint.model.BrushGroupIds
+import com.reverie.paint.model.BrushCredits
+import com.reverie.paint.model.BrushPanelViewMode
 import kotlin.test.*
 
 class StudioBrushLibraryTest {
@@ -49,6 +51,86 @@ class StudioBrushLibraryTest {
         manager.reset(inkId)
         assertEquals(17f, state.diameter)
         assertTrue(library.edits.isEmpty())
+    }
+
+    @Test fun iconSelectionIsScopedToTheCurrentBrushAndReferencedByCopies() {
+        library.select(factory)
+        val icon = "a".repeat(64)
+        manager.setIcon(factory, "../bad")
+        manager.setIcon(inkId, icon)
+        assertTrue(library.catalog.icons.isEmpty())
+        manager.setIcon(factory, icon)
+        val credits = BrushCredits("Artist", "1.1", "Ink", false)
+        assertFalse(manager.saveCredits(factory, credits))
+        assertTrue(manager.create("New", factory, "Krita (Copy)"))
+        val id = assertNotNull(state.activePreset).filename
+        assertEquals("Krita (Copy)", library.catalog.copies[id]?.credits?.author)
+        manager.setIcon(factory, "b".repeat(64))
+        manager.setIcon(id, "c".repeat(64))
+        assertEquals(icon, library.catalog.icons[factory])
+        assertEquals("c".repeat(64), library.catalog.icons[id])
+        assertTrue(manager.saveCredits(id, credits))
+        assertEquals(credits, library.catalog.copies[id]?.credits)
+        manager.delete(setOf(id))
+        assertEquals(mapOf(factory to icon), library.catalog.icons)
+    }
+
+    @Test fun sizeLimitsClampEditingShortcutsAndCopiesAndAreClearedIndependently() {
+        library.select(factory)
+        val snapshot = BrushWorkbenchSnapshot(state)
+        manager.setSizeLimits(factory, minimum = 25.0)
+        manager.setSizeLimits(factory, maximum = 100.0)
+        assertEquals(25f, state.diameter)
+        assertTrue(snapshot.changed(state))
+        state.diameter = 142f
+        assertEquals(100f, state.diameter)
+        state.resizeTip(.001f)
+        assertEquals(25f, state.diameter)
+        state.diameter = Float.NaN
+        manager.setSizeLimits(factory, maximum = Double.NaN)
+        manager.setSizeLimits(factory, minimum = 75.0)
+        assertEquals(25f, state.diameter)
+        assertEquals(100.0, state.brushLimits.maximum)
+        assertTrue(manager.create("Small", factory))
+        val copy = assertNotNull(state.activePreset).filename
+        assertEquals(25.0, state.brushLimits.minimum)
+        manager.reset(copy)
+        assertEquals(17f, state.diameter)
+        assertEquals(1.0, state.brushLimits.minimum)
+        assertTrue(manager.rename(copy, "Other"))
+        library.select(factory)
+        assertEquals(25.0, state.brushLimits.minimum)
+        snapshot.revert(state)
+        assertFalse(snapshot.changed(state))
+        assertEquals(17f, state.diameter)
+        assertTrue(library.catalog.sizeLimits.isEmpty())
+        manager.setSizeLimits(factory, minimum = 50.0, maximum = 50.0)
+        state.resizeTip(12f)
+        assertEquals(50f, state.diameter)
+    }
+
+    @Test fun factoryNamesStayIdenticalToAndroidAndCanBeSearchedWithSpaces() {
+        assertEquals("Ink_line", library.catalog.displayName(inkId))
+        assertTrue(matchesBrushQuery("Ink_line", "ink", " ink line "))
+        assertTrue(matchesBrushQuery("Ink_line", "ink", "ink_line"))
+    }
+
+    @Test fun firstVisitStartsAtTheTopAndLocateUsesTheVisibleCategoryOrder() {
+        val names = List(12) { "Basic_circle_$it.kpp" }
+        library.names = names
+        library.select(names[7])
+        val group = library.catalog.group(names[7])
+        val mode = library.mode
+        assertEquals(0, library.positions.restore(group, mode, names.size).index)
+        manager.locate(names[7])
+        assertEquals(group, library.category)
+        assertEquals(7, library.positions.restore(group, mode, names.size).index)
+        assertEquals(0, library.positions.restore(group, BrushPanelViewMode.GRID, names.size).index)
+        assertEquals(2, library.positions.restore(group, mode, 3).index)
+        assertEquals(0, library.positions.restore(group, mode, 0).index)
+        manager.locate("nonexistent.kpp")
+        assertEquals(group, library.category)
+        assertEquals(7, library.positions.restore(group, mode, names.size).index)
     }
 
     @Test fun batchSelectionMovesFactoryAndUserBrushesAndOnlyDeletesCopies() {

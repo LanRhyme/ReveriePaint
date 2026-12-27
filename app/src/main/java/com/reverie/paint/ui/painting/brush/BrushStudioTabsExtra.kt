@@ -5,13 +5,9 @@
 package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,10 +24,7 @@ import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.PaintOpIds
 import com.reverie.paint.core.brushstore.TextureModes
 import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.Theme
-import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
 
 internal val androidValueSlider: BrushValueSlider = { title, binding, min, max, unit ->
     StudioSliderItem(
@@ -308,7 +300,6 @@ internal fun PresetTabContent(
     onDelete: () -> Unit,
     onImportThumbnail: () -> Unit = {},
 ) {
-    val colors = RevoTheme.colors
     var showEnginePicker by remember { mutableStateOf(false) }
 
     val engines = listOf(
@@ -333,72 +324,9 @@ internal fun PresetTabContent(
         ?: R.string.brush_studio_engine_pixel
 
     // 1. 预设图标
-    StudioGroupCard(stringResource(R.string.brush_studio_thumbnail_title)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val bmp = rememberPresetThumb(preset)
-            val thumbInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .pressScale(thumbInteraction)
-                    .clip(Theme.cornerShape(10.dp))
-                    .background(colors.panelHi)
-                    .clickable(interactionSource = thumbInteraction, indication = null) { onImportThumbnail() },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = preset?.name,
-                        modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(10.dp)),
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_brush),
-                        contentDescription = null,
-                        tint = textSub.copy(alpha = 0.5f),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(3.dp)
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_image),
-                        contentDescription = null,
-                        tint = colors.onAccent,
-                        modifier = Modifier.size(10.dp),
-                    )
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    stringResource(R.string.brush_studio_thumbnail_desc),
-                    color = textSub,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                )
-                RevoTextButton(
-                    onClick = onImportThumbnail,
-                    containerColor = colors.accent,
-                    contentColor = colors.onAccent,
-                ) {
-                    Text(stringResource(R.string.brush_studio_import_thumbnail), fontSize = 12.sp)
-                }
-            }
-        }
-    }
+    PaintingBrushThumbnail(
+        preset?.name, rememberPresetThumb(preset)?.asImageBitmap(), onImportThumbnail,
+    )
 
     // 2. Krita 引擎切换与精度
     StudioGroupCard(stringResource(R.string.brush_studio_engine_title)) {
@@ -424,90 +352,36 @@ internal fun PresetTabContent(
     }
 
     // 3. 尺寸极限
-    StudioGroupCard(stringResource(R.string.brush_studio_engine_limits)) {
+    PaintingBrushSizeLimits(
+        minimum = BrushValue(vm.brushMinSizeLimit, vm::updateBrushMinSizeLimit),
+        maximum = BrushValue(
+            if (vm.isInfiniteCanvas) vm.effectiveBrushMaxSize else vm.brushMaxSizeLimit,
+            vm::updateBrushMaxSizeLimit,
+        ),
+        ceiling = 1000.0,
+        canEditMaximum = !vm.brushSizeScalesWithCanvas,
+        note = {
+            if (vm.brushSizeScalesWithCanvas) {
+                Text(
+                    if (vm.isInfiniteCanvas) {
+                        stringResource(R.string.infinite_brush_limit, vm.effectiveBrushMaxSize.toInt())
+                    } else {
+                        stringResource(R.string.brush_studio_engine_max_size_by_canvas)
+                    },
+                    color = textSub.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                )
+            }
+        },
+    ) { title, binding, min, max, enabled ->
         StudioSliderItem(
-            label = stringResource(R.string.brush_studio_engine_min_size),
-            value = vm.brushMinSizeLimit,
-            min = 1.0,
-            max = 50.0,
-            unit = "px",
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushMinSizeLimit(it) }
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_engine_max_size),
-            value = if (vm.isInfiniteCanvas) vm.effectiveBrushMaxSize else vm.brushMaxSizeLimit,
-            min = 50.0,
-            max = 1000.0,
-            unit = "px",
-            textMain = textMain,
-            textSub = textSub,
-            enabled = !vm.brushSizeScalesWithCanvas,
-        ) { vm.updateBrushMaxSizeLimit(it) }
-        if (vm.brushSizeScalesWithCanvas) {
-            Text(
-                if (vm.isInfiniteCanvas) {
-                    stringResource(R.string.infinite_brush_limit, vm.effectiveBrushMaxSize.toInt())
-                } else {
-                    stringResource(R.string.brush_studio_engine_max_size_by_canvas)
-                },
-                color = textSub.copy(alpha = 0.7f),
-                fontSize = 10.sp,
-            )
-        }
+            title, binding.value, min, max, unit = "px", textMain = textMain, textSub = textSub,
+            enabled = enabled, onChange = binding.change,
+        )
     }
 
     // 4. 预设生命周期管理
-    StudioGroupCard(stringResource(R.string.brush_studio_prop_ops)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RevoTextButton(onClick = onDuplicate, modifier = Modifier.weight(1f), contentColor = textMain) {
-                Text(stringResource(R.string.brush_studio_prop_copy), fontSize = 12.sp)
-            }
-            if (preset?.isBuiltIn == true) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(colors.panelHi),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.brush_studio_prop_builtin_locked), color = textSub.copy(alpha = 0.5f), fontSize = 11.sp)
-                }
-            } else {
-                RevoTextButton(onClick = onRename, modifier = Modifier.weight(1f), contentColor = textMain) {
-                    Text(stringResource(R.string.brush_studio_prop_rename), fontSize = 12.sp)
-                }
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RevoTextButton(onClick = onReset, modifier = Modifier.weight(1f), contentColor = textMain) {
-                Text(stringResource(R.string.brush_studio_prop_reset), fontSize = 12.sp)
-            }
-            if (preset?.isBuiltIn == true) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(colors.panelHi),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.brush_studio_prop_builtin_cannot_delete), color = textSub.copy(alpha = 0.5f), fontSize = 11.sp)
-                }
-            } else {
-                RevoTextButton(
-                    onClick = onDelete,
-                    modifier = Modifier.weight(1f),
-                    containerColor = colors.error.copy(alpha = 0.15f),
-                    contentColor = colors.error,
-                ) {
-                    Text(stringResource(R.string.brush_studio_prop_delete), fontSize = 12.sp)
-                }
-            }
-        }
-    }
+    PaintingBrushOperations(preset?.isBuiltIn == true, onDuplicate, onRename, onReset, onDelete)
 
     if (preset != null) {
         BrushMetadataCard(vm, preset, onExportGroup)

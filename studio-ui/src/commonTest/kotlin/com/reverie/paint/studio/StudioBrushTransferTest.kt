@@ -42,6 +42,37 @@ class StudioBrushTransferTest {
         assertTrue(frozen.brushes.all { it.copy.credits == credits })
     }
 
+    @Test fun ownerLockSurvivesEditsRevertAndTransferWhileDuplicateIsEditable() {
+        library.names = listOf(source)
+        library.select = { library.active = StudioPreset(it, .5f, 0f, .1f) }
+        val icon = "a".repeat(64)
+        assertFalse(manager.receive(BrushTransfer(listOf(record.copy(icon = "../invalid")))))
+        assertTrue(manager.receive(BrushTransfer(listOf(record.copy(icon = icon)))))
+        val id = assertNotNull(state.activePreset).filename
+        val snapshot = BrushWorkbenchSnapshot(state)
+        assertFalse(manager.saveCredits(id, credits.copy(author = "Other")))
+        assertFalse(manager.saveCredits(id, credits.copy(locked = false)))
+        assertFalse(manager.saveCredits(id, credits.copy(version = "  ")))
+        assertFalse(manager.saveCredits(id, credits.copy(description = "a".repeat(BrushCredits.DESCRIPTION_LIMIT + 1))))
+        assertFalse(snapshot.changed(state))
+        val revised = credits.copy(version = "3", description = "Pencil")
+        assertTrue(manager.saveCredits(id, revised))
+        assertTrue(snapshot.changed(state))
+        manager.export(listOf(id), "Test")
+        val frozen = assertIs<BrushPrompt.Export>(manager.prompt).transfer.brushes.single()
+        assertEquals(icon, frozen.icon)
+        assertEquals(revised, frozen.copy.credits)
+        snapshot.revert(state)
+        assertFalse(snapshot.changed(state))
+        assertEquals(credits, library.catalog.copies[id]?.credits)
+        assertTrue(manager.create("Edited", id))
+        val copy = assertNotNull(state.activePreset).filename
+        assertFalse(manager.saveCredits(id, revised))
+        assertTrue(manager.saveCredits(copy, revised.copy(author = "New author", locked = false)))
+        manager.delete(setOf(id))
+        assertEquals(mapOf(copy to icon), library.catalog.icons)
+    }
+
     @Test fun invalidLastEntryDoesNotPublishAnyPartOfTheBatch() {
         library.names = listOf(source)
         val invalid = record.copy(copy = item.copy(source = "missing.kpp"))

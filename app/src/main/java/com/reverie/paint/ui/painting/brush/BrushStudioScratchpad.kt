@@ -4,10 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Rect
-import android.graphics.RectF
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.widget.Toast
@@ -15,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -34,6 +33,7 @@ import com.reverie.paint.model.StrokeFilters
 import com.reverie.paint.model.StrokeSmoothingSession
 import com.reverie.paint.model.StrokeStreamline
 import com.reverie.paint.studio.PaintingScratchpad
+import com.reverie.paint.studio.brushScratchpadIcon
 import com.reverie.paint.studio.PaintingCheckerboard
 import top.reverienook.revo.ui.RevoTheme
 
@@ -51,93 +51,6 @@ internal data class ScratchStroke(
     val color: String,
     val points: List<ScratchPoint>,
 )
-
-/**
- * 将试画板内容生成为 256x256 的预设缩略图
- * 优先裁剪试画板上的真实位图笔迹；若试画板为空，则绘制经典的优雅弧线笔触
- */
-internal fun captureScratchpadAsThumbnail(
-    context: Context,
-    vm: PaintViewModel,
-    scratchBitmap: Bitmap?,
-    strokes: List<List<ScratchPoint>>,
-) {
-    val size = 256
-    val outBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(outBitmap)
-    // 雅致的浅色卡片底色
-    canvas.drawColor(android.graphics.Color.rgb(243, 242, 240))
-
-    val brushColorInt = runCatching { android.graphics.Color.parseColor(vm.brushColor) }.getOrDefault(android.graphics.Color.DKGRAY)
-
-    if (scratchBitmap != null) {
-        val bounds = findNonTransparentBounds(scratchBitmap)
-        if (bounds != null && bounds.width() > 6 && bounds.height() > 6) {
-            val pad = 32f
-            val targetBox = size - pad * 2f
-            val scale = minOf(targetBox / bounds.width(), targetBox / bounds.height()).coerceIn(0.1f, 4.0f)
-            val dstW = bounds.width() * scale
-            val dstH = bounds.height() * scale
-            val left = pad + (targetBox - dstW) / 2f
-            val top = pad + (targetBox - dstH) / 2f
-            val srcRect = Rect(bounds)
-            val dstRect = RectF(left, top, left + dstW, top + dstH)
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(scratchBitmap, srcRect, dstRect, paint)
-            vm.capturePresetThumbnail(outBitmap)
-            return
-        }
-    }
-
-    // 兜底：若试画板无有效笔迹，绘制经典平滑笔画
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = brushColorInt
-        style = android.graphics.Paint.Style.STROKE
-        strokeCap = android.graphics.Paint.Cap.ROUND
-        strokeJoin = android.graphics.Paint.Join.ROUND
-        strokeWidth = (vm.brushSize.toFloat()).coerceIn(12f, 36f)
-        alpha = (vm.brushOpacity * 255).toInt().coerceIn(40, 255)
-    }
-
-    val path = android.graphics.Path()
-    path.moveTo(40f, 216f)
-    path.cubicTo(80f, 160f, 176f, 100f, 216f, 40f)
-    canvas.drawPath(path, paint)
-
-    vm.capturePresetThumbnail(outBitmap)
-}
-
-/** 查找非透明像素的外接包围盒 */
-private fun findNonTransparentBounds(bitmap: Bitmap): Rect? {
-    val w = bitmap.width
-    val h = bitmap.height
-    if (w <= 0 || h <= 0) return null
-
-    var minX = w
-    var minY = h
-    var maxX = -1
-    var maxY = -1
-
-    val pixels = IntArray(w)
-    for (y in 0 until h) {
-        bitmap.getPixels(pixels, 0, w, 0, y, w, 1)
-        for (x in 0 until w) {
-            val alpha = (pixels[x] ushr 24) and 0xFF
-            if (alpha > 12) {
-                if (x < minX) minX = x
-                if (x > maxX) maxX = x
-                if (y < minY) minY = y
-                if (y > maxY) maxY = y
-            }
-        }
-    }
-
-    return if (maxX >= minX && maxY >= minY) {
-        Rect(minX, minY, maxX + 1, maxY + 1)
-    } else {
-        null
-    }
-}
 
 /** 试画板指针跟踪状态（UI 线程专用，用普通字段避免热路径快照写开销） */
 private class ScratchpadPointerState {
@@ -660,7 +573,7 @@ internal fun BrushStudioScratchpadPanel(
         )
     }
 
-    val thumbnailUpdatedToast = stringResource(R.string.brush_studio_toast_thumbnail_updated)
+    val thumbnailError = stringResource(R.string.brush_metadata_save_failed)
 
     DisposableEffect(Unit) {
         val initColor = session.scratchColor
@@ -808,10 +721,13 @@ internal fun BrushStudioScratchpadPanel(
         background = session.bgMode,
         onBackground = { session.bgMode = it },
         setThumbnail = {
-            val strokeSnapshot = session.strokes.map { it.points.toList() }
+            val index = vm.brushPresetIndex
+            val presetId = vm.brushPresets.firstOrNull { it.index == index }?.id
+            val diameter = vm.brushSize.toFloat()
+            val opacity = vm.brushOpacity.toFloat()
             val bufs = renderBuffers
             val directToken = renderCoalescer.newDirectRenderToken()
-            var pixelCopy: Bitmap? = null
+            var thumbnail: Bitmap? = null
             var nextFrame: Bitmap? = null
             vm.runCore(render = false, after = {
                 if (nextFrame != null && renderBuffers === bufs) {
@@ -820,14 +736,21 @@ internal fun BrushStudioScratchpadPanel(
                 }
                 // 同批次末尾已同步渲染; 按代际票据消费待渲染标记, 不吞入队后新请求
                 renderCoalescer.onDirectRenderCompleted(directToken)
-                captureScratchpadAsThumbnail(context, vm, pixelCopy, strokeSnapshot)
-                pixelCopy?.recycle()
-                Toast.makeText(context, thumbnailUpdatedToast, Toast.LENGTH_SHORT).show()
+                val icon = thumbnail
+                val current = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex }
+                if (icon == null || presetId == null || current == null || current.id != presetId ||
+                    !vm.capturePresetThumbnail(icon, current.index)
+                ) {
+                    Toast.makeText(context, thumbnailError, Toast.LENGTH_SHORT).show()
+                }
             }) {
-                if (bufs != null && !bufs.engineBitmap.isRecycled) {
-                    ReverieCoreBridge.scratchpadRender(bufs.engineBitmap)
-                    nextFrame = bufs.snapshotToDisplaySlot()
-                    pixelCopy = bufs.engineBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                val source = bufs?.engineBitmap?.takeUnless { it.isRecycled }
+                val rendered = source == null || ReverieCoreBridge.scratchpadRender(source)
+                if (rendered) {
+                    if (source != null) nextFrame = bufs.snapshotToDisplaySlot()
+                    thumbnail = brushScratchpadIcon(
+                        source?.asImageBitmap(), originalInk, diameter, opacity,
+                    ).asAndroidBitmap()
                 }
             }
         },

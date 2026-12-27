@@ -58,10 +58,12 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
             return@preview
         }
         val height = if (expanded) 220.dp else 140.dp
+        val icons = scratchpadIconActions(state) { pad.image }
         PaintingScratchpad(
             wide, if (wide) modifier else modifier.height(height).padding(horizontal = 8.dp, vertical = 6.dp),
             expanded = expanded, toggleExpanded = { expanded = !expanded }, close = { visible = false },
             background = background, onBackground = { background = it },
+            setThumbnail = icons.capture, importThumbnail = icons.importImage,
             canUndo = pad.canUndo && !pad.drawing, canClear = pad.hasInk && !pad.drawing,
             undo = pad::undo, clear = pad::clear, ink = ink, selectColor = { ink = it },
             size = state.diameter, opacity = state.opacity, baseInk = state.color, empty = !pad.hasInk,

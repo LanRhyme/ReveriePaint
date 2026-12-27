@@ -72,11 +72,24 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
             }
             groups[name] = brush.group
             val base = item.input ?: BrushCopyInput(0f, 0f, null)
-            val entry = brush.settings?.preset?.let {
+            val input = brush.settings?.preset?.let {
                 base.copy(streamline = it.streamline, taper = it.taper, smoothing = it.smoothing)
             } ?: base
             val local = JSONObject().put("source", source).put("name", item.name).put("group", brush.group)
             item.input?.let { local.put("base", it.toBrushJson()) }
+            val entry = brush.limits?.let {
+                local.put("size_limits", it.toSizeJson())
+                input.copy(minSizeLimit = it.minimum, maxSizeLimit = it.maximum)
+            } ?: input
+            brush.icon?.let { id ->
+                local.put("icon", id)
+                resources.getOrPut("${BrushBundleArchive.ICON_FOLDER}/$id.png") {
+                    val png = assets.icons.archivePng(id)
+                    total += png.size
+                    if (total > MAX_CONTENT) fail(FileError.LIMIT)
+                    png
+                }
+            }
             val labels = JSONObject()
             brush.settings?.let { edits ->
                 val record = DesktopBrushRecord.encode(edits)
@@ -106,12 +119,12 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
             JSONObject().put("schema", 1).put("presets", credits).toString().encodeToByteArray()
         }
         fun resourcesFor(folder: String) = resources.filterKeys { it.startsWith("$folder/") }.map { (key, bytes) ->
-            BrushBundleItem(key.substringAfter('/')) { bytes.inputStream() }
+            BrushBundleItem(key.substringAfterLast('/')) { bytes.inputStream() }
         }
         atomicWrite(file) { stream ->
             BrushBundleArchive.write(
                 stream, details.title, details.title, presets, resourcesFor("brushes"), resourcesFor("patterns"),
-                previews = previews,
+                previews = previews, icons = resourcesFor(BrushBundleArchive.ICON_FOLDER),
                 author = details.author.ifBlank {
                     transfer.brushes.mapNotNull { it.copy.credits?.author }.distinct().joinToString(", ")
                 },
@@ -168,15 +181,25 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
                 }
                 edits
             } else null
-            PortableBrush(BrushCopy(name, source, base, metadata), overrides, group)
+            val icon = if (local?.has("icon") == true) local.getString("icon") else null
+            valid(icon == null || BrushCatalog.validIcon(icon))
+            val limits = if (local?.has("size_limits") == true) {
+                local.getJSONArray("size_limits").brushSizeLimits().also { valid(it == controls?.limits) }
+            } else null
+            PortableBrush(BrushCopy(name, source, base, metadata), overrides, group, icon, limits)
         }
         // Decode and verify every referenced PNG before installing any brush or resource.
+        val icons = brushes.mapNotNull { it.icon }.distinct().map { id ->
+            val bytes = content["${BrushBundleArchive.ICON_FOLDER}/$id.png"] ?: fail(FileError.DAMAGED)
+            assets.icons.preparePng(id, bytes)
+        }
         val pending = labels.mapValues { (ref, _) ->
             val store = if (ref.startsWith("brushes/")) assets.tips else assets.patterns
             store.preparePng(ref.substringAfter('/'), content[ref] ?: fail(FileError.DAMAGED))
         }
         val tips = mutableMapOf<String, String>()
         val patterns = mutableMapOf<String, String>()
+        icons.forEach { it() }
         for ((ref, image) in pending) {
             val asset = image.install(labels.getValue(ref))
             val destination = if (ref.startsWith("brushes/")) tips else patterns
@@ -204,6 +227,7 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
                 val limit = when {
                     entry.isDirectory -> 0
                     path.endsWith(".kpp", true) || path.endsWith(".myb", true) -> MAX_PRESET_BYTES
+                    path.startsWith("${BrushBundleArchive.ICON_FOLDER}/") -> DesktopBrushIcons.MAX_BYTES
                     path.startsWith("brushes/") || path.startsWith("patterns/") -> MAX_ASSET_BYTES
                     else -> ReverieBrushManifest.MAX_BYTES
                 }

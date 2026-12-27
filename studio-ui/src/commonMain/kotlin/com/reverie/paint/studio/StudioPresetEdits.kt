@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.BrushCatalog
+import com.reverie.paint.model.BrushSizeLimits
+
+/** Keep Android's higher ceiling in the bundle even when the host renderer caps dabs at 512 px. */
+internal const val MAX_PRESET_DIAMETER = 512.0
+private val defaultLimits = BrushSizeLimits(1.0, MAX_PRESET_DIAMETER)
+internal val BrushSizeLimits.effectiveMaximum get() = maximum.coerceAtMost(MAX_PRESET_DIAMETER)
+internal fun BrushCatalog.baseLimits(id: String) = copies[id]?.input?.limits ?: defaultLimits
+
+internal val StudioState.brushLimits: BrushSizeLimits
+    get() {
+        val id = activePreset?.filename ?: return defaultLimits
+        return presets.catalog.sizeLimits[id] ?: presets.catalog.baseLimits(id)
+    }
+
 /** A preset's settings are independent of the current tool and of the open drawing. */
 data class StudioPresetSettings(val preset: StudioPreset, val size: Float, val opacity: Float) {
     val filename get() = preset.filename
@@ -13,6 +28,9 @@ data class StudioPresetSettings(val preset: StudioPreset, val size: Float, val o
 }
 
 internal fun StudioState.currentSettings() = activePreset?.let { StudioPresetSettings(it, diameter, opacity) }
+
+internal fun StudioState.presetModified(filename: String) =
+    filename in presets.catalog.sizeLimits || presetEdits(filename) != null
 
 internal fun StudioState.presetEdits(filename: String): StudioPresetSettings? {
     if (activePreset?.filename != filename) return presets.edits[filename]
@@ -37,6 +55,8 @@ fun StudioState.leavePreset() {
 /** Revert only edits made since entering the workbench. Factory reset is a separate operation. */
 internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val preset = state.activePreset
+    private val credits = state.presets.catalog.copies[preset?.filename]?.credits
+    private val limits = state.presets.catalog.sizeLimits[preset?.filename]
     private val diameter = state.diameter
     private val opacity = state.opacity
     private val smoothing = state.smoothing
@@ -49,6 +69,8 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     fun changed(state: StudioState): Boolean =
         preset != state.activePreset || diameter != state.diameter || opacity != state.opacity ||
             smoothing != state.smoothing || tip != state.autoTip ||
+            credits != state.presets.catalog.copies[preset?.filename]?.credits ||
+            limits != state.presets.catalog.sizeLimits[preset?.filename] ||
             pressureSmoothing != state.pressureSmoothing || speedPressure != state.speedPressure ||
             speedPressureInfluence != state.speedPressureInfluence ||
             stamp?.angle != state.stamps.current?.angle || stamp?.spacing != state.stamps.current?.spacing
@@ -56,6 +78,15 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     fun revert(state: StudioState) {
         if (preset?.filename != state.activePreset?.filename || stamp?.id != state.stamps.selectedId) return
         state.presets.active = preset
+        val catalog = state.presets.catalog
+        val id = preset?.filename
+        val copy = catalog.copies[id]
+        if (id != null) {
+            state.presets.catalog = catalog.copy(
+                copies = if (copy != null) catalog.copies + (id to copy.copy(credits = credits)) else catalog.copies,
+                sizeLimits = if (limits == null) catalog.sizeLimits - id else catalog.sizeLimits + (id to limits),
+            )
+        }
         state.diameter = diameter
         state.opacity = opacity
         state.smoothing = smoothing

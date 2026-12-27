@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
+import com.reverie.paint.model.BrushSizeLimits
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -13,6 +14,10 @@ internal const val BRUSH_CATALOG = "@catalog"
 private val folderKey = Regex("folder_[0-9a-f]{16}")
 private val copyKey = Regex("brush_[0-9a-f]{16}\\.kpp")
 private const val MAX_ENTRIES = 4096
+
+internal fun BrushSizeLimits.toSizeJson(): JSONArray = JSONArray().put(minimum).put(maximum)
+
+internal fun JSONArray.brushSizeLimits() = BrushSizeLimits(getDouble(0), getDouble(1))
 
 internal fun BrushCatalog.toCatalogJson(): String {
     val folderRows = JSONArray().also { result ->
@@ -30,6 +35,8 @@ internal fun BrushCatalog.toCatalogJson(): String {
     }
     return JSONObject().put("folders", folderRows).put("copies", copyRows)
         .put("assignments", JSONObject(assignments))
+        .put("icons", JSONObject(icons))
+        .put("size_limits", JSONObject(sizeLimits.mapValues { it.value.toSizeJson() }))
         .put("folder_order", JSONArray(folderOrder)).put("order", JSONArray(order)).toString()
 }
 
@@ -77,7 +84,18 @@ internal fun readBrushCatalog(text: String): BrushCatalog? = try {
     val assignments = groups.keySet().associateWith { id ->
         groups.getString(id).also { require(preset(id) && catalog.supportsGroup(it)) }
     }
+    fun <T> overrides(key: String, decode: JSONObject.(String) -> T): Map<String, T> {
+        if (!data.has(key)) return emptyMap()
+        val entries = data.getJSONObject(key)
+        require(entries.length() <= MAX_ENTRIES)
+        return entries.keySet().associateWith { id ->
+            require(preset(id))
+            entries.decode(id)
+        }
+    }
     catalog.copy(
+        icons = overrides("icons") { id -> getString(id).also { require(BrushCatalog.validIcon(it)) } },
+        sizeLimits = overrides("size_limits") { id -> getJSONArray(id).brushSizeLimits() },
         assignments = assignments,
         order = order("order", ::preset),
         folderOrder = order("folder_order", catalog::supportsGroup),

@@ -28,6 +28,7 @@ internal data class ImportedBrushAsset(val filename: String, val label: String)
  * never the source path or user-supplied filename. Keep the label with the persistent copy.
  */
 internal class DesktopBrushAssets(directory: File) {
+    val icons = DesktopBrushIcons(directory)
     val patterns = DesktopBrushAssetStore(directory, "patterns", true) { DesktopNativeLibrary.patternDirectory }
     val tips = DesktopBrushAssetStore(directory, "brushes", false) { DesktopNativeLibrary.maskTipDirectory }
 }

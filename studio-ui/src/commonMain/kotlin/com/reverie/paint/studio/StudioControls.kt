@@ -119,7 +119,8 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
     val sliders = state.appearance.panels
     val orientation = if (flow.vertical) Orientation.Vertical else Orientation.Horizontal
     val liquify = state.tool == StudioTool.Liquify
-    val scale = remember { BrushSizeScale(1.0, 512.0) }
+    val limits = state.brushLimits
+    val scale = remember(limits) { BrushSizeScale(limits.minimum, limits.effectiveMaximum) }
     val diameter: @Composable (Modifier) -> Unit = { modifier ->
         RevoQuickSlider(
             if (liquify) state.liquify.position else scale.fraction(state.diameter.toDouble()),

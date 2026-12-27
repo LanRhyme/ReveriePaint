@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_metadata_edit">编辑笔刷小档案</string>
+    <string name="brush_metadata_author_locked">笔刷作者（已上锁）</string>
+    <string name="brush_metadata_save_failed">笔刷小档案没存好喵</string>
+    <string name="brush_studio_engine_limits">尺寸上下限限制</string>
+    <string name="brush_studio_engine_min_size">最小尺寸限制</string>
+    <string name="brush_studio_engine_max_size">最大尺寸限制</string>
+    <string name="brush_studio_prop_ops">笔刷管理与预设操作</string>
+    <string name="brush_studio_prop_copy">变个分身副本</string>
+    <string name="brush_studio_prop_rename">改个名</string>
+    <string name="brush_studio_prop_reset">重置参数</string>
+    <string name="brush_studio_prop_delete">拍飞此笔刷</string>
+    <string name="brush_studio_prop_builtin_locked">内置固定，改不了名</string>
+    <string name="brush_studio_prop_builtin_cannot_delete">内置笔刷 (拍飞不了)</string>
+    <string name="brush_studio_prop_info_title">基本信息与作者归属</string>
+    <string name="brush_studio_prop_author">笔刷作者</string>
+    <string name="brush_studio_prop_version">版本号</string>
+    <string name="brush_studio_prop_group">所属分组</string>
+    <string name="brush_studio_prop_desc">使用介绍与备注说明</string>
+    <string name="brush_studio_prop_builtin_tag">(Krita 内置 · 固定只读)</string>
+    <string name="brush_studio_thumbnail_title">预设图标</string>
+    <string name="brush_studio_thumbnail_desc">支持叼进来自定义图片并自动居中裁成 256×256 的笔刷图标</string>
+    <string name="brush_author_krita_copy">Krita (複製小貓)</string>
+    <string name="brush_author_original">原創貓貓作者</string>
+</resources>

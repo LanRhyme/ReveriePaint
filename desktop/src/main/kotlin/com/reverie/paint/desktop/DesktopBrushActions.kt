@@ -10,6 +10,14 @@ import java.awt.EventQueue
 internal fun DesktopController.installBrushExchange() {
     val exchange = DesktopBrushExchange(prefs.brushAssets)
     val library = state.presets
+    val icons = prefs.brushAssets.icons
+    library.customThumbnail = icons::thumbnail
+    library.captureThumbnail = { render, receive ->
+        transferAsset({ icons.install(render()) }, complete = receive)
+    }
+    library.importThumbnail = { title, receive ->
+        assetFile(title, icons.extensions, false, icons::install, complete = receive)
+    }
     library.importBrushes = { title, receive ->
         val formats = listOf(ReverieBrushManifest.EXT, "bundle", "zip", "kpp", "myb")
         val capacity = BrushCatalog.MAX_COPIES - library.catalog.copies.size

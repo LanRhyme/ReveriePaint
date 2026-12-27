@@ -3,8 +3,8 @@ package com.reverie.paint.studio
 
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
-import com.reverie.paint.model.BrushCredits
 import com.reverie.paint.model.BrushGroupIds
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.model.brushLibraryEntries
 import com.reverie.paint.model.inferBrushGroup
 
@@ -13,6 +13,8 @@ data class PortableBrush(
     val copy: BrushCopy,
     val settings: StudioPresetSettings?,
     val group: String,
+    val icon: String? = null,
+    val limits: BrushSizeLimits? = null,
 )
 
 data class BrushTransfer(
@@ -47,10 +49,12 @@ internal fun StudioBrushLibrary.export(ids: Collection<String>, title: String, s
     val catalog = library.catalog
     val records = ids.map { id ->
         val item = catalog.copies[id] ?: BrushCopy(
-            catalog.displayName(id), id, credits = BrushCredits("Krita", "1.0", "", true),
+            catalog.displayName(id), id, credits = factoryBrushCredits,
         )
         val group = catalog.group(id)
-        PortableBrush(item, state.presetEdits(id), catalog.folders[group] ?: group)
+        PortableBrush(
+            item, state.presetEdits(id), catalog.folders[group] ?: group, catalog.icons[id], catalog.sizeLimits[id],
+        )
     }
     val transfer = BrushTransfer(records, library.customMaskTips, library.customPatterns)
     prompt = BrushPrompt.Export(title, transfer, single)
@@ -67,7 +71,9 @@ internal fun StudioBrushLibrary.receive(transfer: BrushTransfer): Boolean {
     val copies = linkedMapOf<String, BrushCopy>()
     val assignments = mutableMapOf<String, String>()
     val edits = mutableMapOf<String, StudioPresetSettings>()
-    for ((item, settings, group) in transfer.brushes) {
+    val icons = mutableMapOf<String, String>()
+    val limits = mutableMapOf<String, BrushSizeLimits>()
+    for ((item, settings, group, icon, bounds) in transfer.brushes) {
         if (item.source !in library.names || !BrushCatalog.validName(item.name) || !BrushCatalog.validName(group)) {
             return false
         }
@@ -88,6 +94,11 @@ internal fun StudioBrushLibrary.receive(transfer: BrushTransfer): Boolean {
             }
         }
         val id = key("brush_", ".kpp", copies.keys)
+        if (icon != null) {
+            if (!BrushCatalog.validIcon(icon)) return false
+            icons[id] = icon
+        }
+        if (bounds != null) limits[id] = bounds
         copies[id] = item.copy(name = name)
         assignments[id] = destination
         if (settings != null) edits[id] = settings.copy(preset = settings.preset.copy(filename = id))
@@ -97,7 +108,7 @@ internal fun StudioBrushLibrary.receive(transfer: BrushTransfer): Boolean {
     library.edits.putAll(edits)
     library.catalog = catalog.copy(
         copies = catalog.copies + copies, folders = folders, assignments = catalog.assignments + assignments,
-        order = entries + copies.keys,
+        order = entries + copies.keys, icons = catalog.icons + icons, sizeLimits = catalog.sizeLimits + limits,
     )
     val first = copies.keys.first()
     locate(first)

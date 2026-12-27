@@ -567,7 +567,7 @@ class PaintingPanelSceneTest {
             // Stroke views place the translated name and category on the same line as the title.
             val translated = panel.control {
                 it.getOrNull(SemanticsProperties.Text)?.any { line ->
-                    line.text.startsWith("Ink line") && line.text.contains("Fine nib")
+                    line.text.startsWith("Ink_line") && line.text.contains("Fine nib")
                 } == true
             }
             assertTrue(translated.boundsInRoot.width > 0f)
@@ -575,7 +575,7 @@ class PaintingPanelSceneTest {
             val empty = runBlocking { getString(Res.string.brush_search_empty_title) }
             assertTrue(panel.text(empty).boundsInRoot.width > 0f)
             panel.click(Res.string.brush_search_clear)
-            assertTrue(panel.text("Basic circle").boundsInRoot.width > 0f)
+            assertTrue(panel.text("Basic_circle").boundsInRoot.width > 0f)
             assertTrue(state.editingText)
             panel.click(Res.string.common_cancel)
             assertFalse(state.editingText)
@@ -596,11 +596,56 @@ class PaintingPanelSceneTest {
                 presets.select = { selected = it }
             }
             Panel(360, 320) { StudioPresetBrowser(state) {} }.use { panel ->
-                val point = panel.text("Ink line").boundsInRoot.center
+                val point = panel.text("Ink_line").boundsInRoot.center
                 panel.click(point.x, point.y)
                 assertEquals("Ink_line.kpp", selected, mode.name)
                 assertEquals(if (mode.showsStrokePreview) listOf(selected) else emptyList(), rendered, mode.name)
             }
+        }
+    }
+
+    @Test fun presetPageBindsTheSharedIconAndAttributionWithoutRequiringPrecisionSupport() {
+        val id = "Basic_circle.kpp"
+        val digest = "a".repeat(64)
+        var loaded: String? = null
+        val state = StudioState().apply {
+            presets.names = listOf(id)
+            presets.active = StudioPreset(id, .64f, 0f, .1f)
+            presets.importThumbnail = { _, choose -> choose(digest) }
+            presets.customThumbnail = { loaded = it; null }
+        }
+        Panel(820, 960) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_engine)
+            panel.settleBrushTab()
+            assertTrue(panel.text("Krita").boundsInRoot.width > 0f)
+            val locked = runBlocking { getString(Res.string.brush_studio_prop_builtin_locked) }
+            assertTrue(panel.text(locked).boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_studio_import_thumbnail)
+            assertEquals(digest, state.presets.catalog.icons[id])
+            assertEquals(digest, loaded)
+        }
+    }
+
+    @Test fun libraryStartsAtFirstPresetAndRemembersLocatedPositionAcrossCategoryChanges() {
+        val state = StudioState().apply {
+            presets.names = List(40) { "Basic$it.kpp" } + "Ink.kpp"
+            presets.active = StudioPreset("Basic27.kpp", .9f, 0f, .1f)
+        }
+        val active = "Basic27  " + runBlocking { getString(Res.string.brush_in_use_hint) }
+        Panel(360, 320) { StudioPresetBrowser(state) {} }.use { panel ->
+            panel.click(Res.string.brush_cat_basic)
+            assertTrue(panel.text("Basic0").boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_locate_current_preset)
+            assertTrue(panel.text(active).boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_tab_all)
+            assertTrue(panel.text("Basic0").boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_cat_basic)
+            assertTrue(panel.text(active).boundsInRoot.width > 0f)
+        }
+        Panel(360, 320) { StudioPresetBrowser(state) {} }.use { panel ->
+            assertTrue(panel.text(active).boundsInRoot.width > 0f)
         }
     }
 
@@ -619,7 +664,7 @@ class PaintingPanelSceneTest {
             panel.click(Res.string.brush_tab_fav)
             assertEquals(setOf("Basic_circle.kpp"), state.presets.favorites)
             panel.click(Res.string.brush_tab_all)
-            val title = panel.text("Basic mix").boundsInRoot.center
+            val title = panel.text("Basic_mix").boundsInRoot.center
             panel.click(title.x, title.y)
             assertEquals("Basic_mix.kpp", state.activePreset?.filename)
             panel.click(title.x, title.y)
@@ -632,7 +677,7 @@ class PaintingPanelSceneTest {
             assertTrue(panel.text("10%").boundsInRoot.width > 0f)
             panel.click(Res.string.preset_library)
             panel.click(Res.string.common_back)
-            assertTrue(panel.text("Basic circle").boundsInRoot.width > 0f)
+            assertTrue(panel.text("Basic_circle").boundsInRoot.width > 0f)
         }
     }
 
@@ -783,7 +828,7 @@ class PaintingPanelSceneTest {
         }
         Panel(850, 640) { StudioBrushPanel(state) }.use { panel ->
             val current = panel.control {
-                it.getOrNull(SemanticsProperties.Text)?.any { line -> line.text.startsWith("Basic mix") } == true
+                it.getOrNull(SemanticsProperties.Text)?.any { line -> line.text.startsWith("Basic_mix") } == true
             }.boundsInRoot.center
             panel.click(current.x, current.y)
             panel.click(Res.string.brush_studio_title)

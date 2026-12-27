@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -18,7 +18,11 @@ internal fun StudioBrushProperties(
 ) {
     val library = state.presets
     val defaults = library.defaults?.takeIf { it.filename == preset.filename }
-    val thumb by produceState<ImageBitmap?>(null, preset.filename) { value = library.thumbnail(preset.filename) }
+    val thumb = library.rememberThumbnail(preset.filename)
+    val scroll = rememberScrollState(initial = library.positions.propertyScroll)
+    DisposableEffect(library, scroll) {
+        onDispose { library.positions.propertyScroll = scroll.value }
+    }
     var picking by remember(preset.filename) { mutableStateOf(false) }
     var confirming by remember(preset.filename) { mutableStateOf(false) }
     if (confirming && defaults != null) {
@@ -42,8 +46,9 @@ internal fun StudioBrushProperties(
         translatedName = library.translations[preset.filename],
         group = library.catalog.folders[group] ?: brushGroupLabel(group),
         builtIn = preset.filename !in library.catalog.copies,
-        modified = state.presetEdits(preset.filename) != null,
+        modified = state.presetModified(preset.filename),
         thumbnail = thumb,
+        scroll = scroll,
         onBack = back,
         onReset = { confirming = true },
         onOpenStudio = openStudio,
@@ -51,7 +56,8 @@ internal fun StudioBrushProperties(
     ) {
         BrushSectionCard(stringResource(Res.string.brush_group_basic)) {
             PaintingBrushBasicParameters(
-                state.diameter.toDouble(), state.opacity.toDouble(), preset.flow.toDouble(), 1.0, 512.0,
+                state.diameter.toDouble(), state.opacity.toDouble(), preset.flow.toDouble(),
+                state.brushLimits.minimum, state.brushLimits.effectiveMaximum,
                 { state.diameter = it.toFloat() },
                 { state.opacity = it.toFloat() },
                 { flow -> update { it.copy(flow = flow.toFloat()) } },

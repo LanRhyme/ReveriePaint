@@ -42,7 +42,9 @@ internal fun loadDesktopPreset(
         filename, settings[2].coerceIn(0f, 1f), angle, spacing, PresetDynamics.load(native),
         streamline = base?.streamline ?: 0f, taper = base?.taper ?: 0f, smoothing = base?.smoothing,
     )
-    val defaults = StudioPresetSettings(preset, settings[0].coerceIn(1f, 512f), settings[1].coerceIn(.01f, 1f))
+    val minimum = base?.minSizeLimit?.toFloat() ?: 1f
+    val maximum = base?.maxSizeLimit?.toFloat()?.coerceAtMost(512f) ?: 512f
+    val defaults = StudioPresetSettings(preset, settings[0].coerceIn(minimum, maximum), settings[1].coerceIn(.01f, 1f))
     val restored = previous?.copy(
         spacing = if (spacing > 0f && previous.spacing > 0f) previous.spacing else spacing,
         dynamics = PresetDynamics.load(

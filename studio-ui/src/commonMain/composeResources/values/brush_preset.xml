@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_author_krita_copy">Krita (Copy)</string>
+    <string name="brush_author_original">Original Creator</string>
+    <string name="brush_metadata_edit">Edit Brush Info</string>
+    <string name="brush_metadata_author_locked">Author (locked)</string>
+    <string name="brush_metadata_save_failed">Could not save brush information</string>
+    <string name="brush_studio_engine_limits">Size Limits</string>
+    <string name="brush_studio_engine_min_size">Min Size Limit</string>
+    <string name="brush_studio_engine_max_size">Max Size Limit</string>
+    <string name="brush_studio_prop_ops">Brush Actions</string>
+    <string name="brush_studio_prop_copy">Duplicate</string>
+    <string name="brush_studio_prop_rename">Rename</string>
+    <string name="brush_studio_prop_reset">Reset Parameters</string>
+    <string name="brush_studio_prop_delete">Delete Brush</string>
+    <string name="brush_studio_prop_builtin_locked">Rename (Built-in Locked)</string>
+    <string name="brush_studio_prop_builtin_cannot_delete">Built-in (Cannot Delete)</string>
+    <string name="brush_studio_prop_info_title">Basic Info &amp; Attribution</string>
+    <string name="brush_studio_prop_author">Author</string>
+    <string name="brush_studio_prop_version">Version</string>
+    <string name="brush_studio_prop_group">Group</string>
+    <string name="brush_studio_prop_desc">Description &amp; Notes</string>
+    <string name="brush_studio_prop_builtin_tag">(Krita Built-in · Read Only)</string>
+    <string name="brush_studio_thumbnail_title">Preset Icon</string>
+    <string name="brush_studio_thumbnail_desc">Import custom image and auto-crop as 256×256 brush icon</string>
+</resources>

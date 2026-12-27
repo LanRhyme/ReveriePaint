@@ -40,11 +40,12 @@ data class StudioPreset(
 ) {
     fun effectiveSmoothing(global: BrushSmoothing) = global.resolve(smoothing, streamline.toDouble())
 
-    val name get() = filename.substringBeforeLast('.').replace('_', ' ')
+    val name get() = filename.substringBeforeLast('.')
 }
 
 /** The host owns the KPP engine. Only present a new selection after it has loaded successfully. */
 class StudioPresets {
+    internal val positions = StudioBrushPositions()
     var catalog by mutableStateOf(BrushCatalog())
     var importBrushes: ((String, (BrushTransfer) -> Boolean) -> Unit)? = null
     var exportBrushes: ((String, BrushBundleDetails, BrushTransfer) -> Unit)? = null
@@ -59,6 +60,9 @@ class StudioPresets {
     val edits = mutableStateMapOf<String, StudioPresetSettings>()
     var stroke: suspend (String, StudioPresetSettings?) -> ImageBitmap? = { _, _ -> null }
     var select: (String) -> Unit = {}
+    var importThumbnail: ((String, (String) -> Unit) -> Unit)? = null
+    var captureThumbnail: ((() -> ImageBitmap, (String) -> Unit) -> Unit)? = null
+    var customThumbnail: suspend (String) -> ImageBitmap? = { null }
     var thumbnail: suspend (String) -> ImageBitmap? = { null }
     var maskTips by mutableStateOf<List<String>>(emptyList())
     var customMaskTips by mutableStateOf<Map<String, String>>(emptyMap())
@@ -102,8 +106,8 @@ internal fun StudioPresetBrowser(
             categoryScroll.requestScrollToItem(index)
         }
     }
-    LaunchedEffect(manager.locateRequest) {
-        if (manager.locateRequest > 0) {
+    LaunchedEffect(library.positions.locateRequest) {
+        if (library.positions.locateRequest > 0) {
             searching = false
             query = ""
         }
@@ -199,8 +203,11 @@ internal fun StudioPresetBrowser(
                             ) { library.category = BrushGroupIds.ALL }
                         }
                     }
-                } else key(category, query, library.mode, manager.locateRequest) {
-                    val start = if (query.isBlank()) (entries.indexOf(active) - 1).coerceAtLeast(0) else 0
+                } else key(category, query, library.mode, library.positions.locateRequest) {
+                    val start = remember {
+                        if (query.isBlank()) library.positions.restore(category, library.mode, entries.size)
+                        else BrushListPosition()
+                    }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         val canReorder = !manager.batch && !searching && category != BrushGroupIds.RECENT
                         val save: (String, Int) -> Unit = { id, target ->
@@ -213,7 +220,10 @@ internal fun StudioPresetBrowser(
                             BrushLibraryEntry(state, manager, filename, subtitle, drag, edit)
                         }
                         if (library.mode.isGrid) {
-                            val scroll = rememberLazyGridState(initialFirstVisibleItemIndex = start)
+                            val scroll = rememberLazyGridState(start.index, start.offset)
+                            library.positions.Track(category, library.mode, query) {
+                                BrushListPosition(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+                            }
                             val drag = rememberBrushReorder(entries, canReorder, grid = scroll, save = save)
                             val gap = if (library.mode == BrushPanelViewMode.TWO_COLUMN) 5.dp else 4.dp
                             LazyVerticalGrid(
@@ -230,7 +240,10 @@ internal fun StudioPresetBrowser(
                                 minOverflowRatio = .75f, minOverflowDp = 180.dp,
                             )
                         } else {
-                            val scroll = rememberLazyListState(initialFirstVisibleItemIndex = start)
+                            val scroll = rememberLazyListState(start.index, start.offset)
+                            library.positions.Track(category, library.mode, query) {
+                                BrushListPosition(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+                            }
                             val drag = rememberBrushReorder(entries, canReorder, list = scroll, save = save)
                             LazyColumn(
                                 Modifier.fillMaxSize().padding(horizontal = 8.dp), state = scroll,
@@ -284,9 +297,8 @@ private fun BrushLibraryEntry(
     val selected = state.activePreset?.filename == filename
     val star = filename in library.favorites
     val edited = state.presetEdits(filename)
-    val thumbnail: @Composable () -> ImageBitmap? = {
-        produceState<ImageBitmap?>(null, filename) { value = library.thumbnail(filename) }.value
-    }
+    val modified = edited != null || filename in library.catalog.sizeLimits
+    val thumbnail: @Composable () -> ImageBitmap? = { library.rememberThumbnail(filename) }
     val stroke = if (mode.showsStrokePreview) {
         produceState<ImageBitmap?>(null, filename, edited) { value = library.stroke(filename, edited) }.value
     } else null
@@ -308,18 +320,18 @@ private fun BrushLibraryEntry(
     val placement = drag?.placement(filename) ?: Modifier
     when (mode) {
         BrushPanelViewMode.GRID -> PaintingPresetGridCard(
-            name, thumbnail, selected, isModified = edited != null, onClick = choose, onLongClick = actions,
+            name, thumbnail, selected, isModified = modified, onClick = choose, onLongClick = actions,
             modifier = placement, itemGestureModifier = gesture,
             isBatchMode = manager.batch, isChecked = checked,
         )
         BrushPanelViewMode.TWO_COLUMN -> PaintingPresetTwoColumnCard(
-            name, thumbnail, selected, star, isModified = edited != null, strokePreview = stroke,
+            name, thumbnail, selected, star, isModified = modified, strokePreview = stroke,
             onClick = choose, onLongClick = actions,
             modifier = placement, itemGestureModifier = gesture,
             isBatchMode = manager.batch, isChecked = checked,
         )
         else -> PaintingPresetRow(
-            name, selected, star, thumbnail, choose, favorite, isModified = edited != null,
+            name, selected, star, thumbnail, choose, favorite, isModified = modified,
             modifier = placement, itemGestureModifier = gesture,
             isBatchMode = manager.batch, isChecked = checked, onLongClick = actions,
             translatedName = library.translations[filename], subtitleText = subtitle,

@@ -370,6 +370,9 @@ internal class DesktopController(
     }
 
     fun dispose() {
+        state.presets.captureThumbnail = null
+        state.presets.importThumbnail = null
+        state.presets.customThumbnail = { null }
         state.presets.importBrushes = null
         state.presets.exportBrushes = null
         state.presets.importPattern = null

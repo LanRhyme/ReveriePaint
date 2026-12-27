@@ -43,14 +43,22 @@ data class BrushCopyInput(
     val streamline: Float,
     val taper: Float,
     val smoothing: BrushSmoothing?,
-    // Retain Android-only slider and pressure settings when a brush is exchanged through desktop.
+    // Retain Android slider slots and pressure settings when a brush is exchanged through desktop.
     val minSizeLimit: Double = 1.0,
     val maxSizeLimit: Double = 500.0,
     val pressureEnabled: Boolean = true,
     val pressureCurve: Int = 0,
     val useLocalSlots: Boolean = false,
     val slots: Map<PresetSlider, List<Double?>> = emptyMap(),
-)
+) {
+    val limits = BrushSizeLimits(minSizeLimit, maxSizeLimit)
+}
+
+data class BrushSizeLimits(val minimum: Double, val maximum: Double) {
+    init {
+        require(minimum in 1.0..50.0 && maximum in 50.0..1000.0)
+    }
+}
 
 data class BrushCredits(val author: String, val version: String, val description: String, val locked: Boolean) {
     companion object {
@@ -66,10 +74,13 @@ data class BrushCatalog(
     val assignments: Map<String, String> = emptyMap(),
     val folderOrder: List<String> = emptyList(),
     val order: List<String> = emptyList(),
+    /** Immutable, normalized PNG thumbnails. Only the digest is stored in the catalog. */
+    val icons: Map<String, String> = emptyMap(),
+    val sizeLimits: Map<String, BrushSizeLimits> = emptyMap(),
 ) {
     fun source(id: String): String = copies[id]?.source ?: id
 
-    fun displayName(id: String): String = copies[id]?.name ?: id.substringBeforeLast('.').replace('_', ' ')
+    fun displayName(id: String): String = copies[id]?.name ?: id.substringBeforeLast('.')
 
     fun group(id: String): String = assignments[id] ?: inferBrushGroup(source(id).substringBeforeLast('.'))
 
@@ -101,7 +112,10 @@ data class BrushCatalog(
 
     fun removeCopies(selected: Collection<String>): BrushCatalog {
         val ids = selected.filterTo(mutableSetOf()) { it in copies }
-        return copy(copies = copies - ids, assignments = assignments - ids, order = order.filterNot { it in ids })
+        return copy(
+            copies = copies - ids, assignments = assignments - ids, icons = icons - ids,
+            sizeLimits = sizeLimits - ids, order = order.filterNot { it in ids },
+        )
     }
 
     fun reorderGroup(groups: List<String>, id: String, target: Int): BrushCatalog {
@@ -119,6 +133,7 @@ data class BrushCatalog(
         const val MAX_NAME = 80
         const val MAX_FOLDERS = 256
         const val MAX_COPIES = 1024
+        fun validIcon(id: String) = id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }
         fun validName(name: String): Boolean {
             if (name.length !in 1..MAX_NAME || name.isBlank()) return false
             return name.indices.all { i ->

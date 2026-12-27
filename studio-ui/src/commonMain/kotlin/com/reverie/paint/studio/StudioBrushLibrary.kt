@@ -4,8 +4,11 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
+import com.reverie.paint.model.BrushCredits
 import com.reverie.paint.model.BrushGroupIds
 import kotlin.random.Random
+
+internal val factoryBrushCredits = BrushCredits("Krita", "1.0", "", true)
 
 internal sealed interface BrushPrompt {
     data class Folder(val id: String? = null) : BrushPrompt
@@ -30,8 +33,6 @@ internal class StudioBrushLibrary(val state: StudioState) {
         private set
     var prompt by mutableStateOf<BrushPrompt?>(null)
     var menu by mutableStateOf<String?>(null)
-    var locateRequest by mutableIntStateOf(0)
-        private set
 
     fun setCategory(group: String) {
         library.category = group
@@ -46,8 +47,11 @@ internal class StudioBrushLibrary(val state: StudioState) {
     }
 
     fun locate(id: String) {
-        setCategory(catalog.group(id))
-        locateRequest++
+        val group = catalog.group(id)
+        val position = catalog.entries(library.names).filter { catalog.group(it) == group }.indexOf(id)
+        if (position < 0) return
+        setCategory(group)
+        library.positions.locate(group, library.mode, position)
     }
 
     fun toggle(id: String) {
@@ -100,11 +104,43 @@ internal class StudioBrushLibrary(val state: StudioState) {
         return true
     }
 
+    fun saveCredits(id: String, credits: BrushCredits): Boolean {
+        val brush = catalog.copies[id] ?: return false
+        if (state.busy || state.activePreset?.filename != id) return false
+        val prior = brush.credits
+        if (credits.locked != (prior?.locked == true)) return false
+        if (credits.locked && credits.author != prior?.author) return false
+        if (credits.author.length > BrushCredits.AUTHOR_LIMIT || (!credits.locked && credits.author.isBlank())) {
+            return false
+        }
+        if (credits.version.isBlank() || credits.version.length > BrushCredits.VERSION_LIMIT) return false
+        if (credits.description.length > BrushCredits.DESCRIPTION_LIMIT) return false
+        catalog = catalog.copy(copies = catalog.copies + (id to brush.copy(credits = credits)))
+        return true
+    }
+
+    fun setSizeLimits(id: String, minimum: Double? = null, maximum: Double? = null) {
+        if (state.busy || state.activePreset?.filename != id) return
+        if (minimum != null && minimum !in 1.0..50.0) return
+        if (maximum != null && maximum !in 50.0..MAX_PRESET_DIAMETER) return
+        val old = state.brushLimits
+        val next = old.copy(minimum = minimum ?: old.minimum, maximum = maximum ?: old.maximum)
+        if (old == next) return
+        val updates = if (next == catalog.baseLimits(id)) catalog.sizeLimits - id else catalog.sizeLimits + (id to next)
+        catalog = catalog.copy(sizeLimits = updates)
+        state.diameter = state.diameter.coerceIn(next.minimum.toFloat(), next.effectiveMaximum.toFloat())
+    }
+
+    fun setIcon(id: String, digest: String) {
+        if (state.activePreset?.filename != id || !BrushCatalog.validIcon(digest)) return
+        catalog = catalog.copy(icons = catalog.icons + (id to digest))
+    }
+
     fun validBrushName(name: String, except: String? = null) = BrushCatalog.validName(name) &&
         catalog.entries(library.names).none { it != except && catalog.displayName(it).equals(name, true) }
 
     /** Copies always resolve directly to a factory asset, even when duplicating another copy. */
-    fun create(name: String, duplicate: String? = null): Boolean {
+    fun create(name: String, duplicate: String? = null, creator: String? = null): Boolean {
         if (state.busy || catalog.copies.size >= BrushCatalog.MAX_COPIES || !validBrushName(name)) return false
         val base = duplicate ?: library.names.firstOrNull { it == "b)_Basic-1.kpp" }
             ?: library.names.firstOrNull() ?: return false
@@ -115,9 +151,16 @@ internal class StudioBrushLibrary(val state: StudioState) {
         else library.category
         val order = catalog.entries(library.names).toMutableList()
         order.add(order.indexOf(base) + 1, id)
-        val item = catalog.copies[base]?.copy(name = name) ?: BrushCopy(name, source)
+        val original = catalog.copies[base]
+        val credits = original?.credits?.copy(locked = false)
+            ?: creator?.let { BrushCredits(it, "1.0", "", false) }
+        val item = BrushCopy(name, source, original?.input, credits)
+        val icon = duplicate?.let { catalog.icons[it] }
+        val limits = duplicate?.let { catalog.sizeLimits[it] }
         catalog = catalog.copy(
             copies = catalog.copies + (id to item),
+            icons = if (icon == null) catalog.icons else catalog.icons + (id to icon),
+            sizeLimits = if (limits == null) catalog.sizeLimits else catalog.sizeLimits + (id to limits),
             order = order,
         ).assign(listOf(id), group)
         if (duplicate != null) {
@@ -149,15 +192,17 @@ internal class StudioBrushLibrary(val state: StudioState) {
         if (id !in catalog.folders || state.busy) return
         if (deleteBrushes) delete(catalog.copies.keys.filterTo(mutableSetOf()) { catalog.group(it) == id })
         catalog = catalog.removeFolder(id)
+        library.positions.forget(id)
         if (library.category == id) setCategory(BrushGroupIds.ALL)
     }
 
     fun reset(id: String) {
         if (state.busy) return
-        if (state.activePreset?.filename == id) {
-            val defaults = library.defaults?.takeIf { it.filename == id } ?: return
-            defaults.applyTo(state)
-        }
+        val defaults = if (state.activePreset?.filename == id) {
+            library.defaults?.takeIf { it.filename == id } ?: return
+        } else null
+        if (id in catalog.sizeLimits) catalog = catalog.copy(sizeLimits = catalog.sizeLimits - id)
+        defaults?.applyTo(state)
         library.edits.remove(id)
     }
 }

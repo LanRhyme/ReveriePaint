@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_metadata_edit">ブラシ情報を編集</string>
+    <string name="brush_metadata_author_locked">ブラシの作者（ロック中）</string>
+    <string name="brush_metadata_save_failed">ブラシ情報を保存できませんでした</string>
+    <string name="brush_studio_engine_limits">サイズの上下限制限</string>
+    <string name="brush_studio_engine_min_size">最小サイズ制限</string>
+    <string name="brush_studio_engine_max_size">最大サイズ制限</string>
+    <string name="brush_studio_prop_ops">ブラシ管理とプリセット操作</string>
+    <string name="brush_studio_prop_copy">複製</string>
+    <string name="brush_studio_prop_rename">名前変更</string>
+    <string name="brush_studio_prop_reset">調整のリセット</string>
+    <string name="brush_studio_prop_delete">このブラシを削除</string>
+    <string name="brush_studio_prop_builtin_locked">名前変更 (内蔵・固定)</string>
+    <string name="brush_studio_prop_builtin_cannot_delete">内蔵ブラシ (削除不可)</string>
+    <string name="brush_studio_prop_info_title">基本情報と作成者情報</string>
+    <string name="brush_studio_prop_author">作者</string>
+    <string name="brush_studio_prop_version">バージョン</string>
+    <string name="brush_studio_prop_group">グループ化(G)</string>
+    <string name="brush_studio_prop_desc">説明と備考</string>
+    <string name="brush_studio_prop_builtin_tag">(Krita 内蔵・読み取り専用)</string>
+    <string name="brush_studio_thumbnail_title">プリセットアイコン</string>
+    <string name="brush_studio_thumbnail_desc">カスタム画像をインポートし、256×256 のブラシアイコンとして自動で中央クロップします</string>
+    <string name="brush_author_krita_copy">Krita (コピー)</string>
+    <string name="brush_author_original">オリジナル作者</string>
+</resources>

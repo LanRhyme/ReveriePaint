@@ -281,7 +281,14 @@ class StudioState {
     var pressureSmoothing by mutableFloatStateOf(0f)
     var speedPressure by mutableStateOf(false)
     var speedPressureInfluence by mutableFloatStateOf(.7f)
-    var diameter by mutableFloatStateOf(BrushTip.Round.diameter)
+    private var brushDiameter by mutableFloatStateOf(BrushTip.Round.diameter)
+    var diameter: Float
+        get() = brushDiameter
+        set(value) {
+            if (!value.isFinite()) return
+            val limits = brushLimits
+            brushDiameter = value.coerceIn(limits.minimum.toFloat(), limits.effectiveMaximum.toFloat())
+        }
     var opacity by mutableFloatStateOf(1f)
     var color by mutableStateOf(Color.Black)
     var previousColor by mutableStateOf(Color.White)
@@ -311,7 +318,7 @@ class StudioState {
     internal fun resizeTip(factor: Float) {
         if (tool == StudioTool.Liquify) {
             liquify = liquify.copy(size = (liquify.size * factor).coerceIn(LiquifyOptions.MIN, LiquifyOptions.MAX))
-        } else diameter = (diameter * factor).coerceIn(1f, 512f)
+        } else diameter *= factor
     }
 
     fun selectColor(next: Color) {

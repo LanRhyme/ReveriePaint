@@ -20,6 +20,7 @@ class BrushBundleItem(val name: String, val open: () -> InputStream) {
 
 object BrushBundleArchive {
     const val MIME = "application/x-krita-resourcebundle"
+    const val ICON_FOLDER = "META-INF/brush-icons"
     const val CREDITS_PATH = "META-INF/reverie-brushes.json"
 
     fun fileName(title: String, native: Boolean = false): String {
@@ -43,6 +44,7 @@ object BrushBundleArchive {
         groups: Map<String, String> = emptyMap(),
         credits: ByteArray? = null,
         settings: ByteArray? = null,
+        icons: List<BrushBundleItem> = emptyList(),
     ) {
         val mime = if (settings != null) ReverieBrushManifest.MIME else MIME
         val manifest = StringBuilder(
@@ -100,6 +102,9 @@ object BrushBundleArchive {
                 entry("preview.png") { preset.open().use { it.copyTo(zip) } }
             }
             entry("meta.xml") { zip.write(metadata(title, fallback, author, description).toByteArray()) }
+            icons.distinctBy { it.name }.forEach { icon ->
+                entry("$ICON_FOLDER/${icon.name}") { icon.open().use { it.copyTo(zip) } }
+            }
             if (credits != null) entry(CREDITS_PATH) { zip.write(credits) }
             manifest.append("</manifest:manifest>\n")
             entry("META-INF/manifest.xml") { zip.write(manifest.toString().toByteArray()) }

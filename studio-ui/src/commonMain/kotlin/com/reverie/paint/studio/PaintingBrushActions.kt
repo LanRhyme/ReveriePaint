@@ -142,16 +142,13 @@ internal fun StudioBrushWorkbenchActions(state: StudioState) {
     val library = state.presets
     if (library.names.isEmpty()) return
     val id = state.activePreset?.filename
-    val manager = remember(state, id) { StudioBrushLibrary(state) }
+    val manager = rememberBrushManager(state, id)
     val editable = id?.takeIf { it in library.catalog.copies }
     val importTitle = stringResource(Res.string.brush_studio_import_brush)
     val group = id?.let(library.catalog::group)
     val groupTitle = group?.let { library.catalog.folders[it] ?: brushGroupLabel(it) }
-    if (manager.prompt != null) {
-        val all = library.catalog.entries(library.names)
-        manager.Dialogs(state, all, all, emptyMap())
-    }
     PaintingBrushWorkbenchActions(
+        importThumbnail = manager.thumbnailAction(id),
         create = { manager.prompt = BrushPrompt.Name() },
         importBrush = library.importBrushes?.let { open -> { open(importTitle, manager::receive) } },
         share = if (library.exportBrushes != null && id != null) {
@@ -165,7 +162,7 @@ internal fun StudioBrushWorkbenchActions(state: StudioState) {
         reset = id?.let { { manager.prompt = BrushPrompt.Reset(it) } },
         delete = editable?.let { { manager.prompt = BrushPrompt.Delete(setOf(it)) } },
         canCreate = !state.busy && library.catalog.copies.size < BrushCatalog.MAX_COPIES,
-        canReset = !state.busy && library.defaults?.filename == id && state.currentSettings() != library.defaults,
+        canReset = !state.busy && id != null && library.defaults?.filename == id && state.presetModified(id),
     )
 }
 
@@ -183,8 +180,7 @@ internal fun StudioPresetResetDialog(state: StudioState, defaults: StudioPresetS
         onDismissRequest = dismiss,
         onConfirm = {
             if (state.activePreset?.filename == defaults.filename) {
-                defaults.applyTo(state)
-                state.rememberPresetEdits()
+                StudioBrushLibrary(state).reset(defaults.filename)
             }
             dismiss()
         },

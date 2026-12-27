@@ -148,8 +148,12 @@ internal fun StudioBrushSurface(
                 }
             }
         }
-        StudioTab.PRESET -> StudioGroupCard(stringResource(Res.string.brush_studio_engine_title)) {
-            PaintingBrushPrecision(code(PresetField.Precision), flag(PresetField.AutoPrecision))
+        StudioTab.PRESET -> StudioBrushPresetPage(state) {
+            if (config[PresetField.Precision] != null) {
+                StudioGroupCard(stringResource(Res.string.brush_studio_engine_title)) {
+                    PaintingBrushPrecision(code(PresetField.Precision), flag(PresetField.AutoPrecision))
+                }
+            }
         }
         else -> Unit
     }

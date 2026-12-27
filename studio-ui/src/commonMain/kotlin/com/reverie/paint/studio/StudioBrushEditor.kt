@@ -28,7 +28,7 @@ internal fun StudioPreset?.editorTabs() = buildList {
     if (config[PresetField.SmudgeMode] != null || colorDynamicsKeys.any { it in config.options }) add(StudioTab.COLOR)
     if (config[PresetField.Texture] != null) add(StudioTab.TEXTURE)
     if (config.masking != null) add(StudioTab.MASKING)
-    if (config[PresetField.Precision] != null) add(StudioTab.PRESET)
+    add(StudioTab.PRESET)
 }
 
 /** Hosts can present the same editor as a page while embedded consumers retain back navigation. */
@@ -112,7 +112,7 @@ private fun StudioBrushEditor(
                     StudioTab.GENERAL -> {
                         PaintingBrushBasics(
                             state.diameter.toDouble(), state.opacity.toDouble(), preset?.flow?.toDouble(),
-                            1.0, 512.0,
+                            state.brushLimits.minimum, state.brushLimits.effectiveMaximum,
                             { state.diameter = it.toFloat() },
                             { state.opacity = it.toFloat() },
                             { state.presets.active = preset?.copy(flow = it.toFloat()) },

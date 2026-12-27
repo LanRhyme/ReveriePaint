@@ -76,7 +76,7 @@ internal fun StudioBrushLibrary.Dialogs(
                 translatedName = library.translations[id],
                 isBuiltIn = id !in catalog.copies,
                 isFavorite = id in library.favorites,
-                isModified = state.presetEdits(id) != null,
+                isModified = state.presetModified(id),
                 onDismiss = ::dismiss,
                 onToggleFavorite = { favorites(setOf(id)) },
                 onReset = { prompt = BrushPrompt.Reset(id) },
@@ -198,6 +198,9 @@ private fun StudioBrushLibrary.NameDialog(action: BrushPrompt, labels: Map<Strin
         name in BrushGroupIds.BUILT_IN || labels.any { (key, title) -> key != id && title.equals(name, true) }
     } else !validBrushName(name, id?.takeUnless { duplicate })
     val renaming = id != null && !duplicate
+    val creator = stringResource(
+        if (duplicate) Res.string.brush_author_krita_copy else Res.string.brush_author_original,
+    )
     val title = when {
         folder && renaming -> Res.string.brush_group_rename_title
         folder -> Res.string.brush_new_group_title
@@ -220,7 +223,7 @@ private fun StudioBrushLibrary.NameDialog(action: BrushPrompt, labels: Map<Strin
                 val success = when {
                     folder -> this@NameDialog.folder(name, id)
                     id != null && !duplicate -> rename(id, name)
-                    else -> create(name, id)
+                    else -> create(name, id, creator)
                 }
                 if (success) dismiss()
             },

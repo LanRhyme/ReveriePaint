@@ -36,6 +36,7 @@ fun matchesBrushQuery(
 ): Boolean {
     val q = query.trim()
     return q.isEmpty() || presetName.contains(q, ignoreCase = true) ||
+        (' ' in q && presetName.replace('_', ' ').contains(q, ignoreCase = true)) ||
         translatedName?.contains(q, ignoreCase = true) == true ||
         presetGroup.contains(q, ignoreCase = true) ||
         groupDisplayName.contains(q, ignoreCase = true)

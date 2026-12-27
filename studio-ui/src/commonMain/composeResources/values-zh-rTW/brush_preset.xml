@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_metadata_edit">編輯筆刷資訊</string>
+    <string name="brush_metadata_author_locked">筆刷作者（已鎖定）</string>
+    <string name="brush_metadata_save_failed">筆刷資訊儲存失敗</string>
+    <string name="brush_studio_engine_limits">尺寸上下限限制</string>
+    <string name="brush_studio_engine_min_size">最小尺寸限制</string>
+    <string name="brush_studio_engine_max_size">最大尺寸限制</string>
+    <string name="brush_studio_prop_ops">筆刷管理與預設操作</string>
+    <string name="brush_studio_prop_copy">複製副本</string>
+    <string name="brush_studio_prop_rename">重新命名</string>
+    <string name="brush_studio_prop_reset">重置引數</string>
+    <string name="brush_studio_prop_delete">刪除此筆刷</string>
+    <string name="brush_studio_prop_builtin_locked">重新命名 (內建固定)</string>
+    <string name="brush_studio_prop_builtin_cannot_delete">內建筆刷 (不可刪除)</string>
+    <string name="brush_studio_prop_info_title">基本資訊與作者歸屬</string>
+    <string name="brush_studio_prop_author">筆刷作者</string>
+    <string name="brush_studio_prop_version">版本號</string>
+    <string name="brush_studio_prop_group">所屬分組</string>
+    <string name="brush_studio_prop_desc">使用介紹與備註說明</string>
+    <string name="brush_studio_prop_builtin_tag">(Krita 內建 · 固定只讀)</string>
+    <string name="brush_studio_thumbnail_title">預設圖示</string>
+    <string name="brush_studio_thumbnail_desc">支援匯入自定義圖片並自動居中裁剪為 256×256 筆刷圖示</string>
+    <string name="brush_author_krita_copy">Krita (複本)</string>
+    <string name="brush_author_original">原創作者</string>
+</resources>
