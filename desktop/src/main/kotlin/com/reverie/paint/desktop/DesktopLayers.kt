@@ -39,7 +39,7 @@ internal class DesktopLayers {
             } else cachedMask
             StudioLayer(
                 layer.id, layer.name, layer.visible, layer.locked, layer.opacity,
-                LayerMode.entries.first { it.id == layer.blendMode }, layer.alphaLocked, preview, layer.node, mask,
+                checkNotNull(LayerMode.fromId(layer.blendMode)), layer.alphaLocked, preview, layer.node, mask,
             )
         }
         lastRevision = info.revision

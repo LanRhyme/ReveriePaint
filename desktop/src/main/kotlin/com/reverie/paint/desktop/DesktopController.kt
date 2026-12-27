@@ -510,7 +510,8 @@ internal class DesktopController(
             command == Command.Animation -> listOf("gif", "zip")
             reference || layer -> DocumentFiles.imageExtensions
             open -> DocumentFiles.openExtensions
-            export -> DocumentFiles.exportExtensions
+            export && state.document.layers.all { it.blend.canWritePsd(it.node) } -> DocumentFiles.exportExtensions
+            export -> DocumentFiles.imageExtensions
             else -> DocumentFiles.projectExtensions
         }
         val chooser = JFileChooser(prefs.directory).apply {

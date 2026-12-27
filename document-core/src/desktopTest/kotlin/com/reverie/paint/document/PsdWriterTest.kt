@@ -23,15 +23,13 @@ class PsdWriterTest {
 
     @Test
     fun `bottom first records keep Unicode names every blend and both protection flags`() {
-        val layers = listOf(
-            "normal", "darken", "multiply", "lighten", "screen", "overlay", "hard_light", "diff", "exclusion",
-        ).mapIndexed { i, mode ->
+        val layers = psdBlends.values.mapIndexed { i, mode ->
             val name = when (i) {
                 0 -> "x".repeat(254) + "🎨" + "墨".repeat(768)
                 1 -> ""
                 else -> "圖層$i\t🪷"
             }
-            RasterLayer(name, i % 3 != 1, i * 31, i % 2 == 1, mode, i % 4 >= 2)
+            RasterLayer(name, i % 3 != 1, i * 31 % 256, i % 2 == 1, mode, i % 4 >= 2)
         }
         val doc = RasterDocument(5, 3, layers, 2)
         val calls = mutableListOf<Int>()

@@ -6,6 +6,7 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
@@ -502,7 +503,9 @@ class DocumentFilesTest {
 
     @Test
     fun `every native blend mode and independent alpha lock survive ORA and REVP`() {
-        assertEquals(Core.BLEND_MODES.toSet(), archiveCodec.limits.blendModes)
+        val supported = if (Core.hasKritaBrushes()) LayerBlend.entries else LayerBlend.portable
+        assertEquals(supported.map { it.id }, Core.BLEND_MODES)
+        assertEquals(LayerBlend.entries.map { it.id }.toSet(), archiveCodec.limits.blendModes)
         val layers = Core.BLEND_MODES.mapIndexed { i, mode ->
             LayerInfo(0, mode, true, 128, locked = i % 2 == 0, blendMode = mode, alphaLocked = i % 3 == 0)
         }
@@ -516,9 +519,61 @@ class DocumentFilesTest {
             assertTrue(Core.newDocument(1, 1))
             assertTrue(DocumentFiles.open(file))
             assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+            pixels.forEachIndexed { i, raw -> assertContentEquals(raw, readPixels(i)) }
             val reopened = IntArray(1)
             assertTrue(Core.render(reopened))
             assertContentEquals(composite, reopened)
+        }
+    }
+
+    @Test
+    fun `Krita ORA mode spellings remain distinct and unsupported blends never replace a project`() {
+        val file = File(directory, "blend.ora")
+        val mime = "mimetype" to "image/openraster".toByteArray()
+        val pixels = "data/layer0.png" to png(2, 1, -1)
+        val operations = mapOf(
+            "svg:exclusion" to "exclusion", "krita:exclusion" to "exclusion", "svg:dst-out" to "erase",
+            "svg:color-burn" to "burn", "svg:color-dodge" to "dodge", "krita:soft_light" to "soft_light",
+            "krita:linear light" to "linear light", "krita:value" to "value", "svg:hue" to "hue",
+            "svg:plus" to "add", "krita:linear_dodge" to "linear_dodge",
+        )
+        assertTrue(Core.newDocument(2, 1, 0))
+        for ((op, mode) in operations) {
+            val layer = """<layer src="data/layer0.png" composite-op="$op"/>"""
+            val xml = """<image version="0.0.3" w="2" h="1"><stack>$layer</stack></image>"""
+            file.archive(mime, "stack.xml" to xml.toByteArray(), pixels)
+            if (mode !in Core.BLEND_MODES) {
+                assertReject(file)
+                continue
+            }
+            assertTrue(DocumentFiles.open(file))
+            assertEquals(mode, Core.info().layers.single().blendMode)
+            DocumentFiles.save(file)
+            val saved = ZipFile(file).use { it.readEntry("stack.xml").decodeToString() }
+            val expected = if (mode == "exclusion") "krita:exclusion" else op
+            assertTrue("""composite-op="$expected"""" in saved, saved)
+        }
+    }
+
+    @Test
+    fun `PSD round trips exact blend IDs and refuses operations without a PSD equivalent`() {
+        val modes = Core.BLEND_MODES.map { checkNotNull(LayerBlend.fromId(it)) }
+        val layers = modes.filter { it.psd != null }.map { LayerInfo(0, it.id, true, 185, blendMode = it.id) }
+        val pixels = Array(layers.size) { intArrayOf(0x80104067.toInt() + it, 0xff0099a0.toInt() + it) }
+        assertTrue(Core.replaceDocument(2, 1, layers, pixels, 0))
+        val file = File(directory, "supported.psd")
+        DocumentFiles.export(file)
+        assertTrue(Core.newDocument(1, 1))
+        assertFalse(DocumentFiles.open(file))
+        assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+        pixels.forEachIndexed { index, data -> assertContentEquals(data, readPixels(index)) }
+        for (mode in modes.filter { it.psd == null }) {
+            val unsafe = File(directory, "unsafe.psd")
+            assertTrue(Core.setLayerBlendMode(0, mode.id))
+            val before = Core.info()
+            assertFailsWith<IOException> { DocumentFiles.export(unsafe) }
+            assertFalse(unsafe.exists())
+            assertEquals(before, Core.info())
         }
     }
 
@@ -708,7 +763,7 @@ class DocumentFilesTest {
         val normal = androidMeta.toByteArray()
         val layers = arrayOf("layer_000.png" to png(2, 2, -1), "layer_001.png" to png(2, 2, 1))
         for (field in listOf(
-            "\"isGroup\":true", "\"blendMode\":\"hue\"", "\"clipped\":true,\"alphaInherited\":true",
+            "\"isGroup\":true", "\"blendMode\":\"unknown\"", "\"clipped\":true,\"alphaInherited\":true",
             "\"nodeType\":8", "\"animated\":true", "\"keyframes\":[1]", "\"alphaInherited\":123",
         )) {
             val meta = androidMeta.replace("\"opacity\":0.5", "\"opacity\":0.5,$field")
@@ -750,7 +805,8 @@ class DocumentFilesTest {
             stack.replace(layer, "<stack>$layer</stack>"),
             stack.replace("<stack>", """<stack edit-locked="true">"""),
             stack.replace("test", "x".repeat(Core.MAX_NAME_LENGTH + 1)),
-            stack.replace("/>", """ composite-op="svg:hue"/>"""),
+            stack.replace("/>", """ composite-op="svg:luminosity"/>"""),
+            stack.replace("/>", """ composite-op="svg:soft-light"/>"""),
             stack.replace("/>", """ x="-1"/>"""),
             stack.replace("/>", """ y="1"/>"""),
             stack.replace("/>", """ opacity="NaN"/>"""),

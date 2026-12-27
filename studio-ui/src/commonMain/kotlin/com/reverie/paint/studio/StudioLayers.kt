@@ -43,8 +43,6 @@ private enum class LayerPage { List, Details, Blend, Filters }
 private val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
 private val portableFilters = desktopFilters.filterValues { !it.requiresQt }
 
-private val desktopModes = LayerMode.entries.associateBy { if (it == LayerMode.Difference) "difference" else it.id }
-
 @Composable
 internal fun StudioDocument.defaultGroupName(): String {
     val groupBase = stringResource(Res.string.layer_default_group)
@@ -122,6 +120,7 @@ internal fun StudioLayerPanel(
     val blendIndex = blendLayerId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: active
     if (page == LayerPage.Blend && blendIndex in doc.layers.indices) {
         val layer = doc.layers[blendIndex]
+        val desktopModes = remember(state.layerBlendModes) { state.layerBlendModes.associateBy { it.menuId } }
         PaintingBlendModes(
             stringResource(Res.string.style_blend), stringResource(Res.string.common_back), layer.blend.id,
             onBack = { page = if (blendLayerId != null) LayerPage.List else LayerPage.Details },

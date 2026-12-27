@@ -272,6 +272,7 @@ internal class DesktopSession(
     private fun prepareLibrary() {
         if (libraryReady) return
         val krita = Core.hasKritaBrushes()
+        val layerModes = Core.BLEND_MODES.map { checkNotNull(LayerMode.fromId(it)) }
         val names = Core.presetNames
         val saved = state.presets.active
         val patterns = brushAssets?.patterns?.restore().orEmpty()
@@ -288,6 +289,7 @@ internal class DesktopSession(
         appliedDynamics = null
         libraryReady = true
         publish {
+            state.layerBlendModes = layerModes
             state.kritaAvailable = krita
             state.presets.names = names
             state.presets.maskTips = DesktopNativeLibrary.maskTips

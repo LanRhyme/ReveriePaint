@@ -693,7 +693,7 @@ class ReverieCoreBridgeTest {
             0xa6a15f4a, 0xa67c5f4b, 0xa679544a, 0xa6a16875, 0xa6a47376,
             0xa6865e65, 0xa69b5e4d, 0xa690536f, 0xa6976a72,
         )
-        assertEquals(references.keys.toList(), Core.BLEND_MODES)
+        assertEquals(references.keys.toList(), Core.BLEND_MODES.take(references.size))
         val lower = intArrayOf(0xff4078b8.toInt(), 0x604078b8, 0x00ffffff, blue)
         val upper = intArrayOf(0xffcf5315.toInt(), 0x8fcf5315.toInt(), red, 0x00ffffff)
         assertTrue(Core.newDocument(4, 1))

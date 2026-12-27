@@ -50,7 +50,11 @@ class PsdReaderTest {
         val mapping = mapOf(
             "norm" to "normal", "dark" to "darken", "mul " to "multiply", "lite" to "lighten",
             "scrn" to "screen", "over" to "overlay", "hLit" to "hard_light", "diff" to "diff", "smud" to "exclusion",
+            "idiv" to "burn", "lbrn" to "linear_burn", "div " to "dodge", "lddg" to "linear_dodge",
+            "sLit" to "soft_light", "vLit" to "vivid_light", "pLit" to "pin_light", "lLit" to "linear light",
+            "fsub" to "subtract", "fdiv" to "divide", "hue " to "hue", "sat " to "saturation", "colr" to "color",
         )
+        assertEquals(mapping, psdBlends)
         for ((key, expected) in mapping) {
             file.writeBytes(samplePsd(rle = false, blend = key))
             assertEquals(expected, readPsd(file, limits) {}.document.layers.last().blendMode)

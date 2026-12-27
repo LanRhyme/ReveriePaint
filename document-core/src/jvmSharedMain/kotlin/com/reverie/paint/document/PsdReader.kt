@@ -40,11 +40,6 @@ private data class Record(
     val channels: List<Channel>,
 )
 
-internal val psdBlends = mapOf(
-    "norm" to "normal", "mul " to "multiply", "scrn" to "screen", "over" to "overlay",
-    "dark" to "darken", "lite" to "lighten", "hLit" to "hard_light", "diff" to "diff", "smud" to "exclusion",
-)
-
 private fun RandomAccessFile.readDocument(
     limits: RasterLimits,
     beforeTransfer: (RasterDocument) -> Unit,

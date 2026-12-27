@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+/**
+ * Canonical Krita identifiers. Ordinals are the five-bit BlendMode wire values in DesktopRaster.h.
+ * Preserve the original nine portable slots. File keys are exact, never approximated by similar names.
+ */
+enum class LayerBlend(val id: String, internal val ora: String, val psd: String? = null) {
+    Normal("normal", "svg:src-over", "norm"),
+    Darken("darken", "svg:darken", "dark"),
+    Multiply("multiply", "svg:multiply", "mul "),
+    Lighten("lighten", "svg:lighten", "lite"),
+    Screen("screen", "svg:screen", "scrn"),
+    Overlay("overlay", "svg:overlay", "over"),
+    HardLight("hard_light", "svg:hard-light", "hLit"),
+    Difference("diff", "svg:difference", "diff"),
+    Exclusion("exclusion", "krita:exclusion", "smud"),
+    Erase("erase", "svg:dst-out"),
+    Burn("burn", "svg:color-burn", "idiv"),
+    LinearBurn("linear_burn", "krita:linear_burn", "lbrn"),
+    Dodge("dodge", "svg:color-dodge", "div "),
+    LinearDodge("linear_dodge", "krita:linear_dodge", "lddg"),
+    Add("add", "svg:plus"),
+    LuminositySai("luminosity_sai", "krita:luminosity_sai"),
+    Glow("glow", "krita:glow"),
+    // This is Krita's Photoshop curve. svg:soft-light is a different operation.
+    SoftLight("soft_light", "krita:soft_light", "sLit"),
+    VividLight("vivid_light", "krita:vivid_light", "vLit"),
+    PinLight("pin_light", "krita:pin_light", "pLit"),
+    LinearLight("linear light", "krita:linear light", "lLit"),
+    Subtract("subtract", "krita:subtract", "fsub"),
+    Divide("divide", "krita:divide", "fdiv"),
+    Hue("hue", "svg:hue", "hue "),
+    Saturation("saturation", "svg:saturation", "sat "),
+    Color("color", "svg:color", "colr"),
+    // PSD "lum " and SVG luminosity map to Krita luminize, not HSV value.
+    Value("value", "krita:value");
+
+    val menuId get() = if (this == Difference) "difference" else id
+
+    fun canWritePsd(node: LayerNode) = node.independent && psd != null
+
+    companion object {
+        val portable = entries.take(Exclusion.ordinal + 1)
+        private val byId = entries.associateBy { it.id }
+        fun fromId(id: String) = byId[blendMode(id)]
+    }
+}
+
+internal val compositeOps = LayerBlend.entries.associate { it.id to it.ora }
+internal val blendModes = LayerBlend.entries.associate { it.ora to it.id } +
+    ("svg:exclusion" to LayerBlend.Exclusion.id) // Older desktop projects.
+internal val psdBlends = LayerBlend.entries.mapNotNull { blend -> blend.psd?.let { it to blend.id } }.toMap()
+
+internal fun blendMode(id: String): String = if (id == "difference") "diff" else id

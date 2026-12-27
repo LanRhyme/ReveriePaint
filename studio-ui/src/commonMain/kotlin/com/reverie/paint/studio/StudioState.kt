@@ -134,17 +134,7 @@ enum class Command(
     override val defaults = keys.toList()
 }
 
-enum class LayerMode(val id: String, val title: StringResource) {
-    Normal("normal", Res.string.mode_normal),
-    Darken("darken", Res.string.mode_darken),
-    Multiply("multiply", Res.string.mode_multiply),
-    Lighten("lighten", Res.string.mode_lighten),
-    Screen("screen", Res.string.mode_screen),
-    Overlay("overlay", Res.string.mode_overlay),
-    HardLight("hard_light", Res.string.mode_hard_light),
-    Difference("diff", Res.string.mode_diff),
-    Exclusion("exclusion", Res.string.mode_exclusion),
-}
+typealias LayerMode = com.reverie.paint.document.LayerBlend
 
 data class StudioLayer(
     val id: Long,
@@ -278,6 +268,7 @@ class StudioState {
     var sphereBase by mutableStateOf<Color?>(null)
     var harmonyHue by mutableFloatStateOf(-1f)
     var tip by mutableStateOf(BrushTip.Round)
+    var layerBlendModes by mutableStateOf(LayerMode.portable)
     var kritaAvailable by mutableStateOf(false)
     var autoTip by mutableStateOf(KritaTip())
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes

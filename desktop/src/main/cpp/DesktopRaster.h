@@ -29,8 +29,17 @@ constexpr int MaxStampSide = 512;
 constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
 
-// Keep in sync with ReverieCoreBridge.BLEND_MODES.
-enum class BlendMode { Normal, Darken, Multiply, Lighten, Screen, Overlay, HardLight, Difference, Exclusion, Count };
+// Bit positions are the LayerBlend ordinals, including any unavailable entries.
+enum class BlendMode {
+    Normal, Darken, Multiply, Lighten, Screen, Overlay, HardLight, Difference, Exclusion,
+    Erase, Burn, LinearBurn, Dodge, LinearDodge, Add, LuminositySai, Glow, SoftLight,
+    VividLight, PinLight, LinearLight, Subtract, Divide, Hue, Saturation, Color, Value, Count
+};
+uint32_t supportedBlendModes();
+inline bool supportsBlendMode(BlendMode mode)
+{
+    return mode >= BlendMode::Normal && mode < BlendMode::Count && (supportedBlendModes() & (1u << int(mode)));
+}
 enum Brush {
     Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment,
     LinearGradient, RadialGradient, Liquify, StampBrush, PresetBrush

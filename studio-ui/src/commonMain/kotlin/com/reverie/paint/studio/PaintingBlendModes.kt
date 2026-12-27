@@ -25,7 +25,38 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import top.reverienook.revo.ui.*
 
-private data class BlendModeCategory(
+internal val LayerMode.title: StringResource
+    get() = when (this) {
+        LayerMode.Normal -> Res.string.blend_normal
+        LayerMode.Erase -> Res.string.blend_erase
+        LayerMode.Darken -> Res.string.blend_darken
+        LayerMode.Multiply -> Res.string.blend_multiply
+        LayerMode.Burn -> Res.string.blend_color_burn
+        LayerMode.LinearBurn -> Res.string.blend_linear_burn
+        LayerMode.Lighten -> Res.string.blend_lighten
+        LayerMode.Screen -> Res.string.blend_screen
+        LayerMode.Dodge -> Res.string.blend_color_dodge
+        LayerMode.LinearDodge -> Res.string.blend_linear_dodge
+        LayerMode.Add -> Res.string.blend_add
+        LayerMode.LuminositySai -> Res.string.blend_luminosity_sai
+        LayerMode.Glow -> Res.string.blend_glow
+        LayerMode.Overlay -> Res.string.blend_overlay
+        LayerMode.SoftLight -> Res.string.blend_soft_light
+        LayerMode.HardLight -> Res.string.blend_hard_light
+        LayerMode.VividLight -> Res.string.blend_vivid_light
+        LayerMode.PinLight -> Res.string.blend_pin_light
+        LayerMode.LinearLight -> Res.string.blend_linear_light
+        LayerMode.Difference -> Res.string.blend_difference
+        LayerMode.Exclusion -> Res.string.blend_exclusion
+        LayerMode.Subtract -> Res.string.blend_subtract
+        LayerMode.Divide -> Res.string.blend_divide
+        LayerMode.Hue -> Res.string.blend_hue
+        LayerMode.Saturation -> Res.string.blend_saturation
+        LayerMode.Color -> Res.string.blend_color
+        LayerMode.Value -> Res.string.blend_value
+    }
+
+internal data class BlendModeCategory(
     val titleRes: StringResource,
     val opIds: List<String>,
 )
@@ -56,6 +87,14 @@ private val blendModeCategories = listOf(
         listOf("hue", "saturation", "color", "value"),
     ),
 )
+
+internal fun supportedBlendCategories(supported: Set<String>?): List<BlendModeCategory> {
+    if (supported == null) return blendModeCategories
+    return blendModeCategories.mapNotNull { group ->
+        val ids = group.opIds.filter { it in supported }
+        if (ids.isEmpty()) null else group.copy(opIds = ids)
+    }
+}
 
 private val modeIcons = mapOf(
         "normal" to Res.drawable.ic_blend_normal,
@@ -103,15 +142,11 @@ fun PaintingBlendModes(
     val listState = rememberLazyListState()
     val listHeight = 320.dp
     val selected = if (current == "diff") "difference" else current
-    val groups = remember(supported) {
-        if (supported == null) blendModeCategories else blendModeCategories.map { group ->
-            group.copy(opIds = group.opIds.filter { it in supported })
-        }.filter { it.opIds.isNotEmpty() }
-    }
+    val groups = remember(supported) { supportedBlendCategories(supported) }
     val haptic = LocalHapticFeedback.current
 
     // 打开时把当前模式滚动到可见区域
-    LaunchedEffect(Unit) {
+    LaunchedEffect(groups) {
         var targetIndex = 0
         var found = false
         for ((catIdx, cat) in groups.withIndex()) {

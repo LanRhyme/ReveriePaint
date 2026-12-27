@@ -105,15 +105,6 @@ data class RasterLimits(
     }
 }
 
-internal val compositeOps = mapOf(
-    "normal" to "svg:src-over", "darken" to "svg:darken", "multiply" to "svg:multiply",
-    "lighten" to "svg:lighten", "screen" to "svg:screen", "overlay" to "svg:overlay",
-    "hard_light" to "svg:hard-light", "diff" to "svg:difference", "exclusion" to "svg:exclusion",
-)
-internal val blendModes = compositeOps.entries.associate { it.value to it.key }
-
-internal fun blendMode(id: String): String = if (id == "difference") "diff" else id
-
 enum class ProjectIssue { DAMAGED, FEATURES, LIMIT }
 
 class ProjectFormatException(val issue: ProjectIssue) : IllegalArgumentException(issue.name)

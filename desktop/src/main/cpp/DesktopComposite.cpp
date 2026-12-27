@@ -177,7 +177,10 @@ Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
 
 Pixel DesktopRaster::framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under)
 {
-    return layerPixel(paper ? layerPixel(0, under, *paper) : 0, src, layer);
+    Pixel out = paper && (under >> 24) && paper->opacity ? layerPixel(0, under, *paper) : 0;
+    if ((src >> 24) && layer.opacity) out = layerPixel(out, src, layer);
+    // Erase can leave hidden RGB. Match refresh() without altering either source layer.
+    return out >> 24 ? out : 0;
 }
 
 Pixel DesktopRaster::pickFrame(int x, int y, int background) const

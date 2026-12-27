@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
-import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerKind
@@ -50,10 +51,14 @@ object ReverieCoreBridge {
     const val MAX_BATCH = 256
     const val MAX_THUMBNAIL_SIDE = 512
 
-    /** Android/Krita composite operation IDs, in the order of the native BlendMode enum. */
-    val BLEND_MODES: List<String> = listOf(
-        "normal", "darken", "multiply", "lighten", "screen", "overlay", "hard_light", "diff", "exclusion",
-    )
+    /** Read on the engine thread. Native support can be sparse, so indices always use the full enum. */
+    val BLEND_MODES: List<String> by lazy {
+        val mask = blendModeMask()
+        check(mask and 1 != 0) { "Normal RGB8 compositing unavailable" }
+        LayerBlend.entries.filter { mask and (1 shl it.ordinal) != 0 }.map { it.id }
+    }
+
+    private external fun blendModeMask(): Int
 
     const val ROUND = 0
     const val SOFT = 1
@@ -83,7 +88,7 @@ object ReverieCoreBridge {
     private const val MASK_ENABLED = 1 shl 28
     private const val MASK_SELECTED = 1 shl 29
 
-    private fun blendIndex(mode: String) = BLEND_MODES.indexOf(if (mode == "difference") "diff" else mode)
+    private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
     init {
         DesktopNativeLibrary.load(javaClass)
@@ -183,7 +188,7 @@ object ReverieCoreBridge {
             LayerInfo(
                 data[10 + index * 3], layerName(index), flags and VISIBLE != 0,
                 flags and 255, flags and LOCKED != 0,
-                BLEND_MODES[(flags ushr BLEND_SHIFT) and 31], flags and ALPHA_LOCKED != 0,
+                LayerBlend.entries[(flags ushr BLEND_SHIFT) and 31].id, flags and ALPHA_LOCKED != 0,
                 LayerNode(
                     kind, (flags ushr DEPTH_SHIFT) and 31, argument,
                     LayerAlpha.entries.single { it.code == ((flags ushr ALPHA_SHIFT) and 3) },

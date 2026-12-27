@@ -16,6 +16,11 @@ bool validDimensions(int width, int height, int count)
 }
 
 #ifndef REVERIE_KRITA
+uint32_t supportedBlendModes()
+{
+    return (1u << (int(BlendMode::Exclusion) + 1)) - 1;
+}
+
 Raster::Raster(int w, int h, Pixel background)
     : m_tiles(((w + Side - 1) / Side) * ((h + Side - 1) / Side)),
       m_width(w), m_height(h), m_cols((w + Side - 1) / Side)
@@ -130,7 +135,7 @@ bool DesktopRaster::replace(Document next)
             if (layer.sourceId < 0 || layer.sourceId >= int(next.layers.size())) return false;
             layer.sourceId += m_nextId;
         }
-        if (layer.blendMode < BlendMode::Normal || layer.blendMode >= BlendMode::Count ||
+        if (!supportsBlendMode(layer.blendMode) ||
             layer.name.size() > MaxNameLength || layer.opacity < 0 || layer.opacity > 255) return false;
     }
     int64_t id = m_nextId;
@@ -374,7 +379,7 @@ bool DesktopRaster::setLayerAlphaLocked(int index, bool locked)
 
 bool DesktopRaster::setLayerBlendMode(int index, BlendMode mode)
 {
-    if (painting() || !hasLayer(index) || mode < BlendMode::Normal || mode >= BlendMode::Count) return false;
+    if (painting() || !hasLayer(index) || !supportsBlendMode(mode)) return false;
     if (m_current.layers[index].blendMode == mode) return true;
     auto next = m_current;
     next.layers[index].blendMode = mode;
@@ -475,12 +480,20 @@ void DesktopRaster::refresh(const FrameView &view)
     // Frame isolation, onion skins and uncommitted strokes use the same devices
     // but have their own transient projection, independent of the image graph.
 #ifdef REVERIE_KRITA
-    // Adjustment stacks need the lower sibling projection at each step. Use the same
-    // device-backed compositor as live strokes and previews, including Krita blend ops.
-    const bool useGraph = view.active < 0 && !painting() && !m_current.hasAdjustments && !m_current.maskCount;
-    if (useGraph && m_dirty.count) syncGraph();
-    // Do not retain a second copy of the pre-filter projection during long editing sessions.
-    if ((m_current.hasAdjustments || m_current.maskCount) && m_graph && !painting()) m_graph.reset();
+    // The graph can retain hidden destination RGB under SAI or round-trip the
+    // backdrop through RGB8 even under fully transparent component layers. Use
+    // the same Krita ops and transparent-pixel skips as strokes, frames and previews.
+    bool useGraph = false;
+    if (view.active < 0 && !painting() && m_dirty.count) {
+        useGraph = !m_current.hasAdjustments && !m_current.maskCount &&
+            std::none_of(m_current.layers.begin(), m_current.layers.end(), [](const Layer &layer) {
+                const auto mode = layer.blendMode;
+                return layer.visible && (mode == BlendMode::LuminositySai || mode == BlendMode::Hue ||
+                    mode == BlendMode::Saturation || mode == BlendMode::Color || mode == BlendMode::Value);
+            });
+        if (useGraph) syncGraph();
+        else m_graph.reset();
+    }
 #else
     constexpr bool useGraph = false;
 #endif

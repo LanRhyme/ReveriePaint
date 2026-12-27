@@ -27,6 +27,7 @@ constexpr int AlphaShift = 25;
 constexpr int Mask = 1 << 27;
 constexpr int MaskEnabled = 1 << 28;
 constexpr int MaskSelected = 1 << 29;
+static_assert(int(BlendMode::Count) <= (1 << (KindShift - BlendShift)));
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
 
@@ -221,7 +222,7 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
             const bool masked = (attrs[i] & Mask) != 0;
             if ((masked && kind != LayerKind::Paint) || (!masked && (attrs[i] & MaskEnabled)) ||
                 uint32_t(attrs[i]) >= MaskSelected) return false;
-            if (kind > LayerKind::Adjustment || blend >= BlendMode::Count || depth > MaxDepth ||
+            if (kind > LayerKind::Adjustment || !supportsBlendMode(blend) || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
             auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
@@ -396,6 +397,15 @@ JNIEXPORT jboolean BRIDGE(setLayerLocked)(JNIEnv *, jobject, jint index, jboolea
 JNIEXPORT jboolean BRIDGE(setLayerAlphaLocked)(JNIEnv *, jobject, jint index, jboolean value)
 {
     return edit([&] { return g_core.setLayerAlphaLocked(index, value); });
+}
+
+JNIEXPORT jint BRIDGE(blendModeMask)(JNIEnv *, jobject)
+{
+    uint32_t result = 0;
+    return edit([&] {
+        result = supportedBlendModes();
+        return true;
+    }) ? jint(result) : 0;
 }
 
 JNIEXPORT jboolean BRIDGE(setBlendMode)(JNIEnv *, jobject, jint index, jint mode)

@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.RasterDocument
 import com.reverie.paint.document.RasterLayer
 import com.reverie.paint.document.writePsd
@@ -18,7 +19,9 @@ internal fun exportPsd(file: File, dpi: Int? = null) = fileIO(FileError.WRITE) {
     if (!file.extension.equals("psd", ignoreCase = true)) fail(FileError.EXTENSION)
     checkPsdTarget(file)
     val info = Core.info()
-    if (info.layers.any { !it.node.independent }) fail(FileError.PSD_FEATURES)
+    if (info.layers.any { LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node) != true }) {
+        fail(FileError.PSD_FEATURES)
+    }
     checkCanvas(info.width, info.height, info.layers.size)
     val layers = info.layers.map {
         RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)

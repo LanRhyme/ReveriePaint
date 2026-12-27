@@ -42,6 +42,7 @@ internal data class OpenedDocument(val writable: Boolean, val metadata: RasterMe
 internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
     val (document, pixels, result) = archiveCodec.open(file).use { zip ->
         val project = archiveCodec.readManifest(zip, format)
+        supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
         val target = Array(project.document.layers.size) { IntArray(0) }
         val masks = arrayOfNulls<IntArray>(target.size)
         val editable = LayerReader(zip, format, project).read(target, masks)
@@ -54,7 +55,8 @@ internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
 
 internal fun importPsd(file: File): Int? {
     val raster = try {
-        readPsd(file, archiveCodec.limits) { checkCanvas(it.width, it.height, it.layers.size) }
+        val limits = archiveCodec.limits.copy(blendModes = Core.BLEND_MODES.toSet())
+        readPsd(file, limits) { checkCanvas(it.width, it.height, it.layers.size) }
     } catch (cause: ProjectFormatException) {
         if (cause.issue == ProjectIssue.FEATURES) fail(FileError.PSD_FEATURES, cause)
         throw cause
@@ -74,7 +76,9 @@ private fun installDocument(
 
 internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = archiveCodec.open(file).use { zip ->
     val project = archiveCodec.readManifest(zip, format)
-    if (!project.editable || !LayerReader(zip, format, project).read(null)) fail(FileError.SAVE_COPY)
+    if (!project.editable || project.document.layers.any { it.blendMode !in Core.BLEND_MODES } ||
+        !LayerReader(zip, format, project).read(null)
+    ) fail(FileError.SAVE_COPY)
     project.metadata
 }
 

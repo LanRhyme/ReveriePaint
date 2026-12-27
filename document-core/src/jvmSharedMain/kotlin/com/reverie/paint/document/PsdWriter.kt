@@ -90,8 +90,7 @@ fun writePsd(
 }
 
 private class PsdLayerHeader(private val layer: RasterLayer) {
-    private val blend = psdBlends.entries.firstOrNull { it.value == layer.blendMode }?.key
-        ?: fail(ProjectIssue.FEATURES)
+    private val blend = LayerBlend.fromId(layer.blendMode)?.psd ?: fail(ProjectIssue.FEATURES)
     private val legacyName: ByteArray
     private val legacyBytes: Int
     private val unicodeBytes: Int

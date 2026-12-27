@@ -2,6 +2,7 @@
 #include "DesktopKritaInternal.h"
 #include <KoColorSpaceRegistry.h>
 #include <KoCompositeOp.h>
+#include <KoCompositeOpRegistry.h>
 #include <kis_clone_layer.h>
 #include <kis_group_layer.h>
 #include <stdexcept>
@@ -16,13 +17,35 @@ const KoColorSpace *rgb()
     return cs;
 }
 
-QString modeId(BlendMode mode)
+const QString &modeId(BlendMode mode)
 {
-    static const char *const modes[] = {
-        "normal", "darken", "multiply", "lighten", "screen", "overlay", "hard_light", "diff", "exclusion"
+    static const QString modes[] = {
+        COMPOSITE_OVER, COMPOSITE_DARKEN, COMPOSITE_MULT, COMPOSITE_LIGHTEN, COMPOSITE_SCREEN,
+        COMPOSITE_OVERLAY, COMPOSITE_HARD_LIGHT, COMPOSITE_DIFF, COMPOSITE_EXCLUSION,
+        COMPOSITE_ERASE, COMPOSITE_BURN, COMPOSITE_LINEAR_BURN, COMPOSITE_DODGE, COMPOSITE_LINEAR_DODGE,
+        COMPOSITE_ADD, COMPOSITE_LUMINOSITY_SAI, COMPOSITE_GLOW, COMPOSITE_SOFT_LIGHT_PHOTOSHOP,
+        COMPOSITE_VIVID_LIGHT, COMPOSITE_PIN_LIGHT, COMPOSITE_LINEAR_LIGHT, COMPOSITE_SUBTRACT, COMPOSITE_DIVIDE,
+        COMPOSITE_HUE, COMPOSITE_SATURATION, COMPOSITE_COLOR, COMPOSITE_VALUE
     };
     static_assert(std::size(modes) == int(BlendMode::Count));
-    return QString::fromLatin1(modes[int(mode)]);
+    return modes[int(mode)];
+}
+
+const auto &blendOperations()
+{
+    static const auto ops = [] {
+        std::array<const KoCompositeOp *, int(BlendMode::Count)> result{};
+        const auto *cs = rgb();
+        for (size_t i = 0; i < result.size(); ++i) {
+            const auto &id = modeId(BlendMode(i));
+            // compositeOp() alone can silently return normal for an unknown ID.
+            if (!cs->hasCompositeOp(id)) continue;
+            const auto *op = cs->compositeOp(id);
+            if (op && op->id() == id) result[i] = op;
+        }
+        return result;
+    }();
+    return ops;
 }
 
 void configure(KisLayerSP node, const Layer &layer)
@@ -37,6 +60,17 @@ void configure(KisLayerSP node, const Layer &layer)
     node->setCompositeOpId(modeId(layer.blendMode));
 }
 } // namespace
+
+uint32_t supportedBlendModes()
+{
+    static const uint32_t mask = [] {
+        const auto &ops = blendOperations();
+        uint32_t result = 0;
+        for (size_t i = 0; i < ops.size(); ++i) if (ops[i]) result |= 1u << i;
+        return result;
+    }();
+    return mask;
+}
 
 Raster::Raster(int w, int h, Pixel background)
     : m_device(std::make_shared<Device>()), m_width(w), m_height(h), m_cols((w + Side - 1) / Side)
@@ -171,17 +205,14 @@ void DesktopRaster::syncGraph()
 // Krita applies layer opacity and rounds each channel at different stages than the portable renderer.
 Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
 {
-    static const auto ops = [] {
-        std::array<const KoCompositeOp *, int(BlendMode::Count)> result{};
-        const auto *cs = rgb();
-        for (size_t i = 0; i < result.size(); ++i) result[i] = cs->compositeOp(modeId(BlendMode(i)));
-        return result;
-    }();
+    const auto &ops = blendOperations();
     const Pixel alpha = dst & 0xff000000u;
     const bool preserve = layer.alpha != LayerAlpha::Normal || layer.kind == LayerKind::Adjustment;
     if (preserve) {
         if (!alpha) return 0;
         dst |= 0xff000000u;
+    } else if (!alpha && layer.blendMode == BlendMode::LuminositySai) {
+        dst = 0; // Fully erased pixels still carry RGB. Never let that bleed into a later SAI layer.
     }
     ops[int(layer.blendMode)]->composite(reinterpret_cast<quint8 *>(&dst), 4,
                                          reinterpret_cast<const quint8 *>(&src), 4,
