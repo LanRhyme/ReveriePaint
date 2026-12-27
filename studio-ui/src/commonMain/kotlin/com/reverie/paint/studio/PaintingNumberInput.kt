@@ -40,6 +40,7 @@ fun PaintNumberField(
 ) {
     val colors = RevoTheme.colors
     var open by remember { mutableStateOf(false) }
+    if (open) DismissBeforeLeaving { open = false }
     val surface = if (filled) {
         Modifier.clip(RoundedCornerShape(RevoTheme.corners.md)).background(colors.panelHi)
     } else Modifier

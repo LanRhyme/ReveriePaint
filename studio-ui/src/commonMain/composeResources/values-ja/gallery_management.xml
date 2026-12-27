@@ -42,4 +42,8 @@
     <string name="gallery_rename_file_info">ディスク上のファイル名も変更します。フォルダーと拡張子は変わりません</string>
     <string name="gallery_duplicate_failed">一部の作品を複製できません。空き容量とフォルダーの権限を確認してください</string>
     <string name="gallery_rename_invalid_file">拡張子を除いた有効なファイル名を入力してください</string>
+    <string name="gallery_copy_files">ファイルをコピー</string>
+    <string name="gallery_select_files_only">画集の選択を解除してからファイルをコピーしてください</string>
+    <string name="gallery_files_copied">ファイルをコピーしました。フォルダーに貼り付けられます</string>
+    <string name="gallery_copy_files_failed">ファイルをコピーできませんでした。選択したファイルを確認し、ギャラリーを更新してください</string>
 </resources>

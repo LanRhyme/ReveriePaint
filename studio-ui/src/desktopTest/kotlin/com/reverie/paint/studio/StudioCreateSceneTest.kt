@@ -29,6 +29,7 @@ class StudioCreateSceneTest {
     private class Editor(width: Int = 1320, height: Int = 900, dark: Boolean = false) : AutoCloseable {
         var created: Created? = null
         var cancelled = false
+        var backAction: (() -> Unit)? = null
         private var time = 0L
         private var visible by mutableStateOf(true)
         private val state = StudioState()
@@ -43,6 +44,7 @@ class StudioCreateSceneTest {
                     state, 1600, 1100, emptyList(), {}, 8, { _, _ -> 20 },
                     back = { cancelled = true; visible = false },
                     importImage = { imported = true },
+                    registerBack = { backAction = it },
                     templates = { modifier, wide ->
                         TemplateBrowser(
                             catalog, modifier, wide,
@@ -94,6 +96,20 @@ class StudioCreateSceneTest {
         fun click(id: StringResource) = activate(named(id))
         fun click(label: String) = activate(named(label))
 
+        fun escape() {
+            assertNotNull(backAction).invoke()
+            render()
+        }
+
+        fun focusInput() {
+            val input = find { SemanticsActions.SetText in it }
+            assertTrue(input.config[SemanticsActions.RequestFocus].action?.invoke() == true)
+            render()
+            assertTrue(inputFocused())
+        }
+
+        fun inputFocused() = find { SemanticsActions.SetText in it }.config[SemanticsProperties.Focused]
+
         override fun close() = scene.close()
     }
 
@@ -111,6 +127,44 @@ class StudioCreateSceneTest {
                 assertEquals("paper", ui.opened)
                 assertNull(ui.created)
             }
+        }
+    }
+
+    @Test fun escapeClosesSizeInputAndSaveDialogBeforeReturningToTheListThenLeaving() {
+        Editor(660, 1200).use { ui ->
+            ui.click(Res.string.create_preset_square_2k)
+            ui.click(Res.string.create_adjust)
+            ui.click("2048")
+            ui.escape()
+            ui.click(Res.string.create_save_preset_btn)
+            ui.focusInput()
+            ui.escape()
+            ui.named(Res.string.create_save_preset_btn)
+            ui.escape()
+            assertFalse(ui.cancelled)
+            ui.named(Res.string.create_adjust)
+            ui.escape()
+            assertTrue(ui.cancelled)
+            assertNull(ui.backAction)
+            assertNull(ui.created)
+        }
+    }
+
+    @Test fun escapeReleasesTemplateSearchBeforeEndingBatchModeAndLeaving() {
+        Editor(660, 1200).use { ui ->
+            ui.click(Res.string.create_mode_templates)
+            ui.click(Res.string.template_batch_mode)
+            ui.focusInput()
+            ui.escape()
+            assertFalse(ui.inputFocused())
+            ui.named(Res.string.template_batch_done)
+            ui.escape()
+            ui.named(Res.string.template_batch_mode)
+            assertFalse(ui.cancelled)
+            ui.escape()
+            assertTrue(ui.cancelled)
+            assertNull(ui.backAction)
+            assertNull(ui.opened)
         }
     }
 

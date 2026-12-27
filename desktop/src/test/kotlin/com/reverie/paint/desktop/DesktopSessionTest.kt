@@ -31,6 +31,12 @@ import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
+import com.reverie.paint.studio.home.HomeArtwork
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.file_error
+import com.reverie.paint.studio.resources.gallery_copy_files_failed
+import com.reverie.paint.studio.resources.gallery_files_copied
+import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.RecoveryStore
 import kotlinx.coroutines.runBlocking
@@ -1675,6 +1681,67 @@ class DesktopSessionTest {
         assertEquals(original, (470..555).map { pixel(it, 230) })
         edit { command(Command.Redo) }
         assertEquals(changed, (470..555).map { pixel(it, 230) })
+    }
+
+    @Test
+    fun galleryCopiesTheFileOnlyAfterValidationAndReportsClipboardFailure() {
+        val file = directory.resolve("Artwork.ora").apply { writeText("document") }
+        val item = HomeArtwork(file.path, "Artwork", file.lastModified(), fileSize = file.length())
+        var copied = 0
+        fun copy(unavailable: Boolean = false) {
+            event {
+                val actions = controller.galleryFileActions(" Copy", {
+                    if (unavailable) error("Clipboard busy")
+                    clipboard
+                }) { message ->
+                    assertEquals(Res.string.gallery_files_copied, message)
+                    copied++
+                }
+                assertNotNull(actions.copyFiles).invoke(listOf(item))
+            }
+            waitForIo()
+        }
+        event { preferences.rememberProject(file) }
+        copy()
+        assertNull(session.error)
+        assertEquals(1, copied)
+        assertEquals(listOf(file), clipboard.getData(DataFlavor.javaFileListFlavor))
+        copy(unavailable = true)
+        assertEquals(Res.string.shortcut_clipboard_unavailable, session.error?.title)
+        event { session.error = null }
+        file.appendText("changed")
+        copy()
+        assertEquals(Res.string.gallery_copy_files_failed, session.error?.description)
+        assertEquals(1, copied)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun escapeDefersToNewCanvasPageUnlessBusyEditingOrShowingAnError() {
+        event {
+            fun escape() = controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown))
+            controller.modal = Modal.New
+            var calls = 0
+            controller.creationBack = { calls++ }
+            state.busy = true
+            assertTrue(escape())
+            state.busy = false
+            state.editingText = true
+            assertFalse(escape())
+            state.editingText = false
+            session.error = SessionError(Res.string.file_error)
+            assertFalse(escape())
+            session.error = null
+            assertEquals(0, calls)
+            assertTrue(escape())
+            assertEquals(1, calls)
+            assertEquals(Modal.New, controller.modal)
+            controller.modal = null
+            assertNull(controller.creationBack)
+            controller.modal = Modal.New
+            assertTrue(escape())
+            assertNull(controller.modal)
+        }
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)

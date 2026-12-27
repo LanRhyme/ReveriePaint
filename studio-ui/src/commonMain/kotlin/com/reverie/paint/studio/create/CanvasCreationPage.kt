@@ -38,6 +38,7 @@ fun CanvasCreationPage(
     onDetach: () -> Unit = {},
     ignoreLargeWarning: Boolean = false,
     onIgnoreWarning: () -> Unit = {},
+    registerBack: ((() -> Unit)?) -> Unit = {},
     create: (CanvasArea, CanvasCreationOptions, Int) -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -119,6 +120,20 @@ fun CanvasCreationPage(
             val goBack = {
                 if (current == CreateSection.Custom) section = lastPresetSection else back()
             }
+            val overlays = remember { mutableListOf<() -> Unit>() }
+            val handleBack by rememberUpdatedState<() -> Unit> {
+                when {
+                    saving -> saving = false
+                    deleting != null -> deleting = null
+                    confirmLarge -> confirmLarge = false
+                    else -> (overlays.lastOrNull() ?: goBack).invoke()
+                }
+            }
+            val bind by rememberUpdatedState(registerBack)
+            DisposableEffect(Unit) {
+                bind { handleBack() }
+                onDispose { bind(null) }
+            }
             CanvasCreateHeader(wide, labels, goBack, sectionBar = {
                 CanvasCreationTabs(wide, current, it, templates != null) { destination ->
                     if (destination == CreateSection.System || destination == CreateSection.Saved) {
@@ -131,7 +146,9 @@ fun CanvasCreationPage(
             }
             if (targetFolder.isNotBlank()) CanvasTargetFolder(targetFolder, onDetach)
             if (current == CreateSection.Templates && templates != null) {
-                templates(Modifier.weight(1f), wide)
+                CompositionLocalProvider(LocalPageDismiss provides overlays) {
+                    templates(Modifier.weight(1f), wide)
+                }
                 return@Column
             }
             CanvasCreationBody(
@@ -149,12 +166,14 @@ fun CanvasCreationPage(
                         canvasRatioLabel(width, height),
                     )
                     fun mm(px: Int) = formatUnitValue(pxToUnit(px.toDouble(), CanvasUnit.MM, dpi), CanvasUnit.MM)
-                    CanvasDimensionsCard(
-                        options.unit, options::selectUnit, options.width, options::editWidth,
-                        options.height, options::editHeight, options.dpiText, options::editDpi,
-                        if (options.unit == CanvasUnit.PX) "${mm(width)} × ${mm(height)} mm"
-                        else "$width × $height px", options::swap,
-                    )
+                    CompositionLocalProvider(LocalPageDismiss provides overlays) {
+                        CanvasDimensionsCard(
+                            options.unit, options::selectUnit, options.width, options::editWidth,
+                            options.height, options::editHeight, options.dpiText, options::editDpi,
+                            if (options.unit == CanvasUnit.PX) "${mm(width)} × ${mm(height)} mm"
+                            else "$width × $height px", options::swap,
+                        )
+                    }
                     AnimatedVisibility(
                         visible = large,
                         enter = RevoTheme.motion.expandEnter(),

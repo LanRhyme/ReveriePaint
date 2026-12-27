@@ -42,4 +42,8 @@
     <string name="gallery_rename_file_info">將同時更改磁碟上的檔名，目錄和副檔名保持不變</string>
     <string name="gallery_duplicate_failed">部分作品複製失敗，請檢查空間和目錄權限</string>
     <string name="gallery_rename_invalid_file">請輸入不含副檔名的有效檔名</string>
+    <string name="gallery_copy_files">複製檔案</string>
+    <string name="gallery_select_files_only">請先取消選取畫集，再複製檔案</string>
+    <string name="gallery_files_copied">檔案已複製，可以貼到資料夾中</string>
+    <string name="gallery_copy_files_failed">沒有複製任何檔案，請檢查選取的檔案並重新整理畫廊</string>
 </resources>

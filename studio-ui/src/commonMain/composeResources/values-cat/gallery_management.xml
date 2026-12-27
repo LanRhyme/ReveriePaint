@@ -42,4 +42,8 @@
     <string name="gallery_rename_file_info">将同时更改磁盘上的文件名，目录和扩展名保持不变喵</string>
     <string name="gallery_duplicate_failed">部分作品复制失败，请检查空间和目录权限喵</string>
     <string name="gallery_rename_invalid_file">请输入不含扩展名的有效文件名喵</string>
+    <string name="gallery_copy_files">复制文件</string>
+    <string name="gallery_select_files_only">请先取消选中画集，再复制文件喵</string>
+    <string name="gallery_files_copied">文件已复制，可以粘贴到文件夹里喵</string>
+    <string name="gallery_copy_files_failed">未复制任何文件，请检查选中的文件并刷新画廊喵</string>
 </resources>

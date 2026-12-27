@@ -8,15 +8,29 @@ import com.reverie.paint.studio.home.GalleryFileActions
 import com.reverie.paint.studio.home.GalleryFolderError
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_duplicate_failed
+import com.reverie.paint.studio.resources.gallery_files_copied
+import com.reverie.paint.studio.resources.gallery_toast_path_copied
 import com.reverie.paint.studio.resources.home_rename_error_failed
+import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
+import org.jetbrains.compose.resources.StringResource
+import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.attribute.BasicFileAttributes
 
-internal fun DesktopController.galleryFileActions(suffix: String, onCopied: () -> Unit) = GalleryFileActions(
+internal fun DesktopController.galleryFileActions(
+    suffix: String,
+    clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard },
+    onCopied: (StringResource) -> Unit,
+) = GalleryFileActions(
     rename = { artwork, name, complete ->
         if (state.busy || File(artwork.key) !in prefs.gallery) complete(GalleryFolderError.Failed)
         else transferAsset({ renameGalleryFile(artwork, name) }, failureMessage = Res.string.home_rename_error_failed) {
@@ -45,9 +59,41 @@ internal fun DesktopController.galleryFileActions(suffix: String, onCopied: () -
     },
     copyPath = { path ->
         copyPaletteCodes(path)
-        if (session.error == null) onCopied()
+        if (session.error == null) onCopied(Res.string.gallery_toast_path_copied)
+    },
+    copyFiles = { artworks ->
+        val indexed = prefs.gallery.toSet()
+        transferAsset(
+            { galleryFileTransfer(artworks, indexed) }, failureMessage = Res.string.gallery_copy_files_failed,
+        ) { transfer ->
+            try {
+                clipboard().setContents(transfer, null)
+            } catch (_: Exception) {
+                session.error = SessionError(Res.string.shortcut_clipboard_unavailable)
+                return@transferAsset
+            }
+            onCopied(Res.string.gallery_files_copied)
+        }
     },
 )
+
+/** Publish only a complete, validated selection. Never fall back to plain text paths. */
+internal fun galleryFileTransfer(artworks: List<HomeArtwork>, indexed: Set<File>): Transferable {
+    require(artworks.isNotEmpty())
+    val files = artworks.map { item ->
+        require(File(item.key) in indexed)
+        item.source()
+    }
+    require(files.distinct().size == files.size)
+    return object : Transferable {
+        override fun getTransferDataFlavors() = arrayOf(DataFlavor.javaFileListFlavor)
+        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
+        override fun getTransferData(flavor: DataFlavor): Any {
+            if (!isDataFlavorSupported(flavor)) throw UnsupportedFlavorException(flavor)
+            return ArrayList(files)
+        }
+    }
+}
 
 internal data class GalleryRenameResult(val file: File? = null, val error: GalleryFolderError? = null)
 

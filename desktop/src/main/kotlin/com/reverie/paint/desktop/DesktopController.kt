@@ -89,6 +89,7 @@ internal class DesktopController(
     var brushStudio by mutableStateOf(false)
     var settingsOverCanvas by mutableStateOf(false)
     var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
+    var creationBack: (() -> Unit)? = null
     var galleryBack: (() -> Unit)? = null
     var galleryDrop: ((List<File>) -> Unit)? = null
     val canImportGallery get() = !painting && !blocked && !state.busy && !setupRequired && !settingsOverCanvas
@@ -103,6 +104,7 @@ internal class DesktopController(
                 state.cancelShortcutInput()
                 state.history.dismiss()
             }
+            if (value != Modal.New) creationBack = null
             activeModal = value
         }
     var choosing by mutableStateOf(false)
@@ -138,7 +140,8 @@ internal class DesktopController(
 
     fun key(event: KeyEvent): Boolean {
         if (modal == Modal.New && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-            if (!state.busy && !choosing) modal = null
+            if (session.error != null || state.editingText) return false
+            if (!state.busy && !choosing) creationBack?.invoke() ?: run { modal = null }
             return true
         }
         if (blocked || setupRequired) return false

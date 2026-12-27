@@ -11,6 +11,7 @@ class GalleryFileActions(
     val rename: (HomeArtwork, String, (GalleryFolderError?) -> Unit) -> Unit,
     val duplicate: (List<HomeArtwork>) -> Unit,
     val copyPath: (String) -> Unit,
+    val copyFiles: ((List<HomeArtwork>) -> Unit)? = null,
 )
 
 internal sealed class GalleryItemDialog(val key: String) {

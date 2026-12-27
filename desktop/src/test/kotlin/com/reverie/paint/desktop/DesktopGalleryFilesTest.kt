@@ -4,6 +4,9 @@ package com.reverie.paint.desktop
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.GalleryFolderError
 import com.reverie.paint.studio.home.HomeArtwork
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.*
@@ -16,6 +19,27 @@ class DesktopGalleryFilesTest {
 
     @AfterTest fun cleanup() {
         directory.deleteRecursively()
+    }
+
+    @Test fun copyingFilesExposesOnlyAnOrderedSnapshotOfTheEntireSelection() {
+        val nested = directory.resolve("more").apply { mkdir() }.resolve("雪 2.png").apply { writeText("second") }
+        val clipboard = Clipboard("gallery")
+        val selected = listOf(item(nested), item())
+        val indexed = setOf(file, nested)
+        val transfer = galleryFileTransfer(selected, indexed)
+        clipboard.setContents(transfer, null)
+        assertContentEquals(arrayOf(DataFlavor.javaFileListFlavor), clipboard.availableDataFlavors)
+        assertFailsWith<UnsupportedFlavorException> { clipboard.getData(DataFlavor.stringFlavor) }
+        val files = clipboard.getData(DataFlavor.javaFileListFlavor) as List<*>
+        assertEquals(listOf(nested, file), files)
+        assertNotSame(files, clipboard.getData(DataFlavor.javaFileListFlavor))
+        assertFails { galleryFileTransfer(emptyList(), indexed) }
+        assertFails { galleryFileTransfer(selected, setOf(nested)) }
+        assertFails { galleryFileTransfer(selected + item(), indexed) }
+        file.appendText("changed")
+        assertFails { galleryFileTransfer(selected, indexed) }
+        assertEquals("second", nested.readText())
+        assertEquals(2, directory.listFiles()?.size)
     }
 
     @Test fun renamingKeepsExtensionRecentEntryAndCoverAcrossRestarts() {
@@ -63,6 +87,7 @@ class DesktopGalleryFilesTest {
         val link = directory.resolve("linked.ora")
         runCatching { Files.createSymbolicLink(link.toPath(), file.toPath()) }.getOrNull() ?: return
         assertFails { duplicateGalleryFile(item(link), " Copy") }
+        assertFails { galleryFileTransfer(listOf(item(link)), setOf(link)) }
         assertEquals(GalleryFolderError.Failed, renameGalleryFile(item(link), "renamed").error)
         assertEquals("original", file.readText())
     }

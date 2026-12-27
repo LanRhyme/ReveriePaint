@@ -19,6 +19,7 @@ class GallerySceneTest {
         val folders = GalleryFolders()
         var artworks by mutableStateOf(emptyList<HomeArtwork>())
         var result = ""
+        var notice = ""
         var back: (() -> Unit)? = null
         var overlay = false
         var create = ""
@@ -27,6 +28,10 @@ class GallerySceneTest {
         var none = ""
         var both = ""
         var search = ""
+        var copyFiles = ""
+        var filesOnly = ""
+        var duplicate = ""
+        var copies = emptyList<HomeArtwork>()
         val scene = ImageComposeScene(920, 700) {
             create = stringResource(Res.string.home_new_canvas)
             importLabel = stringResource(Res.string.common_import)
@@ -34,9 +39,19 @@ class GallerySceneTest {
             none = stringResource(Res.string.gallery_selected_count, 0)
             both = stringResource(Res.string.gallery_selected_count, 2)
             search = stringResource(Res.string.common_search)
+            copyFiles = stringResource(Res.string.gallery_copy_files)
+            filesOnly = stringResource(Res.string.gallery_select_files_only)
+            duplicate = stringResource(Res.string.home_draft_duplicate)
             HomeGallery(
                 artworks, { null }, { result = it.key }, { result = "create" }, { result = "import" },
                 folders = folders,
+                files = GalleryFileActions(
+                    rename = { _, _, _ -> fail("Unexpected rename") },
+                    duplicate = { fail("Copy files must not create duplicates") },
+                    copyPath = { fail("Copy files must not copy paths") },
+                    copyFiles = { copies = it },
+                ),
+                onMessage = { notice = it },
                 onForget = { fail("Selection mode must not remove an artwork without confirmation") },
                 onOverlayChange = { overlay = it }, registerBack = { back = it },
             )
@@ -92,12 +107,17 @@ class GallerySceneTest {
             render()
             click(select)
             assertTrue(overlay)
-            click("Artwork")
+            click("Artwork", card = true)
+            findText(duplicate)
+            click(copyFiles)
+            assertEquals(artworks, copies)
+            assertTrue(overlay)
+            copies = emptyList()
             assertEquals("import", result)
             assertNotNull(back).invoke()
             render()
             assertFalse(overlay)
-            click("Artwork")
+            click("Artwork", card = true)
             assertEquals("work", result)
             click(search)
             assertTrue(overlay)
@@ -118,8 +138,17 @@ class GallerySceneTest {
             click(select)
             drag()
             findText(both)
+            click(copyFiles)
+            assertEquals(filesOnly, notice)
+            assertTrue(copies.isEmpty())
+            findText(both)
+            notice = ""
             drag()
             findText(none)
+            click("Collection", card = true)
+            click(copyFiles)
+            assertEquals(filesOnly, notice)
+            assertTrue(copies.isEmpty())
             assertTrue(folders.membership.isEmpty())
             assertNotNull(back).invoke()
             render()
@@ -130,7 +159,7 @@ class GallerySceneTest {
             render()
             click("Collection", card = true)
             assertEquals("Collection", folders.current)
-            click("Artwork")
+            click("Artwork", card = true)
             assertEquals("work", result)
             assertNotNull(back).invoke()
             render()

@@ -159,6 +159,7 @@ fun GallerySelectionActions(
     onMove: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onCopyFiles: (() -> Unit)? = null,
 ) {
     val hasSelection = selectedCount > 0
     val canShare = hasSelection && canShareOrDuplicate
@@ -176,6 +177,7 @@ fun GallerySelectionActions(
             modifier = Modifier
                 .height(HOME_DOCK_HEIGHT)
                 .then(surface())
+                .then(if (onCopyFiles != null) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -190,10 +192,22 @@ fun GallerySelectionActions(
                 )
                 ActionDivider(colors)
             }
-            if (onDuplicate != null) {
+            if (onCopyFiles != null) {
                 SelectionActionButton(
                     iconRes = Res.drawable.ic_copy,
-                    label = stringResource(Res.string.common_copy),
+                    label = stringResource(Res.string.gallery_copy_files),
+                    colors = colors,
+                    enabled = hasSelection,
+                    onClick = onCopyFiles,
+                )
+                ActionDivider(colors)
+            }
+            if (onDuplicate != null) {
+                SelectionActionButton(
+                    iconRes = if (onCopyFiles != null) Res.drawable.ic_copy_new else Res.drawable.ic_copy,
+                    label = stringResource(
+                        if (onCopyFiles != null) Res.string.home_draft_duplicate else Res.string.common_copy,
+                    ),
                     colors = colors,
                     enabled = canDuplicate,
                     onClick = onDuplicate,

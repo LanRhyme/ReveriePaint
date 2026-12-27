@@ -311,8 +311,14 @@ fun HomeGallery(
             if (selecting && onForget != null) {
                 val selectedArt = entries.filter { it.folder == null && it.artwork.key in selection }.map { it.artwork }
                 GallerySelectionActions(
-                    colors, selection.size, canShareOrDuplicate = selectedArt.isNotEmpty(),
+                    colors, selection.size, canShareOrDuplicate = selectedArt.size == selection.size,
                     surface = capsule, deleteText = remove,
+                    onCopyFiles = files?.copyFiles?.let { copy ->
+                        {
+                            if (selectedArt.size == selection.size) copy(selectedArt)
+                            else notify(GalleryNotice(Res.string.gallery_select_files_only))
+                        }
+                    },
                     onDuplicate = if (files == null) null else ({
                         files.duplicate(selectedArt)
                         stopSelecting()

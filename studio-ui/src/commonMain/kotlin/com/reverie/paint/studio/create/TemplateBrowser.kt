@@ -22,9 +22,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,8 @@ import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.model.TemplateCategories
 import com.reverie.paint.model.TemplateEdit
+import com.reverie.paint.studio.DismissBeforeLeaving
+import com.reverie.paint.studio.LocalPageDismiss
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -85,6 +89,19 @@ fun TemplateBrowser(
 
     var showBatchMoveDialog by remember { mutableStateOf(false) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+
+    val searchFocus = if (LocalPageDismiss.current != null) {
+        val focus = LocalFocusManager.current
+        var focused by remember { mutableStateOf(false) }
+        if (focused || isBatchMode) DismissBeforeLeaving {
+            if (focused) focus.clearFocus()
+            else {
+                selectedIds = emptySet()
+                isBatchMode = false
+            }
+        }
+        Modifier.onFocusChanged { focused = it.hasFocus }.focusGroup()
+    } else Modifier
 
     val colors = RevoTheme.colors
     val categoryItem: @Composable (String) -> Unit = { cat ->
@@ -139,7 +156,7 @@ fun TemplateBrowser(
                     onQueryChange = { searchQuery = it },
                     placeholder = stringResource(Res.string.template_search_hint),
                     clearDescription = stringResource(Res.string.clear),
-                    modifier = Modifier.weight(1f).height(40.dp),
+                    modifier = Modifier.weight(1f).height(40.dp).then(searchFocus),
                 )
                 if (isWide) {
                     RevoTextButton(onClick = importTemplate) {
@@ -444,6 +461,7 @@ private fun CategoryTagItem(
         }
 
         // 长按或点击更多打开菜单
+        if (showMenu) DismissBeforeLeaving { showMenu = false }
         RevoDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
@@ -644,6 +662,7 @@ private fun TemplateCardItem(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
+                        if (showMenu) DismissBeforeLeaving { showMenu = false }
                         RevoDropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
@@ -780,6 +799,7 @@ private fun TemplateConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    DismissBeforeLeaving(onDismiss)
     RevoConfirmDialog(
         title = title,
         message = message,
@@ -806,6 +826,7 @@ private fun InputTextDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
+    DismissBeforeLeaving(onDismiss)
     var text by remember { mutableStateOf(initialText) }
 
     RevoDialogSurface(
@@ -857,6 +878,7 @@ private fun CategoryPickerRadioDialog(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
+    DismissBeforeLeaving(onDismiss)
     var selected by remember {
         mutableStateOf(currentCategory.ifEmpty { categories.firstOrNull() ?: TemplateCategories.UNCATEGORIZED })
     }

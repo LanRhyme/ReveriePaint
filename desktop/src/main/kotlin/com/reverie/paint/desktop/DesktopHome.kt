@@ -23,7 +23,6 @@ import com.reverie.paint.studio.create.CanvasCreationOptions
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.home.*
 import com.reverie.paint.studio.resources.Res
-import com.reverie.paint.studio.resources.gallery_toast_path_copied
 import com.reverie.paint.studio.resources.project_default_copy_name
 import com.reverie.paint.studio.resources.create_from_image
 import com.reverie.paint.studio.resources.stats_storage_unavailable
@@ -139,7 +138,6 @@ internal fun DesktopHome(controller: DesktopController) {
         }
     }
     val feedback = remember { RevoSnackbarHostState() }
-    val copied = stringResource(Res.string.gallery_toast_path_copied)
     val copySuffix = stringResource(Res.string.project_default_copy_name, "")
     val scope = rememberCoroutineScope()
     val profile = state.authorProfiles.active.profile
@@ -234,9 +232,12 @@ internal fun DesktopHome(controller: DesktopController) {
                     artworks, thumbnail, open, create, onImport = importGallery,
                     onRefresh = { generation++ }, onForget = prefs::forgetProjects,
                     preferences = prefs.galleryOptions, folders = prefs.galleryFolders,
-                    files = remember(controller, copied, copySuffix) {
-                        controller.galleryFileActions(copySuffix) {
-                            scope.launch { feedback.showSnackbar(copied) }
+                    files = remember(controller, copySuffix) {
+                        controller.galleryFileActions(copySuffix) { message ->
+                            scope.launch {
+                                feedback.dismiss()
+                                feedback.showSnackbar(getString(message))
+                            }
                         }
                     },
                     onMessage = { text ->
@@ -308,6 +309,7 @@ internal fun CreateProjectPage(controller: DesktopController) {
         savePresets = { prefs.canvasPresets = it }, maxPresets = MAX_CANVAS_PRESETS,
         maxLayers = ::maxCanvasLayers,
         back = { if (!controller.state.busy) controller.modal = null },
+        registerBack = { controller.creationBack = it },
         importImage = { options ->
             controller.chooseFile({
                 assetChooser(controller.owner, prefs.directory, imageTitle, DocumentFiles.imageExtensions, false)
