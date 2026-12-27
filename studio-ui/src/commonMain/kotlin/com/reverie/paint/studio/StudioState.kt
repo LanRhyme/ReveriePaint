@@ -100,6 +100,7 @@ enum class Command(
     Transform("tool_transform", Res.string.transform_title, "Ctrl+T"),
     FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
+    Filters("filters", Res.string.canvas_action_filters),
     Tone("filter_curves", Res.string.tones_title, "Ctrl+M"),
     Invert("filter_invert", Res.string.filter_invert, "Ctrl+I"),
     Grayscale("filter_desaturate", Res.string.filter_gray),
@@ -335,6 +336,7 @@ class StudioState {
         Command.Redo -> document.canRedo
         Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
             document.editable && document.current?.targetAlphaLocked == false
+        Command.Filters -> document.editable && document.current?.node?.maskSelected == false
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.let { !it.group && !it.adjustment } == true

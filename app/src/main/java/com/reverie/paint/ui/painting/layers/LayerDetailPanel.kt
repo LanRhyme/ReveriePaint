@@ -15,6 +15,7 @@ import com.reverie.paint.studio.PaintingGroupOperations
 import com.reverie.paint.studio.PaintingMoveToGroupDialog
 import com.reverie.paint.studio.PaintingLayerHeading
 import com.reverie.paint.studio.PaintingLayerBlendRow
+import com.reverie.paint.studio.PaintingLayerFiltersRow
 import com.reverie.paint.studio.PaintingLayerOpacity
 import com.reverie.paint.studio.PaintingLayerAction
 import com.reverie.paint.studio.resources.*
@@ -872,37 +873,8 @@ internal fun LayerDetailPage(
         // 滤镜与颜色调整 (非滤镜/蒙版/文本图层时显示)
         if (layer?.isGroup != true && !isFilterLayer && !isMaskLayer && !isTextLayer && !isVector) {
             val canApplyFilters = !vm.collab.isActive || vm.canEditLayerInCollab(layer)
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .noRippleClickable {
-                            if (vm.ensureCollabLayerEditable(index)) {
-                                onOpenFilters()
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_sliders),
-                    contentDescription = null,
-                    tint = if (canApplyFilters) Morandi.icon else Morandi.subText.copy(alpha = 0.45f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    stringResource(R.string.layer_filters_and_color),
-                    color = if (canApplyFilters) Morandi.text else Morandi.subText.copy(alpha = 0.55f),
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    tint = Morandi.subText,
-                    modifier = Modifier.size(16.dp),
-                )
+            PaintingLayerFiltersRow(canApplyFilters) {
+                if (vm.ensureCollabLayerEditable(index)) onOpenFilters()
             }
         }
 

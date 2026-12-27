@@ -127,8 +127,8 @@ internal val studioToolbar = buildList<StudioToolbarEntry> {
     add(StudioToolbarEntry.Action("drawing_guide", ToolGroup.OTHER, Command.Guides, Res.drawable.ic_grid))
 }.sortedBy { it.group }
 
-private val tone = StudioToolbarEntry.Action(
-    "filter_curves", ToolGroup.OTHER, Command.Tone, Res.drawable.ic_image_adjust,
+private val filters = StudioToolbarEntry.Action(
+    "filters", ToolGroup.OTHER, Command.Filters, Res.drawable.ic_image_adjust,
 )
 private val byId = studioToolbar.associateBy { it.id }
 internal val defaultToolPins = compactTools.map { it.bindingId.removePrefix("tool_") }
@@ -244,7 +244,7 @@ internal fun StudioAllTools(
     customize: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val groups = remember(pinned) { paintingToolGroups(studioToolbar + tone, pinned) { it.group } }
+    val groups = remember(pinned) { paintingToolGroups(studioToolbar + filters, pinned) { it.group } }
     val floating = state.style.floating.takeIf { state.style.mode == WorkspaceMode.FLOATING }
     val surface = RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity)
     PaintingAllToolsPanel(

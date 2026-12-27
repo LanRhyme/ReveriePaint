@@ -264,6 +264,17 @@ internal fun DesktopDialogs(controller: DesktopController) {
                 dismiss = dismiss,
             )
         }
+        is Modal.PixelFilter -> {
+            val preview = dialog.preview
+            StudioPixelFilterDialog(
+                session.state, preview.image, preview::request,
+                apply = {
+                    dismiss()
+                    session.applyPixelFilter(preview.original, it)
+                },
+                dismiss = dismiss,
+            )
+        }
         is Modal.Tone -> {
             val preview = dialog.preview
             StudioToneDialog(

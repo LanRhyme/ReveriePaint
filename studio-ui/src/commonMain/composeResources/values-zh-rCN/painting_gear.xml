@@ -29,7 +29,7 @@
     <string name="export_select_format">选择导出格式</string>
     <string name="export_static_image">静态图像</string>
     <string name="export_to_file_format">导出 %1$s 文件 (选择保存位置)</string>
-    <string name="gear_adjust_color">色彩调整</string>
+    <string name="canvas_action_filters">滤镜效果</string>
     <string name="gear_jvm_heap">JVM 堆内存</string>
     <string name="gear_psd_layers">保留图层及支持的混合模式</string>
     <string name="panel_tab_canvas">画布</string>

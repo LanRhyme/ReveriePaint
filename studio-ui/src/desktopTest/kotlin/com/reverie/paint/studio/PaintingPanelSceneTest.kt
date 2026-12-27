@@ -377,6 +377,43 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun paintDetailsAndDirectFilterLibraryUseTheSameEditorWithoutCreatingANode() {
+        val layer = StudioLayer(1, "Ink", true, false, 255)
+        val state = StudioState().apply {
+            document = StudioDocument(128, 96, listOf(layer), 0, false, false, false)
+        }
+        val opened = mutableListOf<Command>()
+        Panel(380, 520) { StudioLayers(state, opened::add, { fail("Unexpected node edit") }) }.use { panel ->
+            val point = panel.text("Ink").boundsInRoot.center
+            panel.click(point.x + 120f, point.y)
+            panel.click(Res.string.layer_filters_and_color)
+            assertEquals(listOf(Command.Filters), opened)
+        }
+        val previews = mutableListOf<PixelFilterPreview>()
+        val applied = mutableListOf<PixelFilterPlan>()
+        Panel(860, 620) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioPixelFilterDialog(state, null, previews::add, applied::add, { fail("Unexpected dismissal") })
+            }
+        }.use { panel ->
+            panel.click(Res.string.common_search)
+            panel.type(runBlocking { getString(Res.string.filter_name_gradient_map) })
+            panel.settleBrushTab()
+            panel.click(Res.string.filter_name_gradient_map)
+            panel.settleBrushTab()
+            val plan = previews.last().filter
+            assertEquals(LayerAdjustment.GradientMap.encode(), plan.value)
+            assertEquals(LayerAdjustment.GradientMap, plan.mapping?.filter)
+            assertTrue(applied.isEmpty())
+            panel.click(Res.string.common_apply)
+            assertEquals(plan, applied.single())
+            assertEquals(listOf(layer), state.document.layers)
+        }
+        val mask = layer.copy(node = LayerNode(maskEnabled = true, maskSelected = true))
+        state.document = state.document.copy(layers = listOf(mask))
+        assertFalse(state.available(Command.Filters))
+    }
+
     @Test fun portraitFilterEditorOpensTheSharedControlDrawerAndDiscardsTheDraft() {
         val layer = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Luminosity.encode())
         val state = StudioState().apply {
@@ -452,7 +489,7 @@ class PaintingPanelSceneTest {
                 ), 1, false, false, false,
             )
         }
-        for (command in listOf(Command.Copy, Command.Tone, Command.MergeDown, Command.Animation)) {
+        for (command in listOf(Command.Copy, Command.Tone, Command.Filters, Command.MergeDown, Command.Animation)) {
             assertFalse(state.available(command))
         }
         val actions = mutableListOf<Pair<Int, NodeAction>>()
@@ -503,8 +540,16 @@ class PaintingPanelSceneTest {
             val point = panel.text("Paper").boundsInRoot.center
             // A name click waits for a possible double click. The row itself opens details immediately.
             panel.click(point.x + 120f, point.y)
+            // The Filters & Adjustments row moves Alpha Lock below the fold on short screens.
+            fun scrollDetails(delta: Float) {
+                val column = panel.control { SemanticsProperties.VerticalScrollAxisRange in it }
+                assertTrue(column.config[SemanticsActions.ScrollBy].action?.invoke(0f, delta) == true)
+                panel.settleBrushTab()
+            }
+            scrollDetails(160f)
             panel.click(Res.string.layer_op_alpha_lock)
             assertEquals(LayerEdit.AlphaLock(0, true), edits.single())
+            scrollDetails(-160f)
             panel.click(Res.string.style_blend)
             panel.click(Res.string.mode_multiply)
             assertEquals(LayerEdit.Blend(0, LayerMode.Multiply), edits.last())

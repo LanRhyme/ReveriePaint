@@ -52,6 +52,7 @@ internal sealed interface Modal {
     class FilterLayer(
         override val preview: DesktopEditPreview<LayerFilterPreview>, val index: Int,
     ) : Adjustment
+    class PixelFilter(override val preview: DesktopEditPreview<PixelFilterPreview>) : Adjustment
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
     class Transform(override val preview: DesktopEditPreview<StudioTransform>) : Adjustment
     data class Preview(val book: Flipbook) : Modal
@@ -232,10 +233,13 @@ internal class DesktopController(
             Command.Mirror -> view.mirror()
             Command.FlipVertical -> view.mirror(vertical = true)
             Command.LockView -> view.locked = !view.locked
-            Command.Tone, Command.Transform -> session.settled {
+            Command.Filters, Command.Tone, Command.Transform -> session.settled {
                 if (state.available(command)) {
-                    modal = if (command == Command.Tone) Modal.Tone(session.tonePreview(::previewFailure))
-                    else Modal.Transform(session.transformPreview(::previewFailure))
+                    modal = when (command) {
+                        Command.Filters -> Modal.PixelFilter(session.pixelFilterPreview(::previewFailure))
+                        Command.Tone -> Modal.Tone(session.tonePreview(::previewFailure))
+                        else -> Modal.Transform(session.transformPreview(::previewFailure))
+                    }
                 }
             }
             Command.Crop -> session.settled { modal = Modal.Crop }

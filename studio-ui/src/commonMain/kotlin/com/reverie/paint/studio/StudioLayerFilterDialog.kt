@@ -35,6 +35,8 @@ import kotlin.math.roundToInt
 val LocalLayerFilter = staticCompositionLocalOf<((LayerEdit.Node) -> Unit)?> { null }
 
 data class LayerFilterPreview(val node: LayerEdit.Node, val original: Boolean)
+data class PixelFilterPlan(val value: Int, val mapping: LayerMapping? = null)
+data class PixelFilterPreview(val filter: PixelFilterPlan, val original: Boolean = false)
 
 private val LayerAdjustment.title get() = filterItems.getValue(id).nameRes
 
@@ -129,16 +131,29 @@ fun StudioLayerFilterDialog(
 ) {
     val node = state.document.layers.getOrNull(index)?.node ?: return
     if (!node.adjustment) return
-    val filter = LayerAdjustment.decode(node.argument) ?: return
-    var values by remember(node) { mutableStateOf(filter.values(node.argument)) }
+    fun PixelFilterPlan.layerEdit() = LayerEdit.Node(index, NodeAction.SetAdjustment, value, mapping = mapping)
+    StudioFilterEditor(
+        state, PixelFilterPlan(node.argument, node.mapping), preview,
+        request = { request(LayerFilterPreview(it.filter.layerEdit(), it.original)) },
+        apply = { apply(it.layerEdit()) }, dismiss = dismiss,
+    )
+}
+
+@Composable
+internal fun StudioFilterEditor(
+    state: StudioState, initial: PixelFilterPlan, preview: ImageBitmap?,
+    request: (PixelFilterPreview) -> Unit, apply: (PixelFilterPlan) -> Unit, dismiss: () -> Unit,
+) {
+    val filter = LayerAdjustment.decode(initial.value) ?: return
+    var values by remember(initial) { mutableStateOf(filter.values(initial.value)) }
     var original by remember { mutableStateOf(false) }
     var selected by remember(filter) { mutableIntStateOf(0) }
     var input by remember(filter) { mutableStateOf(false) }
     val title = stringResource(filter.title)
-    var mapping by remember(node) { mutableStateOf(node.mapping) }
-    val edit = LayerEdit.Node(index, NodeAction.SetAdjustment, filter.encode(values), mapping = mapping)
+    var mapping by remember(initial) { mutableStateOf(initial.mapping) }
+    val edit = PixelFilterPlan(filter.encode(values), mapping)
     val send by rememberUpdatedState(request)
-    LaunchedEffect(edit, original) { send(LayerFilterPreview(edit, original)) }
+    LaunchedEffect(edit, original) { send(PixelFilterPreview(edit, original)) }
 
     val labels = filter.fields.map { stringResource(it) }
     val range = filter.ranges.getOrNull(selected) ?: 0..1

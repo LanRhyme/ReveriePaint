@@ -185,7 +185,7 @@ private fun StudioCanvasPage(
                 Res.drawable.ic_flip_vertical, Res.string.canvas_action_flip_v,
                 Command.FlipVertical, state.viewport.flippedY,
             )
-            action(Res.drawable.ic_image_adjust, Res.string.gear_adjust_color, Command.Tone)
+            action(Res.drawable.ic_image_adjust, Res.string.canvas_action_filters, Command.Filters)
         }
     }
 }

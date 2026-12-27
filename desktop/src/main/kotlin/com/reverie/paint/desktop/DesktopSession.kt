@@ -592,6 +592,18 @@ internal class DesktopSession(
         }
     }
 
+    fun pixelFilterPreview(onFailure: (Throwable) -> Unit): DesktopEditPreview<PixelFilterPreview> {
+        val original = state.document
+        return DesktopEditPreview(original, engine, ::publish, onFailure) { w, h, plan ->
+            val filter = plan.filter
+            Core.renderPixelFilterPreview(w, h, original.active, filter.value, plan.original, filter.mapping)
+        }
+    }
+
+    fun applyPixelFilter(original: StudioDocument, filter: PixelFilterPlan) = edit(true) {
+        workerDocument == original && Core.applyPixelFilter(original.active, filter.value, filter.mapping)
+    }
+
     fun tonePreview(onFailure: (Throwable) -> Unit) =
         DesktopEditPreview<StudioTone>(state.document, engine, ::publish, onFailure) { w, h, tone ->
             Core.renderTonePreview(w, h, tone.table(), tone.luminance, tone.opacity)

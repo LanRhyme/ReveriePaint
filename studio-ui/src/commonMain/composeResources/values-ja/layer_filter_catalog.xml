@@ -110,4 +110,5 @@
     <string name="layer_type_vector">ベクターレイヤー</string>
     <string name="plugin_filters_entry">プラグインフィルター</string>
     <string name="reset">リセット(R)</string>
+    <string name="layer_filters_and_color">フィルタと色調補正</string>
 </resources>

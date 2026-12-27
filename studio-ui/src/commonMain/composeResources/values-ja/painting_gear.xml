@@ -29,7 +29,7 @@
     <string name="export_select_format">書き出し形式を選択</string>
     <string name="export_static_image">静止画</string>
     <string name="export_to_file_format">%1$s ファイルを書き出し (保存先を選択)</string>
-    <string name="gear_adjust_color">色調補正</string>
+    <string name="canvas_action_filters">フィルタ</string>
     <string name="gear_jvm_heap">JVM ヒープ</string>
     <string name="gear_psd_layers">レイヤーと対応する合成モードを保持</string>
     <string name="panel_tab_canvas">キャンバス</string>

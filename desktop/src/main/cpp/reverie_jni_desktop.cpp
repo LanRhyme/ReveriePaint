@@ -462,6 +462,26 @@ JNIEXPORT jbyteArray BRIDGE(adjustmentPreview)(JNIEnv *env, jobject, jint width,
     });
 }
 
+JNIEXPORT jbyteArray BRIDGE(pixelFilterPreview)(JNIEnv *env, jobject, jint width, jint height,
+                                                jint index, jint value, jboolean original, jintArray data)
+{
+    PixelFilter plan;
+    plan.config.argument = Pixel(value);
+    plan.original = original != JNI_FALSE;
+    if (!edit([&] { return readMapping(env, data, plan.config.mapping); })) return nullptr;
+    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderPixelFilterRow(area, plan, index, width, height, y, row);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(filterPixels)(JNIEnv *env, jobject, jint index, jint value, jintArray data)
+{
+    return edit([&] {
+        Mapping mapping;
+        return readMapping(env, data, mapping) && g_core.applyPixelFilter(index, Pixel(value), mapping);
+    });
+}
+
 JNIEXPORT jbyteArray BRIDGE(renderTonePreview)(JNIEnv *env, jobject, jint width, jint height, jintArray table,
                                               jboolean luminance, jint opacity)
 {

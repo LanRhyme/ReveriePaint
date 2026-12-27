@@ -199,6 +199,13 @@ struct LayerArea {
     std::array<std::vector<Pixel>, MaxDepth + 1> clips;
 };
 
+// Per-request parameters and optional neighborhood samples, never part of document history.
+struct PixelFilter {
+    Layer config;
+    std::vector<Pixel> samples;
+    bool original = false;
+};
+
 class DesktopRaster {
 public:
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
@@ -235,6 +242,9 @@ public:
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
     bool filterLayer(int filter);
+    bool renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int index, int width, int height,
+                              int y, uint8_t *out) const;
+    bool applyPixelFilter(int index, Pixel value, const Mapping &mapping);
     bool renderTonePreviewRow(LayerArea &area, int width, int height, int y, const ToneTable &tone, uint8_t *out) const;
     bool applyTone(const ToneTable &tone);
     bool renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
@@ -366,6 +376,7 @@ private:
     void clearDocument();
     bool editable() const;
     bool changeMask(int index, NodeAction action, int value);
+    bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;
     bool canInsertLayer() const;
     bool flattenGroup(int index);
     void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection);

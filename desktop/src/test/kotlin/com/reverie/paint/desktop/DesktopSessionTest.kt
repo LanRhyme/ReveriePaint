@@ -642,6 +642,60 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun directFilterPreviewIsCancelableAndRejectsAStaleCommit() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color.Red
+            down(3f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        val plan = PixelFilterPlan(LayerAdjustment.Invert.encode())
+        val original = state.document
+        fun open(): DesktopEditPreview<PixelFilterPreview> {
+            event { controller.execute(Command.Filters) }
+            waitForIo()
+            return assertIs<Modal.PixelFilter>(controller.modal).preview
+        }
+        val canceled = open()
+        event {
+            canceled.request(PixelFilterPreview(plan))
+            controller.modal = null
+        }
+        val preview = open()
+        assertNull(canceled.image)
+        event { preview.request(PixelFilterPreview(plan)) }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            var ready = false
+            event { ready = !preview.rendering || session.error != null }
+            if (ready) break
+            Thread.sleep(5)
+        }
+        assertNull(session.error)
+        assertEquals(original, state.document)
+        assertEquals(Color.Cyan.toArgb(), assertNotNull(preview.image).toPixelMap()[3, 4].toArgb())
+        assertEquals(Color.Red.toArgb(), pixel(3, 4))
+        event {
+            controller.modal = null
+            session.applyPixelFilter(preview.original, plan)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+        assertEquals(1, state.document.layers.size)
+        event { session.applyPixelFilter(original, plan) }
+        waitForIo()
+        assertNotNull(session.error)
+        event { session.error = null }
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(3, 4))
+        edit { command(Command.Redo) }
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+    }
+
+    @Test
     fun filterLayerPreviewAndCommitUseTheSameSettledDocument() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()

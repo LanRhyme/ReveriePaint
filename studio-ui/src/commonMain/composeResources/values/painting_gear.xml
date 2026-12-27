@@ -29,7 +29,7 @@
     <string name="export_select_format">Select Export Format</string>
     <string name="export_static_image">Static Image</string>
     <string name="export_to_file_format">Export %1$s File (Choose location)</string>
-    <string name="gear_adjust_color">Adjust color</string>
+    <string name="canvas_action_filters">Filters</string>
     <string name="gear_jvm_heap">JVM heap</string>
     <string name="gear_psd_layers">Preserves layers and supported blend modes</string>
     <string name="panel_tab_canvas">Canvas</string>

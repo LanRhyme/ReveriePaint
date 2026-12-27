@@ -44,6 +44,7 @@ private enum class LayerPage { List, Details, Blend, Filters }
 
 private val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
 private val portableFilters = desktopFilters.filterValues { !it.requiresQt }
+internal val StudioState.supportedFilters get() = if (kritaAvailable) desktopFilters else portableFilters
 
 @Composable
 internal fun StudioDocument.defaultGroupName(): String {
@@ -140,12 +141,12 @@ internal fun StudioLayerPanel(
     if (page == LayerPage.Filters && filter != null) {
         val prefix = stringResource(Res.string.layer_tag_filter_prefix)
         PaintingFilterLibrary(
-            available = if (state.kritaAvailable) desktopFilters.keys else portableFilters.keys,
+            available = state.supportedFilters.keys,
             onBack = { page = LayerPage.List },
             onSelectFilter = { id, name ->
                 if (canInsert) {
                     val action = if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment
-                    val preset = desktopFilters.getValue(id)
+                    val preset = state.supportedFilters.getValue(id)
                     filter(
                         LayerEdit.Node(active, action, preset.encode(), prefix + name, LayerMapping.defaultFor(preset)),
                     )
@@ -544,6 +545,11 @@ private fun StudioLayerDetails(
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )
+        if (layer.node.paint) {
+            val available = state.available(Command.Filters)
+            PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
+        }
+        StudioInnerDivider()
         PaintingLayerOpacity(
             title, opacity / 255f, { opacity = (it * 255).roundToInt() },
             { apply(opacity); opacity = layer.opacity }, enabled,

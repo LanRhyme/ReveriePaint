@@ -256,6 +256,23 @@ object ReverieCoreBridge {
         return adjustmentPreview(width, height, index, action, value, original, mapping?.packet())
     }
 
+    /** Direct edits target only the active paint plane. Neither preview nor comparison mutates history. */
+    fun renderPixelFilterPreview(
+        width: Int, height: Int, index: Int, value: Int, original: Boolean = false, mapping: LayerMapping? = null,
+    ): ByteArray? {
+        if (mapping != null && mapping.filter.encode() != value) return null
+        return pixelFilterPreview(width, height, index, value, original, mapping?.packet())
+    }
+
+    fun applyPixelFilter(index: Int, value: Int, mapping: LayerMapping? = null): Boolean =
+        (mapping == null || mapping.filter.encode() == value) && filterPixels(index, value, mapping?.packet())
+
+    private external fun pixelFilterPreview(
+        width: Int, height: Int, index: Int, value: Int, original: Boolean, mapping: IntArray?,
+    ): ByteArray?
+
+    private external fun filterPixels(index: Int, value: Int, mapping: IntArray?): Boolean
+
     private external fun adjustmentPreview(
         width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean, mapping: IntArray?,
     ): ByteArray?

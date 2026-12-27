@@ -106,21 +106,37 @@ fun PaintingLayerHeading(title: String, back: String, onBack: () -> Unit) {
 
 @Composable
 fun PaintingLayerBlendRow(title: String, mode: String, editable: Boolean, onClick: () -> Unit) {
+    PaintingLayerPickerRow(painterResource(Res.drawable.ic_layerstack), title, mode, editable, true, onClick)
+}
+
+@Composable
+fun PaintingLayerFiltersRow(editable: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    PaintingLayerPickerRow(
+        painterResource(Res.drawable.ic_sliders), stringResource(Res.string.layer_filters_and_color),
+        null, editable, enabled, onClick,
+    )
+}
+
+@Composable
+private fun PaintingLayerPickerRow(
+    icon: Painter, title: String, mode: String?, editable: Boolean, enabled: Boolean, onClick: () -> Unit,
+) {
     val colors = RevoTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
-            painterResource(Res.drawable.ic_layerstack), null, Modifier.size(18.dp),
+            icon, null, Modifier.size(18.dp),
             if (editable) colors.icon else colors.subText.copy(alpha = .45f),
         )
         Text(
             title, Modifier.weight(1f), if (editable) colors.text else colors.subText.copy(alpha = .55f),
             fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        Text(mode, color = colors.subText, fontSize = 13.sp)
+        if (mode != null) Text(mode, color = colors.subText, fontSize = 13.sp)
         Icon(painterResource(Res.drawable.ic_chevron), null, Modifier.size(16.dp), colors.subText)
     }
 }
