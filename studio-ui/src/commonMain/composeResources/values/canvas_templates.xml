@@ -51,6 +51,6 @@
     <string name="template_category_comics">Comics</string>
     <string name="template_category_paper">Paper</string>
     <string name="template_category_illustration">Illustration</string>
-    <string name="template_desktop_empty">Import a .revp, .ora, .psd, PNG or JPEG file, or choose Save as Template in the File menu while painting.</string>
+    <string name="template_desktop_empty">Import .revp, .ora, .psd, PNG, JPEG, or a WebP or TIFF exported by the desktop app. You can also choose Save as Template in the File menu while painting.</string>
     <string name="template_export_folder">Export to Folder</string>
 </resources>

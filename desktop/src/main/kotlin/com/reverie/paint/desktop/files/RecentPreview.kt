@@ -22,7 +22,7 @@ internal data class RecentPreview(
 private const val PREVIEW_EDGE = 384
 private const val EMBEDDED_EDGE = 2048
 private const val EMBEDDED_BYTES = 4 * 1024 * 1024
-private const val RASTER_BYTES = 80L * 1024 * 1024
+internal const val RASTER_BYTES = 80L * 1024 * 1024
 
 /** Read on an I/O worker. Dimensions are those of the oriented document, never those of the thumbnail. */
 internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): RecentPreview? = previewOrNull {
@@ -30,9 +30,14 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
     val ext = file.extension.lowercase()
     when (ext) {
         "psd" -> psdDimensions(file)
-        in DocumentFiles.imageExtensions -> {
+        in DocumentFiles.documentImageExtensions -> {
             if (file.length() > RASTER_BYTES) return@previewOrNull null
-            FileImageInputStream(file).use { it.samplePreview(png = ext == "png", metadataOnly = metadataOnly) }
+            if (ext in DocumentFiles.imageExtensions) {
+                FileImageInputStream(file).use { it.samplePreview(png = ext == "png", metadataOnly = metadataOnly) }
+            } else {
+                val flat = readFlatExport(file, if (metadataOnly) null else PREVIEW_EDGE)
+                RecentPreview(flat.image?.toComposeImageBitmap(), flat.width, flat.height, 1, dpi = flat.dpi)
+            }
         }
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: return@previewOrNull null

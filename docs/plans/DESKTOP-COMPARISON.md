@@ -21,7 +21,7 @@
 | 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径 | 桌面画集为虚拟组织，移除只改索引。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | 拖入画集并设封面，改名重启后检查封面，移除后确认原文件仍在 |
 | 画廊批量操作 | A ui/home/HomePage 的 onShare、core/PaintViewModelProjects.shareProjectFiles，S home/GalleryPage、GalleryFolderActions | GallerySelectionActions。全选、滑选、移动、建立副本、移除 | Android 分享选中的原文件。桌面用「复制文件」把原文件列表交给系统剪贴板。画集不参与，校验失败时保留选择 | 选两项跨目录复制，核对文件管理器粘贴、混选画集提示、过期文件和剪贴板不可用 |
 | 新建与尺寸 | A ui/create/CreatePage，D DesktopHome.CreateProjectPage，S create/CanvasCreationPage | CanvasCreateHeader、CanvasCreationTabs、CanvasCreationBody、CanvasDimensionsCard、纸张预览、单位与 DPI、方向切换、存取预设及大图提醒 | 桌面普通画布边长至多 8192，总像素不超过 16,777,216，可存 64 个预设。窄窗下按钮可从自定义回预设，Esc 逐级关闭数字输入、预设弹窗或模板操作，再返回上一级 | 调整尺寸，依次用 Esc 关输入浮窗、回预设、退出。保存及删除预设弹窗分别取消 |
-| 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。桌面另有透明底。动画直接打开时间轴 | Android 可选无限画布和协作建房。桌面图像入口限 PNG/JPEG，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
+| 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。桌面另有透明底。动画直接打开时间轴 | Android 可选无限画布和协作建房。桌面支持 PNG、JPEG 和桌面版导出的 WebP、TIFF，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
 | 模板 | A ui/create/TemplateComponents，S create/TemplateBrowser，D DesktopTemplates、DesktopTemplateStore | 搜索、分类、批量选择与编辑、导入、按模板创建，另可从画布保存模板 | Android 走系统分享。桌面导出到所选目录，使用自身模板库和可读取格式 | 建分类、筛选后批量移动、改名、打开模板和导出，核对模板与原文件各自不变 |
 
 ## 三种布局、面板和工具
@@ -74,12 +74,12 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 
 | 场景 | Android 行为 | 桌面实际路径与差异 | 回归入口与建议验证 |
 |---|---|---|---|
-| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
-| 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
+| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、桌面版导出的 WebP、TIFF 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
+| 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
 | 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。可写 ORA 与有限 REVP，组、蒙版等结构需 ORA。已有目标检查作者、清单和图层。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest。给 REVP 加组后另存 ORA，重开核对结构。并测外部修改 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。意外退出的副本可恢复成独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
-| 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP、TIFF 未列入桌面图像打开格式 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
+| 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP 读回仅支持单块 VP8L，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 

@@ -33,7 +33,7 @@ class ImageDpiTest {
     private fun load(data: ByteArray, png: Boolean): Int? {
         val file = File(directory, if (png) "像素图.png" else "照片.jpg")
         file.writeBytes(data)
-        return importImage(file, png)
+        return importImage(file)
     }
 
     private fun ByteArray.dpi(png: Boolean): Int? = MemoryCacheImageInputStream(inputStream()).use { input ->

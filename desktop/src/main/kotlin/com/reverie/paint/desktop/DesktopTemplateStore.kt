@@ -115,7 +115,8 @@ internal class DesktopTemplateStore(directory: File) {
         Files.createFile(stored.toPath())
         try {
             write(stored)
-            val preview = readRecentPreview(stored, metadataOnly = true) ?: fail(FileError.DAMAGED)
+            // A plausible VP8L header alone cannot validate the compressed image being added to the library.
+            val preview = readRecentPreview(stored, metadataOnly = extension != "webp") ?: fail(FileError.DAMAGED)
             checkCanvas(preview.width, preview.height, preview.layers ?: 1)
             val template = CanvasTemplate(
                 id, details.name, details.category, stored.path, width = preview.width, height = preview.height,

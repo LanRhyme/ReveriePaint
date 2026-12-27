@@ -599,7 +599,8 @@ internal class DesktopController(
         val extensions = when {
             command == Command.Recovery -> listOf("ora")
             command == Command.Animation -> listOf("gif", "zip")
-            reference || layer -> DocumentFiles.imageExtensions
+            reference -> DocumentFiles.imageExtensions
+            layer -> DocumentFiles.documentImageExtensions
             open -> DocumentFiles.openExtensions
             export -> {
                 val layered = state.document.canExportPsd(state.savedSelections.items.isNotEmpty())

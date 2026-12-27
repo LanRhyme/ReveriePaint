@@ -18,7 +18,9 @@ class DesktopGearTest {
         assertEquals(listOf("tiff", "tif"), exportExtensions(flat, "tiff"))
         assertEquals(listOf("tiff", "tif"), exportExtensions(flat, "tif"))
         assertTrue(exportExtensions(flat, "psd").isEmpty())
-        assertTrue(DocumentFiles.openExtensions.none { it == "webp" || it == "tiff" || it == "tif" })
+        assertTrue(DocumentFiles.openExtensions.containsAll(flat))
+        assertTrue(DocumentFiles.documentImageExtensions.containsAll(flat))
+        assertEquals(listOf("png", "jpg", "jpeg"), DocumentFiles.imageExtensions)
         assertTrue(exportExtensions(formats, "unknown").isEmpty())
     }
 }

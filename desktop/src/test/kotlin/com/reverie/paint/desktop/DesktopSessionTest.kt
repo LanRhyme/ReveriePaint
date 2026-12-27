@@ -2543,6 +2543,58 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun flatExportsOpenAsIndependentWorksAndImportAsUndoableLayers() {
+        for (extension in listOf("tif", "webp")) {
+            event { session.create(120, 80, transparent = true, dpi = 600) }
+            waitForIo()
+            edit { down(33f, 31f, 1f, StudioTool.Brush); up() }
+            val color = pixel(33, 31)
+            assertNotEquals(0, color)
+            val file = directory.resolve("source.$extension")
+            event { session.save(file, export = true) }
+            waitForIo()
+            assertNull(session.error)
+            val bytes = file.readBytes()
+            for (independent in listOf(false, true)) {
+                event { session.open(file, asTemplate = independent) }
+                waitForIo()
+                assertNull(session.error)
+                assertEquals(file.takeUnless { independent }, session.source)
+                assertNull(session.target)
+                assertEquals(independent, state.document.modified)
+                assertFalse(state.document.canUndo)
+                assertEquals(color, pixel(33, 31))
+                event { controller.execute(Command.Properties) }
+                waitForIo()
+                val metadata = assertIs<Modal.Properties>(controller.modal).metadata
+                assertEquals(if (extension == "tif") 600 else 300, metadata.dpi)
+                event {
+                    controller.modal = null
+                    session.save(file, export = true)
+                }
+                waitForIo()
+                assertNotNull(session.error)
+                assertContentEquals(bytes, file.readBytes())
+                event { session.error = null }
+            }
+            event { session.create(120, 80, transparent = true) }
+            waitForIo()
+            val project = directory.resolve("layers-$extension.ora")
+            event { session.save(project) }
+            waitForIo()
+            event { session.importLayer(file, fit = true) }
+            waitForIo()
+            assertNull(session.error)
+            assertEquals(project, session.target)
+            assertEquals("source", state.document.current?.name)
+            assertEquals(color, pixel(33, 31))
+            edit { controller.execute(Command.Undo) }
+            assertFalse(state.document.modified)
+            assertEquals(0, pixel(33, 31))
+        }
+    }
+
+    @Test
     fun importedImageDoesNotBecomeASaveOrExportDestination() {
         val png = File(directory, "source.png")
         event { session.save(png, export = true) }

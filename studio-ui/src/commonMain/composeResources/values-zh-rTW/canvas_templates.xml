@@ -48,6 +48,6 @@
     <string name="template_category_comics">漫畫</string>
     <string name="template_category_paper">紙紋</string>
     <string name="template_category_illustration">插畫</string>
-    <string name="template_desktop_empty">可匯入 .revp、.ora、.psd、PNG 或 JPEG 檔案，或在繪畫時透過檔案選單將目前畫布存為範本</string>
+    <string name="template_desktop_empty">可匯入 .revp、.ora、.psd、PNG、JPEG 以及桌面版匯出的 WebP、TIFF 檔案，或在繪畫時透過檔案選單將目前畫布存為範本</string>
     <string name="template_export_folder">匯出到資料夾</string>
 </resources>

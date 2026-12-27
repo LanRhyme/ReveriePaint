@@ -21,8 +21,17 @@ import javax.imageio.stream.MemoryCacheImageOutputStream
 import kotlin.math.roundToInt
 
 /** A missing physical resolution leaves the host's document DPI default in effect. */
-internal fun importImage(file: File, png: Boolean): Int? {
-    val (image, dpi) = decodeRaster(file, png, Core.MAX_SIDE, withDpi = true)
+internal fun readDocumentImage(file: File, withDpi: Boolean = false): Pair<BufferedImage, Int?> {
+    val extension = file.extension.lowercase()
+    if (extension in DocumentFiles.imageExtensions) {
+        return decodeRaster(file, extension == "png", Core.MAX_SIDE, withDpi)
+    }
+    val decoded = readFlatExport(file, Core.MAX_SIDE)
+    return checkNotNull(decoded.image) to decoded.dpi
+}
+
+internal fun importImage(file: File): Int? {
+    val (image, dpi) = readDocumentImage(file, withDpi = true)
     val layer = LayerInfo(0, file.nameWithoutExtension, true, 255)
     val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
     transfer(Core.replaceDocument(image.width, image.height, listOf(layer), arrayOf(pixels), 0))
@@ -32,11 +41,11 @@ internal fun importImage(file: File, png: Boolean): Int? {
 /** Inserts a flat image above the active layer in a single undoable edit. The save target never changes. */
 internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAGED) {
     val extension = file.extension.lowercase()
-    if (extension !in DocumentFiles.imageExtensions) fail(FileError.EXTENSION)
+    if (extension !in DocumentFiles.documentImageExtensions) fail(FileError.EXTENSION)
     checkFileSize(file)
     val info = Core.info()
     if (!archiveCodec.limits.fits(info.width, info.height, info.planeCount + 1)) fail(FileError.LIMIT)
-    val source = readRaster(file, png = extension == "png")
+    val source = readDocumentImage(file).first
     val image = if (fit) source.fittedTo(info.width, info.height) else source
     val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
     val x = (info.width - image.width) / 2
