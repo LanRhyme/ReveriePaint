@@ -59,6 +59,9 @@ class DesktopSettingsBackupTest {
             appearance.canvasDisplay = appearance.canvasDisplay.copy(grid = false, sizeDp = 36)
             applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true))
             shortcuts = shortcuts.assign(Command.Save, 1, "Ctrl+F8")
+            speedPressure = true
+            speedPressureInfluence = .85f
+            pressureSmoothing = .65f
             pressureCurve.edit(listOf(Offset.Zero, Offset(.4f, .7f), Offset(1f, 1f)))
             assertTrue(palettes.create("夏🌻", listOf("#414243")))
             authorProfiles = authorProfiles.update(AuthorProfile(name = "PrivateIdentity"))
@@ -86,6 +89,8 @@ class DesktopSettingsBackupTest {
         assertEquals(16, state.autoSaveMaxSnapshots)
         assertEquals(RenderScheduleMode.POWER_SAVER, state.renderScheduleMode)
         assertEquals(0, state.pressureCurve.preset)
+        assertFalse(state.speedPressure)
+        assertEquals(0f, state.pressureSmoothing)
         assertTrue(state.palettes.users.isEmpty())
         assertEquals("A4", prefs.canvasPresets.single().name)
 
@@ -111,6 +116,9 @@ class DesktopSettingsBackupTest {
         assertTrue(restored.layerHeaderInheritAlpha)
         assertEquals(paper.copy(isCustom = true), reopened.canvasPresets.single())
         assertEquals(original.pressureCurve.points, restored.pressureCurve.points)
+        assertTrue(restored.speedPressure)
+        assertEquals(original.speedPressureInfluence, restored.speedPressureInfluence)
+        assertEquals(original.pressureSmoothing, restored.pressureSmoothing)
         assertEquals(Command.Save, restored.shortcuts.owner("Ctrl+F8"))
         assertEquals(state.palettes.users, restored.palettes.users)
     }

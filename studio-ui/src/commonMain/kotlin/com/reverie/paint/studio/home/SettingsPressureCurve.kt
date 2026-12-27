@@ -56,6 +56,7 @@ fun GlobalPressureCurveSettings(
     onSelectPreset: (Int) -> Unit,
     onPointsChanged: (List<Offset>) -> Unit,
     gridColor: Color = RevoTheme.colors.hairline,
+    test: PressureTestSettings? = null,
 ) {
     var showHelp by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
@@ -70,6 +71,7 @@ fun GlobalPressureCurveSettings(
         PressureCurveDetailDialog(
             points = points, presetIndex = presetIndex, onPointsChanged = onPointsChanged,
             onSelectPreset = onSelectPreset, onDismiss = { showEditor = false }, gridColor = gridColor,
+            test = test,
         )
     }
 }

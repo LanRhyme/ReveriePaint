@@ -11,10 +11,7 @@ import kotlin.math.hypot
  */
 internal class StrokeSamples {
     private val filter = StrokeSmoothingSession()
-    private val speed = SpeedPressureSimulator()
-    private var influence = 0.0
-    private var lastX = 0f
-    private var lastY = 0f
+    private val input = StrokePressureInput()
     private var curve: List<Offset>? = null
     private var brushPressure: BrushPressure? = null
     private var pressureStrength = 0f
@@ -23,7 +20,6 @@ internal class StrokeSamples {
     private var zoom = 1.0
     private var rawX = 0f
     private var rawY = 0f
-    private var previousTime = 0L
     private var deltaX = 0f
     private var deltaY = 0f
     private var taperLength = 0f
@@ -55,35 +51,21 @@ internal class StrokeSamples {
         this.pressureStrength = pressureStrength
         this.zoom = zoom.toDouble()
         scale = zoom / density
-        influence = if (speedInfluence in .05f..1f) speedInfluence.toDouble() else 0.0
-        lastX = x
-        lastY = y
-        pressure = if (influence == 0.0) p.toDouble() else {
-            (p * speed.beginStroke(influence, time)).coerceIn(.02, 1.0)
-        }
-        pressure = mapPressure(pressure)
+        pressure = mapPressure(input.begin(x, y, p, time, scale, speedInfluence))
         filter.activeSmoothing = settings
         deltaX = 0f
         deltaY = 0f
         taperLength = if (taper in 0f..1f && diameter in 1f..512f) diameter * taper * .75f else 0f
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
-        previousTime = time
         filter.beginStrokeSmoothing(rawX, rawY, pressure, 0.0, 0.0, 0.0, time)
     }
 
     fun sample(x: Float, y: Float, p: Float, time: Long): Boolean {
-        val dt = if (previousTime > 0 && time > previousTime) (time - previousTime).coerceAtMost(100L) else 4L
-        previousTime = time
         // Measure screen distance before pixel-centering. Freeze zoom and density at press.
-        val input = if (influence == 0.0) p.toDouble() else {
-            val pixels = hypot((x - lastX).toDouble(), (y - lastY).toDouble())
-            lastX = x
-            lastY = y
-            val dp = if (scale > .0005f) pixels * scale else pixels
-            (p * speed.onMove(dp, time, influence)).coerceIn(.02, 1.0)
-        }
-        pressure = PressureSmoothingMath.step(pressure, mapPressure(input), pressureStrength, dt)
+        val raw = input.sample(x, y, p, time)
+        val dt = input.deltaMs
+        pressure = PressureSmoothingMath.step(pressure, mapPressure(raw), pressureStrength, dt)
         val nextX = if (pixel) StrokeFilters.center(x) else x
         val nextY = if (pixel) StrokeFilters.center(y) else y
         deltaX = nextX - rawX

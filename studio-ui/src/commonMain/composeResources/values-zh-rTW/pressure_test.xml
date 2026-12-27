@@ -1,0 +1,5 @@
+<resources>
+    <string name="pressure_test_simulation_on">試筆區和畫布都會依速度模擬感壓，運筆越快壓力越輕。試筆區也會套用感壓平滑</string>
+    <string name="pressure_test_simulation_off">滑鼠輸入固定為 100%。開啟後，試筆區和畫布都會依運筆速度模擬感壓</string>
+    <string name="pressure_test_simulated_output">模擬 %1$d%% → 輸出 %2$d%%</string>
+</resources>

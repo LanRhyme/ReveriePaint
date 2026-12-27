@@ -300,6 +300,7 @@ private fun desktopSearchRows(
     add(STYLUS, Res.string.settings_eyedropper_offset_title, Res.string.settings_eyedropper_offset_desc, cursor)
     val response = Res.string.stylus_curve_title
     add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc, response)
+    add(STYLUS, Res.string.stylus_curve_edit_btn, Res.string.stylus_curve_editor_hint, Res.string.stylus_curve_mapping)
     add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc, response)
     add(AUTHOR, Res.string.author_switch_title, Res.string.author_switch_summary, Res.string.author_category_enable)
     val info = Res.string.author_category_info
@@ -540,7 +541,12 @@ private fun InputPreferences(state: StudioState) {
     )
     PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it }) {
         val curve = state.pressureCurve
-        GlobalPressureCurveSettings(curve.points, curve.preset, curve::select, curve::edit)
+        GlobalPressureCurveSettings(
+            curve.points, curve.preset, curve::select, curve::edit,
+            test = PressureTestSettings(state.speedPressure, state.speedPressureInfluence, state.pressureSmoothing) {
+                state.speedPressure = it
+            },
+        )
     }
     with(state.appearance) {
         CursorSettings(

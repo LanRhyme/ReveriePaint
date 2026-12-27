@@ -25,6 +25,10 @@ import com.reverie.paint.studio.home.canvasBackdrop
 import com.reverie.paint.studio.home.rememberCanvasGrid
 import top.reverienook.revo.ui.RevoTheme
 
+/** AWT mouse events have no pressure channel, even if their placeholder pressure varies. */
+internal fun PointerInputChange.canvasPressure(): Float =
+    if (type == PointerType.Mouse) 1f else pressure.takeIf { it.isFinite() }?.coerceIn(.01f, 1f) ?: 1f
+
 /** A tile includes a one-pixel sampling border at interior edges for smooth fractional zoom. */
 class DisplayTile(
     val bitmap: ImageBitmap,
@@ -274,8 +278,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         continue
                     }
                     if (change.pressed) {
-                        pressure = if (change.type == PointerType.Mouse) 1f else change.pressure
-                            .takeIf { it.isFinite() }?.coerceIn(.01f, 1f) ?: 1f
+                        pressure = change.canvasPressure()
                     }
                     if (change.changedToDown()) {
                         pointer = change.id

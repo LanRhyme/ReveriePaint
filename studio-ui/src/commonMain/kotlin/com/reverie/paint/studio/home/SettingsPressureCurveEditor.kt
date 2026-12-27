@@ -27,11 +27,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,8 +60,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.reverie.paint.model.PressureCurveMath
+import com.reverie.paint.studio.canvasPressure
 import com.reverie.paint.studio.resources.*
 import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoSettingGroup
+import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.revoDialogSurface
@@ -272,6 +277,7 @@ internal fun PressureCurveDetailDialog(
     onSelectPreset: (Int) -> Unit,
     onDismiss: () -> Unit,
     gridColor: Color,
+    test: PressureTestSettings?,
 ) {
     val colors = RevoTheme.colors
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -388,7 +394,7 @@ internal fun PressureCurveDetailDialog(
                                 PressureCurveEditor(points, onPointsChanged, gridColor)
                             }
                             Box(modifier = Modifier.weight(1f).aspectRatio(1.15f)) {
-                                StylusTestStrokeCanvas(curvePoints = points, modifier = Modifier.fillMaxSize())
+                                StylusTestStrokeCanvas(points, test, Modifier.fillMaxSize())
                             }
                         }
                     } else {
@@ -400,7 +406,7 @@ internal fun PressureCurveDetailDialog(
                                 PressureCurveEditor(points, onPointsChanged, gridColor)
                             }
                             Box(modifier = Modifier.fillMaxWidth().height(140.dp)) {
-                                StylusTestStrokeCanvas(curvePoints = points, modifier = Modifier.fillMaxSize())
+                                StylusTestStrokeCanvas(points, test, Modifier.fillMaxSize())
                             }
                         }
                     }
@@ -415,6 +421,22 @@ internal fun PressureCurveDetailDialog(
                 )
 
                 Spacer(Modifier.height(14.dp))
+
+                if (test != null) {
+                    RevoSettingGroup {
+                        item(key = Res.string.setting_speed_simulated_pressure_title) {
+                            RevoSettingSwitch(
+                                title = stringResource(Res.string.setting_speed_simulated_pressure_title),
+                                icon = { Icon(Icons.Rounded.Speed, null) },
+                                summary = stringResource(
+                                    if (test.enabled) Res.string.pressure_test_simulation_on
+                                    else Res.string.pressure_test_simulation_off,
+                                ),
+                                checked = test.enabled, onCheckedChange = test.onEnabled,
+                            )
+                        }
+                    }
+                }
 
                 // 底部操作栏
                 Row(
@@ -434,49 +456,16 @@ internal fun PressureCurveDetailDialog(
     }
 }
 
-/** Keep recent test marks in bounded primitive buffers. Dragging the curve remaps existing ink. */
-private class PressureTestInk {
-    private val capacity = 8192
-    private val coordinates = FloatArray(capacity * 3)
-    private val starts = BooleanArray(capacity)
-    private var total by mutableLongStateOf(0L)
-    private var oldest = 0
-    val size get() = minOf(total, capacity.toLong()).toInt()
-
-    fun clear() {
-        oldest = 0
-        total = 0L
-    }
-
-    fun add(point: Offset, pressure: Float, start: Boolean) {
-        if (!point.x.isFinite() || !point.y.isFinite()) return
-        val slot = (total % capacity).toInt()
-        starts[slot] = start
-        coordinates[slot * 3] = point.x
-        coordinates[slot * 3 + 1] = point.y
-        coordinates[slot * 3 + 2] = pressure
-        total++
-        if (total > capacity) oldest = (slot + 1) % capacity
-    }
-
-    private fun slot(index: Int) = (oldest + index) % capacity
-    fun startsStroke(index: Int) = index == 0 || starts[slot(index)]
-    fun pressure(index: Int) = coordinates[slot(index) * 3 + 2]
-    fun position(index: Int): Offset {
-        val at = slot(index) * 3
-        return Offset(coordinates[at], coordinates[at + 1])
-    }
-}
-
 @Composable
 private fun StylusTestStrokeCanvas(
     curvePoints: List<Offset>,
+    test: PressureTestSettings?,
     modifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
-    val ink = remember { PressureTestInk() }
-    var currentRawPressure by remember { mutableFloatStateOf(0f) }
-    val currentMappedPressure = evaluateSpline(curvePoints, currentRawPressure)
+    val desktop = test != null
+    val ink = remember(desktop) { PressureTestInk(desktop) }
+    if (test != null) ink.project(curvePoints, test, LocalDensity.current.density)
 
     val padShape = RoundedCornerShape(RevoTheme.corners.md)
     Box(
@@ -488,15 +477,19 @@ private fun StylusTestStrokeCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(ink) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var change = down
                         while (change.pressed) {
                             change.consume()
-                            val raw = change.pressure
-                            currentRawPressure = if (raw.isFinite() && raw > 0f) raw.coerceAtMost(1f) else .5f
-                            ink.add(change.position, currentRawPressure, start = change === down)
+                            val start = change === down
+                            if (!desktop || start || change.position != change.previousPosition) {
+                                val raw = change.pressure
+                                val pressure = if (desktop) change.canvasPressure()
+                                else if (raw.isFinite() && raw > 0f) raw.coerceAtMost(1f) else .5f
+                                ink.add(change.position, pressure, start, change.uptimeMillis)
+                            }
                             change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         }
                     }
@@ -506,15 +499,17 @@ private fun StylusTestStrokeCanvas(
             for (index in 0 until count) {
                 if (ink.startsStroke(index)) {
                     if (index == count - 1 || ink.startsStroke(index + 1)) {
-                        val mapped = evaluateSpline(curvePoints, ink.pressure(index))
+                        val mapped = if (test != null) ink.output(index)
+                        else evaluateSpline(curvePoints, ink.input(index))
                         drawCircle(colors.text, 2.dp.toPx() + mapped * 10.dp.toPx(), ink.position(index))
                     }
                 } else {
-                    val raw = (ink.pressure(index - 1) + ink.pressure(index)) * .5f
+                    val mapped = if (test != null) (ink.output(index - 1) + ink.output(index)) * .5f
+                    else evaluateSpline(curvePoints, (ink.input(index - 1) + ink.input(index)) * .5f)
                     drawLine(
                         color = colors.text,
                         start = ink.position(index - 1), end = ink.position(index),
-                        strokeWidth = 1.5.dp.toPx() + evaluateSpline(curvePoints, raw) * 16.dp.toPx(),
+                        strokeWidth = 1.5.dp.toPx() + mapped * 16.dp.toPx(),
                         cap = StrokeCap.Round,
                     )
                 }
@@ -537,7 +532,11 @@ private fun StylusTestStrokeCanvas(
         }
 
         // 左上角压感实时数值读数胶囊
-        if (currentRawPressure > 0f) {
+        if (ink.size > 0) {
+            val last = ink.size - 1
+            val currentRawPressure = ink.input(last)
+            val currentMappedPressure = if (desktop) ink.output(last)
+            else evaluateSpline(curvePoints, currentRawPressure)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -548,10 +547,11 @@ private fun StylusTestStrokeCanvas(
             ) {
                 Text(
                     text = stringResource(
-                        Res.string.stylus_curve_input_output,
+                        if (test?.enabled == true) Res.string.pressure_test_simulated_output
+                        else Res.string.stylus_curve_input_output,
                         (currentRawPressure * 100).toInt(),
                         (currentMappedPressure * 100).toInt(),
-                    ),
+                    ).replace("%%", "%"),
                     color = colors.accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
@@ -568,10 +568,7 @@ private fun StylusTestStrokeCanvas(
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(colors.panel.copy(alpha = 0.85f))
-                    .clickable {
-                        ink.clear()
-                        currentRawPressure = 0f
-                    },
+                    .clickable { ink.clear() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
