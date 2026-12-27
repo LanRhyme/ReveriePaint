@@ -14,7 +14,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -104,6 +106,8 @@ fun SettingsShell(
     val motion = RevoTheme.motion
     val colors = RevoTheme.colors
     var query by remember { mutableStateOf("") }
+    // A narrow window removes the directory while a detail page is visible.
+    val directoryScroll = rememberScrollState()
     val back = {
         when {
             query.isNotEmpty() -> query = ""
@@ -116,6 +120,7 @@ fun SettingsShell(
     @Composable
     fun Directory() {
         SettingsMainPage(
+            scroll = directoryScroll,
             selection = selection, query = query, onQueryChange = { query = it }, pages = pages,
             selectedSubPage = page.takeIf { twoPane }, version = version, summaryFor = summaryFor,
             onExit = onExit.takeIf { showExit }, inputGuard = inputGuard, searchRows = searchRows,
@@ -187,6 +192,7 @@ fun SettingsShell(
 
 @Composable
 private fun SettingsMainPage(
+    scroll: ScrollState,
     selection: SettingsSelection,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -202,6 +208,7 @@ private fun SettingsMainPage(
     val colors = RevoTheme.colors
     val motion = RevoTheme.motion
     RevoSettingsScrollContainer(
+        scrollState = scroll,
         horizontalAlignment = Alignment.CenterHorizontally,
         showScrollIndicator = selectedSubPage == null,
     ) {

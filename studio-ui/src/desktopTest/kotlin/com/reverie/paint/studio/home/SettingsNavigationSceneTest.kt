@@ -74,6 +74,17 @@ class SettingsNavigationSceneTest {
             }
             try {
                 render()
+                if (width == 480) {
+                    fun directory() = assertNotNull(find { SemanticsProperties.VerticalScrollAxisRange in it.config })
+                    assertTrue(directory().config[SemanticsActions.ScrollBy].action!!.invoke(0f, 5000f))
+                    repeat(3) { render() }
+                    val offset = directory().config[SemanticsProperties.VerticalScrollAxisRange].value()
+                    assertTrue(offset > 100f)
+                    click(Res.string.settings_author_profile)
+                    back!!()
+                    render()
+                    assertEquals(offset, directory().config[SemanticsProperties.VerticalScrollAxisRange].value())
+                }
                 search(Res.string.settings_auto_save_max_snapshots)
                 if (width == 480) { back!!(); render() }
                 search(Res.string.settings_render_schedule_mode)
