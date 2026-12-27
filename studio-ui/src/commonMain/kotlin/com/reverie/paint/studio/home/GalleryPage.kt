@@ -55,6 +55,33 @@ internal fun galleryEntries(artworks: List<HomeArtwork>, query: String, sort: St
         .toList()
 }
 
+/** Keep the range anchor by key. The order can change as artworks arrive or the gallery is sorted. */
+internal data class GallerySelection(
+    val keys: Set<String> = emptySet(),
+    private val anchor: String? = null,
+) {
+    fun visibleIn(visible: Set<String>): GallerySelection {
+        if (visible.containsAll(keys)) return this
+        return GallerySelection(keys.intersect(visible), anchor?.takeIf { it in visible })
+    }
+
+    fun toggle(key: String): GallerySelection = if (key in keys) {
+        GallerySelection(keys - key, anchor?.takeUnless { it == key })
+    } else {
+        GallerySelection(keys + key, key)
+    }
+
+    fun range(entries: List<GalleryEntry>, target: String, additive: Boolean): GallerySelection {
+        val end = entries.indexOfFirst { it.artwork.key == target }
+        if (end < 0) return this
+        val start = entries.indexOfFirst { it.artwork.key == anchor }.takeIf { it >= 0 } ?: end
+        val range = entries.subList(minOf(start, end), maxOf(start, end) + 1)
+        val result = if (additive) keys.toMutableSet() else mutableSetOf()
+        range.mapTo(result) { it.artwork.key }
+        return GallerySelection(result, entries[start].artwork.key)
+    }
+}
+
 @Composable
 fun HomeGallery(
     artworks: List<HomeArtwork>,
@@ -97,7 +124,7 @@ fun HomeGallery(
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var selecting by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var selected by remember(current) { mutableStateOf(GallerySelection()) }
     var confirm by remember { mutableStateOf(false) }
     var menu by remember(current) { mutableStateOf<String?>(null) }
     var dialog by remember(current) { mutableStateOf<GalleryItemDialog?>(null) }
@@ -109,12 +136,12 @@ fun HomeGallery(
         folders.entries(artworks, query, preferences.sort)
     }
     val keys = remember(entries) { entries.mapTo(mutableSetOf()) { it.artwork.key } }
-    val selection = remember(selected, keys) { selected.intersect(keys) }
+    val selection = remember(selected, keys) { selected.visibleIn(keys).keys }
     LaunchedEffect(query, preferences.sort) { grid.scrollToItem(0) }
 
     fun stopSelecting() {
         selecting = false
-        selected = emptySet()
+        selected = GallerySelection()
         confirm = false
         moving = false
     }
@@ -125,7 +152,7 @@ fun HomeGallery(
     }
 
     LaunchedEffect(keys) {
-        if (selected != selection) selected = selection
+        selected = selected.visibleIn(keys)
         if (selection.isEmpty()) {
             moving = false
             confirm = false
@@ -178,9 +205,10 @@ fun HomeGallery(
                     contentType = { _, entry -> if (entry.folder == null) "artwork" else "stack" },
                 ) { index, entry ->
                     val item = entry.artwork
-                    fun toggle() {
+                    fun select(range: Boolean = false, additive: Boolean = false) {
+                        val before = if (selecting) selected.visibleIn(keys) else GallerySelection()
+                        selected = if (range) before.range(entries, item.key, additive) else before.toggle(item.key)
                         selecting = true
-                        selected = if (item.key in selection) selection - item.key else selection + item.key
                     }
                     fun openEntry() {
                         if (entry.folder != null) {
@@ -197,10 +225,9 @@ fun HomeGallery(
                             fadeOutSpec = RevoTheme.motion.exitTween(140),
                         ).galleryDragItem(
                             drag, entry, menu == null && dialog == null, selecting, item.key in selection,
+                            onModifiedClick = if (onForget != null) ::select else null,
                             onSwipe = { key, add ->
-                                if (key in keys && (key in selected) != add) {
-                                    selected = if (add) selected + key else selected - key
-                                }
+                                if (key in keys && (key in selected.keys) != add) selected = selected.toggle(key)
                             },
                             onDrop = { drag.finish(folders, keys, proposed)?.let(::notify) },
                         ).pointerInput(item.key, selecting) {
@@ -219,10 +246,10 @@ fun HomeGallery(
                         GalleryTile(
                             entry, colors, thumbnail, preferences.showMeta, layout.denseCard, selecting,
                             item.key in selection, rememberGalleryEntrance(entrance, item.key, index),
-                            onClick = { if (selecting) toggle() else openEntry() },
+                            onClick = { if (selecting) select() else openEntry() },
                             onTitleClick = {
                                 when {
-                                    selecting -> toggle()
+                                    selecting -> select()
                                     canRename -> dialog = GalleryItemDialog.Rename(item.key)
                                     else -> openEntry()
                                 }
@@ -233,7 +260,7 @@ fun HomeGallery(
                             menu == item.key, colors, entry.folder != null, isCover,
                             onDismiss = { menu = null }, onOpen = ::openEntry,
                             onMove = {
-                                selected = setOf(item.key)
+                                selected = GallerySelection(setOf(item.key))
                                 moving = true
                             },
                             onDetails = { dialog = GalleryItemDialog.Info(item.key) },
@@ -247,7 +274,7 @@ fun HomeGallery(
                                 files.duplicate(listOf(item))
                             }) else null,
                             onRemove = if (onForget == null) null else ({
-                                selected = setOf(item.key)
+                                selected = GallerySelection(setOf(item.key))
                                 confirm = true
                             }),
                             removeFromIndex = true,
@@ -269,10 +296,10 @@ fun HomeGallery(
             isSearchActive = searching, searchQuery = query, isScrolled = scrolled, hasCustomBg = false,
             showMoreMenu = showMore, onSearchQueryChange = { query = it }, onOpenSearch = { searching = true },
             onCloseSearch = ::stopSearching,
-            onToggleSelectAll = { selected = if (selection == keys) emptySet() else keys },
+            onToggleSelectAll = { selected = GallerySelection(if (selection == keys) emptySet() else keys) },
             onDoneSelect = ::stopSelecting, onToggleMoreMenu = { showMore = it }, onImportClick = onImport,
             onEnterSelectMode = if (onForget != null) ({
-                selected = emptySet()
+                selected = GallerySelection()
                 selecting = true
             }) else null,
             onNewStackClick = { creating = true },

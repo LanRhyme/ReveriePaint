@@ -73,15 +73,32 @@ internal class GalleryDrag(val parent: String, val targets: GalleryDropTargets) 
     }
 }
 
-/** Only claim a primary mouse drag after slop. Preserve normal clicks, touch scrolling and context menus. */
+/** Reserve the press before child click handlers see it. A modified drag never moves an artwork. */
+private suspend fun AwaitPointerEventScope.modifiedClick(down: PointerInputChange): Boolean {
+    down.consume()
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.singleOrNull() ?: return false
+        if (change.id != down.id || change.isConsumed ||
+            (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+        ) return false
+        change.consume()
+        if (!change.pressed) return event.type == PointerEventType.Release
+    }
+}
+
+/** Only a mouse moves artwork. Touch and pen keep scrolling until selection mode is entered. */
 @Composable
 internal fun Modifier.galleryDragItem(
     drag: GalleryDrag, entry: GalleryEntry, enabled: Boolean,
-    selecting: Boolean, selected: Boolean, onSwipe: (String, Boolean) -> Unit, onDrop: () -> Unit,
+    selecting: Boolean, selected: Boolean,
+    onModifiedClick: ((range: Boolean, additive: Boolean) -> Unit)?,
+    onSwipe: (String, Boolean) -> Unit, onDrop: () -> Unit,
 ): Modifier {
     val folder = entry.folder
     val key = entry.artwork.key
     val selectedNow by rememberUpdatedState(selected)
+    val select by rememberUpdatedState(onModifiedClick)
     val swipe by rememberUpdatedState(onSwipe)
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val drop by rememberUpdatedState(onDrop)
@@ -99,17 +116,30 @@ internal fun Modifier.galleryDragItem(
         drag.cards[key] = bounds
         if (folder != null) drag.folders[folder] = bounds
     }
-    if (!enabled || (folder != null && !selecting)) return card
+    if (!enabled) return card
     return card.pointerInput(drag, key, selecting) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (down.type != PointerType.Mouse || !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+            if (down.isConsumed || currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
+            if (down.type == PointerType.Mouse) {
+                if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+                val modifiers = currentEvent.keyboardModifiers
+                val additive = modifiers.isCtrlPressed || modifiers.isMetaPressed
+                val range = modifiers.isShiftPressed
+                if (select != null && (additive || range)) {
+                    if (modifiedClick(down)) select?.invoke(range, additive)
+                    return@awaitEachGesture
+                }
+                if (folder != null && !selecting) return@awaitEachGesture
+            } else if (!selecting || (down.type != PointerType.Touch && down.type != PointerType.Stylus)) {
+                return@awaitEachGesture
+            }
             val add = !selectedNow
             var active = false
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
                     if (change.isConsumed || (active && !selecting && drag.source == null)) break
                     if (!active) {
                         if (!change.pressed) break

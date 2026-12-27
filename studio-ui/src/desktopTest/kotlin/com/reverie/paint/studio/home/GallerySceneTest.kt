@@ -82,16 +82,28 @@ class GallerySceneTest {
             assertTrue(parent.config[SemanticsActions.OnClick].action?.invoke() == true)
             render()
         }
-        fun pointer(type: PointerEventType, position: Offset) {
+        fun pointer(
+            type: PointerEventType, position: Offset, device: PointerType, keys: PointerKeyboardModifiers,
+        ) {
+            val mouse = device == PointerType.Mouse
             scene.sendPointerEvent(
-                type, position, type = PointerType.Mouse, timeMillis = clock / 1_000_000L,
+                type, position, type = device, timeMillis = clock / 1_000_000L,
                 buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
-                button = if (type == PointerEventType.Move) null else PointerButton.Primary,
+                button = if (!mouse || type == PointerEventType.Move) null else PointerButton.Primary,
+                keyboardModifiers = keys,
             )
             Snapshot.sendApplyNotifications()
             clock += 16_000_000
             scene.render(clock).close()
         }
+        fun modifiedClick(name: String, keys: PointerKeyboardModifiers, title: Boolean = false) {
+            val point = clickable(name, card = !title).boundsInRoot.center
+            pointer(PointerEventType.Press, point, PointerType.Mouse, keys)
+            pointer(PointerEventType.Release, point, PointerType.Mouse, keys)
+            render()
+        }
+        val ctrl = PointerKeyboardModifiers(isCtrlPressed = true)
+        val shift = PointerKeyboardModifiers(isShiftPressed = true)
         try {
             render()
             click(select)
@@ -124,17 +136,63 @@ class GallerySceneTest {
             assertNotNull(back).invoke()
             render()
             assertFalse(overlay)
+            val original = artworks
+            artworks = listOf(
+                HomeArtwork("a", "First", 3), HomeArtwork("b", "Second", 2), HomeArtwork("c", "Last", 1),
+            )
+            render()
+            modifiedClick("First", ctrl, title = true)
+            assertTrue(overlay)
+            modifiedClick("Last", shift)
+            click(copyFiles)
+            assertEquals(artworks, copies)
+            modifiedClick("Second", shift)
+            click(copyFiles)
+            assertEquals(artworks.take(2), copies)
+            modifiedClick("Last", ctrl)
+            modifiedClick("Second", PointerKeyboardModifiers(isShiftPressed = true, isMetaPressed = true))
+            click(copyFiles)
+            assertEquals(artworks, copies)
+            modifiedClick("First", PointerKeyboardModifiers(isMetaPressed = true))
+            click(copyFiles)
+            assertEquals(artworks.takeLast(2), copies)
+            assertEquals("work", result)
+            copies = emptyList()
+            assertNotNull(back).invoke()
+            render()
+            assertFalse(overlay)
+            artworks = original
             assertNull(folders.create("Collection"))
             render()
             result = ""
-            fun drag() {
+            fun drag(
+                device: PointerType = PointerType.Mouse, keys: PointerKeyboardModifiers = PointerKeyboardModifiers(),
+            ) {
                 val source = clickable("Artwork", card = true).boundsInRoot.center
                 val target = clickable("Collection", card = true).boundsInRoot.center
-                pointer(PointerEventType.Press, source)
-                pointer(PointerEventType.Move, target)
-                pointer(PointerEventType.Release, target)
+                pointer(PointerEventType.Press, source, device, keys)
+                pointer(PointerEventType.Move, target, device, keys)
+                pointer(PointerEventType.Release, target, device, keys)
                 render()
             }
+            drag(PointerType.Touch)
+            drag(PointerType.Stylus)
+            drag(keys = ctrl)
+            assertFalse(overlay)
+            assertEquals("", result)
+            assertTrue(folders.membership.isEmpty())
+            modifiedClick("Collection", shift)
+            assertTrue(overlay)
+            assertEquals("", folders.current)
+            modifiedClick("Artwork", shift)
+            findText(both)
+            drag(PointerType.Stylus)
+            findText(none)
+            drag(PointerType.Touch)
+            findText(both)
+            assertTrue(folders.membership.isEmpty())
+            assertNotNull(back).invoke()
+            render()
             click(select)
             drag()
             findText(both)

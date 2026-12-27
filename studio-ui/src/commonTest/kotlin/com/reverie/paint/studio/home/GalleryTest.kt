@@ -21,6 +21,33 @@ class GalleryTest {
     }
 
     @Test
+    fun rangeSelectionFollowsTheDisplayedOrderAndKeepsItsAnchorAcrossRepeatedShiftClicks() {
+        val folders = GalleryFolders()
+        val byTime = folders.entries(artworks, "", "MODIFIED") // a, b, c
+        val byStrokes = folders.entries(artworks, "", "STROKES") // b, c, a
+        val selected = GallerySelection().toggle("a").toggle("c")
+        assertEquals(setOf("b", "c"), selected.range(byTime, "b", additive = false).keys)
+        assertEquals(setOf("a", "b", "c"), selected.range(byTime, "b", additive = true).keys)
+        val span = selected.range(byTime, "a", additive = false)
+        assertEquals(setOf("a", "b", "c"), span.keys)
+        assertEquals(setOf("c"), span.range(byTime, "c", additive = false).keys)
+        assertEquals(setOf("c", "a"), span.range(byStrokes, "a", additive = false).keys)
+        assertEquals(span, span.range(byStrokes, "missing", additive = false))
+    }
+
+    @Test
+    fun deselectedAndFilteredOutAnchorsNeverSelectUnrelatedItems() {
+        val folders = GalleryFolders()
+        val entries = folders.entries(artworks, "", "MODIFIED")
+        val selected = GallerySelection().toggle("a").toggle("b")
+        val filtered = selected.visibleIn(setOf("a", "c"))
+        assertEquals(setOf("a"), filtered.keys)
+        assertEquals(setOf("c"), filtered.range(entries, "c", additive = false).keys)
+        assertEquals(setOf("a", "c"), selected.toggle("b").range(entries, "c", additive = true).keys)
+        assertEquals(setOf("b", "c"), filtered.range(entries, "c", false).range(entries, "b", false).keys)
+    }
+
+    @Test
     fun restoresValidatedSizesAndSortsAndAdaptsToNarrowWindows() {
         val prefs = GalleryPreferences("invalid", "invalid", false)
         assertEquals("MODIFIED", prefs.sort)
