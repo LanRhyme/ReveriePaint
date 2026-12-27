@@ -8,10 +8,12 @@ import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.model.UndoLimits
 import com.reverie.paint.studio.paintingPlural
@@ -30,6 +32,44 @@ enum class SettingsLanguage(val code: String, val label: StringResource) {
 
     companion object {
         fun fromCode(code: String) = entries.firstOrNull { it.code.equals(code.trim(), ignoreCase = true) } ?: System
+    }
+}
+
+@Composable
+fun PerformancePreferences(
+    schedule: RenderScheduleMode,
+    onSchedule: (RenderScheduleMode) -> Unit,
+    maxUndoSteps: Int,
+    onMaxUndoSteps: (Int) -> Unit,
+) {
+    val highlight = LocalSettingsSelection.current?.highlightTitle
+    val policy = stringResource(Res.string.settings_render_schedule_mode)
+    val undo = stringResource(Res.string.settings_max_undo_steps)
+    SettingsSection(stringResource(Res.string.settings_category_storage_perf))
+    RevoSettingGroup {
+        settingsRow(policy, highlight == policy) { title ->
+            val description = when (schedule) {
+                RenderScheduleMode.PERFORMANCE -> Res.string.settings_schedule_mode_perf_desc
+                RenderScheduleMode.BALANCED -> Res.string.settings_schedule_mode_balanced_desc
+                RenderScheduleMode.POWER_SAVER -> Res.string.settings_schedule_mode_saver_desc
+            }
+            RevoSettingSegment(
+                title = title, icon = { Icon(Icons.Rounded.Speed, null) },
+                summary = stringResource(description),
+                options = RenderScheduleMode.entries.map { mode ->
+                    stringResource(when (mode) {
+                        RenderScheduleMode.PERFORMANCE -> Res.string.settings_schedule_mode_perf
+                        RenderScheduleMode.BALANCED -> Res.string.settings_schedule_mode_balanced
+                        RenderScheduleMode.POWER_SAVER -> Res.string.settings_schedule_mode_saver
+                    })
+                },
+                selectedIndex = schedule.ordinal,
+                onSelect = { onSchedule(RenderScheduleMode.entries[it]) },
+            )
+        }
+        settingsRow(undo, highlight == undo) { title ->
+            UndoLimitSetting(title, maxUndoSteps, onMaxUndoSteps)
+        }
     }
 }
 

@@ -21,6 +21,7 @@ import com.reverie.paint.model.AuthorProfiles
 import com.reverie.paint.model.HomeCardId
 import com.reverie.paint.model.HomeCardKey
 import com.reverie.paint.model.HomeCardLayoutConfig
+import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.model.UndoLimits
 import com.reverie.paint.model.BrushSmoothing
@@ -340,6 +341,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             read("gallery_metadata")?.toBooleanStrictOrNull() ?: true,
         )
         canvasPresets = values.loadCanvasPresets()
+        state.renderScheduleMode = RenderScheduleMode.fromId(
+            read("render_schedule_mode")?.toIntOrNull() ?: RenderScheduleMode.DEFAULT.id,
+        )
         state.maxUndoSteps = UndoLimits.normalize(read("max_undo_steps")?.toIntOrNull())
         state.autoSaveEnabled = read("auto_save_enabled")?.toBooleanStrictOrNull() ?: true
         state.autoSaveIntervalMinutes = read("auto_save_interval_minutes")?.toIntOrNull()
@@ -391,6 +395,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("gallery_size", galleryOptions.cardSize)
             setProperty("gallery_metadata", galleryOptions.showMeta.toString())
             storeCanvasPresets(canvasPresets)
+            setProperty("render_schedule_mode", state.renderScheduleMode.id.toString())
             setProperty("max_undo_steps", state.maxUndoSteps.toString())
             setProperty("auto_save_enabled", state.autoSaveEnabled.toString())
             setProperty("auto_save_interval_minutes", state.autoSaveIntervalMinutes.toString())

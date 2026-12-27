@@ -85,6 +85,7 @@ internal fun StudioState.captureSettingsBackup(
         "home_default_tab" to homeEntry.coerceAtMost(1),
         "home_card_layout" to homeLayout.toJson(),
         "home_palette_mode" to homePaletteMode,
+        "renderScheduleMode" to renderScheduleMode.id,
         "autoSaveEnabled" to autoSaveEnabled,
         "autoSaveIntervalMinutes" to autoSaveIntervalMinutes,
         "autoSaveMaxSnapshots" to autoSaveMaxSnapshots,
@@ -180,7 +181,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
             "home_card_layout", "home_palette_mode",
             "leftHandMode", "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
-            "autoSaveMaxSnapshots", "autoSaveToastEnabled",
+            "autoSaveMaxSnapshots", "autoSaveToastEnabled", "renderScheduleMode",
             "uiCornerScale", "uiOpacity", "popupPanelOpacity", "paintingUiScale", "quickSliderHeightDp",
             "quick_slider_style", "layerRowHeightDp", "layerHeaderInheritAlpha", "selection_mask_opacity",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
@@ -222,6 +223,9 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             val tab = (values["home_default_tab"] as? Int)?.takeIf { it in 0..1 }
             if (values["studio_home_visible"] == false) state.homeEntry = 2
             else if (tab != null) state.homeEntry = tab
+            RenderScheduleMode.entries.find { it.id == values["renderScheduleMode"] }?.let {
+                state.renderScheduleMode = it
+            }
             (values["autoSaveEnabled"] as? Boolean)?.let { state.autoSaveEnabled = it }
             (values["autoSaveToastEnabled"] as? Boolean)?.let { state.autoSaveToastEnabled = it }
             (values["autoSaveIntervalMinutes"] as? Int)?.takeIf { it in autoSaveMinutes }

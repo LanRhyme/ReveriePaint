@@ -1104,7 +1104,7 @@ internal class DesktopSession(
         private var workingTimes = clock?.let { IntArray(Core.MAX_BATCH) }
         private var count = 0
         private var valid = false // worker only
-        private var needsPreview = false
+        private val previewSchedule = DesktopStrokePreview(state.renderScheduleMode)
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
         fun sample(x: Float, y: Float, pressure: Float, time: Long) {
@@ -1193,16 +1193,15 @@ internal class DesktopSession(
             check(accepted)
             valid = true
             inStroke = true
-            needsPreview = true
-            preview()
+            preview(changed = true)
         }
 
         // Keep at most one preview waiting on a busy event thread. Native dirty regions accumulate
         // until the next tick. Pen-up and cancel always flush the final frame through refresh().
-        private fun preview() {
-            if (!needsPreview || previewPending) return
-            needsPreview = false
+        private fun preview(changed: Boolean) {
+            if (!previewSchedule.take(changed, previewPending)) return
             val tiles = display.preview() ?: return
+            previewSchedule.rendered()
             previewPending = true
             publish {
                 frames.present(tiles)
@@ -1259,10 +1258,8 @@ internal class DesktopSession(
         }
 
         override fun run() = guarded {
-            if (valid) {
-                if (drain(allowTick = true)) needsPreview = true
-                preview()
-            }
+            // Always deliver input and airbrush ticks at the original cadence.
+            if (valid) preview(changed = drain(allowTick = true))
         }
 
         fun stop(cancel: Boolean) {

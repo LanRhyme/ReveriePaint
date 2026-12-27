@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.QuickSliderStyle
+import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.studio.home.CursorPreferences
 import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.model.backup.BackupCategory.*
@@ -44,6 +45,7 @@ class DesktopSettingsBackupTest {
     @Test fun settingsAssetsAndCustomBindingsRestoreSelectivelyAndSurviveRestart() {
         val original = StudioState().apply {
             autoSaveMaxSnapshots = 16
+            renderScheduleMode = RenderScheduleMode.POWER_SAVER
             appearance.panels = PaintingPanelDisplay(.75f, .8f, 1.2f, 224, QuickSliderStyle.PILL_FILL)
             appearance.cursor = CursorPreferences(1, 2, 0, false)
             appearance.layerHeight = 64
@@ -70,7 +72,9 @@ class DesktopSettingsBackupTest {
                 assertFalse(root.absolutePath in json)
             }
         }
-        val plan = PreparedSettingsBackup(SettingsBackup.read(file))
+        val backup = SettingsBackup.read(file)
+        assertEquals(2, backup.settings["renderScheduleMode"])
+        val plan = PreparedSettingsBackup(backup)
         assertEquals(SettingsBackup.supported, plan.categories)
         file.delete()
         val prefs = DesktopPreferences(root)
@@ -80,6 +84,7 @@ class DesktopSettingsBackupTest {
         assertTrue(state.style.leftHand)
         assertFalse(state.appearance.canvasDisplay.grid)
         assertEquals(16, state.autoSaveMaxSnapshots)
+        assertEquals(RenderScheduleMode.POWER_SAVER, state.renderScheduleMode)
         assertEquals(0, state.pressureCurve.preset)
         assertTrue(state.palettes.users.isEmpty())
         assertEquals("A4", prefs.canvasPresets.single().name)
@@ -93,6 +98,7 @@ class DesktopSettingsBackupTest {
         val restored = StudioState()
         val reopened = DesktopPreferences(root)
         reopened.restore(restored)
+        assertEquals(original.renderScheduleMode, restored.renderScheduleMode)
         assertEquals(original.appearance.panels, restored.appearance.panels)
         assertEquals(original.appearance.cursor, restored.appearance.cursor)
         assertEquals(64, restored.appearance.layerHeight)
@@ -111,13 +117,15 @@ class DesktopSettingsBackupTest {
 
     @Test fun unsupportedAndroidOutlineAndInvalidSettingsLeaveWorkingValuesIntact() {
         val state = StudioState()
+        state.renderScheduleMode = RenderScheduleMode.BALANCED
         state.appearance.cursor = CursorPreferences(style = 1)
         val backup = SettingsBackup(settings = mapOf(
-            "cursorStyleMode" to 6, "brushCursorMode" to 12, "layerRowHeightDp" to 0,
+            "renderScheduleMode" to 99, "cursorStyleMode" to 6, "brushCursorMode" to 12, "layerRowHeightDp" to 0,
             "quick_slider_style" to "unknown", "paintingUiScale" to Float.POSITIVE_INFINITY,
             "quickSliderHeightDp" to 420, "uiOpacity" to Float.NaN,
         ))
         PreparedSettingsBackup(backup).apply(setOf(SETTINGS_LAYOUT), state, DesktopPreferences(root))
+        assertEquals(RenderScheduleMode.BALANCED, state.renderScheduleMode)
         assertEquals(CursorPreferences(style = 1), state.appearance.cursor)
         assertEquals(52, state.appearance.layerHeight)
         assertEquals(PaintingPanelDisplay(sliderHeight = 260), state.appearance.panels)

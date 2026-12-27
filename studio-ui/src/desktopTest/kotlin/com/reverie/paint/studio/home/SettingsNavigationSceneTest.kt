@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import com.reverie.paint.model.HomeShaderPreset
+import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.resources.*
@@ -67,6 +68,15 @@ class SettingsNavigationSceneTest {
             try {
                 render()
                 search(Res.string.settings_auto_save_max_snapshots)
+                if (width == 480) { back!!(); render() }
+                search(Res.string.settings_render_schedule_mode)
+                assertEquals(RenderScheduleMode.PERFORMANCE, state.renderScheduleMode)
+                click(Res.string.settings_schedule_mode_balanced)
+                assertEquals(RenderScheduleMode.BALANCED, state.renderScheduleMode)
+                click(Res.string.settings_schedule_mode_saver)
+                assertEquals(RenderScheduleMode.POWER_SAVER, state.renderScheduleMode)
+                click(Res.string.settings_schedule_mode_perf)
+                assertEquals(RenderScheduleMode.PERFORMANCE, state.renderScheduleMode)
                 if (width == 480) { back!!(); render() }
                 search(Res.string.theme_home_bg_blur)
                 click(Res.string.theme_home_bg_import)

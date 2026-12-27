@@ -26,6 +26,7 @@ import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
@@ -1670,6 +1671,48 @@ class DesktopSessionTest {
         assertEquals(Color.Red.toArgb(), pixel(100, 100))
         assertEquals(0, pixel(400, 100))
         assertTrue((pixel(160, 100) ushr 24) in 126..129)
+    }
+
+    @Test
+    fun throttledStrokesShowStationaryInkRollBackOnCancelAndCommitFastTails() {
+        event { session.create(96, 64, transparent = true) }
+        waitForIo()
+        val red = Color.Red.toArgb()
+        for (mode in listOf(RenderScheduleMode.BALANCED, RenderScheduleMode.POWER_SAVER)) {
+            event {
+                state.renderScheduleMode = mode
+                state.color = Color.Red
+                session.down(12f, 16f, 1f, StudioTool.Brush)
+                session.move(54f, 16f, 1f)
+            }
+            val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            var visible = false
+            while (!visible && System.nanoTime() < limit) {
+                event { visible = pixel(50, 16) == red }
+                if (!visible) Thread.sleep(5)
+            }
+            assertTrue(visible, mode.name)
+            edit {
+                move(80f, 16f, 1f)
+                cancel()
+                cancel() // Window focus loss and gesture disposal can both cancel the same stroke.
+            }
+            assertEquals(0, pixel(50, 16))
+            assertEquals(0, pixel(80, 16))
+            assertFalse(state.document.canUndo)
+            edit {
+                down(12f, 16f, 1f, StudioTool.Brush)
+                move(12f, 46f, 1f)
+                move(80f, 46f, 1f)
+                up()
+            }
+            assertEquals(red, pixel(12, 46))
+            assertEquals(red, pixel(80, 46))
+            assertEquals(0, pixel(50, 16))
+            edit { command(Command.Undo) }
+            assertFalse(state.document.modified)
+            assertEquals(0, pixel(80, 46))
+        }
     }
 
     @Test

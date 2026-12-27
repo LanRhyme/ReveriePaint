@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_render_schedule_mode">渲染排程策略</string>
+    <string name="settings_render_schedule_mode_sub">調節運筆合成頻率與節流視窗，平衡跟手度與裝置發熱</string>
+    <string name="settings_schedule_mode_perf">極速響應 (預設)</string>
+    <string name="settings_schedule_mode_balanced">均衡平滑</string>
+    <string name="settings_schedule_mode_saver">節能溫控</string>
+    <string name="settings_schedule_mode_perf_desc">無渲染節流上限，優先超低延遲，功耗與發熱最高</string>
+    <string name="settings_schedule_mode_balanced_desc">智慧平滑排程（上限 90fps），兼顧運筆流暢感與溫度控制</string>
+    <string name="settings_schedule_mode_saver_desc">限制渲染幀率（上限 50-60fps）並加大合併，顯著降低持續發熱與耗電</string>
+</resources>

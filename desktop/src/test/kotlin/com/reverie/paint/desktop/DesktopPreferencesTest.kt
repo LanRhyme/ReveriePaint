@@ -12,6 +12,7 @@ import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.studio.FillOptions
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.OnionDecayMode
@@ -87,6 +88,24 @@ class DesktopPreferencesTest {
         assertEquals(100, repaired.tolerance)
         assertEquals(0, repaired.feather)
         assertEquals(0, repaired.expand)
+    }
+
+    @Test fun renderSchedulingUsesStableIdsAndOldOrDamagedProfilesKeepTheOriginalCadence() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        assertEquals(RenderScheduleMode.PERFORMANCE, state.renderScheduleMode)
+        for (mode in RenderScheduleMode.entries) {
+            state.renderScheduleMode = mode
+            prefs.save(state)
+            val restored = StudioState().also(DesktopPreferences(root)::restore)
+            assertEquals(mode, restored.renderScheduleMode)
+        }
+        for (extra in listOf("", "render_schedule_mode=broken", "render_schedule_mode=99")) {
+            file.writeText("version=1\nmax_undo_steps=200\n$extra\n")
+            val restored = StudioState().also(DesktopPreferences(root)::restore)
+            assertEquals(RenderScheduleMode.PERFORMANCE, restored.renderScheduleMode)
+            assertEquals(200, restored.maxUndoSteps)
+        }
     }
 
     @Test fun historyControlsDefaultToEnabledAndPersistIndependently() {

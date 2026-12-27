@@ -19,7 +19,7 @@ enum class RenderScheduleMode(
     PERFORMANCE(id = 0, minRenderIntervalMs = 0L, maxStrokeMergeSamples = 32),
 
     /**
-     * 均衡模式（推荐默认）：智能平滑调度，运笔渲染节流至 ~90fps（~11ms），兼顾出墨流畅感与发热控制。
+     * 均衡模式：智能平滑调度，运笔渲染节流至 ~90fps（~11ms），兼顾出墨流畅感与发热控制。
      */
     BALANCED(id = 1, minRenderIntervalMs = 11L, maxStrokeMergeSamples = 32),
 

@@ -6,7 +6,7 @@ package com.reverie.paint.ui.home
 
 import com.reverie.paint.studio.home.AutoSavePreferences
 import com.reverie.paint.studio.home.BasicPreferences
-import com.reverie.paint.studio.home.UndoLimitSetting
+import com.reverie.paint.studio.home.PerformancePreferences
 import androidx.activity.compose.LocalActivity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -25,9 +25,7 @@ import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.HomeEntryMode
-import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingSwitch
 
 @Composable
@@ -69,8 +67,10 @@ internal fun GeneralSettingsSubPage(
         )
         SettingCategoryTitle(stringResource(R.string.settings_category_timelapse))
         TimelapseSettings(vm)
-        SettingCategoryTitle(stringResource(R.string.settings_category_storage_perf))
-        PerformanceSettings(vm)
+        PerformancePreferences(
+            schedule = vm.renderScheduleMode, onSchedule = vm::updateRenderScheduleMode,
+            maxUndoSteps = vm.maxUndoSteps, onMaxUndoSteps = vm::updateMaxUndoSteps,
+        )
     }
     if (showAutoSaveHistoryDialog) {
         RecentAutoSavesDialog(vm = vm, onDismiss = { showAutoSaveHistoryDialog = false })
@@ -147,36 +147,6 @@ private fun TimelapseSettings(vm: PaintViewModel) {
                     onSelect = vm::updateTimelapseMaxFrames,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun PerformanceSettings(vm: PaintViewModel) {
-    val schedule = stringResource(R.string.settings_render_schedule_mode)
-    val undo = stringResource(R.string.settings_max_undo_steps)
-    RevoSettingGroup {
-        searchItem(schedule) { title ->
-            val description = when (vm.renderScheduleMode) {
-                RenderScheduleMode.PERFORMANCE -> R.string.settings_schedule_mode_perf_desc
-                RenderScheduleMode.BALANCED -> R.string.settings_schedule_mode_balanced_desc
-                RenderScheduleMode.POWER_SAVER -> R.string.settings_schedule_mode_saver_desc
-            }
-            PaintSettingSegment(
-                title = title,
-                icon = Icons.Rounded.Speed,
-                summary = stringResource(description),
-                options = listOf(
-                    RenderScheduleMode.PERFORMANCE to stringResource(R.string.settings_schedule_mode_perf),
-                    RenderScheduleMode.BALANCED to stringResource(R.string.settings_schedule_mode_balanced),
-                    RenderScheduleMode.POWER_SAVER to stringResource(R.string.settings_schedule_mode_saver),
-                ),
-                selected = vm.renderScheduleMode,
-                onSelect = vm::updateRenderScheduleMode,
-            )
-        }
-        searchItem(undo) { title ->
-            UndoLimitSetting(title, vm.maxUndoSteps, vm::updateMaxUndoSteps)
         }
     }
 }

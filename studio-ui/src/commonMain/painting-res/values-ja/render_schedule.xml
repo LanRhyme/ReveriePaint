@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_render_schedule_mode">レンダリングスケジュール方式</string>
+    <string name="settings_render_schedule_mode_sub">ストローク合成頻度とスロットリング幅を調整し、ペンの追従性と端末の発熱のバランスを取ります</string>
+    <string name="settings_schedule_mode_perf">最高レスポンス (デフォルト)</string>
+    <string name="settings_schedule_mode_balanced">バランス</string>
+    <string name="settings_schedule_mode_saver">省電力・発熱抑制</string>
+    <string name="settings_schedule_mode_perf_desc">描画スロットリング制限を行わず超低遅延を最優先します（消費電力と発熱が最も高くなります）</string>
+    <string name="settings_schedule_mode_balanced_desc">スマートスムーズ描画（最大90fps）。ペンの滑らかさと温度上昇の抑制を両立します</string>
+    <string name="settings_schedule_mode_saver_desc">描画フレームレートを制限（最大50〜60fps）しバッチ処理を強化することで、持続的な発熱とバッテリー消費を大幅に抑制します</string>
+</resources>

@@ -30,7 +30,10 @@ internal fun settingsSearchIndex(telemetryConfigured: Boolean): List<SettingsSea
     e(R.string.settings_timelapse_quality, R.string.settings_timelapse_quality_sub, R.string.settings_category_timelapse, SettingsSubPage.GENERAL),
     e(R.string.settings_timelapse_min_interval, R.string.settings_timelapse_min_interval_sub, R.string.settings_category_timelapse, SettingsSubPage.GENERAL),
     e(R.string.settings_timelapse_max_frames, R.string.settings_timelapse_max_frames_sub, R.string.settings_category_timelapse, SettingsSubPage.GENERAL),
-    e(R.string.settings_render_schedule_mode, null, R.string.settings_category_storage_perf, SettingsSubPage.GENERAL),
+    e(
+        R.string.settings_render_schedule_mode, R.string.settings_render_schedule_mode_sub,
+        R.string.settings_category_storage_perf, SettingsSubPage.GENERAL,
+    ),
     e(R.string.settings_max_undo_steps, R.string.settings_max_undo_steps_sub, R.string.settings_category_storage_perf, SettingsSubPage.GENERAL),
 
     // 主题

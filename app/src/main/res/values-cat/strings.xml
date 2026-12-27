@@ -370,14 +370,6 @@
     <string name="crash_recovery_confirm">现在就恢复</string>
     <string name="crash_recovery_dismiss">等会儿去画廊看</string>
     <string name="settings_history_performance">历史记录与性能</string>
-    <string name="settings_render_schedule_mode">渲染调度策略</string>
-    <string name="settings_render_schedule_mode_sub">调节运笔合成频率与节流窗口，平衡跟手度与设备发热喵</string>
-    <string name="settings_schedule_mode_perf">极速响应 (默认)</string>
-    <string name="settings_schedule_mode_balanced">均衡平滑</string>
-    <string name="settings_schedule_mode_saver">节能温控</string>
-    <string name="settings_schedule_mode_perf_desc">无渲染节流上限，优先超低延迟，功耗与发热最高喵</string>
-    <string name="settings_schedule_mode_balanced_desc">智能平滑调度（上限 90fps），兼顾运笔流畅感与温度控制喵</string>
-    <string name="settings_schedule_mode_saver_desc">限制渲染帧率（上限 50-60fps）并加大合并，显著降低持续发热与耗电喵</string>
     <string name="settings_minute_unit">%d分钟</string>
     <string name="settings_project_manage">项目管理</string>
     <string name="settings_prompt_save_exit">退出前提醒藏好</string>
