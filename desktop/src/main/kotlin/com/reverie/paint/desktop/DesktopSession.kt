@@ -57,6 +57,7 @@ internal class DesktopSession(
     }.apply { removeOnCancelPolicy = true }
     private val display = DesktopTiles(state.flipbook.display)
     private val layers = DesktopLayers()
+    private val savedSelections = DesktopSavedSelections()
     private val history: DesktopHistory = DesktopHistory(
         state.history, available = { !disposed && !state.busy && !drawing && error == null },
         dispatch = ::runHistoryStep,
@@ -206,6 +207,7 @@ internal class DesktopSession(
             state.overlay?.let { state.showPanel(it, false) }
             state.reference.install("", null)
             state.selectionPreview = null
+            state.savedSelections.publish(emptyList(), reset = true)
             state.lasso.clear()
             state.finishSelectionMove()
             state.editingText = false
@@ -325,6 +327,7 @@ internal class DesktopSession(
         val info = Core.info()
         if (!reset) stats.changed(info.revision, stroke)
         val doc = snapshot(info, reset, stroke)
+        val saved = savedSelections.read(info, reset)
         workerDocument = doc
         if (!doc.modified && checkpointRevision != null) clearRecovery()
         val checkpointIsCurrent = info.revision == checkpointRevision
@@ -340,6 +343,7 @@ internal class DesktopSession(
             if (tiles != null) frames.present(tiles)
             if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
+            state.savedSelections.publish(saved, reset)
             state.hasCheckpoint = checkpointIsCurrent
             done(info)
         }
@@ -710,6 +714,20 @@ internal class DesktopSession(
             Command.Blur -> Core.filterLayer(Core.BLUR)
             Command.CanvasCW, Command.CanvasCCW -> Core.rotateCanvas(command == Command.CanvasCW)
             else -> false
+        }
+    }
+
+    fun editSavedSelection(action: SavedSelectionEdit) {
+        if (error != null || state.lasso.active || state.selectionMoveOrigin != null) return
+        val original = state.document
+        submit(exclusive = true) {
+            // Don't save an unrelated region when a queued edit changed the active selection.
+            val accepted = original == workerDocument && savedSelections.apply(action)
+            refresh {
+                state.busy = false
+                if (accepted) state.savedSelections.completed(action)
+                else error = SessionError(Res.string.engine_rejected)
+            }
         }
     }
 
@@ -1093,6 +1111,7 @@ internal class DesktopSession(
         workerDocument = null
         display.clear()
         layers.clear()
+        savedSelections.clear()
     }
 
     /** Hosts that reuse the process must wait off the event thread before opening another session. */

@@ -1,0 +1,13 @@
+<resources>
+    <string name="toast_selection_required">最初に選択範囲を作成してください</string>
+    <string name="selection_op_add">選択範囲に追加 (+)</string>
+    <string name="selection_op_subtract">選択範囲から削除 (-)</string>
+    <string name="selection_op_intersect">共通部分を選択 (∩)</string>
+    <string name="selection_toast_saved">選択範囲を保存しました</string>
+    <string name="selection_toast_loaded">選択範囲を読み込みました</string>
+    <string name="selection_toast_added">現在の選択範囲に追加しました</string>
+    <string name="selection_toast_subtracted">現在の選択範囲から削除しました</string>
+    <string name="selection_toast_intersected">共通部分の選択範囲を抽出しました</string>
+    <string name="selection_toast_updated">選択範囲を上書き更新しました</string>
+    <string name="selection_toast_deleted">選択範囲を削除しました</string>
+</resources>

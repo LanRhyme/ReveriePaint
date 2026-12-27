@@ -332,6 +332,7 @@ class StudioState {
     }
 
     val lasso = LassoDraft()
+    val savedSelections = StudioSavedSelections()
     var selectionMode by mutableIntStateOf(0)
     var selectionPreview by mutableStateOf<CanvasArea?>(null)
     var hasCheckpoint by mutableStateOf(false)

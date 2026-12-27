@@ -1,0 +1,16 @@
+<resources>
+    <string name="selection_history_title">選択範囲の履歴</string>
+    <string name="selection_save_current">現在の選択範囲を保存</string>
+    <string name="selection_empty_history">保存された選択範囲はありません</string>
+    <string name="selection_empty_history_hint">右上の「+」をタップすると、現在の選択範囲をスロットに保存できます</string>
+    <string name="selection_op_replace">読み込んで置換</string>
+    <string name="selection_op_overwrite">現在の選択範囲で上書き</string>
+    <string name="selection_op_rename">名前変更</string>
+    <string name="selection_rename_title">選択範囲の名前を変更</string>
+    <string name="selection_rename_hint">選択範囲の名前を入力</string>
+    <plurals name="selection_count_label">
+        <item quantity="other">%1$d 個の選択範囲</item>
+    </plurals>
+    <string name="selection_default_name">選択範囲 %1$d</string>
+    <string name="selection_item_actions">%1$s の操作</string>
+</resources>

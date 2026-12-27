@@ -179,6 +179,10 @@ internal class DesktopController(
             return true
         }
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing && !state.editingText) {
+            if (state.savedSelections.open) {
+                state.savedSelections.open = false
+                return true
+            }
             state.overlay?.let {
                 state.showPanel(it, false)
                 return true
@@ -552,7 +556,7 @@ internal class DesktopController(
             reference || layer -> DocumentFiles.imageExtensions
             open -> DocumentFiles.openExtensions
             export -> {
-                val layered = state.document.layers.all { it.blend.canWritePsd(it.node) }
+                val layered = state.document.canExportPsd(state.savedSelections.items.isNotEmpty())
                 val types = if (layered) DocumentFiles.exportExtensions else DocumentFiles.imageExtensions
                 exportExtensions(types, format).ifEmpty {
                     session.error = SessionError(

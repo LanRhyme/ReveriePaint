@@ -847,7 +847,6 @@
     <string name="setting_speed_pressure_influence_desc">Adjust the intensity of stroke speed variation on pressure</string>
     <string name="setting_speed_pressure_finger_only_title">Only for Finger/Capacitive Pens</string>
     <string name="setting_speed_pressure_finger_only_desc">Automatically preserves hardware pressure when a pressure-sensitive stylus is used</string>
-    <string name="toast_selection_required">Please create a selection first</string>
     <string name="toast_selection_empty_pixels">No pixels within selection</string>
     <string name="toast_selection_from_layer_success">Selection created from layer</string>
     <string name="toast_selection_layer_empty">Current layer has no pixel content</string>
@@ -3562,8 +3561,6 @@
     <string name="drag_drop_import_hint">Release to import layer, reference image, or brush</string>
     <string name="selection_select_layer">Select Layer</string>
     <string name="selection_clear">Clear Selection</string>
-    <string name="selection_active_hint">Selection Active</string>
-    <string name="selection_cancel">Cancel Selection</string>
     <string name="canvas_zoom_format">Zoom %d%%</string>
     <string name="canvas_rotation_format">Rotate %d°</string>
     <string name="canvas_orientation_landscape">Landscape</string>
@@ -3929,31 +3926,8 @@
     <string name="brush_card_open_studio">Studio</string>
 
     <!-- Stored Selections / Selection History -->
-    <string name="selection_history_title">Selection History</string>
-    <string name="selection_save_current">Save Selection</string>
-    <string name="selection_empty_history">No Saved Selections</string>
-    <string name="selection_empty_history_hint">Tap \"+\" above to store the active selection as a slot</string>
     <string name="selection_combine_mode_desc">Active selection exists, choose operation mode</string>
     <string name="selection_mode_replace">Replace Selection</string>
-    <string name="selection_op_replace">Load &amp; Replace</string>
-    <string name="selection_op_add">Add to Selection (+)</string>
-    <string name="selection_op_subtract">Subtract from Selection (-)</string>
-    <string name="selection_op_intersect">Intersect with Selection (∩)</string>
-    <string name="selection_op_overwrite">Overwrite with Current</string>
-    <string name="selection_op_rename">Rename</string>
-    <string name="selection_toast_saved">Selection saved</string>
-    <string name="selection_toast_loaded">Selection loaded</string>
-    <string name="selection_toast_added">Added to active selection</string>
-    <string name="selection_toast_subtracted">Subtracted from active selection</string>
-    <string name="selection_toast_intersected">Intersected with active selection</string>
-    <string name="selection_toast_updated">Selection slot updated</string>
-    <string name="selection_toast_deleted">Selection deleted</string>
-    <string name="selection_rename_title">Rename Selection</string>
-    <string name="selection_rename_hint">Enter selection name</string>
-    <plurals name="selection_count_label">
-        <item quantity="one">%d selection</item>
-        <item quantity="other">%d selections</item>
-    </plurals>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">Selection Display</string>

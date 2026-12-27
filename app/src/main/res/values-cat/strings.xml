@@ -576,7 +576,6 @@
     <string name="telemetry_notice_disable">别上报了</string>
     <string name="toast_undo">倒退了一爪喵</string>
     <string name="toast_redo">又抓回一爪喵</string>
-    <string name="toast_selection_required">先圈一个选区喵</string>
     <string name="toast_selection_empty_pixels">选区里什么都没有喵</string>
     <string name="toast_selection_from_layer_success">照图层内容圈好选区啦喵~</string>
     <string name="toast_selection_layer_empty">这层还没画东西喵</string>
@@ -2429,8 +2428,6 @@
     <string name="drag_drop_import_hint">松爪就叼进来图层、参考图或笔刷喵</string>
     <string name="selection_select_layer">选中图层</string>
     <string name="selection_clear">扫掉选区</string>
-    <string name="selection_active_hint">选区生效中喵</string>
-    <string name="selection_cancel">不要这个选区</string>
     <string name="canvas_zoom_format">缩放 %d%%</string>
     <string name="canvas_rotation_format">旋转 %d°</string>
     <string name="canvas_orientation_landscape">横向</string>
@@ -2761,30 +2758,8 @@
     <string name="brush_card_open_studio">高级工坊</string>
 
     <!-- Stored Selections / Selection History -->
-    <string name="selection_history_title">选区历史</string>
-    <string name="selection_save_current">存储当前选区</string>
-    <string name="selection_empty_history">还没有存着的选区喵 (´･ω･`)</string>
-    <string name="selection_empty_history_hint">点右上角「+」就能把当前选区存进去喵 (ฅ^ω^*ฅ)</string>
     <string name="selection_combine_mode_desc">已经有选区了，选一个和现有选区的运算方式喵~</string>
     <string name="selection_mode_replace">替换选区</string>
-    <string name="selection_op_replace">载入替换</string>
-    <string name="selection_op_add">追加选区 (+)</string>
-    <string name="selection_op_subtract">减去选区 (-)</string>
-    <string name="selection_op_intersect">选区相交 (∩)</string>
-    <string name="selection_op_overwrite">覆盖为当前选区</string>
-    <string name="selection_op_rename">改个名</string>
-    <string name="selection_toast_saved">选区存好啦喵</string>
-    <string name="selection_toast_loaded">选区载进来啦喵</string>
-    <string name="selection_toast_added">加进当前选区啦喵</string>
-    <string name="selection_toast_subtracted">从当前选区减掉啦喵~</string>
-    <string name="selection_toast_intersected">重叠的部分圈出来啦喵</string>
-    <string name="selection_toast_updated">选区换新啦喵</string>
-    <string name="selection_toast_deleted">选区已经拍飞啦喵</string>
-    <string name="selection_rename_title">给选区改个名</string>
-    <string name="selection_rename_hint">给选区起个名喵</string>
-    <plurals name="selection_count_label">
-        <item quantity="other">%d 个选区</item>
-    </plurals>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">选区显示</string>

@@ -12,6 +12,7 @@ import android.graphics.PorterDuffColorFilter
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.R
 import com.reverie.paint.core.plugin.PluginEvents
+import com.reverie.paint.document.isSavedSelectionName
 import com.reverie.paint.model.*
 import java.util.ArrayList
 
@@ -1134,10 +1135,13 @@ internal fun PaintViewModel.refreshSavedSelections() {
     runCore(render = false) {
         val count = ReverieCoreBridge.storedSelectionCount()
         val list = ArrayList<SavedSelectionUiItem>(count)
-        for (i in 0 until count) {
+        val ids = List(count, ReverieCoreBridge::storedSelectionId)
+        val occurrences = ids.groupingBy { it }.eachCount()
+        for ((i, id) in ids.withIndex()) {
+            // Malformed archives must never supply duplicate lazy-list keys or ambiguous edit targets.
+            if (id.isBlank() || occurrences[id] != 1) continue
             val name = ReverieCoreBridge.storedSelectionName(i)
             if (name.startsWith("__transient_transform_stash_")) continue
-            val id = ReverieCoreBridge.storedSelectionId(i)
             val px = ReverieCoreBridge.storedSelectionThumbnail(i, 64, 64)
             var bmp: android.graphics.Bitmap? = null
             if (px != null && px.isNotEmpty()) {
@@ -1157,17 +1161,37 @@ internal fun PaintViewModel.saveCurrentSelectionAction(customName: String? = nul
         showActionToast(R.string.toast_selection_required, R.drawable.ic_lasso)
         return
     }
-    runCore(render = false, after = {
-        showActionToast(R.string.selection_toast_saved, R.drawable.ic_check)
-    }) {
-        val idx = ReverieCoreBridge.saveCurrentSelection(customName)
-        if (idx >= 0) {
-            refreshSavedSelections()
-        }
+    editStoredSelections(R.string.selection_toast_saved) {
+        ReverieCoreBridge.saveCurrentSelection(customName) >= 0
     }
 }
 
-internal fun PaintViewModel.loadStoredSelectionAction(index: Int, mode: Int = 0) {
+// Resolve on the engine thread in the same operation as the mutation. The UI hides transient transform
+// slots, and plugin actions can change native indices after a dialog opens.
+private fun storedSelectionIndexLocked(id: String): Int? =
+    resolveStoredSelectionIndex(id, ReverieCoreBridge.storedSelectionCount(), ReverieCoreBridge::storedSelectionId)
+
+internal fun resolveStoredSelectionIndex(id: String, count: Int, idAt: (Int) -> String): Int? {
+    if (id.isBlank()) return null
+    return (0 until count).singleOrNull { idAt(it) == id }
+}
+
+private fun PaintViewModel.editStoredSelections(
+    successMessage: Int? = null,
+    icon: Int = R.drawable.ic_check,
+    edit: () -> Boolean,
+) {
+    var changed = false
+    runCore(render = false, after = {
+        if (changed && successMessage != null) showActionToast(successMessage, icon)
+    }) {
+        changed = edit()
+        if (changed) refreshSavedSelections()
+    }
+}
+
+internal fun PaintViewModel.loadStoredSelectionAction(id: String, mode: Int = 0) {
+    if (mode !in 0..3) return
     var ov: SelectionOverlay? = null
     var ok = false
     runCore(render = true, after = {
@@ -1183,44 +1207,36 @@ internal fun PaintViewModel.loadStoredSelectionAction(index: Int, mode: Int = 0)
             showActionToast(msgRes, R.drawable.ic_check)
         }
     }) {
-        ok = ReverieCoreBridge.loadStoredSelection(index, mode)
-        if (ok) {
+        val index = storedSelectionIndexLocked(id) ?: return@runCore
+        if (ReverieCoreBridge.loadStoredSelection(index, mode)) {
             ov = buildSelectionOverlayLocked()
             refreshDisplay()
+            ok = true
         }
     }
 }
 
-internal fun PaintViewModel.deleteStoredSelectionAction(index: Int) {
-    runCore(render = false, after = {
-        showActionToast(R.string.selection_toast_deleted, R.drawable.ic_trash)
-    }) {
-        if (ReverieCoreBridge.deleteStoredSelection(index)) {
-            refreshSavedSelections()
-        }
+internal fun PaintViewModel.deleteStoredSelectionAction(id: String) {
+    editStoredSelections(R.string.selection_toast_deleted, R.drawable.ic_trash) {
+        storedSelectionIndexLocked(id)?.let { ReverieCoreBridge.deleteStoredSelection(it) } == true
     }
 }
 
-internal fun PaintViewModel.updateStoredSelectionAction(index: Int) {
+internal fun PaintViewModel.updateStoredSelectionAction(id: String) {
     if (!hasSelection) {
         showActionToast(R.string.toast_selection_required, R.drawable.ic_lasso)
         return
     }
-    runCore(render = false, after = {
-        showActionToast(R.string.selection_toast_updated, R.drawable.ic_check)
-    }) {
-        if (ReverieCoreBridge.updateStoredSelection(index)) {
-            refreshSavedSelections()
-        }
+    editStoredSelections(R.string.selection_toast_updated) {
+        storedSelectionIndexLocked(id)?.let { ReverieCoreBridge.updateStoredSelection(it) } == true
     }
 }
 
-internal fun PaintViewModel.renameStoredSelectionAction(index: Int, newName: String) {
-    if (newName.isBlank()) return
-    runCore(render = false) {
-        if (ReverieCoreBridge.renameStoredSelection(index, newName.trim())) {
-            refreshSavedSelections()
-        }
+internal fun PaintViewModel.renameStoredSelectionAction(id: String, newName: String) {
+    val name = newName.trim()
+    if (!isSavedSelectionName(name)) return
+    editStoredSelections {
+        storedSelectionIndexLocked(id)?.let { ReverieCoreBridge.renameStoredSelection(it, name) } == true
     }
 }
 

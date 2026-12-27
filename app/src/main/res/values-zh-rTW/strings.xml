@@ -539,7 +539,6 @@
     <!-- Tool Action Toasts -->
     <string name="toast_undo">撤銷</string>
     <string name="toast_redo">恢復</string>
-    <string name="toast_selection_required">請先建立選區</string>
     <string name="toast_selection_empty_pixels">選區範圍內無畫素</string>
     <string name="toast_selection_from_layer_success">已根據圖層內容建立選區</string>
     <string name="toast_selection_layer_empty">當前圖層無有效畫素內容</string>
@@ -2345,8 +2344,6 @@
     <string name="drag_drop_import_hint">釋放以匯入圖層、參考圖或筆刷</string>
     <string name="selection_select_layer">選中圖層</string>
     <string name="selection_clear">清除選區</string>
-    <string name="selection_active_hint">選區生效中</string>
-    <string name="selection_cancel">取消選區</string>
     <string name="canvas_zoom_format">縮放 %d%%</string>
     <string name="canvas_rotation_format">旋轉 %d°</string>
     <string name="nav_back_to_canvas">返回畫布</string>
@@ -2675,30 +2672,8 @@
     <string name="brush_card_open_studio">高階工坊</string>
 
     <!-- Stored Selections / Selection History -->
-    <string name="selection_history_title">選區歷史</string>
-    <string name="selection_save_current">儲存當前選區</string>
-    <string name="selection_empty_history">暫無儲存的選區</string>
-    <string name="selection_empty_history_hint">點選右上角「+」可將當前選區存為槽位</string>
     <string name="selection_combine_mode_desc">當前已有選區，請選擇與現有選區的運算方式</string>
     <string name="selection_mode_replace">替換選區</string>
-    <string name="selection_op_replace">載入替換</string>
-    <string name="selection_op_add">追加選區 (+)</string>
-    <string name="selection_op_subtract">減去選區 (-)</string>
-    <string name="selection_op_intersect">選區相交 (∩)</string>
-    <string name="selection_op_overwrite">覆蓋為當前選區</string>
-    <string name="selection_op_rename">重新命名</string>
-    <string name="selection_toast_saved">選區已儲存</string>
-    <string name="selection_toast_loaded">已載入選區</string>
-    <string name="selection_toast_added">已追加到當前選區</string>
-    <string name="selection_toast_subtracted">已從當前選區中減去</string>
-    <string name="selection_toast_intersected">已提取重疊相交選區</string>
-    <string name="selection_toast_updated">選區已覆蓋更新</string>
-    <string name="selection_toast_deleted">選區已刪除</string>
-    <string name="selection_rename_title">重新命名選區</string>
-    <string name="selection_rename_hint">輸入選區名稱</string>
-    <plurals name="selection_count_label">
-        <item quantity="other">%d 個選區</item>
-    </plurals>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">選區顯示</string>

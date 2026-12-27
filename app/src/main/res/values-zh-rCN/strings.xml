@@ -834,7 +834,6 @@
     <string name="setting_speed_pressure_influence_desc">调节运笔速度对笔画粗细压感的强弱影响</string>
     <string name="setting_speed_pressure_finger_only_title">仅对手指/无压感笔生效</string>
     <string name="setting_speed_pressure_finger_only_desc">接入具备真实硬件压感的手写笔时，自动使用真实硬件压感</string>
-    <string name="toast_selection_required">请先创建选区</string>
     <string name="toast_selection_empty_pixels">选区范围内无像素</string>
     <string name="toast_selection_from_layer_success">已根据图层内容创建选区</string>
     <string name="toast_selection_layer_empty">当前图层无有效像素内容</string>
@@ -3511,8 +3510,6 @@
     <string name="drag_drop_import_hint">释放以导入图层、参考图或笔刷</string>
     <string name="selection_select_layer">选中图层</string>
     <string name="selection_clear">清除选区</string>
-    <string name="selection_active_hint">选区生效中</string>
-    <string name="selection_cancel">取消选区</string>
     <string name="canvas_zoom_format">缩放 %d%%</string>
     <string name="canvas_rotation_format">旋转 %d°</string>
     <string name="canvas_orientation_landscape">横向</string>
@@ -3870,30 +3867,8 @@
     <string name="brush_card_open_studio">高级工坊</string>
 
     <!-- Stored Selections / Selection History -->
-    <string name="selection_history_title">选区历史</string>
-    <string name="selection_save_current">存储当前选区</string>
-    <string name="selection_empty_history">暂无存储的选区</string>
-    <string name="selection_empty_history_hint">点击右上角「+」可将当前选区存为槽位</string>
     <string name="selection_combine_mode_desc">当前已有选区，请选择与现有选区的运算方式</string>
     <string name="selection_mode_replace">替换选区</string>
-    <string name="selection_op_replace">载入替换</string>
-    <string name="selection_op_add">追加选区 (+)</string>
-    <string name="selection_op_subtract">减去选区 (-)</string>
-    <string name="selection_op_intersect">选区相交 (∩)</string>
-    <string name="selection_op_overwrite">覆盖为当前选区</string>
-    <string name="selection_op_rename">重命名</string>
-    <string name="selection_toast_saved">选区已存储</string>
-    <string name="selection_toast_loaded">已载入选区</string>
-    <string name="selection_toast_added">已追加到当前选区</string>
-    <string name="selection_toast_subtracted">已从当前选区中减去</string>
-    <string name="selection_toast_intersected">已提取重叠相交选区</string>
-    <string name="selection_toast_updated">选区已覆盖更新</string>
-    <string name="selection_toast_deleted">选区已删除</string>
-    <string name="selection_rename_title">重命名选区</string>
-    <string name="selection_rename_hint">输入选区名称</string>
-    <plurals name="selection_count_label">
-        <item quantity="other">%d 个选区</item>
-    </plurals>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">选区显示</string>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="toast_selection_required">Please create a selection first</string>
+    <string name="selection_op_add">Add to Selection (+)</string>
+    <string name="selection_op_subtract">Subtract from Selection (-)</string>
+    <string name="selection_op_intersect">Intersect with Selection (∩)</string>
+    <string name="selection_toast_saved">Selection saved</string>
+    <string name="selection_toast_loaded">Selection loaded</string>
+    <string name="selection_toast_added">Added to active selection</string>
+    <string name="selection_toast_subtracted">Subtracted from active selection</string>
+    <string name="selection_toast_intersected">Intersected with active selection</string>
+    <string name="selection_toast_updated">Selection slot updated</string>
+    <string name="selection_toast_deleted">Selection deleted</string>
+</resources>

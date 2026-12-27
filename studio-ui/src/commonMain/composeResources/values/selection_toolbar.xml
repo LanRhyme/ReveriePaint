@@ -28,4 +28,6 @@
     <string name="selection_submode_polyline">Polyline</string>
     <string name="selection_submode_hybrid">Hybrid</string>
     <string name="selection_bottom_action_save">Save Selection</string>
+    <string name="selection_active_hint">Selection Active</string>
+    <string name="selection_cancel">Cancel Selection</string>
 </resources>

@@ -129,6 +129,7 @@ fun main(args: Array<String>) {
                                 session::layer, cursors = DesktopDockCursors,
                                 onFrameDisplay = { session.showFrames(it) },
                                 onLasso = session::selectLasso,
+                                onSavedSelection = session::editSavedSelection,
                             )
                         }
                     }

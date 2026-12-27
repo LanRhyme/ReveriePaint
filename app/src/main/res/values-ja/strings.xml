@@ -539,7 +539,6 @@
     <!-- Tool Action Toasts -->
     <string name="toast_undo">元に戻す</string>
     <string name="toast_redo">やり直す</string>
-    <string name="toast_selection_required">最初に選択範囲を作成してください</string>
     <string name="toast_selection_empty_pixels">選択範囲内にピクセルがありません</string>
     <string name="toast_selection_from_layer_success">レイヤーから選択範囲を作成しました</string>
     <string name="toast_selection_layer_empty">現在のレイヤーに描画内容がありません</string>
@@ -2350,8 +2349,6 @@
     <string name="drag_drop_import_hint">ドロップしてレイヤー、参照画像、またはブラシを読み込み</string>
     <string name="selection_select_layer">レイヤーを選択</string>
     <string name="selection_clear">選択範囲を塗り広げ</string>
-    <string name="selection_active_hint">選択範囲がアクティブです</string>
-    <string name="selection_cancel">選択を解除</string>
     <string name="canvas_zoom_format">ズーム %d%%</string>
     <string name="canvas_rotation_format">回転 %d°</string>
     <string name="nav_back_to_canvas">キャンバスに戻る</string>
@@ -2680,30 +2677,8 @@
     <string name="brush_card_open_studio">ブラシスタジオ</string>
 
     <!-- Stored Selections / Selection History -->
-    <string name="selection_history_title">選択範囲の履歴</string>
-    <string name="selection_save_current">現在の選択範囲を保存</string>
-    <string name="selection_empty_history">保存された選択範囲はありません</string>
-    <string name="selection_empty_history_hint">右上の「+」をタップすると、現在の選択範囲をスロットに保存できます</string>
     <string name="selection_combine_mode_desc">既存の選択範囲が存在します。演算方法を選択してください</string>
     <string name="selection_mode_replace">選択範囲を置換</string>
-    <string name="selection_op_replace">読み込んで置換</string>
-    <string name="selection_op_add">選択範囲に追加 (+)</string>
-    <string name="selection_op_subtract">選択範囲から削除 (-)</string>
-    <string name="selection_op_intersect">共通部分を選択 (∩)</string>
-    <string name="selection_op_overwrite">現在の選択範囲で上書き</string>
-    <string name="selection_op_rename">名前変更</string>
-    <string name="selection_toast_saved">選択範囲を保存しました</string>
-    <string name="selection_toast_loaded">選択範囲を読み込みました</string>
-    <string name="selection_toast_added">現在の選択範囲に追加しました</string>
-    <string name="selection_toast_subtracted">現在の選択範囲から削除しました</string>
-    <string name="selection_toast_intersected">共通部分の選択範囲を抽出しました</string>
-    <string name="selection_toast_updated">選択範囲を上書き更新しました</string>
-    <string name="selection_toast_deleted">選択範囲を削除しました</string>
-    <string name="selection_rename_title">選択範囲の名前を変更</string>
-    <string name="selection_rename_hint">選択範囲の名前を入力</string>
-    <plurals name="selection_count_label">
-        <item quantity="other">%d 個の選択範囲</item>
-    </plurals>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">選択範囲の表示</string>

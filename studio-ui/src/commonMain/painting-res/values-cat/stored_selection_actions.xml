@@ -1,0 +1,13 @@
+<resources>
+    <string name="toast_selection_required">先圈一个选区喵</string>
+    <string name="selection_op_add">追加选区 (+)</string>
+    <string name="selection_op_subtract">减去选区 (-)</string>
+    <string name="selection_op_intersect">选区相交 (∩)</string>
+    <string name="selection_toast_saved">选区存好啦喵</string>
+    <string name="selection_toast_loaded">选区载进来啦喵</string>
+    <string name="selection_toast_added">加进当前选区啦喵</string>
+    <string name="selection_toast_subtracted">从当前选区减掉啦喵~</string>
+    <string name="selection_toast_intersected">重叠的部分圈出来啦喵</string>
+    <string name="selection_toast_updated">选区换新啦喵</string>
+    <string name="selection_toast_deleted">选区已经拍飞啦喵</string>
+</resources>

@@ -33,15 +33,18 @@ internal enum class StudioExportFormat(
         Res.string.export_format_psd_tag, true),
 }
 
-internal fun StudioDocument.gearExportFormats() = StudioExportFormat.entries.filter { format ->
-    !format.isLayered || layers.all { it.blend.canWritePsd(it.node) }
-}
+fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
+    !hasSavedSelections && layers.all { it.blend.canWritePsd(it.node) }
+
+internal fun StudioDocument.gearExportFormats(hasSavedSelections: Boolean = false) =
+    StudioExportFormat.entries.filter { !it.isLayered || canExportPsd(hasSavedSelections) }
 
 @Composable
 internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, export: (String) -> Unit) {
     val colors = RevoTheme.colors
     val doc = state.document
-    val formats = remember(doc.layers) { doc.gearExportFormats() }
+    val hasSelections = state.savedSelections.items.isNotEmpty()
+    val formats = remember(doc.layers, hasSelections) { doc.gearExportFormats(hasSelections) }
     var choice by remember(formats) { mutableStateOf(formats.first()) }
     var animation by remember { mutableStateOf(false) }
     PaintingExportPage(animation, state.available(Command.Animation), { animation = it }) { frames ->

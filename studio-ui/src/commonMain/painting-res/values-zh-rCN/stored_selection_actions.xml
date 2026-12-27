@@ -1,0 +1,13 @@
+<resources>
+    <string name="toast_selection_required">请先创建选区</string>
+    <string name="selection_op_add">追加选区 (+)</string>
+    <string name="selection_op_subtract">减去选区 (-)</string>
+    <string name="selection_op_intersect">选区相交 (∩)</string>
+    <string name="selection_toast_saved">选区已存储</string>
+    <string name="selection_toast_loaded">已载入选区</string>
+    <string name="selection_toast_added">已追加到当前选区</string>
+    <string name="selection_toast_subtracted">已从当前选区中减去</string>
+    <string name="selection_toast_intersected">已提取重叠相交选区</string>
+    <string name="selection_toast_updated">选区已覆盖更新</string>
+    <string name="selection_toast_deleted">选区已删除</string>
+</resources>

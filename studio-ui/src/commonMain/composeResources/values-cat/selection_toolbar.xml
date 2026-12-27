@@ -25,4 +25,6 @@
     <string name="selection_submode_polyline">折线</string>
     <string name="selection_submode_hybrid">自由+折线</string>
     <string name="selection_bottom_action_save">存好选区</string>
+    <string name="selection_active_hint">选区生效中喵</string>
+    <string name="selection_cancel">不要这个选区</string>
 </resources>

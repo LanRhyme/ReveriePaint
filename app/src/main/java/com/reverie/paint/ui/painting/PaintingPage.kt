@@ -139,6 +139,8 @@ import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.ui.painting.plugin.PluginCanvasOverlay
 import com.reverie.paint.ui.painting.canvas.CanvasAdjustOverlay
 import com.reverie.paint.studio.PaintingActionToast
+import com.reverie.paint.studio.PaintingSelectionPill
+import com.reverie.paint.studio.toolPanelTopPadding
 import com.reverie.paint.studio.toolPanelBottomDp
 import com.reverie.paint.ui.painting.canvas.UndoScrubBar
 import com.reverie.paint.ui.painting.panels.CanvasAdjustPanel
@@ -1961,28 +1963,7 @@ fun PaintingPage(
             label = "bottomDockPadding",
         )
 
-        // ---- Dynamic top padding for top-docked tool panels & pills (avoid overlapping with floating panels docked at TOP + CENTER) ----
-        val topDockPadding = remember(vm.floatingUiConfig) {
-            if (vm.floatingUiConfig.enabled) {
-                val topCenterPanels = listOf(
-                    vm.floatingUiConfig.topBarPosition,
-                    vm.floatingUiConfig.toolRailPosition,
-                    vm.floatingUiConfig.sliderRailPosition,
-                ).filter { it.edge == com.reverie.paint.model.PanelEdge.TOP && it.alignment == com.reverie.paint.model.PanelAlignment.CENTER }
-                if (topCenterPanels.isNotEmpty()) {
-                    val margin = vm.floatingUiConfig.marginDp.dp
-                    val floatingScale = vm.floatingUiConfig.effectiveScale
-                    // 悬浮栏缩放后实际高度约 36dp * floatingScale + 堆叠位移 (每栏 48dp * floatingScale) + 20dp 呼吸间隙
-                    val panelHeight = 36.dp * floatingScale
-                    val stackOffset = ((topCenterPanels.size - 1) * 48).dp * floatingScale
-                    margin + panelHeight + stackOffset + 20.dp
-                } else {
-                    56.dp
-                }
-            } else {
-                56.dp
-            }
-        }
+        val topDockPadding = remember(vm.floatingUiConfig) { vm.floatingUiConfig.toolPanelTopPadding() }
 
         // ---- Filter Fullscreen HUD (Top Pill & Bottom Dock) ----
         if (filterController != null) {
@@ -2523,45 +2504,10 @@ fun PaintingPage(
             exit = androidx.compose.animation.fadeOut(Motion.exitTween(150)) +
                 androidx.compose.animation.slideOutVertically(Motion.exitTween(150)) { -it / 2 },
         ) {
-            Box(
-                modifier = Modifier
-                    .reportUiSlot(vm, UiPanelSlot.ACTIVE_SELECTION_PILL)
-                    .clip(CircleShape)
-                    .background(Morandi.panelHi)
-                    .glassBorder(CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.accent)
-                    )
-                    Text(
-                        stringResource(R.string.selection_active_hint),
-                        color = Morandi.text,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(Theme.cornerShape(6.dp))
-                            .background(Morandi.panel)
-                            .clickable { vm.clearSelectionAction() }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.selection_cancel),
-                            color = Morandi.subText,
-                            fontSize = 10.sp,
-                        )
-                    }
-                }
-            }
+            PaintingSelectionPill(
+                onDeselect = vm::clearSelectionAction,
+                modifier = Modifier.reportUiSlot(vm, UiPanelSlot.ACTIVE_SELECTION_PILL),
+            )
         }
 
         // ---- Floating Color Picker layer-source bar (PaintWorld style) ----

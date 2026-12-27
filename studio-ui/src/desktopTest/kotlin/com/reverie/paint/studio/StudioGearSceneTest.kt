@@ -46,6 +46,7 @@ class StudioGearSceneTest {
 
     @Test fun exportChoicesReflectCurrentLayerSupport() {
         assertEquals(listOf("png", "jpg", "psd"), doc.gearExportFormats().map { it.extension })
+        assertEquals(listOf("png", "jpg"), doc.gearExportFormats(hasSavedSelections = true).map { it.extension })
         for (extra in listOf(layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)))) {
             val unsupported = doc.copy(layers = listOf(layer, extra))
             assertEquals(listOf("png", "jpg"), unsupported.gearExportFormats().map { it.extension })

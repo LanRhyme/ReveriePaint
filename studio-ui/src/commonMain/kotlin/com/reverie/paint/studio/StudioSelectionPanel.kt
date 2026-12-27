@@ -30,12 +30,13 @@ internal fun StudioSelectionPanel(
     state: StudioState,
     onCommand: (Command) -> Unit,
     onLasso: ((IntArray, StudioDocument) -> Unit)?,
+    savedEnabled: Boolean,
 ) {
     val style = state.style
     val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
     val lasso = state.lasso
     val hasSelection = state.document.selection != null
-    var position by remember { mutableStateOf(Offset.Zero) }
+    val saved = state.savedSelections
     var size by remember { mutableStateOf(IntSize.Zero) }
     var host by remember { mutableStateOf(IntSize.Zero) }
     Box(
@@ -49,12 +50,12 @@ internal fun StudioSelectionPanel(
         }
         PaintingToolFloatPanel(
             modifier = Modifier.widthIn(max = maxPanelWidth(host))
-                .offset { clamp(position).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+                .offset { clamp(saved.panelOffset).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .onSizeChanged { size = it }
                 .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        position = clamp(clamp(position) + drag)
+                        saved.panelOffset = clamp(clamp(saved.panelOffset) + drag)
                     }
                 },
             opacity = state.appearance.panels.floatingOpacity,
@@ -82,6 +83,8 @@ internal fun StudioSelectionPanel(
                             else -> Command.CopySelectionHere
                         })
                     },
+                    onSave = if (savedEnabled) ({ saved.open = !saved.open }) else null,
+                    saveOpen = saved.open,
                     lassoMode = lasso.mode,
                     onLassoMode = if (state.tool == StudioTool.Lasso && onLasso != null) {
                         { lasso.mode = it }

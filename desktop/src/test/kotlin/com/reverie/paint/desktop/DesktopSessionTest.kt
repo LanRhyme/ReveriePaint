@@ -1560,6 +1560,73 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun storedSelectionFollowsProjectHistoryAndRemainsUsableAfterReopen() {
+        val library = state.savedSelections
+        val file = File(directory, "selection.revp")
+        fun apply(action: SavedSelectionEdit) {
+            event { session.editSavedSelection(action) }
+            waitForIo()
+            assertNull(session.error)
+        }
+        edit {
+            state.tool = StudioTool.Select
+            down(140f, 80f, 1f, StudioTool.Select)
+            move(580f, 410f, 1f)
+            up()
+        }
+        val region = assertNotNull(state.document.selection)
+        apply(SavedSelectionEdit.Save("Window"))
+        val first = library.items.single()
+        assertTrue(state.document.modified)
+        assertEquals(64, first.thumbnail?.width)
+        apply(SavedSelectionEdit.Rename(first.id, "Window 🖋"))
+        edit { command(Command.Undo) }
+        assertEquals("Window", library.items.single().name)
+        edit { command(Command.Redo) }
+        assertEquals("Window 🖋", library.items.single().name)
+        event { session.save(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.document.modified)
+        edit { command(Command.Deselect) }
+        apply(SavedSelectionEdit.Load(first.id, 0))
+        assertEquals(region, state.document.selection)
+        assertFalse(state.document.modified)
+        event {
+            library.open = true
+            session.create(32, 32, transparent = true)
+        }
+        waitForIo()
+        assertFalse(library.open)
+        assertTrue(library.items.isEmpty())
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(first.id, library.items.single().id)
+        assertEquals("Window 🖋", library.items.single().name)
+        assertNull(state.document.selection)
+        apply(SavedSelectionEdit.Load(first.id, 0))
+        assertEquals(region, state.document.selection)
+        val preview = library.items.single().thumbnail
+        edit {
+            state.color = Color.Red
+            down(200f, 200f, 1f, StudioTool.Fill)
+        }
+        assertSame(preview, library.items.single().thumbnail)
+        assertEquals(Color.Red.toArgb(), pixel(200, 200))
+        assertEquals(0, pixel(10, 10))
+        apply(SavedSelectionEdit.Delete(first.id))
+        assertTrue(library.items.isEmpty())
+        event { session.editSavedSelection(SavedSelectionEdit.Rename(first.id, "stale")) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertTrue(library.items.isEmpty())
+        event { session.error = null }
+        edit { command(Command.Undo) }
+        assertEquals("Window 🖋", library.items.single().name)
+    }
+
+    @Test
     fun selectionMoveCutAndPasteRoundTripWithAnIsolatedClipboard() {
         val ink = state.ink
         edit {

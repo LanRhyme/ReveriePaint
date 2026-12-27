@@ -1,0 +1,16 @@
+<resources>
+    <string name="selection_history_title">选区历史</string>
+    <string name="selection_save_current">存储当前选区</string>
+    <string name="selection_empty_history">还没有存着的选区喵 (´･ω･`)</string>
+    <string name="selection_empty_history_hint">点右上角「+」就能把当前选区存进去喵 (ฅ^ω^*ฅ)</string>
+    <string name="selection_op_replace">载入替换</string>
+    <string name="selection_op_overwrite">覆盖为当前选区</string>
+    <string name="selection_op_rename">改个名</string>
+    <string name="selection_rename_title">给选区改个名</string>
+    <string name="selection_rename_hint">给选区起个名喵</string>
+    <plurals name="selection_count_label">
+        <item quantity="other">%1$d 个选区</item>
+    </plurals>
+    <string name="selection_default_name">选区 %1$d</string>
+    <string name="selection_item_actions">选区「%1$s」还能做什么喵</string>
+</resources>

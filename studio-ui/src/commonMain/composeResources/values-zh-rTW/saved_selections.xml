@@ -1,0 +1,16 @@
+<resources>
+    <string name="selection_history_title">選區歷史</string>
+    <string name="selection_save_current">儲存當前選區</string>
+    <string name="selection_empty_history">暫無儲存的選區</string>
+    <string name="selection_empty_history_hint">點選右上角「+」可將當前選區存為槽位</string>
+    <string name="selection_op_replace">載入替換</string>
+    <string name="selection_op_overwrite">覆蓋為當前選區</string>
+    <string name="selection_op_rename">重新命名</string>
+    <string name="selection_rename_title">重新命名選區</string>
+    <string name="selection_rename_hint">輸入選區名稱</string>
+    <plurals name="selection_count_label">
+        <item quantity="other">%1$d 個選區</item>
+    </plurals>
+    <string name="selection_default_name">選區 %1$d</string>
+    <string name="selection_item_actions">選區「%1$s」的操作</string>
+</resources>

@@ -1,0 +1,17 @@
+<resources>
+    <string name="selection_history_title">Selection History</string>
+    <string name="selection_save_current">Save Selection</string>
+    <string name="selection_empty_history">No Saved Selections</string>
+    <string name="selection_empty_history_hint">Tap "+" above to store the active selection as a slot</string>
+    <string name="selection_op_replace">Load &amp; Replace</string>
+    <string name="selection_op_overwrite">Overwrite with Current</string>
+    <string name="selection_op_rename">Rename</string>
+    <string name="selection_rename_title">Rename Selection</string>
+    <string name="selection_rename_hint">Enter selection name</string>
+    <plurals name="selection_count_label">
+        <item quantity="one">%1$d selection</item>
+        <item quantity="other">%1$d selections</item>
+    </plurals>
+    <string name="selection_default_name">Selection %1$d</string>
+    <string name="selection_item_actions">Actions for %1$s</string>
+</resources>
