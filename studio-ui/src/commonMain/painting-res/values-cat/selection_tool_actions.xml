@@ -1,0 +1,5 @@
+<resources>
+    <string name="common_undo">倒退一爪</string>
+    <string name="selection_props">属性</string>
+    <string name="selection_collapse">收起</string>
+</resources>

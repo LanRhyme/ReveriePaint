@@ -26,14 +26,20 @@ fun studioKey(
         state.handHeld = true
         return true
     }
-    if (event.key == Key.Escape && (drawing || state.keyboard.holding)) {
-        if (drawing) cancel()
+    val moving = state.selectionMoveOrigin != null
+    if (event.key == Key.Escape && (drawing || state.keyboard.holding || moving)) {
+        if (drawing || moving) cancel()
         state.keyboard.cancel()
         return true
     }
-    if (drawing || state.busy) return false
+    if ((drawing && !moving) || state.busy) return false
     val key = event.studioChord() ?: return false
     val action = state.shortcuts.owner(key) ?: return false
+    if (moving && action == Command.Undo) {
+        if (state.keyboard.accept(event.key, action)) cancel()
+        return true
+    }
+    if (drawing) return false
     if (state.keyboard.accept(event.key, action)) state.activate(action, execute)
     return true
 }

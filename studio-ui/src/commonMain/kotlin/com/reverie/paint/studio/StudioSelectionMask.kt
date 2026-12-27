@@ -29,7 +29,9 @@ object SelectionStripe {
 @Composable
 internal fun rememberSelectionMask(state: StudioState): SelectionMask? {
     val selected by remember(state) {
-        derivedStateOf { state.selectionPreview != null || state.document.selection != null }
+        derivedStateOf {
+            state.lasso.active || state.selectionPreview != null || state.document.selection != null
+        }
     }
     if (!state.tool.selects || !selected) return null
     val speed = state.appearance.speed
@@ -59,6 +61,24 @@ internal class SelectionPath {
         when (val shape = area.shape) {
             SelectionShape.Rectangle -> path.addRect(Rect(x, y, x + area.width, y + area.height))
             SelectionShape.Ellipse -> path.addOval(Rect(x, y, x + area.width, y + area.height))
+            is SelectionShape.Compound -> {
+                var open = false
+                val xy = shape.xy
+                for (i in 0 until xy.lastIndex step 2) {
+                    val px = xy[i]
+                    val py = xy[i + 1]
+                    if (px == -1 && py == -1) {
+                        if (open) path.close()
+                        open = false
+                    } else if (!open) {
+                        path.moveTo(x + px, y + py)
+                        open = true
+                    } else {
+                        path.lineTo(x + px, y + py)
+                    }
+                }
+                if (open) path.close()
+            }
             is SelectionShape.Lasso -> {
                 val xy = shape.xy
                 if (xy.size >= 2) path.moveTo(x + xy[0], y + xy[1])
@@ -71,6 +91,8 @@ internal class SelectionPath {
 }
 
 internal class SelectionMask(private val period: Float, private val phase: State<Float>?) {
+    val progress get() = phase?.value ?: 0f
+
     private val stripes = Brush.linearGradient(
         0f to Color(SelectionStripe.DARK), .5f to Color(SelectionStripe.DARK),
         .5f to Color(SelectionStripe.LIGHT), 1f to Color(SelectionStripe.LIGHT),
@@ -84,7 +106,7 @@ internal class SelectionMask(private val period: Float, private val phase: State
         if (scale <= 0 || !scale.isFinite()) return@with
         val width = state.document.width.toFloat()
         val height = state.document.height.toFloat()
-        val offset = (phase?.value ?: 0f) * period
+        val offset = progress * period
         val alpha = SelectionStripe.alpha(state.appearance.selectionMaskOpacity) / 255f
         // Clip in document coordinates, then undo the viewport for screen-fixed stripe spacing.
         clipRect(0f, 0f, width, height) {

@@ -1,0 +1,31 @@
+<resources>
+    <string name="selection_mode_new">New</string>
+    <string name="selection_mode_add">Add</string>
+    <string name="selection_mode_sub">Subtract</string>
+    <string name="selection_mode_intersect">Intersect</string>
+    <string name="selection_erase">Erase</string>
+    <string name="selection_erase_description">Erase selected pixels</string>
+    <string name="selection_deselect">Deselect</string>
+    <string name="selection_invert">Invert</string>
+    <string name="selection_copy_new">Copy to New Layer</string>
+    <string name="selection_copy_cur">Copy to Current Layer</string>
+    <string name="selection_cut_new">Cut to New Layer</string>
+    <string name="selection_cut_cur">Cut to Current Layer</string>
+    <string name="selection_copy_cut">Copy / Cut</string>
+    <plurals name="selection_count_points">
+        <item quantity="one">%1$d pt</item>
+        <item quantity="other">%1$d pts</item>
+    </plurals>
+    <plurals name="selection_count_segments">
+        <item quantity="one">%1$d seg</item>
+        <item quantity="other">%1$d segs</item>
+    </plurals>
+    <plurals name="selection_count_vertices">
+        <item quantity="one">%1$d vertex</item>
+        <item quantity="other">%1$d vertices</item>
+    </plurals>
+    <string name="selection_submode_freehand">Freehand</string>
+    <string name="selection_submode_polyline">Polyline</string>
+    <string name="selection_submode_hybrid">Hybrid</string>
+    <string name="selection_bottom_action_save">Save Selection</string>
+</resources>

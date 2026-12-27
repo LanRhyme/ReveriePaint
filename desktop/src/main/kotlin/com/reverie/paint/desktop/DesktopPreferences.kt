@@ -251,6 +251,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             ?: .7f
         state.pressureSmoothing = unit("pressure_smoothing", 0.0).toFloat()
         state.pressureCurve.restore(read("pressure_curve"))
+        state.selectionMode = read("sel_mode")?.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
+        state.lasso.mode = read("lasso_sub_mode")?.toIntOrNull() ?: 0
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.gradient = values.restoreGradient(state.tool)
         val defaultTip = KritaTip()
@@ -351,6 +353,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("accent", state.accent.toArgb().toString())
             gallery.forEachIndexed { i, entry -> setProperty("gallery_$i", entry.path) }
             setProperty("tool", state.tool.name)
+            setProperty("sel_mode", state.selectionMode.toString())
+            setProperty("lasso_sub_mode", state.lasso.mode.toString())
             setProperty("shortcuts", state.shortcuts.encode())
             setProperty("shortcut_auto_repeat", state.shortcutBehavior.autoRepeat.toString())
             setProperty("shortcut_hold_temporary", state.shortcutBehavior.holdTemporary.toString())

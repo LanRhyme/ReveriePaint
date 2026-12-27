@@ -295,9 +295,16 @@ bool DesktopRaster::canInsertLayer() const
            validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1);
 }
 
-void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection)
+void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
+                                std::shared_ptr<Raster> afterCut)
 {
     auto next = m_current;
+    size_t cost = 0;
+    if (afterCut) {
+        auto &source = next.layers[next.active].image;
+        cost = afterCut->changeCost(*source);
+        source = std::move(afterCut);
+    }
     if (clearSelection) next.selection = {};
     const auto &selected = m_current.layers[next.active];
     const bool child = selected.kind == LayerKind::Group;
@@ -305,7 +312,7 @@ void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> ima
     Layer layer{m_nextId, std::move(name), true, false, 255, std::move(image)};
     layer.depth = selected.depth + int(child);
     next.layers.insert(next.layers.begin() + next.active, std::move(layer));
-    commit(std::move(next), 0, clearSelection);
+    commit(std::move(next), cost, clearSelection);
     ++m_nextId;
 }
 

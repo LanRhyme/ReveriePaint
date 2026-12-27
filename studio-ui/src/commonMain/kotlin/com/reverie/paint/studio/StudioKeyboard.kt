@@ -38,7 +38,7 @@ internal class StudioKeyboard(private val state: StudioState) {
             if (contact) return false
             hold = if (state.shortcutBehavior.holdTemporary && state.tool != action &&
                 action != StudioTool.Move && action != StudioTool.Liquify
-            ) Hold(key, state.tool, action, time) else null
+            ) Hold(key, state.selectionMoveOrigin ?: state.tool, action, time) else null
         }
         last = key
         lastAction = action

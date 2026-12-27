@@ -7,6 +7,9 @@ sealed interface SelectionShape {
     data object Ellipse : SelectionShape
     data class Lasso(val xy: List<Int>) : SelectionShape
 
+    /** Relative contours separated by (-1, -1). Even-odd winding preserves islands and holes. */
+    data class Compound(val xy: List<Int>) : SelectionShape
+
     companion object {
         const val MAX_POINTS = 8192
 

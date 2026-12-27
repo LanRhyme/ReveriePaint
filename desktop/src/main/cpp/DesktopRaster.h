@@ -254,11 +254,13 @@ public:
     bool resizeImage(int width, int height, bool nearest);
     bool resizeCanvas(int width, int height, int offsetX, int offsetY);
     DirtyRect editBounds() const;
-    bool setSelection(int x, int y, int width, int height);
-    bool selectEllipse(int x, int y, int width, int height);
-    bool selectLasso(std::vector<int32_t> points);
+    bool setSelection(int x, int y, int width, int height, int mode = 0);
+    bool selectEllipse(int x, int y, int width, int height, int mode = 0);
+    bool selectLasso(std::vector<int32_t> points, int mode = 0);
+    bool invertSelection();
+    bool copySelectionToNewLayer(bool cut, std::u16string name);
     bool deselect();
-    bool moveSelection(int dx, int dy);
+    bool moveSelection(int dx, int dy, bool copy = false);
     bool pasteSelection(int x, int y, const Raster &source);
     int undoCount() const { return painting() ? 0 : int(m_undo.size()); }
     int redoCount() const { return painting() ? 0 : int(m_redo.size()); }
@@ -381,7 +383,8 @@ private:
     bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;
     bool canInsertLayer() const;
     bool flattenGroup(int index);
-    void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection);
+    void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
+                     std::shared_ptr<Raster> afterCut = {});
     bool alphaLocked() const {
         const auto &layer = m_current.layers[m_current.active];
         return !layer.maskSelected && layer.alphaLocked;

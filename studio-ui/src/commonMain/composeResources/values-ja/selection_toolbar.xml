@@ -1,0 +1,28 @@
+<resources>
+    <string name="selection_mode_new">新規作成</string>
+    <string name="selection_mode_add">追加(A)</string>
+    <string name="selection_mode_sub">減算</string>
+    <string name="selection_mode_intersect">積集合</string>
+    <string name="selection_erase">消去</string>
+    <string name="selection_erase_description">選択範囲内のピクセルを消去</string>
+    <string name="selection_deselect">選択解除</string>
+    <string name="selection_invert">反転</string>
+    <string name="selection_copy_new">レイヤーをコピー</string>
+    <string name="selection_copy_cur">現在のレイヤーにコピー</string>
+    <string name="selection_cut_new">新規レイヤーに切り取り</string>
+    <string name="selection_cut_cur">現在のレイヤーに切り取り</string>
+    <string name="selection_copy_cut">コピー/切り取り</string>
+    <plurals name="selection_count_points">
+        <item quantity="other">%1$d ポイント</item>
+    </plurals>
+    <plurals name="selection_count_segments">
+        <item quantity="other">%1$d セグメント</item>
+    </plurals>
+    <plurals name="selection_count_vertices">
+        <item quantity="other">%1$d 頂点</item>
+    </plurals>
+    <string name="selection_submode_freehand">フリーハンド</string>
+    <string name="selection_submode_polyline">折れ線</string>
+    <string name="selection_submode_hybrid">フリーハンド+折れ線</string>
+    <string name="selection_bottom_action_save">選択範囲を保存</string>
+</resources>

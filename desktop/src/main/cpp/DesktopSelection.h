@@ -7,11 +7,14 @@
 
 namespace reverie::desktop {
 constexpr int MaxLassoPoints = 8192;
+// Cap the JNI contour transfer at 1 MiB, including separators between loops.
+constexpr int MaxContourPairs = 131072;
 
 // Shared by history and the live document. Vertices and coverage are relative to the bounding
 // rectangle, so moving a selection never re-rasterizes its edges or copies the mask.
 struct SelectionShape {
-    std::vector<int32_t> outline; // Empty for an ellipse, otherwise local XY pairs.
+    // Empty for an ellipse. A lasso is local XY pairs. Compound masks start each contour with (-1, -1).
+    std::vector<int32_t> outline;
     std::vector<uint64_t> bits;
     void include(int at) { bits[at / 64] |= uint64_t(1) << (at % 64); }
 };

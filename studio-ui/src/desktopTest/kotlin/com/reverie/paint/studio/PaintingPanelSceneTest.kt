@@ -23,6 +23,7 @@ import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
@@ -76,11 +77,13 @@ class PaintingPanelSceneTest {
             pointer(PointerEventType.Release, point)
         }
 
-        fun control(matches: (SemanticsConfiguration) -> Boolean): SemanticsNode {
+        fun findControl(matches: (SemanticsConfiguration) -> Boolean): SemanticsNode? {
             fun find(node: SemanticsNode): SemanticsNode? =
                 if (matches(node.config)) node else node.children.firstNotNullOfOrNull(::find)
-            return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) })
+            return scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }
         }
+
+        fun control(matches: (SemanticsConfiguration) -> Boolean) = assertNotNull(findControl(matches))
 
         fun text(value: String) = control {
             it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == value } == true
@@ -103,6 +106,112 @@ class PaintingPanelSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun selectionBarPreservesModeAndClipboardActionsWhenFoldedAndWhenWide() {
+        for (width in listOf(284, 960)) {
+            var mode = -1
+            var lasso = -1
+            var saves = 0
+            var erased = 0
+            var inverted = 0
+            var deselected = 0
+            val clipboard = mutableListOf<Pair<Boolean, Boolean>>()
+            Panel(width, 520) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    PaintingToolFloatPanel {
+                        PaintingSelectionToolbar(
+                            mode = 0, onMode = { mode = it }, onInvert = { inverted++ },
+                            onErase = { erased++ }, onDeselect = { deselected++ },
+                            canErase = false, onCopyOrCut = { cut, layer -> clipboard += cut to layer },
+                            onSave = { saves++ }, onLassoMode = { lasso = it },
+                        )
+                    }
+                }
+            }.use { panel ->
+                val folded = width < 300
+                panel.click(Res.string.selection_mode_new)
+                panel.click(Res.string.selection_mode_intersect)
+                assertEquals(3, mode)
+                panel.click(Res.string.selection_submode_freehand)
+                panel.click(Res.string.selection_submode_hybrid)
+                assertEquals(2, lasso)
+                for (label in listOf(
+                    Res.string.selection_copy_new, Res.string.selection_copy_cur,
+                    Res.string.selection_cut_new, Res.string.selection_cut_cur,
+                )) {
+                    panel.click(if (folded) Res.string.common_more else Res.string.selection_copy_cut)
+                    panel.click(label)
+                }
+                assertEquals(listOf(false to true, false to false, true to true, true to false), clipboard)
+                if (folded) panel.click(Res.string.common_more)
+                panel.click(Res.string.selection_invert)
+                if (folded) panel.click(Res.string.common_more)
+                panel.click(Res.string.selection_bottom_action_save)
+                panel.click(Res.string.selection_erase_description)
+                panel.click(Res.string.selection_deselect)
+                assertEquals(1, inverted)
+                assertEquals(1, saves)
+                assertEquals(0, erased)
+                assertEquals(1, deselected)
+            }
+        }
+    }
+
+    @Test fun selectionBarHidesUnavailableMenusAndKeepsPropertiesReachable() {
+        var toggled = false
+        var erased = false
+        var inverted = false
+        Panel(300, 150) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                PaintingToolFloatPanel {
+                    PaintingSelectionToolbar(
+                        mode = 0, onMode = {}, onInvert = { inverted = true }, onErase = { erased = true },
+                        onDeselect = {}, propsOpen = true, onToggleProps = { toggled = true },
+                    )
+                }
+            }
+        }.use { panel ->
+            val hidden = runBlocking {
+                listOf(
+                    Res.string.selection_submode_freehand, Res.string.selection_copy_cut, Res.string.common_edit,
+                    Res.string.selection_bottom_action_save, Res.string.common_more,
+                ).map { getString(it) }
+            }
+            assertNull(panel.findControl { c ->
+                c.getOrNull(SemanticsProperties.ContentDescription)?.any { it in hidden } == true
+            })
+            panel.click(Res.string.selection_collapse)
+            panel.click(Res.string.selection_invert)
+            panel.click(Res.string.selection_erase_description)
+            assertTrue(toggled && erased && inverted)
+        }
+    }
+
+    @Test fun editingLassoKeepsUndoAndCancelAvailableWhenCompletionIsDisabled() {
+        var undos = 0
+        var cancels = 0
+        var finishes = 0
+        for (canFinish in listOf(false, true)) {
+            Panel(256, 180) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    PaintingToolFloatPanel {
+                        PaintingSelectionDrawingBar(
+                            count = 1, segments = true, canFinish = canFinish,
+                            onUndo = { undos++ }, onCancel = { cancels++ }, onFinish = { finishes++ },
+                        )
+                    }
+                }
+            }.use { panel ->
+                panel.text(runBlocking { getPluralString(Res.plurals.selection_count_segments, 1, 1) })
+                panel.click(Res.string.common_undo)
+                panel.click(Res.string.common_discard)
+                panel.click(Res.string.common_done)
+                assertEquals(if (canFinish) 1 else 0, finishes)
+            }
+        }
+        assertEquals(2, undos)
+        assertEquals(2, cancels)
     }
 
     @Test fun wheelAndSquareShareSelectionAndDoubleTapSnapping() {

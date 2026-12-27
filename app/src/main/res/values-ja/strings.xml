@@ -21,7 +21,6 @@
     <string name="common_settings">設定(S)</string>
     <string name="common_move">移動</string>
     <string name="common_search">検索</string>
-    <string name="common_undo">元に戻す</string>
     <string name="common_redo">やり直す</string>
     <string name="common_clear">クリア</string>
     <string name="common_loading">読み込み中...</string>
@@ -1271,19 +1270,6 @@
     <string name="liquify_ccw">反時計回り</string>
     <string name="liquify_size">サイズ</string>
     <string name="liquify_strength">強さ</string>
-    <string name="selection_mode_new">新規作成</string>
-    <string name="selection_mode_add">追加(A)</string>
-    <string name="selection_mode_sub">減算</string>
-    <string name="selection_mode_intersect">積集合</string>
-    <string name="selection_erase">消去</string>
-    <string name="selection_erase_description">選択範囲内のピクセルを消去</string>
-    <string name="selection_deselect">選択解除</string>
-    <string name="selection_invert">反転</string>
-    <string name="selection_copy_new">レイヤーをコピー</string>
-    <string name="selection_copy_cur">現在のレイヤーにコピー</string>
-    <string name="selection_cut_new">新規レイヤーに切り取り</string>
-    <string name="selection_cut_cur">現在のレイヤーに切り取り</string>
-    <string name="selection_copy_cut">コピー/切り取り</string>
     <string name="selection_complete_close">パスを閉じる</string>
     <string name="selection_complete_sel">選択範囲を確定</string>
     <string name="selection_undo_point">ポイントを取り消し</string>
@@ -1301,20 +1287,6 @@
     <string name="selection_feather">ぼかし</string>
     <string name="selection_expand_contract">領域拡縮</string>
     <string name="selection_smooth">滑らかに</string>
-    <string name="selection_props">Attribute</string>
-    <string name="selection_collapse">折りたたむ</string>
-    <plurals name="selection_count_points">
-        <item quantity="other">%d ポイント</item>
-    </plurals>
-    <plurals name="selection_count_segments">
-        <item quantity="other">%d セグメント</item>
-    </plurals>
-    <plurals name="selection_count_vertices">
-        <item quantity="other">%d 頂点</item>
-    </plurals>
-    <string name="selection_submode_freehand">フリーハンド</string>
-    <string name="selection_submode_polyline">折れ線</string>
-    <string name="selection_submode_hybrid">フリーハンド+折れ線</string>
     <string name="canvas_toast_color_picked">色をスポイトしました</string>
     <string name="canvas_toast_fit_reset">キャンバスを画面全体に合わせてリセットしました</string>
     <string name="canvas_toast_group_not_drawable">レイヤーグループには直接描画できません。グループ内のレイヤーを選択してください</string>
@@ -2732,7 +2704,6 @@
     <plurals name="selection_count_label">
         <item quantity="other">%d 個の選択範囲</item>
     </plurals>
-    <string name="selection_bottom_action_save">選択範囲を保存</string>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">選択範囲の表示</string>

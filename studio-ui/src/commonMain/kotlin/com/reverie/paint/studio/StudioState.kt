@@ -96,6 +96,11 @@ enum class Command(
     Clear("layer_clear", Res.string.clear_layer, "Delete"),
     SelectAll("select_all", Res.string.selection_all, "Ctrl+A"),
     Deselect("deselect", Res.string.selection_none, "Ctrl+D"),
+    InvertSelection("invert_selection", Res.string.selection_invert, "Ctrl+Shift+I"),
+    CopySelectionNew("selection_copy_new", Res.string.selection_copy_new),
+    CutSelectionNew("selection_cut_new", Res.string.selection_cut_new),
+    CopySelectionHere("selection_copy_cur", Res.string.selection_copy_cur),
+    CutSelectionHere("selection_cut_cur", Res.string.selection_cut_cur),
     Copy("copy", Res.string.copy, "Ctrl+C"),
     Cut("cut", Res.string.cut, "Ctrl+X"),
     Paste("paste", Res.string.paste, "Ctrl+V"),
@@ -266,6 +271,10 @@ class StudioState {
             else -> StudioTool.LinearGradient
         }
         set(value) {
+            if (value != selectedTool) {
+                selectionMove = null
+                lasso.clear()
+            }
             selectedTool = value
             if (value.gradient) gradient = gradient.copy(kind = if (value == StudioTool.RadialGradient) 1 else 0)
         }
@@ -302,6 +311,28 @@ class StudioState {
     var gradientEnd by mutableStateOf(Offset.Unspecified)
     var busy by mutableStateOf(false)
     var editingText by mutableStateOf(false)
+    private data class SelectionMove(val document: StudioDocument, val tool: StudioTool, val copy: Boolean)
+    private var selectionMove by mutableStateOf<SelectionMove?>(null)
+    val selectionMoveOrigin get() = selectionMove?.tool
+    val selectionMoveDocument get() = selectionMove?.document
+    val copySelectionOnMove get() = selectionMove?.copy == true
+
+    /** Quick copy/cut owns one drag. An explicitly chosen Move tool remains active after a drag. */
+    fun beginSelectionMove(copy: Boolean) {
+        if (keyboard.holding) keyboard.cancel()
+        val origin = selectionMoveOrigin ?: tool
+        tool = StudioTool.Move
+        selectionMove = SelectionMove(document, origin, copy)
+    }
+
+    fun finishSelectionMove() {
+        val origin = selectionMoveOrigin ?: return
+        selectionMove = null
+        if (tool == StudioTool.Move) tool = origin
+    }
+
+    val lasso = LassoDraft()
+    var selectionMode by mutableIntStateOf(0)
     var selectionPreview by mutableStateOf<CanvasArea?>(null)
     var hasCheckpoint by mutableStateOf(false)
     var handHeld by mutableStateOf(false)
@@ -337,7 +368,7 @@ class StudioState {
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
         Command.RotateRight, Command.Mirror, Command.FlipVertical -> document.width > 0 && !viewport.locked
         Command.ResetLayout -> !studio || !workspace.locked
-        Command.Undo -> document.canUndo
+        Command.Undo -> document.canUndo || lasso.count > 0 || selectionMoveOrigin != null
         Command.Redo -> document.canRedo
         Command.Transform, Command.FlipLayerH, Command.FlipLayerV ->
             !document.shapedSelection && document.editable && document.current?.targetAlphaLocked == false
@@ -352,7 +383,11 @@ class StudioState {
             document.independentFrames && document.layers.any { it.visible }
         Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null
         Command.NextFrame -> flipbook.display.adjacent(document, true) != null
-        Command.Deselect -> document.selection != null
+        Command.Deselect, Command.InvertSelection -> document.selection != null
+        Command.CopySelectionNew, Command.CutSelectionNew,
+        Command.CopySelectionHere, Command.CutSelectionHere ->
+            document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&
+                document.current?.node?.maskSelected == false
         Command.MergeDown -> document.editable && document.canMergeSources() &&
             listOf(document.current, document.layers.getOrNull(document.active - 1)).all {
                 it != null && it.node.independent && it.node.depth == document.current?.node?.depth &&

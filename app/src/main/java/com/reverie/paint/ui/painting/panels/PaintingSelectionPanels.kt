@@ -7,10 +7,6 @@ package com.reverie.paint.ui.painting.panels
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.SELECTION_SMOOTH_RANGE
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import com.reverie.paint.ui.theme.Motion
 import kotlin.math.roundToInt
@@ -37,7 +33,7 @@ import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
-import androidx.compose.ui.res.pluralStringResource
+import com.reverie.paint.studio.PaintingSelectionDrawingBar
 
 /**
  * Painting page: full-bleed canvas with touch painting + gestures,
@@ -156,13 +152,11 @@ internal fun SelectionFloatPanel(
                     segments -> vm.lassoSegmentCounts.size
                     else -> vm.lassoMultiPoints.size
                 }
-                val unit = when {
-                    polygonEditing -> R.plurals.selection_count_vertices
-                    segments -> R.plurals.selection_count_segments
-                    else -> R.plurals.selection_count_points
-                }
-                SelectionDrawingBar(
-                    count = pluralStringResource(unit, count, count),
+                PaintingSelectionDrawingBar(
+                    count = count,
+                    segments = segments,
+                    polygon = polygonEditing,
+                    canFinish = !lassoEditing || vm.lassoMultiPoints.size >= 3,
                     onUndo = { if (polygonEditing) onPolyUndo() else vm.undoLassoPoint() },
                     onCancel = { if (polygonEditing) onPolyCancel() else vm.cancelLassoMulti() },
                     onFinish = { if (polygonEditing) onPolyFinish() else vm.finishLassoMulti() },

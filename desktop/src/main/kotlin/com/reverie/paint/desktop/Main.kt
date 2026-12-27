@@ -128,6 +128,7 @@ fun main(args: Array<String>) {
                                 state, controller.title, logo, session, session.drawTiles, controller::execute,
                                 session::layer, cursors = DesktopDockCursors,
                                 onFrameDisplay = { session.showFrames(it) },
+                                onLasso = session::selectLasso,
                             )
                         }
                     }

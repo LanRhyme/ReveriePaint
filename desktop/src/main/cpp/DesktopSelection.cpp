@@ -14,6 +14,118 @@ void clearRect(Raster &image, const SelectionRegion &rect)
         }
     }
 }
+
+// Trace directed pixel edges with selected pixels on the right. At diagonal contacts turn
+// right first to keep touching islands separate. Straight runs need only their endpoints.
+bool traceContours(const SelectionRegion &region, std::vector<int32_t> &outline)
+{
+    const int stride = region.w + 1;
+    std::vector<uint8_t> edges(stride * (region.h + 1));
+    for (int y = 0; y < region.h; ++y) {
+        for (int x = 0; x < region.w; ++x) {
+            const int col = region.x + x, row = region.y + y;
+            if (!region.contains(col, row)) continue;
+            const int at = stride * y + x;
+            if (!region.contains(col, row - 1)) edges[at] |= 1;
+            if (!region.contains(col + 1, row)) edges[at + 1] |= 2;
+            if (!region.contains(col, row + 1)) edges[at + stride + 1] |= 4;
+            if (!region.contains(col - 1, row)) edges[at + stride] |= 8;
+        }
+    }
+    auto add = [&](int x, int y) {
+        if (outline.size() >= MaxContourPairs * 2) return false;
+        outline.push_back(x);
+        outline.push_back(y);
+        return true;
+    };
+    const int step[] = {1, stride, -1, -stride};
+    for (int start = 0; start < int(edges.size()); ++start) {
+        while (edges[start]) {
+            if (!add(-1, -1)) return false;
+            int pos = start, previous = -1;
+            do {
+                int dir = (previous + 1) % 4;
+                int attempts = 0;
+                while (!(edges[pos] & (1 << dir))) {
+                    if (++attempts == 4) return false;
+                    dir = (dir + 3) % 4;
+                }
+                if (dir != previous && !add(pos % stride, pos / stride)) return false;
+                edges[pos] &= ~(1 << dir);
+                pos += step[dir];
+                previous = dir;
+            } while (pos != start);
+        }
+    }
+    return !outline.empty();
+}
+
+// Android's selectShape / selectLasso wire values.
+enum SelectionMode { Replace, Add, Subtract, Intersect };
+
+// An empty editing clip permits all pixels, but as a set for a boolean operation it contains
+// none. Publish only after building both mask and contours.
+bool combine(SelectionRegion &current, const SelectionRegion &incoming, int mode)
+{
+    if (mode < Replace || mode > Intersect) return false;
+    if (mode == Replace || dirtyRectEmpty(current)) {
+        if (mode == Replace || mode == Add) current = incoming;
+        return true;
+    }
+    const auto selected = [&](int x, int y) {
+        const bool in = incoming.contains(x, y);
+        if (mode == Add) return in || current.contains(x, y);
+        return current.contains(x, y) && (mode == Intersect ? in : !in);
+    };
+    int x0 = current.x, y0 = current.y, x1 = x0 + current.w, y1 = y0 + current.h;
+    if (mode == Add) {
+        x0 = std::min(x0, incoming.x);
+        y0 = std::min(y0, incoming.y);
+        x1 = std::max(x1, incoming.x + incoming.w);
+        y1 = std::max(y1, incoming.y + incoming.h);
+    } else if (mode == Intersect) {
+        x0 = std::max(x0, incoming.x);
+        y0 = std::max(y0, incoming.y);
+        x1 = std::min(x1, incoming.x + incoming.w);
+        y1 = std::min(y1, incoming.y + incoming.h);
+    }
+    // Avoid re-tracing an unchanged ellipse or lasso as a pixel staircase. Only intersections
+    // can remove selected pixels outside our scan window.
+    bool changed = mode == Intersect && (x0 != current.x || y0 != current.y ||
+                                          x1 != current.x + current.w || y1 != current.y + current.h);
+    int left = x1, top = y1, right = x0, bottom = y0, count = 0;
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            const bool covered = selected(x, y);
+            if (!changed && covered != current.contains(x, y)) changed = true;
+            if (!covered) continue;
+            left = std::min(left, x);
+            top = std::min(top, y);
+            right = std::max(right, x + 1);
+            bottom = y + 1;
+            ++count;
+        }
+    }
+    if (!changed) return true;
+    if (!count) {
+        current = {};
+        return true;
+    }
+    SelectionRegion result(left, top, right - left, bottom - top);
+    if (count != result.w * result.h) {
+        auto shape = std::make_shared<SelectionShape>();
+        shape->bits.resize((result.w * result.h + 63) / 64);
+        for (int y = top; y < bottom; ++y) {
+            for (int x = left; x < right; ++x) {
+                if (selected(x, y)) shape->include((y - top) * result.w + x - left);
+            }
+        }
+        result.shape = shape;
+        if (!traceContours(result, shape->outline)) return false;
+    }
+    current = std::move(result);
+    return true;
+}
 } // namespace
 
 DirtyRect DesktopRaster::editBounds() const
@@ -22,15 +134,14 @@ DirtyRect DesktopRaster::editBounds() const
     return {0, 0, m_current.width, m_current.height};
 }
 
-bool DesktopRaster::setSelection(int x, int y, int width, int height)
+bool DesktopRaster::setSelection(int x, int y, int width, int height, int mode)
 {
     if (painting() || x < 0 || y < 0 || width < 1 || height < 1 ||
         x > m_current.width - width || y > m_current.height - height) return false;
-    m_current.selection = {x, y, width, height};
-    return true;
+    return combine(m_current.selection, {x, y, width, height}, mode);
 }
 
-bool DesktopRaster::selectEllipse(int x, int y, int width, int height)
+bool DesktopRaster::selectEllipse(int x, int y, int width, int height, int mode)
 {
     if (painting() || x < 0 || y < 0 || width < 1 || height < 1 ||
         x > m_current.width - width || y > m_current.height - height) return false;
@@ -48,11 +159,10 @@ bool DesktopRaster::selectEllipse(int x, int y, int width, int height)
         }
     }
     region.shape = std::move(shape);
-    m_current.selection = std::move(region);
-    return true;
+    return combine(m_current.selection, region, mode);
 }
 
-bool DesktopRaster::selectLasso(std::vector<int32_t> points)
+bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
 {
     if (painting() || points.size() < 6 || points.size() % 2 || points.size() > MaxLassoPoints * 2) return false;
     int left = m_current.width, top = m_current.height, right = 0, bottom = 0;
@@ -97,7 +207,15 @@ bool DesktopRaster::selectLasso(std::vector<int32_t> points)
     if (!covered) return false;
     shape->outline = std::move(points);
     region.shape = std::move(shape);
-    m_current.selection = std::move(region);
+    return combine(m_current.selection, region, mode);
+}
+
+bool DesktopRaster::invertSelection()
+{
+    if (painting() || m_current.layers.empty()) return false;
+    SelectionRegion inverse(0, 0, m_current.width, m_current.height);
+    if (!dirtyRectEmpty(m_current.selection) && !combine(inverse, m_current.selection, Subtract)) return false;
+    m_current.selection = std::move(inverse);
     return true;
 }
 
@@ -133,17 +251,44 @@ bool DesktopRaster::clearLayer()
     return true;
 }
 
-bool DesktopRaster::moveSelection(int dx, int dy)
+bool DesktopRaster::copySelectionToNewLayer(bool cut, std::u16string name)
+{
+    const auto &rect = m_current.selection;
+    if (dirtyRectEmpty(rect) || !editable() || alphaLocked() || !canInsertLayer() ||
+        name.size() > MaxNameLength) return false;
+    const auto &layer = m_current.layers[m_current.active];
+    if (layer.maskSelected) return false;
+    auto image = std::make_shared<Raster>(m_current.width, m_current.height);
+    auto afterCut = cut ? std::make_shared<Raster>(*layer.image) : nullptr;
+    bool copied = false;
+    for (int y = rect.y; y < rect.y + rect.h; ++y) {
+        for (int x = rect.x; x < rect.x + rect.w; ++x) {
+            if (!rect.contains(x, y)) continue;
+            const auto pixel = layer.image->pixel(x, y);
+            if (!(pixel >> 24)) continue;
+            image->setPixel(x, y, pixel);
+            if (cut) afterCut->setPixel(x, y, 0);
+            copied = true;
+        }
+    }
+    if (!copied) return false;
+    // Insert and (for cuts) change the source atomically, preserving the pre-cut mask on undo.
+    insertLayer(std::move(name), std::move(image), true, std::move(afterCut));
+    return true;
+}
+
+bool DesktopRaster::moveSelection(int dx, int dy, bool copy)
 {
     const auto rect = m_current.selection;
     if (!editable() || alphaLocked() || dirtyRectEmpty(rect) ||
         dx < -rect.x || dx > m_current.width - rect.x - rect.w ||
         dy < -rect.y || dy > m_current.height - rect.y - rect.h) return false;
+    if (copy && m_current.layers[m_current.active].maskSelected) return false;
     if (!dx && !dy) return true;
     // Always sample the unmodified source, including in the overlapping region.
     const auto &source = *m_current.layers[m_current.active].target();
     auto out = std::make_shared<Raster>(source);
-    clearRect(*out, rect);
+    if (!copy) clearRect(*out, rect);
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
             if (!rect.contains(x, y)) continue;

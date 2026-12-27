@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.core
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.NodeAction
+import com.reverie.paint.model.SelectionShape
+import kotlin.random.Random
+import kotlin.test.*
+
+class DesktopSelectionModesTest {
+    private val w = 16
+    private val h = 12
+    private val ink = 0xff234567.toInt()
+
+    @AfterTest fun close() = Core.closeDocument()
+
+    private fun pixels(index: Int) = IntArray(w * h).also { assertTrue(Core.readLayer(index, it)) }
+
+    private fun create() {
+        assertTrue(Core.newDocument(w, h, 0))
+        assertTrue(Core.fill(0, 0, ink))
+    }
+
+    /** Independently rasterize contours using even-odd crossings through pixel centers. */
+    private fun checkMask(expected: BooleanArray) {
+        val area = Core.info().selection
+        val selected = expected.indices.filter { expected[it] }
+        if (selected.isEmpty()) {
+            assertNull(area)
+            return
+        }
+        assertNotNull(area)
+        assertEquals(selected.minOf { it % w }, area.x)
+        assertEquals(selected.minOf { it / w }, area.y)
+        assertEquals(selected.maxOf { it % w } + 1, area.x + area.width)
+        assertEquals(selected.maxOf { it / w } + 1, area.y + area.height)
+        val copy = IntArray(area.width * area.height)
+        assertTrue(Core.copySelection(copy))
+        val coverage = BooleanArray(copy.size)
+        if (area.shape == SelectionShape.Rectangle) {
+            coverage.fill(true)
+        } else {
+            val xy = assertIs<SelectionShape.Compound>(area.shape).xy
+            var first = 0
+            for (end in 0..xy.size step 2) {
+                if (end < xy.size && xy[end] >= 0) continue
+                assertTrue(end - first >= 8)
+                var prev = end - 2
+                for (i in first until end step 2) {
+                    val x = xy[i]
+                    val y = xy[i + 1]
+                    assertTrue(x in 0..area.width && y in 0..area.height)
+                    assertTrue(x == xy[prev] || y == xy[prev + 1])
+                    for (row in minOf(y, xy[prev + 1]) until maxOf(y, xy[prev + 1])) {
+                        for (col in 0 until x) {
+                            val at = row * area.width + col
+                            coverage[at] = !coverage[at]
+                        }
+                    }
+                    prev = i
+                }
+                first = end + 2
+            }
+        }
+        for (i in copy.indices) {
+            val want = expected[(area.y + i / area.width) * w + area.x + i % area.width]
+            assertEquals(want, coverage[i])
+            assertEquals(if (want) ink else 0, copy[i])
+        }
+    }
+
+    @Test fun disjointIslandsDiagonalContactAndHolesRoundTripThroughContoursAndPixelReadback() {
+        create()
+        val selection = BooleanArray(w * h)
+        fun rect(x: Int, y: Int, width: Int, height: Int, mode: Int) {
+            assertTrue(Core.setSelection(x, y, width, height, mode))
+            for (i in selection.indices) {
+                val inside = i % w in x until x + width && i / w in y until y + height
+                selection[i] = when (mode) {
+                    1 -> selection[i] || inside
+                    2 -> selection[i] && !inside
+                    3 -> selection[i] && inside
+                    else -> inside
+                }
+            }
+            checkMask(selection)
+        }
+        rect(1, 1, 7, 7, 3)
+        rect(1, 1, 7, 7, 2)
+        rect(1, 1, 7, 7, 1)
+        rect(2, 2, 3, 3, 2)
+        rect(8, 8, 4, 4, 1)
+        rect(14, 1, 2, 3, 1)
+        rect(0, 0, 13, 10, 3)
+        val random = Random(117)
+        repeat(64) {
+            val x = random.nextInt(w)
+            val y = random.nextInt(h)
+            rect(x, y, random.nextInt(1, w - x + 1), random.nextInt(1, h - y + 1), random.nextInt(1, 4))
+            assertTrue(Core.invertSelection())
+            for (i in selection.indices) selection[i] = !selection[i]
+            checkMask(selection)
+        }
+        assertTrue(Core.deselect())
+        assertTrue(Core.invertSelection())
+        assertEquals(SelectionRect(0, 0, w, h), Core.info().selection)
+        assertTrue(Core.invertSelection())
+        assertNull(Core.info().selection)
+        assertEquals(1, Core.info().undoCount)
+    }
+
+    @Test fun ellipseAndLassoCombineWithoutExposingTheEnclosedPixelsToEdits() {
+        create()
+        val polygon = intArrayOf(2, 2, 14, 2, 14, 7, 9, 7, 9, 10, 2, 10)
+        assertTrue(Core.selectLasso(polygon))
+        assertTrue(Core.selectEllipse(3, 3, 4, 4, 2))
+        val expected = BooleanArray(w * h) {
+            val x = it % w
+            val y = it / w
+            x in 2..13 && y in 2..9 && (x < 9 || y < 7) &&
+                (x - 4.5) * (x - 4.5) + (y - 4.5) * (y - 4.5) > 4
+        }
+        checkMask(expected)
+        val before = Core.info()
+        assertFalse(Core.setSelection(0, 0, 1, 1, -1))
+        assertFalse(Core.selectEllipse(0, 0, 6, 6, 4))
+        assertFalse(Core.selectLasso(polygon, Int.MAX_VALUE))
+        assertFalse(Core.selectLasso(intArrayOf(0, 0, 5, 5, 9, 9), 1))
+        assertFalse(Core.moveSelection(-3, 0, copy = true))
+        assertEquals(before, Core.info())
+        assertTrue(Core.clearLayer())
+        assertContentEquals(IntArray(w * h) { if (expected[it]) 0 else ink }, pixels(0))
+        assertTrue(Core.undo())
+        assertTrue(Core.selectLasso(polygon, 3))
+        checkMask(expected)
+        assertTrue(Core.selectLasso(polygon, 2))
+        assertNull(Core.info().selection)
+    }
+
+    @Test fun unchangedCombinationsPreserveCurvesAndOversizedContourSetsFailAtomically() {
+        create()
+        assertTrue(Core.selectEllipse(3, 3, 4, 4))
+        val ellipse = Core.info()
+        assertTrue(Core.setSelection(4, 4, 1, 1, 1))
+        assertTrue(Core.setSelection(0, 0, 2, 2, 2))
+        assertTrue(Core.setSelection(0, 0, w, h, 3))
+        assertEquals(ellipse, Core.info())
+
+        // Cross two combs. The resulting checkerboard has over 60,000 separate islands.
+        assertTrue(Core.newDocument(512, 512, 0))
+        fun comb(transpose: Boolean) = buildList {
+            fun vertex(x: Int, y: Int) {
+                add(if (transpose) y else x)
+                add(if (transpose) x else y)
+            }
+            vertex(0, 0)
+            vertex(512, 0)
+            for (x in 511 downTo 1 step 2) {
+                vertex(x, 1)
+                vertex(x, 512)
+                vertex(x - 1, 512)
+                vertex(x - 1, 1)
+            }
+        }.toIntArray()
+        assertTrue(Core.selectLasso(comb(false)))
+        val before = Core.info()
+        assertFalse(Core.selectLasso(comb(true), 3))
+        assertEquals(before, Core.info())
+    }
+
+    @Test fun copyAndCutCreateSiblingsInsideTheGroupAndUndoBothLayersAndSelectionTogether() {
+        for (cut in listOf(false, true)) {
+            create()
+            assertTrue(Core.editNode(0, NodeAction.Group, name = "Group"))
+            assertTrue(Core.selectLayer(0))
+            assertTrue(Core.setSelection(2, 2, 7, 7))
+            assertTrue(Core.setSelection(4, 3, 2, 4, 2))
+            val before = Core.info()
+            val want = BooleanArray(w * h) {
+                it % w in 2..8 && it / w in 2..8 && !(it % w in 4..5 && it / w in 3..6)
+            }
+            val name = "Selection 🎨"
+            assertTrue(Core.copySelectionToNewLayer(cut, name))
+            val after = Core.info()
+            assertEquals(before.undoCount + 1, after.undoCount)
+            assertNull(after.selection)
+            assertEquals(1, after.active)
+            assertEquals(1, after.layers[1].node.depth)
+            assertEquals(name, after.layers[1].name)
+            assertContentEquals(IntArray(w * h) { if (cut && want[it]) 0 else ink }, pixels(0))
+            assertContentEquals(IntArray(w * h) { if (want[it]) ink else 0 }, pixels(1))
+            assertTrue(Core.undo())
+            assertEquals(before.copy(redoCount = 1), Core.info())
+            assertContentEquals(IntArray(w * h) { ink }, pixels(0))
+            assertTrue(Core.redo())
+            assertEquals(after, Core.info())
+        }
+    }
+
+    @Test fun copyOnMoveUsesOriginalPixelsForOverlapAndLeavesHolesUntouched() {
+        assertTrue(Core.newDocument(w, h, 0))
+        val source = IntArray(w * h) { if (it % w < 8) ink + it else 0 }
+        assertTrue(Core.pasteSelection(0, 0, w, h, source))
+        assertTrue(Core.setSelection(0, 0, 8, 6))
+        assertTrue(Core.setSelection(2, 2, 3, 2, 2))
+        val before = Core.info()
+        assertTrue(Core.moveSelection(4, 0, copy = true))
+        assertEquals(before.selection?.copy(x = 4), Core.info().selection)
+        assertContentEquals(IntArray(w * h) {
+            if (it % w in 4..11 && it / w < 6 && !(it % w in 6..8 && it / w in 2..3)) source[it - 4]
+            else source[it]
+        }, pixels(0))
+        assertTrue(Core.undo())
+        assertContentEquals(source, pixels(0))
+        assertEquals(before.selection, Core.info().selection)
+    }
+
+    @Test fun invalidTargetsCannotCutCopyOrLoseTheExistingSelection() {
+        fun rejected() {
+            val before = Core.info()
+            assertFalse(Core.copySelectionToNewLayer(false, "Copy"))
+            assertFalse(Core.copySelectionToNewLayer(true, "Cut"))
+            assertEquals(before, Core.info())
+        }
+        create()
+        rejected()
+        assertTrue(Core.setSelection(2, 1, 4, 4))
+        assertTrue(Core.setLayerLocked(0, true))
+        rejected()
+        assertTrue(Core.setLayerLocked(0, false))
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        rejected()
+        assertTrue(Core.setLayerAlphaLocked(0, false))
+        assertTrue(Core.editNode(0, NodeAction.AddMask))
+        assertFalse(Core.moveSelection(2, 2, copy = true))
+        rejected()
+        assertTrue(Core.addLayer("Empty"))
+        rejected()
+        assertTrue(Core.editNode(1, NodeAction.Group, name = "Group"))
+        rejected()
+    }
+}

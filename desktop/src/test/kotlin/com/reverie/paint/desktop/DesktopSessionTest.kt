@@ -1440,6 +1440,125 @@ class DesktopSessionTest {
         assertTrue(state.available(Command.Transform))
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun selectionToolbarCopiesOrCutsExactlyOneDragAndCanCancelBeforeWriting() {
+        event { session.create(64, 32, transparent = true) }
+        waitForIo()
+        edit {
+            down(2f, 2f, 1f, StudioTool.Select)
+            move(11f, 11f, 1f)
+            up()
+        }
+        edit {
+            state.selectionMode = 2
+            down(4f, 4f, 1f, StudioTool.Select)
+            move(8f, 8f, 1f)
+            state.selectionMode = 0
+            up()
+        }
+        val ring = assertNotNull(state.document.selection)
+        assertIs<SelectionShape.Compound>(ring.shape)
+        edit {
+            state.color = Color.Red
+            down(3f, 3f, 1f, StudioTool.Fill)
+        }
+        val red = Color.Red.toArgb()
+        assertEquals(red, pixel(3, 3))
+        assertEquals(0, pixel(6, 6))
+        edit {
+            state.tool = StudioTool.Lasso
+            controller.execute(Command.CopySelectionHere)
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            assertEquals(StudioTool.Lasso, state.tool)
+            controller.execute(Command.CopySelectionHere)
+            down(3f, 3f, 1f, state.tool)
+            move(23f, 3f, 1f)
+            assertTrue(controller.key(KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)))
+            controller.key(KeyEvent(Key.Z, KeyEventType.KeyUp))
+            assertFalse(drawing)
+            assertEquals(StudioTool.Lasso, state.tool)
+        }
+        assertEquals(red, pixel(3, 3))
+        assertEquals(0, pixel(23, 3))
+        edit {
+            controller.execute(Command.CopySelectionHere)
+            assertEquals(StudioTool.Move, state.tool)
+            assertTrue(state.copySelectionOnMove)
+            down(3f, 3f, 1f, state.tool)
+            move(23f, 3f, 1f)
+            cancel()
+        }
+        assertFalse(state.copySelectionOnMove)
+        assertEquals(StudioTool.Lasso, state.tool)
+        assertEquals(ring, state.document.selection)
+        assertEquals(0, pixel(23, 3))
+        edit {
+            controller.execute(Command.CopySelectionHere)
+            down(3f, 3f, 1f, state.tool)
+            move(23f, 3f, 1f)
+            up()
+        }
+        assertEquals(StudioTool.Lasso, state.tool)
+        assertEquals(ring.copy(x = 22), state.document.selection)
+        assertEquals(red, pixel(3, 3))
+        assertEquals(red, pixel(23, 3))
+        assertEquals(0, pixel(26, 6))
+        edit {
+            controller.execute(Command.CutSelectionHere)
+            down(23f, 3f, 1f, state.tool)
+            move(43f, 3f, 1f)
+            up()
+        }
+        assertEquals(0, pixel(23, 3))
+        assertEquals(red, pixel(43, 3))
+        assertEquals(StudioTool.Lasso, state.tool)
+        edit { command(Command.Undo) }
+        assertEquals(red, pixel(23, 3))
+        assertEquals(0, pixel(43, 3))
+        assertEquals(ring.copy(x = 22), state.document.selection)
+    }
+
+    @Test
+    fun polygonCoordinatesAreSnapshottedAndQuickNewLayerActionsRestoreTheMaskOnUndo() {
+        event { session.create(32, 32, transparent = true) }
+        waitForIo()
+        val initial = state.document
+        edit {
+            val points = intArrayOf(1, 1, 8, 1, 8, 8, 1, 8)
+            selectLasso(points, initial)
+            points.fill(0)
+        }
+        assertIs<SelectionShape.Lasso>(state.document.selection?.shape)
+        event { controller.execute(Command.InvertSelection) }
+        waitForIo()
+        assertNull(session.error)
+        val mask = assertNotNull(state.document.selection)
+        assertIs<SelectionShape.Compound>(mask.shape)
+        edit {
+            state.color = Color.Red
+            down(20f, 20f, 1f, StudioTool.Fill)
+        }
+        assertEquals(0, pixel(5, 5))
+        assertEquals(Color.Red.toArgb(), pixel(20, 20))
+        for (command in listOf(Command.CopySelectionNew, Command.CutSelectionNew)) {
+            event { controller.execute(command) }
+            waitForIo()
+            assertNull(session.error)
+            assertNull(state.document.selection)
+            assertEquals(1, state.document.active)
+            assertEquals(2, state.document.layers.size)
+            edit { command(Command.Undo) }
+            assertEquals(mask, state.document.selection)
+            assertEquals(0, state.document.active)
+            assertEquals(1, state.document.layers.size)
+        }
+        event { session.create(32, 32, transparent = true) }
+        waitForIo()
+        edit { selectLasso(intArrayOf(1, 1, 8, 1, 8, 8), initial) }
+        assertNull(state.document.selection)
+    }
+
     @Test
     fun selectionMoveCutAndPasteRoundTripWithAnIsolatedClipboard() {
         val ink = state.ink

@@ -139,6 +139,7 @@ import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.ui.painting.plugin.PluginCanvasOverlay
 import com.reverie.paint.ui.painting.canvas.CanvasAdjustOverlay
 import com.reverie.paint.studio.PaintingActionToast
+import com.reverie.paint.studio.toolPanelBottomDp
 import com.reverie.paint.ui.painting.canvas.UndoScrubBar
 import com.reverie.paint.ui.painting.panels.CanvasAdjustPanel
 import com.reverie.paint.ui.painting.panels.EncloseFillPanel
@@ -1926,23 +1927,7 @@ fun PaintingPage(
 
         // ---- Dynamic bottom padding for bottom-docked tool panels (avoid overlapping with floating panels docked at BOTTOM & animation timeline) ----
         val baseBottomDockPadding = remember(vm.floatingUiConfig) {
-            if (vm.floatingUiConfig.enabled) {
-                val bottomPanels = listOf(
-                    vm.floatingUiConfig.topBarPosition,
-                    vm.floatingUiConfig.toolRailPosition,
-                    vm.floatingUiConfig.sliderRailPosition,
-                ).filter { it.edge == com.reverie.paint.model.PanelEdge.BOTTOM }
-                if (bottomPanels.isNotEmpty()) {
-                    val margin = vm.floatingUiConfig.marginDp.dp
-                    // 基础悬浮栏高度 36dp + 悬浮边距 + 多栏堆叠位移 (每栏 48dp) + 8dp 呼吸间隙
-                    val stackOffset = ((bottomPanels.size - 1) * 48).dp
-                    margin + 36.dp + stackOffset + 12.dp
-                } else {
-                    24.dp
-                }
-            } else {
-                24.dp
-            }
+            vm.floatingUiConfig.toolPanelBottomDp().dp
         }
         val legacyTimeline = !studioMode && vm.anim.enabled
         var animTimelineHeightPx by remember { mutableIntStateOf(0) }

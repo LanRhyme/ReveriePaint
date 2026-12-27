@@ -1,0 +1,5 @@
+<resources>
+    <string name="common_undo">Undo</string>
+    <string name="selection_props">Props</string>
+    <string name="selection_collapse">Collapse</string>
+</resources>

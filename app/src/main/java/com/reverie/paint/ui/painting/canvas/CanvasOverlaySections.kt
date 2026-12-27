@@ -34,6 +34,9 @@ import com.reverie.paint.core.TypographyEngine
 import com.reverie.paint.core.brushOpacity
 import com.reverie.paint.core.isLayerEffectivelyHidden
 import com.reverie.paint.studio.SelectionStripe
+import com.reverie.paint.studio.drawLassoBoundary
+import com.reverie.paint.studio.drawLassoEndpoints
+import com.reverie.paint.studio.drawLassoJoint
 import com.reverie.paint.model.CanvasDecorGeometry
 import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.GradientRepeat
@@ -1132,29 +1135,7 @@ private fun DrawScope.drawSelectionOutlineAndLivePath(
 
     if (livePath != null) {
         clipRect(visLeft, visTop, visRight, visBottom) {
-            val strokeW = 1.0.dp.toPx() / currentScale
-            val blackStrokeW = 1.4.dp.toPx() / currentScale
-            val dashInterval = 3.5.dp.toPx() / currentScale
-            val antPhase = animFraction * (dashInterval * 2)
-            drawPath(
-                path = livePath,
-                color = Color.Black.copy(alpha = 0.85f),
-                style = Stroke(
-                    width = blackStrokeW,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashInterval, dashInterval), phase = antPhase),
-                ),
-            )
-            drawPath(
-                path = livePath,
-                color = Color.White,
-                style = Stroke(
-                    width = strokeW,
-                    pathEffect = PathEffect.dashPathEffect(
-                        floatArrayOf(dashInterval, dashInterval),
-                        phase = antPhase + dashInterval,
-                    ),
-                ),
-            )
+            drawLassoBoundary(livePath, currentScale, animFraction, multiPart = false)
         }
     }
 }
@@ -1173,10 +1154,6 @@ private fun DrawScope.drawMultiLassoOverlay(
     cache: SelectionOverlayCache,
 ) {
     clipRect(visLeft, visTop, visRight, visBottom) {
-        val strokeW = 1.0.dp.toPx() / currentScale
-        val blackStrokeW = 1.5.dp.toPx() / currentScale
-        val dashInterval = 3.5.dp.toPx() / currentScale
-        val antPhase = animFraction * (dashInterval * 2)
         val scX = if (vm.docWidth > 0) bmpW.toFloat() / vm.docWidth else 1f
         val scY = if (vm.docHeight > 0) bmpH.toFloat() / vm.docHeight else 1f
         val halfW = bmpW / 2f
@@ -1199,25 +1176,7 @@ private fun DrawScope.drawMultiLassoOverlay(
         } else {
             cache.multiLassoPath
         }
-        drawPath(
-            path = targetPath,
-            color = Color.Black.copy(alpha = 0.85f),
-            style = Stroke(
-                width = blackStrokeW,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashInterval, dashInterval), phase = antPhase),
-            ),
-        )
-        drawPath(
-            path = targetPath,
-            color = Color.White,
-            style = Stroke(
-                width = strokeW,
-                pathEffect = PathEffect.dashPathEffect(
-                    floatArrayOf(dashInterval, dashInterval),
-                    phase = antPhase + dashInterval,
-                ),
-            ),
-        )
+        drawLassoBoundary(targetPath, currentScale, animFraction, multiPart = true)
 
         if (vm.lassoSegmentCounts.isNotEmpty()) {
             var acc = 0
@@ -1225,37 +1184,16 @@ private fun DrawScope.drawMultiLassoOverlay(
                 acc += count
                 val jointIdx = acc - 1
                 if (jointIdx in 1 until multiPts.size - 1) {
-                    val center = bx(multiPts[jointIdx].first, multiPts[jointIdx].second)
-                    drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = 3.8.dp.toPx() / currentScale, center = center)
-                    drawCircle(color = Color.White, radius = 2.4.dp.toPx() / currentScale, center = center)
+                    drawLassoJoint(bx(multiPts[jointIdx].first, multiPts[jointIdx].second), currentScale)
                 }
             }
         } else if (vm.lassoSubMode == LassoSubMode.POLYLINE) {
             for (i in 1 until multiPts.size - 1) {
-                val center = bx(multiPts[i].first, multiPts[i].second)
-                drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = 3.8.dp.toPx() / currentScale, center = center)
-                drawCircle(color = Color.White, radius = 2.4.dp.toPx() / currentScale, center = center)
+                drawLassoJoint(bx(multiPts[i].first, multiPts[i].second), currentScale)
             }
         }
 
-        val startCenter = bx(multiPts[0].first, multiPts[0].second)
-        drawCircle(
-            color = Color.Black.copy(alpha = 0.6f),
-            radius = 8.5.dp.toPx() / currentScale,
-            center = startCenter,
-            style = Stroke(width = 2.8.dp.toPx() / currentScale),
-        )
-        drawCircle(
-            color = if (vm.selectionMode == 2) Color(0xFFFF5252) else Morandi.accent,
-            radius = 8.dp.toPx() / currentScale,
-            center = startCenter,
-            style = Stroke(width = 2.dp.toPx() / currentScale),
-        )
-        drawCircle(color = Color.White, radius = 3.5.dp.toPx() / currentScale, center = startCenter)
-
         val lastPt = multiPts.last()
-        val endCenter = bx(lastPt.first, lastPt.second)
-        drawCircle(color = Color.Black.copy(alpha = 0.6f), radius = 4.8.dp.toPx() / currentScale, center = endCenter)
-        drawCircle(color = Morandi.accent, radius = 3.4.dp.toPx() / currentScale, center = endCenter)
+        drawLassoEndpoints(p0, bx(lastPt.first, lastPt.second), currentScale, vm.selectionMode == 2, Morandi.accent)
     }
 }

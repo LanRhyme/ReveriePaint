@@ -1,0 +1,5 @@
+<resources>
+    <string name="common_undo">元に戻す</string>
+    <string name="selection_props">Attribute</string>
+    <string name="selection_collapse">折りたたむ</string>
+</resources>

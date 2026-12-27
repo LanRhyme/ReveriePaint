@@ -64,6 +64,8 @@ internal class DesktopSession(
     private val samples = StrokeSamples()
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
+    private var selectionModeOnDown = 0
+    private var copyOnDrag = false
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
     private val stats = DesktopProjectStats(creationStats)
     // Only the source file retains its existing credit. Never add an imported identity to the
@@ -204,6 +206,8 @@ internal class DesktopSession(
             state.overlay?.let { state.showPanel(it, false) }
             state.reference.install("", null)
             state.selectionPreview = null
+            state.lasso.clear()
+            state.finishSelectionMove()
             state.editingText = false
             recovered = false
             target = null
@@ -329,10 +333,12 @@ internal class DesktopSession(
         publish {
             if (reset) {
                 history.reset()
+                state.lasso.clear()
                 state.viewport.reset()
                 state.flipbook.display = view
             }
             if (tiles != null) frames.present(tiles)
+            if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
             state.hasCheckpoint = checkpointIsCurrent
             done(info)
@@ -662,8 +668,21 @@ internal class DesktopSession(
     }
 
     fun command(command: Command, fromPanel: Boolean = true) {
+        if (command == Command.Undo && state.selectionMoveOrigin != null) return cancel()
         when (command) {
             Command.Undo, Command.Redo -> history.request(command == Command.Redo, fromPanel)
+            Command.CopySelectionHere, Command.CutSelectionHere -> {
+                if (disposed || drawing || error != null || !state.available(command)) return
+                state.beginSelectionMove(copy = command == Command.CopySelectionHere)
+            }
+            Command.CopySelectionNew, Command.CutSelectionNew, Command.InvertSelection -> {
+                val doc = state.document
+                edit(true) {
+                    if (doc != workerDocument) return@edit false
+                    if (command == Command.InvertSelection) Core.invertSelection()
+                    else Core.copySelectionToNewLayer(command == Command.CutSelectionNew, nextPaintName())
+                }
+            }
             else -> editCommand(command)
         }
     }
@@ -694,6 +713,21 @@ internal class DesktopSession(
         }
     }
 
+    /** Polygon and mixed lassos finish outside the ordinary drag sequence. */
+    fun selectLasso(points: IntArray, originalDocument: StudioDocument) {
+        if (originalDocument !== state.document || points.size < 6) return
+        if (points.size % 2 != 0 || points.size > SelectionShape.MAX_POINTS * 2) {
+            error = SessionError(Res.string.engine_rejected)
+            return
+        }
+        // The collector may reuse its mutable buffer immediately after this call.
+        commitLasso(points.copyOf(), originalDocument, state.selectionMode)
+    }
+
+    private fun commitLasso(points: IntArray, original: StudioDocument, mode: Int) = edit {
+        workerDocument == original && Core.selectLasso(points, mode)
+    }
+
     override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f) return
         if (disposed || state.busy || drawing || error != null) return
@@ -713,6 +747,15 @@ internal class DesktopSession(
                 return
             }
             if (tool == StudioTool.Move && (!doc.editable || doc.current?.targetAlphaLocked == true)) {
+                error = SessionError(Res.string.engine_rejected)
+                return
+            }
+            selectionModeOnDown = state.selectionMode
+            copyOnDrag = tool == StudioTool.Move && state.copySelectionOnMove
+            if (tool == StudioTool.Move && state.selectionMoveOrigin != null &&
+                (state.selectionMoveDocument !== doc || doc.current?.node?.maskSelected != false)
+            ) {
+                state.finishSelectionMove()
                 error = SessionError(Res.string.engine_rejected)
                 return
             }
@@ -813,12 +856,16 @@ internal class DesktopSession(
     }
 
     override fun up() = finish(false)
-    override fun cancel() = finish(true)
+    override fun cancel() {
+        state.finishSelectionMove()
+        finish(true)
+    }
 
     private fun finish(cancel: Boolean) {
         val drag = selection
         if (drag != null) {
             selection = null
+            if (drag.moving) state.finishSelectionMove()
             val area = state.selectionPreview
             val original = drag.document.selection
             state.selectionPreview = null
@@ -828,14 +875,22 @@ internal class DesktopSession(
                 return
             }
             val shape = area.shape
-            if (shape is SelectionShape.Lasso && shape.xy.size < 6) return
+            val mode = selectionModeOnDown
+            val copy = copyOnDrag
+            if (!drag.moving && shape is SelectionShape.Lasso) {
+                if (shape.xy.size >= 6) commitLasso(shape.xy.toIntArray(), drag.document, mode)
+                return
+            }
             edit {
                 when {
                     workerDocument != drag.document -> false
-                    drag.moving && original != null -> Core.moveSelection(area.x - original.x, area.y - original.y)
-                    shape is SelectionShape.Lasso -> Core.selectLasso(shape.xy.toIntArray())
-                    shape == SelectionShape.Ellipse -> Core.selectEllipse(area.x, area.y, area.width, area.height)
-                    else -> Core.setSelection(area.x, area.y, area.width, area.height)
+                    drag.moving && original != null ->
+                        Core.moveSelection(area.x - original.x, area.y - original.y, copy)
+                    shape == SelectionShape.Ellipse ->
+                        Core.selectEllipse(area.x, area.y, area.width, area.height, mode)
+                    shape == SelectionShape.Rectangle ->
+                        Core.setSelection(area.x, area.y, area.width, area.height, mode)
+                    else -> false
                 }
             }
             return

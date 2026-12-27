@@ -51,6 +51,28 @@ class StudioModifiersTest {
         assertEquals(StudioTool.Eraser, state.tool)
     }
 
+    @Test fun oneShotMoveDoesNotBecomeTheBaseOfAHeldToolOrOverwriteAManualChoice() {
+        state.tool = StudioTool.Lasso
+        state.beginSelectionMove(copy = true)
+        assertTrue(keyboard.accept(Key.E, StudioTool.Eraser, 100))
+        state.tool = StudioTool.Eraser
+        assertTrue(keyboard.release(Key.E, 900))
+        assertEquals(StudioTool.Lasso, state.tool)
+        assertFalse(state.copySelectionOnMove)
+
+        assertTrue(keyboard.accept(Key.B, StudioTool.Brush, 1000))
+        state.tool = StudioTool.Brush
+        state.beginSelectionMove(copy = false)
+        keyboard.release(Key.B, 1500)
+        state.finishSelectionMove()
+        assertEquals(StudioTool.Lasso, state.tool)
+
+        state.beginSelectionMove(copy = true)
+        state.tool = StudioTool.Fill
+        state.finishSelectionMove()
+        assertEquals(StudioTool.Fill, state.tool)
+    }
+
     @Test fun releasingModifierBeforeKeyAndEnteringTextCannotLeaveAToolCaptured() {
         state.shortcuts = state.shortcuts.assign(StudioTool.Eraser, 0, "Ctrl+E", transfer = true)
         assertTrue(send(Key.E, ctrl = true))

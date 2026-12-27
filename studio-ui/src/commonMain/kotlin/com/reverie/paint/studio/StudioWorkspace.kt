@@ -40,6 +40,7 @@ fun StudioWorkspace(
     onLayerEdit: (LayerEdit) -> Unit,
     modifier: Modifier = Modifier,
     cursors: DockCursors = DockCursors(),
+    onLasso: ((IntArray, StudioDocument) -> Unit)? = null,
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
     val panels = state.appearance.panels
@@ -66,9 +67,16 @@ fun StudioWorkspace(
             DockItem.MIXING -> StudioMixing(state)
             DockItem.CANVAS -> Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalDensity provides base) {
-                    StudioCanvas(state, input, tiles, hiddenPointer = cursors.hidden)
+                    val submit = rememberUpdatedState(onLasso)
+                    val canvasInput = remember(state, input, onLasso != null) {
+                        if (onLasso == null) input else LassoInput(state, input) { points, doc ->
+                            submit.value?.invoke(points, doc)
+                        }
+                    }
+                    StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden)
                 }
-                if (!status) CanvasOptions(state, onFrameDisplay)
+                if (state.tool.selects) StudioSelectionPanel(state, onCommand, onLasso)
+                else if (!status) CanvasOptions(state, onFrameDisplay)
                 StudioHistoryHud(state)
             }
             else -> Unit

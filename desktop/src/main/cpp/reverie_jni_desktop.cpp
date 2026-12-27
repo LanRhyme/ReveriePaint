@@ -540,24 +540,24 @@ JNIEXPORT jboolean BRIDGE(resizeCanvas)(JNIEnv *, jobject, jint width, jint heig
     return edit([&] { return g_core.resizeCanvas(width, height, offsetX, offsetY); });
 }
 
-JNIEXPORT jboolean BRIDGE(setSelection)(JNIEnv *, jobject, jint x, jint y, jint width, jint height)
+JNIEXPORT jboolean BRIDGE(setSelection)(JNIEnv *, jobject, jint x, jint y, jint width, jint height, jint mode)
 {
-    return g_core.setSelection(x, y, width, height);
+    return edit([&] { return g_core.setSelection(x, y, width, height, mode); });
 }
 
-JNIEXPORT jboolean BRIDGE(selectEllipse)(JNIEnv *, jobject, jint x, jint y, jint width, jint height)
+JNIEXPORT jboolean BRIDGE(selectEllipse)(JNIEnv *, jobject, jint x, jint y, jint width, jint height, jint mode)
 {
-    return edit([&] { return g_core.selectEllipse(x, y, width, height); });
+    return edit([&] { return g_core.selectEllipse(x, y, width, height, mode); });
 }
 
-JNIEXPORT jboolean BRIDGE(selectLasso)(JNIEnv *env, jobject, jintArray xy)
+JNIEXPORT jboolean BRIDGE(selectLasso)(JNIEnv *env, jobject, jintArray xy, jint mode)
 {
     return edit([&] {
         const int size = xy ? env->GetArrayLength(xy) : 0;
         if (size < 6 || size % 2 || size > MaxLassoPoints * 2) return false;
         std::vector<int32_t> points(size);
         env->GetIntArrayRegion(xy, 0, size, reinterpret_cast<jint *>(points.data()));
-        return !env->ExceptionCheck() && g_core.selectLasso(std::move(points));
+        return !env->ExceptionCheck() && g_core.selectLasso(std::move(points), mode);
     });
 }
 
@@ -578,9 +578,22 @@ JNIEXPORT jboolean BRIDGE(deselect)(JNIEnv *, jobject)
     return g_core.deselect();
 }
 
-JNIEXPORT jboolean BRIDGE(moveSelection)(JNIEnv *, jobject, jint dx, jint dy)
+JNIEXPORT jboolean BRIDGE(invertSelection)(JNIEnv *, jobject)
 {
-    return edit([&] { return g_core.moveSelection(dx, dy); });
+    return edit([] { return g_core.invertSelection(); });
+}
+
+JNIEXPORT jboolean BRIDGE(copySelectionToNewLayer)(JNIEnv *env, jobject, jboolean cut, jstring name)
+{
+    return edit([&] {
+        std::u16string text;
+        return readName(env, name, text) && g_core.copySelectionToNewLayer(cut, std::move(text));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(moveSelection)(JNIEnv *, jobject, jint dx, jint dy, jboolean copy)
+{
+    return edit([&] { return g_core.moveSelection(dx, dy, copy); });
 }
 
 JNIEXPORT jboolean BRIDGE(copySelection)(JNIEnv *env, jobject, jintArray pixels)

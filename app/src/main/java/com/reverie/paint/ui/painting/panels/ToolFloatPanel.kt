@@ -5,8 +5,6 @@
 package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -63,7 +61,7 @@ import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.core.*
 import top.reverienook.revo.ui.RevoSlider
-import top.reverienook.revo.ui.glassBorder
+import com.reverie.paint.studio.PaintingToolFloatPanel
 
 /**
  * Premium glassmorphism-style floating capsule with entry animations and drag support.
@@ -88,7 +86,6 @@ fun ToolFloatPanel(
     var edgeAnchor by remember { mutableStateOf<FloatingEdgeAnchor?>(null) }
     // 拖拽期每帧夹取, 复用一个结果容器, 不产生 Pair
     val clampOut = remember { WindowOrigin() }
-    val capsuleShape = Theme.cornerShape(18.dp)
 
     FloatingEdgeAnchorRebaseEffect(
         enabled = vm != null,
@@ -110,7 +107,7 @@ fun ToolFloatPanel(
 
     val maxCapsuleW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16)
         .coerceAtLeast(240).dp
-    Row(
+    PaintingToolFloatPanel(
         modifier = modifier
             .widthIn(max = maxCapsuleW)
             .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
@@ -175,37 +172,14 @@ fun ToolFloatPanel(
                         out = clampOut,
                     )
                 }
-            }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .systemHoverIcon(context)
-            .clip(capsuleShape)
-            .then(
-                if (vm?.blurBackground == true && hazeState != null) {
-                    Modifier.hazeEffect(
-                        state = hazeState,
-                        style = Glass.popupStyle(vm.popupPanelOpacity),
-                    )
-                } else {
-                    Modifier.background(Morandi.panel.copy(alpha = vm?.popupPanelOpacity ?: 0.94f))
-                }
-            )
-            .glassBorder(capsuleShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // 属性展开/收起时内容宽高都会变: 在这里统一做尺寸过渡。
-        // animateContentSize 自带 alignment 参数 (默认左上) 决定内容在动画尺寸里怎么摆,
-        // 必须显式给"顶部居中", 否则收起时第一行会先跳到左边再缩回去。
-        Box(
-            modifier = Modifier.animateContentSize(
-                animationSpec = spring(dampingRatio = 1f, stiffness = 500f),
-                alignment = Alignment.TopCenter,
-            ),
-        ) {
-            content()
-        }
-    }
+            },
+        opacity = vm?.popupPanelOpacity ?: 0.94f,
+        hover = Modifier.systemHoverIcon(context),
+        background = if (vm?.blurBackground == true && hazeState != null) {
+            Modifier.hazeEffect(state = hazeState, style = Glass.popupStyle(vm.popupPanelOpacity))
+        } else null,
+        content = content,
+    )
 }
 
 @Composable

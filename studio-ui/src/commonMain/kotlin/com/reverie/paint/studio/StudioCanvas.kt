@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.geometry.isSpecified
 import com.reverie.paint.studio.home.canvasBackdrop
 import com.reverie.paint.studio.home.rememberCanvasGrid
+import top.reverienook.revo.ui.RevoTheme
 
 /** A tile includes a one-pixel sampling border at interior edges for smooth fractional zoom. */
 class DisplayTile(
@@ -71,6 +72,9 @@ fun StudioCanvas(
     val hand = state.handHeld || state.tool == StudioTool.Hand
     val selectionMask = rememberSelectionMask(state)
     val selectionPath = remember { SelectionPath() }
+    val draftPath = remember { Path() }
+    val accent = RevoTheme.colors.accent
+    if (state.lasso.active) SideEffect { state.lasso.invalidateIfChanged(state.document) }
     val options = state.appearance.cursor
     val drawing = !hand && state.tool in brushTools && !state.busy
     val cursor = when {
@@ -122,7 +126,9 @@ fun StudioCanvas(
                 drawCircle(Color.Black, 5f * unit, end)
                 drawCircle(Color.White, 4f * unit, end)
             }
-            val selection = state.selectionPreview ?: state.document.selection
+            val selection = state.selectionPreview ?: state.document.selection.takeUnless {
+                state.lasso.active && state.selectionMode == 0
+            }
             if (selection != null) {
                 val path = selectionPath.update(selection)
                 selectionMask?.draw(this, state, path)
@@ -131,6 +137,7 @@ fun StudioCanvas(
                 val dash = PathEffect.dashPathEffect(floatArrayOf(5 * stroke, 4 * stroke))
                 drawPath(path, Color.Black, style = Stroke(stroke, pathEffect = dash))
             }
+            state.lasso.draw(this, draftPath, state, selectionMask, accent)
         }
         if (drawing) drawBrushCursor(state, brushCursor, options, scale)
     }

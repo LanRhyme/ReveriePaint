@@ -182,6 +182,7 @@ object ReverieCoreBridge {
             val shape = when {
                 xy == null -> SelectionShape.Rectangle
                 xy.isEmpty() -> SelectionShape.Ellipse
+                xy[0] < 0 -> SelectionShape.Compound(xy.asList().subList(2, xy.size))
                 else -> SelectionShape.Lasso(xy.asList())
             }
             SelectionRect(data[6].toInt(), data[7].toInt(), data[8].toInt(), data[9].toInt(), shape)
@@ -318,17 +319,21 @@ object ReverieCoreBridge {
     /** Move the old origin to (offsetX, offsetY), clipping all layers and padding exposed pixels with transparency. */
     external fun resizeCanvas(width: Int, height: Int, offsetX: Int, offsetY: Int): Boolean
 
-    /** A selection clips painting, fill, clear, filters and flips across layer switches. */
-    external fun setSelection(x: Int, y: Int, width: Int, height: Int): Boolean
-    external fun selectEllipse(x: Int, y: Int, width: Int, height: Int): Boolean
-    external fun selectLasso(xy: IntArray): Boolean
+    /** Android modes: 0 replaces, 1 adds, 2 subtracts, 3 intersects the previous mask. */
+    external fun setSelection(x: Int, y: Int, width: Int, height: Int, mode: Int = 0): Boolean
+    external fun selectEllipse(x: Int, y: Int, width: Int, height: Int, mode: Int = 0): Boolean
+    external fun selectLasso(xy: IntArray, mode: Int = 0): Boolean
 
-    /** Null for rectangles, empty for ellipses, otherwise relative XY pairs for the current lasso. */
+    /** Null for rectangles, empty for ellipses. A (-1, -1) prefix marks each loop of a compound mask. */
     private external fun selectionOutline(): IntArray?
     external fun deselect(): Boolean
+    external fun invertSelection(): Boolean
+
+    /** Copy or cut into a new sibling without flattening, committing both layers in a single undo step. */
+    external fun copySelectionToNewLayer(cut: Boolean, name: String): Boolean
 
     /** Move selected pixels on the active layer. The destination must fit inside the canvas. */
-    external fun moveSelection(dx: Int, dy: Int): Boolean
+    external fun moveSelection(dx: Int, dy: Int, copy: Boolean = false): Boolean
 
     /** Straight ARGB within the selection bounds. Pixels outside the selected shape are transparent. */
     external fun copySelection(argb: IntArray): Boolean

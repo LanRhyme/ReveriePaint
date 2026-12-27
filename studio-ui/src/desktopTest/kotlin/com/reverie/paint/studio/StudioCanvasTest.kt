@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.CursorPreferences
@@ -99,6 +100,35 @@ class StudioCanvasTest {
         }
     }
 
+    @Test fun uncommittedPolygonShadesOutsideItsClosedContourAndUndoRemovesShading() {
+        state.appearance.speed = UiAnimationSpeed.OFF
+        state.tool = StudioTool.Lasso
+        state.lasso.mode = LassoSubMode.POLYLINE
+        val reject: (IntArray, StudioDocument) -> Unit = { _, _ -> fail("Unexpected commit") }
+        for (vertex in listOf(Offset(432f, 240f), Offset(592f, 240f), Offset(432f, 400f))) {
+            state.lasso.start(state.document, vertex, 0L, 1f, reject)
+            state.lasso.release(state.document, reject)
+        }
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            scene.render(0L).close()
+            state.viewport.reset(actual = true)
+            Snapshot.sendApplyNotifications()
+            scene.render(16_000_000L).use { frame ->
+                val pixels = frame.toComposeImageBitmap().toPixelMap()
+                assertEquals(Color.White, pixels[420, 320])
+                assertTrue(pixels[490, 416].red < 1f)
+            }
+            state.lasso.undo()
+            Snapshot.sendApplyNotifications()
+            scene.render(32_000_000L).use { frame ->
+                assertEquals(Color.White, frame.toComposeImageBitmap().toPixelMap()[490, 416])
+            }
+            assertNull(state.document.selection)
+        }
+    }
+
     @Test fun lassoAndEllipseMaskFollowTheOutlineRatherThanTheBoundingBox() {
         state.appearance.speed = UiAnimationSpeed.OFF
         state.tool = StudioTool.SelectEllipse
@@ -124,6 +154,19 @@ class StudioCanvasTest {
             verify(32_000_000L, 420, 490)
             state.viewport.mirror()
             verify(48_000_000L, 480, 410)
+            state.viewport.mirror()
+            val rings = SelectionShape.Compound(listOf(
+                0, 0, 160, 0, 160, 160, 0, 160, -1, -1,
+                40, 40, 120, 40, 120, 120, 40, 120,
+            ))
+            state.selectionPreview = area.copy(shape = rings)
+            Snapshot.sendApplyNotifications()
+            scene.render(64_000_000L).use { frame ->
+                val pixels = frame.toComposeImageBitmap().toPixelMap()
+                assertTrue(pixels[450, 350].red < 1f)
+                assertEquals(Color.White, pixels[390, 350])
+                assertTrue(pixels[300, 350].red < 1f)
+            }
         }
     }
 

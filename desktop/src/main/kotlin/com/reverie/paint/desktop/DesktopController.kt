@@ -168,6 +168,16 @@ internal class DesktopController(
             execute(command)
             return true
         }
+        if (state.lasso.active && !state.editingText && event.type == KeyEventType.KeyDown) {
+            when (event.key) {
+                Key.Escape -> state.lasso.clear()
+                Key.Enter, Key.NumPadEnter -> state.lasso.finish(state.document, session::selectLasso)
+                else -> return studioKey(state, event, state.lasso.drawing, state.lasso::cancelStroke) {
+                    execute(it, fromPanel = false)
+                }
+            }
+            return true
+        }
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing && !state.editingText) {
             state.overlay?.let {
                 state.showPanel(it, false)
@@ -190,6 +200,13 @@ internal class DesktopController(
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
         if (session.drawing && command != Command.Close) return
+        if (state.lasso.active) {
+            if (command == Command.Undo) {
+                state.lasso.undo()
+                return
+            }
+            if (state.lasso.drawing && command != Command.Close) return
+        }
         val view = state.viewport
         when (command) {
             Command.New -> guard {

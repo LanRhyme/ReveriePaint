@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isFinite
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.reverie.paint.model.LassoSubMode
+import com.reverie.paint.model.SelectionShape
+import kotlin.math.hypot
+
+/** Uncommitted polygon vertices and hybrid strokes are input geometry, never document coverage. */
+@Stable
+class LassoDraft {
+    private var subMode by mutableIntStateOf(LassoSubMode.FREEHAND)
+    var mode: Int
+        get() = subMode
+        set(value) {
+            if (value != subMode) clear()
+            subMode = value.takeIf { it in LassoSubMode.FREEHAND..LassoSubMode.HYBRID } ?: LassoSubMode.FREEHAND
+        }
+
+    private var document: StudioDocument? = null
+    private var points = IntArray(128)
+    private val segments = mutableListOf<Int>()
+    private var used by mutableIntStateOf(0)
+    private var committed = 0
+    private var first = Offset.Zero
+    private var last = Offset.Zero
+    private var end by mutableStateOf(Offset.Zero)
+    private var snap = 0f
+    private var lastTap: Long? = null
+    private var overflow = false
+
+    var count by mutableIntStateOf(0)
+        private set
+    var drawing by mutableStateOf(false)
+        private set
+    val active get() = count > 0 || drawing
+    val canFinish get() = used >= 6 && !overflow
+
+    private fun closeToStart(point: Offset) =
+        used >= 6 && hypot(point.x - points[0], point.y - points[1]) <= snap
+
+    internal fun start(
+        original: StudioDocument, point: Offset, time: Long, pixelsPerDp: Float,
+        submit: (IntArray, StudioDocument) -> Unit,
+    ) {
+        if (document !== original) clear()
+        if (!point.isFinite || !pixelsPerDp.isFinite() || pixelsPerDp <= 0f) return
+        if (point.x < 0f || point.y < 0f || point.x >= original.width || point.y >= original.height) return
+        document = original
+        snap = 24f * pixelsPerDp
+        val doubleTap = lastTap?.let { time - it in 0L until 350L && (point - first).getDistance() < snap } == true
+        if (used >= 6 && (doubleTap || closeToStart(point))) {
+            finish(original, submit)
+            return
+        }
+        drawing = true
+        lastTap = time
+        first = point
+        end = point
+        if (mode == LassoSubMode.HYBRID) append(point)
+    }
+
+    private fun append(point: Offset) {
+        val doc = document ?: return
+        if (used >= SelectionShape.MAX_POINTS * 2) {
+            overflow = true
+            return
+        }
+        if (used == points.size) points = points.copyOf(used * 2)
+        points[used] = point.x.toInt().coerceIn(0, doc.width)
+        points[used + 1] = point.y.toInt().coerceIn(0, doc.height)
+        used += 2
+        last = point
+    }
+
+    internal fun move(point: Offset) {
+        if (!drawing || !point.isFinite) return
+        end = point
+        if (mode == LassoSubMode.HYBRID && SelectionShape.shouldSample(point.x, point.y, last.x, last.y)) {
+            append(point)
+        }
+    }
+
+    internal fun release(current: StudioDocument, submit: (IntArray, StudioDocument) -> Unit) {
+        if (!drawing) return
+        if (document !== current) return clear()
+        drawing = false
+        val tap = used - committed <= 6 && (end - first).getDistance() < snap / 3f
+        if (mode == LassoSubMode.POLYLINE || tap) {
+            used = committed
+            if (closeToStart(end)) return finish(current, submit)
+            append(end)
+        }
+        if (overflow) return cancelStroke()
+        if (closeToStart(end)) return finish(current, submit)
+        segments.add(committed)
+        committed = used
+        count = segments.size
+    }
+
+    fun finish(current: StudioDocument, submit: (IntArray, StudioDocument) -> Unit) {
+        if (document !== current) return clear()
+        if (!canFinish || drawing) return
+        val result = points.copyOf(committed)
+        clear()
+        submit(result, current)
+    }
+
+    fun cancelStroke() {
+        drawing = false
+        used = committed
+        lastTap = null
+        overflow = false
+    }
+
+    fun undo() {
+        if (drawing) return cancelStroke()
+        if (segments.isEmpty()) return
+        committed = segments.removeAt(segments.lastIndex)
+        count = segments.size
+        cancelStroke()
+    }
+
+    fun clear() {
+        committed = 0
+        count = 0
+        document = null
+        segments.clear()
+        cancelStroke()
+    }
+
+    internal fun invalidateIfChanged(current: StudioDocument) {
+        if (document !== current) clear()
+    }
+
+    internal fun draw(scope: DrawScope, path: Path, state: StudioState, mask: SelectionMask?, accent: Color) {
+        val scale = state.viewport.scale
+        if (!active || document !== state.document || !scale.isFinite() || scale <= 0f) return
+        fun vertex(i: Int) = Offset(points[i].toFloat(), points[i + 1].toFloat())
+        val origin = if (used > 0) vertex(0) else end
+        val tip = if (drawing) end else vertex(used - 2)
+        path.reset()
+        path.fillType = PathFillType.EvenOdd
+        path.moveTo(origin.x, origin.y)
+        for (i in 2 until used step 2) path.lineTo(points[i].toFloat(), points[i + 1].toFloat())
+        if (drawing) path.lineTo(tip.x, tip.y)
+        if (used >= 6 || (drawing && used >= 4)) {
+            path.close()
+            if (state.selectionMode == 0 || state.document.selection == null) mask?.draw(scope, state, path)
+        }
+        scope.drawLassoBoundary(path, scale, mask?.progress ?: 0f, multiPart = true)
+        for (segment in 1 until count) {
+            val joint = segments[segment] - 2
+            if (joint > 0) scope.drawLassoJoint(vertex(joint), scale)
+        }
+        scope.drawLassoEndpoints(origin, tip, scale, state.selectionMode == 2, accent)
+    }
+}
+
+/** Intercept multi-part lassos only. Other gestures keep their original canvas input and timing. */
+internal class LassoInput(
+    private val state: StudioState,
+    private val input: CanvasInput,
+    private val submit: (IntArray, StudioDocument) -> Unit,
+) : CanvasInput by input {
+    private var captured = false
+
+    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        captured = tool == StudioTool.Lasso && state.lasso.mode != LassoSubMode.FREEHAND
+        if (!captured) return input.down(x, y, pressure, tool, time, density)
+        if (state.busy) return
+        state.lasso.start(state.document, Offset(x, y), time, density / state.viewport.scale.coerceAtLeast(.01f), submit)
+    }
+
+    override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+        if (captured) state.lasso.move(Offset(x, y)) else input.move(x, y, pressure, time)
+    }
+
+    override fun up() {
+        if (captured) state.lasso.release(state.document, submit) else input.up()
+        captured = false
+    }
+
+    override fun cancel() {
+        if (captured) state.lasso.cancelStroke() else input.cancel()
+        captured = false
+    }
+}
