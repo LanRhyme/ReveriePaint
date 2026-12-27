@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.EyedropperLoupeStyle
+import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -69,7 +71,8 @@ class StudioGearSceneTest {
                 { done -> done(GearInfo(RasterMetadata(227, 2, 18, 123), "2026/04/01", "10 / 15 MiB")) },
                 edits::add, exports::add, settings::add,
             )
-            val scene = ImageComposeScene(780, 700, coroutineContext = Dispatchers.Unconfined) {
+            val height = if (mode == WorkspaceMode.FLOATING) 420 else 700
+            val scene = ImageComposeScene(780, height, coroutineContext = Dispatchers.Unconfined) {
                 StudioTheme(state, painting = true) {
                     CompositionLocalProvider(LocalStudioGear provides host) {
                         WorkspaceMenu(state, commands::add, "Canvas", ColorPainter(Color.Blue))
@@ -92,6 +95,20 @@ class StudioGearSceneTest {
                     return node.children.firstNotNullOfOrNull(::visit)
                 }
                 return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }, label)
+            }
+            fun settingsList(): SemanticsConfiguration {
+                val title = runBlocking { getString(Res.string.settings_view_display) }
+                return generateSequence(find(title)) { it.parent }.map { it.config }
+                    .first { SemanticsProperties.VerticalScrollAxisRange in it }
+            }
+            fun scrollForDetails(): Float {
+                if (mode != WorkspaceMode.FLOATING) return 0f
+                val action = settingsList()[SemanticsActions.ScrollBy].action
+                assertTrue(assertNotNull(action)(0f, 105f))
+                repeat(5) { render() }
+                return settingsList()[SemanticsProperties.VerticalScrollAxisRange].value().also {
+                    assertTrue(it > 0f)
+                }
             }
             fun clickText(label: String) {
                 val action = generateSequence(find(label)) { it.parent }
@@ -117,6 +134,7 @@ class StudioGearSceneTest {
                 assertEquals(listOf("jpg"), exports)
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
+                val beforeView = scrollForDetails()
                 click(Res.string.settings_view_display)
                 assertTrue(settings.isEmpty())
                 assertTrue(state.appearance.pixelGridEnabled)
@@ -134,6 +152,7 @@ class StudioGearSceneTest {
                 assertFalse(state.history.toastEnabled)
                 assertFalse(state.history.barEnabled)
                 click(Res.string.common_back)
+                assertEquals(beforeView, settingsList()[SemanticsProperties.VerticalScrollAxisRange].value())
                 click(Res.string.settings_view_display)
                 click(Res.string.settings_pixel_grid)
                 assertTrue(state.appearance.pixelGridEnabled)
@@ -143,6 +162,17 @@ class StudioGearSceneTest {
                 settings.clear()
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
+                val beforeColor = scrollForDetails()
+                click(Res.string.settings_color_title)
+                click(Res.string.settings_eyedropper_style_classic)
+                click(Res.string.settings_eyedropper_offset_top_left)
+                assertTrue(state.appearance.colorWheelCompareEnabled)
+                click(Res.string.settings_color_wheel_compare_title)
+                assertFalse(state.appearance.colorWheelCompareEnabled)
+                assertEquals(EyedropperLoupeStyle.CLASSIC, state.sampling.loupe)
+                assertEquals(EyedropperOffsetDirection.TOP_LEFT, state.sampling.offset)
+                click(Res.string.common_back)
+                assertEquals(beforeColor, settingsList()[SemanticsProperties.VerticalScrollAxisRange].value())
                 click(Res.string.settings_stylus)
                 assertEquals(listOf(SettingsSubPage.STYLUS), settings)
                 click(Res.string.layout_menu)

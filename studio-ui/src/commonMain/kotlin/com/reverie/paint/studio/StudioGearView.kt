@@ -59,3 +59,18 @@ internal fun StudioGearView(state: StudioState, back: () -> Unit, layout: () -> 
         }
     }
 }
+
+@Composable
+internal fun StudioGearColor(state: StudioState, back: () -> Unit) {
+    val sample = state.sampling
+    StudioGearSubPage(stringResource(Res.string.settings_color_title), back) {
+        SettingsCard {
+            PaintingLoupeSettings(sample.loupe, { sample.loupe = it }, sample.offset, { sample.offset = it })
+        }
+        SettingsCard {
+            PaintingColorCompareSwitch(state.appearance.colorWheelCompareEnabled) {
+                state.appearance.colorWheelCompareEnabled = it
+            }
+        }
+    }
+}

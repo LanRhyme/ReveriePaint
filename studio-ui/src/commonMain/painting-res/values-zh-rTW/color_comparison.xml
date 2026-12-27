@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_color_title">顏色設定</string>
+    <string name="settings_color_wheel_compare_title">選色新舊對比氣泡</string>
+    <string name="settings_color_wheel_compare_desc">在色環與色方中拖曳選色時浮現雙半圓，對比上一個顏色與目前顏色</string>
+</resources>

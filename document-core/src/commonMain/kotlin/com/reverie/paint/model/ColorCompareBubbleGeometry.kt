@@ -9,7 +9,7 @@ package com.reverie.paint.model
  * dragging inside a 2D color picker area. Keeps the bubble above the reticle,
  * within horizontal panel bounds, and bounded near the top without clipping strokes.
  */
-internal object ColorCompareBubbleGeometry {
+object ColorCompareBubbleGeometry {
 
     data class Pose(
         val cx: Float,

@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -85,20 +86,26 @@ internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, ex
     }
 }
 
+private enum class GearDetail { View, Color }
+
 @Composable
 internal fun StudioGearSettings(
     state: StudioState, execute: (Command) -> Unit, settings: (SettingsSubPage) -> Unit,
 ) {
-    var showView by remember { mutableStateOf(false) }
-    if (showView) {
-        StudioGearView(state, back = { showView = false }) { settings(SettingsSubPage.LAYOUT) }
-        return
+    // The main list is removed from composition while a detail page has its own scroll position.
+    val mainScroll = rememberScrollState()
+    var detail by remember { mutableStateOf<GearDetail?>(null) }
+    val back = { detail = null }
+    when (detail) {
+        GearDetail.View -> return StudioGearView(state, back) { settings(SettingsSubPage.LAYOUT) }
+        GearDetail.Color -> return StudioGearColor(state, back)
+        null -> Unit
     }
     @Composable
     fun link(title: StringResource, icon: DrawableResource, open: () -> Unit) {
         PaintingSettingNavRow(stringResource(title), painterResource(icon), open)
     }
-    PaintingPanelScroll {
+    PaintingPanelScroll(mainScroll) {
         SettingsGroupCard(stringResource(Res.string.settings_group_touch_stylus)) {
             PaintingSpeedPressure(
                 state.speedPressure, { state.speedPressure = it }, state.speedPressureInfluence,
@@ -112,14 +119,12 @@ internal fun StudioGearSettings(
             SettingsInnerDivider()
             link(Res.string.settings_stylus, Res.drawable.ic_pencil) { settings(SettingsSubPage.STYLUS) }
         }
-        SettingsCard {
-            val sample = state.sampling
-            PaintingLoupeSettings(sample.loupe, { sample.loupe = it }, sample.offset, { sample.offset = it })
-        }
         SettingsGroupCard(stringResource(Res.string.settings_group_canvas_display)) {
-            link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { showView = true }
+            link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { detail = GearDetail.View }
             SettingsInnerDivider()
-            link(Res.string.settings_theme, Res.drawable.ic_picker) { settings(SettingsSubPage.THEME) }
+            link(Res.string.settings_color_title, Res.drawable.ic_picker) { detail = GearDetail.Color }
+            SettingsInnerDivider()
+            link(Res.string.settings_theme, Res.drawable.ic_palette) { settings(SettingsSubPage.THEME) }
         }
         SettingsGroupCard(stringResource(Res.string.settings_group_efficiency)) {
             link(Res.string.settings_shortcuts_title, Res.drawable.ic_grid) { execute(Command.Shortcuts) }

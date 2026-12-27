@@ -871,7 +871,6 @@
     <string name="settings_view_display">视图显示</string>
     <string name="settings_gestures">手势</string>
     <string name="settings_shortcuts_title">快捷键设置</string>
-    <string name="settings_color_title">颜色设置</string>
     <string name="settings_more_settings">更多设置</string>
     <string name="settings_stroke_stabilizer">抖动修正</string>
     <string name="settings_quick_slider">快捷滑块</string>
@@ -3981,8 +3980,6 @@
     <string name="setting_speed_pressure_influence_desc">调整运笔速度对笔画粗细压感的强弱影响喵</string>
     <string name="setting_speed_pressure_finger_only_title">仅对手指/无压感笔生效</string>
     <string name="setting_speed_pressure_finger_only_desc">接上有真压感的手写笔时会自动用回真实硬件压感喵</string>
-    <string name="settings_color_wheel_compare_title">选色新旧对比气泡</string>
-    <string name="settings_color_wheel_compare_desc">在色轮和色方里拖动选色时会浮出双半圆气泡，一眼对比上一个颜色和现在喵</string>
     <string name="brush_studio_tab_general">通用混合</string>
     <string name="brush_studio_tab_dynamics">动态曲线</string>
     <string name="brush_studio_tab_masking">双重画笔</string>

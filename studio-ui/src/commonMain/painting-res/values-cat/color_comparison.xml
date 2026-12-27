@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_color_title">颜色设置</string>
+    <string name="settings_color_wheel_compare_title">选色新旧对比气泡</string>
+    <string name="settings_color_wheel_compare_desc">在色轮和色方里拖动选色时会浮出双半圆气泡，一眼对比上一个颜色和现在喵</string>
+</resources>

@@ -84,7 +84,7 @@ import com.reverie.paint.ui.painting.panels.RainbowHueColors
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
 import com.reverie.paint.studio.SvPlane
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
-import com.reverie.paint.ui.painting.panels.drawColorCompareBubble
+import com.reverie.paint.studio.drawColorCompareBubble
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi

@@ -4,14 +4,9 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import com.reverie.paint.model.hsvModelToRgb
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
-import com.reverie.paint.studio.PaintingColorSquare
+import com.reverie.paint.studio.PaintingColorFieldPicker
 import com.reverie.paint.studio.PaintingColorFieldPage
 
 /**
@@ -37,13 +32,6 @@ fun SquareHsbColorPage(
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
     embedded: Boolean = false,
 ) {
-    var isDraggingSv by remember { mutableStateOf(false) }
-
-    val compareProgress by animateFloatAsState(
-        targetValue = if (vm.colorWheelCompareEnabled && isDraggingSv) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
-        label = "squareCompareProgress",
-    )
     val previousColor = remember(compareBaselineHex) {
         parseColorHexOrDefault(compareBaselineHex)
     }
@@ -55,24 +43,10 @@ fun SquareHsbColorPage(
             NumericValueInputDialog(label, value, 0f, max, suffix, commit, dismiss)
         },
         picker = {
-            PaintingColorSquare(
-                hue, sat, valB, onSatVal,
-                onInteractionStart = { isDraggingSv = true; onInteractionStart() },
-                onInteractionEnd = { isDraggingSv = false; onInteractionEnd() },
-                colorModel = vm.colorModel,
-            ) { selX, selY ->
-                if (compareProgress > 0.01f) {
-                    val liveColor = Color(hsvModelToRgb(hue, sat, valB, vm.colorModel))
-                    drawColorCompareBubble(
-                        reticleX = selX,
-                        reticleY = selY,
-                        currentColor = liveColor,
-                        previousColor = previousColor,
-                        progress = compareProgress,
-                        topOverflowAllowancePx = 42.dp.toPx(),
-                    )
-                }
-            }
+            PaintingColorFieldPicker(
+                true, "SQUARE", vm.colorModel, hue, sat, valB, vm.colorWheelCompareEnabled, previousColor,
+                onHue, onSatVal, onInteractionStart, onInteractionEnd,
+            )
         },
         swatches = { BottomQuickSwatchesSection(vm, currentColorHex, onDirectHexSelected) },
     )

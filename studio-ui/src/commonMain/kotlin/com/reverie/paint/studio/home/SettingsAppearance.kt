@@ -69,6 +69,7 @@ class StudioAppearance {
     var canvasDisplay by mutableStateOf(CanvasDisplay())
     var magnificationInterpolation by mutableStateOf(false)
     var pixelGridEnabled by mutableStateOf(true)
+    var colorWheelCompareEnabled by mutableStateOf(true)
     var cursor by mutableStateOf(CursorPreferences())
     var selectionMaskOpacity by mutableFloatStateOf(SelectionStripe.DEFAULT_OPACITY)
     var panels by mutableStateOf(PaintingPanelDisplay())

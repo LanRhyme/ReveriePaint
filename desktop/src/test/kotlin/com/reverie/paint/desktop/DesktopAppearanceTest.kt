@@ -28,6 +28,7 @@ class DesktopAppearanceTest {
                     canvasOpenWaveEnabled = false
                     magnificationInterpolation = true
                     pixelGridEnabled = false
+                    colorWheelCompareEnabled = false
                     followSystem = true
                     canvasBackground = Color(0xff222222)
                     canvasDisplay = canvasDisplay.copy(fitToEdges = true, grid = false, opacity = .4f, sizeDp = 37)
@@ -46,6 +47,7 @@ class DesktopAppearanceTest {
             assertTrue(options.followSystem)
             assertTrue(options.magnificationInterpolation)
             assertFalse(options.pixelGridEnabled)
+            assertFalse(options.colorWheelCompareEnabled)
             assertTrue(options.customAccent)
             assertFalse(options.canvasOpenWaveEnabled)
             assertEquals(original.accent, restored.accent)
@@ -84,6 +86,7 @@ class DesktopAppearanceTest {
             setProperty("animation_speed", "unknown")
             setProperty("mag_interpolation", "unknown")
             setProperty("pixel_grid", "unknown")
+            setProperty("color_wheel_compare", "unknown")
             setProperty("canvas_open_wave_enabled", "not-a-boolean")
         }.restoreAppearance(options)
         assertEquals(ThemeStyle.MORANDI_TINTED, options.palette)
@@ -97,5 +100,6 @@ class DesktopAppearanceTest {
         assertFalse(options.followSystem)
         assertFalse(options.magnificationInterpolation)
         assertTrue(options.pixelGridEnabled)
+        assertTrue(options.colorWheelCompareEnabled)
     }
 }

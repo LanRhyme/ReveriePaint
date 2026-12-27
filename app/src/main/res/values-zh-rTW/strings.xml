@@ -832,7 +832,6 @@
     <string name="settings_view_display">檢視顯示</string>
     <string name="settings_gestures">手勢</string>
     <string name="settings_shortcuts_title">快捷鍵設定</string>
-    <string name="settings_color_title">顏色設定</string>
     <string name="settings_more_settings">更多設定</string>
     <string name="settings_stroke_stabilizer">抖動修正</string>
     <string name="settings_quick_slider">快捷滑塊</string>
@@ -3980,8 +3979,6 @@
     <string name="setting_speed_pressure_influence_desc">調整運筆速度對筆畫粗細感壓的強弱影響</string>
     <string name="setting_speed_pressure_finger_only_title">僅對手指/無感壓筆生效</string>
     <string name="setting_speed_pressure_finger_only_desc">接入具備真實硬體感壓的觸控筆時，自動使用真實硬體感壓</string>
-    <string name="settings_color_wheel_compare_title">選色新舊對比氣泡</string>
-    <string name="settings_color_wheel_compare_desc">在色環與色方中拖曳選色時浮現雙半圓，對比上一個顏色與目前顏色</string>
     <string name="brush_studio_tab_general">通用混合</string>
     <string name="brush_studio_tab_dynamics">動態曲線</string>
     <string name="brush_studio_tab_masking">雙重畫筆</string>

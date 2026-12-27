@@ -4,13 +4,9 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import com.reverie.paint.model.hsvModelToRgb
 import com.reverie.paint.studio.PaintingWheelOptions
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Color
-import com.reverie.paint.studio.PaintingColorWheel
+import com.reverie.paint.studio.PaintingColorFieldPicker
 import com.reverie.paint.studio.PaintingColorFieldPage
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
@@ -102,30 +98,9 @@ internal fun WheelPickerCanvas(
     onInteractionStart: () -> Unit,
     onInteractionEnd: () -> Unit,
 ) {
-    var isDraggingInner by remember { mutableStateOf(false) }
-    val compareProgress by animateFloatAsState(
-        targetValue = if (compareEnabled && isDraggingInner) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
-        label = "wheelCompareProgress",
+    val previousColor = remember(previousColorHex) { parseColorHexOrDefault(previousColorHex) }
+    PaintingColorFieldPicker(
+        false, shape, colorModel, hue, sat, valB, compareEnabled, previousColor,
+        onHue, onSatVal, onInteractionStart, onInteractionEnd, topOverflowAllowanceDp,
     )
-    val previousColor = remember(previousColorHex) {
-        parseColorHexOrDefault(previousColorHex)
-    }
-
-    PaintingColorWheel(
-        hue, sat, valB, onHue, onSatVal, onInteractionStart, onInteractionEnd,
-        shape, colorModel, { isDraggingInner = it },
-    ) { selX, selY ->
-        if (compareProgress > 0.01f) {
-            val liveColor = Color(hsvModelToRgb(hue, sat, valB, colorModel))
-            drawColorCompareBubble(
-                reticleX = selX,
-                reticleY = selY,
-                currentColor = liveColor,
-                previousColor = previousColor,
-                progress = compareProgress,
-                topOverflowAllowancePx = topOverflowAllowanceDp.toPx(),
-            )
-        }
-    }
 }

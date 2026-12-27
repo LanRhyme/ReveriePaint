@@ -832,7 +832,6 @@
     <string name="settings_view_display">表示・画面設定</string>
     <string name="settings_gestures">ジェスチャー</string>
     <string name="settings_shortcuts_title">ショートカット</string>
-    <string name="settings_color_title">色の設定</string>
     <string name="settings_more_settings">詳細設定</string>
     <string name="settings_stroke_stabilizer">スタビライザー</string>
     <string name="settings_quick_slider">クイックスライダー</string>
@@ -3985,8 +3984,6 @@
     <string name="setting_speed_pressure_influence_desc">ストローク速度が筆圧と線の太さに与える影響の強さを調整します</string>
     <string name="setting_speed_pressure_finger_only_title">指・非筆圧ペンのみ有効</string>
     <string name="setting_speed_pressure_finger_only_desc">ハードウェア筆圧対応スタイラス使用時は実際の筆圧をそのまま使います</string>
-    <string name="settings_color_wheel_compare_title">色選択の新旧比較バブル</string>
-    <string name="settings_color_wheel_compare_desc">カラーホイールや色四角でドラッグ中、前の色と現在の色を比べられる半円バブルを表示します</string>
     <string name="brush_studio_tab_general">全般・合成</string>
     <string name="brush_studio_tab_dynamics">動的カーブ</string>
     <string name="brush_studio_tab_masking">デュアルブラシ</string>

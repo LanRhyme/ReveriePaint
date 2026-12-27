@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -115,16 +115,12 @@ internal fun StudioColorEditor(
                         ChannelInput(state, selection, label, value, max, suffix, commit, dismiss)
                     },
                     picker = {
-                        if (square) {
-                            PaintingColorSquare(
-                                hsv.hue, hsv.saturation, hsv.value, onSatVal,
-                                onInteractionStart = start, colorModel = state.colorModel,
-                            )
-                        } else {
-                            PaintingColorWheel(
-                                hsv.hue, hsv.saturation, hsv.value, onHue, onSatVal,
-                                onInteractionStart = start, shape = state.wheelShape, colorModel = state.colorModel,
-                            )
+                        PaintingColorFieldPicker(
+                            square, state.wheelShape, state.colorModel, hsv.hue, hsv.saturation, hsv.value,
+                            state.appearance.colorWheelCompareEnabled, selection.previousColor,
+                            onHue, onSatVal, start,
+                        )
+                        if (!square) {
                             PaintingWheelOptions(
                                 state.wheelShape, state.colorModel,
                                 onShape = {

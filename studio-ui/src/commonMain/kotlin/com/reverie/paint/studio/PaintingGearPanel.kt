@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -116,7 +117,16 @@ fun PaintingPanelScroll(
     export: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scroll = rememberScrollState()
+    PaintingPanelScroll(rememberScrollState(), modifier, export, content)
+}
+
+@Composable
+internal fun PaintingPanelScroll(
+    scroll: ScrollState,
+    modifier: Modifier = Modifier,
+    export: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Box(modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalFeatherEdge(scroll).verticalScroll(scroll)

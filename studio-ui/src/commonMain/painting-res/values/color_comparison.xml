@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_color_title">Color Settings</string>
+    <string name="settings_color_wheel_compare_title">Color Picker Comparison Bubble</string>
+    <string name="settings_color_wheel_compare_desc">Show a split-circle comparing previous and current colors while dragging in the color wheel or square</string>
+</resources>

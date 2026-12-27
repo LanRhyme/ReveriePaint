@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_color_title">色の設定</string>
+    <string name="settings_color_wheel_compare_title">色選択の新旧比較バブル</string>
+    <string name="settings_color_wheel_compare_desc">カラーホイールや色四角でドラッグ中、前の色と現在の色を比べられる半円バブルを表示します</string>
+</resources>

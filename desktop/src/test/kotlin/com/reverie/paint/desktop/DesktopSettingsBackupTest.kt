@@ -54,6 +54,7 @@ class DesktopSettingsBackupTest {
             appearance.canvasOpenWaveEnabled = false
             appearance.magnificationInterpolation = true
             appearance.pixelGridEnabled = false
+            appearance.colorWheelCompareEnabled = false
             appearance.homeShaderPreset = HomeShaderPreset.SILK_VEIL
             appearance.homeShaderFollowArtwork = true
             appearance.homeShaderUserForced = true
@@ -91,6 +92,7 @@ class DesktopSettingsBackupTest {
         assertFalse(state.appearance.canvasDisplay.grid)
         assertTrue(state.appearance.magnificationInterpolation)
         assertFalse(state.appearance.pixelGridEnabled)
+        assertFalse(state.appearance.colorWheelCompareEnabled)
         assertEquals(16, state.autoSaveMaxSnapshots)
         assertEquals(RenderScheduleMode.POWER_SAVER, state.renderScheduleMode)
         assertEquals(0, state.pressureCurve.preset)
@@ -116,6 +118,7 @@ class DesktopSettingsBackupTest {
         assertFalse(restored.appearance.canvasOpenWaveEnabled)
         assertTrue(restored.appearance.magnificationInterpolation)
         assertFalse(restored.appearance.pixelGridEnabled)
+        assertFalse(restored.appearance.colorWheelCompareEnabled)
         assertEquals(HomeShaderPreset.SILK_VEIL, restored.appearance.homeShaderPreset)
         assertTrue(restored.appearance.homeShaderFollowArtwork)
         assertFalse(restored.appearance.homeShaderUserForced)

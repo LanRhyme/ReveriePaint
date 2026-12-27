@@ -62,6 +62,7 @@ import com.reverie.paint.studio.SettingsGroupCard
 import com.reverie.paint.studio.SettingsInnerDivider
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BackKeyAction
+import com.reverie.paint.studio.PaintingColorCompareSwitch
 import com.reverie.paint.studio.PaintingLoupeSettings
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.GestureConfig
@@ -928,29 +929,7 @@ internal fun SettingsTabPage(
                     }
 
                     SettingsCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    stringResource(R.string.settings_color_wheel_compare_title),
-                                    color = colors.text, fontSize = 13.sp,
-                                )
-                                Text(
-                                    stringResource(R.string.settings_color_wheel_compare_desc),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.colorWheelCompareEnabled,
-                                onCheckedChange = { vm.updateColorWheelCompareEnabled(it) },
-                            )
-                        }
+                        PaintingColorCompareSwitch(vm.colorWheelCompareEnabled, vm::updateColorWheelCompareEnabled)
                     }
 
                     Box(

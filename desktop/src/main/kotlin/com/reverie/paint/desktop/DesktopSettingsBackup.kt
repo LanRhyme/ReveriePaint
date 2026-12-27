@@ -78,6 +78,7 @@ internal fun StudioState.captureSettingsBackup(
         "fit_canvas_to_edges" to canvas.fitToEdges,
         "mag_interpolation" to appearance.magnificationInterpolation,
         "pixel_grid" to appearance.pixelGridEnabled,
+        "colorWheelCompareEnabled" to appearance.colorWheelCompareEnabled,
         "canvas_grid_enabled" to canvas.grid,
         "canvas_grid_opacity" to canvas.opacity,
         "canvas_grid_size_dp" to canvas.sizeDp,
@@ -126,6 +127,7 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     )
     (values["blurBackground"] as? Boolean)?.let { appearance.blurBackground = it }
     (values["mag_interpolation"] as? Boolean)?.let { appearance.magnificationInterpolation = it }
+    (values["colorWheelCompareEnabled"] as? Boolean)?.let { appearance.colorWheelCompareEnabled = it }
     (values["pixel_grid"] as? Boolean)?.let { appearance.pixelGridEnabled = it }
     (values["canvasOpenWaveEnabled"] as? Boolean)?.let { appearance.canvasOpenWaveEnabled = it }
     (values["home_shader_enabled"] as? Boolean)?.let {
@@ -184,7 +186,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         val supported = setOf(
             "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
-            "mag_interpolation", "pixel_grid",
+            "mag_interpolation", "pixel_grid", "colorWheelCompareEnabled",
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
             "home_card_layout", "home_palette_mode", "canvasOpenWaveEnabled",
             "leftHandMode", "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",

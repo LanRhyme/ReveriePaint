@@ -57,6 +57,7 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
     val defaults = CanvasDisplay()
     target.magnificationInterpolation = getProperty("mag_interpolation")?.toBooleanStrictOrNull() ?: false
     target.pixelGridEnabled = getProperty("pixel_grid")?.toBooleanStrictOrNull() ?: true
+    target.colorWheelCompareEnabled = getProperty("color_wheel_compare")?.toBooleanStrictOrNull() ?: true
     target.canvasDisplay = CanvasDisplay(
         fitToEdges = getProperty("fit_canvas_to_edges").toBoolean(),
         grid = getProperty("canvas_grid_enabled")?.toBooleanStrictOrNull() ?: defaults.grid,
@@ -112,6 +113,7 @@ internal fun Properties.storeAppearance(source: StudioAppearance) {
     setProperty("custom_accent", source.customAccent.toString())
     setProperty("mag_interpolation", source.magnificationInterpolation.toString())
     setProperty("pixel_grid", source.pixelGridEnabled.toString())
+    setProperty("color_wheel_compare", source.colorWheelCompareEnabled.toString())
     with(source.canvasDisplay) {
         setProperty("fit_canvas_to_edges", fitToEdges.toString())
         setProperty("canvas_grid_enabled", grid.toString())
