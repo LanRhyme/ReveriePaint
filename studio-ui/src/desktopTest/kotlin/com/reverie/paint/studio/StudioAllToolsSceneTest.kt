@@ -86,12 +86,29 @@ class StudioAllToolsSceneTest {
             pointer(PointerEventType.Release, at)
         }
 
-        fun dragFirstPin() {
-            val start = assertNotNull(find(Res.string.tool_customize_drag_reorder, unmerged = true)).boundsInRoot.center
+        fun dragPin(reverse: Boolean = false, cancel: Boolean = false) {
+            val first = assertNotNull(find(Res.string.tool_customize_drag_reorder, unmerged = true)).boundsInRoot.center
+            val second = first.copy(y = assertNotNull(find(Res.string.tool_eraser)).boundsInRoot.center.y)
+            val start = if (reverse) second else first
+            val target = if (reverse) first else second + Offset(0f, 6f)
             pointer(PointerEventType.Press, start)
-            pointer(PointerEventType.Move, start + Offset(0f, 12f))
-            pointer(PointerEventType.Move, start + Offset(0f, 54f))
-            pointer(PointerEventType.Release, start + Offset(0f, 54f))
+            pointer(PointerEventType.Move, start + Offset(0f, if (reverse) -12f else 12f))
+            pointer(PointerEventType.Move, target)
+            // Moving one more pixel within the same row must not cross another slot.
+            val end = target + Offset(0f, 1f)
+            pointer(PointerEventType.Move, end)
+            if (cancel) {
+                assertReorderedDraft()
+                // Dismiss through the dialog action while the pointer is still down.
+                click(Res.string.common_close)
+            }
+            pointer(PointerEventType.Release, end)
+        }
+
+        fun assertReorderedDraft() {
+            val brush = assertNotNull(find(Res.string.tool_brush)).boundsInRoot
+            val eraser = assertNotNull(find(Res.string.tool_eraser)).boundsInRoot
+            assertTrue(eraser.center.y < brush.center.y)
         }
 
         fun outside() = tap(Offset(460f, 420f))
@@ -137,13 +154,25 @@ class StudioAllToolsSceneTest {
         }
     }
 
-    @Test fun draggingReordersTheRailOnlyAfterDone() = Rail(WorkspaceMode.ATTACHED).use { rail ->
+    @Test fun draggingReordersTheRailOnlyAfterDone() {
+        for (reverse in listOf(false, true)) Rail(WorkspaceMode.ATTACHED).use { rail ->
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_customize_bar)
+            rail.dragPin(reverse)
+            assertEquals(defaultToolPins, rail.state.style.pinnedTools)
+            rail.assertReorderedDraft()
+            rail.click(Res.string.common_done)
+            assertEquals(listOf("eraser", "brush"), rail.state.style.pinnedTools.take(2))
+        }
+    }
+
+    @Test fun closingDuringDragDiscardsThePendingOrder() = Rail(WorkspaceMode.ATTACHED).use { rail ->
         rail.click(Res.string.style_tools)
         rail.click(Res.string.tool_customize_bar)
-        rail.dragFirstPin()
+        rail.dragPin(cancel = true)
+        assertNull(rail.find(Res.string.tool_customize_disable_all))
+        assertNotNull(rail.find(Res.string.tool_all_tools_title))
         assertEquals(defaultToolPins, rail.state.style.pinnedTools)
-        rail.click(Res.string.common_done)
-        assertEquals(listOf("eraser", "brush"), rail.state.style.pinnedTools.take(2))
     }
 
     @Test fun disablingEveryToolAndFillingTheRailBothKeepMoreReachable() = Rail(WorkspaceMode.STUDIO).use { rail ->

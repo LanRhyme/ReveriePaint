@@ -39,8 +39,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.studio.resources.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -261,15 +259,23 @@ private fun <T : Any> ReorderableToolbarList(
         val center = floatingTop + rowPx / 2f
         val nearest = visible.minByOrNull { kotlin.math.abs(it.offset + it.size / 2f - center) } ?: return
         if (draft.move(nearest.index.coerceAtMost(draft.ordered.lastIndex))) {
+            // Keep the viewport in place when its first visible key moves to a different row.
+            list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
 
-    LaunchedEffect(draft.dragging) {
-        if (draft.dragging == null) return@LaunchedEffect
-        while (isActive) {
-            if (autoScroll != 0f && list.scrollBy(autoScroll) != 0f) reorder()
-            delay(16)
+    LaunchedEffect(draft.dragging, autoScroll != 0f) {
+        val tool = draft.dragging ?: return@LaunchedEffect
+        if (autoScroll == 0f) return@LaunchedEffect
+        // Scroll on the same frame clock as list layout. Retain the 12 dp / 16 ms speed across refresh rates.
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            if (draft.dragging != tool || autoScroll == 0f) break
+            val steps = ((now - last) / 16_000_000f).coerceIn(0f, 2f)
+            last = now
+            if (list.scrollBy(autoScroll * steps) != 0f) reorder()
         }
     }
     Box(modifier.onGloballyPositioned { height = it.size.height.toFloat() }) {
