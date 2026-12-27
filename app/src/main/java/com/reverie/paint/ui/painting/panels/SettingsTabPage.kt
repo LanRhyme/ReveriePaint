@@ -56,8 +56,7 @@ import com.reverie.paint.studio.SettingsGroupCard
 import com.reverie.paint.studio.SettingsInnerDivider
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BackKeyAction
-import com.reverie.paint.model.EyedropperLoupeStyle
-import com.reverie.paint.model.EyedropperOffsetDirection
+import com.reverie.paint.studio.PaintingLoupeSettings
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.GestureConfig
 import com.reverie.paint.model.GestureTrigger
@@ -1038,93 +1037,10 @@ internal fun SettingsTabPage(
                     }
 
                     SettingsCard {
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text(
-                                stringResource(R.string.settings_eyedropper_style_title),
-                                color = colors.text, fontSize = 13.sp,
-                            )
-                            Text(
-                                text = if (vm.eyedropperLoupeStyle == EyedropperLoupeStyle.CENTERED) {
-                                    stringResource(R.string.settings_eyedropper_style_centered_desc)
-                                } else {
-                                    stringResource(R.string.settings_eyedropper_style_classic_desc)
-                                },
-                                color = colors.subText,
-                                fontSize = 11.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            val styleOptions = listOf(
-                                EyedropperLoupeStyle.CENTERED to R.string.settings_eyedropper_style_centered,
-                                EyedropperLoupeStyle.CLASSIC to R.string.settings_eyedropper_style_classic,
-                            )
-                            val styleIdx = styleOptions.indexOfFirst { it.first == vm.eyedropperLoupeStyle }.coerceAtLeast(0)
-                            RevoSegmentedBar(
-                                count = styleOptions.size,
-                                selectedIndex = styleIdx,
-                                onSelect = { idx ->
-                                    styleOptions.getOrNull(idx)?.let { vm.updateEyedropperLoupeStyle(it.first) }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(34.dp),
-                                trackColor = colors.panel,
-                                pillColor = colors.accent,
-                                trackCornerRadius = RevoTheme.corners.md,
-                                pillCornerRadius = RevoTheme.corners.sm,
-                            ) { idx, isActive ->
-                                Text(
-                                    text = stringResource(styleOptions[idx].second),
-                                    color = if (isActive) colors.onAccent else colors.subText,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-
-                        SettingsInnerDivider()
-
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text(
-                                stringResource(R.string.settings_eyedropper_offset_title),
-                                color = colors.text, fontSize = 13.sp,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_eyedropper_offset_desc),
-                                color = colors.subText,
-                                fontSize = 11.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            val offsetOptions = listOf(
-                                EyedropperOffsetDirection.NONE to R.string.settings_eyedropper_offset_none,
-                                EyedropperOffsetDirection.TOP to R.string.settings_eyedropper_offset_top,
-                                EyedropperOffsetDirection.TOP_LEFT to R.string.settings_eyedropper_offset_top_left,
-                                EyedropperOffsetDirection.TOP_RIGHT to R.string.settings_eyedropper_offset_top_right,
-                            )
-                            val offsetIdx = offsetOptions.indexOfFirst { it.first == vm.eyedropperOffsetDirection }.coerceAtLeast(0)
-                            RevoSegmentedBar(
-                                count = offsetOptions.size,
-                                selectedIndex = offsetIdx,
-                                onSelect = { idx ->
-                                    offsetOptions.getOrNull(idx)?.let { vm.updateEyedropperOffsetDirection(it.first) }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(34.dp),
-                                trackColor = colors.panel,
-                                pillColor = colors.accent,
-                                trackCornerRadius = RevoTheme.corners.md,
-                                pillCornerRadius = RevoTheme.corners.sm,
-                            ) { idx, isActive ->
-                                Text(
-                                    text = stringResource(offsetOptions[idx].second),
-                                    color = if (isActive) colors.onAccent else colors.subText,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
+                        PaintingLoupeSettings(
+                            vm.eyedropperLoupeStyle, vm::updateEyedropperLoupeStyle,
+                            vm.eyedropperOffsetDirection, vm::updateEyedropperOffsetDirection,
+                        )
                     }
 
                     SettingsCard {

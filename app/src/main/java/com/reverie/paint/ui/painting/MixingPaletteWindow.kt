@@ -48,7 +48,7 @@ import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.*
-import com.reverie.paint.ui.painting.canvas.drawColorLoupe
+import com.reverie.paint.studio.drawColorLoupe
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.theme.PaintCornerShape
@@ -221,7 +221,6 @@ internal fun MixingPaletteWindow(
                 pad.front?.getPixel(x.toInt(), y.toInt()) ?: 0
             } else 0
             drawColorLoupe(
-                pickerActive = true,
                 pickerScreenPos = overlay.localPositionOf(area, local),
                 pickerInitialColor = current,
                 pickerCurrentColor = if (sampled == 0) Color.Transparent else Color(sampled).copy(alpha = 1f),

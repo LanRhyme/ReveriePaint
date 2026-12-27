@@ -4,13 +4,6 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.studio.FillOptions
+import com.reverie.paint.studio.PaintingFillPanel
 import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 
@@ -301,92 +296,33 @@ fun FillPanel(
     onCloseGap: (Int) -> Unit = { vm.updateFillCloseGap(it) },
     hazeState: HazeState? = null,
 ) {
-    var propsOpen by remember { mutableStateOf(false) }
     var showPatterns by remember { mutableStateOf(false) }
     if (showPatterns) PatternPickerDialog(
         onSelect = { vm.fillPattern = it },
         onDismiss = { showPatterns = false },
         onUseColor = { vm.fillPattern = null },
     )
-    val fillSampleOptions = layerSampleOptions()
-
-    ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
-        val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
-            .coerceAtLeast(220).dp
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.width(minOf(320.dp, maxPanelW)),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ToolActionButton(
-                    iconRes = R.drawable.ic_grid,
-                    label = androidx.compose.ui.res.stringResource(R.string.pattern_title),
-                    active = vm.fillPattern != null,
-                    onClick = { showPatterns = true },
-                )
-                ToolBubbleDropdown(
-                    items = fillSampleOptions,
-                    selected = sampleLayers,
-                    labelOverride = androidx.compose.ui.res.stringResource(
-                        sampleLayerLabel(sampleLayers, short = true),
-                    ),
-                    onSelect = onSampleLayers,
-                    active = true,
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    ToolFloatSlider(
-                        label = androidx.compose.ui.res.stringResource(R.string.fill_tolerance),
-                        valueText = "$tolerance",
-                        range = 1f..100f,
-                        value = tolerance.toFloat().coerceIn(1f, 100f),
-                        onValue = { onTolerance(it.toInt()) },
-                    )
+    val settings = FillOptions(
+        tolerance, sampleLayers, expand, feather, closeGap, vm.fillOpacity, vm.fillCompositeOp,
+    ).normalized()
+    ToolFloatPanel(vm = vm, hazeState = hazeState) {
+        PaintingFillPanel(
+            options = settings,
+            onChange = { next ->
+                when {
+                    next.tolerance != settings.tolerance -> onTolerance(next.tolerance)
+                    next.sampleLayers != settings.sampleLayers -> onSampleLayers(next.sampleLayers)
+                    next.expand != settings.expand -> onExpand(next.expand)
+                    next.feather != settings.feather -> onFeather(next.feather)
+                    next.closeGap != settings.closeGap -> onCloseGap(next.closeGap)
+                    next.opacity != settings.opacity -> vm.fillOpacity = next.opacity
+                    next.composite != settings.composite -> vm.fillCompositeOp = next.composite
                 }
-                ToolActionButton(
-                    iconRes = R.drawable.ic_sliders,
-                    label = if (propsOpen) androidx.compose.ui.res.stringResource(R.string.selection_collapse) else androidx.compose.ui.res.stringResource(R.string.selection_props),
-                    active = propsOpen,
-                    onClick = { propsOpen = !propsOpen },
-                )
-            }
-
-            if (propsOpen) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                ) {
-                    FillPaintProperties(vm)
-                    ToolFloatSlider(
-                        label = androidx.compose.ui.res.stringResource(R.string.fill_expand),
-                        valueText = "${expand}px",
-                        range = -16f..32f,
-                        value = expand.toFloat().coerceIn(-16f, 32f),
-                        onValue = { onExpand(it.toInt()) },
-                        labelWidth = 48.dp,
-                    )
-                    ToolFloatSlider(
-                        label = androidx.compose.ui.res.stringResource(R.string.fill_feather),
-                        valueText = "${feather}px",
-                        range = 0f..32f,
-                        value = feather.toFloat().coerceIn(0f, 32f),
-                        onValue = { onFeather(it.toInt()) },
-                        labelWidth = 48.dp,
-                    )
-                    ToolFloatSlider(
-                        label = androidx.compose.ui.res.stringResource(R.string.fill_close_gap),
-                        valueText = "${closeGap}px",
-                        range = 0f..16f,
-                        value = closeGap.toFloat().coerceIn(0f, 16f),
-                        onValue = { onCloseGap(it.toInt()) },
-                        labelWidth = 48.dp,
-                    )
-                }
-            }
-        }
+            },
+            hasPattern = vm.fillPattern != null,
+            onPatterns = { showPatterns = true },
+            onRelease = vm::saveToolOptions,
+        )
     }
 }
 

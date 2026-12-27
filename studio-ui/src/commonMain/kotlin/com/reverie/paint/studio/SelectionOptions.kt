@@ -62,7 +62,10 @@ internal class SelectionToleranceDrag {
     var visible by mutableStateOf(false)
         private set
 
-    fun begin(point: Offset, tolerance: Int) {
+    private var filling = false
+
+    fun begin(point: Offset, tolerance: Int, fill: Boolean = false) {
+        filling = fill
         start = point
         initial = tolerance
         visible = false
@@ -77,9 +80,17 @@ internal class SelectionToleranceDrag {
             }
             return
         }
-        val value = draggedTolerance(initial, point.x - anchor, density)
-        val options = state.selectionOptions
-        if (value != options.tolerance) state.selectionOptions = options.copy(tolerance = value)
+        setTolerance(state, draggedTolerance(initial, point.x - anchor, density))
+    }
+
+    private fun setTolerance(state: StudioState, value: Int) {
+        if (filling) {
+            val options = state.sampling.fill
+            if (value != options.tolerance) state.sampling.fill = options.copy(tolerance = value)
+        } else {
+            val options = state.selectionOptions
+            if (value != options.tolerance) state.selectionOptions = options.copy(tolerance = value)
+        }
     }
 
     fun finish() {
@@ -88,7 +99,7 @@ internal class SelectionToleranceDrag {
     }
 
     fun cancel(state: StudioState) {
-        if (visible) state.selectionOptions = state.selectionOptions.copy(tolerance = initial)
+        if (visible) setTolerance(state, initial)
         finish()
     }
 }

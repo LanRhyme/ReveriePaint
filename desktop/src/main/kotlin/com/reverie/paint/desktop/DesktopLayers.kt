@@ -40,6 +40,7 @@ internal class DesktopLayers {
             StudioLayer(
                 layer.id, layer.name, layer.visible, layer.locked, layer.opacity,
                 checkNotNull(LayerMode.fromId(layer.blendMode)), layer.alphaLocked, preview, layer.node, mask,
+                isReference = layer.isReference, isBackground = layer.isBackground,
             )
         }
         lastRevision = info.revision

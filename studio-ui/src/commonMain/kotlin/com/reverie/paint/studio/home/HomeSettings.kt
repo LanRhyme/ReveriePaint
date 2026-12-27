@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.LoupeStyleSetting
+import com.reverie.paint.studio.LoupeOffsetSetting
 import com.reverie.paint.studio.paletteColor
 import com.reverie.paint.studio.paletteHex
 import com.reverie.paint.studio.resources.*
@@ -271,6 +273,8 @@ private fun desktopSearchRows(
     add(STYLUS, Res.string.stylus_eraser_cursor, Res.string.stylus_eraser_cursor_desc, cursor)
     add(STYLUS, Res.string.stylus_cursor_style, Res.string.stylus_cursor_style_desc, cursor)
     add(STYLUS, Res.string.stylus_cursor_outline_actual_size, Res.string.stylus_cursor_outline_actual_size_desc, cursor)
+    add(STYLUS, Res.string.settings_eyedropper_style_title, Res.string.settings_eyedropper_style_centered_desc, cursor)
+    add(STYLUS, Res.string.settings_eyedropper_offset_title, Res.string.settings_eyedropper_offset_desc, cursor)
     val response = Res.string.stylus_curve_title
     add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc, response)
     add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc, response)
@@ -508,5 +512,21 @@ private fun InputPreferences(state: StudioState) {
             onStyle = { cursor = cursor.copy(style = it) },
             onReflectSize = { cursor = cursor.copy(reflectSize = it) },
         )
+    }
+    val sampler = state.sampling
+    val highlight = LocalSettingsSelection.current?.highlightTitle
+    val style = stringResource(Res.string.settings_eyedropper_style_title)
+    val offset = stringResource(Res.string.settings_eyedropper_offset_title)
+    RevoSettingGroup {
+        settingsRow(style, highlight == style) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                LoupeStyleSetting(sampler.loupe) { sampler.loupe = it }
+            }
+        }
+        settingsRow(offset, highlight == offset) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                LoupeOffsetSetting(sampler.offset) { sampler.offset = it }
+            }
+        }
     }
 }

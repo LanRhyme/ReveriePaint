@@ -1,0 +1,32 @@
+<resources>
+    <string name="tool_rail_opacity">不透明度</string>
+    <string name="layer_reference">參考圖層</string>
+    <string name="fill_sample_reference_short">參考</string>
+    <string name="fill_sample_current_short">當前</string>
+    <string name="fill_sample_all_short">全部</string>
+    <string name="fill_tolerance">容差</string>
+    <string name="fill_expand">拓展</string>
+    <string name="fill_feather">羽化</string>
+    <string name="fill_close_gap">空隙</string>
+    <string name="pattern_title">圖案</string>
+    <string name="pattern_hint">圖案平鋪，支援透明背景；大圖會縮小至最長邊 2048 畫素</string>
+    <string name="pattern_import">匯入圖案</string>
+    <string name="pattern_empty">還沒有圖案，匯入 PNG 或 JPG 圖片開始使用</string>
+    <string name="pattern_import_failed">無法讀取這張圖片，請換一張 PNG 或 JPG 重試</string>
+    <string name="pattern_fill_failed">無法填充，請選擇可編輯圖層</string>
+    <string name="pattern_use_color">改用前景色</string>
+    <string name="pattern_layer_choose">選擇填充圖案</string>
+    <string name="pattern_opacity">圖案不透明度</string>
+    <string name="pattern_scale_title">圖案大小</string>
+    <string name="pattern_scale_crisp">清晰邊緣</string>
+    <string name="pattern_scale_smooth">平滑</string>
+    <string name="pattern_scale_crisp_hint">適合畫素圖和線稿，保留硬邊緣；縮小時細線可能丟失，放大可能出現鋸齒</string>
+    <string name="pattern_scale_smooth_hint">適合照片和連續紋理，邊緣更柔和；放大不會增加原圖細節</string>
+    <string name="pattern_scale_value">%1$d%% · %2$d × %3$d 畫素</string>
+    <string name="pattern_scale_hint">保持寬高比例，每塊圖案最長邊不超過 2048 畫素；重置可恢復匯入尺寸，相簿原圖不變</string>
+    <string name="pattern_scale_failed">無法調整圖案大小，請縮小比例後重試</string>
+    <string name="pattern_delete_title">刪除圖案</string>
+    <string name="pattern_delete_confirm">確定要刪除該圖案嗎，此操作無法撤銷</string>
+    <string name="pattern_delete_failed">無法刪除圖案，請檢查是否正在使用或為唯讀</string>
+    <string name="pattern_delete_name">刪除圖案 %1$s</string>
+</resources>

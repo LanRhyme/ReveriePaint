@@ -1,0 +1,32 @@
+<resources>
+    <string name="tool_rail_opacity">不透明度</string>
+    <string name="layer_reference">参照レイヤー</string>
+    <string name="fill_sample_reference_short">参照</string>
+    <string name="fill_sample_current_short">カレント</string>
+    <string name="fill_sample_all_short">すべて</string>
+    <string name="fill_tolerance">許容量</string>
+    <string name="fill_expand">領域拡張</string>
+    <string name="fill_feather">ぼかし</string>
+    <string name="fill_close_gap">隙間閉じ</string>
+    <string name="pattern_title">パターン</string>
+    <string name="pattern_hint">パターンタイリング（透明背景対応）。大きな画像は長辺2048ピクセルに縮小されます</string>
+    <string name="pattern_import">パターンのインポート</string>
+    <string name="pattern_empty">パターンがありません。PNGまたはJPG画像をインポートして開始してください</string>
+    <string name="pattern_import_failed">画像を読み込めません。別のPNGまたはJPG画像でお試しください</string>
+    <string name="pattern_fill_failed">塗りつぶしできません。編集可能なレイヤーを選択してください</string>
+    <string name="pattern_use_color">描画色を使用</string>
+    <string name="pattern_layer_choose">塗りつぶしパターンを選択</string>
+    <string name="pattern_opacity">パターンの不透明度</string>
+    <string name="pattern_scale_title">パターンのサイズ</string>
+    <string name="pattern_scale_crisp">シャープなエッジ</string>
+    <string name="pattern_scale_smooth">滑らかに</string>
+    <string name="pattern_scale_crisp_hint">ドット絵や線画向け。硬いエッジを保持します。縮小すると細い線が消失したり、拡大するとジャギーが発生する場合があります</string>
+    <string name="pattern_scale_smooth_hint">写真や連続テクスチャ向け。エッジが滑らかになります。拡大しても元のディテールは増えません</string>
+    <string name="pattern_scale_value">%1$d%% · %2$d × %3$d px</string>
+    <string name="pattern_scale_hint">縦横比を保持し、各パターンの長辺は最大2048ピクセルです。リセットするとインポート時のサイズに戻り、ライブラリの元画像は変更されません</string>
+    <string name="pattern_scale_failed">パターンサイズを変更できません。縮小率を下げて再試行してください</string>
+    <string name="pattern_delete_title">パターンを削除</string>
+    <string name="pattern_delete_confirm">このパターンを削除してもよろしいですか？この操作は取り消せません</string>
+    <string name="pattern_delete_failed">パターンを削除できません。使用中または読み取り専用でないか確認してください</string>
+    <string name="pattern_delete_name">パターン %1$s を削除</string>
+</resources>

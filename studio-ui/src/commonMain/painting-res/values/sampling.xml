@@ -1,0 +1,9 @@
+<resources>
+    <string name="layer_op_reference">Set as Reference Layer</string>
+    <string name="layer_reference_set">Fill tools now use “%1$s” as the reference layer</string>
+    <string name="layer_reference_failed">Could not change the reference layer</string>
+    <string name="layer_reference_required">Open a paint or vector layer’s settings and turn on Set as Reference Layer</string>
+    <string name="picker_continue">Keep picking</string>
+    <string name="picker_return_previous">Previous tool</string>
+    <string name="picker_return_brush">Brush</string>
+</resources>

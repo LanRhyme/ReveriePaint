@@ -1,0 +1,17 @@
+<resources>
+    <string name="layer_opacity">不透明度</string>
+    <string name="layer_op_duplicate">複製圖層</string>
+    <string name="layer_op_select_from_layer">從圖層建立選區</string>
+    <string name="layer_op_select_from_group">從圖層組建立選區</string>
+    <string name="selection_combine_mode_desc">當前已有選區，請選擇與現有選區的運算方式</string>
+    <string name="selection_mode_replace">替換選區</string>
+    <string name="layer_label_none">清除色標</string>
+    <string name="layer_label_red">紅色色標</string>
+    <string name="layer_label_orange">橙色色標</string>
+    <string name="layer_label_yellow">黃色色標</string>
+    <string name="layer_label_green">綠色色標</string>
+    <string name="layer_label_blue">藍色色標</string>
+    <string name="layer_label_purple">紫色色標</string>
+    <string name="layer_label_brown">棕色色標</string>
+    <string name="layer_label_gray">藍灰色色標</string>
+</resources>

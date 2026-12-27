@@ -165,6 +165,8 @@ data class StudioLayer(
     val preview: androidx.compose.ui.graphics.ImageBitmap? = null,
     val node: LayerNode = LayerNode(),
     val maskPreview: androidx.compose.ui.graphics.ImageBitmap? = null,
+    val isReference: Boolean = false,
+    val isBackground: Boolean = false,
 ) {
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
 }
@@ -180,6 +182,7 @@ data class StudioDocument(
     val selection: CanvasArea? = null,
 ) {
     val current get() = layers.getOrNull(active)
+    val referenceLayer get() = layers.firstOrNull { it.isReference }
     val editable get() = current?.node?.let { it.paint && (!it.maskSelected || it.maskEnabled == true) } == true &&
         canEdit(active)
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
@@ -197,6 +200,7 @@ sealed interface LayerEdit {
         val aboveGroup: Boolean = false, val name: String = "",
     ) : LayerEdit
     data class Select(override val index: Int) : LayerEdit
+    data class Reference(override val index: Int, val enabled: Boolean) : LayerEdit
     data class Show(override val index: Int, val visible: Boolean) : LayerEdit
     data class Lock(override val index: Int, val locked: Boolean) : LayerEdit
     data class Blend(override val index: Int, val mode: LayerMode) : LayerEdit
@@ -279,6 +283,7 @@ class StudioState {
         }
         set(value) {
             if (value != selectedTool) {
+                if (value == StudioTool.Picker) sampling.previousTool = tool
                 selectionMove = null
                 lasso.clear()
             }
@@ -342,10 +347,10 @@ class StudioState {
     val savedSelections = StudioSavedSelections()
     var selectionMode by mutableIntStateOf(0)
     var selectionPropsOpen by mutableStateOf(false)
-    private var colorSelection by mutableStateOf(SelectionOptions())
+    val sampling = StudioSampling()
     var selectionOptions: SelectionOptions
-        get() = colorSelection
-        set(value) { colorSelection = value.normalized() }
+        get() = sampling.selection
+        set(value) { sampling.selection = value }
     internal val toleranceDrag = SelectionToleranceDrag()
     fun cancelSelectionTolerance() = toleranceDrag.cancel(this)
     var selectionPreview by mutableStateOf<CanvasArea?>(null)

@@ -3,12 +3,19 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
@@ -54,6 +61,12 @@ class PaintingPanelSceneTest {
                 render()
                 time += 180L
             }
+            render()
+        }
+
+        fun settleDialog() {
+            render()
+            time += 360L
             render()
         }
 
@@ -108,7 +121,155 @@ class PaintingPanelSceneTest {
         override fun close() = scene.close()
     }
 
-    @Test fun selectionPropertiesExposeOnlyAvailableSourcesAndCommitModifiersEvenWhenEmpty() {
+    @Test fun fillPanelKeepsSamplingAndPropertiesReachableAndFiltersPatternModes() {
+        for (width in listOf(248, 860)) {
+            val settings = mutableStateOf(FillOptions())
+            val pattern = mutableStateOf(false)
+            var releases = 0
+            Panel(width, 560) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    PaintingToolFloatPanel {
+                        PaintingFillPanel(
+                            settings.value, { settings.value = it }, pattern.value, { pattern.value = true },
+                            onRelease = { releases++ }, supportedComposites = setOf("normal", "diff"),
+                        )
+                    }
+                }
+            }.use { panel ->
+                // The same width can show the short caption in Chinese and only the icon in English.
+                val short = runBlocking { getString(Res.string.fill_sample_all_short) }
+                val caption = panel.findControl {
+                    it.getOrNull(SemanticsProperties.ContentDescription)?.contains(short) == true
+                }
+                panel.click(if (caption == null) Res.string.selection_all_layers else Res.string.fill_sample_all_short)
+                panel.click(Res.string.layer_reference)
+                assertEquals(2, settings.value.sampleLayers)
+                panel.click(Res.string.selection_props)
+                for (label in listOf(
+                    Res.string.fill_tolerance, Res.string.fill_expand, Res.string.fill_feather,
+                    Res.string.fill_close_gap, Res.string.tool_rail_opacity,
+                )) panel.text(runBlocking { getString(label) })
+                val readout = panel.text("100%").boundsInRoot.center
+                panel.click(readout.x, readout.y)
+                val digit = panel.text("7").boundsInRoot.center
+                panel.click(digit.x, digit.y)
+                panel.click(Res.string.confirm)
+                panel.settleDialog()
+                assertEquals(.07, settings.value.opacity)
+                assertEquals(1, releases)
+                panel.click(Res.string.pattern_title)
+                assertTrue(pattern.value)
+                panel.text(runBlocking { getString(Res.string.pattern_opacity) })
+                panel.click(Res.string.blend_normal)
+                val unavailable = runBlocking { getString(Res.string.blend_multiply) }
+                assertNull(panel.findControl { config ->
+                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == unavailable } == true
+                })
+                panel.click(Res.string.blend_difference)
+                assertEquals("difference", settings.value.composite)
+                assertEquals(2, releases)
+                panel.click(Res.string.selection_collapse)
+            }
+        }
+    }
+
+    @Test fun fillPatternImportDefersCommitUntilApplyAndPreservesChoicesOnFailure() {
+        val source = ImageBitmap(8, 4)
+        var imported = false
+        var scaled = false
+        var selected: ImageBitmap? = null
+        var dismissed = false
+        val library = FillPatternLibrary(
+            list = { if (imported) listOf(FillPatternEntry("1", "Tile", false)) else emptyList() },
+            load = { source }, thumbnail = { source }, preview = { it },
+            scaled = { image, percent, smooth ->
+                assertSame(source, image)
+                assertEquals(100f, percent)
+                assertTrue(smooth)
+                if (!scaled) {
+                    scaled = true
+                    error("Cannot write")
+                }
+                image
+            },
+            importPattern = { imported = true; source },
+        )
+        Panel(850, 760) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                PaintingFillPatternPicker(library, { selected = it }, { dismissed = true })
+            }
+        }.use { panel ->
+            panel.text(runBlocking { getString(Res.string.pattern_empty) })
+            panel.click(Res.string.pattern_import)
+            panel.click(Res.string.common_cancel)
+            panel.settleDialog()
+            assertNull(selected)
+            assertFalse(dismissed)
+            val tile = panel.text("Tile").boundsInRoot.center
+            panel.click(tile.x, tile.y)
+            panel.settleDialog()
+            panel.text(runBlocking { getString(Res.string.pattern_scale_title) })
+            panel.text(runBlocking { getString(Res.string.pattern_scale_value, 100, 8, 4) }.replace("%%", "%"))
+            panel.click(Res.string.pattern_scale_smooth)
+            panel.click(Res.string.common_apply)
+            assertNull(selected)
+            assertFalse(dismissed)
+            panel.text(runBlocking { getString(Res.string.pattern_scale_failed) })
+            panel.click(Res.string.common_apply)
+            assertSame(source, selected)
+            assertTrue(dismissed)
+        }
+    }
+
+    @Test fun fillDeletionReportsFailureAndDoesNotRemoveTheTileOrChangeTheActiveFill() {
+        val source = ImageBitmap(8, 4)
+        var reset = false
+        var dismissed = false
+        var attempts = 0
+        val library = FillPatternLibrary(
+            list = { listOf(FillPatternEntry("id", "Tile")) },
+            load = { source }, thumbnail = { source }, preview = { it }, scaled = { image, _, _ -> image },
+            delete = { id -> assertEquals("id", id); attempts++; false },
+        )
+        Panel(840, 680) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                PaintingFillPatternPicker(library, { fail("Unexpected selection") }, { dismissed = true }) {
+                    reset = true
+                }
+            }
+        }.use { panel ->
+            val label = runBlocking { getString(Res.string.pattern_delete_name, "Tile") }
+            val delete = panel.control {
+                it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+            }.boundsInRoot.center
+            panel.click(delete.x, delete.y)
+            assertEquals(0, attempts)
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            assertEquals(1, attempts)
+            panel.text(runBlocking { getString(Res.string.pattern_delete_failed) })
+            panel.text("Tile")
+            assertFalse(reset || dismissed)
+            panel.click(Res.string.pattern_use_color)
+            assertTrue(reset && dismissed)
+        }
+    }
+
+    @Test fun fillScalePreservesAlphaAndUsesNearestNeighborUnlessSmoothingIsChosen() {
+        val source = ImageBitmap(2, 1)
+        Canvas(source).drawRect(0f, 0f, 1f, 1f, Paint().apply { color = Color.Red })
+        assertSame(source, scaledFillPattern(source, 100f, false))
+        val crisp = scaledFillPattern(source, 200f, false).toPixelMap()
+        assertEquals(4, crisp.width)
+        assertEquals(2, crisp.height)
+        assertEquals(Color.Red, crisp[1, 0])
+        assertEquals(0f, crisp[2, 0].alpha)
+        val smooth = scaledFillPattern(source, 200f, true).toPixelMap()
+        assertTrue(smooth[1, 0].alpha in 0.1f..0.9f)
+        assertTrue(smooth[2, 0].alpha in 0.1f..0.9f)
+    }
+
+    @Test fun selectionPropertiesKeepTheBaseWithoutAReferenceAndCommitModifiersEvenWhenEmpty() {
         for (width in listOf(288, 860)) {
             val state = StudioState()
             state.tool = StudioTool.MagicWand
@@ -123,11 +284,16 @@ class PaintingPanelSceneTest {
                 panel.text(runBlocking { getString(Res.string.selection_tolerance) })
                 panel.text(runBlocking { getString(Res.string.selection_close_gap) })
                 panel.click(Res.string.selection_all_layers)
-                val reference = runBlocking { getString(Res.string.layer_reference) }
-                assertNull(panel.findControl { config ->
-                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == reference } == true
-                })
                 panel.click(Res.string.selection_current_layer)
+                panel.click(Res.string.selection_current_layer)
+                panel.click(Res.string.layer_reference)
+                assertEquals(0, state.selectionOptions.sampleLayers)
+                assertEquals(Res.string.layer_reference_required, state.sampling.notice)
+                state.sampling.syncReference(id = 42L)
+                panel.click(Res.string.selection_current_layer)
+                panel.click(Res.string.layer_reference)
+                assertEquals(2, state.selectionOptions.sampleLayers)
+                state.sampling.syncReference(id = null)
                 assertEquals(0, state.selectionOptions.sampleLayers)
                 val feather = panel.text(runBlocking { getString(Res.string.selection_feather) }).boundsInRoot
                 val start = Offset(feather.right + 22f, feather.center.y)
@@ -158,7 +324,10 @@ class PaintingPanelSceneTest {
         val applied = mutableListOf<SelectionOptions>()
         Panel(850, 740) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
-                StudioSelectionPanel(state, {}, null, false) { applied += it }
+                Box {
+                    StudioSelectionPanel(state, {}, null, false) { applied += it }
+                    StudioSamplingHud(state)
+                }
             }
         }.use { panel ->
             state.toleranceDrag.begin(Offset(100f, 50f), 24)

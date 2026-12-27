@@ -400,6 +400,13 @@ internal class DesktopController(
 
     init {
         installBrushExchange()
+        state.sampling.patterns = prefs.fillPatterns.library(state.presets) {
+            val title = org.jetbrains.compose.resources.getString(Res.string.pattern_import)
+            withContext(Dispatchers.Swing) {
+                assetChooser(owner, prefs.directory, title, prefs.brushAssets.patterns.extensions, save = false)
+                    ?.also { prefs.directory = it.parentFile }
+            }
+        }
         state.presets.importPattern = { title, selected ->
             importBrushAsset(title, prefs.brushAssets.patterns, selected)
         }
@@ -425,6 +432,7 @@ internal class DesktopController(
         state.presets.customThumbnail = { null }
         state.presets.importBrushes = null
         state.presets.exportBrushes = null
+        state.sampling.patterns = null
         state.presets.importPattern = null
         state.presets.importMaskTip = null
         modal = null

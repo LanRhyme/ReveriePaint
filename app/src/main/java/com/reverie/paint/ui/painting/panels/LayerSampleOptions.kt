@@ -3,8 +3,6 @@ package com.reverie.paint.ui.painting.panels
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.model.LayerSampling
 
@@ -21,9 +19,3 @@ internal fun sampleLayerIcon(source: Int): Int = when (source) {
     LayerSampling.REFERENCE -> R.drawable.ic_reference
     else -> R.drawable.ic_layers
 }
-
-@Composable
-internal fun layerSampleOptions(): List<ToolDropdownItemData<Int>> =
-    (LayerSampling.CURRENT..LayerSampling.REFERENCE).map { source ->
-        ToolDropdownItemData(source, sampleLayerIcon(source), stringResource(sampleLayerLabel(source)))
-    }

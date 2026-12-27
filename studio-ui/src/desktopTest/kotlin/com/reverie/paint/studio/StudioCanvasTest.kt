@@ -47,6 +47,37 @@ class StudioCanvasTest {
         DisplayTile(bitmap, IntOffset(i * 511, 0), Rect(i * 512f, 0f, (i + 1) * 512f, 640f))
     }
 
+    @Test fun pickerPositionsItsCrosshairAndSamplesTheSameDocumentPointBeforeAndAfterAStyleChange() {
+        state.tool = StudioTool.Picker
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, {})
+        }.withScene { scene ->
+            scene.render(0L).close()
+            Snapshot.sendApplyNotifications()
+            scene.render(16_000_000L).close()
+            fun click(button: PointerButton = PointerButton.Primary) {
+                val primary = button == PointerButton.Primary
+                scene.sendPointerEvent(
+                    PointerEventType.Press, Offset(450f, 414f), type = PointerType.Mouse,
+                    buttons = PointerButtons(isPrimaryPressed = primary, isSecondaryPressed = !primary),
+                    button = button,
+                )
+                scene.sendPointerEvent(
+                    PointerEventType.Release, Offset(450f, 414f), type = PointerType.Mouse,
+                    buttons = PointerButtons(), button = button,
+                )
+            }
+            click()
+            assertEquals(Offset(450f, 350f), state.sampling.samplePoint)
+            assertEquals(Offset(512f, 320f), points.last())
+            state.sampling.loupe = com.reverie.paint.model.EyedropperLoupeStyle.CLASSIC
+            click()
+            assertEquals(Offset(450f, 366f), state.sampling.samplePoint)
+            click(PointerButton.Secondary)
+            assertEquals(Offset(450f, 414f), state.sampling.samplePoint)
+        }
+    }
+
     @Test fun hoverDotRespondsToBrushAndEraserModesWithoutMovingThePointer() {
         state.tool = StudioTool.Brush
         state.appearance.cursor = CursorPreferences(brushMode = 2, eraserMode = 0, style = 2)

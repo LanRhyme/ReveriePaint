@@ -6,7 +6,6 @@
     <string name="layer_locked">ロック</string>
     <string name="layer_op_apply_mask">マスクをレイヤーに適用</string>
     <string name="layer_op_invert_mask">マスクを反転</string>
-    <string name="layer_reference">参照レイヤー</string>
     <string name="layer_solo">単独表示</string>
     <string name="layer_tag_fill_prefix">塗りつぶし · </string>
     <string name="layer_thumbnail">レイヤーサムネイル</string>

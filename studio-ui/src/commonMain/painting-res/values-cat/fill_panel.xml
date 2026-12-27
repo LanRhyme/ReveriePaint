@@ -1,0 +1,32 @@
+<resources>
+    <string name="tool_rail_opacity">不透明度</string>
+    <string name="layer_reference">参考图层</string>
+    <string name="fill_sample_reference_short">参考</string>
+    <string name="fill_sample_current_short">当前</string>
+    <string name="fill_sample_all_short">全部</string>
+    <string name="fill_tolerance">容差</string>
+    <string name="fill_expand">拓展</string>
+    <string name="fill_feather">羽化</string>
+    <string name="fill_close_gap">空隙</string>
+    <string name="pattern_title">图案</string>
+    <string name="pattern_hint">图案平铺，支持透明背景；大图会缩到最长边 2048 像素喵</string>
+    <string name="pattern_import">叼进来图案</string>
+    <string name="pattern_empty">还没有图案，叼进来 PNG 或 JPG 就能用了喵 (ฅ^ω^*ฅ)</string>
+    <string name="pattern_import_failed">这张图读不出来，换张 PNG 或 JPG 再试喵 (=TωT=)</string>
+    <string name="pattern_fill_failed">填不进去，先挑个能画的图层喵</string>
+    <string name="pattern_use_color">改用前景色</string>
+    <string name="pattern_layer_choose">选择填充图案</string>
+    <string name="pattern_opacity">图案不透明度</string>
+    <string name="pattern_scale_title">图案大小</string>
+    <string name="pattern_scale_crisp">清晰边缘</string>
+    <string name="pattern_scale_smooth">平滑</string>
+    <string name="pattern_scale_crisp_hint">适合像素图和线稿，边缘硬；缩小时细线可能丢，放大可能有锯齿喵</string>
+    <string name="pattern_scale_smooth_hint">适合照片和连续纹理，边缘更软；放大也不会多出细节喵</string>
+    <string name="pattern_scale_value">%1$d%% · %2$d × %3$d 像素</string>
+    <string name="pattern_scale_hint">保持宽高比例，每块图案最长边不超过 2048 像素；重置能回到叼进来时的尺寸，图库原图不动喵</string>
+    <string name="pattern_scale_failed">无法调整图案大小，请缩小比例后重试喵</string>
+    <string name="pattern_delete_title">拍飞图案</string>
+    <string name="pattern_delete_confirm">真的要拍飞这个图案吗，拍飞就捡不回来了喵</string>
+    <string name="pattern_delete_failed">图案删不掉喵，看看是不是正在使用或者只读</string>
+    <string name="pattern_delete_name">拍飞图案 %1$s</string>
+</resources>

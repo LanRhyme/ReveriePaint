@@ -1,0 +1,13 @@
+<resources>
+    <string name="settings_eyedropper_offset_title">スポイト位置のオフセット</string>
+    <string name="settings_eyedropper_offset_desc">指で隠れないよう、スポイト位置を指の上方にずらします</string>
+    <string name="settings_eyedropper_offset_none">なし</string>
+    <string name="settings_eyedropper_offset_top">真上</string>
+    <string name="settings_eyedropper_offset_top_left">左上</string>
+    <string name="settings_eyedropper_offset_top_right">右上</string>
+    <string name="settings_eyedropper_style_centered">リング中央</string>
+    <string name="settings_eyedropper_style_centered_desc">リング中央の十字が実際のスポイト位置です</string>
+    <string name="settings_eyedropper_style_classic">クラシック (分離)</string>
+    <string name="settings_eyedropper_style_classic_desc">カラーリングをスポイト位置の十字の上に表示し、古典的な分離レイアウトを維持します</string>
+    <string name="settings_eyedropper_style_title">スポイトリングのスタイル</string>
+</resources>

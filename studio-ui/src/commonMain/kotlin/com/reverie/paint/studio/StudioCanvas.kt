@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.geometry.isSpecified
+import com.reverie.paint.model.computeEyedropperOffsetXDp
+import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.studio.home.canvasBackdrop
 import com.reverie.paint.studio.home.rememberCanvasGrid
 import top.reverienook.revo.ui.RevoTheme
@@ -70,6 +72,7 @@ fun StudioCanvas(
     val display = state.appearance.canvasDisplay
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
+    val loupeLabel = rememberLoupeLabel(state.sampling.picker)
     val selectionMask = rememberSelectionMask(state)
     val selectionPath = remember { SelectionPath() }
     val draftPath = remember { Path() }
@@ -140,7 +143,14 @@ fun StudioCanvas(
             }
             state.lasso.draw(this, draftPath, state, selectionMask, accent)
         }
-        if (drawing) drawBrushCursor(state, brushCursor, options, scale)
+        val sampler = state.sampling
+        val picked = sampler.picked
+        if (picked != null && sampler.samplePoint.isSpecified) {
+            drawColorLoupe(
+                sampler.samplePoint, state.color, picked, sampleLayersMode = sampler.picker,
+                modeLabel = loupeLabel, loupeStyle = sampler.loupe,
+            )
+        } else if (drawing) drawBrushCursor(state, brushCursor, options, scale)
     }
 }
 
@@ -176,7 +186,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Draw, Tap }
+private enum class Gesture { None, Pan, Draw }
 
 private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor: StudioBrushCursor): Modifier =
     pointerInput(state, input) {
@@ -187,6 +197,12 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         var last = Offset.Zero
         var pressure = 1f
         var adjusting = false
+        var pickOffset = Offset.Unspecified
+        fun mapPoint(point: Offset) {
+            val sample = if (pickOffset.isSpecified) (point + pickOffset).also { state.sampling.samplePoint = it }
+            else point
+            viewport.screenToDoc(sample.x, sample.y, doc)
+        }
         fun cancelDraw() {
             if (gesture != Gesture.Draw) return
             if (adjusting) state.cancelSelectionTolerance()
@@ -238,19 +254,35 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         }
                         state.keyboard.down(tool)
                         gesture = if (tool == StudioTool.Hand) Gesture.Pan else {
-                            viewport.screenToDoc(point.x, point.y, doc)
-                            adjusting = tool.colorSelects &&
+                            pickOffset = when {
+                                tool != StudioTool.Picker -> Offset.Unspecified
+                                // Alt/right-click is a direct sample. The dedicated tool follows the offset setting.
+                                state.tool != StudioTool.Picker || event.buttons.isSecondaryPressed ||
+                                    event.keyboardModifiers.isAltPressed -> Offset.Zero
+                                else -> with(state.sampling) {
+                                    Offset(
+                                        computeEyedropperOffsetXDp(offset) * density,
+                                        computeEyedropperOffsetYDp(offset, loupe) * density,
+                                    )
+                                }
+                            }
+                            mapPoint(point)
+                            val fill = tool == StudioTool.Fill
+                            adjusting = (tool.colorSelects || fill) &&
                                 doc[0] >= 0 && doc[1] >= 0 &&
                                 doc[0] < state.document.width && doc[1] < state.document.height
-                            if (adjusting) state.toleranceDrag.begin(point, state.selectionOptions.tolerance)
+                            if (adjusting) {
+                                val value = if (fill) state.sampling.fill.tolerance else state.selectionOptions.tolerance
+                                state.toleranceDrag.begin(point, value, fill)
+                            }
                             input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density)
-                            if (tool == StudioTool.Fill || tool == StudioTool.Picker) Gesture.Tap else Gesture.Draw
+                            Gesture.Draw
                         }
                     } else if (gesture == Gesture.None) continue
                     if (point != last) {
                         if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
                         if (gesture == Gesture.Draw) {
-                            viewport.screenToDoc(point.x, point.y, doc)
+                            mapPoint(point)
                             if (adjusting) state.toleranceDrag.move(point, density, state)
                             input.move(doc[0], doc[1], pressure, change.uptimeMillis)
                         }
@@ -266,7 +298,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     }
                     cursor.touching = gesture == Gesture.Draw
                     if (cursor.touching) cursor.pressure = input.cursorPressure
-                    if (gesture == Gesture.Pan || gesture == Gesture.Tap) cursor.position = Offset.Unspecified
+                    if (gesture == Gesture.Pan) cursor.position = Offset.Unspecified
                     change.consume()
                 }
             }

@@ -7,6 +7,7 @@ package com.reverie.paint.ui.painting.layers
 import com.reverie.paint.studio.PaintingAdjustFilterLayer
 import com.reverie.paint.studio.PaintingBlendModes
 import com.reverie.paint.studio.PaintingLayerOperations
+import com.reverie.paint.studio.PaintingReferenceLayerToggle
 import com.reverie.paint.studio.PaintingMaskAction
 import com.reverie.paint.studio.PaintingMaskOperations
 import com.reverie.paint.studio.PaintingLayerAlphaToggles
@@ -1224,12 +1225,7 @@ internal fun LayerDetailPage(
                 ) {
                     val marked = stringResource(R.string.layer_reference_set, layer.name)
                     val failed = stringResource(R.string.layer_reference_failed)
-                    OpToggle(
-                        R.drawable.ic_reference,
-                        stringResource(R.string.layer_op_reference),
-                        layer.isReference,
-                        enabled = !vm.collab.isActive,
-                    ) {
+                    PaintingReferenceLayerToggle(layer.isReference, enabled = !vm.collab.isActive) {
                         vm.setReferenceLayer(layer.id, !layer.isReference) { success ->
                             if (!success || !layer.isReference) {
                                 val message = if (success) marked else failed

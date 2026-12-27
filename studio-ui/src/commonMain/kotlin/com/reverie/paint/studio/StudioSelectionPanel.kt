@@ -33,11 +33,74 @@ internal fun StudioSelectionPanel(
     savedEnabled: Boolean,
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
 ) {
-    val style = state.style
-    val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
     val lasso = state.lasso
     val hasSelection = state.document.selection != null
     val saved = state.savedSelections
+    StudioToolPanel(state, { saved.panelOffset }, { saved.panelOffset = it }) {
+        if (lasso.count > 0 && onLasso != null) {
+            PaintingSelectionDrawingBar(
+                count = lasso.count, onUndo = lasso::undo, onCancel = lasso::clear,
+                canFinish = lasso.canFinish && !lasso.drawing,
+                onFinish = { lasso.finish(state.document, onLasso) },
+                segments = state.tool == StudioTool.Lasso && lasso.mode == LassoSubMode.HYBRID,
+                polygon = state.tool == StudioTool.SelectPolygon,
+            )
+        } else {
+            val colorSelects = state.tool.colorSelects
+            PaintingSelectionPanel(
+                options = if (colorSelects && state.selectionPropsOpen) state.selectionOptions else null,
+                contiguous = state.tool == StudioTool.MagicWand,
+                allowReference = true,
+                onTolerance = { state.selectionOptions = state.selectionOptions.copy(tolerance = it) },
+                onSample = { state.selectionOptions = state.selectionOptions.copy(sampleLayers = it) },
+                onGap = { state.selectionOptions = state.selectionOptions.copy(closeGap = it) },
+                onFeather = { state.selectionOptions = state.selectionOptions.copy(feather = it) },
+                onExpand = { state.selectionOptions = state.selectionOptions.copy(expand = it) },
+                onSmooth = { state.selectionOptions = state.selectionOptions.copy(smooth = it) },
+                onApply = onSelectionModifiers?.let { apply -> { apply(state.selectionOptions) } },
+            ) {
+                PaintingSelectionToolbar(
+                    mode = state.selectionMode,
+                    onMode = { state.selectionMode = it },
+                    onInvert = { onCommand(Command.InvertSelection) },
+                    canErase = hasSelection && state.available(Command.Clear),
+                    onErase = { if (state.document.selection != null) onCommand(Command.Clear) },
+                    onDeselect = { onCommand(Command.Deselect) },
+                    onCopyOrCut = { cut, newLayer ->
+                        onCommand(when {
+                            cut && newLayer -> Command.CutSelectionNew
+                            cut -> Command.CutSelectionHere
+                            newLayer -> Command.CopySelectionNew
+                            else -> Command.CopySelectionHere
+                        })
+                    },
+                    onSave = if (savedEnabled) ({ saved.open = !saved.open }) else null,
+                    saveOpen = saved.open,
+                    propsOpen = state.selectionPropsOpen,
+                    onToggleProps = if (colorSelects) {
+                        { state.selectionPropsOpen = !state.selectionPropsOpen }
+                    } else null,
+                    lassoMode = lasso.mode,
+                    onLassoMode = if (state.tool == StudioTool.Lasso && onLasso != null) {
+                        { lasso.mode = it }
+                    } else null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StudioToolPanel(
+    state: StudioState,
+    position: () -> Offset,
+    onOffset: (Offset) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val style = state.style
+    val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
+    val getPosition by rememberUpdatedState(position)
+    val setOffset by rememberUpdatedState(onOffset)
     var size by remember { mutableStateOf(IntSize.Zero) }
     var host by remember { mutableStateOf(IntSize.Zero) }
     Box(
@@ -49,76 +112,19 @@ internal fun StudioSelectionPanel(
             val dy = (host.height - size.height).coerceAtLeast(0).toFloat()
             return Offset(offset.x.coerceIn(-dx, dx), offset.y.coerceIn(-dy, 0f))
         }
-        if (state.tool.colorSelects) {
-            val top = remember(style) { style.floating.toolPanelTopPadding(style.mode == WorkspaceMode.FLOATING) }
-            PaintingToleranceHud(
-                visible = state.toleranceDrag.visible, value = state.selectionOptions.tolerance,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = top),
-            )
-        }
         PaintingToolFloatPanel(
             modifier = Modifier.widthIn(max = maxPanelWidth(host))
-                .offset { clamp(saved.panelOffset).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+                .offset { clamp(getPosition()).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .onSizeChanged { size = it }
                 .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        saved.panelOffset = clamp(clamp(saved.panelOffset) + drag)
+                        setOffset(clamp(clamp(getPosition()) + drag))
                     }
                 },
             opacity = state.appearance.panels.floatingOpacity,
-        ) {
-            if (lasso.count > 0 && onLasso != null) {
-                PaintingSelectionDrawingBar(
-                    count = lasso.count, onUndo = lasso::undo, onCancel = lasso::clear,
-                    canFinish = lasso.canFinish && !lasso.drawing,
-                    onFinish = { lasso.finish(state.document, onLasso) },
-                    segments = state.tool == StudioTool.Lasso && lasso.mode == LassoSubMode.HYBRID,
-                    polygon = state.tool == StudioTool.SelectPolygon,
-                )
-            } else {
-                val colorSelects = state.tool.colorSelects
-                PaintingSelectionPanel(
-                    options = if (colorSelects && state.selectionPropsOpen) state.selectionOptions else null,
-                    contiguous = state.tool == StudioTool.MagicWand,
-                    allowReference = false,
-                    onTolerance = { state.selectionOptions = state.selectionOptions.copy(tolerance = it) },
-                    onSample = { state.selectionOptions = state.selectionOptions.copy(sampleLayers = it) },
-                    onGap = { state.selectionOptions = state.selectionOptions.copy(closeGap = it) },
-                    onFeather = { state.selectionOptions = state.selectionOptions.copy(feather = it) },
-                    onExpand = { state.selectionOptions = state.selectionOptions.copy(expand = it) },
-                    onSmooth = { state.selectionOptions = state.selectionOptions.copy(smooth = it) },
-                    onApply = onSelectionModifiers?.let { apply -> { apply(state.selectionOptions) } },
-                ) {
-                    PaintingSelectionToolbar(
-                        mode = state.selectionMode,
-                        onMode = { state.selectionMode = it },
-                        onInvert = { onCommand(Command.InvertSelection) },
-                        canErase = hasSelection && state.available(Command.Clear),
-                        onErase = { if (state.document.selection != null) onCommand(Command.Clear) },
-                        onDeselect = { onCommand(Command.Deselect) },
-                        onCopyOrCut = { cut, newLayer ->
-                            onCommand(when {
-                                cut && newLayer -> Command.CutSelectionNew
-                                cut -> Command.CutSelectionHere
-                                newLayer -> Command.CopySelectionNew
-                                else -> Command.CopySelectionHere
-                            })
-                        },
-                        onSave = if (savedEnabled) ({ saved.open = !saved.open }) else null,
-                        saveOpen = saved.open,
-                        propsOpen = state.selectionPropsOpen,
-                        onToggleProps = if (colorSelects) {
-                            { state.selectionPropsOpen = !state.selectionPropsOpen }
-                        } else null,
-                        lassoMode = lasso.mode,
-                        onLassoMode = if (state.tool == StudioTool.Lasso && onLasso != null) {
-                            { lasso.mode = it }
-                        } else null,
-                    )
-                }
-            }
-        }
+            content = content,
+        )
     }
 }
 

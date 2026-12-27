@@ -66,8 +66,10 @@ internal class DesktopBrushAssetStore(
         return result
     }
 
-    fun install(source: File): ImportedBrushAsset {
-        val bytes = fileIO(FileError.DAMAGED) {
+    fun install(source: File): ImportedBrushAsset = installPng(source.nameWithoutExtension, normalizedPng(source))
+
+    fun normalizedPng(source: File): ByteArray =
+        fileIO(FileError.DAMAGED) {
             checkFileSize(source)
             if (source.extension.lowercase() !in extensions) fail(FileError.EXTENSION)
             val image = when (source.extension.lowercase()) {
@@ -84,8 +86,6 @@ internal class DesktopBrushAssetStore(
             }
             normalize(image)
         }
-        return installPng(source.nameWithoutExtension, bytes)
-    }
 
     /** Never resolve an archive path directly against a local directory. */
     fun archivePng(name: String): ByteArray {

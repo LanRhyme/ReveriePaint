@@ -77,10 +77,15 @@ fun StudioWorkspace(
                     }
                     StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden)
                 }
-                if (state.tool.selects) {
-                    StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
-                } else if (!status) CanvasOptions(state, onFrameDisplay)
+                when {
+                    state.tool.selects ->
+                        StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
+                    state.tool == StudioTool.Fill -> StudioFillPanel(state)
+                    state.tool == StudioTool.Picker -> StudioPickerPanel(state)
+                    !status -> CanvasOptions(state, onFrameDisplay)
+                }
                 SavedSelectionHud(state, onSavedSelection) { onCommand(Command.Deselect) }
+                StudioSamplingHud(state)
                 StudioHistoryHud(state)
             }
             else -> Unit

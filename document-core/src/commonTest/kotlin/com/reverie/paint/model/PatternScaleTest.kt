@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.model
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.Test
 
 class PatternScaleTest {
     @Test fun `scale keeps aspect ratio and original size at 100 percent`() {
@@ -17,9 +19,13 @@ class PatternScaleTest {
         assertEquals(1 to 1, PatternScale.size(1, 1, 10f))
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `invalid source dimensions are rejected`() { PatternScale.size(0, 10, 100f) }
+    @Test
+    fun `invalid source dimensions are rejected`() {
+        assertFailsWith<IllegalArgumentException> { PatternScale.size(0, 10, 100f) }
+    }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `nonfinite scale is rejected`() { PatternScale.size(10, 10, Float.NaN) }
+    @Test
+    fun `nonfinite scale is rejected`() {
+        assertFailsWith<IllegalArgumentException> { PatternScale.size(10, 10, Float.NaN) }
+    }
 }

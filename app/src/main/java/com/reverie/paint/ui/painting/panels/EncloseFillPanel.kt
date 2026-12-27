@@ -41,6 +41,7 @@ import com.reverie.paint.core.updateEncloseFillSampleLayers
 import com.reverie.paint.core.updateEncloseFillSpecificColor
 import com.reverie.paint.core.updateEncloseFillTolerance
 import com.reverie.paint.model.EncloseFillRegionMode
+import com.reverie.paint.studio.PaintingSampleLayerMenu
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
@@ -82,7 +83,6 @@ fun EncloseFillPanel(
     onFeather: (Int) -> Unit = { vm.updateEncloseFillFeather(it) },
     hazeState: HazeState? = null,
 ) {
-    val sampleOptions = layerSampleOptions()
     val actionOptions = getEncloseFillActionOptions()
     val modeOptions = getEncloseFillRegionModeOptions()
     var propsOpen by remember { mutableStateOf(false) }
@@ -111,13 +111,7 @@ fun EncloseFillPanel(
                     onSelect = { onErase(it == 1) },
                     active = true,
                 )
-                ToolBubbleDropdown(
-                    items = sampleOptions,
-                    selected = sampleLayers,
-                    labelOverride = stringResource(sampleLayerLabel(sampleLayers, short = true)),
-                    onSelect = onSampleLayers,
-                    active = true,
-                )
+                PaintingSampleLayerMenu(sampleLayers, onSampleLayers, short = true)
                 ToolBubbleDropdown(
                     items = modeOptions,
                     selected = vm.encloseFillRegionMode,

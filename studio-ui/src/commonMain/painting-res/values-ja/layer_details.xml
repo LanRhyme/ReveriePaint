@@ -1,0 +1,17 @@
+<resources>
+    <string name="layer_opacity">不透明度</string>
+    <string name="layer_op_duplicate">複製</string>
+    <string name="layer_op_select_from_layer">レイヤーから選択範囲を作成</string>
+    <string name="layer_op_select_from_group">グループから選択範囲を作成</string>
+    <string name="selection_combine_mode_desc">既存の選択範囲が存在します。演算方法を選択してください</string>
+    <string name="selection_mode_replace">選択範囲を置換</string>
+    <string name="layer_label_none">色ラベルなし</string>
+    <string name="layer_label_red">赤のラベル</string>
+    <string name="layer_label_orange">オレンジのラベル</string>
+    <string name="layer_label_yellow">黄のラベル</string>
+    <string name="layer_label_green">緑のラベル</string>
+    <string name="layer_label_blue">青のラベル</string>
+    <string name="layer_label_purple">紫のラベル</string>
+    <string name="layer_label_brown">茶色のラベル</string>
+    <string name="layer_label_gray">青灰色のラベル</string>
+</resources>

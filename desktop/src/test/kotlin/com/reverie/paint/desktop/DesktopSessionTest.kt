@@ -19,6 +19,8 @@ import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.LayerSampling
+import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
@@ -105,6 +107,95 @@ class DesktopSessionTest {
         }
         assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun foregroundIsPickedFromHiddenReferenceAndCancellationDoesNotChangeTools() {
+        event { session.create(32, 20, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color.Red
+            down(1f, 1f, 1f, StudioTool.Fill)
+            up()
+            layer(LayerEdit.Reference(0, true))
+        }
+        val reference = state.document.referenceLayer!!.id
+        assertEquals(LayerSampling.REFERENCE, state.sampling.fill.sampleLayers)
+        assertEquals(LayerSampling.ALL, state.sampling.picker)
+        assertEquals(LayerSampling.ALL, state.selectionOptions.sampleLayers)
+        edit {
+            layer(LayerEdit.Show(0, false))
+            command(Command.AddLayer)
+        }
+        edit {
+            state.color = Color.Blue
+            down(4f, 3f, 1f, StudioTool.Fill)
+            up()
+        }
+        assertEquals(Color.Blue.toArgb(), pixel(4, 3))
+        edit {
+            state.tool = StudioTool.Eraser
+            state.tool = StudioTool.Picker
+            state.sampling.picker = LayerSampling.REFERENCE
+            state.sampling.after = PickerAfterAction.PREVIOUS
+            down(4f, 3f, 1f, StudioTool.Picker)
+            move(14f, 5f, 1f)
+            cancel()
+        }
+        assertEquals(Color.Blue, state.color)
+        assertEquals(StudioTool.Picker, state.tool)
+        edit {
+            down(4f, -5f, 1f, StudioTool.Picker)
+            move(14f, 5f, 1f)
+            up()
+        }
+        assertEquals(Color.Red, state.color)
+        assertEquals(StudioTool.Eraser, state.tool)
+        edit { layer(LayerEdit.Remove(0)) }
+        assertNull(state.document.referenceLayer)
+        assertEquals(LayerSampling.ALL, state.sampling.fill.sampleLayers)
+        assertEquals(LayerSampling.ALL, state.sampling.picker)
+        edit { command(Command.Undo) }
+        assertEquals(reference, state.document.referenceLayer?.id)
+        assertEquals(LayerSampling.REFERENCE, state.sampling.fill.sampleLayers)
+        assertEquals(LayerSampling.ALL, state.sampling.picker)
+    }
+
+    @Test
+    fun cancelAndReleaseOfAVisibleFillPreviewPreserveTheExpectedHistory() {
+        event { session.create(40, 30, transparent = true) }
+        waitForIo()
+        val before = state.document
+        event {
+            state.color = Color.Red
+            state.tool = StudioTool.Fill
+            session.down(2f, 2f, 1f, StudioTool.Fill)
+        }
+        val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        var presented = false
+        while (!presented && System.nanoTime() < limit) {
+            event { presented = pixel(2, 2) == Color.Red.toArgb() }
+            Thread.sleep(5)
+        }
+        assertTrue(presented)
+        assertEquals(before, state.document)
+        edit { cancel() }
+        assertEquals(0, pixel(2, 2))
+        assertEquals(before, state.document)
+        edit {
+            down(2f, 2f, 1f, StudioTool.Fill)
+            repeat(60) {
+                state.sampling.fill = state.sampling.fill.copy(tolerance = 1 + it)
+                move(2f, 2f, 1f)
+            }
+            up()
+        }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.canUndo)
+        assertEquals(0, pixel(2, 2))
+        edit { command(Command.Redo) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
     }
 
     @Test
@@ -887,6 +978,7 @@ class DesktopSessionTest {
         edit {
             state.color = Color.Green
             down(512f, 64f, 1f, StudioTool.Picker)
+            up()
         }
         assertEquals(Color.Green, state.color)
         edit {
@@ -1402,7 +1494,10 @@ class DesktopSessionTest {
             up()
         }
         val block = state.document.selection
-        edit { down(6f, 3f, 1f, StudioTool.Fill) }
+        edit {
+            down(6f, 3f, 1f, StudioTool.Fill)
+            up()
+        }
         edit { command(Command.Deselect) }
         edit {
             state.selectionOptions = SelectionOptions(closeGap = 0, sampleLayers = 0)
@@ -1452,6 +1547,7 @@ class DesktopSessionTest {
         edit {
             state.color = Color.Red
             down(14f, 15f, 1f, StudioTool.Fill)
+            up()
         }
         assertEquals(Color.Red.toArgb(), pixel(14, 15))
         assertEquals(0, pixel(5, 4))
@@ -1520,6 +1616,7 @@ class DesktopSessionTest {
         edit {
             state.color = Color.Red
             down(3f, 3f, 1f, StudioTool.Fill)
+            up()
         }
         val red = Color.Red.toArgb()
         assertEquals(red, pixel(3, 3))
@@ -1596,6 +1693,7 @@ class DesktopSessionTest {
         edit {
             state.color = Color.Red
             down(20f, 20f, 1f, StudioTool.Fill)
+            up()
         }
         assertEquals(0, pixel(5, 5))
         assertEquals(Color.Red.toArgb(), pixel(20, 20))
@@ -1669,6 +1767,7 @@ class DesktopSessionTest {
         edit {
             state.color = Color.Red
             down(200f, 200f, 1f, StudioTool.Fill)
+            up()
         }
         assertSame(preview, library.items.single().thumbnail)
         assertEquals(Color.Red.toArgb(), pixel(200, 200))

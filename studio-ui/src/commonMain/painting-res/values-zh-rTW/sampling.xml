@@ -1,0 +1,9 @@
+<resources>
+    <string name="layer_op_reference">設為參考圖層</string>
+    <string name="layer_reference_set">填色時會自動參考「%1$s」</string>
+    <string name="layer_reference_failed">無法變更參考圖層</string>
+    <string name="layer_reference_required">請先在普通圖層或向量圖層的詳細資料中開啟「設為參考圖層」</string>
+    <string name="picker_continue">連續取色</string>
+    <string name="picker_return_previous">返回原工具</string>
+    <string name="picker_return_brush">切回筆刷</string>
+</resources>

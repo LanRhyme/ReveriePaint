@@ -606,7 +606,6 @@
     <string name="layer_merge_down">向下合併</string>
     <string name="layer_flatten">合併所有圖層</string>
     <string name="layer_rename">重新命名</string>
-    <string name="layer_opacity">不透明度</string>
     <string name="layer_blend_mode">混合模式</string>
     <string name="layer_visible">顯示/隱藏</string>
     <string name="layer_alpha_lock">Alpha 鎖定</string>
@@ -1029,8 +1028,6 @@
     <string name="settings_eyedropper_speed_normal">標準</string>
     <string name="settings_eyedropper_speed_fast">較快</string>
     <string name="settings_eyedropper_speed_highest">極速</string>
-    <string name="settings_eyedropper_offset_title">取色點偏移</string>
-    <string name="settings_eyedropper_offset_desc">取色位置偏移到手指上方，避免手指遮擋中心點</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">筆模式下允許手寫筆長按取色</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">關閉後在筆模式下僅允許手指長按取色，手寫筆長按不觸發取色</string>
     <string name="settings_eyedropper_footer_desc">說明：靈敏度越高，長按觸發時間越短；移動容差固定為 1dp（移動超過即不觸發），筆模式開啟時，長按取色由手指觸控無縫轉換為手寫筆長按</string>
@@ -1043,7 +1040,6 @@
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">更多工具</string>
     <string name="tool_rail_brush_size">筆刷大小</string>
-    <string name="tool_rail_opacity">不透明度</string>
     <string name="tool_rail_flow">畫筆流量</string>
     <string name="tool_all_tools_title">全部工具</string>
     <string name="tool_customize_bar">自定義工具欄</string>
@@ -1155,15 +1151,12 @@
     <string name="layer_op_clip">剪下蒙版</string>
     <string name="layer_op_alpha_inherit">繼承透明度</string>
     <string name="layer_op_pass_through">穿透混合模式 (Pass-through)</string>
-    <string name="layer_op_duplicate">複製圖層</string>
     <string name="layer_op_delete_layer">刪除圖層</string>
     <string name="layer_op_move_out_group">移出圖層組</string>
     <string name="layer_op_move_into_group">移入圖層組</string>
     <string name="layer_op_flip_h">水平翻轉</string>
     <string name="layer_op_flip_v">垂直翻轉</string>
     <string name="layer_op_merge_down">向下合併圖層</string>
-    <string name="layer_op_select_from_layer">從圖層建立選區</string>
-    <string name="layer_op_select_from_group">從圖層組建立選區</string>
     <string name="layer_op_lock_layer">鎖定圖層</string>
     <string name="layer_op_alpha_lock">鎖定透明度</string>
     <string name="layer_op_rasterize">柵格化為普通圖層</string>
@@ -1269,12 +1262,6 @@
     <string name="selection_complete_sel">完成選區</string>
     <string name="selection_undo_point">撤銷點</string>
     <string name="selection_discard">放棄</string>
-    <string name="layer_reference">參考圖層</string>
-    <string name="fill_sample_reference_short">參考</string>
-    <string name="layer_op_reference">設為參考圖層</string>
-    <string name="layer_reference_set">填色時會自動參考「%1$s」</string>
-    <string name="layer_reference_required">請先在普通圖層或向量圖層的詳細資料中開啟「設為參考圖層」</string>
-    <string name="layer_reference_failed">無法變更參考圖層</string>
     <string name="canvas_toast_color_picked">已吸取顏色</string>
     <string name="canvas_toast_fit_reset">畫布已平滑滿屏復位</string>
     <string name="canvas_toast_group_not_drawable">圖層組不可直接繪製，請選擇組內圖層</string>
@@ -1913,12 +1900,6 @@
     <string name="gradient_preset_name_default">新漸變預設</string>
     <string name="gradient_distribute_stops">均勻分佈</string>
     <string name="gradient_edit_title">漸變預設與色標</string>
-    <string name="fill_sample_current_short">當前</string>
-    <string name="fill_sample_all_short">全部</string>
-    <string name="fill_tolerance">容差</string>
-    <string name="fill_expand">拓展</string>
-    <string name="fill_feather">羽化</string>
-    <string name="fill_close_gap">空隙</string>
     <string name="enclose_fill_settings">圈塗設定</string>
     <string name="enclose_fill_mode">過濾模式</string>
     <string name="enclose_fill_mode_all">全部區域</string>
@@ -2660,8 +2641,6 @@
     <string name="brush_card_open_studio">高階工坊</string>
 
     <!-- Stored Selections / Selection History -->
-    <string name="selection_combine_mode_desc">當前已有選區，請選擇與現有選區的運算方式</string>
-    <string name="selection_mode_replace">替換選區</string>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">選區顯示</string>
@@ -2952,25 +2931,6 @@
     <string name="quick_shape_triangle">三角形</string>
     <string name="canvas_edit_previous_page">上一頁操作</string>
     <string name="canvas_edit_next_page">下一頁操作</string>
-    <string name="pattern_title">圖案</string>
-    <string name="pattern_hint">圖案平鋪，支援透明背景；大圖會縮小至最長邊 2048 畫素</string>
-    <string name="pattern_import">匯入圖案</string>
-    <string name="pattern_empty">還沒有圖案，匯入 PNG 或 JPG 圖片開始使用</string>
-    <string name="pattern_import_failed">無法讀取這張圖片，請換一張 PNG 或 JPG 重試</string>
-    <string name="pattern_fill_failed">無法填充，請選擇可編輯圖層</string>
-    <string name="pattern_use_color">改用前景色</string>
-    <string name="pattern_layer_choose">選擇填充圖案</string>
-    <string name="pattern_opacity">圖案不透明度</string>
-    <string name="pattern_scale_title">圖案大小</string>
-    <string name="pattern_scale_crisp">清晰邊緣</string>
-    <string name="pattern_scale_smooth">平滑</string>
-    <string name="pattern_scale_crisp_hint">適合畫素圖和線稿，保留硬邊緣；縮小時細線可能丟失，放大可能出現鋸齒</string>
-    <string name="pattern_scale_smooth_hint">適合照片和連續紋理，邊緣更柔和；放大不會增加原圖細節</string>
-    <string name="pattern_scale_value">%1$d%% · %2$d × %3$d 畫素</string>
-    <string name="pattern_scale_hint">保持寬高比例，每塊圖案最長邊不超過 2048 畫素；重置可恢復匯入尺寸，相簿原圖不變</string>
-    <string name="pattern_scale_failed">無法調整圖案大小，請縮小比例後重試</string>
-    <string name="pattern_delete_title">刪除圖案</string>
-    <string name="pattern_delete_confirm">確定要刪除該圖案嗎，此操作無法撤銷</string>
 
     <!-- 帧转图层 -->
     <string name="f2l_menu">幀轉圖層</string>
@@ -4941,15 +4901,6 @@
     <string name="quick_action_max_length_desc">快捷操作數量超過此上限時，面板將啟用滾動瀏覽</string>
     <string name="settings_disclaimer">免責聲明</string>
     <string name="settings_disclaimer_sub">無擔保、資料風險與第三方服務說明</string>
-    <string name="settings_eyedropper_offset_none">無</string>
-    <string name="settings_eyedropper_offset_top">正上</string>
-    <string name="settings_eyedropper_offset_top_left">左上</string>
-    <string name="settings_eyedropper_offset_top_right">右上</string>
-    <string name="settings_eyedropper_style_centered">圓環居中</string>
-    <string name="settings_eyedropper_style_centered_desc">圓環中心的十字即為實際取色點</string>
-    <string name="settings_eyedropper_style_classic">經典分離</string>
-    <string name="settings_eyedropper_style_classic_desc">色環懸浮在取色點十字上方，保留經典分離佈局</string>
-    <string name="settings_eyedropper_style_title">取色環樣式</string>
     <string name="settings_large_brush_guard_desc">限制大筆刷的筆觸密度以保證快速繪製流暢，關閉後恢復預設原始筆觸密度</string>
     <string name="settings_large_brush_guard_title">大筆刷效能保護</string>
     <string name="settings_layout">介面與佈局</string>
@@ -5502,9 +5453,6 @@
     <string name="layout_quick_slider_style_pill">膠囊圓鈕</string>
     <string name="layout_quick_slider_style_pill_fill">填充膠囊</string>
     <string name="layout_quick_slider_style_title">側邊滑塊外觀</string>
-    <string name="picker_continue">連續取色</string>
-    <string name="picker_return_brush">切回筆刷</string>
-    <string name="picker_return_previous">返回原工具</string>
     <string name="quick_shape_bar_title">速創形狀: %s</string>
     <string name="quick_shape_contour_curved">曲線</string>
     <string name="quick_shape_contour_straight">直線</string>

@@ -39,6 +39,10 @@ import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioColorTab
 import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.studio.StudioShortcuts
+import com.reverie.paint.model.EyedropperLoupeStyle
+import com.reverie.paint.model.EyedropperOffsetDirection
+import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.studio.FillOptions
 import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
@@ -90,6 +94,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val brushStore = DesktopBrushStore(configDirectory)
     val stampStore = DesktopStampStore(configDirectory)
     val brushAssets = DesktopBrushAssets(configDirectory)
+    val fillPatterns = DesktopFillPatterns(configDirectory, brushAssets.patterns)
     val templateStore = DesktopTemplateStore(configDirectory)
     val news by lazy { DesktopNewsStore(configDirectory, enabled = desktopNewsEnabled) }
     val dailyQuotes = DesktopDailyQuotes(configDirectory).actions
@@ -262,6 +267,20 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             smooth = read("sel_smooth")?.toIntOrNull() ?: defaults.smooth,
             feather = read("sel_feather")?.toIntOrNull() ?: defaults.feather,
         ).normalized()
+        val fill = FillOptions()
+        state.sampling.fill = FillOptions(
+            tolerance = read("fill_tol")?.toIntOrNull() ?: fill.tolerance,
+            sampleLayers = read("fill_sample")?.toIntOrNull() ?: fill.sampleLayers,
+            expand = read("fill_expand")?.toIntOrNull() ?: fill.expand,
+            feather = read("fill_feather")?.toIntOrNull() ?: fill.feather,
+            closeGap = read("fill_close_gap")?.toIntOrNull() ?: fill.closeGap,
+            opacity = unit("fill_op", fill.opacity),
+            composite = read("fill_cop") ?: fill.composite,
+        ).normalized(allowReference = false)
+        state.sampling.picker = read("picker_sample")?.toIntOrNull()?.takeIf { it in 0..1 } ?: 1
+        state.sampling.after = PickerAfterAction.fromId(read("picker_after_action"))
+        state.sampling.loupe = EyedropperLoupeStyle.fromId(read("eyedropper_loupe_style"))
+        state.sampling.offset = EyedropperOffsetDirection.fromId(read("eyedropper_offset_direction"))
         state.lasso.mode = read("lasso_sub_mode")?.toIntOrNull() ?: 0
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.gradient = values.restoreGradient(state.tool)
@@ -366,12 +385,25 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("sel_mode", state.selectionMode.toString())
             with(state.selectionOptions) {
                 setProperty("sel_tol", tolerance.toString())
-                setProperty("sel_sample", sampleLayers.toString())
+                setProperty("sel_sample", state.sampling.selectionBase.toString())
                 setProperty("sel_close_gap", closeGap.toString())
                 setProperty("sel_expand", expand.toString())
                 setProperty("sel_smooth", smooth.toString())
                 setProperty("sel_feather", feather.toString())
             }
+            with(state.sampling.fill) {
+                setProperty("fill_tol", tolerance.toString())
+                setProperty("fill_sample", state.sampling.fillBase.toString())
+                setProperty("fill_expand", expand.toString())
+                setProperty("fill_feather", feather.toString())
+                setProperty("fill_close_gap", closeGap.toString())
+                setProperty("fill_op", opacity.toString())
+                setProperty("fill_cop", composite)
+            }
+            setProperty("picker_sample", state.sampling.pickerBase.toString())
+            setProperty("eyedropper_loupe_style", state.sampling.loupe.id)
+            setProperty("eyedropper_offset_direction", state.sampling.offset.id)
+            state.sampling.after?.let { setProperty("picker_after_action", it.id) }
             setProperty("lasso_sub_mode", state.lasso.mode.toString())
             setProperty("shortcuts", state.shortcuts.encode())
             setProperty("shortcut_auto_repeat", state.shortcutBehavior.autoRepeat.toString())

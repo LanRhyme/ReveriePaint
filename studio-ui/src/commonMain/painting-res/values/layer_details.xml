@@ -1,0 +1,17 @@
+<resources>
+    <string name="layer_opacity">Opacity</string>
+    <string name="layer_op_duplicate">Duplicate</string>
+    <string name="layer_op_select_from_layer">Selection from Layer</string>
+    <string name="layer_op_select_from_group">Selection from Group</string>
+    <string name="selection_combine_mode_desc">Active selection exists, choose operation mode</string>
+    <string name="selection_mode_replace">Replace Selection</string>
+    <string name="layer_label_none">No color label</string>
+    <string name="layer_label_red">Red label</string>
+    <string name="layer_label_orange">Orange label</string>
+    <string name="layer_label_yellow">Yellow label</string>
+    <string name="layer_label_green">Green label</string>
+    <string name="layer_label_blue">Blue label</string>
+    <string name="layer_label_purple">Purple label</string>
+    <string name="layer_label_brown">Brown label</string>
+    <string name="layer_label_gray">Blue-gray label</string>
+</resources>

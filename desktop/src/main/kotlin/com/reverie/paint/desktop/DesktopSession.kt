@@ -66,6 +66,8 @@ internal class DesktopSession(
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
     private var colorSelection: DesktopColorSelection? = null
+    private var fill: DesktopFill? = null
+    private var picker: DesktopPicker? = null
     private var selectionModeOnDown = 0
     private var copyOnDrag = false
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
@@ -97,7 +99,7 @@ internal class DesktopSession(
     var target by mutableStateOf<File?>(null)
         private set
 
-    val drawing get() = stroke != null || selection != null || colorSelection != null
+    val drawing get() = stroke != null || selection != null || colorSelection != null || fill != null || picker != null
 
     // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
     // can skip disposal altogether. In both cases drain the same engine queue
@@ -209,6 +211,7 @@ internal class DesktopSession(
             state.reference.install("", null)
             state.selectionPreview = null
             state.savedSelections.publish(emptyList(), reset = true)
+            state.sampling.syncReference(null, reset = true)
             state.lasso.clear()
             state.finishSelectionMove()
             state.editingText = false
@@ -299,6 +302,9 @@ internal class DesktopSession(
         libraryReady = true
         publish {
             state.layerBlendModes = layerModes
+            val fill = state.sampling.fill
+            val composite = if (fill.composite == "difference") "diff" else fill.composite
+            if (layerModes.none { it.id == composite }) state.sampling.fill = fill.copy(composite = "normal")
             state.kritaAvailable = krita
             state.presets.names = names
             state.presets.maskTips = DesktopNativeLibrary.maskTips
@@ -344,6 +350,7 @@ internal class DesktopSession(
             if (tiles != null) frames.present(tiles)
             if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
+            state.sampling.syncReference(doc.referenceLayer?.id, reset)
             state.savedSelections.publish(saved, reset)
             state.hasCheckpoint = checkpointIsCurrent
             done(info)
@@ -547,6 +554,17 @@ internal class DesktopSession(
         // Never reinterpret a click on a stale row as an edit to its new occupant.
         val snapshot = state.document.layers
         val id = snapshot.getOrNull(change.index)?.id ?: return
+        if (change is LayerEdit.Reference) {
+            submit {
+                if (workerDocument?.layers?.getOrNull(change.index)?.id != id) return@submit
+                val ok = applyLayerEdit(change)
+                refresh { info ->
+                    if (!ok) error = SessionError(Res.string.layer_reference_failed)
+                    else if (change.enabled) state.sampling.marked(info.layers[change.index].name)
+                }
+            }
+            return
+        }
         val targetIndex = when (change) {
             is LayerEdit.Move -> change.to
             is LayerEdit.Node -> change.value.takeIf { change.action.targetsLayer }
@@ -576,6 +594,10 @@ internal class DesktopSession(
             is LayerEdit.Node -> {
                 val label = if (change.action == NodeAction.AddPaintAbove) nextPaintName() else change.name
                 Core.editNode(i, change.action, change.value, label, change.mapping)
+            }
+            is LayerEdit.Reference -> {
+                val id = workerDocument?.layers?.getOrNull(i)?.id ?: return false
+                Core.setReferenceLayer(id, change.enabled)
             }
             is LayerEdit.Select -> Core.selectLayer(i)
             is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
@@ -759,13 +781,19 @@ internal class DesktopSession(
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f) return
         if (disposed || state.busy || drawing || error != null) return
         val doc = state.document
-        if (x < 0 || y < 0 || x >= doc.width || y >= doc.height || !x.isFinite() || !y.isFinite()) return
+        if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return
+        // An offset picker can start just outside the page and cross the edge during a drag.
+        if (tool != StudioTool.Picker && (x < 0 || y < 0 || x >= doc.width || y >= doc.height)) return
         state.history.dismiss()
         if (tool == StudioTool.Picker) {
-            submit {
-                val picked = display.pick(x.toInt(), y.toInt())
-                if (picked ushr 24 != 0) publish { state.selectColor(Color(picked)) }
+            val origin = state.tool
+            val target = state.sampling.afterPick(origin != StudioTool.Picker, origin)
+            val gesture = DesktopPicker(engine, display, state.sampling.picker, doc, origin, target) { active, value ->
+                publish { if (picker === active) state.sampling.picked = Color(value) }
             }
+            picker = gesture
+            state.sampling.picked = Color.Transparent
+            gesture.move(x, y)
             return
         }
         if (tool.colorSelects) {
@@ -835,7 +863,17 @@ internal class DesktopSession(
         val ink = state.ink
         val size = state.diameter
         val brush = when (tool) {
-            StudioTool.Fill -> return edit { Core.fill(x.toInt(), y.toInt(), ink) }
+            StudioTool.Fill -> {
+                val gesture = DesktopFill(
+                    engine, x.toInt(), y.toInt(), state.color.toArgb(), state.sampling.fill, state.sampling.pattern,
+                ) {
+                    display.preview()?.let { tiles -> publish { frames.present(tiles) } }
+                }
+                fill = gesture
+                engine.execute { inStroke = true }
+                gesture.start()
+                return
+            }
             StudioTool.Eraser -> Core.ERASER
             StudioTool.Line -> Core.LINE
             StudioTool.Rectangle -> Core.RECT
@@ -891,6 +929,8 @@ internal class DesktopSession(
 
     override fun move(x: Float, y: Float, pressure: Float, time: Long) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
+        picker?.move(x, y)
+        fill?.update(state.sampling.fill.tolerance)
         colorSelection?.update(state.selectionOptions.tolerance)
         selection?.let { state.selectionPreview = it.preview(x, y) }
         val current = stroke ?: return
@@ -908,6 +948,34 @@ internal class DesktopSession(
     }
 
     private fun finish(cancel: Boolean) {
+        picker?.let { gesture ->
+            picker = null
+            state.sampling.picked = null
+            gesture.finish()
+            if (!cancel) submit {
+                val picked = gesture.sample()
+                if (picked ushr 24 != 0) publish {
+                    state.selectColor(Color(picked))
+                    if (state.tool == gesture.origin && gesture.target != null) state.tool = gesture.target
+                }
+            }
+            return
+        }
+        fill?.let { gesture ->
+            fill = null
+            val finish = gesture.finish(cancel, state.sampling.fill.tolerance)
+            submit {
+                var accepted = false
+                try {
+                    accepted = finish()
+                } finally {
+                    inStroke = false
+                    refresh()
+                }
+                if (!accepted) publish { error = SessionError(Res.string.pattern_fill_failed) }
+            }
+            return
+        }
         colorSelection?.let { gesture ->
             colorSelection = null
             state.selectionPreview = null

@@ -7,6 +7,7 @@ import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.files.readImage
 import com.reverie.paint.desktop.files.thumbnail
 import com.reverie.paint.model.decodeBrushPattern
+import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import java.awt.image.BufferedImage
 import java.io.IOException
 import javax.imageio.stream.MemoryCacheImageInputStream
@@ -17,18 +18,23 @@ internal const val PREVIEW_EDGE = 192
 
 /** Only allow assets in the validated Krita bundle. No files or engine calls on the event thread. */
 internal suspend fun desktopPatternThumbnail(filename: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    if (filename !in DesktopNativeLibrary.patterns) return@withContext null
+    builtinPattern(filename, PREVIEW_EDGE)
+}
+
+internal fun builtinPattern(filename: String, edge: Int = IMPORT_PATTERN_EDGE): ImageBitmap? {
+    if (filename !in DesktopNativeLibrary.patterns) return null
     val path = "/krita/patterns/$filename"
-    try {
+    return try {
         DesktopNativeLibrary::class.java.getResourceAsStream(path)?.use { stream ->
             val image = if (filename.endsWith(".pat")) {
-                val pattern = decodeBrushPattern(stream.readBytes(), PREVIEW_EDGE) ?: return@use null
+                val pattern = decodeBrushPattern(stream.readBytes(), edge) ?: return@use null
                 BufferedImage(pattern.width, pattern.height, BufferedImage.TYPE_INT_ARGB).apply {
                     setRGB(0, 0, width, height, pattern.argb, 0, width)
                 }
             } else {
                 MemoryCacheImageInputStream(stream).use {
-                    readImage(it, png = true, maxWidth = 4096, maxHeight = 4096).thumbnail(PREVIEW_EDGE)
+                    readImage(it, png = filename.endsWith(".png", true), maxWidth = 4096, maxHeight = 4096)
+                        .thumbnail(edge)
                 }
             }
             image.toComposeImageBitmap()

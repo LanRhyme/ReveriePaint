@@ -1,0 +1,9 @@
+<resources>
+    <string name="layer_op_reference">参照レイヤーに設定</string>
+    <string name="layer_reference_set">塗りつぶし時に「%1$s」を自動で参照します</string>
+    <string name="layer_reference_failed">参照レイヤーを変更できません</string>
+    <string name="layer_reference_required">通常レイヤーかベクターレイヤーの詳細で「参照レイヤーに設定」をオンにしてください</string>
+    <string name="picker_continue">連続でスポイト</string>
+    <string name="picker_return_previous">前のツールに戻る</string>
+    <string name="picker_return_brush">ブラシに戻る</string>
+</resources>

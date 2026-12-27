@@ -5,7 +5,6 @@
     <string name="layer_fill_layer">填充图层</string>
     <string name="layer_op_apply_mask">应用蒙版至图层</string>
     <string name="layer_op_invert_mask">反向蒙版</string>
-    <string name="layer_reference">参考图层</string>
     <string name="layer_solo">独显中</string>
     <string name="layer_tag_fill_prefix">填充 · </string>
     <string name="layer_thumbnail">图层缩略图</string>

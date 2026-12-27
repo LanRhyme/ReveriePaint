@@ -451,6 +451,7 @@ private fun StudioLayerRow(
                 inherited = layer.node.alpha == LayerAlpha.Inherit,
                 alphaLocked = layer.alphaLocked,
                 locked = layer.locked,
+                reference = layer.isReference,
                 unlock = if (enabled) ({ edit(LayerEdit.Lock(index, false)) }) else null,
             )
         }
@@ -593,6 +594,11 @@ private fun StudioLayerDetails(
                 extra = hierarchy,
             )
         } else {
+            if (layer.node.paint && !layer.isBackground) {
+                PaintingReferenceLayerToggle(layer.isReference, enabled) {
+                    edit(LayerEdit.Reference(index, !layer.isReference))
+                }
+            }
             PaintingLayerAction(
                 painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), enabled, rename,
             )

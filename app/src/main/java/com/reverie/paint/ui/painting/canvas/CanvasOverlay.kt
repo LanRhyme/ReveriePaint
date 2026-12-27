@@ -32,10 +32,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
-import com.reverie.paint.ui.painting.panels.sampleLayerLabel
+import com.reverie.paint.studio.drawColorLoupe
+import com.reverie.paint.studio.rememberLoupeLabel
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.delay
@@ -159,17 +159,7 @@ internal fun CanvasOverlay(
         lastPickerSampleMode = vm.pickerSampleLayers
     }
 
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val loupeTextPaint = androidx.compose.runtime.remember(density) {
-        android.graphics.Paint().apply {
-            isAntiAlias = true
-            textSize = with(density) { 10.5.sp.toPx() }
-            color = android.graphics.Color.WHITE
-            textAlign = android.graphics.Paint.Align.CENTER
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-        }
-    }
-    val pickerModeLabel = stringResource(sampleLayerLabel(vm.pickerSampleLayers))
+    val pickerModeLabel = rememberLoupeLabel(vm.pickerSampleLayers)
     val selectionCache = remember { SelectionOverlayCache() }
     val measureCache = remember { MeasureOverlayCache() }
 
@@ -379,7 +369,6 @@ internal fun CanvasOverlay(
 
         if (pickerAnimProgress > 0.001f) {
             drawColorLoupe(
-                pickerActive = true,
                 pickerScreenPos = pickerScreenPos.value,
                 pickerInitialColor = pickerInitialColor.value,
                 pickerCurrentColor = pickerCurrentColor.value,
@@ -387,7 +376,6 @@ internal fun CanvasOverlay(
                 modePulseProgress = pickerModePulseAnim.value,
                 sampleLayersMode = vm.pickerSampleLayers,
                 modeLabel = pickerModeLabel,
-                loupeTextPaint = loupeTextPaint,
                 loupeStyle = vm.eyedropperLoupeStyle,
             )
         }

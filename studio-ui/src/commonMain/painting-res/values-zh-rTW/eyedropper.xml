@@ -1,0 +1,13 @@
+<resources>
+    <string name="settings_eyedropper_offset_title">取色點偏移</string>
+    <string name="settings_eyedropper_offset_desc">取色位置偏移到手指上方，避免手指遮擋中心點</string>
+    <string name="settings_eyedropper_offset_none">無</string>
+    <string name="settings_eyedropper_offset_top">正上</string>
+    <string name="settings_eyedropper_offset_top_left">左上</string>
+    <string name="settings_eyedropper_offset_top_right">右上</string>
+    <string name="settings_eyedropper_style_centered">圓環居中</string>
+    <string name="settings_eyedropper_style_centered_desc">圓環中心的十字即為實際取色點</string>
+    <string name="settings_eyedropper_style_classic">經典分離</string>
+    <string name="settings_eyedropper_style_classic_desc">色環懸浮在取色點十字上方，保留經典分離佈局</string>
+    <string name="settings_eyedropper_style_title">取色環樣式</string>
+</resources>

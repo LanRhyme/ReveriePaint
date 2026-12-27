@@ -1,0 +1,13 @@
+<resources>
+    <string name="settings_eyedropper_offset_title">Eyedropper Offset</string>
+    <string name="settings_eyedropper_offset_desc">Offset pick point to avoid finger occlusion; choose Off for exact stylus tip picking</string>
+    <string name="settings_eyedropper_style_title">Eyedropper Style</string>
+    <string name="settings_eyedropper_style_centered">Centered</string>
+    <string name="settings_eyedropper_style_classic">Classic</string>
+    <string name="settings_eyedropper_style_centered_desc">The crosshair at the center of the ring is the exact pick point</string>
+    <string name="settings_eyedropper_style_classic_desc">Show the color ring floating above the pick point crosshair</string>
+    <string name="settings_eyedropper_offset_none">Off</string>
+    <string name="settings_eyedropper_offset_top">Top</string>
+    <string name="settings_eyedropper_offset_top_left">Top-Left</string>
+    <string name="settings_eyedropper_offset_top_right">Top-Right</string>
+</resources>

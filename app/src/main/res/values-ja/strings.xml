@@ -606,7 +606,6 @@
     <string name="layer_merge_down">結合</string>
     <string name="layer_flatten">画像の統合</string>
     <string name="layer_rename">名前変更</string>
-    <string name="layer_opacity">不透明度</string>
     <string name="layer_blend_mode">合成モード</string>
     <string name="layer_visible">表示 / 非表示</string>
     <string name="layer_alpha_lock">透明ピクセルをロック</string>
@@ -1029,8 +1028,6 @@
     <string name="settings_eyedropper_speed_normal">通常</string>
     <string name="settings_eyedropper_speed_fast">高速</string>
     <string name="settings_eyedropper_speed_highest">最高速</string>
-    <string name="settings_eyedropper_offset_title">スポイト位置のオフセット</string>
-    <string name="settings_eyedropper_offset_desc">指で隠れないよう、スポイト位置を指の上方にずらします</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">ペンモード時にスタイラスの長押しスポイトを許可</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">無効にすると、ペンモード時は指の長押しでのみスポイトが行われ、スタイラスの長押しではスポイトが起動しません</string>
     <string name="settings_eyedropper_footer_desc">説明：感度が高いほど長押しの判定時間が短くなります。移動許容量は1dp固定（これを超えて移動すると発動しません）。ペンモード有効時は、指による長押しからスタイラスの長押しへシームレスに切り替わります</string>
@@ -1043,7 +1040,6 @@
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">その他のツール</string>
     <string name="tool_rail_brush_size">ブラシのサイズ</string>
-    <string name="tool_rail_opacity">不透明度</string>
     <string name="tool_rail_flow">流量</string>
     <string name="tool_all_tools_title">すべてのツール</string>
     <string name="tool_customize_bar">ツールバーのカスタマイズ</string>
@@ -1155,15 +1151,12 @@
     <string name="layer_op_clip">クリッピングマスク</string>
     <string name="layer_op_alpha_inherit">アルファを継承/クリッピング</string>
     <string name="layer_op_pass_through">通過モード (Pass-through)</string>
-    <string name="layer_op_duplicate">複製</string>
     <string name="layer_op_delete_layer">レイヤーを削除</string>
     <string name="layer_op_move_out_group">グループから出す</string>
     <string name="layer_op_move_into_group">グループへ移動</string>
     <string name="layer_op_flip_h">水平方向</string>
     <string name="layer_op_flip_v">垂直方向</string>
     <string name="layer_op_merge_down">結合</string>
-    <string name="layer_op_select_from_layer">レイヤーから選択範囲を作成</string>
-    <string name="layer_op_select_from_group">グループから選択範囲を作成</string>
     <string name="layer_op_lock_layer">レイヤーをロック</string>
     <string name="layer_op_alpha_lock">アルファをロック</string>
     <string name="layer_op_rasterize">通常レイヤーにラスタライズ</string>
@@ -1269,12 +1262,6 @@
     <string name="selection_complete_sel">選択範囲を確定</string>
     <string name="selection_undo_point">ポイントを取り消し</string>
     <string name="selection_discard">選択を取り消す</string>
-    <string name="layer_reference">参照レイヤー</string>
-    <string name="fill_sample_reference_short">参照</string>
-    <string name="layer_op_reference">参照レイヤーに設定</string>
-    <string name="layer_reference_set">塗りつぶし時に「%1$s」を自動で参照します</string>
-    <string name="layer_reference_required">通常レイヤーかベクターレイヤーの詳細で「参照レイヤーに設定」をオンにしてください</string>
-    <string name="layer_reference_failed">参照レイヤーを変更できません</string>
     <string name="canvas_toast_color_picked">色をスポイトしました</string>
     <string name="canvas_toast_fit_reset">キャンバスを画面全体に合わせてリセットしました</string>
     <string name="canvas_toast_group_not_drawable">レイヤーグループには直接描画できません。グループ内のレイヤーを選択してください</string>
@@ -1913,12 +1900,6 @@
     <string name="gradient_preset_name_default">新規グラデーション</string>
     <string name="gradient_distribute_stops">均等配置</string>
     <string name="gradient_edit_title">グラデーションプリセットとカラーストップ</string>
-    <string name="fill_sample_current_short">カレント</string>
-    <string name="fill_sample_all_short">すべて</string>
-    <string name="fill_tolerance">許容量</string>
-    <string name="fill_expand">領域拡張</string>
-    <string name="fill_feather">ぼかし</string>
-    <string name="fill_close_gap">隙間閉じ</string>
     <string name="enclose_fill_settings">囲み塗り設定</string>
     <string name="enclose_fill_mode">対象色モード</string>
     <string name="enclose_fill_mode_all">すべての領域</string>
@@ -2665,8 +2646,6 @@
     <string name="brush_card_open_studio">ブラシスタジオ</string>
 
     <!-- Stored Selections / Selection History -->
-    <string name="selection_combine_mode_desc">既存の選択範囲が存在します。演算方法を選択してください</string>
-    <string name="selection_mode_replace">選択範囲を置換</string>
 
     <!-- Theme Selection Mask Settings -->
     <string name="theme_category_selection_mask">選択範囲の表示</string>
@@ -2957,25 +2936,6 @@
     <string name="quick_shape_triangle">三角</string>
     <string name="canvas_edit_previous_page">前の操作</string>
     <string name="canvas_edit_next_page">次の操作</string>
-    <string name="pattern_title">パターン</string>
-    <string name="pattern_hint">パターンタイリング（透明背景対応）。大きな画像は長辺2048ピクセルに縮小されます</string>
-    <string name="pattern_import">パターンのインポート</string>
-    <string name="pattern_empty">パターンがありません。PNGまたはJPG画像をインポートして開始してください</string>
-    <string name="pattern_import_failed">画像を読み込めません。別のPNGまたはJPG画像でお試しください</string>
-    <string name="pattern_fill_failed">塗りつぶしできません。編集可能なレイヤーを選択してください</string>
-    <string name="pattern_use_color">描画色を使用</string>
-    <string name="pattern_layer_choose">塗りつぶしパターンを選択</string>
-    <string name="pattern_opacity">パターンの不透明度</string>
-    <string name="pattern_scale_title">パターンのサイズ</string>
-    <string name="pattern_scale_crisp">シャープなエッジ</string>
-    <string name="pattern_scale_smooth">滑らかに</string>
-    <string name="pattern_scale_crisp_hint">ドット絵や線画向け。硬いエッジを保持します。縮小すると細い線が消失したり、拡大するとジャギーが発生する場合があります</string>
-    <string name="pattern_scale_smooth_hint">写真や連続テクスチャ向け。エッジが滑らかになります。拡大しても元のディテールは増えません</string>
-    <string name="pattern_scale_value">%1$d%% · %2$d × %3$d px</string>
-    <string name="pattern_scale_hint">縦横比を保持し、各パターンの長辺は最大2048ピクセルです。リセットするとインポート時のサイズに戻り、ライブラリの元画像は変更されません</string>
-    <string name="pattern_scale_failed">パターンサイズを変更できません。縮小率を下げて再試行してください</string>
-    <string name="pattern_delete_title">パターンを削除</string>
-    <string name="pattern_delete_confirm">このパターンを削除してもよろしいですか？この操作は取り消せません</string>
 
     <!-- 帧转图层 -->
     <string name="f2l_menu">フレームをレイヤーに変換</string>
@@ -4946,15 +4906,6 @@
     <string name="quick_action_max_length_desc">アクション数がこの上限を超えると、パネルがスクロール表示になります</string>
     <string name="settings_disclaimer">免責事項</string>
     <string name="settings_disclaimer_sub">無保証・データリスク・サードパーティサービスに関する説明</string>
-    <string name="settings_eyedropper_offset_none">なし</string>
-    <string name="settings_eyedropper_offset_top">真上</string>
-    <string name="settings_eyedropper_offset_top_left">左上</string>
-    <string name="settings_eyedropper_offset_top_right">右上</string>
-    <string name="settings_eyedropper_style_centered">リング中央</string>
-    <string name="settings_eyedropper_style_centered_desc">リング中央の十字が実際のスポイト位置です</string>
-    <string name="settings_eyedropper_style_classic">クラシック (分離)</string>
-    <string name="settings_eyedropper_style_classic_desc">カラーリングをスポイト位置の十字の上に表示し、古典的な分離レイアウトを維持します</string>
-    <string name="settings_eyedropper_style_title">スポイトリングのスタイル</string>
     <string name="settings_large_brush_guard_desc">大きなブラシのストローク密度を制限して速い描画を滑らかに保ちます。オフにするとプリセット本来のストローク密度に戻ります</string>
     <string name="settings_large_brush_guard_title">大型ブラシのパフォーマンス保護</string>
     <string name="settings_layout">インターフェースとレイアウト</string>
@@ -5480,9 +5431,6 @@
     <string name="layout_quick_slider_style_pill">ノブ</string>
     <string name="layout_quick_slider_style_pill_fill">フィル</string>
     <string name="layout_quick_slider_style_title">サイドスライダーのスタイル</string>
-    <string name="picker_continue">連続でスポイト</string>
-    <string name="picker_return_brush">ブラシに戻る</string>
-    <string name="picker_return_previous">前のツールに戻る</string>
     <string name="quick_shape_bar_title">クイックシェイプ: %s</string>
     <string name="quick_shape_contour_curved">曲線</string>
     <string name="quick_shape_contour_straight">直線</string>

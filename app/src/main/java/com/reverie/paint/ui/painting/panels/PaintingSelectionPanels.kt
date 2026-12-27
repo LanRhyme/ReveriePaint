@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.model.LassoSubMode
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Arrangement
 import com.reverie.paint.ui.theme.Motion
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
-import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.studio.PaintingPickerPanel
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
@@ -65,34 +64,9 @@ internal fun PickerLayerSourceBar(
                 )
     ) {
         ToolFloatPanel(vm = vm, hazeState = hazeState, slot = UiPanelSlot.PICKER_SOURCE_BAR) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ToolBubbleDropdown(
-                    items = layerSampleOptions(),
-                    selected = vm.pickerSampleLayers,
-                    onSelect = { vm.updatePickerSampleLayers(it) },
-                    active = true,
-                )
-                ToolBubbleDropdown(
-                    items = listOf(
-                        ToolDropdownItemData(
-                            PickerAfterAction.CONTINUE, R.drawable.ic_picker, stringResource(R.string.picker_continue),
-                        ),
-                        ToolDropdownItemData(
-                            PickerAfterAction.PREVIOUS, R.drawable.ic_last_tool,
-                            stringResource(R.string.picker_return_previous),
-                        ),
-                        ToolDropdownItemData(
-                            PickerAfterAction.BRUSH, R.drawable.ic_brush, stringResource(R.string.picker_return_brush),
-                        ),
-                    ),
-                    selected = vm.pickerAfterAction,
-                    onSelect = vm::updatePickerAfterAction,
-                    active = true,
-                )
-            }
+            PaintingPickerPanel(
+                vm.pickerSampleLayers, vm::updatePickerSampleLayers, vm.pickerAfterAction, vm::updatePickerAfterAction,
+            )
         }
     }
 }

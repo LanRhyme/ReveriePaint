@@ -34,7 +34,7 @@ internal enum class StudioExportFormat(
 }
 
 fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
-    !hasSavedSelections && layers.all { it.blend.canWritePsd(it.node) }
+    !hasSavedSelections && layers.all { !it.isReference && it.blend.canWritePsd(it.node) }
 
 internal fun StudioDocument.gearExportFormats(hasSavedSelections: Boolean = false) =
     StudioExportFormat.entries.filter { !it.isLayered || canExportPsd(hasSavedSelections) }
@@ -104,6 +104,10 @@ internal fun StudioGearSettings(
             }
             SettingsInnerDivider()
             link(Res.string.settings_stylus, Res.drawable.ic_pencil) { settings(SettingsSubPage.STYLUS) }
+        }
+        SettingsCard {
+            val sample = state.sampling
+            PaintingLoupeSettings(sample.loupe, { sample.loupe = it }, sample.offset, { sample.offset = it })
         }
         SettingsGroupCard(stringResource(Res.string.settings_group_canvas_display)) {
             link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { settings(SettingsSubPage.LAYOUT) }

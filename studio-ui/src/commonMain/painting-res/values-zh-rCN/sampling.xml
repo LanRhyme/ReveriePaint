@@ -1,0 +1,9 @@
+<resources>
+    <string name="layer_op_reference">设为参考图层</string>
+    <string name="layer_reference_set">填充将自动参考「%1$s」</string>
+    <string name="layer_reference_failed">无法更改参考图层</string>
+    <string name="layer_reference_required">请先在普通或矢量图层的详情中开启「设为参考图层」</string>
+    <string name="picker_continue">连续取色</string>
+    <string name="picker_return_previous">返回原工具</string>
+    <string name="picker_return_brush">切回画笔</string>
+</resources>

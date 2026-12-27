@@ -4,27 +4,6 @@
 
 package com.reverie.paint.model
 
-enum class PickerAfterAction(val id: String) {
-    CONTINUE("continue"),
-    PREVIOUS("previous"),
-    BRUSH("brush");
-
-    /** A null target keeps the picker active. Cancellation only exits a temporary picker. */
-    fun targetTool(previous: String, sampled: Boolean, temporary: Boolean): String? {
-        if (!sampled && !temporary) return null
-        if (sampled && this == CONTINUE) return null
-        if (sampled && this == BRUSH) return Tool.BRUSH.id
-        return previous.takeUnless { it.isEmpty() || it == Tool.PICKER.id } ?: Tool.BRUSH.id
-    }
-
-    companion object {
-        fun fromId(id: String?): PickerAfterAction? = entries.firstOrNull { it.id == id }
-
-        // Before a preference is chosen, preserve the original behaviour of each entry point.
-        fun defaultFor(temporary: Boolean) = if (temporary) PREVIOUS else CONTINUE
-    }
-}
-
 enum class EyedropperLoupeStyle(val id: String) {
     /** 圆环中心十字即为实际采样点 (新默认) */
     CENTERED("centered"),
@@ -99,7 +78,7 @@ fun shouldUseDarkEyedropperCrosshair(r: Float, g: Float, b: Float, a: Float): Bo
 }
 
 /** Apply the crosshair threshold to opaque, composited pixels. Output clamps to black/white within one 8-bit step. */
-internal fun crosshairContrastMatrix(): FloatArray {
+fun crosshairContrastMatrix(): FloatArray {
     val gain = 255f
     val r = -gain * RED_WEIGHT
     val g = -gain * GREEN_WEIGHT

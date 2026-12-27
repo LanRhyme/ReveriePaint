@@ -8,6 +8,11 @@ import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.EyedropperLoupeStyle
+import com.reverie.paint.model.EyedropperOffsetDirection
+import com.reverie.paint.model.LayerSampling
+import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.studio.FillOptions
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.PanelAlignment
@@ -36,6 +41,33 @@ import kotlin.test.*
 class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
+
+    @Test fun referenceSamplingNeverOverwritesTheIndependentToolDefaults() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        val fill = FillOptions(41, LayerSampling.CURRENT, -12, 6, 3, 0.4, "multiply")
+        with(state.sampling) {
+            this.fill = fill
+            picker = LayerSampling.CURRENT
+            loupe = EyedropperLoupeStyle.CLASSIC
+            offset = EyedropperOffsetDirection.TOP_LEFT
+            after = PickerAfterAction.BRUSH
+            syncReference(534)
+            picker = LayerSampling.REFERENCE
+            selection = selection.copy(sampleLayers = LayerSampling.REFERENCE)
+            assertEquals(LayerSampling.REFERENCE, this.fill.sampleLayers)
+        }
+        prefs.save(state)
+        val next = StudioState().also(DesktopPreferences(root)::restore)
+        with(next.sampling) {
+            assertEquals(fill, this.fill)
+            assertEquals(LayerSampling.CURRENT, picker)
+            assertEquals(LayerSampling.ALL, selection.sampleLayers)
+            assertEquals(EyedropperLoupeStyle.CLASSIC, loupe)
+            assertEquals(EyedropperOffsetDirection.TOP_LEFT, offset)
+            assertEquals(PickerAfterAction.BRUSH, after)
+        }
+    }
 
     @Test fun colorSelectionRestoresAllModifiersButNeverATemporaryReference() {
         val prefs = DesktopPreferences(root)

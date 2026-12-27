@@ -71,7 +71,7 @@ internal fun BoxScope.SavedSelectionHud(
 ) {
     val saved = state.savedSelections
     val selected = state.document.selection != null
-    val showPill = selected && !state.tool.selects
+    val showPill = selected && !state.tool.selects && !state.toleranceDrag.visible
     val style = state.style
     val top = remember(style) { style.floating.toolPanelTopPadding(style.mode == WorkspaceMode.FLOATING) }
     val motion = RevoTheme.motion
