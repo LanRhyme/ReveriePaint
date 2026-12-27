@@ -5,27 +5,22 @@
 package com.reverie.paint.ui.painting
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.studio.PaintingTopBarContent
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.QuickAction
+import com.reverie.paint.model.workspace.StudioTopAction
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
@@ -109,35 +104,15 @@ fun TopBar(
         isFloating -> vm.floatingUiConfig.topBarActionIds
         else -> emptyList()
     }
-    val spacing = Arrangement.spacedBy(2.dp)
-    if (isVertical) {
-        Column(contentModifier, spacing, Alignment.CenterHorizontally) {
-            HistoryButtons(vm, onUndo, onRedo)
-            if (actions.isNotEmpty()) {
-                LazyColumn(Modifier.weight(1f, fill = embedded), verticalArrangement = spacing) {
-                    items(actions, key = { it }) { id -> TopBarActionButton(vm, id) }
-                }
-            }
-            PanelButtons(vm, onLayers, onSettings, onBack, compact = true)
-        }
-    } else {
-        Row(contentModifier, spacing, Alignment.CenterVertically) {
-            HistoryButtons(vm, onUndo, onRedo)
-            if (actions.isNotEmpty()) {
-                LazyRow(Modifier.weight(1f, fill = embedded), horizontalArrangement = spacing) {
-                    items(actions, key = { it }) { id -> TopBarActionButton(vm, id) }
-                }
-            }
-            PanelButtons(vm, onLayers, onSettings, onBack, compact = false)
-        }
-    }
+    PaintingTopBarContent(
+        contentModifier, isVertical, embedded, actions,
+        history = { HistoryButtons(vm, onUndo, onRedo) },
+        button = { TopBarActionButton(vm, it) },
+        panels = { PanelButtons(vm, onLayers, onSettings, onBack, compact = isVertical) },
+    )
 }
 
-internal val studioActions = listOf(
-    QuickAction.RESET_VIEW, QuickAction.ZOOM_OUT, QuickAction.ZOOM_IN, QuickAction.ROTATE_CCW,
-    QuickAction.ROTATE_CW, QuickAction.FLIP_H, QuickAction.FLIP_V, QuickAction.LOCK_VIEW,
-    QuickAction.PICK_COLOR, QuickAction.SWAP_COLOR, QuickAction.NEW_LAYER,
-).map { it.id }
+internal val studioActions = StudioTopAction.entries.map { it.id }
 
 @Composable
 private fun HistoryButtons(vm: PaintViewModel, onUndo: () -> Unit, onRedo: () -> Unit) {

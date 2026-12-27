@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.OnionDecayMode
+import com.reverie.paint.model.PanelAlignment
+import com.reverie.paint.model.PanelEdge
+import com.reverie.paint.model.PanelPosition
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
@@ -14,7 +17,9 @@ import com.reverie.paint.studio.FrameDisplay
 import com.reverie.paint.studio.FrameMode
 import com.reverie.paint.studio.OnionSettings
 import com.reverie.paint.studio.WarpMode
+import com.reverie.paint.studio.StudioColorTab
 import com.reverie.paint.studio.StudioGradient
+import com.reverie.paint.studio.StudioLayoutStyle
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.io.IOException
@@ -28,6 +33,63 @@ class DesktopPreferencesTest {
 
     @AfterTest fun cleanUp() {
         root.deleteRecursively()
+    }
+
+    @Test fun layoutModesShareTheDocumentButKeepTheirOptionsAndRestoreOnlyStableState() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        val original = Workspace.default().hide(BRUSH).copy(locked = true)
+        state.workspace = original
+        val options = state.style.floating.copy(
+            topBarPosition = PanelPosition(PanelEdge.RIGHT),
+            sliderRailPosition = PanelPosition(PanelEdge.BOTTOM, PanelAlignment.START),
+            toolRailPosition = PanelPosition(PanelEdge.TOP, PanelAlignment.CENTER),
+            marginDp = 35, scale = 1.25f,
+        )
+        for (mode in WorkspaceMode.entries) {
+            val style = StudioLayoutStyle(mode, leftHand = true, floating = options, status = true)
+            state.applyStyle(style)
+            assertNull(state.overlay)
+            if (!state.studio) {
+                state.showPanel(LAYERS)
+                state.showPanel(COLOR)
+                assertFalse(state.panelVisible(LAYERS))
+                assertTrue(state.panelVisible(COLOR))
+            }
+            state.colorTab = StudioColorTab.Palette
+            prefs.save(state)
+            val restored = StudioState().also(prefs::restore)
+            assertEquals(original, restored.workspace)
+            assertEquals(style, restored.style)
+            assertEquals(StudioColorTab.Palette, restored.colorTab)
+            assertNull(restored.overlay)
+        }
+        state.resetLayout()
+        assertEquals(original, state.workspace)
+        assertEquals(options, state.style.floating)
+    }
+
+    @Test fun oldOrMalformedPreferencesDefaultToStudioAndValidateEachRailIndependently() {
+        val prefs = DesktopPreferences(root)
+        fun restore() = StudioState().also(prefs::restore)
+        assertEquals(WorkspaceMode.STUDIO, restore().style.mode)
+        file.writeText("version=1\n")
+        assertEquals(StudioLayoutStyle(), restore().style)
+        file.writeText(
+            """
+            version=1
+            workspace_layout_mode=other
+            floating_margin_dp=70
+            floating_scale=NaN
+            floating_top_bar=RIGHT.START
+            floating_tool_rail=LEFT.INVALID
+            color_panel_tab=invalid
+            """.trimIndent(),
+        )
+        val defaults = StudioLayoutStyle()
+        val config = defaults.floating.copy(topBarPosition = PanelPosition(PanelEdge.RIGHT, PanelAlignment.START))
+        assertEquals(defaults.copy(floating = config), restore().style)
+        assertEquals(StudioColorTab.Wheel, restore().colorTab)
     }
 
     @Test fun onionTuningPersistsButOpeningAnUnrelatedWorkNeverHidesLayers() {

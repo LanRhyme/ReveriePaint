@@ -161,6 +161,36 @@ sealed interface LayerEdit {
 class StudioState {
     var document by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
     var workspace by mutableStateOf(Workspace.default())
+    var style by mutableStateOf(StudioLayoutStyle())
+        private set
+    val studio get() = style.mode == WorkspaceMode.STUDIO
+    var overlay by mutableStateOf<DockItem?>(null)
+        private set
+    var colorTab by mutableStateOf(StudioColorTab.Wheel)
+
+    fun applyStyle(next: StudioLayoutStyle) {
+        if (next.mode != style.mode) overlay = null
+        style = next
+    }
+
+    fun panelVisible(item: DockItem) = if (studio) workspace.visible(item) else overlay == item
+
+    fun openEditor(item: DockItem) = showPanel(item, studio || overlay != item)
+
+    fun showPanel(item: DockItem, open: Boolean = true) {
+        if (studio) workspace = if (open) workspace.focus(item) else workspace.hide(item)
+        else if (open && !item.toolbar && item != DockItem.CANVAS && item in studioPanels) overlay = item
+        else if (overlay == item) overlay = null
+    }
+
+    fun resetLayout() {
+        when (style.mode) {
+            WorkspaceMode.STUDIO -> if (!workspace.locked) workspace = Workspace.default()
+            WorkspaceMode.FLOATING -> applyStyle(style.copy(floating = StudioLayoutStyle().floating))
+            WorkspaceMode.ATTACHED -> applyStyle(style.copy(leftHand = false))
+        }
+    }
+
     var dark by mutableStateOf(true)
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
     var gradient by mutableStateOf(StudioGradient())
@@ -221,6 +251,7 @@ class StudioState {
     }
 
     fun available(command: Command): Boolean = !busy && when (command) {
+        Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> document.canUndo
         Command.Redo -> document.canRedo
         Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->

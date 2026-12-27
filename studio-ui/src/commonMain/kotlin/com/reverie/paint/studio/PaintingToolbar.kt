@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.StudioTopAction
+import com.reverie.paint.model.workspace.StudioTopAction.*
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
+import top.reverienook.revo.ui.*
+
+private val commandGroups = linkedMapOf(
+    Res.string.file_menu to listOf(
+        Command.New, Command.Open, Command.Recent, Command.Recovery, Command.Reference,
+        Command.ImportLayer, Command.Animation,
+        Command.Save, Command.SaveAs, Command.Export, Command.Properties, Command.Close,
+    ),
+    Res.string.edit_menu to listOf(
+        Command.Undo, Command.Redo, Command.AddLayer, Command.Duplicate, Command.MergeDown,
+        Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV,
+    ),
+    Res.string.selection_menu to listOf(
+        Command.SelectAll, Command.Deselect, Command.Copy, Command.Cut, Command.Paste,
+    ),
+    Res.string.image_menu to listOf(
+        Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.CanvasCW, Command.CanvasCCW,
+        Command.ResizeImage, Command.ResizeCanvas, Command.Crop,
+    ),
+    Res.string.view_menu to listOf(
+        Command.ZoomIn, Command.ZoomOut, Command.ActualSize, Command.Fit, Command.RotateLeft,
+        Command.RotateRight, Command.Mirror, Command.Guides, Command.Navigator,
+        Command.PreviousFrame, Command.NextFrame, Command.OnionSkin, Command.OnionSettings,
+        Command.FullScreen, Command.Shortcuts,
+    ),
+)
+
+internal data class StudioButton(val action: StudioAction, val icon: DrawableResource)
+
+internal val studioButtons = buildMap {
+    for (item in StudioTopAction.entries) {
+        val button = when (item) {
+            RESET_VIEW -> StudioButton(Command.Fit, Res.drawable.ic_focus_view)
+            ZOOM_OUT -> StudioButton(Command.ZoomOut, Res.drawable.ic_zoom_out)
+            ZOOM_IN -> StudioButton(Command.ZoomIn, Res.drawable.ic_zoom_in)
+            ROTATE_CCW -> StudioButton(Command.RotateLeft, Res.drawable.ic_rotate_ccw)
+            ROTATE_CW -> StudioButton(Command.RotateRight, Res.drawable.ic_rotate_cw)
+            FLIP_H -> StudioButton(Command.Mirror, Res.drawable.ic_flip_horizontal)
+            FLIP_V, LOCK_VIEW -> continue
+            PICK_COLOR -> StudioButton(StudioTool.Picker, Res.drawable.ic_picker)
+            SWAP_COLOR -> StudioButton(InkAction.Swap, Res.drawable.ic_swap_colors)
+            NEW_LAYER -> StudioButton(Command.AddLayer, Res.drawable.ic_square_plus)
+        }
+        put(item.id, button)
+    }
+}
+
+@Composable
+internal fun PaintingToolbar(
+    state: StudioState,
+    vertical: Boolean,
+    title: String,
+    logo: Painter,
+    execute: (Command) -> Unit,
+    onLayerEdit: (LayerEdit) -> Unit,
+) {
+    @Composable
+    fun button(action: StudioAction, icon: DrawableResource) {
+        val label = stringResource(action.title)
+        val key = state.shortcuts.primary(action)
+        ActionIcon(
+            vectorResource(icon), if (key.isEmpty()) label else "$label  ($key)",
+            enabled = if (action is Command) state.available(action) else !state.busy,
+            selected = when (action) {
+                Command.Mirror -> state.viewport.mirrored
+                is StudioTool -> state.tool == action
+                else -> null
+            },
+            placement = if (vertical) RevoTooltipPlacement.End else RevoTooltipPlacement.Below,
+        ) { state.activate(action, execute) }
+    }
+    val padding = if (vertical) Modifier.padding(vertical = 4.dp) else Modifier.padding(horizontal = 4.dp)
+    PaintingTopBarContent(
+        Modifier.fillMaxSize().then(padding), vertical, state.studio,
+        if (state.studio) studioButtons.keys.toList() else emptyList(),
+        history = {
+            button(Command.Undo, Res.drawable.ic_undo)
+            button(Command.Redo, Res.drawable.ic_redo)
+        },
+        button = { id -> studioButtons.getValue(id).let { button(it.action, it.icon) } },
+        panels = {
+            val layers = DockItem.LAYERS
+            QuickEditor(
+                state, layers, vectorResource(Res.drawable.ic_layers), stringResource(Res.string.panel_layers),
+            ) {
+                StudioLayers(state, execute, onLayerEdit)
+            }
+            WorkspaceMenu(state, execute, title, logo)
+            button(Command.Close, Res.drawable.ic_x)
+        },
+    )
+}
+
+@Composable
+internal fun WorkspaceMenu(
+    state: StudioState, execute: (Command) -> Unit, title: String, logo: Painter,
+) {
+    val labels = studioPanelLabels()
+    val workspace = state.workspace
+    val locked = state.studio && workspace.locked
+    var open by remember { mutableStateOf(false) }
+    var group by remember { mutableStateOf<StringResource?>(null) }
+    fun run(command: Command) {
+        open = false
+        execute(command)
+    }
+    Box {
+        ActionIcon(
+            vectorResource(Res.drawable.ic_settings), stringResource(Res.string.layout_menu),
+            placement = RevoTooltipPlacement.Below,
+        ) { group = null; open = true }
+        RevoDropdownMenu(open, { open = false }, minWidth = 234.dp) {
+            val section = group
+            if (section != null) {
+                RevoDropdownMenuItem(
+                    stringResource(section), onClick = { group = null },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(16.dp)) },
+                )
+                for (command in commandGroups.getValue(section)) {
+                    RevoDropdownMenuItem(
+                        text = stringResource(command.title), enabled = state.available(command),
+                        trailingIcon = {
+                            Text(state.shortcuts.primary(command), color = RevoTheme.colors.subText, fontSize = 11.sp)
+                        },
+                        onClick = { run(command) },
+                    )
+                }
+            } else {
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.layout_presets), onClick = { run(Command.Layouts) },
+                    leadingIcon = { Icon(Icons.Rounded.DashboardCustomize, null, Modifier.size(18.dp)) },
+                )
+                for (category in commandGroups.keys) {
+                    RevoDropdownMenuItem(
+                        stringResource(category), onClick = { group = category },
+                        leadingIcon = {
+                            if (category == Res.string.file_menu) Image(logo, title, Modifier.size(18.dp))
+                        },
+                        trailingIcon = { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp)) },
+                    )
+                }
+                RevoDropdownMenuItem(
+                    stringResource(if (state.dark) Res.string.light_theme else Res.string.dark_theme),
+                    onClick = { state.dark = !state.dark; open = false },
+                    leadingIcon = {
+                        Icon(if (state.dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, null,
+                            Modifier.size(18.dp))
+                    },
+                )
+                if (state.studio) {
+                    RevoDropdownMenuItem(
+                        stringResource(if (locked) Res.string.unlock_layout else Res.string.lock_layout),
+                        onClick = { open = false; state.workspace = workspace.copy(locked = !locked) },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)) },
+                    )
+                }
+                labels.forEach { (item, label) ->
+                    if (item == DockItem.CANVAS || !state.studio && item.toolbar) return@forEach
+                    val active = state.panelVisible(item)
+                    RevoDropdownMenuItem(
+                        label, selected = active, enabled = !locked || !active && item in workspace.items,
+                        onClick = { open = false; state.showPanel(item, !active) },
+                    )
+                }
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.reset_layout), enabled = !locked,
+                    onClick = { open = false; state.resetLayout() },
+                )
+            }
+        }
+    }
+}

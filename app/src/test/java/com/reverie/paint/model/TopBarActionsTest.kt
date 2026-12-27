@@ -4,6 +4,7 @@
 
 package com.reverie.paint.model
 
+import com.reverie.paint.model.workspace.StudioTopAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +13,19 @@ import org.junit.Test
 class TopBarActionsTest {
     private fun choices(selected: List<String> = emptyList(), category: ShortcutCategory? = null) =
         QuickActionCatalog.availableActionIds(category, selected + TopBarActions.fixedIds, TopBarActions.commonIds())
+
+    @Test
+    fun `shared default bar keeps the existing painting commands in order`() {
+        val ids = StudioTopAction.entries.map { it.id }
+        assertEquals(
+            listOf(
+                "reset_view", "zoom_out", "zoom_in", "rotate_ccw", "rotate_cw", "flip_h", "flip_v",
+                "lock_view", "pick_color", "swap_color", "new_layer",
+            ),
+            ids,
+        )
+        assertTrue(ids.all { QuickAction.fromId(it) != null })
+    }
 
     @Test
     fun `new and cleared layouts have no custom actions`() {

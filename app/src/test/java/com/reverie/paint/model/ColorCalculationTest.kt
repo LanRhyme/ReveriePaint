@@ -7,10 +7,6 @@ package com.reverie.paint.model
 import com.reverie.paint.ui.painting.panels.hsvModelToRgb
 import com.reverie.paint.ui.painting.panels.hueToPureColor
 import com.reverie.paint.ui.painting.panels.rgbToHsvModel
-import com.reverie.paint.ui.painting.panels.squircularForward
-import com.reverie.paint.ui.painting.panels.squircularInverse
-import com.reverie.paint.ui.painting.panels.triangleBarycentricToSv
-import com.reverie.paint.ui.painting.panels.triangleSvToBarycentric
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

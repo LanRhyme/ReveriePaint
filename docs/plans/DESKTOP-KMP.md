@@ -9,6 +9,10 @@
 - [StudioContent](../../app/src/main/java/com/reverie/paint/ui/painting/workspace/StudioContent.kt) 的面板直接接收 Android 的 `PaintViewModel`。[窗口](../../app/src/main/java/com/reverie/paint/core/WindowHost.kt)、[视口](../../app/src/main/java/com/reverie/paint/core/CanvasViewHost.kt) 和 [渲染线程](../../app/src/main/java/com/reverie/paint/core/PaintViewModelRenderThread.kt) 有平台依赖。按具体操作提取状态和回调，避免让共享模块依赖 Activity、Context、Android Bitmap 或平台文件选择器。
 - Android 的 [JNI](../../app/src/main/java/com/reverie/paint/core/ReverieCoreBridge.kt) 和 [CMake](../../app/src/main/cpp/CMakeLists.txt) 使用 NDK、Android Qt、Krita 与 KF6。仓库提供的两套 ARM 动态库不能直接在 x64 桌面加载。[核心库 C 接口](../../app/src/main/cpp/reverie_core.h) 目前提供只读快照，写入和渲染仍需专门接入。
 
+## 绘画界面复用
+
+三种模式的选择和预览、栏位排列、色轮与方块、HSV 滑块、图层行与操作分组已由两端共用。专业工作区是桌面默认模式。公共控件接收值、事件回调和可选的内容插槽，Android 专用的颜色模型、图层树和触笔交互由应用侧接入。桌面现阶段使用 HSV 和普通栅格图层，和谐页提供配色建议。后续迁移时优先把现有 Android 控件提取到 `:studio-ui`，保留宿主自己的状态和引擎调用。
+
 ## 模块与数据流
 
 | 模块 | 负责 | 不引入 |

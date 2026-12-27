@@ -4,15 +4,16 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.studio.PaintingColorHeader
+import com.reverie.paint.studio.PaintingColorPanel
+import com.reverie.paint.studio.PaintingColorTabs
+import com.reverie.paint.studio.StudioColorTab
 import android.widget.Toast
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +21,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,20 +28,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
@@ -65,7 +59,6 @@ import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
-import top.reverienook.revo.ui.RevoIconSegmentedBar
 import kotlin.math.roundToInt
 
 /**
@@ -217,7 +210,7 @@ fun ColorPanel(
                 )
             }
 
-            Column(
+            PaintingColorPanel(
                 modifier = if (embedded) Modifier.fillMaxSize().padding(8.dp) else Modifier
                     .systemHoverIcon(context)
                     .width(280.dp)
@@ -236,34 +229,44 @@ fun ColorPanel(
                         indication = null,
                         onClick = {}
                     )
-                    .padding(12.dp)
+                    .padding(12.dp),
+                embedded = embedded,
+                header = {
+                    ColorPanelHeader(
+                        activeTab = vm.colorPanelTab,
+                        brushColor = vm.brushColor,
+                        secondaryColor = vm.brushSecondaryColor,
+                        onSwapColors = {
+                            try {
+                                val c = android.graphics.Color.parseColor(vm.brushSecondaryColor)
+                                val modelHsv = rgbToHsvModel(c, vm.colorModel)
+                                hue = modelHsv[0]
+                                sat = modelHsv[1]
+                                valB = modelHsv[2]
+                            } catch (_: Exception) {}
+                            lastSelfUpdatedHex = ""
+                            vm.swapColors()
+                        },
+                        onColorDropStart = onColorDropStart,
+                        onColorDropMove = onColorDropMove,
+                        onColorDropEnd = onColorDropEnd,
+                        onColorDropCancel = onColorDropCancel,
+                    )
+                },
+                tabs = {
+                    PaintingRevoTheme(vm) {
+                        ColorPanelBottomTabs(
+                            selectedTab = vm.colorPanelTab,
+                            onTabSelect = { newTab ->
+                                if (newTab == 2 && vm.colorPanelTab != 2) {
+                                    vm.updateColorSphereBaseHex(vm.brushColor)
+                                }
+                                vm.updateColorPanelTab(newTab)
+                            }
+                        )
+                    }
+                },
             ) {
-                // 1. Header: Title + Color Preview Swatches
-                ColorPanelHeader(
-                    activeTab = vm.colorPanelTab,
-                    brushColor = vm.brushColor,
-                    secondaryColor = vm.brushSecondaryColor,
-                    onSwapColors = {
-                        try {
-                            val c = android.graphics.Color.parseColor(vm.brushSecondaryColor)
-                            val modelHsv = rgbToHsvModel(c, vm.colorModel)
-                            hue = modelHsv[0]
-                            sat = modelHsv[1]
-                            valB = modelHsv[2]
-                        } catch (_: Exception) {}
-                        lastSelfUpdatedHex = ""
-                        vm.swapColors()
-                    },
-                    onColorDropStart = onColorDropStart,
-                    onColorDropMove = onColorDropMove,
-                    onColorDropEnd = onColorDropEnd,
-                    onColorDropCancel = onColorDropCancel,
-                )
-
-            Spacer(Modifier.height(8.dp))
-
-            // 2. Dynamic Content Body (Snappy transition across 5 tabs)
-            Box(modifier = if (embedded) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth()) {
                 AnimatedContent(
                     targetState = vm.colorPanelTab,
                     transitionSpec = {
@@ -332,22 +335,6 @@ fun ColorPanel(
                         )
                     }
                 }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // 3. Bottom 5 Navigation Tabs (Wheel, Square, Harmony, Palettes, Sliders)
-            PaintingRevoTheme(vm) {
-                ColorPanelBottomTabs(
-                    selectedTab = vm.colorPanelTab,
-                    onTabSelect = { newTab ->
-                        if (newTab == 2 && vm.colorPanelTab != 2) {
-                            vm.updateColorSphereBaseHex(vm.brushColor)
-                        }
-                        vm.updateColorPanelTab(newTab)
-                    }
-                )
-            }
             }
         }
     }
@@ -473,67 +460,30 @@ private fun ColorPanelHeader(
     onColorDropEnd: ((Offset) -> Unit)? = null,
     onColorDropCancel: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = when (activeTab) {
-                0 -> stringResource(R.string.color_tab_wheel)
-                1 -> stringResource(R.string.color_tab_square)
-                2 -> stringResource(R.string.color_tab_harmony)
-                3 -> stringResource(R.string.color_tab_palette)
-                else -> stringResource(R.string.color_tab_slider)
-            },
-            color = Morandi.text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        // Right controls: Foreground / Background Colors Swap Box
-        Box(
-            modifier = Modifier
-                .size(34.dp, 24.dp)
-                .tapOrDragGesture(
-                    onTap = onSwapColors,
-                    onDragStart = onColorDropStart,
-                    onDragMove = onColorDropMove,
-                    onDragEnd = onColorDropEnd,
-                    onDragCancel = onColorDropCancel,
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            // Background Color Box (bottom right)
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .align(Alignment.BottomEnd)
-                    .clip(Theme.cornerShape(4.dp))
-                    .background(Color(android.graphics.Color.parseColor(secondaryColor)))
-            )
-            // Foreground Color Box (top left)
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .align(Alignment.TopStart)
-                    .clip(Theme.cornerShape(4.dp))
-                    .background(Color(android.graphics.Color.parseColor(brushColor)))
-            )
-        }
-    }
+    PaintingColorHeader(
+        title = colorTabLabel(StudioColorTab.entries.getOrElse(activeTab) { StudioColorTab.Sliders }),
+        foreground = Color(android.graphics.Color.parseColor(brushColor)),
+        secondary = Color(android.graphics.Color.parseColor(secondaryColor)),
+        swap = Modifier.tapOrDragGesture(
+            onTap = onSwapColors,
+            onDragStart = onColorDropStart,
+            onDragMove = onColorDropMove,
+            onDragEnd = onColorDropEnd,
+            onDragCancel = onColorDropCancel,
+        ),
+    )
 }
 
-private enum class ColorTab(@StringRes val label: Int, @DrawableRes val drawable: Int? = null) {
-    Wheel(R.string.color_tab_wheel, R.drawable.ic_tabler_color_wheel),
-    Square(R.string.color_tab_square, R.drawable.ic_tabler_color_square),
-    Harmony(R.string.color_tab_harmony),
-    Palettes(R.string.color_tab_palette, R.drawable.ic_grid),
-    Sliders(R.string.color_tab_slider, R.drawable.ic_sliders),
-}
-
-// The quick window stores its own four indices, without the harmony page.
-private val quickColorTabs = ColorTab.entries.filterNot { it == ColorTab.Harmony }
+@Composable
+private fun colorTabLabel(tab: StudioColorTab) = stringResource(
+    when (tab) {
+        StudioColorTab.Wheel -> R.string.color_tab_wheel
+        StudioColorTab.Square -> R.string.color_tab_square
+        StudioColorTab.Harmony -> R.string.color_tab_harmony
+        StudioColorTab.Palette -> R.string.color_tab_palette
+        StudioColorTab.Sliders -> R.string.color_tab_slider
+    },
+)
 
 @Composable
 internal fun ColorPanelBottomTabs(
@@ -541,44 +491,5 @@ internal fun ColorPanelBottomTabs(
     onTabSelect: (Int) -> Unit,
     compact: Boolean = false,
 ) {
-    val tabs = if (compact) quickColorTabs else ColorTab.entries
-    RevoIconSegmentedBar(
-        labels = tabs.map { stringResource(it.label) },
-        selectedIndex = selectedTab,
-        onSelect = onTabSelect,
-        modifier = Modifier.fillMaxWidth().height(if (compact) 32.dp else 36.dp),
-        iconSize = if (compact) 17.dp else 18.dp,
-    ) { index, tint ->
-        val drawable = tabs[index].drawable
-        if (drawable != null) {
-            Icon(painterResource(drawable), contentDescription = null, tint = tint)
-        } else {
-            HarmonyTabIcon(tint)
-        }
-    }
-}
-
-@Composable
-private fun HarmonyTabIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(17.dp)) {
-        val r = size.minDimension / 2f
-        drawCircle(tint, radius = r, style = Stroke(1.8.dp.toPx()))
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val innerR = r * 0.52f
-        val p1 = Offset(cx, cy - innerR)
-        val p2 = Offset(cx + innerR * 0.866f, cy + innerR * 0.5f)
-        val p3 = Offset(cx - innerR * 0.866f, cy + innerR * 0.5f)
-        val path = Path().apply {
-            moveTo(p1.x, p1.y)
-            lineTo(p2.x, p2.y)
-            lineTo(p3.x, p3.y)
-            close()
-        }
-        drawPath(path, color = tint.copy(alpha = 0.35f))
-        drawPath(path, color = tint, style = Stroke(1.2.dp.toPx()))
-        drawCircle(tint, radius = 1.8.dp.toPx(), center = p1)
-        drawCircle(tint, radius = 1.8.dp.toPx(), center = p2)
-        drawCircle(tint, radius = 1.8.dp.toPx(), center = p3)
-    }
+    PaintingColorTabs(selectedTab, onTabSelect, compact) { colorTabLabel(it) }
 }

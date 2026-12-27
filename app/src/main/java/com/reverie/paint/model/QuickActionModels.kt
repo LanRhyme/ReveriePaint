@@ -7,6 +7,7 @@ package com.reverie.paint.model
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.reverie.paint.R
+import com.reverie.paint.model.workspace.StudioTopAction
 
 /**
  * 快捷操作支持的动作类型定义
@@ -16,25 +17,25 @@ enum class QuickAction(
     @param:StringRes val titleRes: Int,
     @param:DrawableRes val iconRes: Int,
 ) {
-    LOCK_VIEW("lock_view", R.string.quick_action_lock_view, R.drawable.ic_lock),
-    FLIP_H("flip_h", R.string.quick_action_flip_h, R.drawable.ic_flip_horizontal),
-    FLIP_V("flip_v", R.string.quick_action_flip_v, R.drawable.ic_flip_vertical),
-    RESET_VIEW("reset_view", R.string.quick_action_reset_view, R.drawable.ic_focus_view),
-    ZOOM_IN("zoom_in", R.string.quick_action_zoom_in, R.drawable.ic_zoom_in),
-    ZOOM_OUT("zoom_out", R.string.quick_action_zoom_out, R.drawable.ic_zoom_out),
-    ROTATE_CCW("rotate_ccw", R.string.quick_action_rotate_ccw, R.drawable.ic_rotate_ccw),
-    ROTATE_CW("rotate_cw", R.string.quick_action_rotate_cw, R.drawable.ic_rotate_cw),
+    LOCK_VIEW(StudioTopAction.LOCK_VIEW.id, R.string.quick_action_lock_view, R.drawable.ic_lock),
+    FLIP_H(StudioTopAction.FLIP_H.id, R.string.quick_action_flip_h, R.drawable.ic_flip_horizontal),
+    FLIP_V(StudioTopAction.FLIP_V.id, R.string.quick_action_flip_v, R.drawable.ic_flip_vertical),
+    RESET_VIEW(StudioTopAction.RESET_VIEW.id, R.string.quick_action_reset_view, R.drawable.ic_focus_view),
+    ZOOM_IN(StudioTopAction.ZOOM_IN.id, R.string.quick_action_zoom_in, R.drawable.ic_zoom_in),
+    ZOOM_OUT(StudioTopAction.ZOOM_OUT.id, R.string.quick_action_zoom_out, R.drawable.ic_zoom_out),
+    ROTATE_CCW(StudioTopAction.ROTATE_CCW.id, R.string.quick_action_rotate_ccw, R.drawable.ic_rotate_ccw),
+    ROTATE_CW(StudioTopAction.ROTATE_CW.id, R.string.quick_action_rotate_cw, R.drawable.ic_rotate_cw),
     UNDO("undo", R.string.quick_action_undo, R.drawable.ic_undo),
     REDO("redo", R.string.quick_action_redo, R.drawable.ic_redo),
     TOGGLE_ERASER("toggle_eraser", R.string.quick_action_toggle_eraser, R.drawable.ic_eraser),
     ERASER_MODE("eraser_mode", R.string.quick_action_eraser_mode, R.drawable.ic_eraser_mode),
     LAST_TOOL("last_tool", R.string.quick_action_last_tool, R.drawable.ic_last_tool),
-    PICK_COLOR("pick_color", R.string.quick_action_pick_color, R.drawable.ic_picker),
-    SWAP_COLOR("swap_color", R.string.quick_action_swap_color, R.drawable.ic_swap_colors),
+    PICK_COLOR(StudioTopAction.PICK_COLOR.id, R.string.quick_action_pick_color, R.drawable.ic_picker),
+    SWAP_COLOR(StudioTopAction.SWAP_COLOR.id, R.string.quick_action_swap_color, R.drawable.ic_swap_colors),
     BRUSH_SIZE_INC("brush_size_inc", R.string.quick_action_brush_size_inc, R.drawable.ic_plus),
     BRUSH_SIZE_DEC("brush_size_dec", R.string.quick_action_brush_size_dec, R.drawable.ic_minus),
     ALPHA_LOCK("alpha_lock", R.string.quick_action_alpha_lock, R.drawable.ic_alpha_lock),
-    NEW_LAYER("new_layer", R.string.quick_action_new_layer, R.drawable.ic_square_plus),
+    NEW_LAYER(StudioTopAction.NEW_LAYER.id, R.string.quick_action_new_layer, R.drawable.ic_square_plus),
     DUPLICATE_LAYER("duplicate_layer", R.string.quick_action_duplicate_layer, R.drawable.ic_copy),
     MERGE_DOWN("merge_down", R.string.quick_action_merge_down, R.drawable.ic_merge_down),
     CLEAR_LAYER("clear_layer", R.string.quick_action_clear_layer, R.drawable.ic_clear_layer),

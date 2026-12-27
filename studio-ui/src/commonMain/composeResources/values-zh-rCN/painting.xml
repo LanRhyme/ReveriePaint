@@ -1,0 +1,32 @@
+<resources>
+    <string name="style_attached">贴边布局</string>
+    <string name="style_floating">自由悬浮模式</string>
+    <string name="style_studio">专业工作区</string>
+    <string name="style_attached_hint">工具栏和滑块贴边固定</string>
+    <string name="style_floating_hint">自由调整悬浮栏位置</string>
+    <string name="style_studio_hint">停靠面板，组合标签</string>
+    <string name="style_status">显示桌面状态栏</string>
+    <string name="style_margin">边缘间距</string>
+    <string name="style_zoom">悬浮栏缩放</string>
+    <string name="style_top">顶部</string>
+    <string name="style_bottom">底部</string>
+    <string name="style_left">左侧</string>
+    <string name="style_right">右侧</string>
+    <string name="style_middle">居中</string>
+    <string name="style_restore">恢复默认</string>
+    <string name="style_tools">更多工具</string>
+    <string name="style_color_wheel">色轮</string>
+    <string name="style_color_square">方块</string>
+    <string name="style_harmony">和谐</string>
+    <string name="style_sliders">滑块</string>
+    <string name="style_palette">色卡</string>
+    <string name="style_hue">色相</string>
+    <string name="style_saturation">饱和度</string>
+    <string name="style_value">明度</string>
+    <string name="style_layer_options">图层选项</string>
+    <string name="style_layer_opacity">图层不透明度</string>
+    <string name="style_blend">混合模式</string>
+    <string name="style_recent">记忆色</string>
+    <string name="style_clear">清空</string>
+    <string name="style_add_color">+存入</string>
+</resources>

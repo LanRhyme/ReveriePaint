@@ -74,7 +74,7 @@ class StudioPaletteSceneTest {
         for ((width, height, quick) in listOf(
             Triple(390, 495, false), Triple(312, 390, false), Triple(510, 294, true), Triple(420, 546, true),
         )) {
-            val state = StudioState()
+            val state = StudioState().apply { colorTab = StudioColorTab.Palette }
             Panel(width, height) {
                 if (quick) StudioQuickColor(state) else StudioColorPanel(state)
             }.use { panel ->
@@ -87,6 +87,29 @@ class StudioPaletteSceneTest {
                 assertEquals(Color(0xFFF3BDDB), state.color)
                 panel.click(Res.string.palettes_title)
                 assertTrue(state.palettes.managing)
+            }
+        }
+    }
+
+    @Test fun wheelAndSquareExposeRecentColorsAndTheSelectedEditablePalette() {
+        for (tab in listOf(StudioColorTab.Wheel, StudioColorTab.Square)) {
+            val state = StudioState().apply {
+                colorTab = tab
+                palettes.create("Ink", listOf("#123456"))
+                palettes.addRecent(Color.Red)
+            }
+            Panel(480, 720) { StudioColorPanel(state) }.use { panel ->
+                val recent = panel.control("#FF0000")
+                assertTrue(recent.boundsInRoot.height >= 20f)
+                panel.click(recent)
+                assertEquals(Color.Red, state.color)
+                panel.click(Res.string.style_clear)
+                assertTrue(state.palettes.recent.isEmpty())
+                panel.click(panel.control("Ink"))
+                panel.click(Res.string.style_add_color)
+                assertEquals(listOf("#123456", "#FF0000"), state.palettes.colors)
+                panel.click(panel.control("#123456"))
+                assertEquals(Color(0xFF123456), state.color)
             }
         }
     }

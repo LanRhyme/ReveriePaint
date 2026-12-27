@@ -4,6 +4,12 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.studio.LayerOpacityChip
+import com.reverie.paint.studio.LayerOpacityScrub
+import com.reverie.paint.studio.LayerRowPressGate
+import com.reverie.paint.studio.LayerSelection
+import com.reverie.paint.studio.PaintingLayerRow
+import com.reverie.paint.studio.PaintingLayerThumbnail
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -22,7 +28,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.DisposableEffect
 import com.reverie.paint.ui.painting.PaintingMenuIcon
-import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -518,26 +523,7 @@ internal fun LayerRow(
                         scaleY = groupScale
                     },
         ) {
-            // Selection / color-label background starts after the 32dp eye visibility column
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 32.dp)
-                    .background(selectionBg),
-            )
-
-            // Selected indicator pill on the left edge of the content area (after eye column)
-            if (selected && !isDragging) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 32.dp)
-                        .width(3.dp)
-                        .height(24.dp)
-                        .clip(PaintCornerShape(topEnd = Theme.corner(1.5.dp), bottomEnd = Theme.corner(1.5.dp)))
-                        .background(Morandi.accent),
-                )
-            }
+            LayerSelection(selectionBg, Morandi.accent, selected && !isDragging)
 
                 LayerRowContent(
                     vm = vm,
@@ -814,11 +800,7 @@ internal fun LayerRowContent(
         )
         return
     }
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    PaintingLayerRow(modifier) {
         // 1. Visibility eye switch (ALWAYS at the absolute leftmost edge across ALL rows, filling full row height)
         Box(
             modifier = Modifier
@@ -913,21 +895,11 @@ internal fun LayerRowContent(
         }
 
         // 3. Thumbnail (always aligned across all rows at the same group depth)
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(Theme.cornerShape(7.dp))
-                .border(
-                    width = if (selected && !maskSelected && attachedMask != null) 2.dp else 1.dp,
-                    color = if (selected && !maskSelected && attachedMask != null) {
-                        Morandi.accent
-                    } else {
-                        Morandi.hairline
-                    },
-                    shape = Theme.cornerShape(7.dp),
-                ),
+        val highlightThumbnail = selected && !maskSelected && attachedMask != null
+        PaintingLayerThumbnail(
+            outline = if (highlightThumbnail) Morandi.accent else Morandi.hairline,
+            highlighted = highlightThumbnail,
         ) {
-            LightCheckerboard(Modifier.fillMaxSize())
             val isFilter = layer.nodeType == 3
             val isMask = com.reverie.paint.model.LayerNodeType.isMask(layer.nodeType)
             if (isFilter) {

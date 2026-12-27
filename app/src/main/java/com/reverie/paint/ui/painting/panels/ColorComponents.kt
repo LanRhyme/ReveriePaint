@@ -4,10 +4,12 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.studio.PaintingColorSlider
+import com.reverie.paint.studio.PaintingQuickSwatches
+import com.reverie.paint.studio.PaintingSwatchGrid
 import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberDialog
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 
 import android.content.ClipboardManager
@@ -17,11 +19,9 @@ import android.widget.Toast
 import com.reverie.paint.ui.components.PaintInputDialog
 import java.util.Locale
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.ui.theme.Theme
@@ -53,9 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import com.reverie.paint.model.ColorCompareBubbleGeometry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
@@ -213,10 +210,7 @@ fun hueToPureColor(hue: Float): Color {
 }
 
 /** Standard 7-color rainbow spectrum for Hue sliders */
-val RainbowHueColors = listOf(
-    Color.Red, Color.Yellow, Color.Green, Color.Cyan,
-    Color.Blue, Color.Magenta, Color.Red
-)
+val RainbowHueColors = com.reverie.paint.studio.hueSpectrum
 
 /**
  * Compact HSV / RGB / CMYK Slider with touch dragging and optional click-to-edit numeric value
@@ -236,110 +230,10 @@ fun CompactHsvSlider(
     trackShape: Shape = RectangleShape,
 ) {
     var showDirectInputDialog by remember { mutableStateOf(false) }
-
-    val currentOnValueChange by rememberUpdatedState(onValueChange)
-    val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
-    val currentOnInteractionEnd by rememberUpdatedState(onInteractionEnd)
-    var isInteracting by remember { mutableStateOf(false) }
-    val thumbScale by animateFloatAsState(
-        targetValue = if (isInteracting) 1.24f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 540f),
-        label = "compactHsvThumbScale",
+    PaintingColorSlider(
+        label, value, max, colors, onInteractionStart, onInteractionEnd, onValueChange, showValueText, unitSuffix,
+        onDirectInput = if (allowDirectInput) ({ showDirectInputDialog = true }) else null, trackShape = trackShape,
     )
-
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val baseTextStyle = LocalTextStyle.current
-    val labelWidth = remember(baseTextStyle, density.fontScale, density.density) {
-        val style = baseTextStyle.merge(TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
-        maxOf(14.dp, with(density) { measurer.measure("M", style).size.width.toDp() })
-    }
-    // 数值列至少预留"最大数值文本"的实测宽度, 保证拖动时数值位数变化不会带动滑杆长度抖动
-    // 用 min 而非固定宽度: 实测值本身已向上取整, 且预留不足时文字可自然变宽而不会被截断
-    val valueMinWidth = remember(max, unitSuffix, baseTextStyle, density.fontScale, density.density) {
-        val style = baseTextStyle.merge(TextStyle(fontSize = 11.sp))
-        maxOf(32.dp, with(density) { measurer.measure("${max.roundToInt()}$unitSuffix", style).size.width.toDp() })
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (label.isNotEmpty()) {
-            Text(
-                text = label,
-                color = Morandi.subText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.widthIn(min = labelWidth)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(9.dp)
-                .clip(trackShape)
-                .background(remember(colors) { Brush.horizontalGradient(colors) })
-                .pointerInput(max) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown().also { it.consume() }
-                        isInteracting = true
-                        currentOnInteractionStart()
-                        val updateVal = { pos: Offset ->
-                            val frac = (pos.x / size.width).coerceIn(0f, 1f)
-                            currentOnValueChange(frac * max)
-                        }
-                        updateVal(down.position)
-
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull() ?: break
-                                if (!change.pressed) break
-                                updateVal(change.position)
-                                change.consume()
-                            }
-                        } finally {
-                            isInteracting = false
-                            currentOnInteractionEnd()
-                        }
-                    }
-                }
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = ((value / max).coerceIn(0f, 1f)) * size.width
-                val r = 5.dp.toPx() * thumbScale
-                drawCircle(Color.White, radius = r, center = Offset(cx, size.height / 2f))
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    radius = r,
-                    center = Offset(cx, size.height / 2f),
-                    style = Stroke(1.2.dp.toPx())
-                )
-            }
-        }
-        if (showValueText) {
-            Spacer(Modifier.width(6.dp))
-            val textDisplay = "${value.roundToInt()}$unitSuffix"
-            Text(
-                text = textDisplay,
-                color = Morandi.text,
-                fontSize = 11.sp,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .widthIn(min = valueMinWidth)
-                    .clip(Theme.cornerShape(3.dp))
-                    .clickable(enabled = allowDirectInput) {
-                        showDirectInputDialog = true
-                    }
-                    .padding(vertical = 1.dp)
-            )
-        }
-    }
-
     if (showDirectInputDialog) {
         NumericValueInputDialog(
             label = label.ifEmpty { stringResource(R.string.brush_preview_slider_value) },
@@ -347,7 +241,7 @@ fun CompactHsvSlider(
             min = 0f,
             max = max,
             unitSuffix = unitSuffix,
-            onValueConfirmed = { currentOnValueChange(it) },
+            onValueConfirmed = onValueChange,
             onDismiss = { showDirectInputDialog = false }
         )
     }
@@ -591,246 +485,37 @@ fun BottomQuickSwatchesSection(
     currentColorHex: String,
     onColorSelect: (String) -> Unit
 ) {
-    var showPaletteMode by remember { mutableStateOf(false) }
-    val defaultPal = vm.defaultPalette
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Toggle Pills: [记忆色] | [常用色卡]
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.color_recent_colors),
-                    color = if (!showPaletteMode) Morandi.text else Morandi.subText,
-                    fontSize = 11.sp,
-                    fontWeight = if (!showPaletteMode) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(4.dp))
-                        .clickable { showPaletteMode = false }
-                        .padding(horizontal = 2.dp, vertical = 1.dp)
-                )
-                Text(
-                    text = "|",
-                    color = Morandi.subText.copy(alpha = 0.4f),
-                    fontSize = 10.sp
-                )
-                Text(
-                    text = defaultPal?.name ?: stringResource(R.string.color_default_palette),
-                    color = if (showPaletteMode) Morandi.text else Morandi.subText,
-                    fontSize = 11.sp,
-                    fontWeight = if (showPaletteMode) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(4.dp))
-                        .clickable { showPaletteMode = true }
-                        .padding(horizontal = 2.dp, vertical = 1.dp)
-                )
-            }
-
-            if (!showPaletteMode) {
-                Text(
-                    text = stringResource(R.string.clear),
-                    color = Morandi.subText,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(4.dp))
-                        .clickable { vm.clearRecentColors() }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-            } else if (defaultPal != null) {
-                Text(
-                    text = stringResource(R.string.color_save_to_palette),
-                    color = Morandi.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(4.dp))
-                        .clickable {
-                            vm.addColorToPalette(defaultPal.id, currentColorHex)
-                        }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-            }
-        }
-
-        if (!showPaletteMode) {
-            SquarePaletteSwatchesGrid(
-                colors = vm.recentColors,
-                selectedColor = currentColorHex,
-                onColorSelect = onColorSelect
-            )
-        } else {
-            SquarePaletteSwatchesGrid(
-                colors = defaultPal?.colors ?: emptyList(),
-                selectedColor = currentColorHex,
-                onColorSelect = onColorSelect,
-                onEmptySlotClick = if (defaultPal != null) {
-                    { vm.addColorToPalette(defaultPal.id, currentColorHex) }
-                } else null
-            )
-        }
-    }
+    val palette = vm.defaultPalette
+    PaintingQuickSwatches(
+        recentLabel = stringResource(R.string.color_recent_colors),
+        paletteLabel = palette?.name ?: stringResource(R.string.color_default_palette),
+        clearLabel = stringResource(R.string.clear),
+        saveLabel = stringResource(R.string.color_save_to_palette),
+        recent = vm.recentColors,
+        colors = palette?.colors.orEmpty(),
+        selected = currentColorHex,
+        resolve = ::swatchColor,
+        onSelect = onColorSelect,
+        onClear = { vm.clearRecentColors() },
+        onAdd = palette?.let { { vm.addColorToPalette(it.id, currentColorHex) } },
+    )
 }
 
-/**
- * Dynamic row count Grid with Compact Square Swatches (8 columns)
- */
-@OptIn(ExperimentalFoundationApi::class)
+private fun swatchColor(hex: String): Color = try {
+    Color(AColor.parseColor(hex))
+} catch (_: IllegalArgumentException) {
+    Color.Transparent
+}
+
 @Composable
 fun SquarePaletteSwatchesGrid(
     colors: List<String>,
     selectedColor: String? = null,
     onColorSelect: (String) -> Unit,
     onColorLongPress: ((Int) -> Unit)? = null,
-    onEmptySlotClick: (() -> Unit)? = null
+    onEmptySlotClick: (() -> Unit)? = null,
 ) {
-    val cols = 8
-    val count = maxOf(16, colors.size)
-    val rows = (count + cols - 1) / cols
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(Theme.cornerShape(6.dp))
-            .background(Morandi.panelHi)
-            .padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        for (r in 0 until rows) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                for (c in 0 until cols) {
-                    val idx = r * cols + c
-                    val hex = colors.getOrNull(idx)
-                    val bg = if (hex != null) {
-                        try {
-                            Color(AColor.parseColor(hex))
-                        } catch (e: Exception) {
-                            Color.Transparent
-                        }
-                    } else {
-                        Morandi.panel.copy(alpha = 0.6f)
-                    }
-
-                    val isSelected = hex != null && selectedColor != null &&
-                            hex.equals(selectedColor, ignoreCase = true)
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(16.dp)
-                            .clip(Theme.cornerShape(3.dp))
-                            .background(bg)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 0.dp,
-                                color = if (isSelected) Morandi.accent else Color.Transparent,
-                                shape = Theme.cornerShape(3.dp)
-                            )
-                            .then(
-                                if (hex != null) {
-                                    Modifier.combinedClickable(
-                                        onClick = { onColorSelect(hex) },
-                                        onLongClick = { onColorLongPress?.invoke(idx) }
-                                    )
-                                } else if (onEmptySlotClick != null) {
-                                    Modifier.clickable(onClick = onEmptySlotClick)
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (hex == null && onEmptySlotClick != null && idx == colors.size) {
-                            Text(
-                                text = "+",
-                                color = Morandi.subText.copy(alpha = 0.5f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Light
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Maps unit square (s, v) in [0, 1]^2 to unit disk (nx, ny) via FG-Squircular mapping.
- * Pure color (1, 1) -> (1/sqrt(2), -1/sqrt(2)) [top-right arc]
- * Pure white (0, 1) -> (-1/sqrt(2), -1/sqrt(2)) [top-left arc]
- * Pure black (0, 0) -> (-1/sqrt(2), 1/sqrt(2)) [bottom-left arc]
- */
-fun squircularForward(s: Float, v: Float): Pair<Float, Float> {
-    val u = 2f * s.coerceIn(0f, 1f) - 1f
-    val w = 1f - 2f * v.coerceIn(0f, 1f)
-    val nx = u * sqrt(max(0f, 1f - w * w / 2f))
-    val ny = w * sqrt(max(0f, 1f - u * u / 2f))
-    return Pair(nx, ny)
-}
-
-/**
- * Maps unit disk coordinate (nxRaw, nyRaw) to unit square (s, v) in [0, 1]^2 via FG-Squircular inverse mapping.
- */
-fun squircularInverse(nxRaw: Float, nyRaw: Float): Pair<Float, Float> {
-    var nx = nxRaw
-    var ny = nyRaw
-    val d = sqrt(nx * nx + ny * ny)
-    if (d > 1f && d > 0f) {
-        nx /= d
-        ny /= d
-    }
-    val nx2 = nx * nx
-    val ny2 = ny * ny
-    val sqrt2 = sqrt(2f)
-
-    val t1 = max(0f, 2f + 2f * sqrt2 * nx + nx2 - ny2)
-    val t2 = max(0f, 2f - 2f * sqrt2 * nx + nx2 - ny2)
-    val t3 = max(0f, 2f + 2f * sqrt2 * ny - nx2 + ny2)
-    val t4 = max(0f, 2f - 2f * sqrt2 * ny - nx2 + ny2)
-
-    val u = 0.5f * (sqrt(t1) - sqrt(t2))
-    val w = 0.5f * (sqrt(t3) - sqrt(t4))
-
-    val s = ((u + 1f) / 2f).coerceIn(0f, 1f)
-    val v = ((1f - w) / 2f).coerceIn(0f, 1f)
-    return Pair(s, v)
-}
-
-/**
- * Converts barycentric weights (wC: pure hue, wA: white, wB: black) to (S, V).
- */
-fun triangleBarycentricToSv(wC: Float, wA: Float, wB: Float): Pair<Float, Float> {
-    val cwC = wC.coerceIn(0f, 1f)
-    val cwA = wA.coerceIn(0f, 1f)
-    val cwB = wB.coerceIn(0f, 1f)
-    val sum = cwC + cwA + cwB
-    val (normC, normA) = if (sum > 0f) (cwC / sum) to (cwA / sum) else 0f to 1f
-    val v = (normA + normC).coerceIn(0f, 1f)
-    val s = (if (v > 0f) normC / v else 0f).coerceIn(0f, 1f)
-    return Pair(s, v)
-}
-
-/**
- * Converts (S, V) to barycentric weights (wC: pure hue, wA: white, wB: black).
- */
-fun triangleSvToBarycentric(s: Float, v: Float): Triple<Float, Float, Float> {
-    val sc = s.coerceIn(0f, 1f)
-    val vc = v.coerceIn(0f, 1f)
-    val wC = sc * vc
-    val wA = vc - wC
-    val wB = 1f - vc
-    return Triple(wC, wA, wB)
+    PaintingSwatchGrid(colors, selectedColor, ::swatchColor, onColorSelect, onColorLongPress, onEmptySlotClick)
 }
 
 /**

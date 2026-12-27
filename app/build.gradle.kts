@@ -369,6 +369,9 @@ android {
         }
     }
 
+    // The painting controls use the same vector files through Compose Resources on both targets.
+    sourceSets.getByName("main").res.srcDir(rootProject.file("studio-ui/src/commonMain/painting-res"))
+
     lint {
         baseline = file("lint-baseline.xml")
         abortOnError = true

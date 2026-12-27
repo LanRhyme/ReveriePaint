@@ -28,16 +28,20 @@ fun studioKey(
     }
     if (drawing || state.busy) return false
     val key = event.studioChord() ?: return false
-    when (val action = state.shortcuts.owner(key)) {
-        null -> return false
+    val action = state.shortcuts.owner(key) ?: return false
+    state.activate(action, execute)
+    return true
+}
+
+internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Unit) {
+    when (action) {
         is Command -> {
             // A pending stroke can produce a new undo entry before the next UI snapshot.
-            if (action == Command.Undo || action == Command.Redo || state.available(action)) execute(action)
+            if (action == Command.Undo || action == Command.Redo || available(action)) execute(action)
         }
-        is StudioTool -> state.tool = action
-        InkAction.Swap -> state.selectColor(state.previousColor)
-        InkAction.Smaller -> state.resizeTip(1f / 1.2f)
-        InkAction.Larger -> state.resizeTip(1.2f)
+        is StudioTool -> tool = action
+        InkAction.Swap -> selectColor(previousColor)
+        InkAction.Smaller -> resizeTip(1f / 1.2f)
+        InkAction.Larger -> resizeTip(1.2f)
     }
-    return true
 }

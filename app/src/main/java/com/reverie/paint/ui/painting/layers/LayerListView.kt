@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.studio.PaintingLayerActions
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -31,12 +32,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -76,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -609,16 +607,9 @@ internal fun LayerListView(
         val isFilter = selLayer?.nodeType == 3
 
         // Top actions: [Creation group] | Divider | [Properties/State group]
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // 左侧：新建与分组操作
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+        PaintingLayerActions(
+            divider = Morandi.hairline,
+            create = {
                 TopIcon(
                     resId = R.drawable.ic_square_plus,
                     desc = stringResource(R.string.layer_add_paint_layer),
@@ -829,21 +820,8 @@ internal fun LayerListView(
                         )
                     }
                 }
-            }
-
-            // 中间微弱分割线
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(16.dp)
-                    .background(Morandi.hairline),
-            )
-
-            // 右侧：图层操作与属性状态
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            },
+            properties = {
                 val canModifyProps = !vm.collab.isActive || vm.canModifyLayerPropsInCollab(selLayer)
                 val canDeleteSel = !vm.collab.isActive ||
                     (vm.canDeleteLayerInCollab(selLayer) && vm.isLayerTypeSupportedInCollab(selLayer))
@@ -917,8 +895,8 @@ internal fun LayerListView(
                         }
                     },
                 )
-            }
-        }
+            },
+        )
 
         Spacer(Modifier.height(4.dp))
 

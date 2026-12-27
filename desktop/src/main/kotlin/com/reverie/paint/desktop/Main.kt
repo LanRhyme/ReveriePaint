@@ -181,6 +181,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             StudioLayouts(
                 session.state.workspace, { session.state.workspace = it },
                 { controller.layoutFile(read, null) }, { controller.layoutFile(write, it) }, dismiss,
+                style = session.state.style, onStyleChange = session.state::applyStyle,
             )
         }
         is Modal.Properties -> {

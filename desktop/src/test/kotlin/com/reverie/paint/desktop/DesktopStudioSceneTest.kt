@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.DockGeometry
 import com.reverie.paint.model.workspace.RailMetrics
+import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -119,25 +120,38 @@ class DesktopStudioSceneTest {
             return bounds.center
         }
         try {
-            render()
-            val canvas = DockGeometry(
-                state.workspace, width.toFloat(), height - 36f,
-                rails = RailMetrics(StudioTool.entries.size, wrapTools = true),
-            ).viewport.tabBody
-            val center = Offset(canvas.x + canvas.w / 2, canvas.y + canvas.h / 2) * scale
-            scene.render((time + 16) * 1_000_000).use { frame ->
-                if (System.getenv("REVERIE_CAPTURE_SCENES") == "1") {
-                    val target = File("build/reports/scenes/studio-$width.png")
-                    target.parentFile.mkdirs()
-                    checkNotNull(frame.encodeToData()).use { target.writeBytes(it.bytes) }
+            assertEquals(WorkspaceMode.STUDIO, state.style.mode)
+            assertFalse(state.style.status)
+            val original = state.workspace
+            val cycle = listOf(WorkspaceMode.STUDIO) + WorkspaceMode.entries
+            for (mode in cycle) {
+                state.applyStyle(state.style.copy(mode = mode))
+                render()
+                val center = if (state.studio) {
+                    val canvas = DockGeometry(
+                        original, width.toFloat(), height.toFloat(), rails = RailMetrics(6, wrapTools = true),
+                    ).viewport.tabBody
+                    Offset(canvas.x + canvas.w / 2, canvas.y + canvas.h / 2)
+                } else Offset(width / 2f, height / 2f)
+                val point = center * scale
+                scene.render((time + 16) * 1_000_000).use { frame ->
+                    if (System.getenv("REVERIE_CAPTURE_SCENES") == "1") {
+                        val target = File("build/reports/scenes/${mode.name.lowercase()}-$width.png")
+                        target.parentFile.mkdirs()
+                        checkNotNull(frame.encodeToData()).use { target.writeBytes(it.bytes) }
+                    }
+                    val image = frame.toComposeImageBitmap().toPixelMap()
+                    assertEquals(Color.White, image[point.x.toInt(), point.y.toInt()])
                 }
-                val image = frame.toComposeImageBitmap().toPixelMap()
-                assertEquals(Color.White, image[center.x.toInt(), center.y.toInt()])
+                finished = false
+                click(point)
+                assertTrue(finished, "$mode $width, center $point, down $down, cancel count $cancelled")
+                assertEquals(320f, down.x, 2f)
+                assertEquals(210f, down.y, 2f)
+                assertEquals(original, state.workspace)
             }
-            click(center)
-            assertTrue(finished, "Window $width, center $center, down $down, cancel count $cancelled")
-            assertEquals(320f, down.x, 2f)
-            assertEquals(210f, down.y, 2f)
+            state.applyStyle(state.style.copy(status = true))
+            render()
             click(action(mirror))
             click(action(keys))
             assertEquals(listOf(Command.Mirror, Command.Shortcuts), commands)

@@ -18,6 +18,7 @@ import com.reverie.paint.studio.FrameDisplay
 import com.reverie.paint.studio.OnionSettings
 import com.reverie.paint.studio.LiquifyOptions
 import com.reverie.paint.studio.WarpMode
+import com.reverie.paint.studio.StudioColorTab
 import com.reverie.paint.studio.StudioShortcuts
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
@@ -93,6 +94,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         } catch (_: InvalidPathException) {
             null
         }
+        state.applyStyle(values.restoreLayoutStyle())
+        state.colorTab = StudioColorTab.entries.find { it.name == read("color_panel_tab") } ?: StudioColorTab.Wheel
         state.guides = values.restoreGuides()
         state.stamps.select(read("stamp_id"))
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
@@ -159,6 +162,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("version", "1")
             storeGuides(state.guides)
             storeGradient(state.gradient)
+            storeLayoutStyle(state.style)
+            setProperty("color_panel_tab", state.colorTab.name)
             setProperty("workspace", WorkspaceCodec.encode(state.workspace.forDesktop()))
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)

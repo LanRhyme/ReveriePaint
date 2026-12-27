@@ -8,11 +8,13 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.model.workspace.Workspace
+import com.reverie.paint.model.workspace.WorkspaceMode
 import kotlin.test.*
 
 class StudioLayoutsSceneTest {
     private class Host(locked: Boolean) : AutoCloseable {
         var workspace by mutableStateOf(Workspace.default().copy(locked = locked))
+        var style by mutableStateOf(StudioLayoutStyle())
         var exported: Workspace? = null
         val events = mutableListOf<String>()
         private var open by mutableStateOf(true)
@@ -21,6 +23,8 @@ class StudioLayoutsSceneTest {
             if (open) {
                 StudioLayouts(
                     workspace,
+                    style = style,
+                    onStyleChange = { style = it; events += "style" },
                     onWorkspaceChange = { workspace = it; events += "change" },
                     onImport = { events += "import" },
                     onExport = { exported = it; events += "export" },
@@ -49,6 +53,8 @@ class StudioLayoutsSceneTest {
             return result
         }
 
+        fun presets() = controls(Role.RadioButton).drop(WorkspaceMode.entries.size)
+
         fun click(control: SemanticsNode) {
             assertFalse(SemanticsProperties.Disabled in control.config)
             assertTrue(control.config[SemanticsActions.OnClick].action?.invoke() == true)
@@ -60,7 +66,7 @@ class StudioLayoutsSceneTest {
 
     @Test fun lockedLayoutCanBeExportedButNotReplaced() = Host(locked = true).use { host ->
         with(host) {
-            val presets = controls(Role.RadioButton)
+            val presets = presets()
             assertEquals(4, presets.size)
             assertTrue(presets.all { SemanticsProperties.Disabled in it.config })
             val (read, write, _, apply) = controls(Role.Button)
@@ -74,9 +80,9 @@ class StudioLayoutsSceneTest {
 
     @Test fun unlockingAllowsPreviewingThenApplyingAPreset() = Host(locked = true).use { host ->
         with(host) {
-            click(controls(Role.Switch).single())
+            click(controls(Role.Switch).last())
             assertFalse(workspace.locked)
-            click(controls(Role.RadioButton)[StudioLayoutPreset.CanvasFirst.ordinal])
+            click(presets()[StudioLayoutPreset.CanvasFirst.ordinal])
             assertEquals(Workspace.default(), workspace)
             click(controls(Role.Button).last())
             assertEquals(StudioLayoutPreset.CanvasFirst.create(1200f, 800f), workspace)
@@ -84,9 +90,33 @@ class StudioLayoutsSceneTest {
         }
     }
 
+    @Test fun switchingModesKeepsTheLockedStudioAndDoesNotApplyUntilConfirmed() = Host(locked = true).use {
+        with(it) {
+            val original = workspace
+            click(controls(Role.RadioButton)[WorkspaceMode.ATTACHED.ordinal])
+            assertTrue(presets().isEmpty())
+            click(controls(Role.Switch).last())
+            assertEquals(StudioLayoutStyle(), style)
+            click(controls(Role.Button).last())
+            assertEquals(StudioLayoutStyle(WorkspaceMode.ATTACHED, leftHand = true), style)
+            assertEquals(original, workspace)
+            assertEquals(listOf("dismiss", "style"), events)
+        }
+    }
+
+    @Test fun cancellingFloatingModeKeepsCurrentStyleAndWorkspace() = Host(locked = false).use {
+        with(it) {
+            click(controls(Role.RadioButton)[WorkspaceMode.FLOATING.ordinal])
+            click(controls(Role.Button).takeLast(2).first())
+            assertEquals(StudioLayoutStyle(), style)
+            assertEquals(Workspace.default(), workspace)
+            assertEquals(listOf("dismiss"), events)
+        }
+    }
+
     @Test fun importingDiscardsTheDraftAndHandsOffToTheHost() = Host(locked = false).use { host ->
         with(host) {
-            click(controls(Role.RadioButton)[StudioLayoutPreset.Floating.ordinal])
+            click(presets()[StudioLayoutPreset.Floating.ordinal])
             click(controls(Role.Button).first())
             assertEquals(Workspace.default(), workspace)
             assertEquals(listOf("dismiss", "import"), events)

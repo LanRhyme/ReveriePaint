@@ -3,6 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.Workspace
+import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTextButton
@@ -37,38 +39,48 @@ fun StudioWorkspace(
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
     val labels = studioPanelLabels()
+    val status = state.style.status || state.studio && !state.workspace.visible(DockItem.TOP)
     val layout: (Workspace) -> Unit = { state.workspace = it }
-    Column(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-        DockWorkspace(
-            state.workspace, layout, { labels[it].orEmpty() },
-            Modifier.weight(1f), StudioTool.entries.size, cursors,
-        ) { item, flow ->
-            when (item) {
-                DockItem.TOP -> StudioTopBar(state, flow.vertical, title, logo, onCommand, layout)
-                DockItem.TOOLS -> StudioTools(state, flow)
-                DockItem.SLIDERS -> StudioSliders(state, flow)
-                DockItem.COLOR -> StudioColorPanel(state)
-                DockItem.BRUSH -> StudioBrushPanel(state)
-                DockItem.REFERENCE -> StudioOverview(state, tiles) { onCommand(Command.Reference) }
-                DockItem.LAYERS -> StudioLayers(state, { onCommand(Command.AddLayer) }, onLayerEdit)
-                DockItem.QUICK_ACTION -> StudioQuickActions(state, onCommand)
-                DockItem.QUICK_BRUSH -> StudioQuickBrushes(state, flow)
-                DockItem.QUICK_COLOR -> StudioQuickColor(state)
-                DockItem.QUICK_OKLCH -> StudioOklch(state)
-                DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
-                DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit, onFrameDisplay)
-                DockItem.MIXING -> StudioMixing(state)
-                DockItem.CANVAS -> StudioCanvas(state, input, tiles)
-                else -> Unit
+    val panel: @Composable (DockItem, RailFlow) -> Unit = { item, flow ->
+        when (item) {
+            DockItem.TOP -> PaintingToolbar(state, flow.vertical, title, logo, onCommand, onLayerEdit)
+            DockItem.TOOLS -> StudioTools(state, flow)
+            DockItem.SLIDERS -> StudioSliders(state, flow, includeColor = true)
+            DockItem.COLOR -> StudioColorPanel(state)
+            DockItem.BRUSH -> StudioBrushPanel(state)
+            DockItem.REFERENCE -> StudioOverview(state, tiles) { onCommand(Command.Reference) }
+            DockItem.LAYERS -> StudioLayers(state, onCommand, onLayerEdit)
+            DockItem.QUICK_ACTION -> StudioQuickActions(state, onCommand)
+            DockItem.QUICK_BRUSH -> StudioQuickBrushes(state, flow)
+            DockItem.QUICK_COLOR -> StudioQuickColor(state)
+            DockItem.QUICK_OKLCH -> StudioOklch(state)
+            DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
+            DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit, onFrameDisplay)
+            DockItem.MIXING -> StudioMixing(state)
+            DockItem.CANVAS -> Box(Modifier.fillMaxSize()) {
+                StudioCanvas(state, input, tiles)
+                if (!status) CanvasOptions(state, onFrameDisplay)
             }
+            else -> Unit
         }
-        StudioStatus(state, onCommand, layout, onFrameDisplay)
+    }
+    Column(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
+        Box(Modifier.weight(1f)) {
+            DockWorkspace(
+                state.workspace, layout, { labels[it].orEmpty() }, toolCount = compactTools.size + 1,
+                cursors = cursors, canvasOnly = !state.studio, content = panel,
+            )
+            if (!state.studio) PaintingRails(state, labels, panel)
+        }
+        if (status) {
+            StudioStatus(state, onCommand, title, logo, onFrameDisplay)
+        }
     }
 }
 
 @Composable
 private fun StudioStatus(
-    state: StudioState, execute: (Command) -> Unit, layout: (Workspace) -> Unit,
+    state: StudioState, execute: (Command) -> Unit, title: String, logo: Painter,
     onFrameDisplay: (FrameDisplay) -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -82,16 +94,11 @@ private fun StudioStatus(
         Modifier.fillMaxWidth().height(36.dp).background(colors.panelHi).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (!state.workspace.visible(DockItem.TOP)) WorkspaceMenu(state, layout) { execute(Command.Layouts) }
+        if (state.studio && !state.workspace.visible(DockItem.TOP)) WorkspaceMenu(state, execute, title, logo)
         if (state.busy) label(stringResource(Res.string.working)) else {
             label("${doc.width} × ${doc.height} px")
         }
-        if (state.tool == StudioTool.Liquify) LiquifySettingsButton(state)
-        if (state.tool.gradient) {
-            ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.gradients_title), !state.busy) {
-                state.editingGradient = true
-            }
-        }
+        ToolOptions(state)
         if (doc.current != null && !doc.editable) {
             label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
         } else {
@@ -119,18 +126,8 @@ private fun StudioStatus(
             label(description, Modifier.weight(1f))
         }
         if (state.hasCheckpoint) label(stringResource(Res.string.recovery_saved))
-        val display = state.flipbook.display
-        if (display.mode == FrameMode.ALL) label(stringResource(Res.string.draft_mode))
-        else {
-            val title = if (display.mode == FrameMode.ONION) Res.string.onion else Res.string.frame_current
-            RevoTextButton(
-                { onFrameDisplay(display.copy(mode = FrameMode.ALL)) }, Modifier.height(30.dp),
-                enabled = !state.busy, primary = true,
-            ) {
-                Text(stringResource(title), fontSize = 12.sp)
-                Icon(Icons.Rounded.Close, stringResource(Res.string.frame_all), Modifier.size(16.dp))
-            }
-        }
+        if (state.flipbook.display.mode == FrameMode.ALL) label(stringResource(Res.string.draft_mode))
+        else FrameIndicator(state, onFrameDisplay)
         ActionIcon(Icons.Rounded.Remove, stringResource(Res.string.zoom_out)) { execute(Command.ZoomOut) }
         label("${(view.scale * 100).roundToInt()}%")
         ActionIcon(Icons.Rounded.Add, stringResource(Res.string.zoom_in)) { execute(Command.ZoomIn) }
@@ -146,5 +143,47 @@ private fun StudioStatus(
             execute(Command.Mirror)
         }
         ActionIcon(Icons.Rounded.Keyboard, stringResource(Res.string.shortcuts)) { execute(Command.Shortcuts) }
+    }
+}
+
+// Do not resize or refit the canvas when a tool, layer lock or frame preview changes.
+@Composable
+private fun BoxScope.CanvasOptions(state: StudioState, onFrameDisplay: (FrameDisplay) -> Unit) {
+    val unavailable = state.document.current != null && !state.document.editable
+    val frame = state.flipbook.display.mode != FrameMode.ALL
+    if (!unavailable && !frame && !state.tool.gradient && state.tool != StudioTool.Liquify) return
+    Row(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+            .background(RevoTheme.colors.panelHi, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ToolOptions(state)
+        if (unavailable) {
+            Text(stringResource(Res.string.layer_not_editable), color = RevoTheme.colors.subText, fontSize = 12.sp)
+        }
+        if (frame) FrameIndicator(state, onFrameDisplay)
+    }
+}
+
+@Composable
+private fun ToolOptions(state: StudioState) {
+    if (state.tool == StudioTool.Liquify) LiquifySettingsButton(state)
+    if (state.tool.gradient) {
+        ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.gradients_title), !state.busy) {
+            state.editingGradient = true
+        }
+    }
+}
+
+@Composable
+private fun FrameIndicator(state: StudioState, onFrameDisplay: (FrameDisplay) -> Unit) {
+    val display = state.flipbook.display
+    val title = if (display.mode == FrameMode.ONION) Res.string.onion else Res.string.frame_current
+    RevoTextButton(
+        { onFrameDisplay(display.copy(mode = FrameMode.ALL)) }, Modifier.height(30.dp),
+        enabled = !state.busy, primary = true,
+    ) {
+        Text(stringResource(title), fontSize = 12.sp)
+        Icon(Icons.Rounded.Close, stringResource(Res.string.frame_all), Modifier.size(16.dp))
     }
 }

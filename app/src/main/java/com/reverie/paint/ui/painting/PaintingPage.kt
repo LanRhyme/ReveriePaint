@@ -112,6 +112,7 @@ import com.reverie.paint.model.CanvasOrientation
 import com.reverie.paint.model.InfiniteTileWindow
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
+import com.reverie.paint.model.workspace.FloatingRailSlots
 import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
@@ -1467,52 +1468,13 @@ fun PaintingPage(
                     val toolPos = config.toolRailPosition
                     val sliderPos = config.sliderRailPosition
 
-                    val floatingScale = config.scale * 1.13f
+                    val floatingScale = config.effectiveScale
                     val floatingDensity = androidx.compose.ui.unit.Density(
                         density = currentDensity.density * floatingScale,
                         fontScale = currentDensity.fontScale * floatingScale,
                     )
 
-                    // Helper to detect if a panel occupies a corner
-                    // Corners: TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT
-                    // A panel occupies a corner if:
-                    // TOP+START -> TOP_LEFT; TOP+END -> TOP_RIGHT
-                    // BOTTOM+START -> BOTTOM_LEFT; BOTTOM+END -> BOTTOM_RIGHT
-                    // LEFT+START -> TOP_LEFT; LEFT+END -> BOTTOM_LEFT
-                    // RIGHT+START -> TOP_RIGHT; RIGHT+END -> BOTTOM_RIGHT
-                    fun getPanelCorner(pos: com.reverie.paint.model.PanelPosition): String? {
-                        return when (pos.edge) {
-                            com.reverie.paint.model.PanelEdge.TOP -> when (pos.alignment) {
-                                com.reverie.paint.model.PanelAlignment.START -> "TOP_LEFT"
-                                com.reverie.paint.model.PanelAlignment.END -> "TOP_RIGHT"
-                                com.reverie.paint.model.PanelAlignment.CENTER -> null
-                            }
-                            com.reverie.paint.model.PanelEdge.BOTTOM -> when (pos.alignment) {
-                                com.reverie.paint.model.PanelAlignment.START -> "BOTTOM_LEFT"
-                                com.reverie.paint.model.PanelAlignment.END -> "BOTTOM_RIGHT"
-                                com.reverie.paint.model.PanelAlignment.CENTER -> null
-                            }
-                            com.reverie.paint.model.PanelEdge.LEFT -> when (pos.alignment) {
-                                com.reverie.paint.model.PanelAlignment.START -> "TOP_LEFT"
-                                com.reverie.paint.model.PanelAlignment.END -> "BOTTOM_LEFT"
-                                com.reverie.paint.model.PanelAlignment.CENTER -> null
-                            }
-                            com.reverie.paint.model.PanelEdge.RIGHT -> when (pos.alignment) {
-                                com.reverie.paint.model.PanelAlignment.START -> "TOP_RIGHT"
-                                com.reverie.paint.model.PanelAlignment.END -> "BOTTOM_RIGHT"
-                                com.reverie.paint.model.PanelAlignment.CENTER -> null
-                            }
-                        }
-                    }
-
-                    val allPanels = listOf(
-                        "TOPBAR" to topPos,
-                        "TOOLRAIL" to toolPos,
-                        "SLIDERRAIL" to sliderPos,
-                    )
-
-                    // Group panels by PanelPosition to prevent overlapping if assigned to identical slot
-                    val positionGroups = allPanels.groupBy({ it.second }, { it.first })
+                    val slots = remember(config) { FloatingRailSlots(config) }
 
                     fun resolveFloatingModifier(
                         panelId: String,
@@ -1520,25 +1482,8 @@ fun PaintingPage(
                     ): Modifier {
                         val edge = pos.edge
                         val align = pos.alignment
-                        val sharingPanels = (positionGroups[pos] ?: listOf(panelId)).sortedBy { id ->
-                            val idx = config.panelOrder.indexOf(id)
-                            if (idx < 0) 99 else idx
-                        }
-                        val layerIdx = sharingPanels.indexOf(panelId).coerceAtLeast(0)
-                        val parallelInwardOffset = if (edge.isHorizontal) (layerIdx * 46).dp else (layerIdx * 48).dp
-
-                        // Perpendicular corner avoidance:
-                        // Vertical panels stay against the edge.
-                        // Horizontal panels (like top/bottom bars) yield and shift horizontally inwards (away from the corner along the screen edge)
-                        // by 36dp (vertical panel width) + 8dp spacing = 44dp, so they don't get pushed into the canvas or overlap vertically!
-                        val myCorner = getPanelCorner(pos)
-                        val hasPerpendicularNeighborInCorner = if (myCorner != null && edge.isHorizontal) {
-                            allPanels.any { (otherId, otherPos) ->
-                                otherId != panelId && otherPos.edge.isVertical && getPanelCorner(otherPos) == myCorner
-                            }
-                        } else false
-
-                        val cornerInwardShift = if (hasPerpendicularNeighborInCorner) 44.dp else 0.dp
+                        val parallelInwardOffset = slots.inwardOffset(panelId).dp
+                        val cornerInwardShift = slots.cornerOffset(pos).dp
 
                         val baseAlignment = when (edge) {
                             com.reverie.paint.model.PanelEdge.TOP -> {
@@ -1692,20 +1637,9 @@ fun PaintingPage(
                         },
                     )
 
-                    val toolLayer = (positionGroups[toolPos] ?: listOf("TOOLRAIL")).sortedBy { id ->
-                        val idx = config.panelOrder.indexOf(id)
-                        if (idx < 0) 99 else idx
-                    }.indexOf("TOOLRAIL").coerceAtLeast(0)
-
-                    val sliderLayer = (positionGroups[sliderPos] ?: listOf("SLIDERRAIL")).sortedBy { id ->
-                        val idx = config.panelOrder.indexOf(id)
-                        if (idx < 0) 99 else idx
-                    }.indexOf("SLIDERRAIL").coerceAtLeast(0)
-
-                    val topLayer = (positionGroups[topPos] ?: listOf("TOPBAR")).sortedBy { id ->
-                        val idx = config.panelOrder.indexOf(id)
-                        if (idx < 0) 99 else idx
-                    }.indexOf("TOPBAR").coerceAtLeast(0)
+                    val toolLayer = slots.layer("TOOLRAIL")
+                    val sliderLayer = slots.layer("SLIDERRAIL")
+                    val topLayer = slots.layer("TOPBAR")
 
                     val sharesEdgeWithSlider = toolPos.edge == sliderPos.edge && toolLayer == sliderLayer
                     val sharesEdgeWithTopBar = toolPos.edge == topPos.edge && toolLayer == topLayer
@@ -2066,7 +2000,7 @@ fun PaintingPage(
                 ).filter { it.edge == com.reverie.paint.model.PanelEdge.TOP && it.alignment == com.reverie.paint.model.PanelAlignment.CENTER }
                 if (topCenterPanels.isNotEmpty()) {
                     val margin = vm.floatingUiConfig.marginDp.dp
-                    val floatingScale = vm.floatingUiConfig.scale * 1.13f
+                    val floatingScale = vm.floatingUiConfig.effectiveScale
                     // 悬浮栏缩放后实际高度约 36dp * floatingScale + 堆叠位移 (每栏 48dp * floatingScale) + 20dp 呼吸间隙
                     val panelHeight = 36.dp * floatingScale
                     val stackOffset = ((topCenterPanels.size - 1) * 48).dp * floatingScale
@@ -2671,7 +2605,7 @@ fun PaintingPage(
         val isTimelineFloating = vm.floatingUiConfig.enabled
         val animTimelineModifier = if (isTimelineFloating) {
             val baseMargin = vm.floatingUiConfig.marginDp.dp
-            val scale = vm.floatingUiConfig.scale * 1.13f
+            val scale = vm.floatingUiConfig.effectiveScale
             val railWidth = 36.dp * scale
 
             val hasLeftPanel = listOf(

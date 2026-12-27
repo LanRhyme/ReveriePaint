@@ -54,7 +54,9 @@
 3. 移动时使用 `update` 取得候选布局与高亮区域，移出吸附区时用 `Move.travel` 绘制浮动预览，Shift 对应 `floatOnly`
 4. 抬起时将最终坐标传给 `drop`，只在此时提交结果并持久化，取消、窗口失焦或布局被外部更新时丢弃本次拖拽
 
-[桌面宿主](DESKTOP.md) 已接入窗口、输入、持久化与 C++ 光栅后端。`DockWorkspace` 根据可用高度为自动布局的工具栏折行，手动调整过的比例不变。画布区域是 `DockGeometry.viewport.tabBody`，不含标题栏。`StudioCanvas` 接收局部物理像素，按共享视口逆变换落笔。Android 在原宿主中继续处理前缓冲与遮挡，两端共用标签、分隔、缩放控件和快捷面板布局
+[桌面宿主](DESKTOP.md) 默认使用专业工作区。齿轮菜单中的“工作区布局”也能切换到贴边和自由悬浮。三种模式复用同一画布与面板内容。切换到贴边或悬浮时，`DockWorkspace` 只显示画布，`PaintingRails` 根据共享的 `paintingBars` 结果放置栏位，临时面板不写入专业工作区布局。
+
+`DockWorkspace` 根据可用高度为自动布局的工具栏折行，手动调整过的比例不变。画布区域是 `DockGeometry.viewport.tabBody`，不含标题栏。`StudioCanvas` 接收局部物理像素，按共享视口逆变换落笔。Android 在原宿主中继续处理前缓冲与遮挡，两端共用标签、分隔、缩放控件和快捷面板布局
 
 ## 回归检查
 

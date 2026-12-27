@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package com.reverie.paint.ui.painting.panels
+package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 
 /** The same buttons (including plugins and More) flow across the narrow dimension first. */
 @Composable
-internal fun ToolButtonStrip(
+fun ToolButtonStrip(
     modifier: Modifier,
     horizontal: Boolean,
     lanes: Int,

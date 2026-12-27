@@ -65,7 +65,7 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                 }
                 QuickEditor(state, DockItem.LAYERS, Icons.Rounded.Layers,
                     stringResource(Res.string.quick_open_layers)) {
-                    StudioLayers(state, { onCommand(Command.AddLayer) }, onLayerEdit)
+                    StudioLayers(state, onCommand, onLayerEdit)
                 }
             }
             if (document.layers.isEmpty()) {

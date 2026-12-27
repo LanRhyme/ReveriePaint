@@ -90,6 +90,12 @@ internal class DesktopController(
 
     fun key(event: KeyEvent): Boolean {
         if (blocked) return false
+        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing && !state.editingText) {
+            state.overlay?.let {
+                state.showPanel(it, false)
+                return true
+            }
+        }
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
             windowState.placement == WindowPlacement.Fullscreen && !session.drawing
         ) {
@@ -151,7 +157,7 @@ internal class DesktopController(
                 }
             }
             Command.Layouts -> modal = Modal.Layouts
-            Command.ResetLayout -> state.workspace = Workspace.default()
+            Command.ResetLayout -> state.resetLayout()
             Command.Shortcuts -> modal = Modal.Shortcuts
             else -> session.command(command)
         }
@@ -316,8 +322,8 @@ internal class DesktopController(
 
     private fun showOverview(navigate: Boolean) {
         state.showNavigator = navigate
-        state.workspace = state.workspace.focus(DockItem.REFERENCE)
-        if (!state.workspace.visible(DockItem.REFERENCE)) modal = Modal.Reference
+        state.showPanel(DockItem.REFERENCE)
+        if (!state.panelVisible(DockItem.REFERENCE)) modal = Modal.Reference
     }
 
     private fun loadReference(file: File) {

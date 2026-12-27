@@ -45,6 +45,7 @@ fun DockWorkspace(
     modifier: Modifier = Modifier,
     toolCount: Int = 6,
     cursors: DockCursors = DockCursors(),
+    canvasOnly: Boolean = false,
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) {
     val latestChange by rememberUpdatedState(onWorkspaceChange)
@@ -54,9 +55,10 @@ fun DockWorkspace(
         modifier.fillMaxSize().clipToBounds().background(RevoTheme.colors.bg),
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
-        val geometry = remember(workspace, maxWidth, maxHeight, toolCount) {
+        val layout = if (canvasOnly) remember { Workspace(DockItem.CANVAS.single(), locked = true) } else workspace
+        val geometry = remember(layout, maxWidth, maxHeight, toolCount) {
             DockGeometry(
-                workspace, maxWidth.value, maxHeight.value, rails = RailMetrics(toolCount, wrapTools = true),
+                layout, maxWidth.value, maxHeight.value, rails = RailMetrics(toolCount, wrapTools = true),
             )
         }
         val input = remember(geometry, scale, focused, cursors) {
@@ -68,7 +70,7 @@ fun DockWorkspace(
                 .onPreviewKeyEvent(input::onKey).focusRequester(input.focus).focusable(),
             contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
-            DockSurface(input, label, content)
+            DockSurface(input, label, canvasOnly, content)
             DockOverlay(input, label)
         }
     }
@@ -92,6 +94,7 @@ private val panelFlow = RailFlow(vertical = false, lanes = 1)
 private fun DockSurface(
     input: DockInteraction,
     label: (DockItem) -> String,
+    canvasOnly: Boolean,
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) = with(input) {
     val colors = RevoTheme.colors
@@ -117,13 +120,15 @@ private fun DockSurface(
     // A single composition slot, independent of the order, floating status and active tab.
     val viewport = geometry.viewport
     val canvasVisible = workspace.visible(DockItem.CANVAS)
+    val bounds = if (canvasOnly) DockRect(0f, 0f, geometry.width, geometry.height) else viewport.tabBody
     Box(
-        Modifier.dockAt(viewport.tabBody, geometry.level(viewport.window), canvasVisible)
+        Modifier.dockAt(bounds, geometry.level(viewport.window), canvasVisible)
             .clipToBounds().panel(viewport.window),
     ) {
         content(DockItem.CANVAS, panelFlow)
     }
 
+    if (canvasOnly) return@with
     geometry.cells.forEach { cell ->
         val (node, box, window) = cell
         val z = geometry.level(window)
@@ -149,7 +154,9 @@ private fun DockSurface(
                 if (node.active != DockItem.CANVAS) key("panel", node.active) {
                     Box(
                         Modifier.dockAt(cell.tabBody, z).clipToBounds().background(colors.panel).panel(window),
-                    ) { content(node.active, panelFlow) }
+                    ) {
+                        DockPanelDensity(node.active, cell.tabBody) { content(node.active, panelFlow) }
+                    }
                 }
             }
         }

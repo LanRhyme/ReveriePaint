@@ -1,0 +1,32 @@
+<resources>
+    <string name="style_attached">Attached</string>
+    <string name="style_floating">Free floating</string>
+    <string name="style_studio">Studio</string>
+    <string name="style_attached_hint">Tools and sliders fixed at the edge</string>
+    <string name="style_floating_hint">Position each floating bar</string>
+    <string name="style_studio_hint">Dock panels and group tabs</string>
+    <string name="style_status">Show desktop status bar</string>
+    <string name="style_margin">Edge margin</string>
+    <string name="style_zoom">Bar scale</string>
+    <string name="style_top">Top</string>
+    <string name="style_bottom">Bottom</string>
+    <string name="style_left">Left</string>
+    <string name="style_right">Right</string>
+    <string name="style_middle">Center</string>
+    <string name="style_restore">Restore defaults</string>
+    <string name="style_tools">More tools</string>
+    <string name="style_color_wheel">Color wheel</string>
+    <string name="style_color_square">Square</string>
+    <string name="style_harmony">Harmony</string>
+    <string name="style_sliders">Sliders</string>
+    <string name="style_palette">Palettes</string>
+    <string name="style_hue">Hue</string>
+    <string name="style_saturation">Saturation</string>
+    <string name="style_value">Value</string>
+    <string name="style_layer_options">Layer options</string>
+    <string name="style_layer_opacity">Layer opacity</string>
+    <string name="style_blend">Blend mode</string>
+    <string name="style_recent">Recent colors</string>
+    <string name="style_clear">Clear</string>
+    <string name="style_add_color">+Save</string>
+</resources>

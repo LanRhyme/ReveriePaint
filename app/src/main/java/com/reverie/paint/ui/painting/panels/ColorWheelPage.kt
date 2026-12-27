@@ -15,8 +15,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -25,15 +23,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.reverie.paint.studio.PaintingColorWheel
+import com.reverie.paint.studio.PaintingHsvSliders
+import com.reverie.paint.model.squircularForward
+import com.reverie.paint.model.squircularInverse
+import com.reverie.paint.model.triangleBarycentricToSv
+import com.reverie.paint.model.triangleSvToBarycentric
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -281,47 +281,11 @@ fun WheelColorPage(
             }
         }
 
-        // 2. Compact HSV Sliders
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            CompactHsvSlider(
-                label = "H",
-                value = hue,
-                max = 360f,
-                colors = RainbowHueColors,
-                onInteractionStart = onInteractionStart,
-                onInteractionEnd = onInteractionEnd,
-                onValueChange = onHue,
-                unitSuffix = "°"
-            )
-            CompactHsvSlider(
-                label = "S",
-                value = sat * 100f,
-                max = 100f,
-                colors = listOf(
-                    Color(hsvModelToRgb(hue, 0f, valB, effectiveColorModel)),
-                    Color(hsvModelToRgb(hue, 1f, valB, effectiveColorModel))
-                ),
-                onInteractionStart = onInteractionStart,
-                onInteractionEnd = onInteractionEnd,
-                onValueChange = { onSat(it / 100f) },
-                unitSuffix = "%"
-            )
-            CompactHsvSlider(
-                label = "V",
-                value = valB * 100f,
-                max = 100f,
-                colors = listOf(
-                    Color(hsvModelToRgb(hue, sat, 0f, effectiveColorModel)),
-                    Color(hsvModelToRgb(hue, sat, 1f, effectiveColorModel))
-                ),
-                onInteractionStart = onInteractionStart,
-                onInteractionEnd = onInteractionEnd,
-                onValueChange = { onVal(it / 100f) },
-                unitSuffix = "%"
-            )
+        PaintingHsvSliders(
+            hue, sat, valB, onHue, onSat, onVal, onInteractionStart, onInteractionEnd,
+            resolve = { s, v -> Color(hsvModelToRgb(hue, s, v, effectiveColorModel)) },
+        ) { label, value, max, suffix, commit, dismiss ->
+            NumericValueInputDialog(label, value, 0f, max, suffix, commit, dismiss)
         }
 
         // 3. Bottom Quick Swatches (Recent Colors / Default Palette Switcher)
@@ -353,8 +317,40 @@ internal fun WheelPickerCanvas(
     onInteractionStart: () -> Unit,
     onInteractionEnd: () -> Unit,
 ) {
-    val plane = remember { SvPlane() }
-    val spectrum = remember { Brush.sweepGradient(RainbowHueColors) }
+    var isDraggingInner by remember { mutableStateOf(false) }
+    val compareProgress by animateFloatAsState(
+        targetValue = if (compareEnabled && isDraggingInner) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+        label = "wheelCompareProgress",
+    )
+    val previousColor = remember(previousColorHex) {
+        parseColorHexOrDefault(previousColorHex)
+    }
+
+    val alternate = if (shape == "SQUARE" && colorModel == "hsv") null
+        else alternateWheelRenderer(shape, colorModel, hue, sat, valB)
+    PaintingColorWheel(
+        hue, sat, valB, onHue, onSatVal, onInteractionStart, onInteractionEnd,
+        shape, colorModel, { isDraggingInner = it }, alternate,
+    ) { selX, selY ->
+        if (compareProgress > 0.01f) {
+            val liveColor = Color(hsvModelToRgb(hue, sat, valB, colorModel))
+            drawColorCompareBubble(
+                reticleX = selX,
+                reticleY = selY,
+                currentColor = liveColor,
+                previousColor = previousColor,
+                progress = compareProgress,
+                topOverflowAllowancePx = topOverflowAllowanceDp.toPx(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun alternateWheelRenderer(
+    shape: String, colorModel: String, hue: Float, sat: Float, valB: Float,
+): DrawScope.(Float) -> Offset {
     val bmpRes = 192
     var cachedShapeBmp by remember { mutableStateOf<Bitmap?>(null) }
     var shapeShader by remember { mutableStateOf<BitmapShader?>(null) }
@@ -369,317 +365,121 @@ internal fun WheelPickerCanvas(
     val shaderMatrix = remember { Matrix() }
     val trianglePath = remember { android.graphics.Path() }
 
-    // Tap tracking for double-tap snap
-    var lastTapTime by remember { mutableLongStateOf(0L) }
-    var lastTapOffset by remember { mutableStateOf(Offset.Zero) }
-    var isDraggingInner by remember { mutableStateOf(false) }
-
-    val compareProgress by animateFloatAsState(
-        targetValue = if (compareEnabled && isDraggingInner) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
-        label = "wheelCompareProgress",
-    )
-    val previousColor = remember(previousColorHex) {
-        parseColorHexOrDefault(previousColorHex)
-    }
-
-    val currentOnHue by rememberUpdatedState(onHue)
-    val currentOnSatVal by rememberUpdatedState(onSatVal)
-    val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
-    val currentOnInteractionEnd by rememberUpdatedState(onInteractionEnd)
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(shape, colorModel) {
-                awaitEachGesture {
-                    val down = awaitFirstDown().also { it.consume() }
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val ringSize = minOf(size.width, size.height).toFloat()
-                    val strokeWidth = 16.dp.toPx()
-                    val R = (ringSize - strokeWidth) / 2f
-                    val innerR = R - strokeWidth / 2f - 4.dp.toPx()
-
-                    if (innerR <= 0f) return@awaitEachGesture
-                    currentOnInteractionStart()
-
-                    val dx = down.position.x - cx
-                    val dy = down.position.y - cy
-                    val dist = sqrt(dx * dx + dy * dy)
-                    val isRing = dist >= R - strokeWidth / 2f
-                    // 外圈色相环保持现有纯圆环指示，仅拖动内圈 SV 色域时浮现新旧对比气泡
-                    isDraggingInner = !isRing
-
-                    val now = System.currentTimeMillis()
-                    val tapDist = (down.position - lastTapOffset).getDistance()
-                    val isDoubleTap = (now - lastTapTime < 320) && (tapDist < 40.dp.toPx())
-
-                    fun updatePos(pos: Offset, snapIfDoubleTap: Boolean) {
-                        val x = pos.x
-                        val y = pos.y
-                        if (isRing) {
-                            val px = x - cx
-                            val py = y - cy
-                            val rawAngle = (atan2(py, px) * 180 / Math.PI).toFloat()
-                            val h = (rawAngle - 180f + 360f) % 360f
-                            if (snapIfDoubleTap) {
-                                // Snap to nearest 60° primary hue (0, 60, 120, 180, 240, 300)
-                                val snapped = ((round(h / 60f) * 60f) % 360f + 360f) % 360f
-                                currentOnHue(snapped)
-                            } else {
-                                currentOnHue(h)
-                            }
-                        } else {
-                            when (shape) {
-                                "TRIANGLE" -> {
-                                    val x0 = x - (cx - innerR / 2f)
-                                    val y0 = y - cy
-                                    val W = 1.5f * innerR
-                                    val H = innerR * sqrt(3f) / 2f
-                                    val wC = x0 / W
-                                    val wA = (1f - x0 / W - y0 / H) / 2f
-                                    val wB = (1f - x0 / W + y0 / H) / 2f
-
-                                    val (s, v) = triangleBarycentricToSv(wC, wA, wB)
-                                    if (snapIfDoubleTap) {
-                                        val (cwC, cwA, cwB) = triangleSvToBarycentric(s, v)
-                                        when {
-                                            cwA >= 0.65f -> currentOnSatVal(0f, 1f)
-                                            cwC >= 0.65f -> currentOnSatVal(1f, 1f)
-                                            cwB >= 0.65f -> currentOnSatVal(0f, 0f)
-                                            else -> currentOnSatVal(s, v)
-                                        }
-                                    } else {
-                                        currentOnSatVal(s, v)
-                                    }
-                                }
-                                "CIRCLE" -> {
-                                    val cdx = x - cx
-                                    val cdy = y - cy
-                                    val (s, v) = squircularInverse(cdx / innerR, cdy / innerR)
-                                    if (snapIfDoubleTap) {
-                                        when {
-                                            s <= 0.28f && v >= 0.72f -> currentOnSatVal(0f, 1f)
-                                            s >= 0.72f && v >= 0.72f -> currentOnSatVal(1f, 1f)
-                                            v <= 0.22f -> currentOnSatVal(s, 0f)
-                                            else -> currentOnSatVal(s, v)
-                                        }
-                                    } else {
-                                        currentOnSatVal(s, v)
-                                    }
-                                }
-                                else -> { // "SQUARE"
-                                    val side = 2f * innerR / sqrt(2f)
-                                    val left = cx - side / 2f
-                                    val top = cy - side / 2f
-                                    val s = ((x - left) / side).coerceIn(0f, 1f)
-                                    val v = (1f - (y - top) / side).coerceIn(0f, 1f)
-
-                                    if (snapIfDoubleTap) {
-                                        when {
-                                            s <= 0.28f && v >= 0.72f -> currentOnSatVal(0f, 1f)
-                                            s >= 0.72f && v >= 0.72f -> currentOnSatVal(1f, 1f)
-                                            v <= 0.22f -> currentOnSatVal(s, 0f)
-                                            else -> currentOnSatVal(s, v)
-                                        }
-                                    } else {
-                                        currentOnSatVal(s, v)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    try {
-                        if (isDoubleTap) {
-                            updatePos(down.position, snapIfDoubleTap = true)
-                            lastTapTime = 0L
-                        } else {
-                            lastTapTime = now
-                            lastTapOffset = down.position
-                            updatePos(down.position, snapIfDoubleTap = false)
-                        }
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: break
-                            if (!change.pressed) break
-                            updatePos(change.position, snapIfDoubleTap = false)
-                            change.consume()
-                        }
-                    } finally {
-                        isDraggingInner = false
-                        currentOnInteractionEnd()
-                    }
-                }
-            }
-    ) {
+    return { innerR ->
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val ringSize = size.minDimension
-        val strokeWidth = 16.dp.toPx()
-        val R = (ringSize - strokeWidth) / 2f
-        val innerR = R - strokeWidth / 2f - 4.dp.toPx()
-
-        if (innerR <= 0f) return@Canvas
-
-        // 1. Hue Ring Sweep Gradient
-        rotate(180f, pivot = Offset(cx, cy)) {
-            drawCircle(
-                brush = spectrum,
-                radius = R,
-                center = Offset(cx, cy),
-                style = Stroke(width = strokeWidth)
-            )
+        val selX: Float
+        val selY: Float
+        // --- Reusable Bitmap Buffer for Triangle, Circle, and Non-HSV Models ---
+        val bmp = cachedShapeBmp ?: Bitmap.createBitmap(bmpRes, bmpRes, Bitmap.Config.ARGB_8888).also {
+            cachedShapeBmp = it
+            shapeShader = BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
 
-        // 2. Hue Ring Indicator
-        val angle = (hue + 180f) * Math.PI / 180f
-        val sx = cx + cos(angle).toFloat() * R
-        val sy = cy + sin(angle).toFloat() * R
-        drawCircle(Color.White, radius = 7.5.dp.toPx(), center = Offset(sx, sy), style = Stroke(2.5.dp.toPx()))
-
-        // 3. Inner SV Shape
-        var selX = cx
-        var selY = cy
-
-        if (shape == "SQUARE" && colorModel == "hsv") {
-            // --- GPU Hardware-Accelerated Zero-Allocation Shading for HSV Square ---
-            val side = 2f * innerR / sqrt(2f)
-            val left = cx - side / 2f
-            val top = cy - side / 2f
-            inset(left, top) { plane.draw(this, hue) }
-
-            selX = left + sat * side
-            selY = top + (1f - valB) * side
-        } else {
-            // --- Reusable Bitmap Buffer for Triangle, Circle, and Non-HSV Models ---
-            val bmp = cachedShapeBmp ?: Bitmap.createBitmap(bmpRes, bmpRes, Bitmap.Config.ARGB_8888).also {
-                cachedShapeBmp = it
-                shapeShader = BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            }
-
-            if (abs(lastHueForBmp - hue) > 0.8f || lastShapeForBmp != shape || lastModelForBmp != colorModel) {
-                when (shape) {
-                    "TRIANGLE" -> {
-                        val r = bmpRes / 2f
-                        val H = r * sqrt(3f) / 2f
-                        val W = 1.5f * r
-                        val left = r - r / 2f
-                        for (y in 0 until bmpRes) {
-                            val y0 = (y + 0.5f) - r
-                            for (x in 0 until bmpRes) {
-                                val x0 = (x + 0.5f) - left
-                                val wC = x0 / W
-                                val wA = (1f - x0 / W - y0 / H) / 2f
-                                val wB = (1f - x0 / W + y0 / H) / 2f
-                                val (s, v) = triangleBarycentricToSv(wC, wA, wB)
-                                shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, s, v, "hsv")
-                            }
-                        }
-                    }
-                    "CIRCLE" -> {
-                        val rRadius = bmpRes / 2f
-                        for (y in 0 until bmpRes) {
-                            val dy = (y + 0.5f) - rRadius
-                            for (x in 0 until bmpRes) {
-                                val dx = (x + 0.5f) - rRadius
-                                val (s, v) = squircularInverse(dx / rRadius, dy / rRadius)
-                                shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, s, v, "hsv")
-                            }
-                        }
-                    }
-                    else -> { // "SQUARE"
-                        for (y in 0 until bmpRes) {
-                            val vy = 1f - (y / (bmpRes - 1f))
-                            for (x in 0 until bmpRes) {
-                                val sx = x / (bmpRes - 1f)
-                                shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, sx, vy, colorModel)
-                            }
-                        }
-                    }
-                }
-                bmp.setPixels(shapePixelBuffer, 0, bmpRes, 0, 0, bmpRes, bmpRes)
-                lastHueForBmp = hue
-                lastShapeForBmp = shape
-                lastModelForBmp = colorModel
-            }
-
+        if (abs(lastHueForBmp - hue) > 0.8f || lastShapeForBmp != shape || lastModelForBmp != colorModel) {
             when (shape) {
                 "TRIANGLE" -> {
-                    val H = innerR * sqrt(3f) / 2f
-                    val W = 1.5f * innerR
-                    drawIntoCanvas { canvas ->
-                        val shader = shapeShader ?: return@drawIntoCanvas
-                        shaderMatrix.reset()
-                        shaderMatrix.setScale((innerR * 2f) / bmpRes, (innerR * 2f) / bmpRes)
-                        shaderMatrix.postTranslate(cx - innerR, cy - innerR)
-                        shader.setLocalMatrix(shaderMatrix)
-                        shapePaint.shader = shader
-
-                        trianglePath.reset()
-                        trianglePath.moveTo(cx - innerR / 2f, cy - H)
-                        trianglePath.lineTo(cx - innerR / 2f, cy + H)
-                        trianglePath.lineTo(cx + innerR, cy)
-                        trianglePath.close()
-                        canvas.nativeCanvas.drawPath(trianglePath, shapePaint)
+                    val r = bmpRes / 2f
+                    val H = r * sqrt(3f) / 2f
+                    val W = 1.5f * r
+                    val left = r - r / 2f
+                    for (y in 0 until bmpRes) {
+                        val y0 = (y + 0.5f) - r
+                        for (x in 0 until bmpRes) {
+                            val x0 = (x + 0.5f) - left
+                            val wC = x0 / W
+                            val wA = (1f - x0 / W - y0 / H) / 2f
+                            val wB = (1f - x0 / W + y0 / H) / 2f
+                            val (s, v) = triangleBarycentricToSv(wC, wA, wB)
+                            shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, s, v, "hsv")
+                        }
                     }
-                    val (wC, wA, wB) = triangleSvToBarycentric(sat, valB)
-                    val x0 = wC * W
-                    val y0 = (wB - wA) * H
-                    selX = cx - innerR / 2f + x0
-                    selY = cy + y0
                 }
                 "CIRCLE" -> {
-                    drawIntoCanvas { canvas ->
-                        val shader = shapeShader ?: return@drawIntoCanvas
-                        shaderMatrix.reset()
-                        shaderMatrix.setScale((innerR * 2f) / bmpRes, (innerR * 2f) / bmpRes)
-                        shaderMatrix.postTranslate(cx - innerR, cy - innerR)
-                        shader.setLocalMatrix(shaderMatrix)
-                        shapePaint.shader = shader
-                        canvas.nativeCanvas.drawCircle(cx, cy, innerR, shapePaint)
+                    val rRadius = bmpRes / 2f
+                    for (y in 0 until bmpRes) {
+                        val dy = (y + 0.5f) - rRadius
+                        for (x in 0 until bmpRes) {
+                            val dx = (x + 0.5f) - rRadius
+                            val (s, v) = squircularInverse(dx / rRadius, dy / rRadius)
+                            shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, s, v, "hsv")
+                        }
                     }
-                    val (nx, ny) = squircularForward(sat, valB)
-                    selX = cx + nx * innerR
-                    selY = cy + ny * innerR
                 }
                 else -> { // "SQUARE"
-                    val side = 2f * innerR / sqrt(2f)
-                    val left = cx - side / 2f
-                    val top = cy - side / 2f
-
-                    drawIntoCanvas { canvas ->
-                        val shader = shapeShader ?: return@drawIntoCanvas
-                        shaderMatrix.reset()
-                        shaderMatrix.setScale(side / bmpRes, side / bmpRes)
-                        shaderMatrix.postTranslate(left, top)
-                        shader.setLocalMatrix(shaderMatrix)
-                        shapePaint.shader = shader
-                        canvas.nativeCanvas.drawRect(left, top, left + side, top + side, shapePaint)
+                    for (y in 0 until bmpRes) {
+                        val vy = 1f - (y / (bmpRes - 1f))
+                        for (x in 0 until bmpRes) {
+                            val sx = x / (bmpRes - 1f)
+                            shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, sx, vy, colorModel)
+                        }
                     }
-
-                    selX = left + sat * side
-                    selY = top + (1f - valB) * side
                 }
             }
+            bmp.setPixels(shapePixelBuffer, 0, bmpRes, 0, 0, bmpRes, bmpRes)
+            lastHueForBmp = hue
+            lastShapeForBmp = shape
+            lastModelForBmp = colorModel
         }
 
-        // Inner Reticle
-        drawCircle(Color.White, radius = 6.5.dp.toPx(), center = Offset(selX, selY), style = Stroke(2.2.dp.toPx()))
-        drawCircle(Color.Black.copy(alpha = 0.65f), radius = 4.5.dp.toPx(), center = Offset(selX, selY), style = Stroke(1.dp.toPx()))
+        when (shape) {
+            "TRIANGLE" -> {
+                val H = innerR * sqrt(3f) / 2f
+                val W = 1.5f * innerR
+                drawIntoCanvas { canvas ->
+                    val shader = shapeShader ?: return@drawIntoCanvas
+                    shaderMatrix.reset()
+                    shaderMatrix.setScale((innerR * 2f) / bmpRes, (innerR * 2f) / bmpRes)
+                    shaderMatrix.postTranslate(cx - innerR, cy - innerR)
+                    shader.setLocalMatrix(shaderMatrix)
+                    shapePaint.shader = shader
 
-        if (compareProgress > 0.01f) {
-            val liveColor = Color(hsvModelToRgb(hue, sat, valB, colorModel))
-            drawColorCompareBubble(
-                reticleX = selX,
-                reticleY = selY,
-                currentColor = liveColor,
-                previousColor = previousColor,
-                progress = compareProgress,
-                topOverflowAllowancePx = topOverflowAllowanceDp.toPx(),
-            )
+                    trianglePath.reset()
+                    trianglePath.moveTo(cx - innerR / 2f, cy - H)
+                    trianglePath.lineTo(cx - innerR / 2f, cy + H)
+                    trianglePath.lineTo(cx + innerR, cy)
+                    trianglePath.close()
+                    canvas.nativeCanvas.drawPath(trianglePath, shapePaint)
+                }
+                val (wC, wA, wB) = triangleSvToBarycentric(sat, valB)
+                val x0 = wC * W
+                val y0 = (wB - wA) * H
+                selX = cx - innerR / 2f + x0
+                selY = cy + y0
+            }
+            "CIRCLE" -> {
+                drawIntoCanvas { canvas ->
+                    val shader = shapeShader ?: return@drawIntoCanvas
+                    shaderMatrix.reset()
+                    shaderMatrix.setScale((innerR * 2f) / bmpRes, (innerR * 2f) / bmpRes)
+                    shaderMatrix.postTranslate(cx - innerR, cy - innerR)
+                    shader.setLocalMatrix(shaderMatrix)
+                    shapePaint.shader = shader
+                    canvas.nativeCanvas.drawCircle(cx, cy, innerR, shapePaint)
+                }
+                val (nx, ny) = squircularForward(sat, valB)
+                selX = cx + nx * innerR
+                selY = cy + ny * innerR
+            }
+            else -> { // "SQUARE"
+                val side = 2f * innerR / sqrt(2f)
+                val left = cx - side / 2f
+                val top = cy - side / 2f
+
+                drawIntoCanvas { canvas ->
+                    val shader = shapeShader ?: return@drawIntoCanvas
+                    shaderMatrix.reset()
+                    shaderMatrix.setScale(side / bmpRes, side / bmpRes)
+                    shaderMatrix.postTranslate(left, top)
+                    shader.setLocalMatrix(shaderMatrix)
+                    shapePaint.shader = shader
+                    canvas.nativeCanvas.drawRect(left, top, left + side, top + side, shapePaint)
+                }
+
+                selX = left + sat * side
+                selY = top + (1f - valB) * side
+            }
         }
+        Offset(selX, selY)
     }
 }

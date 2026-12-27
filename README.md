@@ -52,7 +52,7 @@ Android builds use the system zlib for project archives. Keep libz.so out of the
 
 ### Windows and Linux desktop preview
 
-The x64 desktop app uses Kotlin Multiplatform, Compose Multiplatform and RevoUI. Android and desktop share viewport transforms and docking in `:workspace-core`, project metadata, print units, active drawing time, stroke filters, OKLCH color and shortcut bindings in `:document-core`, and workspace controls in `:studio-ui`. The desktop host uses its own C++17 raster backend. Android continues to use Krita.
+The x64 desktop app uses Kotlin Multiplatform, Compose Multiplatform and RevoUI. Android and desktop share viewport transforms and docking in `:workspace-core`, project metadata, print units, active drawing time, stroke filters, OKLCH color and shortcut bindings in `:document-core`, and workspace, toolbar, color and layer controls in `:studio-ui`. The desktop app starts in Studio mode. Open the gear menu to switch to an attached or floating layout. The desktop host uses its own C++17 raster backend. Android continues to use Krita.
 
 With JDK 17, CMake 3.22+, Ninja and a C++17 compiler on your path, run the following from the repository root. On Windows use LLVM-MinGW and `gradlew.bat` in place of `./gradlew`.
 

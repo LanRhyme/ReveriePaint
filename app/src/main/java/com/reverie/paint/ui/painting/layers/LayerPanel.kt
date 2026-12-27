@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.studio.LayerPreviewGrid
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -27,7 +28,6 @@ import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -730,17 +730,7 @@ internal fun TopIcon(
 /** Light checkerboard: white background with faint light-gray grid lines. */
 @Composable
 internal fun LightCheckerboard(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        drawRect(Color(0xFFF5F3EF))
-        val cell = size.width / 4f
-        val line = Color(0xFFDCD8D0)
-        for (i in 0..4) {
-            val x = i * cell
-            drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-            val y = i * cell
-            drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-        }
-    }
+    LayerPreviewGrid(modifier)
 }
 
 @Composable

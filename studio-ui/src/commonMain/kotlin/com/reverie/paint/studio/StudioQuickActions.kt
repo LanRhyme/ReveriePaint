@@ -77,15 +77,16 @@ internal fun QuickEditor(
     icon: ImageVector,
     title: String,
     swatch: Color? = null,
+    selected: Boolean? = null,
     body: @Composable () -> Unit,
 ) {
     var popup by remember { mutableStateOf(false) }
     val open: () -> Unit = {
         val layout = state.workspace
-        if (layout.locked && item !in layout.items) popup = true
-        else state.workspace = layout.focus(item)
+        if (state.studio && layout.locked && item !in layout.items) popup = true
+        else state.openEditor(item)
     }
-    if (swatch == null) ActionIcon(icon, title, enabled = !state.busy, onClick = open)
+    if (swatch == null) ActionIcon(icon, title, enabled = !state.busy, selected = selected, onClick = open)
     else RevoColorDot(swatch, title, open, size = 32.dp)
     if (popup) {
         RevoDialogSurface({ popup = false }) {

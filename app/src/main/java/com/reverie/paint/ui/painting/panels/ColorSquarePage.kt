@@ -6,18 +6,14 @@ package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
+import com.reverie.paint.studio.PaintingColorSquare
+import com.reverie.paint.studio.PaintingHsvSliders
 
 /**
  * Tab 1: Square / HSB Color Page with:
@@ -43,9 +39,6 @@ fun SquareHsbColorPage(
     embedded: Boolean = false,
 ) {
     val plane = remember { SvPlane() }
-    // Tap tracking for double-tap snap
-    var lastTapTime by remember { mutableLongStateOf(0L) }
-    var lastTapOffset by remember { mutableStateOf(Offset.Zero) }
     var isDraggingSv by remember { mutableStateOf(false) }
 
     val compareProgress by animateFloatAsState(
@@ -67,95 +60,13 @@ fun SquareHsbColorPage(
                 .fillMaxWidth()
                 .then(if (embedded) Modifier.weight(1f) else Modifier.height(175.dp))
         ) {
-            val currentOnSatVal by rememberUpdatedState(onSatVal)
-            val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
-            val currentOnInteractionEnd by rememberUpdatedState(onInteractionEnd)
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(vm.colorModel) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown().also { it.consume() }
-                            if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
-                            isDraggingSv = true
-                            currentOnInteractionStart()
-
-                            val now = System.currentTimeMillis()
-                            val dist = (down.position - lastTapOffset).getDistance()
-                            val isDoubleTap = (now - lastTapTime < 320) && (dist < 48.dp.toPx())
-
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-
-                            try {
-                                if (isDoubleTap) {
-                                    val sNorm = (down.position.x / w).coerceIn(0f, 1f)
-                                    val vNorm = (1f - down.position.y / h).coerceIn(0f, 1f)
-
-                                    when {
-                                        // Top-left double tap: Snap to pure White (S=0, V=1)
-                                        sNorm <= 0.28f && vNorm >= 0.72f -> {
-                                            currentOnSatVal(0f, 1f)
-                                        }
-                                        // Top-right double tap: Snap to pure Vivid color (S=1, V=1)
-                                        sNorm >= 0.72f && vNorm >= 0.72f -> {
-                                            currentOnSatVal(1f, 1f)
-                                        }
-                                        // Bottom double tap: Snap to pure Black (V=0)
-                                        vNorm <= 0.22f -> {
-                                            currentOnSatVal(sNorm, 0f)
-                                        }
-                                        // Default fallback to tap position
-                                        else -> {
-                                            currentOnSatVal(sNorm, vNorm)
-                                        }
-                                    }
-                                    lastTapTime = 0L
-                                } else {
-                                    lastTapTime = now
-                                    lastTapOffset = down.position
-                                    val s = (down.position.x / w).coerceIn(0f, 1f)
-                                    val v = (1f - down.position.y / h).coerceIn(0f, 1f)
-                                    currentOnSatVal(s, v)
-                                }
-
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull() ?: break
-                                    if (!change.pressed) break
-                                    val s = (change.position.x / w).coerceIn(0f, 1f)
-                                    val v = (1f - change.position.y / h).coerceIn(0f, 1f)
-                                    currentOnSatVal(s, v)
-                                    change.consume()
-                                }
-                            } finally {
-                                isDraggingSv = false
-                                currentOnInteractionEnd()
-                            }
-                        }
-                    }
-            ) {
-                val w = size.width
-                val h = size.height
-                plane.draw(this, hue, vm.colorModel)
-
-                // Selector Reticle
-                val selX = sat * w
-                val selY = (1f - valB) * h
-                drawCircle(
-                    color = Color.White,
-                    radius = 7.dp.toPx(),
-                    center = Offset(selX, selY),
-                    style = Stroke(2.5.dp.toPx())
-                )
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    radius = 5.dp.toPx(),
-                    center = Offset(selX, selY),
-                    style = Stroke(1.dp.toPx())
-                )
-
+            PaintingColorSquare(
+                hue, sat, valB, onSatVal,
+                onInteractionStart = { isDraggingSv = true; onInteractionStart() },
+                onInteractionEnd = { isDraggingSv = false; onInteractionEnd() },
+                colorModel = vm.colorModel,
+                drawAlternate = if (vm.colorModel == "hsv") null else ({ plane.draw(this, hue, vm.colorModel) }),
+            ) { selX, selY ->
                 if (compareProgress > 0.01f) {
                     val liveColor = Color(hsvModelToRgb(hue, sat, valB, vm.colorModel))
                     drawColorCompareBubble(
@@ -170,47 +81,12 @@ fun SquareHsbColorPage(
             }
         }
 
-        // 2. Precision H, S, V Sliders
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            CompactHsvSlider(
-                label = "H",
-                value = hue,
-                max = 360f,
-                colors = RainbowHueColors,
-                onInteractionStart = onInteractionStart,
-                onInteractionEnd = onInteractionEnd,
-                onValueChange = onHue,
-                unitSuffix = "°"
-            )
-            CompactHsvSlider(
-                label = "S",
-                value = sat * 100f,
-                max = 100f,
-                colors = listOf(
-                    Color(hsvModelToRgb(hue, 0f, valB, vm.colorModel)),
-                    Color(hsvModelToRgb(hue, 1f, valB, vm.colorModel))
-                ),
-                onInteractionStart = onInteractionStart,
-                onInteractionEnd = onInteractionEnd,
-                onValueChange = { onSatVal(it / 100f, valB) },
-                unitSuffix = "%"
-            )
-            CompactHsvSlider(
-                label = "V",
-                value = valB * 100f,
-                max = 100f,
-                colors = listOf(
-                    Color(hsvModelToRgb(hue, sat, 0f, vm.colorModel)),
-                    Color(hsvModelToRgb(hue, sat, 1f, vm.colorModel))
-                ),
-                onInteractionStart = onInteractionStart,
-                onInteractionEnd = onInteractionEnd,
-                onValueChange = { onSatVal(sat, it / 100f) },
-                unitSuffix = "%"
-            )
+        PaintingHsvSliders(
+            hue, sat, valB, onHue, { onSatVal(it, valB) }, { onSatVal(sat, it) },
+            onInteractionStart, onInteractionEnd,
+            resolve = { s, v -> Color(hsvModelToRgb(hue, s, v, vm.colorModel)) },
+        ) { label, value, max, suffix, commit, dismiss ->
+            NumericValueInputDialog(label, value, 0f, max, suffix, commit, dismiss)
         }
 
         // 3. Bottom Quick Swatches (Recent Colors / Default Palette Switcher)

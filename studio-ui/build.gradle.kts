@@ -36,7 +36,15 @@ kotlin {
     }
 }
 
+// Keep the vectors available to Android-only pages through R.drawable, without two source copies.
+val paintingResources = tasks.register<Sync>("preparePaintingResources") {
+    from("src/commonMain/composeResources", "src/commonMain/painting-res")
+    into(layout.buildDirectory.dir("generated/paintingResources"))
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+
 compose.resources {
+    customDirectory("commonMain", layout.dir(paintingResources.map { it.destinationDir }))
     packageOfResClass = "com.reverie.paint.studio.resources"
     publicResClass = true
 }

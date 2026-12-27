@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.studio.ToolButtonStrip
+import com.reverie.paint.studio.PaintingSliderRail
 import com.reverie.paint.R
 import com.reverie.paint.model.Tool
 import androidx.compose.foundation.horizontalScroll
@@ -549,37 +551,7 @@ fun SlidersPanelContent(
                 )
             }
         }
-        if (isHorizontal) {
-            Row(contentModifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                color()
-                Spacer(Modifier.width(6.dp))
-                if (lanes == 1) {
-                    Box(Modifier.weight(1f, fill = false)) { sizeSlider() }
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.weight(1f, fill = false)) { secondary() }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        sizeSlider()
-                        secondary()
-                    }
-                }
-            }
-        } else {
-            Column(contentModifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                color()
-                Spacer(Modifier.height(6.dp))
-                if (lanes == 1) {
-                    Box(Modifier.weight(1f, fill = false)) { sizeSlider() }
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.weight(1f, fill = false)) { secondary() }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        sizeSlider()
-                        secondary()
-                    }
-                }
-            }
-        }
+        PaintingSliderRail(contentModifier, isHorizontal, lanes, color, sizeSlider, secondary)
     } else if (isHorizontal) {
         Row(
             modifier = contentModifier

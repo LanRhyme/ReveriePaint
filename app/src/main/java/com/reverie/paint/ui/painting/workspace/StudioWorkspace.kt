@@ -18,16 +18,15 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.setStudioWorkspace
 import com.reverie.paint.model.workspace.*
+import com.reverie.paint.studio.DockPanelDensity
 import com.reverie.paint.studio.DockDividerHandle
 import com.reverie.paint.studio.DockResizeHandle
 import com.reverie.paint.studio.DockTabRow
@@ -163,29 +162,7 @@ internal fun StudioWorkspace(
                             .clipToBounds().background(colors.panel).panelInput(vm, win),
                         contentAlignment = Alignment.TopCenter,
                     ) {
-                        val density = LocalDensity.current
-                        // The existing editors have minimum working widths and a fixed wheel diameter.
-                        val minWidth = when (node.active) {
-                            DockItem.TIMELINE -> 420f
-                            DockItem.BRUSH -> 320f
-                            DockItem.QUICK_LAYER -> 160f
-                            DockItem.QUICK_COLOR -> 220f
-                            DockItem.QUICK_OKLCH -> 260f
-                            DockItem.QUICK_ACTION, DockItem.QUICK_BRUSH -> 150f
-                            else -> 300f
-                        }
-                        val minHeight = when (node.active) {
-                            DockItem.TIMELINE -> 200f
-                            DockItem.COLOR -> 480f
-                            DockItem.QUICK_COLOR -> 300f
-                            DockItem.QUICK_OKLCH, DockItem.MIXING -> 355f
-                            DockItem.QUICK_ACTION, DockItem.QUICK_BRUSH -> 66f
-                            else -> 240f
-                        }
-                        val scale = minOf(body.w / minWidth, body.h / minHeight, 1f).coerceAtLeast(.5f)
-                        CompositionLocalProvider(
-                            LocalDensity provides Density(density.density * scale, density.fontScale),
-                        ) {
+                        DockPanelDensity(node.active, body) {
                             content(node.active, false, 1)
                         }
                     }

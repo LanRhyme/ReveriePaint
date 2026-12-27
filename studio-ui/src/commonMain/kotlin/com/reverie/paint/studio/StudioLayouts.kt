@@ -68,7 +68,7 @@ private fun floatingLayout(width: Float, height: Float): Workspace {
     val top = BAR_SIZE + gap
     val available = (height - top - 48f).coerceAtLeast(0f)
     val tools = Rail(TOOLS, vertical = true, lanes = if (available >= 520f) 1 else 2)
-    val toolsHeight = minOf(available * .45f, 37f + 32f * ((StudioTool.entries.size + tools.lanes - 1) / tools.lanes))
+    val toolsHeight = minOf(available * .45f, 37f + 32f * ((compactTools.size + 1 + tools.lanes - 1) / tools.lanes))
     val editors = if (available < 560f) Tabs(listOf(LAYERS, BRUSH, COLOR))
     else Split(false, COLOR.single(), Tabs(listOf(LAYERS, BRUSH)))
     val panelWidth = (width * .25f).coerceIn(260f, 350f)
@@ -95,22 +95,25 @@ fun StudioLayouts(
     onImport: () -> Unit,
     onExport: (Workspace) -> Unit,
     onDismiss: () -> Unit,
+    style: StudioLayoutStyle = StudioLayoutStyle(),
+    onStyleChange: (StudioLayoutStyle) -> Unit = {},
 ) {
+    var draft by remember(style) { mutableStateOf(style) }
+    val studio = draft.mode == WorkspaceMode.STUDIO
     val container = LocalWindowInfo.current.containerSize
     val scale = LocalDensity.current.density
     val layouts = remember(container, scale) {
         val width = (container.width / scale).usableOr(1200f)
         val height = (container.height / scale).usableOr(800f)
         StudioLayoutPreset.entries.associateWith { preset ->
-            DockGeometry(preset.create(width, height), width, height, rails = RailMetrics(StudioTool.entries.size))
+            DockGeometry(preset.create(width, height), width, height, rails = RailMetrics(compactTools.size + 1))
         }
     }
     val locked = workspace.locked
-    var selection by remember(workspace, layouts) {
-        mutableStateOf(layouts.entries.find { it.value.workspace == workspace.copy(locked = false) }?.key)
-    }
+    var choice by remember(workspace, layouts) { mutableStateOf<StudioLayoutPreset?>(null) }
+    val selection = choice ?: layouts.entries.find { it.value.workspace == workspace.copy(locked = false) }?.key
     val colors = RevoTheme.colors
-    RevoDialogSurface(onDismiss, maxWidth = 540.dp) {
+    RevoDialogSurface(onDismiss, maxWidth = 620.dp) {
         Column(
             Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,25 +122,28 @@ fun StudioLayouts(
                 stringResource(Res.string.layout_presets), color = colors.text,
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
             )
-            RevoSettingRow(
-                stringResource(if (locked) Res.string.layout_locked else Res.string.layout_unlocked),
-                Modifier.toggleable(locked, role = Role.Switch) { onWorkspaceChange(workspace.copy(locked = it)) },
-            ) { RevoSwitch(locked, onCheckedChange = null) }
-            if (locked) {
-                Text(stringResource(Res.string.layout_lock_hint), color = colors.subText, fontSize = 13.sp)
-            }
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for ((preset, geometry) in layouts) {
-                    val selected = selection == preset
-                    RevoListItem(
-                        headline = stringResource(preset.title),
-                        supportingText = stringResource(preset.hint),
-                        modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
-                            .background(if (selected) colors.panelHi else colors.panel)
-                            .selectable(selected, enabled = !locked, role = Role.RadioButton) { selection = preset },
-                        leadingContent = { LayoutPreview(geometry) },
-                        trailingContent = { RevoRadioButton(selected, onClick = null, enabled = !locked) },
-                    )
+            StudioStyleOptions(draft) { draft = it }
+            if (studio) {
+                RevoSettingRow(
+                    stringResource(if (locked) Res.string.layout_locked else Res.string.layout_unlocked),
+                    Modifier.toggleable(locked, role = Role.Switch) { onWorkspaceChange(workspace.copy(locked = it)) },
+                ) { RevoSwitch(locked, onCheckedChange = null) }
+                if (locked) {
+                    Text(stringResource(Res.string.layout_lock_hint), color = colors.subText, fontSize = 13.sp)
+                }
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for ((preset, geometry) in layouts) {
+                        val selected = selection == preset
+                        RevoListItem(
+                            headline = stringResource(preset.title),
+                            supportingText = stringResource(preset.hint),
+                            modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                                .background(if (selected) colors.panelHi else colors.panel)
+                                .selectable(selected, enabled = !locked, role = Role.RadioButton) { choice = preset },
+                            leadingContent = { LayoutPreview(geometry) },
+                            trailingContent = { RevoRadioButton(selected, onClick = null, enabled = !locked) },
+                        )
+                    }
                 }
             }
             RevoDivider()
@@ -145,23 +151,24 @@ fun StudioLayouts(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                RevoTextButton({
-                    onDismiss()
-                    onImport()
-                }, enabled = !locked) { Text(stringResource(Res.string.layout_import)) }
-                RevoTextButton({
-                    onDismiss()
-                    onExport(workspace)
-                }) { Text(stringResource(Res.string.layout_export)) }
+                if (studio && style.mode == WorkspaceMode.STUDIO) {
+                    RevoTextButton({
+                        onDismiss()
+                        onImport()
+                    }, enabled = !locked) { Text(stringResource(Res.string.layout_import)) }
+                    RevoTextButton({
+                        onDismiss()
+                        onExport(workspace)
+                    }) { Text(stringResource(Res.string.layout_export)) }
+                }
                 Spacer(Modifier.weight(1f))
                 RevoTextButton(onDismiss) { Text(stringResource(Res.string.layout_close)) }
-                val selected = selection?.let { layouts.getValue(it).workspace }
+                val preset = choice?.takeIf { studio && !locked }?.let { layouts.getValue(it).workspace }
                 RevoButton({
-                    if (!locked && selected != null) {
-                        onDismiss()
-                        onWorkspaceChange(selected)
-                    }
-                }, enabled = !locked && selected != null && selected != workspace) {
+                    onDismiss()
+                    if (preset != null && preset != workspace) onWorkspaceChange(preset)
+                    if (draft != style) onStyleChange(draft)
+                }, enabled = draft != style || (preset != null && preset != workspace)) {
                     Text(stringResource(Res.string.layout_apply))
                 }
             }
