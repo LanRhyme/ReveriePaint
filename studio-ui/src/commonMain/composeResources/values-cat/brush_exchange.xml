@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_bundle_title">打包带走（%1$d 支笔刷）</string>
+    <string name="brush_bundle_hint">留空就用笔刷作者的名字，每支笔刷的署名都会留好喵</string>
+    <string name="brush_bundle_name">笔刷包名称</string>
+    <string name="brush_bundle_author">整包作者（选填）</string>
+    <string name="brush_bundle_description">笔刷包说明（选填）</string>
+    <string name="brush_bundle_exporting">正在打包笔刷喵…</string>
+    <string name="brush_native_desktop_hint">保存成 .revquill 笔刷包喵，桌面端可还原全部编辑和导入的图片，安卓端可读取原笔刷以及防抖、流线和收尖设置</string>
+    <string name="brush_archive_unsupported">只支持本地内置笔刷和兼容的 .revquill 笔刷包喵，暂不支持外部自制或修改过的 KPP 文件</string>
+    <string name="brush_group_empty_export">这个笔刷组里没有能叼出去的喵 (｡•́︿•̀｡)</string>
+    <string name="brush_export_single">导出 %1$s 喵</string>
+    <string name="brush_native_hint">保存为 .revquill，保留防抖、快捷滑块预设和其他 ReveriePaint 设置喵</string>
+    <string name="brush_krita_hint">保存不含 ReveriePaint 设置的 Krita .bundle，分享单支笔刷可用 .kpp 或 .myb 喵</string>
+    <string name="brush_export_native">ReveriePaint</string>
+    <string name="brush_export_krita">Krita</string>
+</resources>

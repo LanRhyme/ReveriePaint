@@ -14,11 +14,12 @@ internal sealed interface BrushPrompt {
     data class Name(val id: String? = null, val duplicate: Boolean = false) : BrushPrompt
     data class Move(val ids: Set<String>) : BrushPrompt
     data class Delete(val ids: Set<String>) : BrushPrompt
+    data class Export(val title: String, val transfer: BrushTransfer, val single: Boolean) : BrushPrompt
     data class Reset(val id: String) : BrushPrompt
 }
 
 /** Dialogs and multi-select belong to the open library panel. Names, order and settings belong to the session. */
-internal class StudioBrushLibrary(private val state: StudioState) {
+internal class StudioBrushLibrary(val state: StudioState) {
     val library get() = state.presets
     private var catalog: BrushCatalog
         get() = library.catalog
@@ -62,10 +63,11 @@ internal class StudioBrushLibrary(private val state: StudioState) {
         if (batch) setCategory(library.category)
     }
 
-    private fun key(prefix: String, suffix: String = ""): String {
+    fun key(prefix: String, suffix: String = "", reserved: Set<String> = emptySet()): String {
         while (true) {
             val random = Random.nextLong().toULong().toString(16).padStart(16, '0')
             val id = prefix + random + suffix
+            if (id in reserved) continue
             if (id !in library.names && id !in catalog.copies && id !in catalog.folders && id !in library.edits) {
                 return id
             }
@@ -113,8 +115,9 @@ internal class StudioBrushLibrary(private val state: StudioState) {
         else library.category
         val order = catalog.entries(library.names).toMutableList()
         order.add(order.indexOf(base) + 1, id)
+        val item = catalog.copies[base]?.copy(name = name) ?: BrushCopy(name, source)
         catalog = catalog.copy(
-            copies = catalog.copies + (id to BrushCopy(name, source)),
+            copies = catalog.copies + (id to item),
             order = order,
         ).assign(listOf(id), group)
         if (duplicate != null) {

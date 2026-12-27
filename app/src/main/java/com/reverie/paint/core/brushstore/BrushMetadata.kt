@@ -8,6 +8,8 @@ import com.reverie.paint.core.AbrPresetConverter
 import com.reverie.paint.core.BrushParams
 import com.reverie.paint.core.BrushPresetInfo
 import org.json.JSONObject
+import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.BrushCredits
 
 /** Per-preset attribution. Bundle credits belong to meta.xml and must never overwrite these fields. */
 data class BrushMetadata(
@@ -24,10 +26,10 @@ data class BrushMetadata(
     )
 
     companion object {
-        const val AUTHOR_LIMIT = 100
-        const val VERSION_LIMIT = 32
-        const val DESCRIPTION_LIMIT = 800
-        internal const val PATH = "META-INF/reverie-brushes.json"
+        const val AUTHOR_LIMIT = BrushCredits.AUTHOR_LIMIT
+        const val VERSION_LIMIT = BrushCredits.VERSION_LIMIT
+        const val DESCRIPTION_LIMIT = BrushCredits.DESCRIPTION_LIMIT
+        internal const val PATH = BrushBundleArchive.CREDITS_PATH
         internal const val MAX_BYTES = 4 * 1024 * 1024
 
         /** Existing ABR snapshots include provenance even though appBaseline excludes all metadata. */

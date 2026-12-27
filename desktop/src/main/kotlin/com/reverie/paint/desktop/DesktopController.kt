@@ -342,6 +342,7 @@ internal class DesktopController(
     }
 
     init {
+        installBrushExchange()
         state.presets.importPattern = { title, selected ->
             importBrushAsset(title, prefs.brushAssets.patterns, selected)
         }
@@ -362,6 +363,8 @@ internal class DesktopController(
     }
 
     fun dispose() {
+        state.presets.importBrushes = null
+        state.presets.exportBrushes = null
         state.presets.importPattern = null
         state.presets.importMaskTip = null
         modal = null
@@ -427,10 +430,10 @@ internal class DesktopController(
 
     internal fun <T> assetFile(
         title: String, formats: List<String>, save: Boolean, transfer: (File) -> T,
-        unsupported: StringResource? = null, complete: (T) -> Unit,
+        unsupported: StringResource? = null, suggestedName: String? = null, complete: (T) -> Unit,
     ) {
         if (state.busy || choosing || modal != null) return
-        chooseFile({ assetChooser(owner, prefs.directory, title, formats, save) }) { file ->
+        chooseFile({ assetChooser(owner, prefs.directory, title, formats, save, suggestedName) }) { file ->
             val perform = {
                 transferAsset({ transfer(file) }, if (save) null else unsupported, complete = complete)
             }

@@ -225,7 +225,7 @@ internal class DesktopSession(
         submit(true) {
             val result = loadDesktopPreset(
                 filename, saved?.preset, state.presets.customPatterns.keys, state.presets.customMaskTips.keys,
-                source = catalog.source(filename),
+                source = catalog.source(filename), base = catalog.copies[filename]?.input,
             )
             if (result != null) {
                 appliedDynamics = null
@@ -270,6 +270,7 @@ internal class DesktopSession(
         val restored = saved?.let {
             loadDesktopPreset(
                 it.filename, it, patterns.keys, tips.keys, source = state.presets.catalog.source(it.filename),
+                base = state.presets.catalog.copies[it.filename]?.input,
             )
         }
         appliedDynamics = null

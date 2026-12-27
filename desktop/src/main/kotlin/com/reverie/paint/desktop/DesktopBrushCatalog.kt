@@ -19,7 +19,14 @@ internal fun BrushCatalog.toCatalogJson(): String {
         folders.forEach { (key, label) -> result.put(JSONArray().put(key).put(label)) }
     }
     val copyRows = JSONArray().also { result ->
-        copies.forEach { (key, item) -> result.put(JSONArray().put(key).put(item.name).put(item.source)) }
+        copies.forEach { (key, item) ->
+            val row = JSONArray().put(key).put(item.name).put(item.source)
+            if (item.input != null || item.credits != null) {
+                row.put(item.input?.toBrushJson() ?: JSONObject.NULL)
+                row.put(item.credits?.toBrushJson() ?: JSONObject.NULL)
+            }
+            result.put(row)
+        }
     }
     return JSONObject().put("folders", folderRows).put("copies", copyRows)
         .put("assignments", JSONObject(assignments))
@@ -53,7 +60,9 @@ internal fun readBrushCatalog(text: String): BrushCatalog? = try {
             val source = item.getString(2)
             require(copyKey.matches(id) && BrushCatalog.validName(label))
             require(resourceName(source) && !copyKey.matches(source))
-            require(put(id, BrushCopy(label, source)) == null)
+            val input = if (item.isNull(3)) null else readBrushInput(item.getJSONObject(3))
+            val credits = if (item.isNull(4)) null else readBrushCredits(item.getJSONObject(4))
+            require(put(id, BrushCopy(label, source, input, credits)) == null)
         }
     }
     val catalog = BrushCatalog(folders, copies)

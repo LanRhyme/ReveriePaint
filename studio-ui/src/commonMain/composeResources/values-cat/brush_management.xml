@@ -7,23 +7,23 @@
     <string name="brush_action_import">叼进来</string>
     <string name="brush_action_new_group">新建笔刷分组</string>
     <string name="brush_delete_group_title">拍飞笔刷组</string>
-    <string name="brush_delete_group_msg">真的要拍飞笔刷组「%s」吗 喵？</string>
-    <string name="brush_delete_group_with_presets">组里的自定义笔刷也一起拍飞 (共 %d 个)</string>
-    <string name="brush_delete_group_builtin_note">注：组内包含 %d 个内置笔刷，内置笔刷将保留并移至「全部」</string>
+    <string name="brush_delete_group_msg">真的要拍飞笔刷组「%1$s」吗 喵？</string>
+    <string name="brush_delete_group_with_presets">组里的自定义笔刷也一起拍飞 (共 %1$d 个)</string>
+    <string name="brush_delete_group_builtin_note">注：组内包含 %1$d 个内置笔刷，内置笔刷将保留并移至「全部」</string>
     <string name="brush_batch_manage">批量管理</string>
     <string name="brush_batch_select_all">全都要</string>
     <string name="brush_batch_deselect_all">全都不要</string>
     <string name="brush_batch_done">搞定啦</string>
-    <string name="brush_batch_selected_count">挑中 %d 个</string>
+    <string name="brush_batch_selected_count">挑中 %1$d 个</string>
     <string name="brush_batch_delete">批量拍飞</string>
     <string name="brush_batch_delete_dialog_title">批量拍飞笔刷</string>
-    <string name="brush_batch_delete_dialog_msg">真的要彻底拍飞挑中的 %d 个自定义笔刷吗 喵？拍飞就捡不回来了</string>
-    <string name="brush_batch_delete_builtin_skipped">内置只读笔刷已跳过 %d 个</string>
+    <string name="brush_batch_delete_dialog_msg">真的要彻底拍飞挑中的 %1$d 个自定义笔刷吗 喵？拍飞就捡不回来了</string>
+    <string name="brush_batch_delete_builtin_skipped">内置只读笔刷已跳过 %1$d 个</string>
     <string name="brush_batch_move">批量挪走</string>
     <string name="brush_batch_move_dialog_title">把笔刷挪到分组</string>
     <string name="brush_group_more_options">分组操作</string>
     <string name="brush_locate_current_preset">跳到当前笔刷的分组</string>
-    <string name="brush_group_header">分类: %s</string>
+    <string name="brush_group_header">分类: %1$s</string>
     <string name="brush_group_move_up">上移分类</string>
     <string name="brush_group_move_down">下移分类</string>
     <string name="brush_group_rename">给分类改个名</string>
@@ -51,12 +51,12 @@
     <string name="brush_share_action">分享与叼出去笔刷</string>
     <string name="brush_export_group_action">叼出去此笔刷组</string>
     <string name="brush_studio_delete_dialog_title">确认拍飞笔刷</string>
-    <string name="brush_studio_delete_dialog_msg">真的要拍飞笔刷「%s」吗 喵？拍飞就捡不回来了</string>
+    <string name="brush_studio_delete_dialog_msg">真的要拍飞笔刷「%1$s」吗 喵？拍飞就捡不回来了</string>
     <string name="brush_studio_rename_dialog_title">给笔刷改个名</string>
     <string name="brush_studio_rename_dialog_hint">起个新名字</string>
     <string name="brush_studio_duplicate_short">变个分身</string>
     <string name="brush_copy_exists">已有同名笔刷喵</string>
     <plurals name="brush_presets_count">
-        <item quantity="other">%d 预设</item>
+        <item quantity="other">%1$d 预设</item>
     </plurals>
 </resources>

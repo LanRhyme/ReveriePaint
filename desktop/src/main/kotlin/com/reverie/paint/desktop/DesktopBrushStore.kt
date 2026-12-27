@@ -41,7 +41,9 @@ internal class DesktopBrushStore(directory: File) {
             loaded = read()
             library.catalog = loaded[BRUSH_CATALOG]?.let(::readBrushCatalog) ?: BrushCatalog()
             library.edits.clear()
-            loaded.forEach { (name, record) -> decode(name, record)?.let { library.edits[name] = it } }
+            loaded.forEach { (name, record) ->
+                DesktopBrushRecord.decode(name, record)?.let { library.edits[name] = it }
+            }
         } catch (_: IOException) {
             // An unreadable file must also pass read() under the lock before it can be replaced.
         } catch (_: SecurityException) {
@@ -50,7 +52,7 @@ internal class DesktopBrushStore(directory: File) {
     }
 
     fun save(library: StudioPresets) {
-        val current = library.edits.mapValuesTo(mutableMapOf()) { (_, settings) -> encode(settings) }
+        val current = library.edits.mapValuesTo(mutableMapOf()) { (_, settings) -> DesktopBrushRecord.encode(settings) }
         if (library.catalog != BrushCatalog()) {
             val metadata = library.catalog.toCatalogJson()
             if (readBrushCatalog(metadata) != library.catalog) throw IOException("Invalid brush catalog")
@@ -94,7 +96,8 @@ internal class DesktopBrushStore(directory: File) {
             require((version == "2") == values.containsKey(BRUSH_CATALOG))
             return values.stringPropertyNames().associateWith { name ->
                 values.getProperty(name).also {
-                    require(if (name == BRUSH_CATALOG) readBrushCatalog(it) != null else decode(name, it) != null)
+                    if (name == BRUSH_CATALOG) require(readBrushCatalog(it) != null)
+                    else require(DesktopBrushRecord.decode(name, it) != null)
                 }
             }
         } catch (error: IllegalArgumentException) {
@@ -102,7 +105,14 @@ internal class DesktopBrushStore(directory: File) {
         }
     }
 
-    private fun encode(settings: StudioPresetSettings): String = with(settings.preset) {
+    companion object {
+        private const val SIZE_LIMIT = 12 * 1024 * 1024
+    }
+}
+
+/** The archive and the local store accept precisely the same bounded override records. */
+internal object DesktopBrushRecord {
+    fun encode(settings: StudioPresetSettings): String = with(settings.preset) {
         // Preserve the original five-field record when no input overrides are needed. Optional
         // JSON occupies the final column, so commas inside the profile never split a field.
         buildString {
@@ -115,7 +125,7 @@ internal class DesktopBrushStore(directory: File) {
         }
     }
 
-    private fun decode(name: String, record: String): StudioPresetSettings? {
+    fun decode(name: String, record: String): StudioPresetSettings? {
         if (name.length !in 1..1024 || name.any { it.isISOControl() || it == '/' || it == '\\' }) return null
         if ((!name.endsWith(".kpp") && !name.endsWith(".myb")) || record.length > 33024 + 2048) return null
         val parts = record.substringBefore('\n').split(',', limit = 8)
@@ -132,9 +142,5 @@ internal class DesktopBrushStore(directory: File) {
         if (dynamics.encoded != encoded) return null
         val preset = StudioPreset(name, flow, angle, spacing, dynamics, streamline, taper, smoothing)
         return StudioPresetSettings(preset, size, opacity)
-    }
-
-    companion object {
-        private const val SIZE_LIMIT = 12 * 1024 * 1024
     }
 }

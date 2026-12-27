@@ -7,23 +7,23 @@
     <string name="brush_action_import">Import</string>
     <string name="brush_action_new_group">New Group</string>
     <string name="brush_delete_group_title">Delete Brush Group</string>
-    <string name="brush_delete_group_msg">Are you sure you want to delete brush group \"%s\"?</string>
-    <string name="brush_delete_group_with_presets">Also delete custom brushes in this group (%d total)</string>
-    <string name="brush_delete_group_builtin_note">Note: %d built-in brush(es) will be kept and moved to \"All\"</string>
+    <string name="brush_delete_group_msg">Are you sure you want to delete brush group \"%1$s\"?</string>
+    <string name="brush_delete_group_with_presets">Also delete custom brushes in this group (%1$d total)</string>
+    <string name="brush_delete_group_builtin_note">Note: %1$d built-in brush(es) will be kept and moved to \"All\"</string>
     <string name="brush_batch_manage">Manage</string>
     <string name="brush_batch_select_all">Select All</string>
     <string name="brush_batch_deselect_all">Deselect</string>
     <string name="brush_batch_done">Done</string>
-    <string name="brush_batch_selected_count">%d selected</string>
+    <string name="brush_batch_selected_count">%1$d selected</string>
     <string name="brush_batch_delete">Delete</string>
     <string name="brush_batch_delete_dialog_title">Delete Brushes</string>
-    <string name="brush_batch_delete_dialog_msg">Are you sure you want to delete the selected %d custom brush(es)? This cannot be undone.</string>
-    <string name="brush_batch_delete_builtin_skipped">Skipped %d built-in brush(es)</string>
+    <string name="brush_batch_delete_dialog_msg">Are you sure you want to delete the selected %1$d custom brush(es)? This cannot be undone.</string>
+    <string name="brush_batch_delete_builtin_skipped">Skipped %1$d built-in brush(es)</string>
     <string name="brush_batch_move">Move</string>
     <string name="brush_batch_move_dialog_title">Move Brushes to Group</string>
     <string name="brush_group_more_options">Group Actions</string>
     <string name="brush_locate_current_preset">Locate Current Brush Group</string>
-    <string name="brush_group_header">Category: %s</string>
+    <string name="brush_group_header">Category: %1$s</string>
     <string name="brush_group_move_up">Move Group Up</string>
     <string name="brush_group_move_down">Move Group Down</string>
     <string name="brush_group_rename">Rename Group</string>
@@ -51,13 +51,13 @@
     <string name="brush_share_action">Share &amp; Export Brush</string>
     <string name="brush_export_group_action">Export Brush Group</string>
     <string name="brush_studio_delete_dialog_title">Delete Brush</string>
-    <string name="brush_studio_delete_dialog_msg">Are you sure you want to delete \"%s\"? This cannot be undone</string>
+    <string name="brush_studio_delete_dialog_msg">Are you sure you want to delete \"%1$s\"? This cannot be undone</string>
     <string name="brush_studio_rename_dialog_title">Rename Brush</string>
     <string name="brush_studio_rename_dialog_hint">Enter new name</string>
     <string name="brush_studio_duplicate_short">Copy</string>
     <string name="brush_copy_exists">A brush with this name already exists</string>
     <plurals name="brush_presets_count">
-        <item quantity="one">%d Preset</item>
-        <item quantity="other">%d Presets</item>
+        <item quantity="one">%1$d Preset</item>
+        <item quantity="other">%1$d Presets</item>
     </plurals>
 </resources>

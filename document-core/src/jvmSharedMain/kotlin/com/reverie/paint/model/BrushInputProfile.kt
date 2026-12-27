@@ -5,10 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-internal enum class PresetSlider(val key: String) { SIZE("size"), OPACITY("opacity"), FLOW("flow") }
-
 /** Missing banks inherit live global values. An explicitly cleared bank keeps its nine empty slots. */
-internal data class BrushInputProfile(
+data class BrushInputProfile(
     val smoothing: BrushSmoothing? = null,
     val useLocalSlots: Boolean = false,
     val banks: Map<PresetSlider, List<Double?>> = emptyMap(),
@@ -54,7 +52,7 @@ internal data class BrushInputProfile(
     }
 }
 
-internal fun editPresetSlots(
+fun editPresetSlots(
     slider: PresetSlider,
     slots: List<Double?>,
     index: Int,

@@ -46,6 +46,8 @@ data class StudioPreset(
 /** The host owns the KPP engine. Only present a new selection after it has loaded successfully. */
 class StudioPresets {
     var catalog by mutableStateOf(BrushCatalog())
+    var importBrushes: ((String, (BrushTransfer) -> Boolean) -> Unit)? = null
+    var exportBrushes: ((String, BrushBundleDetails, BrushTransfer) -> Unit)? = null
     var names by mutableStateOf<List<String>>(emptyList())
     var translations by mutableStateOf<Map<String, String>>(emptyMap())
     var active by mutableStateOf<StudioPreset?>(null)
@@ -246,12 +248,17 @@ internal fun StudioPresetBrowser(
             }
         }
         val selected = manager.selection
+        val importTitle = stringResource(Res.string.brush_studio_import_brush)
         PaintingBrushLibraryBar(
             count = entries.size,
             batch = manager.batch,
             hasSelection = selected.isNotEmpty(),
             located = active != null && category == catalog.group(active),
             onNew = { manager.prompt = BrushPrompt.Name() },
+            onImport = library.importBrushes?.let { open -> { open(importTitle, manager::receive) } },
+            onExport = library.exportBrushes?.let {
+                { manager.export(entries.filter { it in selected }, labels.getValue(category), single = false) }
+            },
             onNewGroup = { manager.prompt = BrushPrompt.Folder() },
             onLocate = { if (active != null) manager.locate(active) },
             onMove = { manager.prompt = BrushPrompt.Move(selected) },

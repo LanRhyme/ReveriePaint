@@ -32,6 +32,7 @@ internal fun StudioBrushLibrary.GroupMenu(
         onMoveUp = { library.catalog = catalog.reorderGroup(groups, id, index - 1) },
         onMoveDown = { library.catalog = catalog.reorderGroup(groups, id, index + 1) },
         onBatchManage = { manage(id) },
+        onExportGroup = library.exportBrushes?.let { { exportGroup(id, title) } },
         onRename = { prompt = BrushPrompt.Folder(id) },
         onDelete = { prompt = BrushPrompt.RemoveFolder(id) },
     ) {
@@ -79,6 +80,7 @@ internal fun StudioBrushLibrary.Dialogs(
                 onDismiss = ::dismiss,
                 onToggleFavorite = { favorites(setOf(id)) },
                 onReset = { prompt = BrushPrompt.Reset(id) },
+                onShare = library.exportBrushes?.let { { export(listOf(id), catalog.displayName(id)) } },
                 onUp = if (reorder && index > 0) {
                     { library.catalog = catalog.reorder(all, visible, id, index - 1) }
                 } else null,
@@ -91,6 +93,28 @@ internal fun StudioBrushLibrary.Dialogs(
                 } else null,
                 onRename = { prompt = BrushPrompt.Name(id) },
                 onDelete = { prompt = BrushPrompt.Delete(setOf(id)) },
+            )
+        }
+        is BrushPrompt.Export -> {
+            val brushes = action.transfer.brushes
+            if (brushes.isEmpty()) {
+                RevoConfirmDialog(
+                    title = stringResource(Res.string.brush_export_group_action),
+                    message = stringResource(Res.string.brush_group_empty_export),
+                    cancelText = stringResource(Res.string.common_cancel),
+                    confirmText = stringResource(Res.string.common_confirm),
+                    onDismissRequest = ::dismiss, onConfirm = ::dismiss,
+                )
+                return
+            }
+            var details by remember(action) { mutableStateOf(BrushBundleDetails(action.title)) }
+            val title = stringResource(Res.string.common_export)
+            PaintingBrushExportDialog(
+                details, brushes.size, action.single, state.busy, onChange = { details = it }, dismiss = ::dismiss,
+                save = {
+                    dismiss()
+                    library.exportBrushes?.invoke(title, details, action.transfer)
+                },
             )
         }
         is BrushPrompt.Move -> {

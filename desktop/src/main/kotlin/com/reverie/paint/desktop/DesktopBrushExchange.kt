@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.desktop.core.DesktopNativeLibrary
+import com.reverie.paint.desktop.files.*
+import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.BrushBundleItem
+import com.reverie.paint.model.BrushCatalog
+import com.reverie.paint.model.BrushCopy
+import com.reverie.paint.model.BrushCopyInput
+import com.reverie.paint.model.BrushCredits
+import com.reverie.paint.model.IMPORT_PATTERN_EDGE
+import com.reverie.paint.model.ReverieBrushManifest
+import com.reverie.paint.model.inferBrushGroup
+import com.reverie.paint.studio.BrushBundleDetails
+import com.reverie.paint.studio.BrushTransfer
+import com.reverie.paint.studio.PortableBrush
+import com.reverie.paint.studio.brushResources
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.HexFormat
+import java.util.zip.ZipInputStream
+import org.json.JSONObject
+
+/** Never extract arbitrary ZIP entries. External preset bytes are used solely to match a bundled asset. */
+internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
+    private val factory get() = DesktopNativeLibrary.presets
+
+    private fun bundled(filename: String): ByteArray {
+        supported(filename in factory)
+        val stream = javaClass.getResourceAsStream("/krita/paintoppresets/$filename") ?: fail(FileError.FEATURES)
+        return stream.use { it.bounded(MAX_PRESET_BYTES) }
+    }
+
+    private fun digest(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    private val known by lazy {
+        factory.associateBy { digest(bundled(it)) }
+    }
+
+    fun write(file: File, details: BrushBundleDetails, transfer: BrushTransfer) = fileIO(FileError.WRITE) {
+        if (!file.extension.equals(ReverieBrushManifest.EXT, true)) fail(FileError.EXTENSION)
+        valid(transfer.brushes.isNotEmpty() && details.title.isNotBlank())
+        val names = mutableSetOf<String>()
+        val groups = mutableMapOf<String, String>()
+        val settings = JSONObject()
+        val credits = JSONObject()
+        val resources = linkedMapOf<String, ByteArray>()
+        val previews = mutableMapOf<String, BrushBundleItem>()
+        var total = 0
+        val presets = transfer.brushes.map { brush ->
+            val item = brush.copy
+            val source = item.source
+            val bytes = bundled(source)
+            total += bytes.size
+            if (total > MAX_CONTENT) fail(FileError.LIMIT)
+            val stem = BrushBundleArchive.fileName(item.name).removeSuffix(".bundle")
+            val suffix = source.substringAfterLast('.')
+            var name = "$stem.$suffix"
+            var n = 2
+            while (!names.add(name.lowercase())) name = "$stem (${n++}).$suffix"
+            val path = "paintoppresets/$name"
+            if (suffix == "myb") {
+                val icon = source.removeSuffix(".myb") + "_prev.png"
+                javaClass.getResourceAsStream("/krita/paintoppresets/$icon")?.use {
+                    val preview = it.bounded(MAX_PRESET_BYTES)
+                    total += preview.size
+                    if (total > MAX_CONTENT) fail(FileError.LIMIT)
+                    previews[name] = BrushBundleItem(icon) { preview.inputStream() }
+                }
+            }
+            groups[name] = brush.group
+            val base = item.input ?: BrushCopyInput(0f, 0f, null)
+            val entry = brush.settings?.preset?.let {
+                base.copy(streamline = it.streamline, taper = it.taper, smoothing = it.smoothing)
+            } ?: base
+            val local = JSONObject().put("source", source).put("name", item.name).put("group", brush.group)
+            item.input?.let { local.put("base", it.toBrushJson()) }
+            val labels = JSONObject()
+            brush.settings?.let { edits ->
+                val record = DesktopBrushRecord.encode(edits)
+                valid(DesktopBrushRecord.decode(source, record) != null)
+                local.put("settings", record)
+                for (ref in edits.preset.dynamics.brushResources()) {
+                    if (ref.isBundled()) continue
+                    val filename = ref.substringAfter('/')
+                    val tips = ref.startsWith("brushes/")
+                    val label = (if (tips) transfer.tips else transfer.patterns)[filename] ?: fail(FileError.DAMAGED)
+                    labels.put(ref, label)
+                    resources.getOrPut(ref) {
+                        val png = (if (tips) assets.tips else assets.patterns).archivePng(filename)
+                        total += png.size
+                        if (total > MAX_CONTENT) fail(FileError.LIMIT)
+                        png
+                    }
+                }
+            }
+            local.put("labels", labels)
+            settings.put(path, entry.toBrushJson().put("desktop", local))
+            item.credits?.let { credits.put(path, it.toBrushJson()) }
+            BrushBundleItem(name) { bytes.inputStream() }
+        }
+        val encoded = ReverieBrushManifest.encode(settings)
+        val attribution = if (credits.length() == 0) null else {
+            JSONObject().put("schema", 1).put("presets", credits).toString().encodeToByteArray()
+        }
+        fun resourcesFor(folder: String) = resources.filterKeys { it.startsWith("$folder/") }.map { (key, bytes) ->
+            BrushBundleItem(key.substringAfter('/')) { bytes.inputStream() }
+        }
+        atomicWrite(file) { stream ->
+            BrushBundleArchive.write(
+                stream, details.title, details.title, presets, resourcesFor("brushes"), resourcesFor("patterns"),
+                previews = previews,
+                author = details.author.ifBlank {
+                    transfer.brushes.mapNotNull { it.copy.credits?.author }.distinct().joinToString(", ")
+                },
+                description = details.description, groups = groups, credits = attribution, settings = encoded,
+            )
+        }
+    }
+
+    fun read(file: File, capacity: Int): BrushTransfer = fileIO(FileError.DAMAGED) {
+        checkFileSize(file)
+        if (file.length() > MAX_FILE || capacity <= 0) fail(FileError.LIMIT)
+        val extension = file.extension.lowercase()
+        val content = when (extension) {
+            "kpp", "myb" -> mapOf(
+                "paintoppresets/${file.name}" to file.inputStream().use { it.bounded(MAX_PRESET_BYTES) },
+            )
+            "revquill", "bundle", "zip" -> archive(file)
+            else -> fail(FileError.EXTENSION)
+        }
+        val settings = content[ReverieBrushManifest.PATH]?.let(ReverieBrushManifest::decode)
+        if (extension == ReverieBrushManifest.EXT) valid(settings != null)
+        val credits = content[BrushBundleArchive.CREDITS_PATH]?.let {
+            val json = JSONObject(it.decodeToString(throwOnInvalidSequence = true))
+            valid(json.getInt("schema") == 1)
+            json.getJSONObject("presets")
+        }
+        val entries = content.filterKeys { it.endsWith(".kpp", true) || it.endsWith(".myb", true) }
+        valid(entries.isNotEmpty() && (settings == null || entries.size == settings.length()))
+        if (entries.size > capacity) fail(FileError.LIMIT)
+        val labels = mutableMapOf<String, String>()
+        val brushes = entries.map { (path, bytes) ->
+            supported(path.startsWith("paintoppresets/") && path.count { it == '/' } == 1)
+            val entry = settings?.getJSONObject(path)
+            val local = entry?.optJSONObject("desktop")
+            val source = local?.getString("source") ?: known[digest(bytes)] ?: fail(FileError.FEATURES)
+            supported(source in factory && source.substringAfterLast('.').equals(path.substringAfterLast('.'), true))
+            supported(bytes.contentEquals(bundled(source)))
+            val name = local?.getString("name") ?: path.substringAfter('/').substringBeforeLast('.')
+            val group = local?.getString("group") ?: inferBrushGroup(source.substringBeforeLast('.'))
+            valid(BrushCatalog.validName(name) && BrushCatalog.validName(group))
+            val controls = entry?.let(::readBrushInput)
+            val base = if (local == null) controls else {
+                local.optJSONObject("base")?.let(::readBrushInput)
+            }
+            val metadata = credits?.optJSONObject(path)?.let(::readBrushCredits)
+                ?: BrushCredits("Krita", "1.0", "", true)
+            val overrides = if (local != null && local.has("settings")) {
+                val edits = DesktopBrushRecord.decode(source, local.getString("settings")) ?: fail(FileError.DAMAGED)
+                for (ref in edits.preset.dynamics.brushResources()) {
+                    if (ref.isBundled()) continue
+                    val label = local.getJSONObject("labels").getString(ref)
+                    valid(label.length in 1..48 && label.none { it.isISOControl() || it == '/' || it == '\\' })
+                    labels[ref] = label
+                }
+                edits
+            } else null
+            PortableBrush(BrushCopy(name, source, base, metadata), overrides, group)
+        }
+        // Decode and verify every referenced PNG before installing any brush or resource.
+        val pending = labels.mapValues { (ref, _) ->
+            val store = if (ref.startsWith("brushes/")) assets.tips else assets.patterns
+            store.preparePng(ref.substringAfter('/'), content[ref] ?: fail(FileError.DAMAGED))
+        }
+        val tips = mutableMapOf<String, String>()
+        val patterns = mutableMapOf<String, String>()
+        for ((ref, image) in pending) {
+            val asset = image.install(labels.getValue(ref))
+            val destination = if (ref.startsWith("brushes/")) tips else patterns
+            destination[asset.filename] = asset.label
+        }
+        BrushTransfer(brushes, tips, patterns)
+    }
+
+    private fun String.isBundled(): Boolean {
+        val files = if (startsWith("brushes/")) DesktopNativeLibrary.maskTips else DesktopNativeLibrary.patterns
+        return substringAfter('/') in files
+    }
+
+    private fun archive(file: File): Map<String, ByteArray> {
+        val content = linkedMapOf<String, ByteArray>()
+        val seen = mutableSetOf<String>()
+        var total = 0
+        ZipInputStream(file.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val path = entry.name
+                if (path.length > 512 || seen.size >= MAX_FILES) fail(FileError.LIMIT)
+                valid(seen.add(path.lowercase()) && path.none { it == '\\' || it.isISOControl() || it == ':' })
+                valid(path.removeSuffix("/").split('/').none { it.isBlank() || it == "." || it == ".." })
+                val limit = when {
+                    entry.isDirectory -> 0
+                    path.endsWith(".kpp", true) || path.endsWith(".myb", true) -> MAX_PRESET_BYTES
+                    path.startsWith("brushes/") || path.startsWith("patterns/") -> MAX_ASSET_BYTES
+                    else -> ReverieBrushManifest.MAX_BYTES
+                }
+                val data = zip.bounded(minOf(MAX_FILE - total, limit))
+                total += data.size
+                if (!entry.isDirectory) content[path] = data
+            }
+        }
+        return content
+    }
+
+    private fun InputStream.bounded(limit: Int): ByteArray {
+        val data = readNBytes(limit + 1)
+        if (data.size > limit) fail(FileError.LIMIT)
+        return data
+    }
+
+    companion object {
+        private const val MAX_CONTENT = 64 * 1024 * 1024
+        private const val MAX_FILE = MAX_CONTENT + 16 * 1024 * 1024
+        private const val MAX_PRESET_BYTES = 4 * 1024 * 1024
+        private const val MAX_FILES = 4096
+        private const val MAX_ASSET_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5
+    }
+}

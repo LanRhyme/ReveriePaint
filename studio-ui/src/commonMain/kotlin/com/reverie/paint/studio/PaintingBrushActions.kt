@@ -144,12 +144,22 @@ internal fun StudioBrushWorkbenchActions(state: StudioState) {
     val id = state.activePreset?.filename
     val manager = remember(state, id) { StudioBrushLibrary(state) }
     val editable = id?.takeIf { it in library.catalog.copies }
+    val importTitle = stringResource(Res.string.brush_studio_import_brush)
+    val group = id?.let(library.catalog::group)
+    val groupTitle = group?.let { library.catalog.folders[it] ?: brushGroupLabel(it) }
     if (manager.prompt != null) {
         val all = library.catalog.entries(library.names)
         manager.Dialogs(state, all, all, emptyMap())
     }
     PaintingBrushWorkbenchActions(
         create = { manager.prompt = BrushPrompt.Name() },
+        importBrush = library.importBrushes?.let { open -> { open(importTitle, manager::receive) } },
+        share = if (library.exportBrushes != null && id != null) {
+            { manager.export(listOf(id), library.catalog.displayName(id)) }
+        } else null,
+        exportGroup = if (library.exportBrushes != null && group != null && groupTitle != null) {
+            { manager.exportGroup(group, groupTitle) }
+        } else null,
         duplicate = id?.let { { manager.prompt = BrushPrompt.Name(it, duplicate = true) } },
         rename = editable?.let { { manager.prompt = BrushPrompt.Name(it) } },
         reset = id?.let { { manager.prompt = BrushPrompt.Reset(it) } },

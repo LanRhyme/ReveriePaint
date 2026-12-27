@@ -29,7 +29,36 @@ fun <T> brushLibraryEntries(
 }
 
 /** A local copy has its own editable settings and a permanent reference to a bundled engine preset. */
-data class BrushCopy(val name: String, val source: String)
+data class BrushCopy(
+    val name: String,
+    val source: String,
+    val input: BrushCopyInput? = null,
+    val credits: BrushCredits? = null,
+)
+
+enum class PresetSlider(val key: String) { SIZE("size"), OPACITY("opacity"), FLOW("flow") }
+
+/** App controls in an Android archive are independent of the factory size and engine settings. */
+data class BrushCopyInput(
+    val streamline: Float,
+    val taper: Float,
+    val smoothing: BrushSmoothing?,
+    // Retain Android-only slider and pressure settings when a brush is exchanged through desktop.
+    val minSizeLimit: Double = 1.0,
+    val maxSizeLimit: Double = 500.0,
+    val pressureEnabled: Boolean = true,
+    val pressureCurve: Int = 0,
+    val useLocalSlots: Boolean = false,
+    val slots: Map<PresetSlider, List<Double?>> = emptyMap(),
+)
+
+data class BrushCredits(val author: String, val version: String, val description: String, val locked: Boolean) {
+    companion object {
+        const val AUTHOR_LIMIT = 100
+        const val VERSION_LIMIT = 32
+        const val DESCRIPTION_LIMIT = 800
+    }
+}
 
 data class BrushCatalog(
     val folders: Map<String, String> = emptyMap(),
@@ -51,7 +80,8 @@ data class BrushCatalog(
         return order.filter { available.remove(it) } + available
     }
 
-    fun groups(entries: List<String>): List<String> = brushLibraryGroups(entries.map(::group), folders.keys, folderOrder)
+    fun groups(entries: List<String>): List<String> =
+        brushLibraryGroups(entries.map(::group), folders.keys, folderOrder)
 
     fun supportsGroup(id: String) = id in folders || id in BrushGroupIds.CATEGORIES
 
@@ -89,7 +119,16 @@ data class BrushCatalog(
         const val MAX_NAME = 80
         const val MAX_FOLDERS = 256
         const val MAX_COPIES = 1024
-        fun validName(name: String) = name.isNotBlank() && name.length <= MAX_NAME &&
-            name.none(Char::isISOControl) && !name.last().isHighSurrogate()
+        fun validName(name: String): Boolean {
+            if (name.length !in 1..MAX_NAME || name.isBlank()) return false
+            return name.indices.all { i ->
+                val ch = name[i]
+                when {
+                    ch.isHighSurrogate() -> name.getOrNull(i + 1)?.isLowSurrogate() == true
+                    ch.isLowSurrogate() -> name.getOrNull(i - 1)?.isHighSurrogate() == true
+                    else -> !ch.isISOControl()
+                }
+            }
+        }
     }
 }

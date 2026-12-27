@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_export_single">Export %1$s</string>
+    <string name="brush_native_hint">Save as .revquill to keep brush stabilization, quick slider presets and other ReveriePaint settings.</string>
+    <string name="brush_krita_hint">Saves a Krita .bundle without ReveriePaint settings. Sharing a standalone brush may use .kpp or .myb.</string>
+    <string name="brush_export_native">ReveriePaint</string>
+    <string name="brush_export_krita">Krita</string>
+    <string name="brush_bundle_title">Export Brush Bundle (%1$d)</string>
+    <string name="brush_bundle_hint">Leave the bundle author blank to use the brush authors. Each brush keeps its own credits.</string>
+    <string name="brush_bundle_name">Bundle name</string>
+    <string name="brush_bundle_author">Bundle author (optional)</string>
+    <string name="brush_bundle_description">Bundle description (optional)</string>
+    <string name="brush_bundle_exporting">Packing brushes…</string>
+    <string name="brush_native_desktop_hint">Saves a .revquill bundle. Desktop restores all edits and imported images. Android reads the original brush with smoothing, streamline and taper.</string>
+    <string name="brush_archive_unsupported">Only local factory brushes and compatible .revquill bundles can be imported. Custom KPP files and modified factory files are unsupported.</string>
+    <string name="brush_group_empty_export">No brushes found in the current group to export</string>
+</resources>

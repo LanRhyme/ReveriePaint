@@ -5,6 +5,9 @@
 package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.StudioGroupCard
+import com.reverie.paint.studio.BrushBundleDetails
+import com.reverie.paint.studio.PaintingBrushMetadataField
+import com.reverie.paint.studio.PaintingBrushExportDialog
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,13 +17,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,13 +28,10 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.ReverieBrushArchive
-import top.reverienook.revo.ui.RevoSegmentedBar
 import com.reverie.paint.core.brushstore.BrushMetadata
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.ui.components.PaintInputDialog
-import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTextButton
-import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -89,21 +86,6 @@ private fun MetadataValue(label: String, value: String) {
 }
 
 @Composable
-private fun MetadataField(label: String, value: String, limit: Int, lines: Int = 1, onChange: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = RevoTheme.colors.subText, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Text("${value.length}/$limit", color = RevoTheme.colors.subText, fontSize = 11.sp)
-    }
-    RevoTextInput(
-        value = value,
-        onValueChange = { if (it.length <= limit) onChange(it) },
-        modifier = Modifier.semantics { contentDescription = label },
-        placeholder = "",
-        maxLines = lines,
-    )
-}
-
-@Composable
 private fun BrushMetadataEditor(vm: PaintViewModel, preset: BrushPresetInfo, onDismiss: () -> Unit) {
     val colors = RevoTheme.colors
     val context = LocalContext.current
@@ -124,14 +106,18 @@ private fun BrushMetadataEditor(vm: PaintViewModel, preset: BrushPresetInfo, onD
             if (vm.brushIsAuthorLocked) {
                 MetadataValue(stringResource(R.string.brush_metadata_author_locked), author)
             } else {
-                MetadataField(stringResource(R.string.brush_studio_prop_author), author, BrushMetadata.AUTHOR_LIMIT) {
+                PaintingBrushMetadataField(
+                    stringResource(R.string.brush_studio_prop_author), author, BrushMetadata.AUTHOR_LIMIT,
+                ) {
                     author = it
                 }
             }
-            MetadataField(stringResource(R.string.brush_studio_prop_version), version, BrushMetadata.VERSION_LIMIT) {
+            PaintingBrushMetadataField(
+                stringResource(R.string.brush_studio_prop_version), version, BrushMetadata.VERSION_LIMIT,
+            ) {
                 version = it
             }
-            MetadataField(
+            PaintingBrushMetadataField(
                 stringResource(R.string.brush_studio_prop_desc), description,
                 BrushMetadata.DESCRIPTION_LIMIT, lines = 4,
             ) { description = it }
@@ -164,7 +150,6 @@ internal fun BrushBundleExportDialog(
     selection: BrushExportSelection,
     onDismiss: () -> Unit,
 ) {
-    val colors = RevoTheme.colors
     val context = LocalContext.current
     val groupName = brushCategoryDisplayName(selection.group)
     if (selection.presets.isEmpty()) {
@@ -177,11 +162,13 @@ internal fun BrushBundleExportDialog(
     }
     val single = selection.single
     var native by remember { mutableStateOf(true) }
-    var title by remember { mutableStateOf(if (single) selection.presets.single().name else groupName) }
-    var author by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+    var details by remember(selection) {
+        mutableStateOf(BrushBundleDetails(if (single) selection.presets.single().name else groupName))
+    }
     var exporting by remember { mutableStateOf(false) }
-    val options = BrushExportOptions(title.trim(), author.trim(), description.trim(), single, native)
+    val options = BrushExportOptions(
+        details.title.trim(), details.author.trim(), details.description.trim(), single, native,
+    )
     val complete: (Boolean) -> Unit = { success ->
         exporting = false
         if (success) onDismiss()
@@ -194,67 +181,15 @@ internal fun BrushBundleExportDialog(
             vm.exportBrushes(context, selection, options.copy(singleFile = false), it, complete)
         }
     }
-    RevoDialogSurface(onDismissRequest = { if (!exporting) onDismiss() }) {
-        Text(
-            if (single) stringResource(R.string.brush_export_single, title)
-            else stringResource(R.string.brush_bundle_title, selection.presets.size),
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-            color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-        )
-        if (exporting) {
-            Text(
-                stringResource(R.string.brush_bundle_exporting), color = colors.accent,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            return@RevoDialogSurface
-        }
-        Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RevoSegmentedBar(
-                2, if (native) 0 else 1, { native = it == 0 }, Modifier.fillMaxWidth().height(36.dp),
-            ) { index, selected ->
-                Text(
-                    stringResource(if (index == 0) R.string.brush_export_native else R.string.brush_export_krita),
-                    color = if (selected) colors.onAccent else colors.subText, fontSize = 13.sp,
-                )
-            }
-            Text(
-                stringResource(if (native) R.string.brush_native_hint else R.string.brush_krita_hint),
-                fontSize = 12.sp, color = colors.subText,
-            )
-            if (single) return@Column
-            Text(stringResource(R.string.brush_bundle_hint), fontSize = 12.sp, color = colors.subText)
-            MetadataField(stringResource(R.string.brush_bundle_name), title, 80) { title = it }
-            MetadataField(stringResource(R.string.brush_bundle_author), author, BrushMetadata.AUTHOR_LIMIT) {
-                author = it
-            }
-            MetadataField(
-                stringResource(R.string.brush_bundle_description), description,
-                BrushMetadata.DESCRIPTION_LIMIT, lines = 3,
-            ) { description = it }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-            RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
-                Text(stringResource(R.string.common_cancel))
-            }
-            RevoTextButton(
-                enabled = title.isNotBlank(),
-                onClick = {
-                    exporting = true
-                    vm.exportBrushes(context, selection, options, onComplete = complete)
-                },
-            ) {
-                Text(stringResource(R.string.common_share))
-            }
-            RevoTextButton(
-                primary = true,
-                enabled = title.isNotBlank(),
-                onClick = { save.launch(KritaBundleManager.bundleFileName(title, native)) },
-            ) {
-                Text(stringResource(R.string.common_save))
-            }
-        }
-    }
+    PaintingBrushExportDialog(
+        details, selection.presets.size, single, exporting,
+        onChange = { details = it },
+        dismiss = onDismiss,
+        save = { save.launch(KritaBundleManager.bundleFileName(details.title, native)) },
+        share = {
+            exporting = true
+            vm.exportBrushes(context, selection, options, onComplete = complete)
+        },
+        native = native, onFormat = { native = it },
+    )
 }

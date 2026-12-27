@@ -7,23 +7,23 @@
     <string name="brush_action_import">导入</string>
     <string name="brush_action_new_group">新建组</string>
     <string name="brush_delete_group_title">删除笔刷组</string>
-    <string name="brush_delete_group_msg">确定要删除笔刷组「%s」吗？</string>
-    <string name="brush_delete_group_with_presets">同时删除组内所有自定义笔刷 (共 %d 个)</string>
-    <string name="brush_delete_group_builtin_note">注：组内包含 %d 个内置笔刷，内置笔刷将保留并移至「全部」</string>
+    <string name="brush_delete_group_msg">确定要删除笔刷组「%1$s」吗？</string>
+    <string name="brush_delete_group_with_presets">同时删除组内所有自定义笔刷 (共 %1$d 个)</string>
+    <string name="brush_delete_group_builtin_note">注：组内包含 %1$d 个内置笔刷，内置笔刷将保留并移至「全部」</string>
     <string name="brush_batch_manage">批量管理</string>
     <string name="brush_batch_select_all">全选</string>
     <string name="brush_batch_deselect_all">取消全选</string>
     <string name="brush_batch_done">完成</string>
-    <string name="brush_batch_selected_count">已选 %d 个</string>
+    <string name="brush_batch_selected_count">已选 %1$d 个</string>
     <string name="brush_batch_delete">批量删除</string>
     <string name="brush_batch_delete_dialog_title">批量删除笔刷</string>
-    <string name="brush_batch_delete_dialog_msg">确定要彻底删除选中的 %d 个自定义笔刷吗？此操作无法撤销</string>
-    <string name="brush_batch_delete_builtin_skipped">已自动跳过 %d 个内置只读笔刷</string>
+    <string name="brush_batch_delete_dialog_msg">确定要彻底删除选中的 %1$d 个自定义笔刷吗？此操作无法撤销</string>
+    <string name="brush_batch_delete_builtin_skipped">已自动跳过 %1$d 个内置只读笔刷</string>
     <string name="brush_batch_move">批量移动</string>
     <string name="brush_batch_move_dialog_title">批量移动笔刷至分组</string>
     <string name="brush_group_more_options">分组操作</string>
     <string name="brush_locate_current_preset">定位当前笔刷所在分组</string>
-    <string name="brush_group_header">分类: %s</string>
+    <string name="brush_group_header">分类: %1$s</string>
     <string name="brush_group_move_up">上移分类</string>
     <string name="brush_group_move_down">下移分类</string>
     <string name="brush_group_rename">重命名分类</string>
@@ -51,12 +51,12 @@
     <string name="brush_share_action">分享与导出笔刷</string>
     <string name="brush_export_group_action">导出此笔刷组</string>
     <string name="brush_studio_delete_dialog_title">确认删除笔刷</string>
-    <string name="brush_studio_delete_dialog_msg">确定要删除笔刷「%s」吗？此操作无法撤销</string>
+    <string name="brush_studio_delete_dialog_msg">确定要删除笔刷「%1$s」吗？此操作无法撤销</string>
     <string name="brush_studio_rename_dialog_title">重命名笔刷</string>
     <string name="brush_studio_rename_dialog_hint">输入新名称</string>
     <string name="brush_studio_duplicate_short">复制</string>
     <string name="brush_copy_exists">已存在同名笔刷</string>
     <plurals name="brush_presets_count">
-        <item quantity="other">%d 预设</item>
+        <item quantity="other">%1$d 预设</item>
     </plurals>
 </resources>

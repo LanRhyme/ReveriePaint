@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import com.reverie.paint.model.BrushCopy
+import com.reverie.paint.model.BrushCredits
+import com.reverie.paint.model.BrushGroupIds
+import kotlin.test.*
+
+class StudioBrushTransferTest {
+    private val state = StudioState()
+    private val manager = StudioBrushLibrary(state)
+    private val library = state.presets
+    private val source = "Fine.kpp"
+    private val credits = BrushCredits("Painter", "2", "Original", true)
+    private val item = BrushCopy("Fine", source, credits = credits)
+    private val settings = StudioPresetSettings(StudioPreset(source, .65f, 0f, .11f), 39f, .5f)
+    private val record = PortableBrush(item, settings, "Drawing")
+
+    @Test fun importReservesUniqueIdsAndExistingFolderAndBatchExportFreezesMembership() {
+        library.names = listOf(source)
+        assertTrue(manager.folder("Drawing"))
+        val folder = library.category
+        var selected: String? = null
+        library.select = { selected = it }
+        val data = BrushTransfer(listOf(record, record))
+        assertTrue(manager.receive(data))
+        val ids = library.catalog.copies.keys.toList()
+        assertEquals(ids.first(), selected)
+        assertEquals(1, library.catalog.folders.size)
+        assertEquals(listOf("Fine (2)", "Fine (3)"), ids.map(library.catalog::displayName))
+        for (id in ids) {
+            assertEquals(folder, library.catalog.group(id))
+            assertEquals(id, library.edits[id]?.filename)
+            assertEquals(39f, library.edits[id]?.size)
+        }
+        library.favorites = ids.toSet()
+        manager.exportGroup(BrushGroupIds.FAVORITE, "Saved")
+        val frozen = assertIs<BrushPrompt.Export>(manager.prompt).transfer
+        library.favorites = emptySet()
+        manager.delete(ids.toSet())
+        assertEquals(listOf("Fine (2)", "Fine (3)"), frozen.brushes.map { it.copy.name })
+        assertTrue(frozen.brushes.all { it.copy.credits == credits })
+    }
+
+    @Test fun invalidLastEntryDoesNotPublishAnyPartOfTheBatch() {
+        library.names = listOf(source)
+        val invalid = record.copy(copy = item.copy(source = "missing.kpp"))
+        val data = BrushTransfer(listOf(record, invalid), mapOf("tip" to "Ink"))
+        assertFalse(manager.receive(data))
+        val invalidName = record.copy(copy = item.copy(name = "\uD800bad"))
+        assertFalse(manager.receive(BrushTransfer(listOf(invalidName))))
+        assertTrue(library.catalog.folders.isEmpty())
+        assertTrue(library.catalog.copies.isEmpty())
+        assertTrue(library.edits.isEmpty())
+        assertTrue(library.customMaskTips.isEmpty())
+    }
+}

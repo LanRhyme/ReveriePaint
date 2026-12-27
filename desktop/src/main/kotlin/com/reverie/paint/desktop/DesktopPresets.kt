@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.BrushCopyInput
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetSettings
@@ -20,6 +21,7 @@ internal fun loadDesktopPreset(
     customPatterns: Set<String> = emptySet(),
     customTips: Set<String> = emptySet(),
     source: String = filename,
+    base: BrushCopyInput? = null,
 ): LoadedPreset? {
     // Local copies may only reference bundled paintops. Never hand the user-facing id to Krita.
     if (source !in Core.presetNames) return null
@@ -31,6 +33,7 @@ internal fun loadDesktopPreset(
     val native = Core.presetDynamics()
     val preset = StudioPreset(
         filename, settings[2].coerceIn(0f, 1f), angle, spacing, PresetDynamics.load(native),
+        streamline = base?.streamline ?: 0f, taper = base?.taper ?: 0f, smoothing = base?.smoothing,
     )
     val defaults = StudioPresetSettings(preset, settings[0].coerceIn(1f, 512f), settings[1].coerceIn(.01f, 1f))
     val restored = previous?.copy(

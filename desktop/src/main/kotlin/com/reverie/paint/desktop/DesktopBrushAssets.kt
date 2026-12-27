@@ -66,7 +66,6 @@ internal class DesktopBrushAssetStore(
     }
 
     fun install(source: File): ImportedBrushAsset {
-        val target = runtime() ?: fail(FileError.FEATURES)
         val bytes = fileIO(FileError.DAMAGED) {
             checkFileSize(source)
             if (source.extension.lowercase() !in extensions) fail(FileError.EXTENSION)
@@ -82,17 +81,54 @@ internal class DesktopBrushAssetStore(
                 "png", "jpg", "jpeg" -> readRaster(source, source.extension.equals("png", true), IMPORT_PATTERN_EDGE)
                 else -> fail(FileError.EXTENSION)
             }
-            // Strip source metadata and color models unsupported by headless Krita.
-            val argb = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
-            val row = IntArray(image.width)
-            for (y in 0 until image.height) {
-                image.getRGB(0, y, image.width, 1, row, 0, image.width)
-                argb.setRGB(0, y, image.width, 1, row, 0, image.width)
-            }
-            ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
+            normalize(image)
         }
+        return installPng(source.nameWithoutExtension, bytes)
+    }
+
+    /** Never resolve an archive path directly against a local directory. */
+    fun archivePng(name: String): ByteArray {
+        valid(name.startsWith(prefix) && runtimeName.matches(name))
+        val target = runtime() ?: fail(FileError.FEATURES)
+        val bytes = readCopy(target.resolve(name))
+        valid(filename(bytes) == name)
+        return bytes
+    }
+
+    /** Validate the entire bundle before committing any assets. Refuse unnormalized image payloads. */
+    fun preparePng(name: String, bytes: ByteArray): PreparedImage {
+        valid(filename(bytes) == name)
+        val png = MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
+            input.checkPng()
+            normalize(readImage(input, true, IMPORT_PATTERN_EDGE, IMPORT_PATTERN_EDGE))
+        }
+        valid(png.contentEquals(bytes))
+        return PreparedImage(png)
+    }
+
+    inner class PreparedImage internal constructor(private val png: ByteArray) {
+        fun install(label: String) = installPng(label, png)
+    }
+
+    private val prefix get() = if (pattern) "rp_p_" else "rp_b_"
+
+    private fun filename(png: ByteArray) = prefix + hash(png) + ".png"
+
+    private fun normalize(image: BufferedImage): ByteArray {
+        // Strip source metadata and color models unsupported by headless Krita.
+        val argb = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
+        val row = IntArray(image.width)
+        for (y in 0 until image.height) {
+            image.getRGB(0, y, image.width, 1, row, 0, image.width)
+            argb.setRGB(0, y, image.width, 1, row, 0, image.width)
+        }
+        return ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
+    }
+
+    private fun installPng(requestedLabel: String, bytes: ByteArray): ImportedBrushAsset {
+        val target = runtime() ?: fail(FileError.FEATURES)
         val digest = hash(bytes)
-        val label = source.nameWithoutExtension.filterNot { it.isISOControl() || it == '\\' }
+        val label = requestedLabel.filterNot { it.isISOControl() || it == '\\' || it == '/' }
             .trim().take(48).removeSuffixIfSurrogate().ifBlank { "image" }
         return fileIO(FileError.WRITE) {
             Files.createDirectories(folder.toPath())
@@ -126,7 +162,7 @@ internal class DesktopBrushAssetStore(
     }
 
     private fun stage(target: Path, digest: String, png: ByteArray): String {
-        val name = "rp_${if (pattern) "p" else "b"}_$digest.png"
+        val name = prefix + digest + ".png"
         val file = target.resolve(name)
         if (Files.exists(file, NOFOLLOW_LINKS)) {
             if (!readCopy(file).contentEquals(png)) fail(FileError.CHANGED)

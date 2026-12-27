@@ -19,12 +19,13 @@ internal fun assetChooser(
     title: String,
     extensions: List<String>,
     save: Boolean,
+    suggestedName: String? = null,
 ): File? {
     val chooser = JFileChooser(directory).apply {
         dialogTitle = title
         isAcceptAllFileFilterUsed = false
         fileFilter = FileNameExtensionFilter(extensions.joinToString { "*.$it" }, *extensions.toTypedArray())
-        if (save) selectedFile = File(currentDirectory, "ReveriePaint.${extensions.first()}")
+        if (save) selectedFile = File(currentDirectory, suggestedName ?: "ReveriePaint.${extensions.first()}")
     }
     val result = if (save) chooser.showSaveDialog(owner) else chooser.showOpenDialog(owner)
     if (result != JFileChooser.APPROVE_OPTION) return null

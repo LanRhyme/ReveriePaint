@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.BrushCatalog
+import com.reverie.paint.model.ReverieBrushManifest
+import com.reverie.paint.studio.resources.*
+import java.awt.EventQueue
+
+internal fun DesktopController.installBrushExchange() {
+    val exchange = DesktopBrushExchange(prefs.brushAssets)
+    val library = state.presets
+    library.importBrushes = { title, receive ->
+        val formats = listOf(ReverieBrushManifest.EXT, "bundle", "zip", "kpp", "myb")
+        val capacity = BrushCatalog.MAX_COPIES - library.catalog.copies.size
+        assetFile(
+            title, formats, save = false, transfer = { exchange.read(it, capacity) },
+            unsupported = Res.string.brush_archive_unsupported,
+        ) { batch ->
+            // A successful import selects its first preset, after the transfer has released the busy flag.
+            EventQueue.invokeLater {
+                if (library.importBrushes != null && !receive(batch)) {
+                    session.error = SessionError(
+                        Res.string.file_error, description = Res.string.brush_archive_unsupported,
+                    )
+                }
+            }
+        }
+    }
+    library.exportBrushes = { title, details, brushes ->
+        assetFile(
+            title, listOf(ReverieBrushManifest.EXT), save = true,
+            transfer = { exchange.write(it, details, brushes) },
+            suggestedName = BrushBundleArchive.fileName(details.title, native = true),
+        ) { }
+    }
+}

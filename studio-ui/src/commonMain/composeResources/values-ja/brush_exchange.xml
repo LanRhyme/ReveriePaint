@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_bundle_title">ブラシパックを書き出す（%1$d 本）</string>
+    <string name="brush_bundle_hint">パックの作者を空欄にするとブラシの作者が使われます。各ブラシの作者名は個別に保持されます</string>
+    <string name="brush_bundle_name">ブラシパック名</string>
+    <string name="brush_bundle_author">パックの作者（任意）</string>
+    <string name="brush_bundle_description">パックの説明（任意）</string>
+    <string name="brush_bundle_exporting">ブラシをまとめています…</string>
+    <string name="brush_native_desktop_hint">.revquill 形式で保存します。デスクトップではすべての編集と画像を復元できます。Android では元のブラシと手ぶれ補正、ストリームライン、先細りを復元します。</string>
+    <string name="brush_archive_unsupported">内蔵ブラシまたは互換性のある .revquill ファイルのみ読み込めます。独自または変更済みの KPP は未対応です。</string>
+    <string name="brush_group_empty_export">現在のグループ内にエクスポート可能なブラシがありません</string>
+    <string name="brush_export_single">%1$s を書き出す</string>
+    <string name="brush_native_hint">.revquill で保存すると手ぶれ補正、クイックスライダーのプリセット、その他の ReveriePaint 設定が保持されます。</string>
+    <string name="brush_krita_hint">ReveriePaint 設定を含まない Krita .bundle を保存します。ブラシ単体の共有では .kpp または .myb を使えます。</string>
+    <string name="brush_export_native">ReveriePaint</string>
+    <string name="brush_export_krita">Krita</string>
+</resources>
