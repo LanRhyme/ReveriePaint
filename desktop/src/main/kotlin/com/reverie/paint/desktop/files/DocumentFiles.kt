@@ -6,6 +6,7 @@ import com.reverie.paint.document.ProjectFormatException
 import com.reverie.paint.document.ProjectIssue
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.writeTiff
 import com.reverie.paint.model.AuthorProfile
 import java.io.File
 import java.io.IOException
@@ -21,8 +22,9 @@ import java.util.zip.ZipOutputStream
 object DocumentFiles {
     val projectExtensions = RasterFormat.entries.map { it.extension }
     val imageExtensions = listOf("png", "jpg", "jpeg")
-    val exportExtensions = imageExtensions + "psd"
-    val openExtensions = projectExtensions + exportExtensions
+    val flatExportExtensions = imageExtensions + listOf("webp", "tiff", "tif")
+    val exportExtensions = flatExportExtensions + "psd"
+    val openExtensions = projectExtensions + imageExtensions + "psd"
 
     /** True only for a project that can safely become the target of Save. Imports need Save As. */
     @Throws(IOException::class)
@@ -75,12 +77,22 @@ object DocumentFiles {
     fun export(file: File, dpi: Int? = null, author: AuthorProfile? = null) {
         val ext = file.extension.lowercase()
         if (ext == "psd") return exportPsd(file, dpi)
-        if (ext !in imageExtensions) fail(FileError.EXTENSION)
+        if (ext !in flatExportExtensions) fail(FileError.EXTENSION)
         val info = Core.info()
         checkCanvas(info.width, info.height, info.planeCount)
         atomicWrite(file) { stream ->
-            val image = renderTransfer(info)
-            if (ext == "png") writePng(stream, image, dpi, author) else writeJpeg(stream, image, dpi, author)
+            when (ext) {
+                "webp" -> stream.write(Core.encodeWebp() ?: fail(FileError.WRITE))
+                "png" -> writePng(stream, renderTransfer(info), dpi, author)
+                "jpg", "jpeg" -> writeJpeg(stream, renderTransfer(info), dpi, author)
+                "tiff", "tif" -> {
+                    val image = renderTransfer(info)
+                    writeTiff(stream, info.width, info.height, dpi ?: 300) { top, rows, pixels ->
+                        image.getRGB(0, top, info.width, rows, pixels, 0, info.width)
+                    }
+                }
+                else -> fail(FileError.EXTENSION)
+            }
         }
     }
 }

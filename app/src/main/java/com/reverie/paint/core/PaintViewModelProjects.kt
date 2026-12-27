@@ -20,6 +20,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.document.RevpManifest
+import com.reverie.paint.document.writeTiff
 import com.reverie.paint.model.AutoSaveSnapshot
 import com.reverie.paint.model.FrontBufferQuiet
 import com.reverie.paint.model.LayerComps
@@ -1865,20 +1866,24 @@ internal fun PaintViewModel.exportDocument(
                 }
 
                 "tiff", "tif" -> {
-                    // Export TIFF via bitmap compression or lossless PNG container fallback
-                    val tempPng = java.io.File(appContext.cacheDir, "temp_tiff.png")
-                    if (ReverieCoreBridge.savePng(tempPng.absolutePath)) {
-                        val bmp = android.graphics.BitmapFactory.decodeFile(tempPng.absolutePath)
-                        if (bmp != null) {
-                            targetFile.outputStream().use { out ->
-                                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    val png = File.createTempFile("export_tiff_", ".png", appContext.cacheDir)
+                    try {
+                        val bitmap = if (ReverieCoreBridge.savePng(png.absolutePath)) {
+                            val options = BitmapFactory.Options().apply { inPremultiplied = false }
+                            BitmapFactory.decodeFile(png.absolutePath, options)
+                        } else null
+                        if (bitmap == null) false else try {
+                            targetFile.outputStream().buffered().use { out ->
+                                writeTiff(out, bitmap.width, bitmap.height, docDpi) { top, rows, pixels ->
+                                    bitmap.getPixels(pixels, 0, bitmap.width, 0, top, bitmap.width, rows)
+                                }
                             }
                             true
-                        } else {
-                            false
+                        } finally {
+                            bitmap.recycle()
                         }
-                    } else {
-                        false
+                    } finally {
+                        png.delete()
                     }
                 }
 

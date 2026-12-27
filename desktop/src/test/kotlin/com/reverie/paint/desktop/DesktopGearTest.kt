@@ -13,7 +13,12 @@ class DesktopGearTest {
         assertEquals(listOf("png"), exportExtensions(formats, "png"))
         assertEquals(listOf("jpg", "jpeg"), exportExtensions(formats, "jpg"))
         assertEquals(listOf("psd"), exportExtensions(formats, "psd"))
-        assertTrue(exportExtensions(DocumentFiles.imageExtensions, "psd").isEmpty())
+        val flat = DocumentFiles.flatExportExtensions
+        assertEquals(listOf("webp"), exportExtensions(flat, "webp"))
+        assertEquals(listOf("tiff", "tif"), exportExtensions(flat, "tiff"))
+        assertEquals(listOf("tiff", "tif"), exportExtensions(flat, "tif"))
+        assertTrue(exportExtensions(flat, "psd").isEmpty())
+        assertTrue(DocumentFiles.openExtensions.none { it == "webp" || it == "tiff" || it == "tif" })
         assertTrue(exportExtensions(formats, "unknown").isEmpty())
     }
 }

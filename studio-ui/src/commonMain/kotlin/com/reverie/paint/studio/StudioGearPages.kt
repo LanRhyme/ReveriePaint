@@ -30,8 +30,12 @@ internal enum class StudioExportFormat(
         Res.string.export_format_png_tag),
     Jpeg("JPEG", "jpg", Res.string.export_format_jpeg_name, Res.string.export_format_jpeg_desc,
         Res.string.export_format_jpeg_tag),
+    Webp("WEBP", "webp", Res.string.export_format_webp_name, Res.string.export_format_webp_desc,
+        Res.string.export_format_webp_tag),
     Psd("PSD", "psd", Res.string.export_format_psd_name, Res.string.gear_psd_layers,
         Res.string.export_format_psd_tag, true),
+    Tiff("TIFF", "tiff", Res.string.export_format_tiff_name, Res.string.export_format_tiff_desc,
+        Res.string.export_format_tiff_tag),
 }
 
 fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =

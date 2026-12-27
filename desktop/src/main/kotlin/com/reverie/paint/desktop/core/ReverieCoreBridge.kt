@@ -581,6 +581,7 @@ object ReverieCoreBridge {
     /** File transfers use straight ARGB, one entry per document pixel. */
     external fun readLayer(index: Int, argb: IntArray, mask: Boolean = false): Boolean
     external fun render(argb: IntArray): Boolean
+    external fun encodeWebp(): ByteArray?
 
     /**
      * Straight ARGB projection of a visible frame over one visible lower layer, or -1 for transparency.

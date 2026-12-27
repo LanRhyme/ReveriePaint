@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.22)
-project(ReverieDesktop LANGUAGES CXX)
+project(ReverieDesktop LANGUAGES C CXX)
 
 # PigmentMix.h uses GCC/Clang vector extensions. On Windows use LLVM-MinGW
 # (clang++) or the ClangCL toolset, not the MSVC compiler.
@@ -46,10 +46,21 @@ else()
         DesktopPortableSampling.cpp
     )
 endif()
+# The same vendored lossless encoder as Android. No host libwebp dependency or public codec ABI.
+set(webp_root "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/libwebp-src")
+file(GLOB webp_sources CONFIGURE_DEPENDS
+    "${webp_root}/src/enc/*.c" "${webp_root}/src/dsp/*.c"
+    "${webp_root}/src/utils/*.c" "${webp_root}/sharpyuv/*.c")
+add_library(desktop_webp STATIC ${webp_sources})
+target_include_directories(desktop_webp PUBLIC "${webp_root}/src" PRIVATE "${webp_root}")
+target_compile_definitions(desktop_webp PRIVATE WEBP_EXTERN=extern)
+set_target_properties(desktop_webp PROPERTIES POSITION_INDEPENDENT_CODE YES C_VISIBILITY_PRESET hidden)
+target_link_libraries(reverie_desktop PRIVATE desktop_webp)
+
 target_compile_features(reverie_desktop PRIVATE cxx_std_17)
 set_target_properties(reverie_desktop PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 if(MSVC)
-    set_property(TARGET reverie_desktop PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    set_property(TARGET reverie_desktop desktop_webp PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
     target_compile_options(reverie_desktop PRIVATE -Wall -Wextra)
 endif()

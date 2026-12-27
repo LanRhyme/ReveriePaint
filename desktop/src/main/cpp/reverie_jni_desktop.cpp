@@ -5,6 +5,7 @@
 #include <jni.h>
 
 #include "DesktopRaster.h"
+#include <webp/encode.h>
 #include <algorithm>
 
 using namespace reverie::desktop;
@@ -1204,6 +1205,38 @@ JNIEXPORT jboolean BRIDGE(render)(JNIEnv *env, jobject, jintArray pixels)
         env->SetIntArrayRegion(pixels, 0, count, reinterpret_cast<const jint *>(g_core.render()));
         return !env->ExceptionCheck();
     });
+}
+
+JNIEXPORT jbyteArray BRIDGE(encodeWebp)(JNIEnv *env, jobject)
+{
+    const auto &doc = g_core.document();
+    if (!validDimensions(doc.width, doc.height, 1)) return nullptr;
+    WebPConfig config;
+    WebPPicture picture;
+    if (!WebPConfigInit(&config) || !WebPPictureInit(&picture)) return nullptr;
+    config.lossless = 1;
+    config.exact = 1;
+    picture.use_argb = 1;
+    picture.width = doc.width;
+    picture.height = doc.height;
+    WebPMemoryWriter writer;
+    WebPMemoryWriterInit(&writer);
+    picture.writer = WebPMemoryWrite;
+    picture.custom_ptr = &writer;
+    jbyteArray result = nullptr;
+    const bool ok = edit([&] {
+        // x64 stores straight ARGB as BGRA. The encoder owns its copy, never a document tile.
+        const auto *bgra = reinterpret_cast<const uint8_t *>(g_core.render());
+        if (!bgra || !WebPPictureImportBGRA(&picture, bgra, doc.width * 4) ||
+            !WebPEncode(&config, &picture) || !writer.size || writer.size > INT32_MAX) return false;
+        result = env->NewByteArray(jsize(writer.size));
+        if (!result) return false;
+        env->SetByteArrayRegion(result, 0, jsize(writer.size), reinterpret_cast<const jbyte *>(writer.mem));
+        return !env->ExceptionCheck();
+    });
+    WebPPictureFree(&picture);
+    WebPMemoryWriterClear(&writer);
+    return ok ? result : nullptr;
 }
 
 JNIEXPORT jboolean BRIDGE(renderAnimationFrame)(JNIEnv *env, jobject, jint index, jint background,

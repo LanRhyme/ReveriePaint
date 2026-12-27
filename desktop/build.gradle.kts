@@ -42,7 +42,7 @@ dependencies {
     testImplementation(kotlin("test-junit"))
 }
 
-// Only desktop builds need a C++ compiler. The APK continues using the checked-in Android libraries.
+// Only desktop builds need C and C++ compilers. The APK continues using the checked-in Android libraries.
 val cpp = layout.projectDirectory.dir("src/main/cpp")
 val nativeDir = layout.buildDirectory.dir("native/$variant")
 val nativeOut = nativeDir.get().dir("out")
@@ -60,12 +60,16 @@ val configureDesktopNative by tasks.registering(Exec::class) {
     if (kritaBuild != null) args("-DKRITA_BUILD=$kritaBuild")
     if (crossWindows) {
         val tool = file("$mingwHome/bin/x86_64-w64-mingw32").absolutePath
-        args("-DCMAKE_SYSTEM_NAME=Windows", "-DCMAKE_CXX_COMPILER=$tool-clang++", "-DCMAKE_RC_COMPILER=$tool-windres")
+        args(
+            "-DCMAKE_SYSTEM_NAME=Windows", "-DCMAKE_C_COMPILER=$tool-clang",
+            "-DCMAKE_CXX_COMPILER=$tool-clang++", "-DCMAKE_RC_COMPILER=$tool-windres",
+        )
     }
 }
 val buildDesktopNative by tasks.registering(Exec::class) {
     dependsOn(configureDesktopNative)
     inputs.dir(cpp)
+    inputs.dir(rootProject.file("third_party/libwebp-src"))
     if (kritaBuild != null) {
         inputs.files(fileTree(kritaBuild.resolve("bin")) { include("libkrita*.so.*.*.*", "krita*.so") })
         inputs.files(rootProject.fileTree("app/src/main/cpp") { include("ReverieCoreFilterKernels.*") })
@@ -161,6 +165,10 @@ distributions.main {
     contents {
         if (kritaBuild != null) from(rootProject.file("docs/architecture/DESKTOP.md"))
         from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
+        from(rootProject.file("third_party/libwebp-src")) {
+            include("COPYING", "PATENTS", "AUTHORS")
+            into("licenses/libwebp")
+        }
     }
 }
 tasks.distZip { archiveClassifier.set(variant) }
@@ -194,6 +202,10 @@ tasks.register<Zip>("portableZip") {
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
     into("ReveriePaint") {
         from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
+        from(rootProject.file("third_party/libwebp-src")) {
+            include("COPYING", "PATENTS", "AUTHORS")
+            into("licenses/libwebp")
+        }
         into("lib") {
             from(tasks.jar)
             from(configurations.runtimeClasspath)

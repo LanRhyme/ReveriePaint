@@ -577,7 +577,7 @@ internal class DesktopController(
             open -> DocumentFiles.openExtensions
             export -> {
                 val layered = state.document.canExportPsd(state.savedSelections.items.isNotEmpty())
-                val types = if (layered) DocumentFiles.exportExtensions else DocumentFiles.imageExtensions
+                val types = if (layered) DocumentFiles.exportExtensions else DocumentFiles.flatExportExtensions
                 exportExtensions(types, format).ifEmpty {
                     session.error = SessionError(
                         Res.string.file_error, description = Res.string.file_issue_psd_features,

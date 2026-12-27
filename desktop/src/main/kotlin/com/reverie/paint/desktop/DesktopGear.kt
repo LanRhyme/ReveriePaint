@@ -36,5 +36,6 @@ internal fun DesktopController.gearHost() = StudioGearHost(
 internal fun exportExtensions(available: List<String>, format: String?): List<String> = when (format) {
     null -> available
     "jpg", "jpeg" -> available.filter { it == "jpg" || it == "jpeg" }
+    "tif", "tiff" -> available.filter { it == "tiff" || it == "tif" }
     else -> available.filter { it == format }
 }

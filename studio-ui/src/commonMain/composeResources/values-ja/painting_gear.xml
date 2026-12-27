@@ -24,6 +24,12 @@
     <string name="export_format_png_tag">Lossless (可逆方式) (L)</string>
     <string name="export_format_psd_name">Photoshop レイヤー</string>
     <string name="export_format_psd_tag">レイヤー保持</string>
+    <string name="export_format_tiff_desc">忠実な色再現が可能な印刷・出版向けの高品質可逆圧縮画像</string>
+    <string name="export_format_tiff_name">TIFF 画像</string>
+    <string name="export_format_tiff_tag">印刷・出版向け</string>
+    <string name="export_format_webp_desc">高圧縮率と可逆透明度に対応した次世代Web画像形式</string>
+    <string name="export_format_webp_name">WebP 次世代画像</string>
+    <string name="export_format_webp_tag">Web最適化</string>
     <string name="export_has_layers">レイヤーデータを保持</string>
     <string name="export_pixel_dimension">%1$d × %2$d ピクセル</string>
     <string name="export_select_format">書き出し形式を選択</string>

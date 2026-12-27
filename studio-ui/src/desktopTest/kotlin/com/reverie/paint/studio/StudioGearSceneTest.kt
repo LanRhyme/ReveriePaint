@@ -48,11 +48,13 @@ class StudioGearSceneTest {
     }
 
     @Test fun exportChoicesReflectCurrentLayerSupport() {
-        assertEquals(listOf("png", "jpg", "psd"), doc.gearExportFormats().map { it.extension })
-        assertEquals(listOf("png", "jpg"), doc.gearExportFormats(hasSavedSelections = true).map { it.extension })
+        val flat = listOf("png", "jpg", "webp", "tiff")
+        val all = listOf("png", "jpg", "webp", "psd", "tiff")
+        assertEquals(all, doc.gearExportFormats().map { it.extension })
+        assertEquals(flat, doc.gearExportFormats(hasSavedSelections = true).map { it.extension })
         for (extra in listOf(layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)))) {
             val unsupported = doc.copy(layers = listOf(layer, extra))
-            assertEquals(listOf("png", "jpg"), unsupported.gearExportFormats().map { it.extension })
+            assertEquals(flat, unsupported.gearExportFormats().map { it.extension })
         }
     }
 
@@ -127,11 +129,13 @@ class StudioGearSceneTest {
                 click(Res.string.canvas_action_filters)
                 assertEquals(Command.Filters, commands.single())
                 commands.clear()
-                click(Res.string.layout_menu)
-                click(Res.string.panel_tab_export)
-                clickText("JPEG")
-                clickText(runBlocking { getString(Res.string.export_to_file_format, "JPEG") })
-                assertEquals(listOf("jpg"), exports)
+                for (format in listOf("JPEG", "WEBP", "TIFF")) {
+                    click(Res.string.layout_menu)
+                    click(Res.string.panel_tab_export)
+                    clickText(format)
+                    clickText(runBlocking { getString(Res.string.export_to_file_format, format) })
+                }
+                assertEquals(listOf("jpg", "webp", "tiff"), exports)
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
                 val beforeView = scrollForDetails()

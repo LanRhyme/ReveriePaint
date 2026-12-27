@@ -24,6 +24,12 @@
     <string name="export_format_png_tag">无损合层</string>
     <string name="export_format_psd_name">Photoshop 分层</string>
     <string name="export_format_psd_tag">分层工程</string>
+    <string name="export_format_tiff_desc">高保真出版级无损位图，色彩还原精准</string>
+    <string name="export_format_tiff_name">TIFF 图像</string>
+    <string name="export_format_tiff_tag">出版印刷</string>
+    <string name="export_format_webp_desc">新一代网络图像格式，支持高压缩率与无损透明</string>
+    <string name="export_format_webp_name">WebP 现代图像</string>
+    <string name="export_format_webp_tag">高效网络</string>
     <string name="export_has_layers">包含图层数据</string>
     <string name="export_pixel_dimension">%1$d × %2$d 像素</string>
     <string name="export_select_format">选个导出格式</string>
