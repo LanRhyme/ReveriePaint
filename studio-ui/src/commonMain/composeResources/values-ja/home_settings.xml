@@ -60,6 +60,7 @@
     <string name="layout_app_font_scale_desc">全体スケールとは別に、アプリ全体の文字サイズを調整します</string>
     <string name="layout_app_ui_scale_desc">すべてのページとダイアログの UI 表示密度を一括調整します</string>
     <string name="layout_app_ui_scale_title">UI 全体スケール</string>
+    <string name="settings_enable_floating_hint">「フリーフローティングモード」を選択すると、下にパネル設定が表示されます</string>
     <string name="panel_dock_dialog_tip">パネルを破線のスロットにドラッグして配置します</string>
     <string name="panel_dock_reset">リセット(R)</string>
     <string name="panel_dock_scale_desc">全体のUIサイズとは別に、フローティングバーの表示サイズを個別に調整</string>

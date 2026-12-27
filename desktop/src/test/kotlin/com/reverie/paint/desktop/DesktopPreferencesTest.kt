@@ -300,6 +300,7 @@ class DesktopPreferencesTest {
             sliderRailPosition = PanelPosition(PanelEdge.BOTTOM, PanelAlignment.START),
             toolRailPosition = PanelPosition(PanelEdge.TOP, PanelAlignment.CENTER),
             marginDp = 35, scale = 1.25f,
+            panelOrder = state.style.floating.panelOrder.reversed(), topBarActionIds = listOf("copy", "paste"),
         )
         for (mode in WorkspaceMode.entries) {
             val style = StudioLayoutStyle(mode, leftHand = true, floating = options, status = true)

@@ -64,6 +64,7 @@
     <string name="layout_app_font_scale_title">Font Size</string>
     <string name="layout_app_ui_scale_desc">Adjusts global interface density across all pages and dialogs</string>
     <string name="layout_app_ui_scale_title">Overall UI Scale</string>
+    <string name="settings_enable_floating_hint">Select Floating Mode to show the panel controls below</string>
     <string name="panel_dock_dialog_tip">Drag panel capsules to dashed slots to dock them</string>
     <string name="panel_dock_dialog_title">Floating Layout Setup</string>
     <string name="panel_dock_reset">Reset</string>

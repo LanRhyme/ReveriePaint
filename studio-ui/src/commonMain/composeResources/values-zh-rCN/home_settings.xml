@@ -64,6 +64,7 @@
     <string name="layout_app_font_scale_title">字体大小</string>
     <string name="layout_app_ui_scale_desc">等比调节全应用界面元素与弹窗尺寸</string>
     <string name="layout_app_ui_scale_title">软件整体 UI 大小</string>
+    <string name="settings_enable_floating_hint">选择“自由悬浮模式”后，即可在下方调整悬浮面板</string>
     <string name="panel_dock_dialog_tip">拖拽面板胶囊到目标虚线槽位即可完成停靠</string>
     <string name="panel_dock_dialog_title">悬浮面板布局调整</string>
     <string name="panel_dock_reset">恢复默认</string>

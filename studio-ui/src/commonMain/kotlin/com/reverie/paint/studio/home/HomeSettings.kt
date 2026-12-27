@@ -64,6 +64,7 @@ fun HomeSettings(
         val smallScreen = maxWidth < 600.dp
         val page = if (wide && current == MAIN) GENERAL else current
         var developer by remember { mutableStateOf(false) }
+        var editFloating by remember(page, state.style.mode) { mutableStateOf(false) }
         val developerItems = setOfNotNull(
             environment?.performanceHud?.let { stringResource(it.title) },
             stringResource(Res.string.settings_diagnostics_export),
@@ -93,7 +94,11 @@ fun HomeSettings(
             },
             pages = pages,
             hostBackHandler = { back ->
-                val handler: () -> Unit = if (developer) ({ developer = false }) else back
+                val handler: () -> Unit = when {
+                    editFloating -> ({ editFloating = false })
+                    developer -> ({ developer = false })
+                    else -> back
+                }
                 val currentBack by rememberUpdatedState(handler)
                 DisposableEffect(registerBack) {
                     registerBack?.invoke { currentBack() }
@@ -116,7 +121,9 @@ fun HomeSettings(
                 when (target) {
                     GENERAL, MAIN -> GeneralPreferences(state, onRecovery)
                     THEME -> AppearancePreferences(state, wallpaper)
-                    LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
+                    LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen) {
+                        editFloating = true
+                    }
                     STYLUS -> InputPreferences(state)
                     PLUGINS -> if (plugins != null) {
                         ResourcePackSettings(state, plugins) { scope.launch { messages.showSnackbar(it) } }
@@ -156,6 +163,12 @@ fun HomeSettings(
                     }
                 }
             }
+        }
+        if (editFloating) {
+            StudioFloatingLayout(
+                state.style.floating, { state.applyStyle(state.style.copy(floating = it)) }, { editFloating = false },
+                canvasBackground = state.appearance.canvasBackground ?: RevoTheme.colors.bg,
+            )
         }
         RevoSnackbarHost(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
     }
@@ -250,11 +263,13 @@ private fun desktopSearchRows(
     val workspace = Res.string.theme_category_workspace_layout
     add(LAYOUT, Res.string.settings_layer_row_height, section = workspace)
     add(LAYOUT, Res.string.theme_selection_mask_opacity_title, Res.string.theme_selection_mask_opacity_desc, workspace)
-    if (state.style.mode == WorkspaceMode.FLOATING) {
-        add(LAYOUT, Res.string.panel_dock_dialog_title, Res.string.panel_dock_dialog_tip, workspace)
-        add(LAYOUT, Res.string.panel_dock_scale_title, Res.string.panel_dock_scale_desc, workspace)
-        add(LAYOUT, Res.string.panel_dock_reset, section = workspace)
-    }
+    // In other modes the three rows are collapsed. Guide the user to the radio row without changing layouts.
+    val floating = state.style.mode == WorkspaceMode.FLOATING
+    val anchor = if (floating) workspace else Res.string.theme_layout_floating
+    val hint = if (floating) null else Res.string.settings_enable_floating_hint
+    add(LAYOUT, Res.string.panel_dock_dialog_title, hint ?: Res.string.panel_dock_dialog_tip, anchor)
+    add(LAYOUT, Res.string.panel_dock_scale_title, hint ?: Res.string.panel_dock_scale_desc, anchor)
+    add(LAYOUT, Res.string.panel_dock_reset, hint, anchor)
     add(LAYOUT, Res.string.theme_layout_docked, Res.string.theme_layout_docked_desc, workspace)
     add(LAYOUT, Res.string.theme_layout_floating, Res.string.theme_layout_floating_desc, workspace)
     add(LAYOUT, Res.string.theme_layout_studio, Res.string.theme_layout_studio_desc, workspace)
@@ -435,6 +450,7 @@ private fun LayoutPreferences(
     onLayouts: () -> Unit,
     onShortcuts: () -> Unit,
     smallScreen: Boolean,
+    onConfigure: () -> Unit,
 ) {
     val presets = stringResource(Res.string.layout_presets)
     val shortcuts = stringResource(Res.string.shortcuts)
@@ -451,20 +467,22 @@ private fun LayoutPreferences(
         options.panels, { options.panels = it },
     )
     Spacer(Modifier.height(8.dp))
-    var editFloating by remember { mutableStateOf(false) }
-    if (editFloating) {
-        StudioFloatingLayout(
-            state.style.floating, { state.applyStyle(state.style.copy(floating = it)) }, { editFloating = false },
-            canvasBackground = options.canvasBackground ?: RevoTheme.colors.bg,
-        )
-    }
     WorkspacePreferences(
         mode = state.style.mode, scale = state.style.floating.scale,
         smallScreen = smallScreen,
         onSelect = { state.applyStyle(state.style.selectMode(it)) },
-        onConfigure = { editFloating = true },
-        onScale = { state.applyStyle(state.style.copy(floating = state.style.floating.copy(scale = it))) },
-        onReset = state::resetLayout,
+        // A collapsing card can still receive input during the layout transition.
+        onConfigure = { if (state.style.mode == WorkspaceMode.FLOATING) onConfigure() },
+        onScale = {
+            val style = state.style
+            if (style.mode == WorkspaceMode.FLOATING) {
+                state.applyStyle(style.copy(floating = style.floating.copy(scale = it)))
+            }
+        },
+        onReset = {
+            val style = state.style
+            if (style.mode == WorkspaceMode.FLOATING) state.applyStyle(style.resetFloating())
+        },
     )
     Spacer(Modifier.height(8.dp))
     PaintingPreferenceGroup(

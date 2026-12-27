@@ -60,6 +60,7 @@
     <string name="layout_app_font_scale_desc">獨立調整整個應用程式的文字大小</string>
     <string name="layout_app_ui_scale_desc">調整所有頁面與對話框的介面大小</string>
     <string name="layout_app_ui_scale_title">整體介面縮放</string>
+    <string name="settings_enable_floating_hint">選擇「自由懸浮模式」後，即可在下方調整懸浮面板</string>
     <string name="panel_dock_dialog_tip">拖拽面板膠囊到目標虛線槽位即可完成停靠</string>
     <string name="panel_dock_reset">恢復預設</string>
     <string name="panel_dock_scale_desc">獨立調整懸浮膠囊的縮放尺寸，不受全域性介面大小影響</string>

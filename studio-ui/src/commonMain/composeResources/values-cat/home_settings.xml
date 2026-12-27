@@ -60,6 +60,7 @@
     <string name="layout_app_font_scale_desc">在整体缩放之外，单独调全应用文字大小喵</string>
     <string name="layout_app_ui_scale_desc">等比调全应用界面元素和弹窗尺寸喵</string>
     <string name="layout_app_ui_scale_title">软件整体 UI 大小</string>
+    <string name="settings_enable_floating_hint">选择“自由悬浮模式”后，就能在下方调整悬浮面板喵</string>
     <string name="panel_dock_dialog_tip">把面板胶囊拖到目标虚线槽位就停好了喵</string>
     <string name="panel_dock_reset">恢复默认</string>
     <string name="panel_dock_scale_desc">单独调悬浮胶囊的尺寸，不受全局界面大小影响喵</string>

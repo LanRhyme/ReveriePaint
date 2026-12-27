@@ -175,6 +175,8 @@ fun WorkspaceModeSettings(
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         for ((mode, label, summary) in options) {
             val title = stringResource(label)
+            val guide = mode == WorkspaceMode.FLOATING && selected != mode &&
+                LocalSettingsRequest.current?.section == title
             RevoSettingCard(
                 modifier = Modifier.settingsAnchor(title),
                 first = mode == WorkspaceMode.ATTACHED,
@@ -182,7 +184,8 @@ fun WorkspaceModeSettings(
                 highlighted = LocalSettingsSelection.current?.highlightTitle == title,
             ) {
                 RevoRadioRow(
-                    title = title, summary = stringResource(summary), selected = mode == selected,
+                    title = title, selected = mode == selected,
+                    summary = stringResource(if (guide) Res.string.settings_enable_floating_hint else summary),
                     onClick = { onSelect(mode) },
                 )
             }
