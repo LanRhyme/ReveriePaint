@@ -1,0 +1,8 @@
+<resources>
+    <string name="gallery_import_title">ギャラリーに追加</string>
+    <string name="gallery_import_checking">ファイルを確認中（%1$d/%2$d）</string>
+    <string name="gallery_import_added">ギャラリーに %1$d 件追加しました</string>
+    <string name="gallery_import_duplicates">登録済みまたは重複した項目（%1$d 件）</string>
+    <string name="gallery_import_full">ギャラリーの上限に達したため %1$d 件スキップしました</string>
+    <string name="gallery_import_invalid">読み込めないか、対応していない項目（%1$d 件）</string>
+</resources>

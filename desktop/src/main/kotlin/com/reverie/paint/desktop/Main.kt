@@ -96,7 +96,7 @@ fun main(args: Array<String>) {
                 controller.owner = window
                 window.minimumSize = Dimension(minOf(800, area.width), minOf(540, area.height))
                 val oldTarget = window.contentPane.dropTarget
-                window.contentPane.dropTarget = FileDropTarget(controller::open)
+                window.contentPane.dropTarget = FileDropTarget(controller)
                 onDispose {
                     window.contentPane.dropTarget = oldTarget
                     controller.owner = null
@@ -360,7 +360,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
     }
 }
 
-private class FileDropTarget(val open: (File) -> Unit) : DropTarget() {
+private class FileDropTarget(private val controller: DesktopController) : DropTarget() {
     override fun drop(event: DropTargetDropEvent) {
         val flavor = DataFlavor.javaFileListFlavor
         if (!event.isDataFlavorSupported(flavor)) {
@@ -368,10 +368,15 @@ private class FileDropTarget(val open: (File) -> Unit) : DropTarget() {
             return
         }
         event.acceptDrop(DnDConstants.ACTION_COPY)
-        val file = runCatching {
-            (event.transferable.getTransferData(flavor) as? List<*>)?.singleOrNull() as? File
-        }.getOrNull()
-        event.dropComplete(file != null)
-        if (file != null) EventQueue.invokeLater { open(file) }
+        val files = runCatching {
+            (event.transferable.getTransferData(flavor) as? List<*>)?.map { it as File }
+        }.getOrNull().orEmpty()
+        val single = files.singleOrNull()
+        val gallery = controller.galleryDrop?.takeIf { files.size > 1 && controller.canImportGallery }
+        event.dropComplete(single != null || gallery != null)
+        if (single != null) EventQueue.invokeLater { controller.open(single) }
+        else if (gallery != null) EventQueue.invokeLater {
+            if (controller.galleryDrop === gallery && controller.canImportGallery) gallery(files)
+        }
     }
 }

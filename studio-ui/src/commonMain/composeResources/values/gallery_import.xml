@@ -1,0 +1,8 @@
+<resources>
+    <string name="gallery_import_title">Add files to gallery</string>
+    <string name="gallery_import_checking">Checking files (%1$d/%2$d)</string>
+    <string name="gallery_import_added">Added %1$d to the gallery</string>
+    <string name="gallery_import_duplicates">Already listed or repeated in this selection (%1$d)</string>
+    <string name="gallery_import_full">Skipped because the gallery is full (%1$d)</string>
+    <string name="gallery_import_invalid">Unreadable or unsupported items (%1$d)</string>
+</resources>

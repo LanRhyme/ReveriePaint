@@ -90,6 +90,8 @@ internal class DesktopController(
     var settingsOverCanvas by mutableStateOf(false)
     var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
     var galleryBack: (() -> Unit)? = null
+    var galleryDrop: ((List<File>) -> Unit)? = null
+    val canImportGallery get() = !painting && !blocked && !state.busy && !setupRequired && !settingsOverCanvas
     var settingsBack: (() -> Unit)? = null
     var owner: Window? = null
     private var activeModal by mutableStateOf<Modal?>(null)
@@ -378,6 +380,13 @@ internal class DesktopController(
         chooseFile({ selectFile(command) }, selected = selected)
 
     internal fun chooseFile(dialog: () -> File?, updateDirectory: Boolean = true, selected: (File) -> Unit) {
+        showFileDialog(dialog) { file ->
+            if (updateDirectory) prefs.directory = file.parentFile
+            selected(file)
+        }
+    }
+
+    internal fun <T : Any> showFileDialog(dialog: () -> T?, selected: (T) -> Unit) {
         if (choosing) return
         // Run after Compose has dismissed the menu or save prompt that opened this dialog.
         choosing = true
@@ -391,10 +400,7 @@ internal class DesktopController(
             } finally {
                 choosing = false
             }
-            if (file != null) {
-                if (updateDirectory) prefs.directory = file.parentFile
-                selected(file)
-            }
+            if (file != null) selected(file)
         }
     }
 

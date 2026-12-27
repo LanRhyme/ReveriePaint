@@ -189,6 +189,14 @@ internal class DesktopSession(
         }
     }
 
+    fun checkGallery(batch: GalleryImport, done: (GalleryImportResult) -> Unit) = submit(true) {
+        val result = batch.checkFiles { count -> publish { batch.checked = count } }
+        publish {
+            state.busy = false
+            done(result)
+        }
+    }
+
     fun recoveryCopies(done: (List<File>) -> Unit) = submit(true) {
         val copies = recovery.abandoned().filter { it != recoveredFile }
         publish {

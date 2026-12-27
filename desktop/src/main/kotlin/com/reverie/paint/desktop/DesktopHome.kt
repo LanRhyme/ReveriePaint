@@ -41,7 +41,7 @@ import top.reverienook.revo.ui.RevoTheme
 import java.io.File
 import java.util.TimeZone
 
-/** Use only files explicitly opened or saved by the user. Never enumerate unrelated files in the last directory. */
+/** Use only files opened, saved or imported by the user. Never enumerate the last directory. */
 private fun readGalleryEntry(file: File): HomeArtwork? {
     if (!file.isFile) return null
     val modified = file.lastModified()
@@ -154,6 +154,12 @@ internal fun DesktopHome(controller: DesktopController) {
     val localOffset = TimeZone.getDefault().getOffset(now).toLong()
     val localNow = now + localOffset
     val selection = if (controller.tab == 0 && state.homeEntry == 2) 1 else controller.tab
+    val importGallery = galleryImporter(controller, selection == 1 && !overlay) { text ->
+        scope.launch {
+            feedback.dismiss()
+            feedback.showSnackbar(text)
+        }
+    }
     var initialPage by remember { mutableStateOf(SettingsSubPage.MAIN) }
     val activity by produceState(CreationStatsSummary(), selection, localNow.floorDiv(86_400_000L)) {
         if (selection == 0) value = prefs.creationStats.snapshot().summary
@@ -225,7 +231,7 @@ internal fun DesktopHome(controller: DesktopController) {
                     },
                 )
                 1 -> HomeGallery(
-                    artworks, thumbnail, open, create, onImport = { controller.execute(Command.Open) },
+                    artworks, thumbnail, open, create, onImport = importGallery,
                     onRefresh = { generation++ }, onForget = prefs::forgetProjects,
                     preferences = prefs.galleryOptions, folders = prefs.galleryFolders,
                     files = remember(controller, copied, copySuffix) {

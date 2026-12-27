@@ -5,6 +5,7 @@ import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import com.reverie.paint.document.ProjectArchiveCodec
@@ -47,30 +48,51 @@ private class ProjectTransfer(val document: RasterDocument) {
     val selectionMasks = Array(document.selections.size) { ByteArray(0) }
 }
 
-/** Close the source before replacing the document, so any I/O failure leaves the engine untouched. */
-internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
-    val (data, result) = archiveCodec.open(file).use { zip ->
+private fun decodeProject(file: File, format: RasterFormat) =
+    archiveCodec.open(file).use { zip ->
         val project = archiveCodec.readManifest(zip, format)
         supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
         val data = ProjectTransfer(project.document)
         val editable = LayerReader(zip, format, project).read(data)
         data to OpenedDocument(editable, project.metadata)
     }
+
+/** Close the source before replacing the document, so any I/O failure leaves the engine untouched. */
+internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
+    val (data, result) = decodeProject(file, format)
     installDocument(data.document, data.pixels, data.masks, data.selectionMasks)
     if (result.metadata.pigmentMixing == true) transfer(Core.setPigmentMixing(true))
     return result
 }
 
+private fun decodePsd(file: File) = try {
+    val limits = archiveCodec.limits.copy(blendModes = Core.BLEND_MODES.toSet())
+    readPsd(file, limits) { checkCanvas(it.width, it.height, it.layers.size) }
+} catch (cause: ProjectFormatException) {
+    if (cause.issue == ProjectIssue.FEATURES) fail(FileError.PSD_FEATURES, cause)
+    throw cause
+}
+
 internal fun importPsd(file: File): Int? {
-    val raster = try {
-        val limits = archiveCodec.limits.copy(blendModes = Core.BLEND_MODES.toSet())
-        readPsd(file, limits) { checkCanvas(it.width, it.height, it.layers.size) }
-    } catch (cause: ProjectFormatException) {
-        if (cause.issue == ProjectIssue.FEATURES) fail(FileError.PSD_FEATURES, cause)
-        throw cause
-    }
+    val raster = decodePsd(file)
     installDocument(raster.document, raster.pixels)
     return raster.dpi
+}
+
+/** On the engine worker for backend capabilities. Decode one file without installing its layers. */
+internal fun checkGalleryDocument(file: File) {
+    checkFileSize(file)
+    when (val ext = file.extension.lowercase()) {
+        in DocumentFiles.imageExtensions -> readRaster(file, png = ext == "png").flush()
+        "psd" -> decodePsd(file)
+        else -> {
+            val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: fail(FileError.EXTENSION)
+            val document = decodeProject(file, format).first.document
+            supported(document.layers.none {
+                it.node.adjustment && LayerAdjustment.decode(it.node.argument)?.requiresQt == true
+            } || Core.hasKritaBrushes())
+        }
+    }
 }
 
 private fun installDocument(

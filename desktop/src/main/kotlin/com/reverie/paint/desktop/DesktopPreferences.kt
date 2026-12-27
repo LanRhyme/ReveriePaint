@@ -134,6 +134,19 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         directory = entry.parentFile
     }
 
+    val gallerySpace get() = MAX_GALLERY - gallery.size
+
+    /** A gallery import indexes paths, without opening them or evicting older work and stack covers. */
+    fun addGalleryFiles(files: List<File>, folder: String): List<File> {
+        if (folder.isNotEmpty() && folder !in galleryFolders.folders) return emptyList()
+        val added = files.distinct().filterNot { it in gallery }.take(gallerySpace)
+        if (added.isEmpty()) return emptyList()
+        added.forEach { galleryFolders.add(it.path, folder) }
+        gallery = added + gallery
+        directory = added.first().parentFile
+        return added
+    }
+
     fun renamedGalleryFile(old: File, new: File) {
         galleryFolders.replaceArtwork(old.path, new.path)
         gallery = gallery.map { if (it == old) new else it }.distinct()

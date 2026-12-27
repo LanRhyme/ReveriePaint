@@ -1,0 +1,8 @@
+<resources>
+    <string name="gallery_import_title">导入画廊</string>
+    <string name="gallery_import_checking">正在检查文件喵（%1$d/%2$d）</string>
+    <string name="gallery_import_added">已将 %1$d 份作品加入画廊喵</string>
+    <string name="gallery_import_duplicates">已在画廊中或重复选择 %1$d 份</string>
+    <string name="gallery_import_full">画廊已满，跳过 %1$d 份</string>
+    <string name="gallery_import_invalid">无法读取或不支持的项目（%1$d）</string>
+</resources>
