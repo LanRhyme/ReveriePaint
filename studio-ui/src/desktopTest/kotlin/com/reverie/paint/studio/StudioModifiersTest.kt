@@ -149,6 +149,19 @@ class StudioModifiersTest {
         assertFalse(state.toolPreview.visible)
     }
 
+    @Test fun threeOpacityShortcutsGiveExactlyTheSameInkAsSeventyPercent() {
+        state.opacity = .7f
+        val expected = state.ink
+        state.opacity = 1f
+        repeat(3) {
+            assertTrue(send(Key.LeftBracket, ctrl = true))
+            send(Key.LeftBracket, release = true)
+        }
+        assertEquals(.7f, state.opacity)
+        assertEquals(expected, state.ink)
+        assertEquals(179, state.ink ushr 24)
+    }
+
     @Test fun opacityFollowsTheActiveToolAndIgnoresLateSamplesAfterSwitching() {
         state.tool = StudioTool.RadialGradient
         repeat(12) {
