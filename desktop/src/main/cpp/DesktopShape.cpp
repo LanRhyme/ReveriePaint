@@ -42,10 +42,15 @@ void DesktopRaster::moveShape(Point end)
     float dx = end.x - start.x;
     float dy = end.y - start.y;
     if (dx == 0 && dy == 0) return;
-    if (m_shape.square) {
-        const float side = std::max(std::abs(dx), std::abs(dy));
-        dx = dx < 0 ? -side : side;
-        dy = dy < 0 ? -side : side;
+    // Match ShapeGeometry.resizeBox: two document pixels per side even for axis-aligned drags.
+    // A centered box uses half-extents. Lines and centered polygon tips follow the pointer directly.
+    if (m_brush != Line && !(m_brush == Polygon && m_shape.center)) {
+        const float minimum = m_shape.center ? 1.f : 2.f;
+        const float width = std::max(minimum, std::abs(dx));
+        const float height = std::max(minimum, std::abs(dy));
+        const float side = std::max(width, height);
+        dx = (dx < 0 ? -1.f : 1.f) * (m_shape.square ? side : width);
+        dy = (dy < 0 ? -1.f : 1.f) * (m_shape.square ? side : height);
         end = {start.x + dx, start.y + dy, 1};
     }
     if (m_shape.center) start = {start.x - dx, start.y - dy, 1};

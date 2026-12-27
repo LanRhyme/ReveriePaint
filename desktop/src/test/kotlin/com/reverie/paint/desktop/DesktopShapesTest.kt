@@ -17,7 +17,8 @@ class DesktopShapesTest {
     private fun begin(
         brush: Int, fill: Boolean = true, square: Boolean = false, radius: Float = 0f,
         vertices: FloatArray = floatArrayOf(), copies: FloatArray = mirror,
-    ) = Core.beginShapeStroke(20f, 40f, red, 4f, brush, fill, true, square, radius, vertices, copies)
+        center: Boolean = true,
+    ) = Core.beginShapeStroke(20f, 40f, red, 4f, brush, fill, center, square, radius, vertices, copies)
 
     private fun pixels() = IntArray(128 * 96).also { assertTrue(Core.render(it)) }
 
@@ -69,6 +70,39 @@ class DesktopShapesTest {
             assertTrue(Core.moveStroke(floatArrayOf(36f, 36f, 1f), 1))
             assertEquals(0, Core.pick(26, 26))
             assertEquals(red, Core.pick(16, 26))
+            Core.cancelStroke()
+        }
+    }
+
+    @Test fun filledBoxesKeepTwoPixelMinimumForFlatAndNearlyVerticalDrags() {
+        for (kind in listOf(Core.RECT, Core.ELLIPSE)) {
+            assertTrue(Core.newDocument(128, 96, 0))
+            assertTrue(begin(kind))
+            assertTrue(Core.moveStroke(floatArrayOf(36f, 40f, 1f), 1))
+            assertEquals(0, Core.pick(20, 38))
+            assertEquals(red, Core.pick(20, 39))
+            assertEquals(red, Core.pick(20, 40))
+            assertEquals(0, Core.pick(20, 41))
+            Core.cancelStroke()
+
+            assertTrue(begin(kind, center = false))
+            assertTrue(Core.moveStroke(floatArrayOf(19.8f, 72f, 1f), 1))
+            assertEquals(0, Core.pick(17, 56))
+            assertEquals(red, Core.pick(18, 56))
+            assertEquals(red, Core.pick(19, 56))
+            assertEquals(0, Core.pick(20, 56))
+            val preview = pixels()
+            assertTrue(Core.endStroke())
+            assertContentEquals(preview, pixels())
+            assertTrue(Core.undo())
+            assertTrue(pixels().all { it == 0 })
+
+            assertTrue(begin(kind, square = true))
+            assertTrue(Core.moveStroke(floatArrayOf(20f, 40f, 1f), 1))
+            assertTrue(pixels().all { it == 0 })
+            assertTrue(Core.moveStroke(floatArrayOf(20.1f, 40f, 1f), 1))
+            assertTrue(Core.pick(19, 39) != 0)
+            assertEquals(0, Core.pick(21, 40))
             Core.cancelStroke()
         }
     }
