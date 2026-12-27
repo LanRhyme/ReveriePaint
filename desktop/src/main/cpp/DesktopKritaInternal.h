@@ -9,6 +9,7 @@
 namespace reverie::desktop {
 void ensureKritaApplication();
 bool prepareSmudgeColorSpace();
+QString pigmentOver(const KoColorSpace *space);
 QString kritaRoot();
 
 // Only retain accessors while the engine owns a read/write pass. A device

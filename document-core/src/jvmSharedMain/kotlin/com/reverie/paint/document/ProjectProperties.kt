@@ -13,9 +13,12 @@ import org.w3c.dom.Element
 
 internal const val EXTENSION = "urn:reveriepaint:openraster:1"
 
-internal val revpStatsFields = setOf("dpi", "strokeCount", "elapsedSeconds", "author")
+internal val revpStatsFields = setOf(
+    "dpi", "strokeCount", "elapsedSeconds", "author", "pigment_mixing", "pigment_version",
+)
 internal val oraImageAttributes = setOf(
     "version", "w", "h", "xmlns:reverie", "xres", "yres",
+    "reverie:pigment-mixing",
     "reverie:created-time", "reverie:stroke-count", "reverie:elapsed-seconds", "reverie:author",
 )
 
@@ -75,16 +78,25 @@ internal fun RevpManifest.properties(): RasterMetadata = RasterMetadata(
     strokeCount = json.numberText("strokeCount")?.count(),
     elapsedSeconds = json.numberText("elapsedSeconds")?.seconds(),
     author = json.optJSONObject("author")?.projectAuthor(),
+    // Match ReverieCore's v1 flag. Ignore future algorithms without claiming safe overwrite.
+    pigmentMixing = (json.opt("pigment_mixing") as? Boolean)?.takeIf {
+        !json.has("pigment_version") || json.numberText("pigment_version") == "1"
+    },
 )
 
 private fun JSONObject.numberText(key: String) = (opt(key) as? Number)?.toString()
 
 internal fun RasterMetadata.completeFor(json: JSONObject) =
-    (author != null || !json.has("author")) &&
+    (pigmentMixing != null || !json.has("pigment_mixing") && !json.has("pigment_version")) &&
+        (author != null || !json.has("author")) &&
         (dpi != null || !json.has("dpi")) && (strokeCount != null || !json.has("strokeCount")) &&
         (elapsedSeconds != null || !json.has("elapsedSeconds"))
 
 internal fun JSONObject.putStats(properties: RasterMetadata) {
+    properties.pigmentMixing?.let {
+        put("pigment_mixing", it)
+        put("pigment_version", 1)
+    }
     properties.author?.let { put("author", it.jsonObject()) }
     properties.dpi?.let { put("dpi", it) }
     properties.strokeCount?.let { put("strokeCount", it) }
@@ -99,17 +111,20 @@ internal fun Element.properties(): RasterMetadata {
         strokeCount = getAttributeNS(EXTENSION, "stroke-count").count(),
         elapsedSeconds = getAttributeNS(EXTENSION, "elapsed-seconds").seconds(),
         author = projectAuthor(),
+        pigmentMixing = getAttributeNS(EXTENSION, "pigment-mixing").toBooleanStrictOrNull(),
     )
 }
 
 internal fun RasterMetadata.completeFor(image: Element) =
-    (author != null || !image.hasAttribute("reverie:author")) &&
+    (pigmentMixing != null || !image.hasAttribute("reverie:pigment-mixing")) &&
+        (author != null || !image.hasAttribute("reverie:author")) &&
         (dpi != null || !image.hasAttribute("xres") && !image.hasAttribute("yres")) &&
         (createdTime != null || !image.hasAttribute("reverie:created-time")) &&
         (strokeCount != null || !image.hasAttribute("reverie:stroke-count")) &&
         (elapsedSeconds != null || !image.hasAttribute("reverie:elapsed-seconds"))
 
 internal fun Element.putStats(properties: RasterMetadata) {
+    properties.pigmentMixing?.let { setAttributeNS(EXTENSION, "reverie:pigment-mixing", it.toString()) }
     properties.author?.let { setAttributeNS(EXTENSION, "reverie:author", it.toJson()) }
     properties.dpi?.let {
         setAttribute("xres", it.toString())

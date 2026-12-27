@@ -28,14 +28,15 @@ class StudioCreateTest {
         val options = CreateOptions()
         assertEquals(area(1600, 1100), options.area)
         assertEquals(300, options.dpi)
-        assertFalse(options.transparent)
-        options.transparent = true
+        assertFalse(options.flags.transparent)
+        options.flags = options.flags.copy(transparent = true, animation = true, pigmentMixing = true)
         for (preset in CreatePreset.entries) {
             options.choose(preset)
             assertNotNull(options.area)
             assertEquals(preset.dpi, options.dpi)
             assertEquals(preset.unit, options.unit)
-            assertTrue(options.transparent)
+            assertTrue(options.flags.transparent)
+            assertTrue(options.flags.animation && options.flags.pigmentMixing)
         }
         options.choose(CreatePreset.Letter)
         assertEquals(area(2550, 3300), options.area)

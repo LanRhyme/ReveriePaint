@@ -3,8 +3,8 @@ package com.reverie.paint.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import top.reverienook.revo.ui.RevoSnackbarHost
+import top.reverienook.revo.ui.RevoSnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +18,7 @@ import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.FrameMode
+import com.reverie.paint.studio.create.CanvasCreationOptions
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.home.*
 import com.reverie.paint.studio.resources.Res
@@ -122,7 +123,7 @@ internal fun DesktopHome(controller: DesktopController) {
             }.value
         }
     }
-    val feedback = remember { SnackbarHostState() }
+    val feedback = remember { RevoSnackbarHostState() }
     val scope = rememberCoroutineScope()
     val profile = state.authorProfiles.active.profile
     val open: (HomeArtwork) -> Unit = { controller.open(File(it.key)) }
@@ -134,6 +135,7 @@ internal fun DesktopHome(controller: DesktopController) {
         if (selection == 0) value = prefs.creationStats.snapshot().summary
     }
     LaunchedEffect(selection) {
+        if (selection != 0) feedback.dismiss()
         if (selection != 1) prefs.galleryFolders.enter("")
         if (selection != 2) initialPage = SettingsSubPage.MAIN
     }
@@ -167,7 +169,7 @@ internal fun DesktopHome(controller: DesktopController) {
                         save = { name, swatches ->
                             if (state.palettes.create(name, swatches, select = false)) {
                                 scope.launch {
-                                    feedback.currentSnackbarData?.dismiss()
+                                    feedback.dismiss()
                                     feedback.showSnackbar(getString(Res.string.home_palette_saved_toast, name))
                                 }
                             } else {
@@ -178,12 +180,14 @@ internal fun DesktopHome(controller: DesktopController) {
                             state.selectColor(color)
                             controller.copyPaletteCodes(hex)
                             scope.launch {
-                                feedback.currentSnackbarData?.dismiss()
+                                feedback.dismiss()
                                 feedback.showSnackbar(getString(Res.string.home_palette_color_applied, hex))
                             }
                         },
                     ),
-                    onQuickAnimation = controller::createAnimatedCanvas,
+                    onQuickAnimation = { width, height ->
+                        controller.createCanvas(width, height, CanvasCreationOptions(animation = true), 300)
+                    },
                 )
                 1 -> HomeGallery(
                     artworks, thumbnail, open, create, onImport = { controller.execute(Command.Open) },
@@ -196,7 +200,7 @@ internal fun DesktopHome(controller: DesktopController) {
             }
         }
         if (selection == 0) {
-            SnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
+            RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
         }
         if (selection != 1 || !overlay) {
             HomeNavigation(
@@ -213,12 +217,21 @@ private fun artworkPalette(art: HomeArtwork): List<String>? {
     return extractArtworkPalette(image.width, image.height) { x, y -> pixels[x, y].toArgb() }
 }
 
-/** Use the layer timeline and pin the initial paper outside the frame sequence. */
-internal fun DesktopController.createAnimatedCanvas(width: Int, height: Int) {
-    session.create(width, height) {
-        session.showFrames(state.flipbook.display.copy(mode = FrameMode.CURRENT, pin = true)) {
-            state.showPanel(DockItem.TIMELINE)
-        }
+private fun DesktopController.createCanvas(
+    width: Int, height: Int, options: CanvasCreationOptions, dpi: Int,
+) {
+    session.create(width, height, options.transparent, dpi, options.pigmentMixing) {
+        finishCreating(options)
+    }
+}
+
+private fun DesktopController.finishCreating(options: CanvasCreationOptions) {
+    modal = null
+    if (!options.animation) return
+    // Only an opaque new document has a separate paper layer. Never pin the first drawing.
+    val pin = !options.transparent && state.document.layers.size > 1
+    session.showFrames(state.flipbook.display.copy(mode = FrameMode.CURRENT, pin = pin)) {
+        state.showPanel(DockItem.TIMELINE)
     }
 }
 
@@ -232,11 +245,13 @@ internal fun CreateProjectPage(controller: DesktopController) {
         savePresets = { prefs.canvasPresets = it }, maxPresets = MAX_CANVAS_PRESETS,
         maxLayers = ::maxCanvasLayers,
         back = { if (!controller.state.busy) controller.modal = null },
-        importImage = {
+        importImage = { options ->
             controller.chooseFile({
                 assetChooser(controller.owner, prefs.directory, imageTitle, DocumentFiles.imageExtensions, false)
             }) { image ->
-                controller.session.open(image, asTemplate = true) { controller.modal = null }
+                controller.session.open(image, asTemplate = true, imagePigmentMixing = options.pigmentMixing) {
+                    controller.finishCreating(options)
+                }
             }
         },
         targetFolder = prefs.galleryFolders.current.substringAfterLast('/'),
@@ -245,9 +260,7 @@ internal fun CreateProjectPage(controller: DesktopController) {
         onIgnoreWarning = { prefs.ignoreLargeCanvasWarning = true },
         templates = { modifier, wide -> DesktopTemplates(controller, modifier, wide) },
         openTemplates = controller.startInTemplates,
-        create = { area, transparent, dpi ->
-            controller.session.create(area.width, area.height, transparent, dpi) { controller.modal = null }
-        },
+        create = { area, options, dpi -> controller.createCanvas(area.width, area.height, options, dpi) },
     )
 }
 

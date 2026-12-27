@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package com.reverie.paint.ui.create
+package com.reverie.paint.studio.create
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -9,13 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
-import com.reverie.paint.R
-import com.reverie.paint.studio.create.CanvasOption
+import com.reverie.paint.studio.resources.*
 
 @Composable
-internal fun CanvasOptions(
+fun CanvasOptions(
     pigment: Boolean,
     onPigmentChange: (Boolean) -> Unit,
     animation: Boolean,
@@ -27,17 +26,17 @@ internal fun CanvasOptions(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         CanvasOption(
-            title = stringResource(R.string.pigment_mixing),
-            hint = stringResource(R.string.create_pigment_mixing_hint),
+            title = stringResource(Res.string.pigment_mixing),
+            hint = stringResource(Res.string.create_pigment_mixing_hint),
             checked = pigment,
             onChecked = onPigmentChange,
             compact = compact,
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
         CanvasOption(
-            title = stringResource(R.string.home_quick_preset_animation),
+            title = stringResource(Res.string.home_quick_preset_animation),
             hint = stringResource(
-                if (animation) R.string.create_anim_timeline_active else R.string.create_anim_single_frame,
+                if (animation) Res.string.create_anim_timeline_active else Res.string.create_anim_single_frame,
             ),
             checked = animation,
             onChecked = onAnimationChange,

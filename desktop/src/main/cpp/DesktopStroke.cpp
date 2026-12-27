@@ -27,13 +27,13 @@ float grain(int x, int y, unsigned seed = 0)
     return float((v ^ (v >> 16)) & 255) / 255.f;
 }
 
-Pixel coatPigment(Pixel dst, Pixel src, unsigned alpha)
+Pixel coatPigment(Pixel dst, Pixel src, unsigned alpha, float strength)
 {
-    // The mixing palette's half-strength coat. Coverage still controls opacity,
-    // but a full-pressure dab on opaque paint picks up half of the old color.
+    // The dedicated mixing brush picks up half the old color even at full
+    // pressure. Ordinary tips use their actual coverage like Android's PigmentOver.
     const float coverage = float(alpha) / 255.f;
     const float base = float(dst >> 24) / 255.f;
-    const float flow = coverage * .5f;
+    const float flow = coverage * strength;
     const float ratio = flow / (flow + base * (1.f - flow));
     const auto unpack = [](Pixel color) {
         return pigment::RgbVec{float((color >> 16) & 255), float((color >> 8) & 255),
@@ -238,9 +238,10 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
         const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
         return remaining ? (remaining << 24) | (dst & 0xffffffu) : 0;
     }
-    if (m_brush == Pigment && dst >> 24) {
-        if (!alphaLocked()) return coatPigment(dst, m_color, alpha);
-        const auto color = coatPigment(dst | 0xff000000u, m_color, alpha);
+    if ((m_brush == Pigment || m_pigmentMixing) && dst >> 24) {
+        const float strength = m_brush == Pigment ? .5f : 1.f;
+        if (!alphaLocked()) return coatPigment(dst, m_color, alpha, strength);
+        const auto color = coatPigment(dst | 0xff000000u, m_color, alpha, strength);
         return (dst & 0xff000000u) | (color & 0xffffffu);
     }
     return paintOver(dst, m_color, alpha);

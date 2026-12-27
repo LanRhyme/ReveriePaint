@@ -173,6 +173,7 @@ void DesktopRaster::clearDocument()
     m_preview.reset();
     m_graph.reset();
 #endif
+    m_pigmentMixing = false;
     m_current = {};
     m_projection = {};
     m_undo.clear();

@@ -134,7 +134,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("version", "0.0.3")
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
-        if (metadata.author != null || metadata.createdTime != null ||
+        if (metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null ||
             info.layers.any { it.alphaLocked || it.node.alpha != LayerAlpha.Normal ||
                 it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone || it.node.adjustment }

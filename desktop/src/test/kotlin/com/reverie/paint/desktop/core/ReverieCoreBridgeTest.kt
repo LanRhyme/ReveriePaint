@@ -449,6 +449,37 @@ class ReverieCoreBridgeTest {
     }
 
     @Test
+    fun documentPigmentMixesAtBrushCoverageWithoutLeakingAcrossDocuments() {
+        val yellow = 0xffffff00.toInt()
+        val halfBlue = 0x800000ff.toInt()
+        fun dab(): Int {
+            assertTrue(Core.beginStroke(4.5f, 4.5f, 1f, halfBlue, 5f, Core.ROUND))
+            assertFalse(Core.setPigmentMixing(true))
+            assertTrue(Core.endStroke())
+            return Core.pick(4, 4)
+        }
+        fun create() {
+            assertTrue(Core.newDocument(9, 9, 0))
+            assertTrue(Core.fill(0, 0, yellow))
+        }
+        create()
+        val linear = dab()
+        assertTrue(Core.undo())
+        assertTrue(Core.setPigmentMixing(true))
+        val mixed = dab()
+        assertNotEquals(linear, mixed)
+        assertTrue((mixed ushr 8 and 255) > (mixed ushr 16 and 255))
+        assertTrue(Core.undo())
+        assertEquals(yellow, Core.pick(4, 4))
+        assertTrue(Core.redo())
+        assertEquals(mixed, Core.pick(4, 4))
+        create()
+        assertEquals(linear, dab())
+        Core.closeDocument()
+        assertFalse(Core.setPigmentMixing(true))
+    }
+
+    @Test
     fun calligraphySprayAndPigmentHaveDistinctProfiles() {
         assertTrue(Core.newDocument(65, 65, 0))
         assertTrue(Core.beginStroke(32.5f, 32.5f, 1f, red, 32f, Core.CALLIGRAPHY))

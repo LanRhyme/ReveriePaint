@@ -19,9 +19,9 @@ class RasterMetadataTest {
         temp.delete()
     }
 
-    private fun write(format: RasterFormat) {
+    private fun write(format: RasterFormat, metadata: RasterMetadata = data) {
         ZipOutputStream(temp.outputStream()).use { zip ->
-            codec.writeManifest(zip, format, base, data)
+            codec.writeManifest(zip, format, base, metadata)
             val count = if (format == RasterFormat.ORA) 1 else 2
             repeat(count) {
                 zip.putNextEntry(ZipEntry(format.layerPath(it)))
@@ -46,6 +46,23 @@ class RasterMetadataTest {
             }
         }
         return read(format)
+    }
+
+    @Test
+    fun pigmentMixingSurvivesBothArchivesAndUnknownVersionsStayReadOnly() {
+        for (format in RasterFormat.entries) {
+            for (value in listOf(true, false)) {
+                write(format, data.copy(pigmentMixing = value))
+                val project = read(format)
+                assertEquals(value, project.metadata.pigmentMixing)
+                assertTrue(project.editable)
+            }
+        }
+        val unknown = replace(RasterFormat.REVP, RevpManifest.ENTRY) {
+            JSONObject(it).put("pigment_version", 2).put("pigment_mixing", true).toString()
+        }
+        assertNull(unknown.metadata.pigmentMixing)
+        assertFalse(unknown.editable)
     }
 
     @Test

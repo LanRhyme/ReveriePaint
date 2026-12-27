@@ -46,6 +46,7 @@ internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
         Triple(project.document, target, OpenedDocument(editable, project.metadata))
     }
     installDocument(document, pixels)
+    if (result.metadata.pigmentMixing == true) transfer(Core.setPigmentMixing(true))
     return result
 }
 

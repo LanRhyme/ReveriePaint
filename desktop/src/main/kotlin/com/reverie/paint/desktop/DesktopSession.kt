@@ -357,10 +357,12 @@ internal class DesktopSession(
     }
 
     fun create(
-        width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300, done: () -> Unit = {},
+        width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300,
+        pigmentMixing: Boolean = false, done: () -> Unit = {},
     ) = submit(true) {
-        val metadata = RasterMetadata(dpi = dpi)
+        val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigmentMixing.takeIf { it })
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
+        if (pigmentMixing) check(Core.setPigmentMixing(true))
         clearRecovery(includeRestored = true)
         savedRevision = Core.info().revision
         savedFile = null
@@ -378,7 +380,8 @@ internal class DesktopSession(
     }
 
     fun open(
-        file: File, restore: Boolean = false, asTemplate: Boolean = false, done: () -> Unit = {},
+        file: File, restore: Boolean = false, asTemplate: Boolean = false,
+        imagePigmentMixing: Boolean = false, done: () -> Unit = {},
     ) = submit(true) {
         require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file)
@@ -390,7 +393,12 @@ internal class DesktopSession(
         templateSource = file.takeIf { asTemplate }
         val revision = Core.info().revision
         sourceAuthor = metadata.author.takeUnless { independent }
-        stats.load(if (asTemplate) RasterMetadata(dpi = metadata.dpi) else metadata, revision)
+        val initial = if (asTemplate) {
+            val pigment = metadata.pigmentMixing ?: imagePigmentMixing.takeIf { it }
+            if (pigment == true && metadata.pigmentMixing != true) check(Core.setPigmentMixing(true))
+            RasterMetadata(dpi = metadata.dpi, pigmentMixing = pigment)
+        } else metadata
+        stats.load(initial, revision)
         if (asTemplate) creationStats?.recordCanvas()
         savedRevision = if (independent) -1L else revision
         refresh(reset = true) {
@@ -404,7 +412,7 @@ internal class DesktopSession(
     }
 
     fun saveTemplate(store: DesktopTemplateStore, details: TemplateDetails, done: () -> Unit) = submit(true) {
-        store.capture(details, stats.dpi, checkNotNull(workerDocument).structured)
+        store.capture(details, stats.dpi, checkNotNull(workerDocument).structured, stats.snapshot().pigmentMixing)
         publish {
             state.busy = false
             done()

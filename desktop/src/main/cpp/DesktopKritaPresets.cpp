@@ -265,7 +265,11 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     KisSelectionSP selection = new KisSelection();
     selection->pixelSelection()->select(QRect(bounds.x, bounds.y, bounds.w, bounds.h));
     selection->updateProjection();
-    const auto finalOp = op.isEmpty() ? QStringLiteral("normal") : op;
+    auto finalOp = op.isEmpty() ? QStringLiteral("normal") : op;
+    if (m_pigmentMixing && finalOp == QStringLiteral("normal")) {
+        finalOp = pigmentOver(target->colorSpace());
+        if (finalOp.isEmpty()) return false;
+    }
     // Gradient textures and tips sample canvas resources even when no Qt canvas is present.
     // Keep the resources on this stroke's clone so previews cannot change the live brush.
     if (gradientTip || (s->getBool("Texture/Pattern/Enabled") && s->getInt("Texture/Pattern/TexturingMode") == 3)) {

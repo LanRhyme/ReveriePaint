@@ -11,11 +11,13 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
     private var seconds = 0L
     private var strokes = 0
     private var lastRevision = 0L
+    private var pigmentMixing: Boolean? = null
     var dpi = 300
         private set
 
     fun load(input: RasterMetadata, revision: Long, now: Long = System.currentTimeMillis()) {
         clock.reset()
+        pigmentMixing = input.pigmentMixing
         dpi = input.dpi ?: 300
         created = input.createdTime ?: now
         strokes = input.strokeCount ?: 0
@@ -39,5 +41,5 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
         if (delta > 0) creation?.recordSession(now, seconds = delta)
     }
 
-    fun snapshot() = RasterMetadata(dpi, created, strokes, seconds)
+    fun snapshot() = RasterMetadata(dpi, created, strokes, seconds, pigmentMixing = pigmentMixing)
 }

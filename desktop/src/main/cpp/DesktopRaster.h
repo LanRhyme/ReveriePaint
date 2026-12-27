@@ -161,6 +161,12 @@ public:
     void close();
     const Document &document() const { return m_current; }
     bool painting() const { return m_brush >= 0; }
+    bool setPigmentMixing(bool enabled)
+    {
+        if (painting() || m_current.layers.empty()) return false;
+        m_pigmentMixing = enabled;
+        return true;
+    }
     bool addLayer(std::u16string name);
     using ReadPixels = std::function<bool(int offset, int count, Pixel *out)>;
     bool importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read);
@@ -385,6 +391,7 @@ private:
     Gradient m_gradient;
     std::unique_ptr<Stamp> m_stamp;
     std::shared_ptr<LiquifyState> m_liquify;
+    bool m_pigmentMixing = false;
     int m_brush = -1;
     float m_radius = 0;
     Pixel m_color = 0;

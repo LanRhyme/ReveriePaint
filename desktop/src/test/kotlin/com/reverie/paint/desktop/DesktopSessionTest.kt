@@ -351,7 +351,7 @@ class DesktopSessionTest {
             event { controller.modal = null }
             return result
         }
-        event { session.create(100, 60, dpi = 600) }
+        event { session.create(100, 60, dpi = 600, pigmentMixing = true) }
         waitForIo()
         val initial = properties()
         assertEquals(600, initial.dpi)
@@ -371,12 +371,14 @@ class DesktopSessionTest {
             event { session.create(5, 7, dpi = 96) }
             waitForIo()
             assertEquals(96, properties().dpi)
+            assertNull(properties().pigmentMixing)
             event { session.open(file) }
             waitForIo()
             assertNull(session.error)
             assertEquals(file, session.target)
             val restored = properties()
             assertEquals(initial.createdTime, restored.createdTime)
+            assertEquals(true, restored.pigmentMixing)
             assertEquals(600, restored.dpi)
             assertEquals(1, restored.strokeCount)
         }

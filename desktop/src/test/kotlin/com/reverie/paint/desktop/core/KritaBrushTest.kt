@@ -93,6 +93,31 @@ class KritaBrushTest {
     }
 
     @Test
+    fun normalKritaPresetRespectsDocumentPigmentMixingAndUndo() {
+        if (!Core.hasKritaBrushes()) return
+        val yellow = 0xffffff00.toInt()
+        assertTrue(Core.newDocument(64, 64, 0))
+        assertTrue(Core.fill(0, 0, yellow))
+        assertNotNull(Core.loadKritaPreset("Basic_circle.kpp"))
+        fun dab(pigment: Boolean): Int {
+            assertTrue(Core.setPigmentMixing(pigment))
+            assertTrue(Core.beginPresetStroke(
+                32f, 32f, 1f, 0x800000ff.toInt(), 24f, 1f, 0f, .15f, false, floatArrayOf(),
+            ))
+            assertTrue(Core.endStroke())
+            val color = Core.pick(32, 32)
+            assertTrue(Core.undo())
+            assertEquals(yellow, Core.pick(32, 32))
+            return color
+        }
+        val linear = dab(false)
+        val mixed = dab(true)
+        assertNotEquals(linear, mixed)
+        assertTrue((mixed ushr 8 and 255) > (mixed ushr 16 and 255))
+        assertEquals(linear, dab(false))
+    }
+
+    @Test
     fun pressureCurveChangesTheDabAndMalformedEditsPreserveTheLastValidConfiguration() {
         if (!Core.hasKritaBrushes()) return
         assertTrue(Core.newDocument(128, 64, 0))

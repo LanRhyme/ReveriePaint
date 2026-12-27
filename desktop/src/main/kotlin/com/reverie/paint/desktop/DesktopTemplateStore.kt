@@ -152,9 +152,9 @@ internal class DesktopTemplateStore(directory: File) {
     }
 
     /** Only called on the serial engine queue. No save target, statistics or undo history is changed. */
-    fun capture(details: TemplateDetails, dpi: Int, structured: Boolean) {
+    fun capture(details: TemplateDetails, dpi: Int, structured: Boolean, pigment: Boolean? = null) {
         insert(details, if (structured) "ora" else "revp", dpi) { stored ->
-            DocumentFiles.saveProject(stored, null, RasterMetadata(dpi = dpi))
+            DocumentFiles.saveProject(stored, null, RasterMetadata(dpi = dpi, pigmentMixing = pigment))
         }
     }
 

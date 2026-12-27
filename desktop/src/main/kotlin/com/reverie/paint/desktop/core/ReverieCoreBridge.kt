@@ -92,6 +92,8 @@ object ReverieCoreBridge {
         width: Int, height: Int, background: Int, layerName: String, backgroundName: String,
     ): Boolean
 
+    external fun setPigmentMixing(enabled: Boolean): Boolean
+
     external fun closeDocument()
 
     external fun hasKritaBrushes(): Boolean

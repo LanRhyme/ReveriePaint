@@ -21,7 +21,10 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioCreateSceneTest {
-    private data class Created(val area: CanvasArea, val transparent: Boolean, val dpi: Int)
+    private data class Created(
+        val area: CanvasArea, val transparent: Boolean, val dpi: Int,
+        val animation: Boolean = false, val pigment: Boolean = false,
+    )
 
     private class Editor(width: Int = 1320, height: Int = 900, dark: Boolean = false) : AutoCloseable {
         var created: Created? = null
@@ -48,8 +51,8 @@ class StudioCreateSceneTest {
                             onEdit = { catalog = catalog.edited(it) },
                         )
                     },
-                ) { area, transparent, dpi ->
-                    created = Created(area, transparent, dpi)
+                ) { area, flags, dpi ->
+                    created = Created(area, flags.transparent, dpi, flags.animation, flags.pigmentMixing)
                     visible = false
                 }
             }
@@ -123,6 +126,18 @@ class StudioCreateSceneTest {
             ui.click(Res.string.create_preset_square_2k)
             ui.click(Res.string.create_title)
             assertEquals(Created(CanvasArea(0, 0, 2048, 2048), false, 300), ui.created)
+        }
+    }
+
+    @Test fun sharedPigmentAndAnimationSwitchesSurvivePresetChangesAndResizing() {
+        for (width in listOf(660, 1600)) {
+            Editor(width, 1200).use { ui ->
+                ui.click(Res.string.pigment_mixing)
+                ui.click(Res.string.home_quick_preset_animation)
+                ui.click(Res.string.create_preset_square_2k)
+                ui.click(Res.string.create_title)
+                assertEquals(Created(CanvasArea(0, 0, 2048, 2048), false, 300, true, true), ui.created)
+            }
         }
     }
 

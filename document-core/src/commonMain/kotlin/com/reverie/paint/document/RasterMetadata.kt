@@ -12,6 +12,7 @@ data class RasterMetadata(
     val strokeCount: Int? = null,
     val elapsedSeconds: Long? = null,
     val author: AuthorProfile? = null,
+    val pigmentMixing: Boolean? = null,
 ) {
     init {
         require(author == null || author.forExport() != null)

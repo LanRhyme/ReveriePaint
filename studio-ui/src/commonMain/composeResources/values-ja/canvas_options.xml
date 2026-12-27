@@ -1,0 +1,6 @@
+<resources>
+    <string name="pigment_mixing">顔料の混色</string>
+    <string name="create_pigment_mixing_hint">重ね塗りやぼかしで絵の具の混ざり方を再現します</string>
+    <string name="create_anim_timeline_active">タイムラインを含む</string>
+    <string name="create_anim_single_frame">静止画（単一フレーム）</string>
+</resources>

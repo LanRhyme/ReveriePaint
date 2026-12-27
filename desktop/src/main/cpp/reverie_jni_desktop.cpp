@@ -162,6 +162,11 @@ JNIEXPORT jboolean BRIDGE(create)(JNIEnv *env, jobject, jint w, jint h, jint col
     });
 }
 
+JNIEXPORT jboolean BRIDGE(setPigmentMixing)(JNIEnv *, jobject, jboolean enabled)
+{
+    return g_core.setPigmentMixing(enabled == JNI_TRUE);
+}
+
 JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 {
     g_core.close();

@@ -3,6 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
 import com.reverie.paint.model.*
+import com.reverie.paint.studio.create.CanvasCreationOptions
 import com.reverie.paint.studio.create.CanvasPresetItem
 
 internal enum class CreateProblem { Density, Dimensions, Pixels }
@@ -34,7 +35,7 @@ internal class CreateOptions {
         private set
     private var horizontal by mutableStateOf(CreateAxis("1600", unit, density))
     private var vertical by mutableStateOf(CreateAxis("1100", unit, density))
-    var transparent by mutableStateOf(false)
+    var flags by mutableStateOf(CanvasCreationOptions())
 
     val dpi get() = dpiText.wholeNumber()?.takeIf { it in MIN_CANVAS_DPI..MAX_CANVAS_DPI }
     val width get() = horizontal.display(unit, density)

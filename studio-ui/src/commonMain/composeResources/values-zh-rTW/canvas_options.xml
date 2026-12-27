@@ -1,0 +1,6 @@
+<resources>
+    <string name="pigment_mixing">真實混色</string>
+    <string name="create_pigment_mixing_hint">疊色和塗抹時模擬顏料混合</string>
+    <string name="create_anim_timeline_active">含時間軸</string>
+    <string name="create_anim_single_frame">靜態單幀</string>
+</resources>

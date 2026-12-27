@@ -20,19 +20,25 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
+data class CanvasCreationOptions(
+    val transparent: Boolean = false,
+    val animation: Boolean = false,
+    val pigmentMixing: Boolean = false,
+)
+
 @Composable
 fun CanvasCreationPage(
     state: StudioState, screenWidth: Int, screenHeight: Int,
     presets: List<CanvasPresetItem>, savePresets: (List<CanvasPresetItem>) -> Unit, maxPresets: Int,
     maxLayers: (Int, Int) -> Int,
-    back: () -> Unit, importImage: () -> Unit,
+    back: () -> Unit, importImage: (CanvasCreationOptions) -> Unit,
     templates: (@Composable (Modifier, Boolean) -> Unit)? = null,
     openTemplates: Boolean = false,
     targetFolder: String = "",
     onDetach: () -> Unit = {},
     ignoreLargeWarning: Boolean = false,
     onIgnoreWarning: () -> Unit = {},
-    create: (CanvasArea, Boolean, Int) -> Unit,
+    create: (CanvasArea, CanvasCreationOptions, Int) -> Unit,
 ) {
     val colors = RevoTheme.colors
     val system = systemCanvasPresets(screenWidth, screenHeight).filter {
@@ -45,6 +51,7 @@ fun CanvasCreationPage(
     var lastPresetSection by remember { mutableStateOf(CreateSection.System) }
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<CanvasPresetItem?>(null) }
+    val flags = options.flags
     val dimensions = options.dimensions
     val area = options.area
     val width = dimensions?.width ?: 0
@@ -61,19 +68,24 @@ fun CanvasCreationPage(
     val onCreate = {
         if (valid) {
             if (large && !ignoreLargeWarning) confirmLarge = true
-            else create(area, options.transparent, dpi)
+            else create(area, flags, dpi)
         }
     }
     if (confirmLarge && area != null) {
         LargeCanvasDialog(width, height, layerMb, onDismiss = { confirmLarge = false }) { dontRemind ->
             confirmLarge = false
             if (dontRemind) onIgnoreWarning()
-            if (valid) create(area, options.transparent, dpi)
+            if (valid) create(area, flags, dpi)
         }
     }
-    val transparentOption: @Composable (Boolean) -> Unit = { compact ->
+    val canvasOptions: @Composable (Boolean) -> Unit = { compact ->
+        CanvasOptions(
+            flags.pigmentMixing, { options.flags = options.flags.copy(pigmentMixing = it) },
+            flags.animation, { options.flags = options.flags.copy(animation = it) }, compact,
+        )
         CanvasOption(
-            stringResource(Res.string.transparent), "", options.transparent, { options.transparent = it },
+            stringResource(Res.string.transparent), "", flags.transparent,
+            { options.flags = options.flags.copy(transparent = it) },
             compact, Modifier.fillMaxWidth(),
         )
     }
@@ -115,7 +127,7 @@ fun CanvasCreationPage(
                     section = destination
                 }
             }) {
-                CanvasImageAction(labels, importImage, enabled = !state.busy)
+                CanvasImageAction(labels, { importImage(flags) }, enabled = !state.busy)
             }
             if (targetFolder.isNotBlank()) CanvasTargetFolder(targetFolder, onDetach)
             if (current == CreateSection.Templates && templates != null) {
@@ -150,7 +162,7 @@ fun CanvasCreationPage(
                     ) {
                         CanvasPerformanceWarningBanner(layerMb)
                     }
-                    transparentOption(false)
+                    canvasOptions(false)
                     val warning = when (options.problem) {
                         CreateProblem.Density -> Res.string.create_dpi_error
                         CreateProblem.Dimensions -> Res.string.create_size_error
@@ -167,7 +179,7 @@ fun CanvasCreationPage(
                 },
             )
             if (!inspect) {
-                transparentOption(true)
+                canvasOptions(true)
                 PresetActions(
                     width, height, dpi, layers, large, false,
                     options::swap, { section = CreateSection.Custom }, onCreate, valid,
