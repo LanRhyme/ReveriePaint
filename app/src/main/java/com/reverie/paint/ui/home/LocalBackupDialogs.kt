@@ -50,6 +50,7 @@ import top.reverienook.revo.ui.RevoCircularProgressIndicator
 import top.reverienook.revo.ui.RevoLinearProgressIndicator
 import top.reverienook.revo.ui.RevoRadioRow
 import com.reverie.paint.studio.home.BackupCategoryRow
+import com.reverie.paint.studio.home.BackupDestination
 import com.reverie.paint.studio.home.BackupSelectionHeader
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -138,20 +139,7 @@ internal fun LocalBackupExportDialog(
 
                 val useFolder = state.plan.tree.isNotEmpty()
                 if (useFolder) {
-                    Text(
-                        stringResource(R.string.backup_export_destination, state.plan.label),
-                        color = colors.subText,
-                        fontSize = 12.sp,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    RevoTextButton(
-                        onClick = onSaveAs,
-                        enabled = state.selectedExportCategories.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.backup_save_as))
-                    }
-                    Spacer(Modifier.height(8.dp))
+                    BackupDestination(state.plan.label, state.selectedExportCategories.isNotEmpty(), onSaveAs)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

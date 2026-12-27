@@ -2,11 +2,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core.sync
+package com.reverie.paint.model.sync
 
 import java.io.File
 
-internal interface SyncClient {
+interface SyncClient {
     fun list(remotePath: String): List<RemoteEntry>
 
     fun stat(remotePath: String): RemoteEntry?
@@ -38,7 +38,7 @@ internal interface SyncClient {
     ): String
 }
 
-internal data class RemoteEntry(
+data class RemoteEntry(
     val path: String,
     val isDirectory: Boolean,
     val size: Long,
@@ -46,7 +46,7 @@ internal data class RemoteEntry(
     val etag: String?,
 )
 
-internal class SyncException(
+class SyncException(
     val kind: Kind,
     message: String,
     cause: Throwable? = null,

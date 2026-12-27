@@ -3,8 +3,8 @@
  */
 package com.reverie.paint.core
 
-import com.reverie.paint.core.sync.SyncException
-import com.reverie.paint.core.sync.WebDavSyncClient
+import com.reverie.paint.model.sync.SyncException
+import com.reverie.paint.model.sync.WebDavSyncClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test

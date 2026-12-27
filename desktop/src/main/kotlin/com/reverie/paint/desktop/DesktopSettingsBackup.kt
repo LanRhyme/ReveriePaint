@@ -300,9 +300,13 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
     }
 }
 
+internal fun DesktopController.captureBackup() =
+    state.captureSettingsBackup(prefs.canvasPresets, prefs.homeLayout, prefs.homePaletteMode)
+
 internal fun DesktopController.backupActions() = SettingsBackupActions(
+    schedule = localBackups.actions, connect = this::connectSettings,
     export = { title, selected, done ->
-        val data = state.captureSettingsBackup(prefs.canvasPresets, prefs.homeLayout, prefs.homePaletteMode)
+        val data = captureBackup()
         assetFile(title, listOf("revpbak"), save = true, transfer = { file ->
             atomicWrite(file) { data.write(it, selected) }
         }) { done() }

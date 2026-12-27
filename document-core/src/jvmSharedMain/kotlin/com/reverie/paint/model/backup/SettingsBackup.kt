@@ -30,11 +30,13 @@ data class SettingsBackup(
     val recent: String? = null,
     val presets: String? = null,
 ) {
-    fun write(output: OutputStream, categories: Set<BackupCategory>) {
+    internal fun entries(categories: Set<BackupCategory>, cloud: Boolean = false): Map<String, String> {
         require(categories.isNotEmpty() && supported.containsAll(categories))
         val files = linkedMapOf<String, String>()
         if (SETTINGS_LAYOUT in categories) {
-            files[PREFERENCES_ENTRY] = BackupArchiveCodec.encodePreferencesSnapshot(settings)
+            files[PREFERENCES_ENTRY] = BackupArchiveCodec.encodePreferencesSnapshot(
+                settings, excludeDeviceCalibration = cloud,
+            )
             BackupArchiveCodec.encodeCreatePrefsSnapshot(null, presets)?.let { files[CREATE_PREFS_ENTRY] = it }
         }
         if (PALETTES in categories) {
@@ -43,9 +45,15 @@ data class SettingsBackup(
             )
         }
         if (SHORTCUTS_STYLUS in categories) {
-            files[SHORTCUTS_ENTRY] = BackupArchiveCodec.encodeShortcutsSnapshot(shortcuts)
+            files[SHORTCUTS_ENTRY] = BackupArchiveCodec.encodeShortcutsSnapshot(
+                shortcuts, excludeDeviceCalibration = cloud,
+            )
         }
-        val entries = files.mapValues { it.value.encodeToByteArray() }
+        return files
+    }
+
+    fun write(output: OutputStream, categories: Set<BackupCategory>) {
+        val entries = entries(categories).mapValues { it.value.encodeToByteArray() }
         val manifest = BackupManifest(
             appVersion = "ReveriePaint Desktop",
             categories = categories.map { it.id },
@@ -83,17 +91,23 @@ data class SettingsBackup(
             require(manifest.version == 1)
             val categories = manifest.categories.mapNotNull(BackupCategory::fromIdOrNull)
             require(categories.any { it in supported })
-            val palette = if (PALETTES in categories) json(PALETTES_ENTRY) else null
-            val hasSettings = SETTINGS_LAYOUT in categories
-            val create = if (hasSettings && CREATE_PREFS_ENTRY in names) json(CREATE_PREFS_ENTRY) else null
-            SettingsBackup(
-                settings = if (hasSettings) decode(json(PREFERENCES_ENTRY)) else emptyMap(),
-                shortcuts = if (SHORTCUTS_STYLUS in categories) decode(json(SHORTCUTS_ENTRY)) else emptyMap(),
-                palettes = palette?.getString("userPalettes"),
-                recent = palette?.opt("recentColors") as? String,
-                presets = create?.opt("presets_json") as? String,
-            )
+            fromEntries(buildMap {
+                if (PALETTES in categories) put(PALETTES_ENTRY, json(PALETTES_ENTRY))
+                if (SETTINGS_LAYOUT in categories) {
+                    put(PREFERENCES_ENTRY, json(PREFERENCES_ENTRY))
+                    if (CREATE_PREFS_ENTRY in names) put(CREATE_PREFS_ENTRY, json(CREATE_PREFS_ENTRY))
+                }
+                if (SHORTCUTS_STYLUS in categories) put(SHORTCUTS_ENTRY, json(SHORTCUTS_ENTRY))
+            })
         }
+
+        internal fun fromEntries(files: Map<String, JSONObject>) = SettingsBackup(
+            settings = files[PREFERENCES_ENTRY]?.let(::decode).orEmpty(),
+            shortcuts = files[SHORTCUTS_ENTRY]?.let(::decode).orEmpty(),
+            palettes = files[PALETTES_ENTRY]?.getString("userPalettes"),
+            recent = files[PALETTES_ENTRY]?.opt("recentColors") as? String,
+            presets = files[CREATE_PREFS_ENTRY]?.opt("presets_json") as? String,
+        )
 
         private fun decode(source: JSONObject): Map<String, Any> = buildMap {
             for (key in source.keys()) {

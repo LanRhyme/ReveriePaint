@@ -4,6 +4,8 @@
 
 package com.reverie.paint.core.sync
 
+import com.reverie.paint.model.sync.SyncException
+import com.reverie.paint.model.sync.SyncClient
 import com.reverie.paint.core.backup.BackupCategory
 
 /**

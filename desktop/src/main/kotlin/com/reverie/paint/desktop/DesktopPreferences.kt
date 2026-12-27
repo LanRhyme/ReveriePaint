@@ -79,6 +79,7 @@ private fun configHome(): File {
 /** Persistent editor and window preferences. Document state and active gestures are never saved. */
 internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val file = configDirectory.resolve("settings.properties")
+    val backupPlanStore = DesktopBackupPlanStore(configDirectory)
     val paletteStore = DesktopPaletteStore(configDirectory)
     val resourcePacks = DesktopResourcePacks(configDirectory)
     var resourcePackLoadError by mutableStateOf(false)

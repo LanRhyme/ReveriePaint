@@ -16,15 +16,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.backup.BackupCategory
+import com.reverie.paint.model.backup.BackupFrequency
+import com.reverie.paint.model.backup.LocalBackupPlan
 import com.reverie.paint.model.backup.BackupCategory.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
+class SettingsScheduleActions(
+    val plan: () -> LocalBackupPlan, val updating: () -> Boolean,
+    val choose: (String) -> Unit, val clear: () -> Unit, val setFrequency: (BackupFrequency) -> Unit,
+    val export: ((Set<BackupCategory>, () -> Unit) -> Unit)? = null,
+)
+
 class SettingsBackupActions(
     val export: (String, Set<BackupCategory>, () -> Unit) -> Unit,
     val inspect: (String, (SettingsBackupPreview) -> Unit) -> Unit,
+    val schedule: SettingsScheduleActions? = null,
+    val connect: (suspend (String, String, String, String) -> SettingsCloudConnection)? = null,
 )
 
 class SettingsBackupPreview(
@@ -32,7 +42,7 @@ class SettingsBackupPreview(
     val restore: (Set<BackupCategory>) -> Boolean,
 )
 
-/** The Android host supplies the optional directory and scheduled backup controls. */
+/** Each host supplies its folder picker and scheduler. */
 @Composable
 fun LocalBackupPreferences(
     onExport: () -> Unit,
@@ -104,6 +114,19 @@ fun BackupCategoryRow(
 }
 
 @Composable
+fun BackupDestination(folder: String, enabled: Boolean, onSaveAs: () -> Unit) {
+    Text(
+        stringResource(Res.string.backup_export_destination, folder),
+        color = RevoTheme.colors.subText, fontSize = 12.sp,
+    )
+    Spacer(Modifier.height(6.dp))
+    RevoTextButton(onClick = onSaveAs, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(Res.string.backup_save_as))
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
 internal fun PortableBackupPreferences(actions: SettingsBackupActions, notify: (String) -> Unit) {
     var export by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<SettingsBackupPreview?>(null) }
@@ -112,10 +135,23 @@ internal fun PortableBackupPreferences(actions: SettingsBackupActions, notify: (
     val exported = stringResource(Res.string.backup_export_success_toast)
     val restored = stringResource(Res.string.backup_restore_success_toast)
     val failure = stringResource(Res.string.backup_restore_failed_toast)
+    actions.connect?.let {
+        PortableCloudSettings(it)
+        Spacer(Modifier.height(16.dp))
+    }
     LocalBackupPreferences(
         onExport = { export = true },
         onRestore = { actions.inspect(restoreTitle) { preview = it } },
         summary = stringResource(Res.string.backup_portable_summary),
+        schedule = actions.schedule?.let { control ->
+            {
+                val title = stringResource(Res.string.backup_directory_title)
+                BackupScheduleSettings(
+                    control.plan(), control.updating(), { control.choose(title) }, control.clear, control.setFrequency,
+                    stringResource(Res.string.backup_schedule_desktop),
+                )
+            }
+        },
     )
     Spacer(Modifier.height(16.dp))
     RevoSettingInfoCard(
@@ -124,9 +160,21 @@ internal fun PortableBackupPreferences(actions: SettingsBackupActions, notify: (
     )
     if (export) {
         val available = setOf(PALETTES, SETTINGS_LAYOUT, SHORTCUTS_STYLUS)
-        BackupPicker(available, restoring = false, dismiss = { export = false }) { selected ->
+        val schedule = actions.schedule
+        val destination = schedule?.plan?.invoke()?.label?.takeIf { it.isNotEmpty() && schedule.export != null }
+        fun saveAs(selected: Set<BackupCategory>) {
             export = false
             actions.export(exportTitle, selected) { notify(exported) }
+        }
+        BackupPicker(
+            available, restoring = false, dismiss = { export = false },
+            destination = destination, saveAs = ::saveAs,
+        ) { selected ->
+            val direct = schedule?.export
+            if (destination != null && direct != null) {
+                export = false
+                direct(selected) { notify(exported) }
+            } else saveAs(selected)
         }
     }
     preview?.let { plan ->
@@ -139,7 +187,9 @@ internal fun PortableBackupPreferences(actions: SettingsBackupActions, notify: (
 
 @Composable
 private fun BackupPicker(
-    available: Set<BackupCategory>, restoring: Boolean, dismiss: () -> Unit, apply: (Set<BackupCategory>) -> Unit,
+    available: Set<BackupCategory>, restoring: Boolean, dismiss: () -> Unit,
+    destination: String? = null, saveAs: ((Set<BackupCategory>) -> Unit)? = null,
+    apply: (Set<BackupCategory>) -> Unit,
 ) {
     val colors = RevoTheme.colors
     var selected by remember(available) { mutableStateOf(available) }
@@ -161,6 +211,9 @@ private fun BackupPicker(
                     selected = if (checked) selected - category else selected + category
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+            if (destination != null && saveAs != null) {
+                BackupDestination(destination, selected.isNotEmpty()) { saveAs(selected) }
             }
             if (restoring) {
                 Text(stringResource(Res.string.backup_portable_confirm), fontSize = 12.sp, color = colors.subText)

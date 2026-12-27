@@ -2,9 +2,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core.sync
+package com.reverie.paint.model.sync
 
-internal object SyncTimeFormat {
+object SyncTimeFormat {
     enum class Unit { JUST_NOW, MINUTES, HOURS, DAYS }
 
     data class Relative(

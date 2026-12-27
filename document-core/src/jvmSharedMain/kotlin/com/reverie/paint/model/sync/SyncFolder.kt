@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-package com.reverie.paint.core.sync
+package com.reverie.paint.model.sync
 
 import java.security.MessageDigest
 
-internal object SyncFolder {
+object SyncFolder {
     /** Plain directory names relative to the configured DAV endpoint, never a second URL. */
     fun normalize(value: String): String? {
         if (value.any { it.isISOControl() || it == '\\' } || "://" in value) return null

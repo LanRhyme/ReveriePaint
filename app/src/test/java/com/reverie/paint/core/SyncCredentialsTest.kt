@@ -3,7 +3,7 @@
  */
 package com.reverie.paint.core
 
-import com.reverie.paint.core.sync.SyncCredentials
+import com.reverie.paint.model.sync.SyncCredentials
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

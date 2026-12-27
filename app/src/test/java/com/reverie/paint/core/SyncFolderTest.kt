@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.core
 
-import com.reverie.paint.core.sync.SyncException
-import com.reverie.paint.core.sync.SyncFolder
-import com.reverie.paint.core.sync.WebDavMultistatus
-import com.reverie.paint.core.sync.WebDavSyncClient
+import com.reverie.paint.model.sync.SyncException
+import com.reverie.paint.model.sync.SyncFolder
+import com.reverie.paint.model.sync.WebDavMultistatus
+import com.reverie.paint.model.sync.WebDavSyncClient
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response

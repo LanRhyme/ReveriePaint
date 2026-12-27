@@ -2,14 +2,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core.sync
+package com.reverie.paint.model.sync
 
-internal data class SyncCredentials(
+data class SyncCredentials(
     val serverUrl: String = "",
     val username: String = "",
     val password: String = "",
     val rememberPassword: Boolean = false,
 ) {
+    override fun toString(): String = "SyncCredentials(redacted)"
+
     fun isConfigured(): Boolean = serverUrl.isNotBlank() && username.isNotBlank()
 
     companion object {

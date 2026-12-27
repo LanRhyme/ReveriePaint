@@ -3,7 +3,7 @@
  */
 package com.reverie.paint.core
 
-import com.reverie.paint.core.sync.SyncTimeFormat
+import com.reverie.paint.model.sync.SyncTimeFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

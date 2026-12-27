@@ -3,8 +3,8 @@
  */
 package com.reverie.paint.core
 
-import com.reverie.paint.core.sync.SyncException
-import com.reverie.paint.core.sync.WebDavMultistatus
+import com.reverie.paint.model.sync.SyncException
+import com.reverie.paint.model.sync.WebDavMultistatus
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

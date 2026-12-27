@@ -77,7 +77,7 @@ fun HomeSettings(
                     else -> desktopPage(it).second
                 }
             },
-            searchRows = { desktopSearchRows(state, onRecovery != null, pages) },
+            searchRows = { desktopSearchRows(state, onRecovery != null, pages, backups) },
             pages = pages,
             hostBackHandler = { back ->
                 val handler: () -> Unit = if (developer) ({ developer = false }) else back
@@ -156,13 +156,13 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
     PLUGINS -> Res.string.plugin_manager_entry to Res.string.plugin_pack_summary
     PRIVACY -> Res.string.settings_privacy_advanced to Res.string.privacy_desktop_summary
     STATISTICS -> Res.string.stats_title to Res.string.stats_subtitle
-    SYNC -> Res.string.settings_sync to Res.string.backup_portable_summary
+    SYNC -> Res.string.settings_sync to Res.string.sync_portable_summary
     ABOUT -> Res.string.settings_about to Res.string.settings_license_summary
 }
 
 @Composable
 private fun desktopSearchRows(
-    state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>,
+    state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>, backups: SettingsBackupActions?,
 ): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
@@ -267,7 +267,16 @@ private fun desktopSearchRows(
         add(PRIVACY, Res.string.settings_env_engine, section = runtime)
     }
     if (SYNC in pages) {
+        if (backups?.connect != null) {
+            add(SYNC, Res.string.sync_connect_entry, Res.string.sync_portable_summary, Res.string.sync_category_server)
+            add(SYNC, Res.string.sync_category_backup, Res.string.sync_session_info)
+            add(SYNC, Res.string.sync_category_scopes, Res.string.sync_portable_summary)
+        }
         val backup = Res.string.sync_category_local_backup
+        if (backups?.schedule != null) {
+            add(SYNC, Res.string.backup_directory_title, Res.string.backup_directory_hint, backup)
+            add(SYNC, Res.string.backup_schedule_title, Res.string.backup_schedule_desktop, backup)
+        }
         add(SYNC, Res.string.backup_export_title, Res.string.backup_export_summary, backup)
         add(SYNC, Res.string.backup_restore_title, Res.string.backup_portable_summary, backup)
     }

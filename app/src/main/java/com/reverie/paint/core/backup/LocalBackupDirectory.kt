@@ -23,25 +23,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 
-internal enum class BackupFrequency(val days: Int) {
-    OFF(0), DAILY(1), WEEKLY(7);
-
-    companion object {
-        fun fromDays(days: Int) = entries.firstOrNull { it.days == days } ?: OFF
-    }
-}
-
-internal data class LocalBackupPlan(
-    val tree: String = "",
-    val label: String = "",
-    val frequency: BackupFrequency = BackupFrequency.OFF,
-    val lastSuccess: Long = 0L,
-    val failed: Boolean = false,
-) {
-    // Changing the destination requires a fresh opt-in to background writes.
-    fun withDirectory(uri: String, name: String): LocalBackupPlan =
-        if (uri == tree) copy(label = name, failed = false) else LocalBackupPlan(uri, name)
-}
+internal typealias BackupFrequency = com.reverie.paint.model.backup.BackupFrequency
+internal typealias LocalBackupPlan = com.reverie.paint.model.backup.LocalBackupPlan
 
 /** Device-local only. A restored archive must never grant access or start a periodic export. */
 internal object LocalBackupDirectory {

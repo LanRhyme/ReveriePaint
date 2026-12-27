@@ -18,6 +18,7 @@ kotlin {
     sourceSets {
         val jvmSharedMain by creating {
             dependsOn(commonMain.get())
+            dependencies { implementation("com.squareup.okhttp3:okhttp:4.12.0") }
         }
         val androidMain by getting {
             dependsOn(jvmSharedMain)

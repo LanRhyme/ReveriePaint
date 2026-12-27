@@ -79,6 +79,7 @@ internal class DesktopController(
     private val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     private val previewIO = Dispatchers.IO.limitedParallelism(2)
     val state = session.state
+    val localBackups = DesktopLocalBackups(this, tasks)
     val painting get() = state.document.width > 0
     val setupRequired get() = !prefs.workspaceSetupCompleted && !painting && !settingsOverCanvas
     val startTab get() = if (state.homeEntry == 0) 0 else 1
@@ -325,9 +326,9 @@ internal class DesktopController(
     }
 
     private fun choose(command: Command, selected: (File) -> Unit) =
-        chooseFile({ selectFile(command) }, selected)
+        chooseFile({ selectFile(command) }, selected = selected)
 
-    internal fun chooseFile(dialog: () -> File?, selected: (File) -> Unit) {
+    internal fun chooseFile(dialog: () -> File?, updateDirectory: Boolean = true, selected: (File) -> Unit) {
         if (choosing) return
         // Run after Compose has dismissed the menu or save prompt that opened this dialog.
         choosing = true
@@ -342,7 +343,7 @@ internal class DesktopController(
                 choosing = false
             }
             if (file != null) {
-                prefs.directory = file.parentFile
+                if (updateDirectory) prefs.directory = file.parentFile
                 selected(file)
             }
         }

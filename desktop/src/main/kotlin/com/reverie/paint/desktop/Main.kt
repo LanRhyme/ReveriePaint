@@ -71,6 +71,7 @@ fun main(args: Array<String>) {
             }
         }
         val controller = remember { DesktopController(session, preferences, windowState, labels, ::exitApplication) }
+        LaunchedEffect(controller) { controller.localBackups.run() }
         SideEffect {
             session.layerLabel = layer
             session.backgroundLabel = background

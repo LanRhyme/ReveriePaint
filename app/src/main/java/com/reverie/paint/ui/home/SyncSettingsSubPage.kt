@@ -5,7 +5,9 @@
 package com.reverie.paint.ui.home
 
 import com.reverie.paint.studio.home.LocalBackupPreferences
-import com.reverie.paint.studio.home.settingsAnchor
+import com.reverie.paint.studio.home.BackupScheduleSettings
+import com.reverie.paint.studio.home.SyncServerSettings
+import com.reverie.paint.studio.home.syncTransfers
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,59 +15,37 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.backup.BackupCategory
-import com.reverie.paint.core.backup.BackupFrequency
 import com.reverie.paint.core.backup.LocalBackupDirectory
-import com.reverie.paint.core.sync.SyncCredentials
-import com.reverie.paint.core.sync.SyncException
-import com.reverie.paint.core.sync.SyncTimeFormat
+import com.reverie.paint.model.sync.SyncException
 import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoLinearProgressIndicator
-import top.reverienook.revo.ui.RevoSettingCard
-import top.reverienook.revo.ui.RevoSettingDropdown
 import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingInfoCard
-import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSwitch
-import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -77,20 +57,6 @@ internal fun SyncSettingsSubPage(
 ) {
     val colors = RevoTheme.colors
     val state = vm.syncState
-
-    var draftServer by remember { mutableStateOf("") }
-    var draftFolder by remember { mutableStateOf("") }
-    var draftUser by remember { mutableStateOf("") }
-    var draftPass by remember { mutableStateOf("") }
-
-    LaunchedEffect(state.editing) {
-        if (state.editing) {
-            draftServer = state.serverUrl
-            draftFolder = state.remoteFolder
-            draftUser = state.username
-            draftPass = ""
-        }
-    }
 
     val isSyncRunning = state.backupStatus == SyncBackupStatus.RUNNING
     val canEdit = !isSyncRunning && state.status != SyncConnectionStatus.TESTING
@@ -117,129 +83,13 @@ internal fun SyncSettingsSubPage(
         compact = compact,
         onBack = onBack,
     ) {
-        SettingCategoryTitle(stringResource(R.string.sync_category_server))
-        val connect = stringResource(R.string.sync_connect_entry)
-        when {
-            state.editing -> {
-                val server = stringResource(R.string.sync_field_server)
-                val folder = stringResource(R.string.sync_field_folder)
-                val username = stringResource(R.string.sync_field_username)
-                val password = stringResource(R.string.sync_field_password)
-                RevoSettingGroup {
-                    searchItem(server) { label ->
-                        PaintSettingInput(
-                            vm, label, draftServer, { draftServer = it },
-                            placeholder = stringResource(R.string.sync_field_server_placeholder),
-                            keyboardType = KeyboardType.Uri,
-                        )
-                    }
-                    searchItem(folder) { label ->
-                        PaintSettingInput(
-                            vm, label, draftFolder, { draftFolder = it },
-                            placeholder = stringResource(R.string.sync_field_folder_hint),
-                        )
-                    }
-                    searchItem(username) { label ->
-                        PaintSettingInput(
-                            vm, label, draftUser, { draftUser = it },
-                            placeholder = stringResource(R.string.sync_field_username_placeholder),
-                        )
-                    }
-                    searchItem(password) { label ->
-                        val keepPassword = state.hasSavedPassword && draftUser == state.username &&
-                            SyncCredentials.normalizeServerUrl(draftServer) == state.serverUrl
-                        PaintSettingInput(
-                            vm, label, draftPass, { draftPass = it },
-                            placeholder = stringResource(
-                                if (keepPassword) R.string.sync_password_keep_hint
-                                else R.string.sync_field_password_placeholder,
-                            ),
-                            keyboardType = KeyboardType.Password,
-                            visualTransformation = PasswordVisualTransformation(),
-                            imeAction = ImeAction.Done,
-                        )
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.sync_folder_help),
-                    color = colors.subText,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-                val testing = state.status == SyncConnectionStatus.TESTING
-                Spacer(Modifier.height(8.dp))
-                RevoSettingGroup {
-                    searchItem(connect) {
-                        SyncAction(
-                            text = stringResource(
-                                if (testing) R.string.sync_status_testing else R.string.sync_connect_action,
-                            ),
-                            enabled = canEdit,
-                        ) { vm.connectSync(draftServer, draftUser, draftPass, draftFolder) }
-                    }
-                    item {
-                        SyncAction(stringResource(R.string.cancel), color = colors.subText, enabled = !testing) {
-                            vm.closeSyncEditor()
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                // 编辑态同样要显示连接状态/失败原因, 否则连接失败时界面毫无反馈
-                SyncStatusLine(vm)
-            }
-
-            state.connected -> {
-                RevoSettingCard {
-                    SyncSummaryItem(
-                        server = SyncCredentials.redactServerUrl(state.serverUrl),
-                        folder = state.remoteFolder,
-                        username = state.username,
-                        passwordSaved = state.hasSavedPassword,
-                        lastBackupAtMs = state.lastBackupAtMs,
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-                RevoSettingCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SyncAction(
-                            stringResource(R.string.sync_test_connection),
-                            enabled = canEdit,
-                            modifier = Modifier.weight(1f),
-                        ) { vm.testSyncConnection() }
-                        SyncAction(
-                            stringResource(R.string.sync_edit),
-                            enabled = canEdit,
-                            modifier = Modifier.weight(1f).settingsAnchor(connect),
-                        ) { vm.openSyncEditor() }
-                        SyncAction(
-                            stringResource(R.string.sync_disconnect),
-                            color = colors.error,
-                            enabled = canEdit,
-                            modifier = Modifier.weight(1f),
-                        ) { vm.disconnectSync() }
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                SyncStatusLine(vm)
-
-            }
-
-            else -> {
-                RevoSettingGroup {
-                    searchItem(connect) { title ->
-                        SyncAction(title) { vm.openSyncEditor() }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                SyncStatusLine(vm)
-            }
-        }
+        SyncServerSettings(
+            state.editing, state.connected, state.status == SyncConnectionStatus.TESTING, canEdit,
+            state.serverUrl, state.remoteFolder, state.username, state.hasSavedPassword, state.lastBackupAtMs,
+            onConnect = { server, user, password, folder -> vm.connectSync(server, user, password, folder) },
+            onEdit = vm::openSyncEditor, onClose = vm::closeSyncEditor, onTest = vm::testSyncConnection,
+            onDisconnect = vm::disconnectSync, inputGuard = { Modifier.settingsInputGuard(vm) },
+        ) { SyncStatusLine(vm) }
 
         Spacer(Modifier.height(8.dp))
         SettingCategoryTitle(stringResource(R.string.sync_category_security))
@@ -301,19 +151,7 @@ internal fun SyncSettingsSubPage(
                     onCheckedChange = { vm.setSyncPeriodicBackup(it) },
                 )
             }
-            item {
-                SyncAction(stringResource(R.string.sync_now), enabled = syncActionsEnabled) { vm.syncAll() }
-            }
-            item {
-                SyncAction(stringResource(R.string.sync_upload_only), enabled = syncActionsEnabled) {
-                    vm.backupToCloud()
-                }
-            }
-            item {
-                SyncAction(stringResource(R.string.sync_restore_only), enabled = syncActionsEnabled) {
-                    vm.restoreFromCloud()
-                }
-            }
+            syncTransfers(syncActionsEnabled, vm::syncAll, vm::backupToCloud, vm::restoreFromCloud)
         }
 
         if (!state.connected) {
@@ -404,142 +242,9 @@ private fun LocalBackupPlanSettings(vm: PaintViewModel) {
     val choose = {
         if (!state.updatingPlan) picker.launch(plan.tree.takeIf { configured }?.let(Uri::parse))
     }
-    val directory = stringResource(R.string.backup_directory_title)
-    val schedule = stringResource(R.string.backup_schedule_title)
-    RevoSettingGroup {
-        searchItem(directory) { title ->
-            RevoSettingNavigation(
-                title = title,
-                icon = { Icon(painterResource(R.drawable.ic_folder), null) },
-                summary = plan.label.ifEmpty { stringResource(R.string.backup_directory_hint) },
-                enabled = !state.updatingPlan,
-                onClick = choose,
-            )
-        }
-        searchItem(schedule) { title ->
-            if (configured) {
-                RevoSettingDropdown(
-                    title = title,
-                    summary = stringResource(R.string.backup_schedule_summary),
-                    selectedIndex = plan.frequency.ordinal,
-                    options = listOf(
-                        stringResource(R.string.backup_schedule_off),
-                        stringResource(R.string.backup_schedule_daily),
-                        stringResource(R.string.backup_schedule_weekly),
-                    ),
-                    enabled = !state.updatingPlan,
-                    onSelect = { vm.setLocalBackupFrequency(BackupFrequency.entries[it]) },
-                )
-            } else {
-                RevoSettingNavigation(
-                    title = title,
-                    summary = stringResource(R.string.backup_schedule_choose_first),
-                    enabled = !state.updatingPlan,
-                    onClick = choose,
-                )
-            }
-        }
-        if (configured) {
-            item {
-                SyncAction(
-                    text = stringResource(R.string.backup_directory_clear),
-                    color = RevoTheme.colors.subText,
-                    enabled = !state.updatingPlan,
-                ) { vm.chooseBackupDirectory(null) }
-            }
-        }
-    }
-    if (plan.failed || plan.lastSuccess > 0L || state.updatingPlan) {
-        val status = when {
-            state.updatingPlan -> stringResource(R.string.backup_plan_updating)
-            plan.failed -> stringResource(R.string.backup_schedule_failed)
-            else -> stringResource(R.string.backup_schedule_last, SyncRelativeTime(plan.lastSuccess))
-        }
-        Text(
-            status,
-            color = if (plan.failed) RevoTheme.colors.error else RevoTheme.colors.subText,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(start = 8.dp, top = 6.dp),
-        )
-    }
-}
-
-@Composable
-private fun SyncAction(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = RevoTheme.colors.accent,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    RevoTextButton(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        containerColor = Color.Transparent,
-        contentColor = color,
-        enabled = enabled,
-    ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun SyncSummaryItem(
-    server: String,
-    folder: String,
-    username: String,
-    passwordSaved: Boolean,
-    lastBackupAtMs: Long,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.weight(1f)) {
-                SyncSummaryLine(stringResource(R.string.sync_summary_server), server)
-            }
-            Spacer(Modifier.width(8.dp))
-            RevoBadge(stringResource(R.string.sync_connected_badge))
-        }
-        Spacer(Modifier.height(6.dp))
-        SyncSummaryLine(stringResource(R.string.sync_summary_folder), folder.ifEmpty { "/" })
-        Spacer(Modifier.height(6.dp))
-        val passwordText =
-            if (passwordSaved) stringResource(R.string.sync_password_saved) else stringResource(R.string.sync_password_not_saved)
-        SyncSummaryLine(stringResource(R.string.sync_summary_username), "$username · $passwordText")
-        Spacer(Modifier.height(6.dp))
-        SyncSummaryLine(stringResource(R.string.sync_last_backup), SyncRelativeTime(lastBackupAtMs))
-    }
-}
-
-@Composable
-private fun SyncRelativeTime(lastBackupAtMs: Long): String {
-    val rel = SyncTimeFormat.relative(System.currentTimeMillis(), lastBackupAtMs) ?: return stringResource(R.string.sync_time_never)
-    return when (rel.unit) {
-        SyncTimeFormat.Unit.JUST_NOW -> stringResource(R.string.sync_time_just_now)
-        SyncTimeFormat.Unit.MINUTES -> stringResource(R.string.sync_time_minutes, rel.value)
-        SyncTimeFormat.Unit.HOURS -> stringResource(R.string.sync_time_hours, rel.value)
-        SyncTimeFormat.Unit.DAYS -> stringResource(R.string.sync_time_days, rel.value)
-    }
-}
-
-@Composable
-private fun SyncSummaryLine(
-    label: String,
-    value: String,
-) {
-    val colors = RevoTheme.colors
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text = label, color = colors.subText, fontSize = 12.sp, modifier = Modifier.width(64.dp))
-        Text(
-            text = value,
-            color = colors.text,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    BackupScheduleSettings(
+        plan, state.updatingPlan, choose, { vm.chooseBackupDirectory(null) }, vm::setLocalBackupFrequency,
+    )
 }
 
 @Composable

@@ -28,13 +28,14 @@ import com.reverie.paint.core.sync.ManifestEntry
 import com.reverie.paint.core.sync.SyncCategory
 import com.reverie.paint.core.sync.SyncConfigSnapshots
 import com.reverie.paint.core.sync.SyncCredentialStore
-import com.reverie.paint.core.sync.SyncCredentials
+import com.reverie.paint.model.sync.SyncCredentials
+import com.reverie.paint.model.sync.SettingsSyncPaths
 import com.reverie.paint.core.sync.SyncEngine
-import com.reverie.paint.core.sync.SyncException
-import com.reverie.paint.core.sync.SyncFolder
+import com.reverie.paint.model.sync.SyncException
+import com.reverie.paint.model.sync.SyncFolder
 import com.reverie.paint.core.sync.SyncHttp
 import com.reverie.paint.core.sync.SyncSource
-import com.reverie.paint.core.sync.WebDavSyncClient
+import com.reverie.paint.model.sync.WebDavSyncClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -305,7 +306,7 @@ private fun PaintViewModel.syncConfigSnapshotItems(
         items.add(
             SyncConfigSnapshots.SnapshotItem(
                 category = BackupCategory.PALETTES,
-                remotePath = "config/palettes.json",
+                remotePath = SettingsSyncPaths.PALETTES,
                 readLocalBytes = {
                     LocalBackupEngine.encodePalettesSnapshot(prefs.all).toByteArray(Charsets.UTF_8)
                 },
@@ -321,7 +322,7 @@ private fun PaintViewModel.syncConfigSnapshotItems(
         items.add(
             SyncConfigSnapshots.SnapshotItem(
                 category = BackupCategory.SETTINGS_LAYOUT,
-                remotePath = "config/preferences.json",
+                remotePath = SettingsSyncPaths.PREFERENCES,
                 readLocalBytes = {
                     LocalBackupEngine.encodePreferencesSnapshot(prefs.all, excludeDeviceCalibration = true)
                         .toByteArray(Charsets.UTF_8)
@@ -358,7 +359,7 @@ private fun PaintViewModel.syncConfigSnapshotItems(
         items.add(
             SyncConfigSnapshots.SnapshotItem(
                 category = BackupCategory.SETTINGS_LAYOUT,
-                remotePath = "config/create_prefs.json",
+                remotePath = SettingsSyncPaths.PRESETS,
                 readLocalBytes = {
                     val createP = appContext.getSharedPreferences(LocalBackupEngine.CREATE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
                     val presetP = appContext.getSharedPreferences(LocalBackupEngine.CUSTOM_PRESETS_PREFS_NAME, android.content.Context.MODE_PRIVATE)
@@ -395,7 +396,7 @@ private fun PaintViewModel.syncConfigSnapshotItems(
         items.add(
             SyncConfigSnapshots.SnapshotItem(
                 category = BackupCategory.SHORTCUTS_STYLUS,
-                remotePath = "config/shortcuts_stylus.json",
+                remotePath = SettingsSyncPaths.INPUT,
                 readLocalBytes = {
                     LocalBackupEngine.encodeShortcutsSnapshot(prefs.all, excludeDeviceCalibration = true)
                         .toByteArray(Charsets.UTF_8)

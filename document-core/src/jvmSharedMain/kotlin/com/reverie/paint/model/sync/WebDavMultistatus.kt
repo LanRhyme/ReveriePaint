@@ -2,9 +2,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core.sync
+package com.reverie.paint.model.sync
 
-import java.io.ByteArrayInputStream
+import java.io.StringReader
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -16,7 +16,7 @@ import org.xml.sax.ErrorHandler
 import org.xml.sax.InputSource
 import org.xml.sax.SAXParseException
 
-internal object WebDavMultistatus {
+object WebDavMultistatus {
     private const val NS_DAV = "DAV:"
 
     data class DavResource(
@@ -30,11 +30,13 @@ internal object WebDavMultistatus {
     fun parse(xml: String): List<DavResource> {
         val doc =
             try {
+                require(!xml.contains("<!DOCTYPE", ignoreCase = true))
                 DocumentBuilderFactory
                     .newInstance()
                     .apply { isNamespaceAware = true }
                     .newDocumentBuilder()
                     .apply {
+                        setEntityResolver { _, _ -> throw IllegalArgumentException("External DAV resource") }
                         setErrorHandler(
                             object : ErrorHandler {
                                 override fun warning(e: SAXParseException) = Unit
@@ -49,7 +51,7 @@ internal object WebDavMultistatus {
                             },
                         )
                     }
-                    .parse(InputSource(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))))
+                    .parse(InputSource(StringReader(xml)))
             } catch (e: Exception) {
                 throw SyncException(SyncException.Kind.PROTOCOL, "multistatus parse failed", e)
             }

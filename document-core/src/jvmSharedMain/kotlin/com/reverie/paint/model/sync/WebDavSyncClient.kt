@@ -2,8 +2,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core.sync
+package com.reverie.paint.model.sync
 
+import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -17,21 +18,26 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
-internal class WebDavSyncClient(
+class WebDavSyncClient(
     serverUrl: String,
     private val username: String,
     private val password: String,
-    private val client: OkHttpClient = OkHttpClient(),
+    client: OkHttpClient = OkHttpClient(),
+    private val strict: Boolean = false,
 ) : SyncClient {
+    // Authorize redirects explicitly. Never forward credentials to a different origin.
+    private val client = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
     private val baseUrl: HttpUrl =
         serverUrl.trim().toHttpUrlOrNull()
-            ?: throw SyncException(SyncException.Kind.PROTOCOL, "Invalid server URL: $serverUrl")
+            ?: throw SyncException(SyncException.Kind.PROTOCOL, "Invalid server URL")
 
     /** Only an explicit connection can create folders. Never fall back to the parent on failure. */
     fun inFolder(folder: String, create: Boolean = false): WebDavSyncClient {
         val path = SyncFolder.normalize(folder)
             ?: throw SyncException(SyncException.Kind.PROTOCOL, "Invalid sync folder")
-        val target = if (path.isEmpty()) this else WebDavSyncClient(urlFor(path).toString(), username, password, client)
+        val target = if (path.isEmpty()) this else {
+            WebDavSyncClient(urlFor(path).toString(), username, password, client, strict)
+        }
         var root = target.stat("")
         if (root == null && create && path.isNotEmpty()) {
             requireDirectory(stat(""))
@@ -165,10 +171,11 @@ internal class WebDavSyncClient(
                     if (response.code == 404) throw SyncException(SyncException.Kind.NOT_FOUND, "GET $remotePath")
                     if (response.code == 416) {
                         target.delete()
-                        throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath invalid range; resetting retry")
+                        throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath invalid range")
                     }
                     if (response.code !in 200..299) throw mapError(response.code, "GET $remotePath")
-                    val body = response.body ?: throw SyncException(SyncException.Kind.PROTOCOL, "GET $remotePath empty response")
+                    val body = response.body
+                        ?: throw SyncException(SyncException.Kind.PROTOCOL, "GET $remotePath empty response")
                     val append = response.code == 206
                     FileOutputStream(target, append).use { output ->
                         body.byteStream().use { input -> input.copyTo(output, 64 * 1024) }
@@ -236,6 +243,36 @@ internal class WebDavSyncClient(
         return "$dir$stem$suffix$ext"
     }
 
+    internal fun readSnapshot(path: String): DavSnapshot? {
+        val request = auth(Request.Builder().url(urlFor(path)).get()).build()
+        executeFollowingRedirects(request).use { response ->
+            if (response.code == 404) return null
+            if (response.code != 200) throw mapError(response.code, "GET")
+            return DavSnapshot(response.boundedText(MAX_MANIFEST_BYTES), response.header("ETag"))
+        }
+    }
+
+    internal fun writeSnapshot(path: String, snapshot: DavSnapshot) {
+        val body = snapshot.json.toRequestBody(TEXT)
+        require(body.contentLength() <= MAX_MANIFEST_BYTES)
+        val builder = auth(Request.Builder().url(urlFor(path)).put(body))
+        val tag = snapshot.etag
+        if (tag == null) builder.header("If-None-Match", "*")
+        else {
+            require(strongTag(tag))
+            builder.header("If-Match", tag)
+        }
+        executeFollowingRedirects(builder.build()).use { response ->
+            if (response.code !in setOf(200, 201, 204)) throw mapError(response.code, "PUT")
+        }
+    }
+
+    private fun Response.boundedText(limit: Int): String {
+        val source = body?.source() ?: throw SyncException(SyncException.Kind.PROTOCOL, "Empty response")
+        if (source.request(limit + 1L)) throw SyncException(SyncException.Kind.PROTOCOL, "DAV response too large")
+        return source.readByteArray().decodeToString(throwOnInvalidSequence = true)
+    }
+
     private fun propfind(
         remotePath: String,
         depth: String,
@@ -248,7 +285,7 @@ internal class WebDavSyncClient(
                 if (response.code != 207 && response.code !in 200..299) {
                     throw mapError(response.code, "PROPFIND $remotePath")
                 }
-                response.body?.string().orEmpty()
+                if (strict) response.boundedText(MAX_MANIFEST_BYTES) else response.body?.string().orEmpty()
             }
         } catch (e: SyncException) {
             throw e
@@ -290,7 +327,13 @@ internal class WebDavSyncClient(
             }
             val next =
                 current.url.resolve(location)
-                    ?: throw SyncException(SyncException.Kind.PROTOCOL, "Cannot parse redirect URL: $location")
+                    ?: throw SyncException(SyncException.Kind.PROTOCOL, "Invalid redirect URL")
+            val url = current.url
+            if (url.scheme != next.scheme || url.host != next.host || url.port != next.port ||
+                next.username.isNotEmpty() || next.password.isNotEmpty() ||
+                (strict && (current.method != "PROPFIND" || next.encodedQuery != null ||
+                    url.encodedPath.trimEnd('/') != next.encodedPath.trimEnd('/')))
+            ) throw SyncException(SyncException.Kind.PROTOCOL, "Unexpected DAV redirect")
             current = auth(current.newBuilder().url(next)).build()
             redirects++
         }
@@ -321,7 +364,25 @@ internal class WebDavSyncClient(
             else -> SyncException(SyncException.Kind.PROTOCOL, "$what failed, HTTP $code")
         }
 
-    private companion object {
+    companion object {
+        /** Desktop connections use the system trust store and never persist credentials. */
+        fun secure(serverUrl: String, username: String, password: String): WebDavSyncClient {
+            val server = SyncCredentials.normalizeServerUrl(serverUrl)
+            val url = server.toHttpUrlOrNull()
+            require(url != null && url.isHttps && url.username.isEmpty() && url.password.isEmpty())
+            require(url.query == null && url.fragment == null && server.none { it.isISOControl() || it == '\\' })
+            require(username.isNotBlank() && username.none { it == ':' || it.isISOControl() })
+            require(password.isNotBlank() && password.none { it.isISOControl() })
+            val http = OkHttpClient.Builder().retryOnConnectionFailure(false)
+                .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
+            return WebDavSyncClient(url.toString(), username, password, http, strict = true)
+        }
+
+        internal fun strongTag(tag: String): Boolean =
+            tag.length in 3..256 && tag.first() == '"' && tag.last() == '"' &&
+                tag.drop(1).dropLast(1).all { it in '!'..'~' && it != '"' }
+
+
         private const val MAX_REDIRECTS = 5
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         private val XML = "application/xml; charset=utf-8".toMediaType()

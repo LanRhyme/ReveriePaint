@@ -4,6 +4,9 @@
 
 package com.reverie.paint.core.sync
 
+import com.reverie.paint.model.sync.SyncException
+import com.reverie.paint.model.sync.RemoteEntry
+import com.reverie.paint.model.sync.SyncClient
 import java.io.File
 import java.security.MessageDigest
 

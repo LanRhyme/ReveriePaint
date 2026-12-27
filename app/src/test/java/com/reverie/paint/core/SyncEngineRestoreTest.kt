@@ -5,11 +5,11 @@ package com.reverie.paint.core
 
 import com.reverie.paint.core.sync.BackupOutcome
 import com.reverie.paint.core.sync.ManifestEntry
-import com.reverie.paint.core.sync.RemoteEntry
+import com.reverie.paint.model.sync.RemoteEntry
 import com.reverie.paint.core.sync.SyncCategory
-import com.reverie.paint.core.sync.SyncClient
+import com.reverie.paint.model.sync.SyncClient
 import com.reverie.paint.core.sync.SyncEngine
-import com.reverie.paint.core.sync.SyncException
+import com.reverie.paint.model.sync.SyncException
 import com.reverie.paint.core.sync.SyncSource
 import java.io.File
 import java.nio.file.Files
