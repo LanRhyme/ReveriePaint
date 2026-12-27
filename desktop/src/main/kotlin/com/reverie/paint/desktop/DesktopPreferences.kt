@@ -315,6 +315,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 streamline = number("preset_streamline", 0f..1f, 0f),
                 taper = number("preset_taper", 0f..1f, 0f),
                 smoothing = decodeBrushSmoothing(read("preset_smoothing")),
+                pressure = state.presets.edits[it]?.preset?.pressure,
             )
         }
         state.autoTip = KritaTip(

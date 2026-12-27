@@ -17,6 +17,12 @@
     <string name="brush_studio_geo_auto_rotate">Follow Stroke Direction</string>
     <string name="brush_studio_masking_enable">Enable Masking Brush</string>
     <string name="brush_studio_pressure_calibration">Global Pressure Calibration</string>
+    <string name="brush_studio_press_enable">Enable Pressure Sensitivity</string>
+    <string name="brush_studio_press_hard">Hard</string>
+    <string name="brush_studio_press_linear">Linear</string>
+    <string name="brush_studio_press_scurve">S-Curve</string>
+    <string name="brush_studio_press_soft">Soft</string>
+    <string name="brush_studio_pressure_calibration_desc">Maps stylus physical pressure to the overall input curve</string>
     <string name="brush_studio_shape_dynamics">Shape &amp; Edge Dynamics</string>
     <string name="brush_studio_tab_color">Color &amp; Smudge</string>
     <string name="brush_studio_tab_dynamics">Dynamics</string>

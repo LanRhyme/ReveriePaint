@@ -917,6 +917,7 @@ internal class DesktopSession(
             x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density, speed,
             curve = if (freehand) state.pressureCurve.mapping else null,
             taper = preset?.taper ?: 0f, diameter = size,
+            brushPressure = preset?.pressure,
         )
         val initialPressure = samples.p
         val initialX = samples.x

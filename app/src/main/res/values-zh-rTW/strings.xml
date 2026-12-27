@@ -1505,17 +1505,12 @@
     <string name="brush_studio_tex_blend_mode">紋理混合模式</string>
     <string name="brush_studio_tex_scale">紋理縮放比 (Scale)</string>
     <string name="brush_studio_tex_strength">紋理凹凸強度 (Strength)</string>
-    <string name="brush_studio_press_enable">啟用壓力感應響應</string>
     <string name="brush_studio_press_dynamics">動態壓感感應</string>
     <string name="brush_studio_press_size">壓力影響大小 (Size)</string>
     <string name="brush_studio_press_opacity">壓力影響不透明度 (Opacity)</string>
     <string name="brush_studio_press_flow">壓力影響流量 (Flow)</string>
     <string name="brush_studio_press_speed">速度感應響應 (Speed)</string>
     <string name="brush_studio_press_curve">壓感響應曲線</string>
-    <string name="brush_studio_press_linear">線性響應 (Linear)</string>
-    <string name="brush_studio_press_soft">柔和曲線 (Soft)</string>
-    <string name="brush_studio_press_hard">硬朗曲線 (Hard)</string>
-    <string name="brush_studio_press_scurve">S型精細響應 (S-Curve)</string>
     <string name="brush_studio_engine_title">Krita 筆刷引擎 (PaintOp Engine)</string>
     <string name="brush_studio_engine_pixel">畫素引擎 (Pixel)</string>
     <string name="brush_studio_engine_smudge">混色塗抹 (Smudge)</string>
@@ -4050,8 +4045,6 @@
     <string name="brush_studio_scatter_both">雙軸擴散</string>
     <string name="brush_studio_scatter_normal">僅沿法線</string>
     <string name="brush_studio_jitter_size">大小隨機抖動</string>
-    <string name="brush_studio_pressure_calibration">全域感壓校準</string>
-    <string name="brush_studio_pressure_calibration_desc">控制觸控筆物理筆壓到畫筆輸入曲線的整體映射</string>
     <string name="brush_studio_core_dynamics">核心描邊動態</string>
     <string name="brush_studio_shape_dynamics">形態與邊緣動態</string>
     <string name="brush_studio_dyn_size">大小動態</string>

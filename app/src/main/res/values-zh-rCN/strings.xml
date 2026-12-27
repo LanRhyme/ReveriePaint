@@ -2050,8 +2050,6 @@
     <string name="brush_studio_scatter_both">双轴扩散</string>
     <string name="brush_studio_scatter_normal">仅沿法线</string>
     <string name="brush_studio_jitter_size">大小随机抖动</string>
-    <string name="brush_studio_pressure_calibration">全局压感校准</string>
-    <string name="brush_studio_pressure_calibration_desc">控制触控笔物理笔压到画笔输入曲线的整体映射</string>
     <string name="brush_studio_core_dynamics">核心描边动态</string>
     <string name="brush_studio_shape_dynamics">形态与边缘动态</string>
     <string name="brush_studio_dyn_size">大小动态</string>
@@ -2251,17 +2249,12 @@
     <string name="brush_studio_tex_blend_mode">纹理混合模式</string>
     <string name="brush_studio_tex_scale">纹理缩放比 (Scale)</string>
     <string name="brush_studio_tex_strength">纹理凹凸强度 (Strength)</string>
-    <string name="brush_studio_press_enable">启用压力感应响应</string>
     <string name="brush_studio_press_dynamics">动态压感感应</string>
     <string name="brush_studio_press_size">压力影响大小 (Size)</string>
     <string name="brush_studio_press_opacity">压力影响不透明度 (Opacity)</string>
     <string name="brush_studio_press_flow">压力影响流量 (Flow)</string>
     <string name="brush_studio_press_speed">速度感应响应 (Speed)</string>
     <string name="brush_studio_press_curve">压感响应曲线</string>
-    <string name="brush_studio_press_linear">线性响应 (Linear)</string>
-    <string name="brush_studio_press_soft">柔和曲线 (Soft)</string>
-    <string name="brush_studio_press_hard">硬朗曲线 (Hard)</string>
-    <string name="brush_studio_press_scurve">S型精细响应 (S-Curve)</string>
     <string name="brush_studio_engine_title">Krita 笔刷引擎 (PaintOp Engine)</string>
     <string name="brush_studio_engine_pixel">像素引擎 (Pixel)</string>
     <string name="brush_studio_engine_smudge">混色涂抹 (Smudge)</string>

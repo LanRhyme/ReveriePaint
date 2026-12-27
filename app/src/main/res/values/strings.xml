@@ -2079,8 +2079,6 @@
     <string name="brush_studio_scatter_both">Both Axes</string>
     <string name="brush_studio_scatter_normal">Normal Only</string>
     <string name="brush_studio_jitter_size">Size Jitter</string>
-    <string name="brush_studio_pressure_calibration">Global Pressure Calibration</string>
-    <string name="brush_studio_pressure_calibration_desc">Maps stylus physical pressure to the overall input curve</string>
     <string name="brush_studio_core_dynamics">Core Stroke Dynamics</string>
     <string name="brush_studio_shape_dynamics">Shape &amp; Edge Dynamics</string>
     <string name="brush_studio_dyn_size">Size Dynamics</string>
@@ -2280,17 +2278,12 @@
     <string name="brush_studio_tex_blend_mode">Texture Blend Mode</string>
     <string name="brush_studio_tex_scale">Texture Scale</string>
     <string name="brush_studio_tex_strength">Texture Strength</string>
-    <string name="brush_studio_press_enable">Enable Pressure Sensitivity</string>
     <string name="brush_studio_press_dynamics">Dynamic Pressure Response</string>
     <string name="brush_studio_press_size">Pressure Size</string>
     <string name="brush_studio_press_opacity">Pressure Opacity</string>
     <string name="brush_studio_press_flow">Pressure Flow</string>
     <string name="brush_studio_press_speed">Speed Dynamics</string>
     <string name="brush_studio_press_curve">Pressure Curve</string>
-    <string name="brush_studio_press_linear">Linear</string>
-    <string name="brush_studio_press_soft">Soft</string>
-    <string name="brush_studio_press_hard">Hard</string>
-    <string name="brush_studio_press_scurve">S-Curve</string>
     <string name="brush_studio_engine_title">Krita PaintOp Engine</string>
     <string name="brush_studio_engine_pixel">Pixel</string>
     <string name="brush_studio_engine_smudge">Color Smudge</string>

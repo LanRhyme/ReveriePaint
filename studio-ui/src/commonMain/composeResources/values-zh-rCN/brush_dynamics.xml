@@ -17,6 +17,12 @@
     <string name="brush_studio_geo_auto_rotate">沿笔画运动方向自动旋转</string>
     <string name="brush_studio_masking_enable">启用蒙版画笔</string>
     <string name="brush_studio_pressure_calibration">全局压感校准</string>
+    <string name="brush_studio_press_enable">启用压力感应响应</string>
+    <string name="brush_studio_press_hard">硬朗曲线 (Hard)</string>
+    <string name="brush_studio_press_linear">线性响应 (Linear)</string>
+    <string name="brush_studio_press_scurve">S型精细响应 (S-Curve)</string>
+    <string name="brush_studio_press_soft">柔和曲线 (Soft)</string>
+    <string name="brush_studio_pressure_calibration_desc">控制触控笔物理笔压到画笔输入曲线的整体映射</string>
     <string name="brush_studio_shape_dynamics">形态与边缘动态</string>
     <string name="brush_studio_tab_color">色彩涂抹</string>
     <string name="brush_studio_tab_dynamics">动态曲线</string>

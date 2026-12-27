@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.home.PressureCurveSettings
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.PressureSmoothingMath
 import com.reverie.paint.model.SpeedPressureSimulator
@@ -150,5 +151,33 @@ class StrokeSamplesTest {
         }
         assertEquals(3.5f, lastX)
         assertEquals(2.5f, lastY)
+    }
+
+    @Test fun brushResponseFollowsGlobalInputBeforeSmoothingAndDisabledPressureBypassesBoth() {
+        val samples = StrokeSamples()
+        val settings = BrushSmoothing(BrushSmoothing.OFF)
+        val global = PressureCurveSettings().apply { select(1) }
+        val soft = BrushPressure(curve = 1)
+        samples.begin(0f, 0f, .30f, 100L, settings, .5f, 1f, 1f, curve = global.mapping, brushPressure = soft)
+        val first = Math.pow(.65f.toDouble(), .6)
+        assertEquals(first.toFloat(), samples.p)
+        assertTrue(samples.sample(3f, 4f, 1f, 120L))
+        assertEquals(PressureSmoothingMath.step(first, 1.0, .5f, 20L).toFloat(), samples.p)
+
+        val disabled = soft.copy(enabled = false)
+        samples.begin(0f, 0f, .30f, 150L, settings, .7f, 1f, 1f, 1f, global.mapping, brushPressure = disabled)
+        assertEquals(1f, samples.p)
+        for (step in 1..120) {
+            assertTrue(samples.sample(12f * step, 1f, .1f, 150L + 8L * step))
+            assertEquals(1f, samples.p)
+        }
+
+        // A quick raster brush after leaving the preset must not inherit its calibration.
+        samples.begin(0f, 0f, .25f, 1200L, settings, 0f, 1f, 1f)
+        assertEquals(.25f, samples.p)
+        samples.begin(0f, 0f, .30f, 1300L, settings, 0f, 1f, 1f, curve = global.mapping)
+        assertEquals(.65f, samples.p)
+        samples.begin(0f, 0f, .25f, 1400L, settings, 0f, 1f, 1f, brushPressure = BrushPressure(curve = 3))
+        assertEquals(.15625f, samples.p)
     }
 }

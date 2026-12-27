@@ -73,7 +73,11 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
             groups[name] = brush.group
             val base = item.input ?: BrushCopyInput(0f, 0f, null)
             val input = brush.settings?.preset?.let {
-                base.copy(streamline = it.streamline, taper = it.taper, smoothing = it.smoothing)
+                base.copy(
+                    streamline = it.streamline, taper = it.taper, smoothing = it.smoothing,
+                    pressureEnabled = it.pressure?.enabled ?: base.pressureEnabled,
+                    pressureCurve = it.pressure?.curve ?: base.pressureCurve,
+                )
             } ?: base
             val local = JSONObject().put("source", source).put("name", item.name).put("group", brush.group)
             item.input?.let { local.put("base", it.toBrushJson()) }

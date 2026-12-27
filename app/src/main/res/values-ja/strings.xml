@@ -1505,17 +1505,12 @@
     <string name="brush_studio_tex_blend_mode">テクスチャ合成モード</string>
     <string name="brush_studio_tex_scale">テクスチャ比率 (Scale)</string>
     <string name="brush_studio_tex_strength">テクスチャ強度 (Strength)</string>
-    <string name="brush_studio_press_enable">筆圧感知を有効化</string>
     <string name="brush_studio_press_dynamics">筆圧ダイナミクス</string>
     <string name="brush_studio_press_size">筆圧によるサイズ (Size)</string>
     <string name="brush_studio_press_opacity">筆圧による不透明度 (Opacity)</string>
     <string name="brush_studio_press_flow">筆圧による流量 (Flow)</string>
     <string name="brush_studio_press_speed">速度ダイナミクス (Speed)</string>
     <string name="brush_studio_press_curve">筆圧カーブ</string>
-    <string name="brush_studio_press_linear">線形</string>
-    <string name="brush_studio_press_soft">ソフト</string>
-    <string name="brush_studio_press_hard">ハード</string>
-    <string name="brush_studio_press_scurve">S字カーブ (S-Curve)</string>
     <string name="brush_studio_engine_title">Krita ブラシエンジン (PaintOp Engine)</string>
     <string name="brush_studio_engine_pixel">ピクセル</string>
     <string name="brush_studio_engine_smudge">混色</string>
@@ -4055,8 +4050,6 @@
     <string name="brush_studio_scatter_both">両軸に散布</string>
     <string name="brush_studio_scatter_normal">法線方向のみ</string>
     <string name="brush_studio_jitter_size">サイズランダムジッター</string>
-    <string name="brush_studio_pressure_calibration">グローバル筆圧補正</string>
-    <string name="brush_studio_pressure_calibration_desc">スタイラスの物理筆圧からブラシ入力カーブへの全体マッピングを調整します</string>
     <string name="brush_studio_core_dynamics">基本ストロークダイナミクス</string>
     <string name="brush_studio_shape_dynamics">形状・エッジダイナミクス</string>
     <string name="brush_studio_dyn_size">サイズ連動</string>

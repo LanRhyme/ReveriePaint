@@ -48,13 +48,7 @@ internal fun PaintViewModel.computeEffectivePressure(raw: Double): Double {
     // collinear points, so behaviour is unchanged until the user customises it)
     val g = applyGlobalPressureCurve(p)
     // Stage 2: per-brush response curve (brush studio)
-    val curveP = when (brushPressureCurve) {
-        1 -> Math.pow(g, 0.6) // Soft
-        2 -> Math.pow(g, 1.8) // Hard
-        3 -> g * g * (3.0 - 2.0 * g) // S-Curve
-        else -> g // Linear
-    }
-    return curveP
+    return BrushPressure.response(g, brushPressureCurve)
 }
 
 

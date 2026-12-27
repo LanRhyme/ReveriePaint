@@ -25,6 +25,7 @@ import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.BrushPanelViewMode
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.EncloseFillRegionMode
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.studio.home.StudioTheme
@@ -1667,6 +1668,30 @@ class PaintingPanelSceneTest {
             assertEquals(.5, state.activePreset?.effectiveSmoothing(state.smoothing)?.strength)
             assertEquals(true, state.activePreset?.dynamics?.eraser)
         }
+    }
+
+    @Test fun workbenchPressureRemainsEditableWithoutPerSensorControlsAndResetsToImportedInput() {
+        val initial = StudioPreset("Imported.myb", 1f, 0f, 0f, pressure = BrushPressure(false, 2))
+        val state = StudioState().apply {
+            kritaAvailable = true
+            presets.names = listOf(initial.filename)
+            presets.defaults = StudioPresetSettings(initial, 18f, .9f)
+            presets.active = initial
+        }
+        Panel(850, 640) { StudioBrushWorkbench(state, onBack = {}) }.use { panel ->
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_tab_dynamics)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_press_enable)
+            assertEquals(BrushPressure(curve = 2), state.activePreset?.pressure)
+            panel.click(Res.string.brush_studio_press_soft)
+            assertEquals(BrushPressure(curve = 1), state.activePreset?.pressure)
+            panel.click(Res.string.brush_studio_press_enable)
+            assertEquals(BrushPressure(false, 1), state.activePreset?.pressure)
+            panel.click(Res.string.common_reset)
+            assertEquals(initial, state.activePreset)
+        }
+        assertFalse(StudioTab.DYNAMICS in (null as StudioPreset?).editorTabs())
     }
 
     @Test fun presetCapabilitiesExposeSharedDynamicsAndMaskControls() {

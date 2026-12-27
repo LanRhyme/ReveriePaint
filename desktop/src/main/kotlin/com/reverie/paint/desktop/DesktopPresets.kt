@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.BrushCopyInput
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.InitialBrush
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.StudioPreset
@@ -42,6 +43,7 @@ internal fun loadDesktopPreset(
     val preset = StudioPreset(
         filename, settings[2].coerceIn(0f, 1f), angle, spacing, dynamics,
         streamline = base?.streamline ?: 0f, taper = base?.taper ?: 0f, smoothing = base?.smoothing,
+        pressure = base?.let { BrushPressure(it.pressureEnabled, it.pressureCurve) },
     )
     val minimum = base?.minSizeLimit?.toFloat() ?: 1f
     val maximum = base?.maxSizeLimit?.toFloat()?.coerceAtMost(512f) ?: 512f
@@ -55,6 +57,7 @@ internal fun loadDesktopPreset(
         previous.copy(
             spacing = if (step > 0f) step.toDouble().coerceIn(edits.spacingRange).toFloat() else 0f,
             dynamics = edits,
+            pressure = previous.pressure ?: preset.pressure,
         )
     }
     return LoadedPreset(restored ?: preset, defaults)

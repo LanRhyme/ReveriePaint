@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.BrushPanelViewMode
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.brushLibraryEntries
 import com.reverie.paint.studio.resources.*
@@ -37,6 +38,8 @@ data class StudioPreset(
     val streamline: Float = 0f,
     val taper: Float = 0f,
     val smoothing: BrushSmoothing? = null,
+    // A null value in an older record inherits the imported Android preset's response.
+    val pressure: BrushPressure? = null,
 ) {
     fun effectiveSmoothing(global: BrushSmoothing) = global.resolve(smoothing, streamline.toDouble())
 

@@ -16,6 +16,7 @@ internal class StrokeSamples {
     private var lastX = 0f
     private var lastY = 0f
     private var curve: List<Offset>? = null
+    private var brushPressure: BrushPressure? = null
     private var pressureStrength = 0f
     private var pressure = 1.0
     private var scale = 1f
@@ -32,8 +33,12 @@ internal class StrokeSamples {
     val p get() = filter.smoothedStrokePressure.toFloat()
 
     private fun mapPressure(raw: Double): Double {
-        val points = curve ?: return raw
-        return PressureCurveMath.map(points, raw.toFloat(), { it.x }, { it.y }).toDouble()
+        val brush = brushPressure
+        if (brush?.enabled == false) return 1.0
+        val global = curve?.let { points ->
+            PressureCurveMath.map(points, raw.toFloat(), { it.x }, { it.y }).toDouble()
+        } ?: raw
+        return if (brush == null) global else BrushPressure.response(global, brush.curve)
     }
 
     fun begin(
@@ -43,8 +48,10 @@ internal class StrokeSamples {
         curve: List<Offset>? = null,
         taper: Float = 0f,
         diameter: Float = 0f,
+        brushPressure: BrushPressure? = null,
     ) {
         this.curve = curve
+        this.brushPressure = brushPressure
         this.pressureStrength = pressureStrength
         this.zoom = zoom.toDouble()
         scale = zoom / density

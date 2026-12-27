@@ -35,4 +35,17 @@ class PressureCurveMathTest {
         assertEquals(.5f, PressureCurveMath.map(points, .5f, { it.first }, { it.second }))
         assertEquals(.7f, PressureCurveMath.map(points.take(1), .7f, { it.first }, { it.second }))
     }
+
+    @Test
+    fun workbenchResponseFollowsTheGlobalCurveWithOriginalAndroidExponents() {
+        for (mode in 0..3) for (index in 0..100) {
+            val x = map(mode, index / 100f).toDouble()
+            assertEquals(x, BrushPressure.response(x, 0))
+            assertEquals(kotlin.math.exp(.6 * kotlin.math.ln(x)), BrushPressure.response(x, 1), 1e-10)
+            assertEquals(kotlin.math.exp(1.8 * kotlin.math.ln(x)), BrushPressure.response(x, 2), 1e-10)
+            assertEquals(x * x * (3.0 - 2.0 * x), BrushPressure.response(x, 3))
+        }
+        assertEquals(1.0, BrushPressure.response(Double.NaN, 1))
+        assertEquals(.5, BrushPressure.response(.5, 99))
+    }
 }

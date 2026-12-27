@@ -124,6 +124,7 @@ class DesktopBrushExchangeTest {
         assertEquals(base.size, imported.size)
         assertEquals(base.opacity, imported.opacity)
         assertEquals(input.smoothing, imported.preset.smoothing)
+        assertEquals(BrushPressure(false, 2), imported.preset.pressure)
         assertEquals(.72f, imported.preset.streamline)
         assertEquals(.27f, imported.preset.taper)
         val catalog = BrushCatalog(copies = mapOf("brush_0000000011111111.kpp" to copy))
@@ -134,6 +135,16 @@ class DesktopBrushExchangeTest {
             val data = zip.getInputStream(zip.getEntry(ReverieBrushManifest.PATH)).use { it.readBytes() }
             assertEquals(input, readBrushInput(ReverieBrushManifest.decode(data).getJSONObject(path)))
         }
+        val edited = imported.copy(preset = imported.preset.copy(pressure = BrushPressure(curve = 3)))
+        exchange.write(file, BrushBundleDetails("Edited"), BrushTransfer(listOf(PortableBrush(copy, edited, "ink"))))
+        ZipFile(file).use { zip ->
+            val data = zip.getInputStream(zip.getEntry(ReverieBrushManifest.PATH)).use { it.readBytes() }
+            val controls = readBrushInput(ReverieBrushManifest.decode(data).getJSONObject(path))
+            assertEquals(input.copy(pressureEnabled = true, pressureCurve = 3), controls)
+        }
+        val restored = exchange.read(file, 1).brushes.single()
+        assertEquals(input, restored.copy.input)
+        assertEquals(edited.preset.pressure, restored.settings?.preset?.pressure)
     }
 
     @Test fun myPaintCopiesCarryTheirRenamedPreviewsAndKeepTheOriginalEngineSource() {

@@ -18,30 +18,18 @@ import com.reverie.paint.studio.BrushValue
 import com.reverie.paint.studio.PaintingBrushTip
 import com.reverie.paint.studio.PaintingBrushTipGeometry
 import com.reverie.paint.studio.PaintingBrushSharpness
-import com.reverie.paint.studio.StudioGroupCard
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import com.reverie.paint.studio.PaintingBrushPressure
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.painting.panels.BrushSmoothingSettings
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.core.brushstore.ControlId
-import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
 
 // ==========================================
 // Tab 1: 通用混合 (General & Blend Mode)
@@ -194,63 +182,11 @@ internal fun DynamicsTabContent(
     textMain: Color,
     textSub: Color,
 ) {
-    val colors = RevoTheme.colors
-    // 1. 全局压感校准
-    StudioGroupCard(stringResource(R.string.brush_studio_pressure_calibration)) {
-        StudioSwitchItem(
-            label = stringResource(R.string.brush_studio_press_enable),
-            checked = vm.brushPressureEnabled,
-            textMain = textMain,
-        ) { vm.updateBrushPressureEnabled(it) }
-
-        Text(
-            text = stringResource(R.string.brush_studio_pressure_calibration_desc),
-            color = textSub,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-        )
-
-        if (vm.brushPressureEnabled) {
-            val curves = listOf(
-                0 to R.string.brush_studio_press_linear,
-                1 to R.string.brush_studio_press_soft,
-                2 to R.string.brush_studio_press_hard,
-                3 to R.string.brush_studio_press_scurve,
-            )
-            curves.chunked(2).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    row.forEach { (idx, curveRes) ->
-                        val sel = vm.brushPressureCurve == idx
-                        val interaction = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .pressScale(interaction)
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(if (sel) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
-                                .clickable(interactionSource = interaction, indication = null) {
-                                    vm.updateBrushPressureCurve(idx)
-                                }
-                                .padding(vertical = 9.dp, horizontal = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(curveRes),
-                                color = if (sel) colors.accent else textSub,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    PaintingBrushPressure(
+        BrushValue(vm.brushPressureEnabled, vm::updateBrushPressureEnabled),
+        BrushValue(vm.brushPressureCurve, vm::updateBrushPressureCurve),
+        textMain, textSub,
+    )
 
     PaintingBrushDynamics(
         followDirection = {

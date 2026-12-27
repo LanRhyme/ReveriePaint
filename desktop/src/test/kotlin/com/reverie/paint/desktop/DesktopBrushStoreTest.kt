@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.model.BrushPanelViewMode
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.studio.*
@@ -157,5 +158,25 @@ class DesktopBrushStoreTest {
         target.edits[another.filename] = another
         assertFailsWith<IOException> { store.save(target) }
         assertEquals(bad, file.readText())
+    }
+
+    @Test fun pressureOverridesRoundTripIndependentlyAndRejectInvalidCurveRecords() {
+        val state = StudioState()
+        val prefs = DesktopPreferences(root)
+        prefs.restore(state)
+        state.presets.defaults = defaults
+        val active = defaults.preset.copy(pressure = BrushPressure(false, 2))
+        defaults.copy(preset = active).applyTo(state)
+        val saved = another.copy(preset = another.preset.copy(pressure = BrushPressure(curve = 1)))
+        state.presets.edits[saved.filename] = saved
+        prefs.save(state)
+        val next = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(active.pressure, next.activePreset?.pressure)
+        assertEquals(saved, next.presets.edits[saved.filename])
+        val old = DesktopBrushRecord.encode(defaults)
+        assertNull(assertNotNull(DesktopBrushRecord.decode(defaults.filename, old)).preset.pressure)
+        for (invalid in listOf("true,-1", "false,4", "bad,3", "true", "true,1,2")) {
+            assertNull(DesktopBrushRecord.decode(defaults.filename, "pressure=$invalid\n$old"))
+        }
     }
 }

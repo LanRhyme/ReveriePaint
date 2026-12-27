@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.resources.*
@@ -24,7 +25,7 @@ internal fun StudioPreset?.editorTabs() = buildList {
     add(StudioTab.TIP)
     add(StudioTab.STROKE)
     val config = this@editorTabs?.dynamics ?: return@buildList
-    if (dynamicsKeys.any { it in config.options }) add(StudioTab.DYNAMICS)
+    add(StudioTab.DYNAMICS) // Input pressure is filtered even when the paintop exposes no editable curves.
     val hasColor = config.smudgeActive || config[PresetField.ColorSource] != null
     if (hasColor || colorDynamicsKeys.any { it in config.options }) {
         add(StudioTab.COLOR)
@@ -196,31 +197,47 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
         }
     }
     when (tab) {
-        StudioTab.DYNAMICS -> PaintingBrushDynamics(
-            supported = config.options::containsKey,
-            followDirection = {
-                config.options["Rotation"]?.let { rotation ->
-                    val sensor = BrushSensor.DRAWING_ANGLE.id
-                    StudioSwitchItem(
-                        stringResource(Res.string.brush_studio_geo_auto_rotate),
-                        rotation.enabled && rotation.sensorId == sensor,
-                    ) { updateOption(rotation.copy(enabled = it, sensorId = sensor)) }
-                }
-            },
-            render = curve,
-        )
+        StudioTab.DYNAMICS -> {
+            val pressure = preset.pressure ?: BrushPressure.Default
+            fun changePressure(change: (BrushPressure) -> BrushPressure) {
+                val active = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
+                val updated = change(active.pressure ?: BrushPressure.Default)
+                val initial = state.presets.defaults?.preset?.takeIf { it.filename == preset.filename }
+                val inherited = initial?.pressure == null && updated == BrushPressure.Default
+                state.presets.active = active.copy(pressure = updated.takeUnless { inherited })
+            }
+            PaintingBrushPressure(
+                BrushValue(pressure.enabled) { value -> changePressure { it.copy(enabled = value) } },
+                BrushValue(pressure.curve) { value -> changePressure { it.copy(curve = value) } },
+            )
+            PaintingBrushDynamics(
+                supported = config.options::containsKey,
+                followDirection = {
+                    config.options["Rotation"]?.let { rotation ->
+                        val sensor = BrushSensor.DRAWING_ANGLE.id
+                        StudioSwitchItem(
+                            stringResource(Res.string.brush_studio_geo_auto_rotate),
+                            rotation.enabled && rotation.sensorId == sensor,
+                        ) { updateOption(rotation.copy(enabled = it, sensorId = sensor)) }
+                    }
+                },
+                render = curve,
+            )
+        }
         StudioTab.TIP, StudioTab.STROKE, StudioTab.COLOR, StudioTab.MASKING, StudioTab.TEXTURE, StudioTab.PRESET ->
             StudioBrushSurface(state, config, tab, ::update, curve)
         else -> return
     }
     val defaults = state.presets.defaults?.preset?.takeIf { it.filename == preset.filename }
     val spacing = defaults?.spacing?.takeIf { tab == StudioTab.STROKE && it > 0f && it != preset.spacing }
-    if (config.hasEdits(tab) || spacing != null) {
+    val resetPressure = tab == StudioTab.DYNAMICS && preset.pressure != defaults?.pressure
+    if (config.hasEdits(tab) || spacing != null || resetPressure) {
         RevoTextButton({
             val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return@RevoTextButton
             state.presets.active = current.copy(
                 dynamics = current.dynamics.resetTab(tab),
                 spacing = spacing ?: current.spacing,
+                pressure = if (resetPressure) defaults?.pressure else current.pressure,
             )
         }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.common_reset))

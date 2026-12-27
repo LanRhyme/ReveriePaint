@@ -196,6 +196,7 @@ internal class DesktopScratchpad(
             if (state.speedPressure) state.speedPressureInfluence else 0f,
             curve = state.pressureCurve.mapping,
             taper = preset?.taper ?: 0f, diameter = diameter,
+            brushPressure = preset?.pressure,
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset

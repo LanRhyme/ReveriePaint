@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.model.BrushCatalog
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.fromProfileJson
 import com.reverie.paint.model.toProfileJson
@@ -112,10 +113,15 @@ internal class DesktopBrushStore(directory: File) {
 
 /** The archive and the local store accept precisely the same bounded override records. */
 internal object DesktopBrushRecord {
+    private const val PRESSURE = "pressure="
+
     fun encode(settings: StudioPresetSettings): String = with(settings.preset) {
         // Preserve the original five-field record when no input overrides are needed. Optional
         // JSON occupies the final column, so commas inside the profile never split a field.
         buildString {
+            pressure?.let {
+                append(PRESSURE).append(it.enabled).append(',').append(it.curve).append('\n')
+            }
             append(listOf(settings.size, settings.opacity, flow, angle, spacing).joinToString(","))
             if (streamline != 0f || taper != 0f || smoothing != null) {
                 append(',').append(streamline).append(',').append(taper)
@@ -128,7 +134,14 @@ internal object DesktopBrushRecord {
     fun decode(name: String, record: String): StudioPresetSettings? {
         if (name.length !in 1..1024 || name.any { it.isISOControl() || it == '/' || it == '\\' }) return null
         if ((!name.endsWith(".kpp") && !name.endsWith(".myb")) || record.length > 33024 + 2048) return null
-        val parts = record.substringBefore('\n').split(',', limit = 8)
+        val pressure = if (record.startsWith(PRESSURE)) {
+            val header = record.substringBefore('\n').removePrefix(PRESSURE)
+            val enabled = header.substringBefore(',').toBooleanStrictOrNull() ?: return null
+            val curve = header.substringAfter(',').toIntOrNull()?.takeIf { it in 0..3 } ?: return null
+            BrushPressure(enabled, curve)
+        } else null
+        val body = if (pressure == null) record else record.substringAfter('\n', "")
+        val parts = body.substringBefore('\n').split(',', limit = 8)
         if (parts.size != 5 && parts.size !in 7..8) return null
         val (size, opacity, flow, angle, spacing) = parts.take(5).map { it.toFloatOrNull() ?: return null }
         val streamline = if (parts.size == 5) 0f else parts[5].toFloatOrNull() ?: return null
@@ -137,10 +150,10 @@ internal object DesktopBrushRecord {
         val smoothing = if (parts.size == 8) decodeBrushSmoothing(parts[7]) ?: return null else null
         if (size !in 1f..512f || opacity !in .01f..1f || flow !in 0f..1f || angle !in -180f..180f) return null
         if (spacing != 0f && spacing !in .02f..3f) return null
-        val encoded = record.substringAfter('\n', "")
+        val encoded = body.substringAfter('\n', "")
         val dynamics = PresetDynamics.restore(encoded)
         if (dynamics.encoded != encoded) return null
-        val preset = StudioPreset(name, flow, angle, spacing, dynamics, streamline, taper, smoothing)
+        val preset = StudioPreset(name, flow, angle, spacing, dynamics, streamline, taper, smoothing, pressure)
         return StudioPresetSettings(preset, size, opacity)
     }
 }
