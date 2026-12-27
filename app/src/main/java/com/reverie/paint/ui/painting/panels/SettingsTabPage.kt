@@ -54,6 +54,7 @@ import com.reverie.paint.studio.PaintingSpeedPressure
 import com.reverie.paint.studio.PaintingLayerHeaderSwitch
 import com.reverie.paint.studio.PaintingSubPageHeader
 import com.reverie.paint.studio.PaintingUndoBarSwitch
+import com.reverie.paint.studio.PaintingRotationSettings
 import com.reverie.paint.studio.PaintingViewSampling
 import com.reverie.paint.studio.PaintingViewSliderStyle
 import com.reverie.paint.studio.StudioSwitchItem
@@ -78,7 +79,6 @@ import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoRadioButton
 import top.reverienook.revo.ui.RevoSegmentedBar
-import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -333,71 +333,23 @@ internal fun SettingsTabPage(
 
                     // 画布视口与辅助设置卡片
                     SettingsCard {
-                        // 画布可旋转
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        PaintingRotationSettings(
+                            vm.canvasRotationEnabled, vm::updateCanvasRotationEnabled,
+                            vm.canvasRotationSnapDegrees, vm::updateCanvasRotationSnapDegrees,
                         ) {
-                            Text(
-                                stringResource(R.string.settings_canvas_rotation),
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                color = colors.text, fontSize = 13.sp,
-                            )
-                            RevoSwitch(
-                                checked = vm.canvasRotationEnabled,
-                                onCheckedChange = { vm.updateCanvasRotationEnabled(it) },
-                            )
-                        }
-
-                        // 旋转吸附阈值 (仅在允许旋转时可配置; 0° 表示关闭吸附)
-                        if (vm.canvasRotationEnabled) {
-                            SettingsInnerDivider()
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        stringResource(R.string.settings_canvas_rotation_snap),
-                                        color = colors.text,
-                                        fontSize = 13.sp,
+                            SliderReadout(
+                                if (vm.canvasRotationSnapDegrees <= 0f) {
+                                    stringResource(R.string.settings_canvas_rotation_snap_off)
+                                } else {
+                                    stringResource(
+                                        R.string.settings_canvas_rotation_snap_format,
+                                        vm.canvasRotationSnapDegrees.roundToInt(),
                                     )
-                                    SliderReadout(
-                                        if (vm.canvasRotationSnapDegrees <= 0f) {
-                                            stringResource(R.string.settings_canvas_rotation_snap_off)
-                                        } else {
-                                            stringResource(
-                                                R.string.settings_canvas_rotation_snap_format,
-                                                vm.canvasRotationSnapDegrees.roundToInt(),
-                                            )
-                                        },
-                                        vm.canvasRotationSnapDegrees,
-                                        0f..RotationSnap.MAX_THRESHOLD_DEGREES, "°",
-                                        onConfirm = vm::updateCanvasRotationSnapDegrees,
-                                    )
-                                }
-
-                                Spacer(Modifier.height(8.dp))
-
-                                // 0 ~ MAX 映射到 0~1; 拖到最左即关闭吸附
-                                RevoSlider(
-                                    modifier = Modifier.height(20.dp),
-                                    value = (vm.canvasRotationSnapDegrees / RotationSnap.MAX_THRESHOLD_DEGREES)
-                                        .coerceIn(0f, 1f),
-                                    onValueChange = { frac ->
-                                        vm.updateCanvasRotationSnapDegrees(frac * RotationSnap.MAX_THRESHOLD_DEGREES)
-                                    },
-                                )
-                            }
+                                },
+                                vm.canvasRotationSnapDegrees,
+                                0f..RotationSnap.MAX_THRESHOLD_DEGREES, "°",
+                                onConfirm = vm::updateCanvasRotationSnapDegrees,
+                            )
                         }
 
                         SettingsInnerDivider()

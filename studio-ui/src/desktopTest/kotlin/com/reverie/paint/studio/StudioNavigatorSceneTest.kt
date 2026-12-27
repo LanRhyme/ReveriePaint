@@ -153,6 +153,15 @@ class StudioNavigatorSceneTest {
         panel.center(320f, 155f)
     }
 
+    @Test fun navigatorUsesTheSameFractionalZoomPreferenceAsTheCanvas() = Panel().use { panel ->
+        panel.state.appearance.gestures = CanvasGestureOptions(wheelPercent = 50)
+        val pivot = panel.point(320f, 210f)
+        panel.pointer(Scroll, pivot, -.5f)
+        assertTrue(panel.view.scale in 1.04f..1.05f)
+        repeat(3) { panel.pointer(Scroll, pivot, -.5f) }
+        assertEquals(1.2f, panel.view.scale, .001f)
+    }
+
     @Test fun scrollAnchorsTheHoveredPixelAndCanFindAnOffscreenTarget() = Panel().use { panel ->
         panel.pointer(Scroll, panel.point(320f, 210f), -1f)
         assertEquals(1.2f, panel.view.scale, .001f)

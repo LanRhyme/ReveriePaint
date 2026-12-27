@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_gestures">Gestures</string>
+    <string name="settings_canvas_rotation">Rotate Canvas</string>
+    <string name="settings_canvas_rotation_snap">Snap Rotation to Quarter Turns</string>
+    <string name="settings_canvas_rotation_snap_off">Off</string>
+    <string name="gesture_reset_defaults">Reset Gestures to Default</string>
+    <string name="settings_wheel_sensitivity">Scroll zoom sensitivity</string>
+    <string name="settings_wheel_hint">Scroll with a mouse wheel or trackpad over the canvas or navigator to zoom. Drag with the middle button to pan.</string>
+    <string name="settings_rotation_drag_hint">Hold Shift and drag horizontally with the middle mouse button to rotate around the press point. Rotation buttons work independently.</string>
+</resources>

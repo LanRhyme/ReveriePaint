@@ -830,7 +830,6 @@
     <!-- Painting: Settings Tab Page -->
     <string name="settings_pen_mode">スタイラスモード</string>
     <string name="settings_view_display">表示・画面設定</string>
-    <string name="settings_gestures">ジェスチャー</string>
     <string name="settings_shortcuts_title">ショートカット</string>
     <string name="settings_more_settings">詳細設定</string>
     <string name="settings_stroke_stabilizer">スタビライザー</string>
@@ -853,9 +852,6 @@
     <string name="settings_brush_size_scales_with_canvas_desc">ブラシの最大サイズをキャンバス長辺の1/2に自動設定します</string>
     <string name="settings_fit_canvas_to_edges">キャンバスを画面の端まで表示</string>
     <string name="settings_fit_canvas_to_edges_desc">縦横比を保ち、余白を最小限にしてキャンバス全体を表示します。フローティングツールバーは手前に表示されます</string>
-    <string name="settings_canvas_rotation">キャンバスを回転</string>
-    <string name="settings_canvas_rotation_snap">回転を90度ごとにスナップ</string>
-    <string name="settings_canvas_rotation_snap_off">オフ</string>
     <string name="settings_undo_toast">取り消し操作の通知</string>
     <string name="settings_two_finger_undo_title">2本指タップで取り消し</string>
     <string name="settings_two_finger_undo_desc">キャンバスを2本指でタップして直前の操作を取り消します</string>
@@ -3043,7 +3039,6 @@
     <string name="gesture_screenshot_tip">ヒント: システムの「3本指下スワイプでスクリーンショット」が有効な場合、ジェスチャーがブロックされることがあります。「1本指タッチ＆スライド」または「4本指タップ」のご利用をおすすめします</string>
     <string name="gesture_conflict_toast">ジェスチャー「%1$s」を「%2$s」から「%3$s」に変更しました</string>
     <string name="gesture_touch_slide_warning">1本指タッチ＆スライドが有効になったため、1本指でのキャンバス移動は自動的に無効化されました</string>
-    <string name="gesture_reset_defaults">ジェスチャーをデフォルトに戻す</string>
     <string name="gesture_reset_defaults_done">ジェスチャー設定をデフォルトに戻しました</string>
 
     <string name="gesture_action_quick_menu">クイックメニュー</string>

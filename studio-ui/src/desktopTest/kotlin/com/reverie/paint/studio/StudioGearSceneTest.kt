@@ -113,6 +113,18 @@ class StudioGearSceneTest {
                     assertTrue(it > 0f)
                 }
             }
+            fun adjust(title: StringResource, amount: Float) {
+                val label = runBlocking { getString(title) }
+                fun visit(node: SemanticsNode): SemanticsNode? {
+                    if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true &&
+                        SemanticsActions.SetProgress in node.config
+                    ) return node
+                    return node.children.firstNotNullOfOrNull(::visit)
+                }
+                val slider = assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) })
+                assertTrue(assertNotNull(slider.config[SemanticsActions.SetProgress].action)(amount))
+                render()
+            }
             fun clickText(label: String) {
                 val action = generateSequence(find(label)) { it.parent }
                     .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
@@ -182,6 +194,21 @@ class StudioGearSceneTest {
                 assertEquals(EyedropperOffsetDirection.TOP_LEFT, state.sampling.offset)
                 click(Res.string.common_back)
                 assertEquals(beforeColor, settingsList()[SemanticsProperties.VerticalScrollAxisRange].value())
+                click(Res.string.settings_gestures)
+                adjust(Res.string.settings_wheel_sensitivity, 67f)
+                adjust(Res.string.settings_canvas_rotation_snap, 0f)
+                click(Res.string.settings_canvas_rotation)
+                assertEquals(CanvasGestureOptions(67, false, 0f), state.appearance.gestures)
+                click(Res.string.common_back)
+                click(Res.string.settings_view_display)
+                click(Res.string.settings_canvas_rotation)
+                adjust(Res.string.settings_canvas_rotation_snap, 12f)
+                assertEquals(CanvasGestureOptions(67, true, 12f), state.appearance.gestures)
+                click(Res.string.common_back)
+                click(Res.string.settings_gestures)
+                click(Res.string.gesture_reset_defaults)
+                assertEquals(CanvasGestureOptions(), state.appearance.gestures)
+                click(Res.string.common_back)
                 click(Res.string.settings_stylus)
                 assertEquals(listOf(SettingsSubPage.STYLUS), settings)
                 click(Res.string.layout_menu)

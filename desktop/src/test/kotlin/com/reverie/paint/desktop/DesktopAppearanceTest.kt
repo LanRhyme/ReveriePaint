@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.AppScaleConfig
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.sharedRevoStyle
 import java.nio.file.Files
@@ -29,6 +30,7 @@ class DesktopAppearanceTest {
                     magnificationInterpolation = true
                     pixelGridEnabled = false
                     colorWheelCompareEnabled = false
+                    gestures = CanvasGestureOptions(45, false, 19f)
                     followSystem = true
                     canvasBackground = Color(0xff222222)
                     canvasDisplay = canvasDisplay.copy(fitToEdges = true, grid = false, opacity = .4f, sizeDp = 37)
@@ -45,6 +47,7 @@ class DesktopAppearanceTest {
             val options = restored.appearance
             assertFalse(restored.dark)
             assertTrue(options.followSystem)
+            assertEquals(original.appearance.gestures, options.gestures)
             assertTrue(options.magnificationInterpolation)
             assertFalse(options.pixelGridEnabled)
             assertFalse(options.colorWheelCompareEnabled)
@@ -86,6 +89,9 @@ class DesktopAppearanceTest {
             setProperty("animation_speed", "unknown")
             setProperty("mag_interpolation", "unknown")
             setProperty("pixel_grid", "unknown")
+            setProperty("canvas_rotation_snap", "NaN")
+            setProperty("canvas_rotation", "unknown")
+            setProperty("wheel_zoom_percent", "unknown")
             setProperty("color_wheel_compare", "unknown")
             setProperty("canvas_open_wave_enabled", "not-a-boolean")
         }.restoreAppearance(options)
@@ -98,6 +104,7 @@ class DesktopAppearanceTest {
         assertEquals(1f, options.cornerScale)
         assertNull(options.canvasBackground)
         assertFalse(options.followSystem)
+        assertEquals(CanvasGestureOptions(), options.gestures)
         assertFalse(options.magnificationInterpolation)
         assertTrue(options.pixelGridEnabled)
         assertTrue(options.colorWheelCompareEnabled)

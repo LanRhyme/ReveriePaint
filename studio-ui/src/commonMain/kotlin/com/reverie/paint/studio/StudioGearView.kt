@@ -34,6 +34,8 @@ internal fun StudioGearView(state: StudioState, back: () -> Unit, layout: () -> 
     val appearance = state.appearance
     StudioGearSubPage(stringResource(Res.string.settings_view_display), back) {
         SettingsCard {
+            StudioRotationSettings(state)
+            SettingsInnerDivider()
             PaintingViewSampling(
                 appearance.magnificationInterpolation, { appearance.magnificationInterpolation = it },
                 appearance.pixelGridEnabled, { appearance.pixelGridEnabled = it },

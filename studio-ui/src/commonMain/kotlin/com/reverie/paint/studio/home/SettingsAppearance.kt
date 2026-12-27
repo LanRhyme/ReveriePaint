@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.SelectionStripe
 import com.reverie.paint.studio.StudioState
 import top.reverienook.revo.ui.*
@@ -67,6 +68,7 @@ class StudioAppearance {
     var homeShaderUserForced by mutableStateOf(false)
     var homeHeroKey by mutableStateOf<String?>(null)
     var canvasDisplay by mutableStateOf(CanvasDisplay())
+    var gestures by mutableStateOf(CanvasGestureOptions())
     var magnificationInterpolation by mutableStateOf(false)
     var pixelGridEnabled by mutableStateOf(true)
     var colorWheelCompareEnabled by mutableStateOf(true)

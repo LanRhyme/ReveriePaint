@@ -90,7 +90,7 @@ internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, ex
     }
 }
 
-private enum class GearDetail { View, Color }
+private enum class GearDetail { View, Color, Gestures }
 
 @Composable
 internal fun StudioGearSettings(
@@ -103,6 +103,7 @@ internal fun StudioGearSettings(
     when (detail) {
         GearDetail.View -> return StudioGearView(state, back) { settings(SettingsSubPage.LAYOUT) }
         GearDetail.Color -> return StudioGearColor(state, back)
+        GearDetail.Gestures -> return StudioGestureSettings(state, back)
         null -> Unit
     }
     @Composable
@@ -120,6 +121,8 @@ internal fun StudioGearSettings(
                     color = RevoTheme.colors.accent, fontSize = 12.sp,
                 )
             }
+            SettingsInnerDivider()
+            link(Res.string.settings_gestures, Res.drawable.ic_hand) { detail = GearDetail.Gestures }
             SettingsInnerDivider()
             link(Res.string.settings_stylus, Res.drawable.ic_pencil) { settings(SettingsSubPage.STYLUS) }
         }

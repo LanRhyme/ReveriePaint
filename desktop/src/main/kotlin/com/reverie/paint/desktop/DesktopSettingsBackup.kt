@@ -16,6 +16,7 @@ import com.reverie.paint.desktop.files.fail
 import com.reverie.paint.model.*
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.StudioPalette
 import com.reverie.paint.studio.StudioPalettes
 import com.reverie.paint.studio.StudioShortcuts
@@ -76,6 +77,9 @@ internal fun StudioState.captureSettingsBackup(
         "home_shader_preset" to appearance.homeShaderPreset.key,
         "home_shader_follow_artwork" to appearance.homeShaderFollowArtwork,
         "fit_canvas_to_edges" to canvas.fitToEdges,
+        "wheel_zoom_percent" to appearance.gestures.wheelPercent,
+        "canvas_rotation" to appearance.gestures.rotation,
+        "canvas_rotation_snap" to appearance.gestures.snapDegrees,
         "mag_interpolation" to appearance.magnificationInterpolation,
         "pixel_grid" to appearance.pixelGridEnabled,
         "colorWheelCompareEnabled" to appearance.colorWheelCompareEnabled,
@@ -127,6 +131,13 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
         sliderStyle = QuickSliderStyle.entries.find { it.id == values["quick_slider_style"] } ?: panels.sliderStyle,
     )
     (values["blurBackground"] as? Boolean)?.let { appearance.blurBackground = it }
+    val gestures = appearance.gestures
+    appearance.gestures = gestures.copy(
+        wheelPercent = (values["wheel_zoom_percent"] as? Int)?.coerceIn(CanvasGestureOptions.wheelRange)
+            ?: gestures.wheelPercent,
+        rotation = values["canvas_rotation"] as? Boolean ?: gestures.rotation,
+        snapDegrees = number("canvas_rotation_snap")?.coerceIn(CanvasGestureOptions.snapRange) ?: gestures.snapDegrees,
+    )
     (values["mag_interpolation"] as? Boolean)?.let { appearance.magnificationInterpolation = it }
     (values["colorWheelCompareEnabled"] as? Boolean)?.let { appearance.colorWheelCompareEnabled = it }
     (values["pixel_grid"] as? Boolean)?.let { appearance.pixelGridEnabled = it }
@@ -187,6 +198,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         val supported = setOf(
             "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
+            "wheel_zoom_percent", "canvas_rotation", "canvas_rotation_snap",
             "mag_interpolation", "pixel_grid", "colorWheelCompareEnabled",
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
             "home_card_layout", "home_palette_mode", "canvasOpenWaveEnabled",

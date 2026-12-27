@@ -14,7 +14,8 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var lastAction: StudioAction? = null
     private var lastTime = 0L
     private var hold: Hold? = null
-    private var contact = false
+    var contact = false
+        private set
     val holding get() = hold != null
 
     private class Hold(val key: Key, val base: StudioTool, val tool: StudioTool, val start: Long) {

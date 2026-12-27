@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_gestures">手势</string>
+    <string name="settings_canvas_rotation">画布可旋转</string>
+    <string name="settings_canvas_rotation_snap">旋转吸附到正投射角</string>
+    <string name="settings_canvas_rotation_snap_off">关掉</string>
+    <string name="gesture_reset_defaults">恢复默认手势</string>
+    <string name="settings_wheel_sensitivity">滚动缩放灵敏度</string>
+    <string name="settings_wheel_hint">在画布或导航器上用滚轮或触控板滚动缩放，按住鼠标中键拖动就能平移喵。</string>
+    <string name="settings_rotation_drag_hint">按住 Shift 和鼠标中键左右拖动，画布会绕按下的位置旋转喵。旋转按钮不受此开关影响。</string>
+</resources>

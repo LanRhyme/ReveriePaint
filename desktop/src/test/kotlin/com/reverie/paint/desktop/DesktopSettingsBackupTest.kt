@@ -11,6 +11,7 @@ import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.model.backup.BackupCategory.*
 import com.reverie.paint.model.backup.SettingsBackup
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.create.CanvasPresetItem
@@ -54,6 +55,7 @@ class DesktopSettingsBackupTest {
             appearance.canvasOpenWaveEnabled = false
             appearance.magnificationInterpolation = true
             appearance.pixelGridEnabled = false
+            appearance.gestures = CanvasGestureOptions(150, false, 13f)
             appearance.colorWheelCompareEnabled = false
             appearance.homeShaderPreset = HomeShaderPreset.SILK_VEIL
             appearance.homeShaderFollowArtwork = true
@@ -93,6 +95,7 @@ class DesktopSettingsBackupTest {
         assertFalse(state.appearance.canvasDisplay.grid)
         assertTrue(state.appearance.magnificationInterpolation)
         assertFalse(state.appearance.pixelGridEnabled)
+        assertEquals(original.appearance.gestures, state.appearance.gestures)
         assertFalse(state.appearance.colorWheelCompareEnabled)
         assertEquals(16, state.autoSaveMaxSnapshots)
         assertEquals(RenderScheduleMode.POWER_SAVER, state.renderScheduleMode)
@@ -121,6 +124,7 @@ class DesktopSettingsBackupTest {
         assertFalse(restored.appearance.canvasOpenWaveEnabled)
         assertTrue(restored.appearance.magnificationInterpolation)
         assertFalse(restored.appearance.pixelGridEnabled)
+        assertEquals(original.appearance.gestures, restored.appearance.gestures)
         assertFalse(restored.appearance.colorWheelCompareEnabled)
         assertEquals(HomeShaderPreset.SILK_VEIL, restored.appearance.homeShaderPreset)
         assertTrue(restored.appearance.homeShaderFollowArtwork)

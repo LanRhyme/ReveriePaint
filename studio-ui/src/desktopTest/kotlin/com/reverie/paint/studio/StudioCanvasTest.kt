@@ -51,6 +51,107 @@ class StudioCanvasTest {
         DisplayTile(bitmap, IntOffset(i * 511, 0), Rect(i * 512f, 0f, (i + 1) * 512f, 640f))
     }
 
+    @Test fun scrollAndMiddleDragKeepTheirPivotsWithoutCapturingInkOrPickers() {
+        val pressed = mutableListOf<StudioTool>()
+        val adapter = object : CanvasInput by input {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+                pressed += tool
+                input.down(x, y, pressure, tool, time, density)
+            }
+        }
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, adapter, {})
+        }.withScene { scene ->
+            scene.render(0L).close()
+            val view = state.viewport
+            val pivot = Offset(301f, 233f)
+            fun pointer(
+                event: PointerEventType, point: Offset = pivot, button: PointerButton = PointerButton.Tertiary,
+                shift: Boolean = true, alt: Boolean = false, delta: Float = 0f,
+            ) {
+                val down = event != PointerEventType.Release &&
+                    (event != PointerEventType.Scroll || button == PointerButton.Primary)
+                scene.sendPointerEvent(
+                    event, point, type = PointerType.Mouse,
+                    button = if (event == PointerEventType.Press || event == PointerEventType.Release) button else null,
+                    buttons = PointerButtons(
+                        isPrimaryPressed = down && button == PointerButton.Primary,
+                        isSecondaryPressed = down && button == PointerButton.Secondary,
+                        isTertiaryPressed = down && button == PointerButton.Tertiary,
+                    ),
+                    keyboardModifiers = PointerKeyboardModifiers(isShiftPressed = shift, isAltPressed = alt),
+                    scrollDelta = Offset(0f, delta),
+                )
+            }
+            fun scroll(amount: Float) = pointer(PointerEventType.Scroll, shift = false, delta = amount)
+            fun drag(dx: Float, shift: Boolean = true) {
+                pointer(PointerEventType.Press, shift = shift)
+                pointer(PointerEventType.Move, pivot + Offset(dx, 0f), shift = shift)
+                pointer(PointerEventType.Release, pivot + Offset(dx, 0f), shift = shift)
+            }
+            view.rotate(true)
+            view.mirror()
+            view.pan(34f, -52f)
+            val origin = FloatArray(2)
+            view.screenToDoc(pivot.x, pivot.y, origin)
+            fun assertPivot() {
+                val point = FloatArray(2)
+                view.screenToDoc(pivot.x, pivot.y, point)
+                assertEquals(origin[0], point[0], .002f)
+                assertEquals(origin[1], point[1], .002f)
+            }
+            scroll(-.25f)
+            assertTrue(view.view.zoom in 1.04f..1.05f)
+            repeat(3) { scroll(-.25f) }
+            assertEquals(1.2f, view.view.zoom, .00001f)
+            state.appearance.gestures = CanvasGestureOptions(wheelPercent = 50)
+            repeat(2) { scroll(1f) }
+            assertEquals(1f, view.view.zoom, .00001f)
+            assertPivot()
+            drag(149f)
+            assertEquals(90f, view.view.rotation)
+            assertPivot()
+            state.appearance.gestures = CanvasGestureOptions(snapDegrees = 0f)
+            drag(-1f)
+            assertEquals(89.5f, view.view.rotation)
+            assertPivot()
+            val locked = view.view
+            pointer(PointerEventType.Press)
+            state.cancelShortcutInput()
+            pointer(PointerEventType.Move, pivot + Offset(90f, 0f))
+            pointer(PointerEventType.Release, pivot + Offset(90f, 0f))
+            assertEquals(locked, view.view)
+            view.locked = true
+            drag(120f)
+            scroll(-1f)
+            assertEquals(locked, view.view)
+            view.locked = false
+            drag(30f, shift = false)
+            assertEquals(locked.panX + 30f, view.view.panX)
+            state.appearance.gestures = CanvasGestureOptions(rotation = false)
+            drag(14f)
+            assertEquals(locked.panX + 44f, view.view.panX, .001f)
+            assertEquals(locked.rotation, view.view.rotation)
+            assertTrue(pressed.isEmpty())
+
+            val beforeInk = view.view
+            pointer(PointerEventType.Press, button = PointerButton.Primary, shift = false)
+            assertEquals(listOf(StudioTool.Brush), pressed)
+            pointer(PointerEventType.Scroll, button = PointerButton.Primary, shift = false, delta = -1f)
+            assertFalse(ended)
+            pointer(PointerEventType.Release, button = PointerButton.Primary, shift = false)
+            assertEquals(beforeInk, view.view)
+            assertTrue(ended)
+            for (button in listOf(PointerButton.Primary, PointerButton.Secondary)) {
+                val alt = button == PointerButton.Primary
+                pointer(PointerEventType.Press, button = button, shift = false, alt = alt)
+                pointer(PointerEventType.Release, button = button, shift = false, alt = alt)
+                assertEquals(StudioTool.Picker, pressed.last())
+                assertEquals(pivot, state.sampling.samplePoint)
+            }
+        }
+    }
+
     @Test fun pickerPositionsItsCrosshairAndSamplesTheSameDocumentPointBeforeAndAfterAStyleChange() {
         state.tool = StudioTool.Picker
         ImageComposeScene(900, 700, Density(1f)) {

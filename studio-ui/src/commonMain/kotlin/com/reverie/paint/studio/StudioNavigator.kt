@@ -5,7 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -72,7 +75,7 @@ fun StudioNavigator(state: StudioState, tiles: TileRenderer, modifier: Modifier 
                 Modifier.fillMaxWidth().weight(1f).clipToBounds().background(colors.bg)
                     .semantics { contentDescription = label; if (!enabled) disabled() }
                     .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
-                    .navigatorInput(view, width, height, enabled && focused),
+                    .navigatorInput(state, width, height, enabled && focused),
             ) {
                 if (width <= 0 || height <= 0) return@Box
                 val checker = rememberChecker()
@@ -137,9 +140,10 @@ private fun StudioViewport.centerOn(frame: ReferenceViewport) {
     pan(frame.targetPanX - view.panX, frame.targetPanY - view.panY)
 }
 
-private fun Modifier.navigatorInput(viewport: StudioViewport, width: Int, height: Int, enabled: Boolean) =
-    pointerInput(viewport, width, height, enabled) {
+private fun Modifier.navigatorInput(state: StudioState, width: Int, height: Int, enabled: Boolean) =
+    pointerInput(state, width, height, enabled) {
         if (!enabled) return@pointerInput
+        val viewport = state.viewport
         // The drag's projection stays fixed while the separately drawn overlay follows each pan.
         val frame = ReferenceViewport()
         val anchor = FloatArray(2)
@@ -160,10 +164,10 @@ private fun Modifier.navigatorInput(viewport: StudioViewport, width: Int, height
                     if (anchor[0] >= 0f && anchor[0] < viewport.width &&
                         anchor[1] >= 0f && anchor[1] < viewport.height
                     ) {
-                        viewport.zoom(delta < 0f, anchor[0], anchor[1])
+                        viewport.scroll(delta, state.appearance.gestures.wheelPercent, anchor[0], anchor[1])
                     } else if (frame.centerAt(at.x, at.y)) {
                         viewport.centerOn(frame)
-                        viewport.zoom(delta < 0f)
+                        viewport.scroll(delta, state.appearance.gestures.wheelPercent)
                     }
                     down.consume()
                     continue

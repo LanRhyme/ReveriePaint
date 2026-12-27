@@ -1386,7 +1386,6 @@
     <!-- Painting: Settings Tab Page -->
     <string name="settings_pen_mode">笔模式</string>
     <string name="settings_view_display">视图显示</string>
-    <string name="settings_gestures">手势</string>
     <string name="settings_shortcuts_title">快捷键设置</string>
     <string name="settings_more_settings">更多设置</string>
     <string name="settings_stroke_stabilizer">抖动修正</string>
@@ -1413,9 +1412,6 @@
     <string name="settings_brush_size_scales_with_canvas_desc">笔刷最大尺寸自动设定为画布长边的 1/2</string>
     <string name="settings_fit_canvas_to_edges">适应画布时贴边显示</string>
     <string name="settings_fit_canvas_to_edges_desc">等比显示完整画布，去掉额外留白，悬浮工具栏仍覆盖在画布上</string>
-    <string name="settings_canvas_rotation">画布可旋转</string>
-    <string name="settings_canvas_rotation_snap">旋转吸附到正投射角</string>
-    <string name="settings_canvas_rotation_snap_off">已关闭</string>
     <string name="settings_undo_toast">撤销操作提醒</string>
     <string name="settings_transform_toast_title">画布缩放与旋转提示</string>
     <string name="settings_transform_toast_desc">缩放或旋转画布时在顶部显示倍率与角度提示弹窗</string>
@@ -4332,7 +4328,6 @@
     <string name="gesture_screenshot_tip">提示：若设备系统开启了「三指下滑截屏」，可能会拦截三指下滑，建议改用「单指点击与滑动」或「四指轻点」</string>
     <string name="gesture_conflict_toast">手势「%1$s」已从「%2$s」切换至「%3$s」</string>
     <string name="gesture_touch_slide_warning">已开启单指点击与滑动，单指平移画布已自动禁用</string>
-    <string name="gesture_reset_defaults">恢复默认手势</string>
     <string name="gesture_reset_defaults_done">已恢复默认手势设置</string>
 
     <string name="gesture_action_quick_menu">快捷菜单</string>

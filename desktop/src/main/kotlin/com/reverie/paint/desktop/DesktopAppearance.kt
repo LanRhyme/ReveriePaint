@@ -10,6 +10,7 @@ import com.reverie.paint.model.MIN_CORNER_SCALE
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.SelectionStripe
 import com.reverie.paint.studio.home.CanvasDisplay
 import com.reverie.paint.studio.home.CursorPreferences
@@ -58,6 +59,14 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
     target.magnificationInterpolation = getProperty("mag_interpolation")?.toBooleanStrictOrNull() ?: false
     target.pixelGridEnabled = getProperty("pixel_grid")?.toBooleanStrictOrNull() ?: true
     target.colorWheelCompareEnabled = getProperty("color_wheel_compare")?.toBooleanStrictOrNull() ?: true
+    val gestures = CanvasGestureOptions()
+    target.gestures = CanvasGestureOptions(
+        wheelPercent = getProperty("wheel_zoom_percent")?.toIntOrNull()
+            ?.coerceIn(CanvasGestureOptions.wheelRange) ?: gestures.wheelPercent,
+        rotation = getProperty("canvas_rotation")?.toBooleanStrictOrNull() ?: gestures.rotation,
+        snapDegrees = getProperty("canvas_rotation_snap")?.toFloatOrNull()?.takeIf { it.isFinite() }
+            ?.coerceIn(CanvasGestureOptions.snapRange) ?: gestures.snapDegrees,
+    )
     target.canvasDisplay = CanvasDisplay(
         fitToEdges = getProperty("fit_canvas_to_edges").toBoolean(),
         grid = getProperty("canvas_grid_enabled")?.toBooleanStrictOrNull() ?: defaults.grid,
@@ -114,6 +123,11 @@ internal fun Properties.storeAppearance(source: StudioAppearance) {
     setProperty("mag_interpolation", source.magnificationInterpolation.toString())
     setProperty("pixel_grid", source.pixelGridEnabled.toString())
     setProperty("color_wheel_compare", source.colorWheelCompareEnabled.toString())
+    with(source.gestures) {
+        setProperty("wheel_zoom_percent", wheelPercent.toString())
+        setProperty("canvas_rotation", rotation.toString())
+        setProperty("canvas_rotation_snap", snapDegrees.toString())
+    }
     with(source.canvasDisplay) {
         setProperty("fit_canvas_to_edges", fitToEdges.toString())
         setProperty("canvas_grid_enabled", grid.toString())

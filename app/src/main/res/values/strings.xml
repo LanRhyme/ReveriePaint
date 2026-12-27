@@ -1408,7 +1408,6 @@
     <!-- Painting: Settings Tab Page -->
     <string name="settings_pen_mode">Stylus Mode</string>
     <string name="settings_view_display">View &amp; Display</string>
-    <string name="settings_gestures">Gestures</string>
     <string name="settings_shortcuts_title">Shortcuts</string>
     <string name="settings_more_settings">More Settings</string>
     <string name="settings_stroke_stabilizer">Stabilizer</string>
@@ -1435,9 +1434,6 @@
     <string name="settings_brush_size_scales_with_canvas_desc">Automatically set maximum brush size to 1/2 of the canvas longer side</string>
     <string name="settings_fit_canvas_to_edges">Fit canvas to screen edges</string>
     <string name="settings_fit_canvas_to_edges_desc">Fit the whole canvas without extra margins. Floating toolbars stay on top.</string>
-    <string name="settings_canvas_rotation">Rotate Canvas</string>
-    <string name="settings_canvas_rotation_snap">Snap Rotation to Quarter Turns</string>
-    <string name="settings_canvas_rotation_snap_off">Off</string>
     <string name="settings_canvas_rotation_snap_format" translatable="false">±%d°</string>
     <string name="settings_undo_toast">Undo Notifications</string>
     <string name="settings_transform_toast_title">Zoom &amp; Rotation Indicator</string>
@@ -4396,7 +4392,6 @@
     <string name="gesture_screenshot_tip">Tip: If system 3-finger screenshot is enabled, it may intercept 3-finger swipe down. Try using Touch &amp; Slide or 4-finger tap</string>
     <string name="gesture_conflict_toast">Gesture \"%1$s\" reassigned from \"%2$s\" to \"%3$s\"</string>
     <string name="gesture_touch_slide_warning">Single-finger touch &amp; slide enabled; single-finger canvas pan disabled</string>
-    <string name="gesture_reset_defaults">Reset Gestures to Default</string>
     <string name="gesture_reset_defaults_done">Gestures reset to default</string>
 
     <string name="gesture_action_quick_menu">Quick Menu</string>

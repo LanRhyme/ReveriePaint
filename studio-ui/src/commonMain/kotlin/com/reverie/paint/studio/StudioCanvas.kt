@@ -220,13 +220,14 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Draw }
+private enum class Gesture { None, Pan, Rotate, Draw }
 
 private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor: StudioBrushCursor): Modifier =
     pointerInput(state, input) {
         val doc = FloatArray(2)
         val viewport = state.viewport
         var gesture = Gesture.None
+        var rotation: CanvasRotationDrag? = null
         var pointer = PointerId(-1)
         var last = Offset.Zero
         var pressure = 1f
@@ -246,6 +247,10 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent()
+                    if (gesture == Gesture.Rotate && !state.keyboard.contact) {
+                        gesture = Gesture.None
+                        rotation = null
+                    }
                     // A second contact cancels the entire enclosure, even if it lifts before the first.
                     if (gesture == Gesture.Draw && input.enclosePreview != null &&
                         event.changes.any { it.id != pointer && it.pressed }
@@ -278,7 +283,9 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     cursor.eraser = change.type == PointerType.Eraser
                     if (event.type == PointerEventType.Scroll) {
                         val scroll = change.scrollDelta.y
-                        if (gesture == Gesture.None && scroll != 0f) viewport.zoom(scroll < 0, point.x, point.y)
+                        if (gesture == Gesture.None) {
+                            viewport.scroll(scroll, state.appearance.gestures.wheelPercent, point.x, point.y)
+                        }
                         change.consume()
                         continue
                     }
@@ -299,7 +306,14 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             continue
                         }
                         state.keyboard.down(tool)
-                        gesture = if (tool == StudioTool.Hand) Gesture.Pan else {
+                        gesture = if (tool == StudioTool.Hand) {
+                            if (change.type == PointerType.Mouse && event.buttons.isTertiaryPressed &&
+                                event.keyboardModifiers.isShiftPressed && state.appearance.gestures.rotation
+                            ) {
+                                rotation = CanvasRotationDrag(viewport, point, density)
+                                Gesture.Rotate
+                            } else Gesture.Pan
+                        } else {
                             pickOffset = when {
                                 tool != StudioTool.Picker -> Offset.Unspecified
                                 // Alt/right-click is a direct sample. The dedicated tool follows the offset setting.
@@ -327,6 +341,12 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     } else if (gesture == Gesture.None) continue
                     if (point != last) {
                         if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
+                        if (gesture == Gesture.Rotate) {
+                            val options = state.appearance.gestures
+                            if (!options.rotation || rotation?.move(point.x - last.x, options.snapDegrees) != true) {
+                                rotation = null
+                            }
+                        }
                         if (gesture == Gesture.Draw) {
                             mapPoint(point)
                             if (adjusting) state.toleranceDrag.move(point, density, state)
@@ -340,11 +360,12 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             input.up()
                         }
                         state.keyboard.up()
+                        rotation = null
                         gesture = Gesture.None
                     }
                     cursor.touching = gesture == Gesture.Draw
                     if (cursor.touching) cursor.pressure = input.cursorPressure
-                    if (gesture == Gesture.Pan) cursor.position = Offset.Unspecified
+                    if (gesture == Gesture.Pan || gesture == Gesture.Rotate) cursor.position = Offset.Unspecified
                     change.consume()
                 }
             }

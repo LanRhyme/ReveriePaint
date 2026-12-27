@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_gestures">ジェスチャー</string>
+    <string name="settings_canvas_rotation">キャンバスを回転</string>
+    <string name="settings_canvas_rotation_snap">回転を90度ごとにスナップ</string>
+    <string name="settings_canvas_rotation_snap_off">オフ</string>
+    <string name="gesture_reset_defaults">ジェスチャーをデフォルトに戻す</string>
+    <string name="settings_wheel_sensitivity">スクロールズームの感度</string>
+    <string name="settings_wheel_hint">キャンバスやナビゲーター上でマウスホイールやトラックパッドをスクロールすると拡大・縮小します。中ボタンでドラッグすると移動します。</string>
+    <string name="settings_rotation_drag_hint">Shift キーを押しながらマウスの中ボタンで左右にドラッグすると、押した位置を中心に回転します。回転ボタンには影響しません。</string>
+</resources>

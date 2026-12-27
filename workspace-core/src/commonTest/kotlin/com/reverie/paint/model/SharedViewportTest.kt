@@ -30,6 +30,29 @@ class SharedViewportTest {
         }
     }
 
+    @Test fun fractionalScrollAccumulatesBelowFloatPrecisionAndReversesAtTheBounds() {
+        val wheel = CanvasScrollZoom()
+        val start = CanvasViewportTransform(1f, 23f, 16f, -9f)
+        var view = start
+        fun scroll(delta: Float) {
+            view = wheel.step(view, delta, 100, 73f, 15f) ?: view
+        }
+        repeat(100) { scroll(-1e-8f) }
+        assertTrue(view.zoom > start.zoom)
+        repeat(100) { scroll(1e-8f) }
+        assertEquals(start.zoom, view.zoom)
+        repeat(100) { scroll(-1f) }
+        assertEquals(16f, view.zoom)
+        scroll(.01f)
+        assertTrue(view.zoom < 16f)
+        repeat(100) { scroll(1f) }
+        assertEquals(.1f, view.zoom)
+        scroll(-.01f)
+        assertTrue(view.zoom > .1f)
+        assertNull(wheel.step(view, Float.NaN, 100, 73f, 15f))
+        assertNull(start.rotateAround(Float.NaN, 0f, 0f))
+    }
+
     @Test fun shortcutResetsAfterFocusLossOrAChangeOfCanvasBounds() {
         val keys = ShortcutZoom()
         keys.point(20f, 20f, width + 1, height)

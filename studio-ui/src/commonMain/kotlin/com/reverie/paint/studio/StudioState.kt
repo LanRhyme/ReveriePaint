@@ -483,6 +483,7 @@ class StudioState {
 class StudioViewport {
     private val transform = CanvasViewTransform()
     private val anchor = ShortcutZoom()
+    private val wheel = CanvasScrollZoom()
     private val scratch = FloatArray(2)
     private var docWidth = 0
     private var docHeight = 0
@@ -525,6 +526,17 @@ class StudioViewport {
     fun pan(dx: Float, dy: Float) {
         if (locked || !dx.isFinite() || !dy.isFinite()) return
         view = view.copy(panX = view.panX + dx, panY = view.panY + dy)
+        refresh()
+    }
+
+    internal fun scroll(delta: Float, sensitivity: Int, x: Float = width / 2f, y: Float = height / 2f) {
+        if (locked || width <= 0 || height <= 0) return
+        applyGesture(wheel.step(view, delta, sensitivity, x - width / 2f, y - height / 2f) ?: return)
+    }
+
+    internal fun applyGesture(next: CanvasViewportTransform) {
+        if (locked || view == next) return
+        view = next
         refresh()
     }
 
