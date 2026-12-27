@@ -108,12 +108,20 @@ class StudioAllToolsSceneTest {
     @Test fun allLayoutsShowPairsAndCloseOnSelectionAndOutsideClicks() {
         for (mode in WorkspaceMode.entries) Rail(mode).use { rail ->
             rail.click(Res.string.style_tools)
-            val first = assertNotNull(rail.find(Res.string.tool_linear_gradient)).boundsInRoot
-            val second = assertNotNull(rail.find(Res.string.tool_radial_gradient)).boundsInRoot
+            // The bucket is pinned by default. Android orders enclosure before gradients.
+            val first = assertNotNull(rail.find(Res.string.tool_enclose_fill)).boundsInRoot
+            val second = assertNotNull(rail.find(Res.string.tool_linear_gradient)).boundsInRoot
+            val radial = assertNotNull(rail.find(Res.string.tool_radial_gradient)).boundsInRoot
             assertEquals(first.top, second.top)
             assertTrue(first.right < second.left)
+            assertEquals(first.left, radial.left)
+            assertTrue(radial.top > first.bottom)
             if (mode == WorkspaceMode.ATTACHED) assertTrue(first.left > 600f)
-            rail.tap(second.center)
+            rail.tap(first.center)
+            assertEquals(StudioTool.EncloseFill, rail.state.tool)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+            rail.click(Res.string.style_tools)
+            rail.tap(assertNotNull(rail.find(Res.string.tool_radial_gradient)).boundsInRoot.center)
             assertEquals(StudioTool.RadialGradient, rail.state.tool)
             assertNull(rail.find(Res.string.tool_all_tools_title))
             rail.click(Res.string.style_tools)
