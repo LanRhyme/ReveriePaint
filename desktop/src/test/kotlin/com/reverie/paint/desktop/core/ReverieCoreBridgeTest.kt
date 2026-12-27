@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop.core
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.UndoLimits
 import kotlin.test.*
 
 /** Exercises the packaged JNI binary through the same entry points used by the editor. */
@@ -10,7 +11,10 @@ class ReverieCoreBridgeTest {
     private val blue = 0xff0000ff.toInt()
 
     @AfterTest
-    fun closeDocument() = Core.closeDocument()
+    fun closeDocument() {
+        Core.setUndoLimit(UndoLimits.DEFAULT)
+        Core.closeDocument()
+    }
 
     private fun pixels(): IntArray {
         val info = Core.info()
@@ -30,6 +34,7 @@ class ReverieCoreBridgeTest {
 
     @Test
     fun historyDepthTracksEvictionRedoBranchesAndStrokeGuards() {
+        Core.setUndoLimit(128)
         assertTrue(Core.newDocument(8, 8, 0))
         fun depths(undo: Int, redo: Int) = with(Core.info()) {
             assertEquals(undo, undoCount)
@@ -125,7 +130,10 @@ class ReverieCoreBridgeTest {
         val revision = Core.info().revision
         assertTrue(Core.selectLayer(0))
         assertEquals(revision, Core.info().revision)
+        val paper = Core.info()
         assertTrue(Core.setLayerLocked(0, true))
+        assertFalse(Core.setLayerLocked(0, false))
+        assertEquals(paper, Core.info())
         val locked = Core.info()
         assertFalse(Core.beginStroke(.5f, .5f, 1f, red, 5f, Core.ROUND))
         assertFalse(Core.clearLayer())
@@ -327,6 +335,7 @@ class ReverieCoreBridgeTest {
 
     @Test
     fun historyIsBoundedAndAnEditAfterUndoDiscardsTheRedoBranch() {
+        Core.setUndoLimit(128)
         assertTrue(Core.newDocument(1, 1, 0))
         repeat(140) { assertTrue(Core.renameLayer(0, "name-$it")) }
         var count = 0
@@ -1406,8 +1415,15 @@ class ReverieCoreBridgeTest {
             assertTrue(Core.newDocument(112, 80, 0))
             assertTrue(Core.beginSymmetricStroke(10.5f, 15.5f, 1f, red, 2f, brush, rotated))
             assertTrue(Core.moveStroke(floatArrayOf(45.5f, 15.5f, 1f), 1))
-            assertEquals(red, Core.pick(45, 15))
+            // A flat drag now creates a two-pixel-high ellipse. Its rightmost point is at y = 16.5.
+            val tipY = if (brush == Core.ELLIPSE) 16 else 15
+            assertEquals(red, Core.pick(45, tipY))
+            if (brush == Core.ELLIPSE) {
+                assertEquals(0xe9ff0000.toInt(), Core.pick(45, 15))
+                assertEquals(0xe9ff0000.toInt(), Core.pick(45, 17))
+            }
             assertTrue(Core.moveStroke(floatArrayOf(30.5f, 25.5f, 1f), 1))
+            assertEquals(0, Core.pick(45, tipY))
             assertEquals(0, Core.pick(45, 15))
             assertEquals(if (brush == Core.LINE) red else 0, Core.pick(80, 40))
             if (brush == Core.ELLIPSE) {

@@ -404,8 +404,9 @@ bool DesktopRaster::setLayerVisible(int index, bool visible)
 
 bool DesktopRaster::setLayerLocked(int index, bool locked)
 {
-    if (painting() || !hasLayer(index) || m_current.layers[index].background) return false;
+    if (painting() || !hasLayer(index)) return false;
     if (m_current.layers[index].locked == locked) return true;
+    if (m_current.layers[index].background) return false;
     auto next = m_current;
     next.layers[index].locked = locked;
     commit(std::move(next));
