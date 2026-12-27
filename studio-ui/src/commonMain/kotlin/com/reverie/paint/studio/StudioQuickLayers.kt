@@ -11,14 +11,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -31,12 +32,13 @@ import kotlin.math.roundToInt
 @Composable
 fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerEdit: (LayerEdit) -> Unit) {
     val document = state.document
-    if (!document.independentFrames) {
-        StudioLayers(state, onCommand, onLayerEdit)
+    val current = document.current
+    var details by remember(current?.id) { mutableStateOf(false) }
+    if (details || !document.independentFrames) {
+        StudioLayerPanel(state, onCommand, onLayerEdit, closeQuickDetails = if (details) ({ details = false }) else null)
         return
     }
     val list = rememberLazyListState()
-    val current = document.current
     val colors = RevoTheme.colors
     LaunchedEffect(document.active, document.layers.size) {
         if (current != null) {
@@ -52,10 +54,24 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             ) {
-                ActionIcon(Icons.Rounded.Add, stringResource(Command.AddLayer.title),
-                    state.available(Command.AddLayer)) {
-                    onCommand(Command.AddLayer)
-                }
+                val index = document.active
+                val unlocked = !state.busy && current != null && document.unlocked(index)
+                val groupName = document.defaultGroupName()
+                PaintingQuickLayerTools(
+                    addLabel = stringResource(Command.AddLayer.title),
+                    moreLabel = stringResource(Res.string.layer_more_types),
+                    clipped = current?.node?.alpha == LayerAlpha.Clip,
+                    inherited = current?.node?.alpha == LayerAlpha.Inherit,
+                    canClip = unlocked && document.sibling(index, false) != null,
+                    canInherit = unlocked && index > 0,
+                    canAdd = state.available(Command.AddLayer),
+                    canGroup = !state.busy && document.canGroup(index, emptySet(), above = false),
+                    add = { onCommand(Command.AddLayer) },
+                    group = { onLayerEdit(LayerEdit.Branches(index, emptyList(), NodeAction.Group, name = groupName)) },
+                    toggleClip = { onLayerEdit(document.toggleAlpha(index, LayerAlpha.Clip)) },
+                    toggleInherit = { onLayerEdit(document.toggleAlpha(index, LayerAlpha.Inherit)) },
+                    details = if (current == null) null else ({ details = true }),
+                )
                 ActionIcon(
                     Icons.Rounded.LibraryAdd, stringResource(Command.Duplicate.title),
                     enabled = current != null && state.available(Command.Duplicate),
@@ -64,7 +80,7 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                     ActionIcon(
                         Icons.Rounded.GridOn,
                         stringResource(if (current.alphaLocked) Res.string.alpha_locked else Res.string.alpha_lock),
-                        enabled = !state.busy, selected = current.alphaLocked,
+                        enabled = unlocked, selected = current.alphaLocked,
                     ) { onLayerEdit(LayerEdit.AlphaLock(document.active, !current.alphaLocked)) }
                 }
                 QuickEditor(state, DockItem.LAYERS, Icons.Rounded.Layers,

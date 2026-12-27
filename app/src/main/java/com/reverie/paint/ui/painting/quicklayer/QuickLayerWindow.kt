@@ -21,7 +21,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -81,7 +80,7 @@ import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
-import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.studio.PaintingQuickLayerTools
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.layers.DrawerAction
 import com.reverie.paint.document.LayerDragTarget
@@ -104,8 +103,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.pressScale
 
 /**
@@ -354,7 +351,6 @@ fun QuickLayerWindow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // 1. 顶部操作栏 (新建图层 / 更多操作菜单 / 居中拖动手柄 / 关闭按钮 - 极简单层结构)
-                    var showQuickMenu by remember { mutableStateOf(false) }
 
                     Row(
                         modifier = if (embedded) Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 8.dp)
@@ -402,155 +398,32 @@ fun QuickLayerWindow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // 左侧操作按钮组: [+] 新建图层 (短按新建, 长按呼出更多菜单) + [···] 更多操作
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            // [+] 新建图层
-                            val addSource = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .pressScale(addSource)
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .combinedClickable(
-                                        interactionSource = addSource,
-                                        indication = null,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            vm.addLayer()
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            showQuickMenu = true
-                                        },
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_square_plus),
-                                    contentDescription = stringResource(R.string.quick_layer_new),
-                                    tint = Morandi.icon,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-
-                            // [···] 更多图层操作菜单
-                            Box {
-                                val moreSource = remember { MutableInteractionSource() }
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .pressScale(moreSource)
-                                        .clip(Theme.cornerShape(6.dp))
-                                        .clickable(
-                                            interactionSource = moreSource,
-                                            indication = null,
-                                        ) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            showQuickMenu = true
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_dots_vertical),
-                                        contentDescription = stringResource(R.string.quick_layer_more_options),
-                                        tint = Morandi.icon,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-
-                                val canChangeClipping = selectedLayer != null && !selectedLayer.isBackground &&
-                                    selectedLayer.index > 0 && selectedLayer.nodeType !in 10..13
-
-                                RevoDropdownMenu(
-                                    expanded = showQuickMenu,
-                                    onDismissRequest = { showQuickMenu = false },
-                                    modifier = Modifier.width(180.dp),
-                                ) {
-                                    // 1. 新建组
-                                    RevoDropdownMenuItem(
-                                        text = stringResource(R.string.layer_add_group),
-                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_folder_plus) },
-                                        onClick = {
-                                            showQuickMenu = false
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            vm.addGroupLayer()
-                                        },
-                                    )
-
-                                    // 分割线
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                            .fillMaxWidth()
-                                            .height(0.5.dp)
-                                            .background(Morandi.hairline)
-                                    )
-
-                                    // 2. 剪贴蒙版开关
-                                    val isClipped = selectedLayer?.clipped == true
-                                    RevoDropdownMenuItem(
-                                        text = stringResource(R.string.layer_op_clip),
-                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_clip) },
-                                        selected = isClipped,
-                                        onClick = {
-                                            showQuickMenu = false
-                                            if (canChangeClipping) {
-                                                vm.layers.firstOrNull {
-                                                    it.index == vm.currentLayerIndex && it.index > 0 &&
-                                                        !it.isBackground && it.nodeType !in 10..13
-                                                }?.let {
-                                                    vm.setLayerClipped(it.index, !it.clipped)
-                                                }
-                                            }
-                                        },
-                                    )
-
-                                    // 3. 锁定透明度 / 继承透明度开关
-                                    val isAlphaInherited = selectedLayer?.alphaInherited == true
-                                    RevoDropdownMenuItem(
-                                        text = stringResource(R.string.layer_op_alpha_inherit),
-                                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_alpha_inherit) },
-                                        selected = isAlphaInherited,
-                                        onClick = {
-                                            showQuickMenu = false
-                                            if (canChangeClipping) {
-                                                vm.layers.firstOrNull {
-                                                    it.index == vm.currentLayerIndex && it.index > 0 &&
-                                                        !it.isBackground && it.nodeType !in 10..13
-                                                }?.let {
-                                                    vm.setLayerAlphaInherited(it.index, !it.alphaInherited)
-                                                }
-                                            }
-                                        },
-                                    )
-
-                                    // 4. 图层详情设置
-                                    if (selectedLayer != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                                .fillMaxWidth()
-                                                .height(0.5.dp)
-                                                .background(Morandi.hairline)
-                                        )
-
-                                        RevoDropdownMenuItem(
-                                            text = stringResource(R.string.layer_settings_title),
-                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_sliders) },
-                                            onClick = {
-                                                showQuickMenu = false
-                                                vm.layers.firstOrNull { it.index == vm.currentLayerIndex }?.let {
-                                                    onOpenLayerDetails(it.id)
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
+                        fun clippingLayer() = vm.layers.firstOrNull {
+                            it.index == vm.currentLayerIndex && it.index > 0 && !it.isBackground &&
+                                it.nodeType !in 10..13
                         }
+                        val canChangeClipping = clippingLayer() != null
+                        PaintingQuickLayerTools(
+                            addLabel = stringResource(R.string.quick_layer_new),
+                            moreLabel = stringResource(R.string.quick_layer_more_options),
+                            clipped = selectedLayer?.clipped == true,
+                            inherited = selectedLayer?.alphaInherited == true,
+                            canClip = canChangeClipping,
+                            canInherit = canChangeClipping,
+                            add = { vm.addLayer() },
+                            group = { vm.addGroupLayer() },
+                            toggleClip = {
+                                clippingLayer()?.let { vm.setLayerClipped(it.index, !it.clipped) }
+                            },
+                            toggleInherit = {
+                                clippingLayer()?.let { vm.setLayerAlphaInherited(it.index, !it.alphaInherited) }
+                            },
+                            details = if (selectedLayer == null) null else ({
+                                vm.layers.firstOrNull { it.index == vm.currentLayerIndex }?.let {
+                                    onOpenLayerDetails(it.id)
+                                }
+                            }),
+                        )
 
                         // 居中极简拖动微指示胶囊
                         if (!embedded) Box(

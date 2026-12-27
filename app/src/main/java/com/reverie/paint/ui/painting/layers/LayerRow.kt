@@ -5,7 +5,20 @@
 package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.studio.LAYER_TREE_INDENT_DP
+import com.reverie.paint.document.LayerKind
 import com.reverie.paint.studio.PaintingLayerVisibility
+import com.reverie.paint.studio.PaintingLayerDrawer
+import com.reverie.paint.studio.PaintingLayerDrawerAction
+import com.reverie.paint.studio.PaintingLayerImage
+import com.reverie.paint.studio.PaintingLayerStatus
+import com.reverie.paint.studio.PaintingLayerTypeIcon
+import com.reverie.paint.studio.PaintingLayerTypeTag
+import com.reverie.paint.studio.layerDrawerOffset
+import com.reverie.paint.studio.layerDrawerWidth
+import com.reverie.paint.studio.layerSelectMax
+import com.reverie.paint.studio.layerSelectThreshold
+import com.reverie.paint.studio.layerSelectionOffset
+import com.reverie.paint.studio.shouldRevealLayerActions
 import com.reverie.paint.studio.layerNameGesture
 import com.reverie.paint.studio.PaintingLayerGuides
 import com.reverie.paint.studio.PaintingGroupChevron
@@ -140,8 +153,6 @@ import top.reverienook.revo.ui.pressScale
 internal const val LAYER_INDENT_STEP_DP = LAYER_TREE_INDENT_DP
 
 
-private val drawerWidth = 132.dp
-
 /** 没有滑动守卫时的共享哨兵 (恒为 0): 行可跳过重组, 不必为每行各建一个 State。 */
 private val NoScrollGuard: State<Long> = object : State<Long> {
     override val value: Long = 0L
@@ -194,10 +205,10 @@ internal fun LayerRow(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     // Right-swipe (multi-select) threshold to trigger selection (deliberate swipe, prevents accidental tap jitter)
-    val selectThresholdPx = with(density) { 36.dp.roundToPx() }
-    val drawerPx = with(density) { drawerWidth.roundToPx() }
+    val selectThresholdPx = with(density) { layerSelectThreshold.roundToPx() }
+    val drawerPx = with(density) { layerDrawerWidth.roundToPx() }
     // Right-swipe (multi-select) follow distance cap before the row springs back
-    val selectMaxPx = with(density) { 64.dp.roundToPx() }
+    val selectMaxPx = with(density) { layerSelectMax.roundToPx() }
     var rowTop by remember { mutableFloatStateOf(0f) }
     var rowBottom by remember { mutableFloatStateOf(0f) }
     var rowLeft by remember { mutableFloatStateOf(0f) }
@@ -378,14 +389,14 @@ internal fun LayerRow(
                             val initDx = lastChange.position.x - startX
                             val isRightSwipe = initDx > 0 && startOffset >= -selectThresholdPx && !isMask
                             if (isRightSwipe) {
-                                liveSwipeOffset = (initDx * 0.6f).coerceIn(0f, selectMaxPx.toFloat())
+                                liveSwipeOffset = layerSelectionOffset(initDx, selectMaxPx)
                                 if (initDx > selectThresholdPx && !selectTriggered) {
                                     selectTriggered = true
                                     haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                                     onSelect()
                                 }
                             } else if (!isPanelMask && !isRightSwipe && initDx < 0) {
-                                liveSwipeOffset = (startOffset + initDx).coerceIn(-drawerPx.toFloat(), 0f)
+                                liveSwipeOffset = layerDrawerOffset(startOffset, initDx, drawerPx)
                             }
 
                             while (true) {
@@ -402,19 +413,20 @@ internal fun LayerRow(
                                 prevX = currentX
                                 prevTimeNs = nowNs
                                 if (dx > 0 && startOffset >= -selectThresholdPx && !isMask) {
-                                    liveSwipeOffset = (dx * 0.6f).coerceIn(0f, selectMaxPx.toFloat())
+                                    liveSwipeOffset = layerSelectionOffset(dx, selectMaxPx)
                                     if (dx > selectThresholdPx && !selectTriggered) {
                                         selectTriggered = true
                                         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                                         onSelect()
                                     }
                                 } else if (!isPanelMask && (dx < 0 || !isMask)) {
-                                    liveSwipeOffset = (startOffset + dx).coerceIn(-drawerPx.toFloat(), 0f)
+                                    liveSwipeOffset = layerDrawerOffset(startOffset, dx, drawerPx)
                                 }
                             }
 
                             val currentOffset = if (liveSwipeOffset.isNaN()) revealAnim.value else liveSwipeOffset
-                            val shouldReveal = !isPanelMask && (currentOffset < -drawerPx * 0.4f || velocityX < -500f)
+                            val shouldReveal = !isPanelMask &&
+                                shouldRevealLayerActions(currentOffset, drawerPx, velocityX)
                             val targetOffset = if (shouldReveal) -drawerPx.toFloat() else 0f
                             val animSpec = spring<Float>(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
@@ -567,76 +579,46 @@ internal fun LayerRow(
                     maskSelected = maskSelected,
                     onSelectMask = onSelectMask,
                 )
-            Row(
-                modifier =
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .offset { IntOffset(drawerPx, 0) }
-                        .width(drawerWidth)
-                        .fillMaxHeight(),
-            ) {
-                val isMask = com.reverie.paint.model.LayerNodeType.isMask(layer.nodeType)
-                // Procreate 式: 选中附属蒙版时, 宿主行抽屉切换为蒙版操作 (反转/应用/删除蒙版)
-                val maskDrawer = isMask || maskSelected
-                val maskOpIndex = if (maskSelected) (attachedMask?.index ?: index) else index
-                if (isMask && isPanelMask) {
-                    // 分格裁剪蒙版行: 抽屉动作整体隐藏 (反相/应用/删除蒙版均不适用)
-                } else if (!maskDrawer) {
-                    DrawerAction(Modifier.weight(1f), Morandi.panelHi, R.drawable.ic_copy, stringResource(R.string.common_copy)) {
-                        vm.copyLayer(index)
+            val isMask = com.reverie.paint.model.LayerNodeType.isMask(layer.nodeType)
+            if (!(isMask && isPanelMask)) {
+                // 选中附属蒙版时，宿主行的三个操作改为反转、应用和删除蒙版。
+                val mask = isMask || maskSelected
+                val maskIndex = if (maskSelected) attachedMask?.index ?: index else index
+                val clear = !mask && shouldSwipeClearInsteadOfDelete(
+                    vm.layers, layer, isTextLayer = vm.activeTextLayers.containsKey(layer.id),
+                )
+                PaintingLayerDrawer(
+                    modifier = Modifier.align(Alignment.CenterEnd).offset { IntOffset(drawerPx, 0) },
+                    mask = mask,
+                    clear = clear,
+                    copyOrInvert = {
+                        if (mask) {
+                            if (vm.ensureCollabLayerEditable(maskIndex)) vm.invertMask(maskIndex)
+                        } else vm.copyLayer(index)
                         onRevealClose()
-                    }
-                    DrawerAction(Modifier.weight(1f), Morandi.accent, R.drawable.ic_solo, stringResource(R.string.layer_drawer_solo)) {
-                        vm.soloLayer(index)
+                    },
+                    soloOrApply = {
+                        if (mask) {
+                            if (vm.ensureCollabLayerEditable(maskIndex)) vm.applyMask(maskIndex)
+                        } else vm.soloLayer(index)
                         onRevealClose()
-                    }
-                } else {
-                    DrawerAction(Modifier.weight(1f), Morandi.panelHi, R.drawable.ic_contrast, stringResource(R.string.layer_op_invert_mask)) {
-                        if (vm.ensureCollabLayerEditable(maskOpIndex)) {
-                            vm.invertMask(maskOpIndex)
-                        }
-                        onRevealClose()
-                    }
-                    DrawerAction(Modifier.weight(1f), Morandi.accent, R.drawable.ic_mask_apply, stringResource(R.string.layer_op_apply_mask)) {
-                        if (vm.ensureCollabLayerEditable(maskOpIndex)) {
-                            vm.applyMask(maskOpIndex)
-                        }
-                        onRevealClose()
-                    }
-                }
-                if (!(isMask && isPanelMask)) {
-                    val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(
-                        vm.layers,
-                        layer,
-                        isTextLayer = vm.activeTextLayers.containsKey(layer.id),
-                    )
-                    DrawerAction(
-                        Modifier.weight(1f),
-                        Color(0xFFB05552),
-                        if (isClearAction) R.drawable.ic_clear_layer else R.drawable.ic_trash,
-                        stringResource(if (isClearAction) R.string.layer_drawer_clear else R.string.common_delete),
-                    ) {
+                    },
+                    remove = {
                         if (!isBg) {
-                            if (maskDrawer) {
-                                vm.removeMask(maskOpIndex)
-                            } else if (isClearAction) {
-                                vm.clearLayer(index)
-                            } else {
-                                if (index in vm.selectedLayerIndices && vm.selectedLayerIndices.size > 1) {
+                            when {
+                                mask -> vm.removeMask(maskIndex)
+                                clear -> vm.clearLayer(index)
+                                index in vm.selectedLayerIndices && vm.selectedLayerIndices.size > 1 ->
                                     vm.removeSelectedLayers()
-                                } else {
+                                else -> {
                                     val pid = vm.panelIdForGroupRow(index)
-                                    if (pid != null) {
-                                        vm.deletePanel(pid)
-                                    } else {
-                                        vm.removeLayer(index)
-                                    }
+                                    if (pid != null) vm.deletePanel(pid) else vm.removeLayer(index)
                                 }
                             }
                         }
                         onRevealClose()
-                    }
-                }
+                    },
+                )
             }
         }
     }
@@ -830,11 +812,7 @@ internal fun LayerRowContent(
             } else if (isMask) {
                 val thumb = vm.thumbFor(layer)
                 if (thumb != null && !thumb.isRecycled) {
-                    Image(
-                        bitmap = thumb.asImageBitmap(),
-                        contentDescription = stringResource(R.string.layer_thumbnail),
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    PaintingLayerImage(thumb.asImageBitmap())
                 } else {
                     Box(
                         modifier = Modifier
@@ -860,11 +838,7 @@ internal fun LayerRowContent(
                     vm.thumbFor(layer)
                 }
                 if (thumb != null && !thumb.isRecycled) {
-                    Image(
-                        bitmap = thumb.asImageBitmap(),
-                        contentDescription = stringResource(R.string.layer_thumbnail),
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    PaintingLayerImage(thumb.asImageBitmap())
                 } else if (layer.isGroup) {
                     val isPanel = vm.panelIdForGroupRow(layer.index) != null
                     PaintingGroupThumbnail(
@@ -945,14 +919,9 @@ internal fun LayerRowContent(
             badges = {
                 PaintingLayerAlphaBadge(layer.clipped, layer.alphaInherited, Morandi.accent)
                 if (layer.nodeType == 2) {
-                    Icon(
-                        painterResource(R.drawable.ic_fill),
-                        contentDescription = stringResource(R.string.layer_fill_layer),
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(12.dp),
-                    )
+                    PaintingLayerTypeIcon(LayerKind.Fill, Morandi.accent)
                 } else if (layer.nodeType == 3) {
-                    PaintingFilterIcon(thumbnail = false, Morandi.accent)
+                    PaintingLayerTypeIcon(LayerKind.Adjustment, Morandi.accent)
                 } else if (layer.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR) {
                     Icon(
                         painterResource(R.drawable.ic_shape_bezier),
@@ -1058,14 +1027,7 @@ internal fun LayerRowContent(
                     isMask -> stringResource(R.string.layer_tag_mask_prefix)
                     else -> ""
                 }
-                if (tag.isNotEmpty()) {
-                    Text(
-                        text = tag,
-                        color = Morandi.subText,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                    )
-                }
+                PaintingLayerTypeTag(tag, Morandi.subText)
                 LayerOpacityChip(
                     percent = (layer.opacity * 100).roundToInt().coerceIn(0, 100),
                     contentDescription = stringResource(R.string.layer_opacity),
@@ -1096,47 +1058,16 @@ internal fun LayerRowContent(
             }
         }
 
-        // 7. Right-side status icons badge
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        PaintingLayerStatus(
+            selected = selected,
+            solo = vm.layerSoloed(index),
+            clipped = layer.clipped,
+            inherited = layer.alphaInherited,
+            alphaLocked = layer.alphaLocked && !isBg,
+            locked = layer.locked || isBg ||
+                (vm.collab.isActive && layer.collabPermission == LayerCollabPermission.LOCKED.code),
+            reference = layer.isReference,
         ) {
-            if (vm.layerSoloed(index)) {
-                Icon(
-                    painterResource(R.drawable.ic_solo),
-                    contentDescription = stringResource(R.string.layer_solo),
-                    tint = Morandi.accent,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-            PaintingLayerAlphaBadge(
-                layer.clipped, layer.alphaInherited,
-                if (selected) Morandi.text.copy(alpha = 0.85f) else Morandi.subText, 13.dp,
-            )
-            if (layer.isReference) {
-                Icon(
-                    painterResource(R.drawable.ic_reference),
-                    contentDescription = stringResource(R.string.layer_reference),
-                    tint = Morandi.accent,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            if (layer.alphaLocked && !isBg) {
-                Icon(
-                    painterResource(R.drawable.ic_alpha_lock),
-                    contentDescription = stringResource(R.string.layer_alpha_lock),
-                    tint = if (selected) Morandi.text.copy(alpha = 0.85f) else Morandi.subText,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-            if (layer.locked || isBg || (vm.collab.isActive && layer.collabPermission == LayerCollabPermission.LOCKED.code)) {
-                Icon(
-                    painterResource(R.drawable.ic_lock),
-                    contentDescription = stringResource(R.string.layer_locked),
-                    tint = if (selected) Morandi.text.copy(alpha = 0.85f) else Morandi.subText,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
             if (vm.collab.isActive && !isBg) {
                 CollabLayerOwnerBadge(
                     vm = vm,
@@ -1300,16 +1231,7 @@ internal fun DrawerAction(
     contentColor: Color = color.optimalTextColor(),
     onClick: () -> Unit,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(color)
-                .noRippleClickable(onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(painterResource(resId), contentDescription = desc, tint = contentColor, modifier = Modifier.size(18.dp))
-        Text(desc, color = contentColor, fontSize = 9.sp, maxLines = 1)
-    }
+    PaintingLayerDrawerAction(
+        modifier, color, painterResource(resId), desc, contentColor, onClick = onClick,
+    )
 }

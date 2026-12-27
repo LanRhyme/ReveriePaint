@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import com.reverie.paint.R
 import com.reverie.paint.document.DefaultLayerName
+import com.reverie.paint.document.layerSelectionAfterSwipe
 import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.model.LayerCollabPermission
 import com.reverie.paint.model.LayerGroupInsertion
@@ -1454,22 +1455,7 @@ internal fun PaintViewModel.toggleLayerSelection(index: Int) {
     val curLayer = layers.getOrNull(current)
     val canIncludeCurrent = curLayer != null && !curLayer.isBackground && current > 0
 
-    val base = if (selectedLayerIndices.isEmpty() && canIncludeCurrent && index != current) {
-        setOf(current)
-    } else {
-        selectedLayerIndices
-    }
-
-    val newSet = if (index in base) {
-        base - index
-    } else {
-        base + index
-    }
-    selectedLayerIndices = if (newSet.size == 1 && current in newSet) {
-        emptySet()
-    } else {
-        newSet
-    }
+    selectedLayerIndices = layerSelectionAfterSwipe(selectedLayerIndices, current, index, canIncludeCurrent)
     android.util.Log.d("ReverieLq", "toggle($index) -> $selectedLayerIndices")
 }
 

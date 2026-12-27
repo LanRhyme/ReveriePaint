@@ -1,0 +1,13 @@
+<resources>
+    <string name="layer_alpha_lock">Alpha 鎖定</string>
+    <string name="layer_drawer_clear">清除</string>
+    <string name="layer_drawer_solo">獨顯</string>
+    <string name="layer_fill_layer">填充圖層</string>
+    <string name="layer_locked">鎖定</string>
+    <string name="layer_op_apply_mask">應用蒙版至圖層</string>
+    <string name="layer_op_invert_mask">反向蒙版</string>
+    <string name="layer_reference">參考圖層</string>
+    <string name="layer_solo">獨顯中</string>
+    <string name="layer_tag_fill_prefix">填充 · </string>
+    <string name="layer_thumbnail">圖層縮圖</string>
+</resources>

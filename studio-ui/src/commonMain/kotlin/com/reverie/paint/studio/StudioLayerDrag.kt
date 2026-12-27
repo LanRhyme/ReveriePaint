@@ -97,11 +97,12 @@ internal class StudioLayerDrag(
 internal fun StudioLayerList(
     doc: StudioDocument, rows: List<LayerTreeRow>, enabled: Boolean, list: LazyListState,
     edit: (LayerEdit) -> Unit, modifier: Modifier, batch: Set<Int>, toggle: (Int) -> Unit,
-    content: @Composable BoxScope.(StudioLayerDrag?) -> Unit,
+    content: @Composable BoxScope.(StudioLayerDrag?, LayerSwipe) -> Unit,
 ) {
     val density = LocalDensity.current
     val indent = with(density) { LAYER_TREE_INDENT_DP.dp.toPx() }
     val edge = with(density) { 28.dp.toPx() }
+    val swipe = remember(doc.layers, rows, enabled) { LayerSwipe() }
     var drag by remember(doc.layers, rows, enabled) { mutableStateOf<StudioLayerDrag?>(null) }
     val currentEdit by rememberUpdatedState(edit)
     val currentBatch by rememberUpdatedState(batch)
@@ -131,32 +132,67 @@ internal fun StudioLayerList(
     }
     Box(modifier.pointerInput(doc.layers, rows, enabled, density) {
         if (!enabled || rows.isEmpty()) return@pointerInput
+        val drawerPx = layerDrawerWidth.roundToPx()
+        val selectPx = layerSelectThreshold.roundToPx()
+        val followPx = layerSelectMax.roundToPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (down.type != PointerType.Mouse || !currentEvent.buttons.isPrimaryPressed ||
-                down.position.x < 32.dp.toPx()
-            ) return@awaitEachGesture
+            val mouse = down.type == PointerType.Mouse
+            if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
             val row = list.layoutInfo.visibleItemsInfo.firstOrNull {
                 down.position.y >= it.offset && down.position.y < it.offset + it.size
             } ?: return@awaitEachGesture
             val source = rows.getOrNull(row.index)?.index ?: return@awaitEachGesture
-            if (!doc.unlocked(source) || row.key != doc.layers[source].id) return@awaitEachGesture
+            val id = doc.layers[source].id
+            if (row.key != id) return@awaitEachGesture
+            if (swipe.revealed != id) swipe.revealed = null
+            val open = swipe.revealed == id
+            if (open && down.position.x >= size.width - drawerPx) return@awaitEachGesture
+            if (!open && down.position.x < 32.dp.toPx()) return@awaitEachGesture
+            val start = if (open) -drawerPx.toFloat() else 0f
             val sources = if (source in currentBatch) currentBatch else setOf(source)
+            val unlocked = doc.unlocked(source)
             var selecting = false
+            var velocity = 0f
+            var lastX = down.position.x
+            var lastTime = down.uptimeMillis
             try {
                 while (true) {
                     val event = awaitPointerEvent()
                     val point = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
+                    // A horizontal drag on the opacity chip belongs exclusively to its scrubber.
                     if (point.isConsumed) break
                     val delta = point.position - down.position
-                    if (selecting) {
+                    if (swipe.moving == null && drag == null && point.pressed &&
+                        delta.getDistance() >= viewConfiguration.touchSlop
+                    ) {
+                        if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) {
+                            selecting = !open && delta.x > 0
+                            if (selecting && !unlocked) break
+                            swipe.moving = id
+                        } else if (!mouse || !unlocked || open) break
+                    }
+                    if (swipe.moving == id) {
                         point.consume()
+                        swipe.offset = if (selecting) layerSelectionOffset(delta.x, followPx)
+                            else layerDrawerOffset(start, delta.x, drawerPx)
                         if (!point.pressed) {
-                            if (delta.x >= 36.dp.toPx() && point.position.x <= size.width &&
+                            if (point.position.x in 0f..size.width.toFloat() &&
                                 point.position.y in 0f..size.height.toFloat()
-                            ) currentToggle(source)
+                            ) {
+                                if (selecting) {
+                                    if (delta.x >= selectPx) currentToggle(source)
+                                } else {
+                                    if (point.uptimeMillis - lastTime > 80L) velocity = 0f
+                                    val reveal = shouldRevealLayerActions(swipe.offset, drawerPx, velocity)
+                                    swipe.revealed = if (reveal) id else null
+                                }
+                            }
                             break
                         }
+                        velocity = (point.position.x - lastX) * 1000f / (point.uptimeMillis - lastTime).coerceAtLeast(1)
+                        lastX = point.position.x
+                        lastTime = point.uptimeMillis
                         continue
                     }
                     if (!point.pressed) {
@@ -170,20 +206,17 @@ internal fun StudioLayerList(
                     }
                     if (drag == null && delta.getDistance() < viewConfiguration.touchSlop) continue
                     point.consume()
-                    if (drag == null && delta.x > kotlin.math.abs(delta.y)) {
-                        selecting = true
-                        continue
-                    }
                     val item = drag ?: StudioLayerDrag(doc, rows, source, down.position, sources).also { drag = it }
                     item.pointer = point.position
                     update(item)
                 }
             } finally {
+                swipe.moving = null
                 drag = null
             }
         }
     }) {
-        content(drag)
+        content(drag, swipe)
         PaintingLayerInsertion(list, drag?.slot ?: -1, drag?.target?.visualDepth ?: 0)
         RevoTopRightScrollIndicator(
             listState = list, topPadding = 6.dp, endPadding = 4.dp, minOverflowRatio = .75f, minOverflowDp = 180.dp,

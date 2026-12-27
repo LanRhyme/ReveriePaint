@@ -3,6 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.layerSelectionAfterSwipe
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
@@ -10,6 +11,36 @@ import com.reverie.paint.document.LayerNode
 import kotlin.test.*
 
 class StudioLayerTreeTest {
+    @Test
+    fun layerSwipesFollowTheSameSelectionAndRevealRules() {
+        assertEquals(setOf(3), layerSelectionAfterSwipe(setOf(3), 1, -1, includeActive = true))
+        assertEquals(setOf(1, 3), layerSelectionAfterSwipe(emptySet(), 1, 3, includeActive = true))
+        assertEquals(emptySet(), layerSelectionAfterSwipe(setOf(1, 3), 1, 3, includeActive = true))
+        assertEquals(setOf(3), layerSelectionAfterSwipe(emptySet(), 1, 3, includeActive = false))
+        assertEquals(emptySet(), layerSelectionAfterSwipe(emptySet(), 1, 1, includeActive = true))
+        assertEquals(64f, layerSelectionOffset(150f, 64))
+        assertEquals(-132f, layerDrawerOffset(-40f, -140f, 132))
+        assertEquals(0f, layerDrawerOffset(-132f, 200f, 132))
+        assertTrue(shouldRevealLayerActions(-53f, 132, 0f))
+        assertTrue(shouldRevealLayerActions(-10f, 132, -600f))
+        assertFalse(shouldRevealLayerActions(-42f, 132, -420f))
+    }
+
+    @Test
+    fun drawerActionsRespectProtectedPaintAndFrameDisplayModes() {
+        val single = StudioDocument(64, 64, listOf(item(1, 0)), 0, false, false, false)
+        val paper = single.copy(layers = listOf(item(2, 0).copy(locked = true), item(1, 0)))
+        assertTrue(single.swipeClears(0))
+        assertTrue(paper.swipeClears(1))
+        assertFalse(paper.swipeClears(0))
+        assertFalse(doc.swipeClears(2))
+        assertTrue(paper.canSolo(1, FrameDisplay()))
+        assertFalse(paper.canSolo(1, FrameDisplay(pin = true)))
+        assertFalse(single.canSolo(0, FrameDisplay(mode = FrameMode.ONION)))
+        assertFalse(doc.canSolo(1, FrameDisplay()))
+        assertFalse(single.canSolo(99, FrameDisplay()))
+    }
+
     @Test
     fun filterLibraryKeepsEngineIdsAndOrderWhenSomeEffectsAreUnavailable() {
         val all = supportedFilterCategories(null).flatMap { it.filters }.map { it.id }

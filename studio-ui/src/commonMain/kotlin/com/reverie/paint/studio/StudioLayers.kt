@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.verticalScroll
@@ -26,15 +25,15 @@ import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.DefaultLayerName
+import com.reverie.paint.document.layerSelectionAfterSwipe
 import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
 
-private fun StudioDocument.toggleAlpha(index: Int, mode: LayerAlpha): LayerEdit.Node {
+internal fun StudioDocument.toggleAlpha(index: Int, mode: LayerAlpha): LayerEdit.Node {
     val next = if (layers[index].node.alpha == mode) LayerAlpha.Normal else mode
     return LayerEdit.Node(index, NodeAction.SetAlpha, next.code)
 }
@@ -46,18 +45,33 @@ private val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
 private val desktopModes = LayerMode.entries.associateBy { if (it == LayerMode.Difference) "difference" else it.id }
 
 @Composable
+internal fun StudioDocument.defaultGroupName(): String {
+    val groupBase = stringResource(Res.string.layer_default_group)
+    val number = remember(layers, groupBase) {
+        nextLayerNumber(layers.map { it.name }, groupBase, DefaultLayerName.Group)
+    }
+    return if (number == 0) groupBase else stringResource(Res.string.layer_default_group_indexed, number)
+}
+
+@Composable
 fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerEdit) -> Unit) {
+    StudioLayerPanel(state, execute, onEdit, closeQuickDetails = null)
+}
+
+@Composable
+internal fun StudioLayerPanel(
+    state: StudioState,
+    execute: (Command) -> Unit,
+    onEdit: (LayerEdit) -> Unit,
+    closeQuickDetails: (() -> Unit)?,
+) {
     val doc = state.document
     val active = doc.active
     val current = doc.current ?: return
     val list = rememberLazyListState()
     var collapsed by remember { mutableStateOf(emptySet<Long>()) }
     val rows = remember(doc.layers, collapsed) { doc.visibleRows(collapsed) }
-    val groupBase = stringResource(Res.string.layer_default_group)
-    val number = remember(doc.layers, groupBase) {
-        nextLayerNumber(doc.layers.map { it.name }, groupBase, DefaultLayerName.Group)
-    }
-    val groupName = if (number == 0) groupBase else stringResource(Res.string.layer_default_group_indexed, number)
+    val groupName = doc.defaultGroupName()
     val above = current.node.group && current.id in collapsed
     val insertionParent = if (current.node.group && !above) active else doc.parent(active)
     val canInsert = !state.busy && doc.unlocked(insertionParent) &&
@@ -65,10 +79,12 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     var batch by remember(doc.layers) { mutableStateOf(emptySet<Int>()) }
     var askBatch by remember(doc.layers) { mutableStateOf(false) }
     val batchTitle = stringResource(Res.string.layer_batch_delete)
-    var page by remember(current.id) { mutableStateOf(LayerPage.List) }
+    var page by remember(current.id) {
+        mutableStateOf(if (closeQuickDetails == null) LayerPage.List else LayerPage.Details)
+    }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var renameId by remember { mutableStateOf<Long?>(null) }
-    var remove by remember(current.id) { mutableStateOf(false) }
+    var removeId by remember(doc.layers) { mutableStateOf<Long?>(null) }
     val deleteTitle = stringResource(Res.string.delete_layer)
     val renameTitle = stringResource(Res.string.rename_layer)
     val renameIndex = renameId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: -1
@@ -91,13 +107,14 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             }, onDismissRequest = { askBatch = false }, isDestructive = true,
         )
     }
-    if (remove) {
+    val removeIndex = removeId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: -1
+    if (removeIndex in doc.layers.indices) {
         RevoConfirmDialog(
-            deleteTitle, current.name, deleteTitle, stringResource(Res.string.cancel),
+            deleteTitle, doc.layers[removeIndex].name, deleteTitle, stringResource(Res.string.cancel),
             onConfirm = {
-                remove = false
-                onEdit(LayerEdit.Remove(active))
-            }, onDismissRequest = { remove = false }, isDestructive = true,
+                removeId = null
+                if (!state.busy && doc.canDelete(removeIndex)) onEdit(LayerEdit.Remove(removeIndex))
+            }, onDismissRequest = { removeId = null }, isDestructive = true,
         )
     }
 
@@ -137,8 +154,8 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     }
     if (page == LayerPage.Details) {
         StudioLayerDetails(
-            state, current, active, onEdit, execute, { page = LayerPage.List },
-            { blendLayerId = null; page = LayerPage.Blend }, { renameId = current.id }, { remove = true },
+            state, current, active, onEdit, execute, closeQuickDetails ?: { page = LayerPage.List },
+            { blendLayerId = null; page = LayerPage.Blend }, { renameId = current.id }, { removeId = current.id },
         )
         return
     }
@@ -161,7 +178,8 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             onGroup = { onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.Group, above, groupName)) },
             more = {
                 LayerOptions(
-                    state, active, above, canInsert, { renameId = current.id }, { remove = true }, onEdit, execute,
+                    state, active, above, canInsert, { renameId = current.id }, { removeId = current.id },
+                    onEdit, execute,
                     openFilters = if (filter == null) null else ({ page = LayerPage.Filters }),
                 )
             },
@@ -192,34 +210,42 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
         Spacer(Modifier.height(4.dp))
         StudioLayerList(
             doc, rows, !state.busy, list, onEdit, Modifier.weight(1f), batch,
-            toggle = { batch = if (it in batch) batch - it else batch + it },
-        ) { drag ->
+            toggle = { batch = layerSelectionAfterSwipe(batch, active, it, doc.unlocked(active)) },
+        ) { drag, swipe ->
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
                     val row = rows[reverse]
                     val index = row.index
                     val id = doc.layers[index].id
-                    StudioLayerRow(
-                        doc.layers[index], index, index == active, !state.busy, onEdit,
-                        row, id in collapsed, onCollapse = {
-                            collapsed = if (id in collapsed) collapsed - id else collapsed + id
+                    StudioLayerSwipeRow(
+                        state, index, swipe, batch,
+                        remove = {
+                            if (index in batch && batch.size > 1) askBatch = true else removeId = id
                         },
-                        visible = doc.ancestors(index).all { doc.layers[it].visible },
-                        rowHeight = state.appearance.layerHeight,
-                        dragging = drag?.contains(index) == true,
-                        marked = index in batch,
-                        onClick = {
-                            if (batch.isEmpty() && index == active) page = LayerPage.Details
-                            batch = emptySet()
-                            if (index != active) onEdit(LayerEdit.Select(index))
-                        },
-                        target = drag?.target,
-                        onRename = { renameId = id },
-                        onBlend = {
-                            blendLayerId = doc.layers[index].id
-                            page = LayerPage.Blend
-                        },
-                    )
+                    ) {
+                        StudioLayerRow(
+                            doc.layers[index], index, index == active, !state.busy, onEdit,
+                            row, id in collapsed, onCollapse = {
+                                collapsed = if (id in collapsed) collapsed - id else collapsed + id
+                            },
+                            visible = doc.ancestors(index).all { doc.layers[it].visible },
+                            rowHeight = state.appearance.layerHeight,
+                            solo = doc.soloed(index, state.flipbook.display),
+                            dragging = drag?.contains(index) == true,
+                            marked = index in batch,
+                            onClick = {
+                                if (batch.isEmpty() && index == active) page = LayerPage.Details
+                                batch = emptySet()
+                                if (index != active) onEdit(LayerEdit.Select(index))
+                            },
+                            target = drag?.target,
+                            onRename = { renameId = id },
+                            onBlend = {
+                                blendLayerId = doc.layers[index].id
+                                page = LayerPage.Blend
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -333,7 +359,7 @@ private fun LayerOptions(
 private fun StudioLayerRow(
     layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
     row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
-    visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit,
+    visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit, solo: Boolean,
     marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit, rowHeight: Int,
 ) {
     val colors = RevoTheme.colors
@@ -358,8 +384,8 @@ private fun StudioLayerRow(
             PaintingLayerGuides(layer.node.depth, row.hasNextSibling, row.openDepths, parent)
             PaintingLayerThumbnail(colors.hairline) {
                 if (layer.node.adjustment) PaintingFilterIcon(thumbnail = true)
+                else if (layer.preview != null) PaintingLayerImage(layer.preview)
                 else if (layer.node.group) PaintingGroupThumbnail()
-                else layer.preview?.let { Image(it, null, Modifier.fillMaxSize()) }
             }
             if (layer.node.group) {
                 PaintingGroupChevron(collapsed, onCollapse, if (parent) colors.accent else colors.subText)
@@ -368,19 +394,20 @@ private fun StudioLayerRow(
                 layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
                 selected, Modifier.weight(1f),
                 badges = {
-                    if (layer.node.adjustment) PaintingFilterIcon(thumbnail = false)
                     PaintingLayerAlphaBadge(
                         layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
                     )
+                    PaintingLayerTypeIcon(layer.node.kind)
                 },
                 nameModifier = if (enabled) {
                     Modifier.layerNameGesture(layer.id, selected, onClick, onRename)
                 } else Modifier,
             ) {
-                if (layer.node.rasterizable) {
-                    val label = if (layer.node.kind == LayerKind.Fill) Res.string.layer_type_fill
-                    else Res.string.layer_clone
-                    Text(stringResource(label), fontSize = 10.sp, color = colors.subText, maxLines = 1)
+                when (layer.node.kind) {
+                    LayerKind.Fill -> PaintingLayerTypeTag(stringResource(Res.string.layer_tag_fill_prefix))
+                    LayerKind.Adjustment -> PaintingLayerTypeTag(stringResource(Res.string.layer_tag_filter_prefix))
+                    LayerKind.Clone -> PaintingLayerTypeTag(stringResource(Res.string.layer_clone))
+                    else -> Unit
                 }
                 LayerOpacity(layer, index, edit)
                 if (layer.blend != LayerMode.Normal) {
@@ -390,19 +417,15 @@ private fun StudioLayerRow(
                     )
                 }
             }
-            PaintingLayerAlphaBadge(
-                layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
-                if (selected) colors.text.copy(.85f) else colors.subText, 13.dp,
+            PaintingLayerStatus(
+                selected = selected,
+                solo = solo,
+                clipped = layer.node.alpha == LayerAlpha.Clip,
+                inherited = layer.node.alpha == LayerAlpha.Inherit,
+                alphaLocked = layer.alphaLocked,
+                locked = layer.locked,
+                unlock = if (enabled) ({ edit(LayerEdit.Lock(index, false)) }) else null,
             )
-            if (layer.alphaLocked) Icon(
-                vectorResource(Res.drawable.ic_alpha_lock), stringResource(Res.string.alpha_locked),
-                Modifier.size(14.dp), colors.accent,
-            )
-            if (layer.locked) ActionIcon(
-                vectorResource(Res.drawable.ic_lock), stringResource(Res.string.layer_unlock), enabled,
-            ) {
-                edit(LayerEdit.Lock(index, false))
-            }
         }
     }
 }

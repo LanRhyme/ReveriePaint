@@ -1,0 +1,12 @@
+<resources>
+    <string name="layer_alpha_lock">Alpha Lock</string>
+    <string name="layer_drawer_clear">Clear</string>
+    <string name="layer_drawer_solo">Solo</string>
+    <string name="layer_fill_layer">Fill Layer</string>
+    <string name="layer_op_apply_mask">Apply Mask to Layer</string>
+    <string name="layer_op_invert_mask">Invert Mask</string>
+    <string name="layer_reference">Reference Layer</string>
+    <string name="layer_solo">Solo</string>
+    <string name="layer_tag_fill_prefix">Fill · </string>
+    <string name="layer_thumbnail">Layer Thumbnail</string>
+</resources>

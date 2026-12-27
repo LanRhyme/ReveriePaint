@@ -541,6 +541,63 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun layerRowActionsTargetTheTouchedLayerAndSoloDoesNotChangeLayerVisibility() {
+        fun action(id: Long, action: LayerRowAction) {
+            event { session.runLayerRowAction(id, action) }
+            waitForIo()
+            edit { }
+        }
+        edit {
+            state.color = Color.Red
+            down(1f, 1f, 1f, StudioTool.Fill)
+            up()
+            command(Command.AddLayer)
+            state.color = Color.Blue
+            down(1f, 1f, 1f, StudioTool.Fill)
+            up()
+        }
+        val layers = state.document.layers
+        val red = layers.first().id
+        assertEquals(Color.Blue.toArgb(), pixel(1, 1))
+        action(red, LayerRowAction.Solo)
+        assertEquals(red, state.document.current?.id)
+        assertEquals(FrameMode.CURRENT, state.flipbook.display.mode)
+        assertEquals(Color.Red.toArgb(), pixel(1, 1))
+        assertEquals(layers, state.document.layers)
+        action(red, LayerRowAction.Solo)
+        assertEquals(FrameMode.ALL, state.flipbook.display.mode)
+        assertEquals(Color.Blue.toArgb(), pixel(1, 1))
+        action(red, LayerRowAction.Clear)
+        assertEquals(layers, state.document.layers)
+        action(layers.last().id, LayerRowAction.Duplicate)
+        assertEquals(3, state.document.layers.size)
+        val copy = state.document.current?.id
+        assertNotEquals(layers.last().id, copy)
+        edit { command(Command.Undo) }
+        action(checkNotNull(copy), LayerRowAction.Duplicate)
+        assertEquals(2, state.document.layers.size)
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(1, 1))
+    }
+
+    @Test
+    fun clearingTheOnlyPaintLayerFromTheDrawerIsUndoable() {
+        edit {
+            state.color = Color.Red
+            down(1f, 1f, 1f, StudioTool.Fill)
+            up()
+        }
+        val id = checkNotNull(state.document.current?.id)
+        event { session.runLayerRowAction(id, LayerRowAction.Clear) }
+        waitForIo()
+        edit { }
+        assertEquals(id, state.document.current?.id)
+        assertEquals(0, pixel(1, 1))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(1, 1))
+    }
+
+    @Test
     fun filterLayerPreviewAndCommitUseTheSameSettledDocument() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()

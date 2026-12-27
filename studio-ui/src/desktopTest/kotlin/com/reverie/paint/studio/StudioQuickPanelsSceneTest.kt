@@ -9,6 +9,8 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.*
@@ -200,6 +202,34 @@ class StudioQuickPanelsSceneTest {
             assertEquals(initial, state.color)
             panel.click(panel.control(StudioTool.Picker.title))
             assertEquals(StudioTool.Picker, state.tool)
+        }
+    }
+
+    @Test fun quickLayerMenuTargetsTheActiveLayerAndCreatesANamedEmptyGroup() {
+        val state = ready()
+        val edits = mutableListOf<LayerEdit>()
+        val more = Res.string.layer_more_types
+        val clip = Res.string.layer_op_clip
+        val inherit = Res.string.layer_op_alpha_inherit
+        val group = Res.string.layer_add_group
+        val details = Res.string.layer_settings_title
+        Panel(280, 480, more, clip, inherit, group, details, Res.string.common_back) {
+            StudioQuickLayers(state, {}, edits::add)
+        }.use { panel ->
+            for (item in listOf(clip, inherit, group, details)) {
+                panel.click(panel.control(more))
+                panel.click(panel.control(item))
+                repeat(12) { panel.render() }
+            }
+            panel.click(panel.control(Res.string.common_back))
+            panel.control(more)
+            assertEquals(LayerEdit.Node(1, NodeAction.SetAlpha, LayerAlpha.Clip.code), edits[0])
+            assertEquals(LayerEdit.Node(1, NodeAction.SetAlpha, LayerAlpha.Inherit.code), edits[1])
+            val command = assertIs<LayerEdit.Branches>(edits[2])
+            assertEquals(NodeAction.Group, command.action)
+            assertTrue(command.name.isNotBlank())
+            assertTrue(command.indices.isEmpty())
+            assertEquals(3, edits.size)
         }
     }
 

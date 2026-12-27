@@ -116,6 +116,7 @@ fun main(args: Array<String>) {
                             LocalBrushWorkbench provides controller::openBrushStudio,
                             LocalPaletteHost provides palettes,
                             LocalLayerFilter provides controller::openLayerFilter,
+                            LocalLayerRowAction provides session::runLayerRowAction,
                         ) {
                             StudioWorkspace(
                                 state, controller.title, logo, session, session.drawTiles, controller::execute,

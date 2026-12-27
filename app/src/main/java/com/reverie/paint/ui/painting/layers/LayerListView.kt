@@ -114,7 +114,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val drawerWidth = 132.dp
 
 @Composable
 internal fun LayerListView(

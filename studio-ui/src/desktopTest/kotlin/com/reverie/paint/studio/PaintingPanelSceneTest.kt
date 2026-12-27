@@ -147,7 +147,7 @@ class PaintingPanelSceneTest {
         }
     }
 
-    @Test fun swipingRightSelectsWithoutMovingAndGroupUsesOnlyMarkedRows() {
+    @Test fun swipingRightIncludesTheActiveRowAndSwipingItAgainRemovesItFromTheGroup() {
         val state = StudioState().apply {
             document = StudioDocument(
                 64, 64, listOf("Base", "Paper", "Ink").mapIndexed { i, name ->
@@ -160,18 +160,23 @@ class PaintingPanelSceneTest {
             panel.click(Res.string.layer_add_group)
             assertTrue(assertIs<LayerEdit.Branches>(edits.single()).indices.isEmpty())
             edits.clear()
-            for (name in listOf("Paper", "Ink")) {
+            fun swipe(name: String) {
                 val start = panel.text(name).boundsInRoot.center
                 val end = start + Offset(58f, 0f)
                 panel.pointer(PointerEventType.Press, start)
                 panel.pointer(PointerEventType.Move, end)
                 panel.pointer(PointerEventType.Release, end)
             }
+            swipe("Paper")
             assertTrue(edits.isEmpty())
             panel.click(Res.string.layer_add_group)
             val change = assertIs<LayerEdit.Branches>(edits.single())
             assertEquals(com.reverie.paint.document.NodeAction.Group, change.action)
             assertEquals(listOf(1, 2), change.indices)
+            edits.clear()
+            swipe("Ink")
+            panel.click(Res.string.layer_add_group)
+            assertEquals(listOf(1), assertIs<LayerEdit.Branches>(edits.single()).indices)
         }
     }
 
@@ -195,6 +200,45 @@ class PaintingPanelSceneTest {
                 if (outside) assertTrue(edits.isEmpty())
             }
             assertEquals(LayerEdit.Node(1, com.reverie.paint.document.NodeAction.MoveBelow, 0), edits.single())
+        }
+    }
+
+    @Test fun swipingRevealsShortcutsOnTheTouchedLayerWithoutMovingOrSelectingIt() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(StudioLayer(1, "Paper", true, false, 255), StudioLayer(2, "Ink", true, false, 255)),
+                1, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        val actions = mutableListOf<Pair<Long, LayerRowAction>>()
+        Panel(340, 400) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                CompositionLocalProvider(LocalLayerRowAction provides { id, action -> actions.add(id to action) }) {
+                    StudioLayers(state, {}, edits::add)
+                }
+            }
+        }.use { panel ->
+            fun reveal(name: String) {
+                val point = Offset(230f, panel.text(name).boundsInRoot.center.y)
+                panel.pointer(PointerEventType.Press, point)
+                panel.pointer(PointerEventType.Move, point - Offset(88f, 0f))
+                panel.pointer(PointerEventType.Release, point - Offset(90f, 0f))
+                panel.settleBrushTab()
+            }
+            reveal("Paper")
+            panel.click(Res.string.common_copy)
+            assertEquals(1L to LayerRowAction.Duplicate, actions.single())
+            reveal("Ink")
+            panel.click(Res.string.layer_drawer_solo)
+            assertEquals(2L to LayerRowAction.Solo, actions.last())
+            assertTrue(edits.isEmpty())
+            state.document = state.document.copy(layers = state.document.layers.take(1), active = 0)
+            panel.settleBrushTab()
+            reveal("Paper")
+            panel.click(Res.string.layer_drawer_clear)
+            assertEquals(1L to LayerRowAction.Clear, actions.last())
+            assertTrue(edits.isEmpty())
         }
     }
 
