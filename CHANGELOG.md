@@ -2,6 +2,26 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.17.1] - 2026-12-27
+
+### Features
+- **Nested albums** — Create and move albums within other albums, preview artwork from subalbums on their covers and sync the folder structure and covers over WebDAV
+- **Brush settings** — Each brush can use its own stabilization and quick slider presets or follow your global settings
+- **Brush sharing** — Share individual brushes or groups in RevQuill format to keep your custom settings, or export them in Krita format
+- **Canvas navigation** — Drag the viewport frame in the reference window’s canvas preview to pan your drawing, or straighten and center the preview without moving the canvas
+- **Precision input** — Tap a value to enter exact sizes, colors, brush settings and animation timing with the new number pad
+- **Lenovo stylus feedback** — On supported ZUI devices, Lenovo’s second-generation Pro stylus provides brush-specific haptic feedback and a short pulse when switching tools (by @USS-LongIsland in #373)
+
+### Bug Fixes
+- **Brush imports** — Large imports use less memory, and if loading an imported brush is interrupted, the app falls back to a built-in brush on the next launch
+- **Pen buttons** — Fixed the third side button on the Wacom Pro Pen 3 triggering two actions and Wacom pens being mistaken for a connected S Pen
+- **HSV color picker** — The visible corners of the color field and strips now match the area you can tap
+
+### Improvements
+- **Transforms** — Drag outside the box to move artwork and use the separate rotation handle to turn it, with outlines that switch between black and white against the artwork
+- **Studio workspace** — Dock the quick brush bar horizontally or vertically and open the brush library without unlocking the layout
+- **Tools and panels** — Horizontal and vertical toolbars now show hover hints, panel corners are smoother and layer switches are easier to see
+
 ## [v1.17.0] - 2026-12-24
 
 ### Features
