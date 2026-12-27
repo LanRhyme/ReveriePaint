@@ -183,10 +183,6 @@ private fun TransformControls(document: StudioDocument, draft: TransformDraft, g
         TransformToggle(if (grid) Res.string.transform_grid else Res.string.transform_snap, draft.snap) {
             draft.snap = it
         }
-        RevoSegmentedBar(
-            listOf(stringResource(Res.string.resize_smooth), stringResource(Res.string.resize_nearest)),
-            if (value.nearest) 1 else 0, { draft.update(value.copy(nearest = it == 1)) },
-        )
         Text(stringResource(Res.string.transform_hint), fontSize = 12.sp, lineHeight = 16.sp, color = colors.subText)
         if (selection) {
             Text(
@@ -194,6 +190,11 @@ private fun TransformControls(document: StudioDocument, draft: TransformDraft, g
                 lineHeight = 16.sp, color = colors.subText,
             )
         }
+        // Keep the last control reachable at the end of a short viewport even when both hints wrap.
+        RevoSegmentedBar(
+            listOf(stringResource(Res.string.resize_smooth), stringResource(Res.string.resize_nearest)),
+            if (value.nearest) 1 else 0, { draft.update(value.copy(nearest = it == 1)) },
+        )
     }
 }
 

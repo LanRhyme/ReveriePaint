@@ -249,7 +249,7 @@ class StudioTransformSceneTest {
                 assertTrue(apply.height > 0)
                 ui.scroll()
                 assertEquals(apply, ui.named(Res.string.transform_apply).boundsInRoot)
-                assertTrue(ui.named(Res.string.resize_nearest).boundsInRoot.height > 0)
+                assertTrue(ui.named(Res.string.resize_nearest).boundsInRoot.height >= 24f * 1.5f)
                 ui.click(Res.string.resize_nearest)
                 ui.click(Res.string.transform_apply)
                 assertTrue(ui.applied!!.nearest)
