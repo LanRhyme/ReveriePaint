@@ -67,7 +67,6 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
             if (layer.visible && layer.opacity) {
                 const Adjustment filter(layer.argument);
                 const Pixel *source = base ? stack : target;
-#ifdef REVERIE_KRITA
                 if constexpr (!Capacity) {
                     if (filter.margin()) {
                         auto &tmp = area->scratch;
@@ -80,7 +79,6 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
                         }
                     }
                 }
-#endif
                 if (Capacity || !filter.margin()) {
                     for (int x = 0; x < count; ++x) {
                         const Pixel input = source[x];

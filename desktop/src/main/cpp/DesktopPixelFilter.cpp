@@ -20,7 +20,6 @@ bool DesktopRaster::preparePixelFilter(PixelFilter &plan, int index, int width, 
     if (!filter.valid(plan.config.mapping)) return false;
     if (plan.original) return true;
     filter.prepare(plan.config);
-#ifdef REVERIE_KRITA
     if (!filter.margin()) return true;
     // Android applies a neighborhood kernel to the complete source before clipping the result
     // to the selection. Preview uses the same sample grid and scaled radii as adjustment layers.
@@ -37,10 +36,6 @@ bool DesktopRaster::preparePixelFilter(PixelFilter &plan, int index, int width, 
     }
     const double scale = std::min({1.0, double(width) / m_current.width, double(height) / m_current.height});
     filter.applyArea(plan.samples.data(), width, height, scale);
-#else
-    (void)width;
-    (void)height;
-#endif
     return true;
 }
 

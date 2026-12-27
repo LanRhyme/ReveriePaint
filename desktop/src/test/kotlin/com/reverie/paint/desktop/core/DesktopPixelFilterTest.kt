@@ -84,7 +84,6 @@ class DesktopPixelFilterTest {
 
     @Test
     fun blurReadsOutsideSelectionAndWritesAcrossEmptyTileBoundariesUnderAnotherSpatialFilter() {
-        if (!Core.hasKritaBrushes()) return
         val w = 129
         val h = 21
         val source = IntArray(w * h) { if (it % w < 64) -1 else 0 }

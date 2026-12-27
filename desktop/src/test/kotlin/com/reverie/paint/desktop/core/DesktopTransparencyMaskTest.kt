@@ -123,7 +123,7 @@ class DesktopTransparencyMaskTest {
         fun frame() = ByteArray(w * h * 4).also { assertTrue(Core.renderFrame(it)) }
         val filters = if (Core.hasKritaBrushes()) {
             listOf(LayerAdjustment.Gaussian, LayerAdjustment.ColorToAlpha)
-        } else listOf(LayerAdjustment.Invert)
+        } else listOf(LayerAdjustment.Invert, LayerAdjustment.Gaussian)
         for (filter in filters) {
             assertTrue(Core.newDocument(w, h, 0))
             assertTrue(Core.fill(0, 0, red))

@@ -69,8 +69,9 @@ struct Adjustment {
         }
         if (mapping) return false;
         switch (type) {
-#ifdef REVERIE_KRITA
         case 2: return a >= 1 && a <= 100 && !b && !c;
+        case 26: return a >= 1 && a <= 30 && !b && !c;
+#ifdef REVERIE_KRITA
         case 3: return a <= 360;
         case 4:
         case 22: return a >= 1 && a <= 50 && !b && !c;
@@ -83,7 +84,6 @@ struct Adjustment {
         case 21: return a >= 1 && a <= 5 && !b && !c;
         case 23: return a >= 4 && a <= 24 && !b && !c;
         case 25: return a >= 5 && a <= 50 && b >= 1 && b <= 30 && c <= 3;
-        case 26: return a >= 1 && a <= 30 && !b && !c;
         case 29: return a <= 100 && b <= 50 && c <= 3;
         case 31: return a >= 1 && a <= 30 && b >= 1 && b <= 50 && !c;
         case 32: return a <= 360;
@@ -109,12 +109,8 @@ struct Adjustment {
         }
     }
 
-#ifdef REVERIE_KRITA
     int margin() const;
     void applyArea(Pixel *pixels, int width, int height, double scale) const;
-#else
-    int margin() const { return 0; }
-#endif
 
     // Gamma is in steps of 0.02. Compute this table once when a filter configuration changes.
     void prepare(Layer &layer) const

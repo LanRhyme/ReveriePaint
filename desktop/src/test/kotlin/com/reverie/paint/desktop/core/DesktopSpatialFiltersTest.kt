@@ -21,7 +21,8 @@ class DesktopSpatialFiltersTest {
         val source = IntArray(width * height) { i ->
             if (i % 11 == 0) 0 else ((i * 1103515245) or 0x80000000.toInt())
         }
-        for (filter in LayerAdjustment.entries.filter { it.requiresQt }) {
+        val spatial = LayerAdjustment.entries.filter { it.requiresQt || it == Gaussian || it == Defocus }
+        for (filter in spatial) {
             assertTrue(Core.newDocument(width, height, 0))
             assertTrue(Core.importLayer("Pixels", source, width, height, 0, 0))
             val original = frame(width, height)
@@ -29,7 +30,7 @@ class DesktopSpatialFiltersTest {
             val code = filter.encode()
             val preview = Core.renderAdjustmentPreview(width, height, 1, AddAdjustment.code, code, false)
             assertEquals(info, Core.info())
-            if (!Core.hasKritaBrushes()) {
+            if (filter.requiresQt && !Core.hasKritaBrushes()) {
                 assertNull(preview)
                 assertFalse(Core.editNode(1, AddAdjustment, code))
                 assertEquals(info, Core.info())
@@ -53,14 +54,60 @@ class DesktopSpatialFiltersTest {
     }
 
     @Test
+    fun portableBlursUseTheAndroidAlphaWeightsEdgeReplicationAndPerPassTruncation() {
+        // Five straight-ARGB samples, including two transparent pixels with unrelated hidden color.
+        val source = intArrayOf(0xfff04020.toInt(), 0x0000ffff, 0x403060cc, 0x0000ff00, 0x80ffffff.toInt())
+        val expected = listOf(
+            Gaussian.encode(listOf(3)) to
+                intArrayOf(0x83e1412c.toInt(), 0x67d54c41, 0x48c8777f, 0x41d0c1d3, 0x46e3e9f7),
+            Defocus.encode(listOf(2)) to
+                intArrayOf(0x94e64128.toInt(), 0x63d44438, 0x3fb3758a, 0x38cbd7f2, 0x4eecf0fa),
+            Gaussian.encode(listOf(100)) to IntArray(5) { 0xb6f47e6a.toInt() },
+        )
+        for ((w, h) in listOf(5 to 1, 1 to 5)) {
+            val layer = LayerInfo(0, "Ink", true, 255)
+            for ((code, pixels) in expected) {
+                assertTrue(Core.replaceDocument(w, h, listOf(layer), arrayOf(source), 0))
+                val preview = assertNotNull(Core.renderAdjustmentPreview(w, h, 0, AddAdjustment.code, code, false))
+                assertTrue(Core.editNode(0, AddAdjustment, code))
+                assertContentEquals(pixels, IntArray(5) { Core.pick(it % w, it / w) })
+                assertContentEquals(preview, frame(w, h))
+                assertTrue(Core.undo())
+                assertTrue(Core.applyPixelFilter(0, code))
+                assertContentEquals(pixels, IntArray(5).also { assertTrue(Core.readLayer(0, it)) })
+            }
+        }
+    }
+
+    @Test
+    fun scaledPreviewUsesSampledRadiusAndMalformedBlurSettingsPreserveTheCurrentProjection() {
+        val source = IntArray(66) { if (it in 30..35) -1 else 0 }
+        val layer = LayerInfo(0, "Line", true, 255)
+        assertTrue(Core.replaceDocument(66, 1, listOf(layer), arrayOf(source), 0))
+        val original = Core.info()
+        val reduced = Gaussian.encode(listOf(8))
+        val preview = Core.renderAdjustmentPreview(33, 1, 0, AddAdjustment.code, reduced, false)
+        assertContentEquals(assertNotNull(preview), Core.renderPixelFilterPreview(33, 1, 0, reduced))
+        for (invalid in listOf(0x02000000, 0x02650000, 0x02040001, 0x1a000000, 0x1a1f0000)) {
+            assertFalse(Core.applyPixelFilter(0, invalid))
+            assertFalse(Core.editNode(0, AddAdjustment, invalid))
+            assertNull(Core.renderAdjustmentPreview(33, 1, 0, AddAdjustment.code, invalid, false))
+        }
+        assertEquals(original, Core.info())
+        assertTrue(Core.replaceDocument(33, 1, listOf(layer), arrayOf(IntArray(33) { source[it * 2 + 1] }), 0))
+        assertTrue(Core.editNode(0, AddAdjustment, Gaussian.encode(listOf(4))))
+        assertContentEquals(preview, frame(33, 1))
+    }
+
+    @Test
     fun stackedBlurExpandsLiveDamageAcrossTileEdgesAndPreservesPreviewAndGroupSemantics() {
-        if (!Core.hasKritaBrushes()) return
         val w = 241
         val h = 133
         assertTrue(Core.newDocument(w, h, 0))
         assertTrue(Core.editNode(0, Group, name = "Blurred"))
         assertTrue(Core.editNode(1, AddAdjustment, Gaussian.encode(listOf(6)), "Halo"))
-        assertTrue(Core.editNode(2, AddAdjustment, DropShadow.encode(listOf(4, 7, 320, 100)), "Shadow"))
+        val second = if (Core.hasKritaBrushes()) DropShadow.encode(listOf(4, 7, 320, 100)) else Defocus.encode()
+        assertTrue(Core.editNode(2, AddAdjustment, second, "Second"))
         assertTrue(Core.selectLayer(0))
         assertTrue(frame(w, h).all { it == 0.toByte() })
         assertTrue(Core.beginStroke(127.5f, 65.5f, 1f, -1, 10f, Core.ROUND))
@@ -83,7 +130,6 @@ class DesktopSpatialFiltersTest {
 
     @Test
     fun clippedEffectCannotSpillIntoOtherGroupsOrRevealTransparentPixels() {
-        if (!Core.hasKritaBrushes()) return
         assertTrue(Core.newDocument(47, 1, 0))
         assertTrue(Core.fill(0, 0, 0xff0000ff.toInt()))
         assertTrue(Core.importLayer("Dot", intArrayOf(-1), 1, 1, 23, 0))

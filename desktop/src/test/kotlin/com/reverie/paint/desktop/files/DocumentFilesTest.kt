@@ -459,6 +459,8 @@ class DocumentFilesTest {
             LayerAdjustment.Noise.encode(listOf(21)),
             LayerAdjustment.Luminosity.encode(),
             LayerAdjustment.Lineart.encode(listOf(255, 1)),
+            LayerAdjustment.Gaussian.encode(listOf(9)),
+            LayerAdjustment.Defocus.encode(listOf(28)),
         ) + if (Core.hasKritaBrushes()) listOf(
             LayerAdjustment.Twirl.encode(listOf(-298, 311)),
             LayerAdjustment.Emboss.encode(listOf(22, 359, 1)),
@@ -470,6 +472,7 @@ class DocumentFilesTest {
         val pixels = (0..1).map { Core.pick(it, 0) }
         val ora = File(directory, "hud.ora")
         DocumentFiles.save(ora)
+        checkGalleryDocument(ora)
         assertTrue(Core.newDocument(1, 1))
         assertTrue(DocumentFiles.open(ora))
         assertEquals(codes, Core.info().layers.drop(1).map { it.node.argument })

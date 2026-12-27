@@ -916,10 +916,19 @@ class PaintingPanelSceneTest {
             assertEquals(LayerAdjustment.Hsv, requests.single())
             panel.click(Res.string.common_back)
             panel.click(Res.string.common_search)
-            panel.type(runBlocking { getString(Res.string.filter_name_gaussian_blur) })
+            panel.type(runBlocking { getString(Res.string.filter_name_motion_blur) })
             panel.settleBrushTab()
             assertTrue(state.editingText)
             panel.text(runBlocking { getString(Res.string.filter_search_empty) })
+            for ((label, filter) in listOf(
+                Res.string.filter_name_gaussian_blur to LayerAdjustment.Gaussian,
+                Res.string.filter_name_defocus to LayerAdjustment.Defocus,
+            )) {
+                panel.type(runBlocking { getString(label) })
+                panel.settleBrushTab()
+                panel.click(label)
+                assertEquals(filter, requests.last())
+            }
             panel.type(runBlocking { getString(Res.string.filter_name_gradient_map) })
             panel.settleBrushTab()
             panel.click(Res.string.filter_name_gradient_map)

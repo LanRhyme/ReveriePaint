@@ -51,6 +51,12 @@ class StudioLayerTreeTest {
         assertTrue(supported.all { it.filters.isNotEmpty() })
         assertTrue(ids.all { it in filterItems })
         assertTrue(supportedFilterCategories(emptySet()).isEmpty())
+        val state = StudioState()
+        assertEquals(LayerAdjustment.Gaussian, state.supportedFilters[2])
+        assertEquals(LayerAdjustment.Defocus, state.supportedFilters[26])
+        assertNull(state.supportedFilters[3])
+        state.kritaAvailable = true
+        assertEquals(ids, state.supportedFilters.keys)
     }
 
     private fun item(id: Long, depth: Int, kind: LayerKind = LayerKind.Paint, source: Int = 0) =
