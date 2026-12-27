@@ -1,0 +1,4 @@
+<resources>
+    <string name="settings_layer_flash">切图层时瞄一眼内容</string>
+    <string name="settings_layer_flash_sub">换图层时短暂亮一下那一层的内容，方便确认在哪一层喵</string>
+</resources>

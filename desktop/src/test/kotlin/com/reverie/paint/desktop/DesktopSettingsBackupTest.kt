@@ -62,6 +62,7 @@ class DesktopSettingsBackupTest {
             appearance.homeShaderUserForced = true
             appearance.homeHeroKey = "PrivateIdentity"
             layerHeaderInheritAlpha = true
+            layerFlash.enabled = true
             appearance.canvasDisplay = appearance.canvasDisplay.copy(grid = false, sizeDp = 36)
             applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true, panelPinning = true))
             shortcuts = shortcuts.assign(Command.Save, 1, "Ctrl+F8")
@@ -95,6 +96,7 @@ class DesktopSettingsBackupTest {
         assertFalse(state.appearance.canvasDisplay.grid)
         assertTrue(state.appearance.magnificationInterpolation)
         assertFalse(state.appearance.pixelGridEnabled)
+        assertTrue(state.layerFlash.enabled)
         assertEquals(original.appearance.gestures, state.appearance.gestures)
         assertFalse(state.appearance.colorWheelCompareEnabled)
         assertEquals(16, state.autoSaveMaxSnapshots)
@@ -132,6 +134,7 @@ class DesktopSettingsBackupTest {
         assertNull(restored.appearance.homeHeroKey)
         assertEquals(.25f, restored.appearance.selectionMaskOpacity)
         assertTrue(restored.layerHeaderInheritAlpha)
+        assertTrue(restored.layerFlash.enabled)
         assertEquals(paper.copy(isCustom = true), reopened.canvasPresets.single())
         assertEquals(original.pressureCurve.points, restored.pressureCurve.points)
         assertTrue(restored.speedPressure)

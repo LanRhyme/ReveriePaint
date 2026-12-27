@@ -6,11 +6,15 @@ import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.LayerMode
+import com.reverie.paint.studio.StudioDocument
 import com.reverie.paint.studio.StudioLayer
+import com.reverie.paint.studio.StudioLayerFlash
+import com.reverie.paint.studio.canFlashLayer
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.IRect
 
 /** Only completed strokes invalidate a preview. Moving the pointer never requests thumbnails. */
 internal class DesktopLayers {
@@ -47,6 +51,40 @@ internal class DesktopLayers {
         lastRevision = info.revision
         last = layers.associateBy { it.id }
         return layers
+    }
+
+    /** Read the committed paint shape, separate from both the projected tiles and the row thumbnail. */
+    fun flash(document: StudioDocument, previousId: Long?, request: StudioLayerFlash.Request): ImageBitmap? {
+        if (request.cancelled || !document.canFlashLayer(previousId)) return null
+        val longest = maxOf(document.width, document.height)
+        val side = minOf(512, longest)
+        val w = minOf(document.width, side)
+        val h = minOf(document.height, side)
+        // renderLayerThumbnail aspect-fits the layer. Crop any centered padding before scaling
+        // it back to document coordinates, especially for thin and odd-sized canvases.
+        val contentW = maxOf(1, (document.width * side + longest / 2) / longest)
+        val contentH = maxOf(1, (document.height * side + longest / 2) / longest)
+        return try {
+            val pixels = ByteArray(w * h * 4)
+            if (!Core.renderLayerThumbnail(document.active, pixels, w, h) || request.cancelled) return null
+            if ((3 until pixels.size step 4).none { pixels[it].toInt() != 0 }) return null
+            val info = ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
+            Bitmap().use { source ->
+                if (!source.installPixels(info, pixels, w * 4)) return null
+                val area = IRect.makeXYWH((w - contentW) / 2, (h - contentH) / 2, contentW, contentH)
+                val image = Bitmap()
+                if (!source.extractSubset(image, area)) {
+                    image.close()
+                    return null
+                }
+                image.setImmutable().asComposeImageBitmap()
+            }
+        } catch (_: Exception) {
+            // A preview failure must not report a successfully confirmed layer switch as rejected.
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
     }
 
     private fun thumbnail(index: Int, mask: Boolean = false): ImageBitmap? {

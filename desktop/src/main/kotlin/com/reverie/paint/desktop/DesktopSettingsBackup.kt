@@ -65,6 +65,7 @@ internal fun StudioState.captureSettingsBackup(
         "quick_slider_style" to appearance.panels.sliderStyle.id,
         "layerRowHeightDp" to appearance.layerHeight,
         "layerHeaderInheritAlpha" to layerHeaderInheritAlpha,
+        "layerFlashEnabled" to layerFlash.enabled,
         // Android stores these under settings/layout (BackupPreferenceKeys).
         "brushCursorMode" to appearance.cursor.brushMode,
         "eraserCursorMode" to appearance.cursor.eraserMode,
@@ -158,6 +159,7 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     number("selection_mask_opacity")?.let { appearance.selectionMaskOpacity = it.coerceIn(0.1f, 0.9f) }
     number("uiCornerScale")?.let { appearance.cornerScale = it.coerceIn(MIN_CORNER_SCALE, MAX_CORNER_SCALE) }
     (values["layerRowHeightDp"] as? Int)?.takeIf { it in listOf(44, 52, 64) }?.let { appearance.layerHeight = it }
+    (values["layerFlashEnabled"] as? Boolean)?.let { layerFlash.enabled = it }
     (values["layerHeaderInheritAlpha"] as? Boolean)?.let { layerHeaderInheritAlpha = it }
 }
 
@@ -206,6 +208,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
             "autoSaveMaxSnapshots", "autoSaveToastEnabled", "renderScheduleMode",
             "uiCornerScale", "uiOpacity", "popupPanelOpacity", "paintingUiScale", "quickSliderHeightDp",
+            "layerFlashEnabled",
             "quick_slider_style", "layerRowHeightDp", "layerHeaderInheritAlpha", "selection_mask_opacity",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )

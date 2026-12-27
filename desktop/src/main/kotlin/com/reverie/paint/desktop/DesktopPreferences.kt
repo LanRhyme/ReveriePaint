@@ -205,6 +205,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.applyStyle(values.restoreLayoutStyle())
         state.history.barEnabled = read("undo_bar")?.toBooleanStrictOrNull() ?: true
         state.history.toastEnabled = read("undo_toast")?.toBooleanStrictOrNull() ?: true
+        state.layerFlash.enabled = read("layer_flash_enabled")?.toBooleanStrictOrNull() ?: false
         state.layerHeaderInheritAlpha = read("layer_header_inherit_alpha")?.toBooleanStrictOrNull() ?: false
         state.wheelShape = read("wheel_shape")?.takeIf { it in setOf("SQUARE", "TRIANGLE", "CIRCLE") } ?: "SQUARE"
         state.colorModel = read("color_model")?.takeIf {
@@ -395,6 +396,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeLayoutStyle(state.style)
             setProperty("undo_bar", state.history.barEnabled.toString())
             setProperty("undo_toast", state.history.toastEnabled.toString())
+            setProperty("layer_flash_enabled", state.layerFlash.enabled.toString())
             setProperty("layer_header_inherit_alpha", state.layerHeaderInheritAlpha.toString())
             setProperty("color_panel_tab", state.colorTab.name)
             setProperty("wheel_shape", state.wheelShape)

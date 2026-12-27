@@ -454,6 +454,7 @@ internal class DesktopSession(
     private fun submit(exclusive: Boolean = false, historyStep: Boolean = false, block: () -> Unit) {
         if (disposed || state.busy || drawing) return
         if (!historyStep) state.history.dismiss()
+        if (exclusive || historyStep) state.layerFlash.cancel()
         if (exclusive) {
             openingWave = null
             state.busy = true
@@ -618,11 +619,23 @@ internal class DesktopSession(
         }
     }
 
-    private fun edit(exclusive: Boolean = false, operation: () -> Boolean) = submit(exclusive) {
-        val accepted = operation()
-        refresh {
-            if (exclusive) state.busy = false
-            if (!accepted) error = SessionError(Res.string.engine_rejected)
+    private fun edit(exclusive: Boolean = false, selecting: Boolean = false, operation: () -> Boolean) {
+        val request = state.layerFlash.begin(selecting, state.appearance.speed)
+        submit(exclusive) {
+            val previous = if (request != null) workerDocument?.current?.id else null
+            val accepted = operation()
+            refresh {
+                if (exclusive) state.busy = false
+                if (!accepted) error = SessionError(Res.string.engine_rejected)
+            }
+            // Queue the normal selection first. A late hint cannot change or delay the selected layer.
+            if (accepted && request != null && !request.cancelled) {
+                val doc = workerDocument ?: return@submit
+                val mask = layers.flash(doc, previous, request) ?: return@submit
+                publish {
+                    if (state.document.current?.id == doc.current?.id) state.layerFlash.publish(request, mask)
+                }
+            }
         }
     }
 
@@ -648,7 +661,7 @@ internal class DesktopSession(
             else -> null
         }
         val targetId = targetIndex?.let { snapshot.getOrNull(it)?.id ?: return }
-        edit {
+        edit(selecting = change is LayerEdit.Select) {
             val current = workerDocument?.layers ?: return@edit true
             if (current.getOrNull(change.index)?.id != id) return@edit true
             if (targetIndex != null && current.getOrNull(targetIndex)?.id != targetId) return@edit true
@@ -799,7 +812,9 @@ internal class DesktopSession(
         }
     }
 
-    private fun editCommand(command: Command) = edit(command in expensive) {
+    private fun editCommand(command: Command) = edit(
+        command in expensive, selecting = command == Command.PreviousFrame || command == Command.NextFrame,
+    ) {
         when (command) {
             Command.PreviousFrame, Command.NextFrame -> {
                 val doc = checkNotNull(workerDocument)
@@ -866,6 +881,7 @@ internal class DesktopSession(
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f) return
         if (disposed || state.busy || drawing || error != null) return
         openingWave = null
+        state.layerFlash.cancel()
         val doc = state.document
         if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return
         // An offset picker can start just outside the page and cross the edge during a drag.
@@ -1365,6 +1381,7 @@ internal class DesktopSession(
         if (disposed) return
         cancel()
         disposed = true
+        state.layerFlash.cancel()
         frames.present(emptyList())
         state.presets.select = {}
         state.updatePigmentMixing = {}

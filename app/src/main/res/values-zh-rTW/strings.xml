@@ -3364,8 +3364,6 @@
     <string name="shortcut_add_alt_hint">點按按鍵膠囊可分別設定主按鍵與備選按鍵</string>
     <string name="shortcut_key_group">按鍵</string>
     <string name="shortcut_cat_all">全部</string>
-    <string name="settings_layer_flash">圖層切換內容閃現</string>
-    <string name="settings_layer_flash_sub">切換圖層時短暫閃現新層內容，方便確認所在圖層</string>
     <string name="settings_undo_scrub_bar_title">滑動撤銷條</string>
     <string name="settings_undo_scrub_bar_desc">連續撤銷或重做時在底部喚出滑塊，支援左右滑動快速穿梭歷史步數</string>
     <string name="quick_action_eraser_mode">橡皮模式</string>

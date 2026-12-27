@@ -51,6 +51,7 @@ import com.reverie.paint.studio.PaintingPanelScroll
 import com.reverie.paint.studio.PaintingPanelSettingRow
 import com.reverie.paint.studio.PaintingSettingNavRow
 import com.reverie.paint.studio.PaintingSpeedPressure
+import com.reverie.paint.studio.PaintingLayerFlashSwitch
 import com.reverie.paint.studio.PaintingLayerHeaderSwitch
 import com.reverie.paint.studio.PaintingSubPageHeader
 import com.reverie.paint.studio.PaintingUndoBarSwitch
@@ -399,31 +400,7 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        // 图层切换内容闪现
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_layer_flash),
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_layer_flash_sub),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.layerFlashEnabled,
-                                onCheckedChange = { vm.updateLayerFlashEnabled(it) },
-                            )
-                        }
+                        PaintingLayerFlashSwitch(vm.layerFlashEnabled, vm::updateLayerFlashEnabled)
 
                         SettingsInnerDivider()
 

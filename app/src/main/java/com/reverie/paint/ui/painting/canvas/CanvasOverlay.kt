@@ -22,9 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -38,9 +36,9 @@ import com.reverie.paint.studio.PaintingTransformFrame
 import com.reverie.paint.studio.drawColorLoupe
 import com.reverie.paint.studio.drawPaintingTransformControls
 import com.reverie.paint.studio.rememberLoupeLabel
+import com.reverie.paint.studio.rememberPaintingLayerFlash
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
-import kotlinx.coroutines.delay
 
 /**
  * Full workspace canvas with one shared forward and inverse transform
@@ -165,26 +163,11 @@ internal fun CanvasOverlay(
     val selectionCache = remember { SelectionOverlayCache() }
     val measureCache = remember { MeasureOverlayCache() }
 
-    // 切层闪现: 合成画面之上叠加"本层内容的纯色形状" (tint+SrcIn, 与图层选中态
-    // 同一语义色) 脉冲, 只有本层内容在闪 (线条闪 accent 色再恢复), 其他层像素
-    // 不动。滤镜 remember 缓存, 不逐帧分配。
-    val layerFlashAnim = remember { Animatable(0f) }
-    // 强调色在组合期读取并作 remember key: 换强调色 → Theme.current 变化触发重组 →
-    // 滤镜重建, 闪现色始终跟随设置里的强调色; 未变化时不产生任何分配
-    val layerFlashAccent = Morandi.accent
-    val layerFlashTint = remember(layerFlashAccent) {
-        androidx.compose.ui.graphics.ColorFilter.tint(layerFlashAccent, BlendMode.SrcIn)
-    }
-    LaunchedEffect(vm.layerFlashTick) {
-        if (vm.layerFlashTick == 0 || vm.layerFlashBitmap == null) {
-            layerFlashAnim.snapTo(0f)
-            return@LaunchedEffect
-        }
-        layerFlashAnim.snapTo(0.9f)
-        delay(80)
-        layerFlashAnim.animateTo(0f, tween(durationMillis = 120))
-        vm.clearLayerFlash()
-    }
+    val layerFlash = rememberPaintingLayerFlash(
+        vm.layerFlashTick, Morandi.accent,
+        active = { vm.layerFlashTick != 0 && vm.layerFlashBitmap != null },
+        clear = vm::clearLayerFlash,
+    )
 
     val textEmptyPlaceholder = stringResource(com.reverie.paint.R.string.typography_empty_placeholder)
 
@@ -226,16 +209,8 @@ internal fun CanvasOverlay(
             }
         }) {
             val flashBmp = vm.layerFlashBitmap?.takeIf { !it.isRecycled }
-            if (flashBmp != null && layerFlashAnim.value > 0f) {
-                // 本层内容 accent 色形状脉冲叠加, 其他层像素不动
-                drawImage(
-                    image = flashBmp.asImageBitmap(),
-                    dstOffset = IntOffset(-bmpW / 2, -bmpH / 2),
-                    dstSize = IntSize(bmpW, bmpH),
-                    alpha = layerFlashAnim.value,
-                    colorFilter = layerFlashTint,
-                    filterQuality = FilterQuality.Low,
-                )
+            if (flashBmp != null && layerFlash.visible) {
+                layerFlash.draw(this, flashBmp.asImageBitmap(), IntOffset(-bmpW / 2, -bmpH / 2), IntSize(bmpW, bmpH))
             }
 
             drawFramePreview(

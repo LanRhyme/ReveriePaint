@@ -60,10 +60,10 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 
 | 入口 | 桌面已接操作 | 剩余差异 | 相关测试 |
 |---|---|---|---|
-| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、导图为层、盖印、尺寸、水平/垂直视图翻转、滤镜。盖印走 `NodeAction.StampVisible`，翻转走 `viewport.mirror` | 无 Android 手动释放缓存/清空撤销历史、长按翻转整个文档。视图翻转不改像素 | StudioGearSceneTest、DesktopSessionTest |
+| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、水平/垂直视图翻转、滤镜。盖印走 `NodeAction.StampVisible`，翻转走 `viewport.mirror` | 无 Android 手动释放缓存/清空撤销历史、长按翻转整个文档。视图翻转不改像素 | StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 未接重播引导 | StudioGearSceneTest、HomeSettingsSceneTest |
-| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。未接面板自动隐藏、图层闪烁、笔径随缩放和 ABR 混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
+| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。未接面板自动隐藏、笔径随缩放和 ABR 混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
 | 设置 → 颜色设置 | S `PaintingLoupeSettings` 设置取色镜、偏移。色轮内圈与色方共用 `PaintingColorFieldPicker`，按下时保存原色，双半圆同时显示原色和实时色，外圈不触发。默认开启，开关随本地偏好和设置备份保存 | 未接移动端长按取色、灵敏度及仅笔模式。普通鼠标无笔尖或手指识别 | StudioGearSceneTest、StudioColorComparisonSceneTest、ColorCompareBubbleGeometryTest、DesktopAppearanceTest |
 | 设置 → 手势 | 滚轮/触控板缩放灵敏度 25–200%，画布与导航器均响应小数滚动，默认单格 1.2 倍。中键平移，Shift + 中键横拖绕按下点旋转。与视图页共用旋转开关和 0–30° 直角吸附，默认 1°，复用 Android `RotationSnapGesture`。可恢复手势默认值 | 快捷键及按钮旋转仍为 15°。触控板依赖系统投递滚动量。未接原生多指映射、长按取色或系统返回手势 | StudioGearSceneTest、StudioCanvasTest、StudioNavigatorSceneTest、SharedViewportTest、RotationSnapGestureTest |
 | 笔刷工作台 | S `StudioBrushEditor.editorTabs` 常驻通用、笔尖、笔画。预设增加动态、预设页，颜色、纹理、遮罩依引擎能力显示。原生栅格模式另接纹理和遮罩。D `DesktopSession`、`DesktopRasterSurface` | Android 列出八个标签。桌面按已有字段开放编辑，动态曲线的方向是运笔方向，不代表笔杆倾斜 | PresetDynamicsTest、DesktopBrushSurfaceTest、KritaBrushStrokeTest |

@@ -91,6 +91,7 @@ fun StudioCanvas(
     val selectionPath = remember { SelectionPath() }
     val draftPath = remember { Path() }
     val accent = RevoTheme.colors.accent
+    val flash = rememberStudioLayerFlash(state, accent)
     if (state.lasso.active) SideEffect { state.lasso.invalidateIfChanged(state.document) }
     val options = state.appearance.cursor
     val drawing = !hand && state.tool in brushTools && !state.busy
@@ -132,6 +133,9 @@ fun StudioCanvas(
         }) {
             val filtered = CanvasDecorGeometry.shouldFilterBitmap(scale, state.appearance.magnificationInterpolation)
             tiles(if (filtered) FilterQuality.Low else FilterQuality.None)
+            if (flash != null) state.layerFlash.image?.let { mask ->
+                flash.draw(this, mask, IntOffset.Zero, IntSize(width, height))
+            }
             if (CanvasDecorGeometry.pixelGridDrawn(state.appearance.pixelGridEnabled, scale)) {
                 pixelGrid.draw(drawContext.canvas, viewport, width, height)
             }
@@ -293,6 +297,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         pressure = change.canvasPressure()
                     }
                     if (change.changedToDown()) {
+                        state.layerFlash.cancel()
                         pointer = change.id
                         last = point
                         val tool = when {

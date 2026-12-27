@@ -53,6 +53,8 @@ internal fun StudioGearView(state: StudioState, back: () -> Unit, layout: () -> 
             }
             SettingsInnerDivider()
             PaintingUndoBarSwitch(state.history.barEnabled, state.history::updateBarEnabled)
+            SettingsInnerDivider()
+            PaintingLayerFlashSwitch(state.layerFlash.enabled) { state.layerFlash.enabled = it }
         }
         SettingsCard {
             PaintingSettingNavRow(

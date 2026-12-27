@@ -1,0 +1,4 @@
+<resources>
+    <string name="settings_layer_flash">圖層切換內容閃現</string>
+    <string name="settings_layer_flash_sub">切換圖層時短暫閃現新層內容，方便確認所在圖層</string>
+</resources>

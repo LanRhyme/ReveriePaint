@@ -124,6 +124,69 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun layerFlashUsesOnlyTheConfirmedLayerAndNeverChangesTheProjection() {
+        edit {
+            state.color = Color.Red
+            down(1f, 1f, 1f, StudioTool.Fill)
+            up()
+        }
+        edit { command(Command.AddLayer) }
+        edit { layer(LayerEdit.Select(0)) }
+        assertNull(state.layerFlash.image)
+        edit {
+            state.layerFlash.enabled = true
+            layer(LayerEdit.Select(1))
+        }
+        assertNull(state.layerFlash.image) // Empty layer
+        edit {
+            state.color = Color.Blue
+            down(1f, 1f, 1f, StudioTool.Fill)
+            up()
+        }
+        edit {
+            layer(LayerEdit.Select(0))
+            layer(LayerEdit.Select(1))
+            layer(LayerEdit.Select(0))
+        }
+        assertEquals(0, state.document.active)
+        val red = assertNotNull(state.layerFlash.image)
+        // The 1050 x 580 document fits into a 512 x 283 rect without the thumbnail's centered padding.
+        assertEquals(512, red.width)
+        assertEquals(283, red.height)
+        assertEquals(Color.Red, red.toPixelMap()[0, 0])
+        assertEquals(Color.Red, red.toPixelMap()[511, 282])
+        assertEquals(Color.Blue.toArgb(), pixel(1, 1))
+        edit { layer(LayerEdit.Select(0)) }
+        assertNull(state.layerFlash.image)
+        edit { layer(LayerEdit.Select(1)) }
+        assertEquals(Color.Blue, assertNotNull(state.layerFlash.image).toPixelMap()[0, 0])
+        assertEquals(Color.Red, red.toPixelMap()[0, 0])
+        edit {
+            down(1f, 1f, 1f, StudioTool.Picker)
+            cancel()
+        }
+        assertNull(state.layerFlash.image)
+        edit {
+            layer(LayerEdit.Show(0, false))
+            layer(LayerEdit.Select(0))
+        }
+        assertNull(state.layerFlash.image)
+        edit {
+            layer(LayerEdit.Show(0, true))
+            layer(LayerEdit.Select(1))
+        }
+        assertNotNull(state.layerFlash.image)
+        event {
+            session.layer(LayerEdit.Select(0))
+            session.create(48, 48, transparent = true)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.layerFlash.enabled)
+        assertNull(state.layerFlash.image)
+    }
+
+    @Test
     fun enclosureCapturesInkAndOptionsAndNeverReplacesTheSelection() {
         event { session.create(64, 64, transparent = true) }
         waitForIo()

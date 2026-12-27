@@ -1,0 +1,4 @@
+<resources>
+    <string name="settings_layer_flash">レイヤー切り替え時のハイライト表示</string>
+    <string name="settings_layer_flash_sub">レイヤー切り替え時に新しいレイヤーの内容を一瞬ハイライト表示し、編集中のレイヤーを確認しやすくします</string>
+</resources>

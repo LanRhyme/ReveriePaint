@@ -15,6 +15,8 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
@@ -149,6 +151,107 @@ class StudioCanvasTest {
                 assertEquals(StudioTool.Picker, pressed.last())
                 assertEquals(pivot, state.sampling.samplePoint)
             }
+        }
+    }
+
+    @Test fun layerFlashIgnoresRepeatedHiddenAndStaleSelections() {
+        val layer = StudioLayer(42L, "Ink", true, false, 255)
+        val doc = state.document.copy(layers = listOf(layer), active = 0)
+        assertTrue(doc.canFlashLayer(9L))
+        assertFalse(doc.canFlashLayer(layer.id))
+        assertFalse(doc.canFlashLayer(null))
+        assertFalse(doc.copy(width = 4097).canFlashLayer(9L))
+        assertFalse(doc.copy(layers = listOf(layer.copy(visible = false))).canFlashLayer(9L))
+        assertFalse(doc.copy(layers = listOf(layer.copy(opacity = 0))).canFlashLayer(9L))
+        assertFalse(doc.copy(layers = listOf(layer.copy(isBackground = true))).canFlashLayer(9L))
+        val group = layer.copy(id = 43L, visible = false, node = LayerNode(LayerKind.Group))
+        val grouped = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), group))
+        assertFalse(grouped.canFlashLayer(9L))
+        assertFalse(grouped.copy(active = 1).canFlashLayer(9L))
+        val flash = state.layerFlash
+        assertNull(flash.begin(true, UiAnimationSpeed.NORMAL))
+        flash.enabled = true
+        assertNull(flash.begin(true, UiAnimationSpeed.OFF))
+        assertNull(flash.begin(false, UiAnimationSpeed.NORMAL))
+        val stale = assertNotNull(flash.begin(true, UiAnimationSpeed.NORMAL))
+        val current = assertNotNull(flash.begin(true, UiAnimationSpeed.NORMAL))
+        assertTrue(stale.cancelled)
+        val mask = ImageBitmap(8, 8)
+        flash.publish(stale, mask)
+        assertNull(flash.image)
+        flash.publish(current, mask)
+        assertSame(mask, flash.image)
+        flash.enabled = false
+        assertTrue(current.cancelled)
+        assertNull(flash.image)
+    }
+
+    @Test fun layerFlashStopsWhenAnimationsAreDisabledMidPulse() {
+        val flash = state.layerFlash
+        flash.enabled = true
+        val request = assertNotNull(flash.begin(true, UiAnimationSpeed.NORMAL))
+        flash.publish(request, ImageBitmap(4, 4))
+        ImageComposeScene(8, 8, Density(1f)) {
+            rememberStudioLayerFlash(state, Color.Magenta)
+        }.withScene { scene ->
+            scene.render(0L).close()
+            assertNotNull(flash.image)
+            state.appearance.speed = UiAnimationSpeed.OFF
+            Snapshot.sendApplyNotifications()
+            scene.render(16_000_000L).close()
+            assertTrue(request.cancelled)
+            assertNull(flash.image)
+        }
+    }
+
+    @Test fun layerFlashTintsOnlyTheTransformedLayerShapeUntilPenDown() {
+        val layer = StudioLayer(42L, "Ink", true, false, 255)
+        val doc = state.document.copy(width = 180, height = 120, layers = listOf(layer), active = 0)
+        state.document = doc
+        state.appearance.pixelGridEnabled = false
+        state.appearance.speed = UiAnimationSpeed.NORMAL
+        val mask = ImageBitmap(90, 60)
+        Canvas(mask).drawRect(11f, 8f, 31f, 22f, Paint().apply { color = Color.Black })
+        val flash = state.layerFlash
+        flash.enabled = true
+        ImageComposeScene(540, 400, Density(1f)) {
+            StudioCanvas(state, input, { drawRect(Color.White, size = androidx.compose.ui.geometry.Size(180f, 120f)) })
+        }.withScene { scene ->
+            var time = 0L
+            fun frame(): PixelMap {
+                Snapshot.sendApplyNotifications()
+                return scene.render(time++ * 16_000_000L).use { it.toComposeImageBitmap().toPixelMap() }
+            }
+            frame()
+            val view = state.viewport
+            view.rotate(true)
+            view.mirror()
+            view.zoom(false)
+            view.pan(13f, -7f)
+            frame()
+            flash.publish(assertNotNull(flash.begin(true, state.appearance.speed)), mask)
+            frame()
+            val pixels = frame()
+            val point = FloatArray(2)
+            var inside = 0
+            for (x in 0 until 540 step 6) for (y in 0 until 400 step 6) {
+                view.screenToDoc(x + .5f, y + .5f, point)
+                val (dx, dy) = point
+                if (dx in 29f..55f && dy in 23f..37f) {
+                    assertNotEquals(Color.White, pixels[x, y])
+                    inside++
+                } else if (dx in 2f..177f && dy in 2f..117f && (dx !in 15f..70f || dy !in 10f..55f)) {
+                    assertEquals(Color.White, pixels[x, y])
+                }
+            }
+            assertTrue(inside > 10)
+            scene.sendPointerEvent(
+                PointerEventType.Press, Offset(270f, 200f), type = PointerType.Mouse,
+                buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary,
+            )
+            assertNull(flash.image)
+            assertEquals(1, points.size)
+            assertSame(doc, state.document)
         }
     }
 
