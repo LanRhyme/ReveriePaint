@@ -188,7 +188,7 @@ const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *so
         out[i] = original;
         const auto off = offsets[i];
         if ((off.x == 0 && off.y == 0) || x + i < bounds.x || x + i >= bounds.x + bounds.w ||
-            (keepAlpha && !(original >> 24))) continue;
+            !m_current.selection.contains(x + i, y) || (keepAlpha && !(original >> 24))) continue;
         const Pixel warped = sample(image, bounds, x + i - off.x, y - off.y);
         if (warped >> 24) {
             out[i] = keepAlpha ? (original & 0xff000000u) | (warped & 0xffffffu) : warped;

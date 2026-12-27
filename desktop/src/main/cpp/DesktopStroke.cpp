@@ -450,7 +450,7 @@ bool DesktopRaster::endStroke()
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
             const int at = y * m_current.width + x;
-            if (!gradient() && !m_coverage[at]) continue;
+            if ((!gradient() && !m_coverage[at]) || !m_current.selection.contains(x, y)) continue;
             const Pixel prev = image->pixel(x, y);
             const Pixel next = gradient() ? gradientPixel(prev, x, y) : strokePixel(prev, at);
             if (prev != next) image->setPixel(x, y, next);
@@ -478,6 +478,7 @@ bool DesktopRaster::fill(int x, int y, Pixel color)
 {
     const auto rect = editBounds();
     if (!editable() || x < rect.x || y < rect.y || x >= rect.x + rect.w || y >= rect.y + rect.h) return false;
+    if (!m_current.selection.contains(x, y)) return false;
     const auto &base = m_current.layers[m_current.active].target();
     const Pixel old = base->pixel(x, y);
     const Pixel replacement = paintOver(old, color, color >> 24);
@@ -489,6 +490,7 @@ bool DesktopRaster::fill(int x, int y, Pixel color)
     static_assert(MaxSide <= UINT16_MAX);
     std::vector<Run> pending;
     const auto matches = [&](int column, int row) {
+        if (!m_current.selection.contains(column, row)) return false;
         const auto target = image->pixel(column, row);
         return target == old || !((target | old) >> 24);
     };

@@ -154,6 +154,18 @@ internal fun WorkspaceMenu(
                     stringResource(section), onClick = { group = null },
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(16.dp)) },
                 )
+                if (section == Res.string.selection_menu) {
+                    for (tool in StudioTool.entries.filter { it.selects }) {
+                        RevoDropdownMenuItem(
+                            text = stringResource(tool.title), enabled = !state.busy,
+                            leadingIcon = { Icon(tool.icon, null, Modifier.size(16.dp)) },
+                            trailingIcon = {
+                                Text(state.shortcuts.primary(tool), color = RevoTheme.colors.subText, fontSize = 11.sp)
+                            },
+                            onClick = { open = false; state.tool = tool },
+                        )
+                    }
+                }
                 for (command in commandGroups.getValue(section)) {
                     RevoDropdownMenuItem(
                         text = stringResource(command.title), enabled = state.available(command),

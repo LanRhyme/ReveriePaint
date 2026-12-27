@@ -38,6 +38,8 @@ internal val StudioTool.icon: ImageVector
         StudioTool.Rectangle -> vectorResource(Res.drawable.ic_rect)
         StudioTool.Ellipse -> vectorResource(Res.drawable.ic_ellipse)
         StudioTool.Select -> vectorResource(Res.drawable.ic_select_rect)
+        StudioTool.SelectEllipse -> vectorResource(Res.drawable.ic_select_ellipse)
+        StudioTool.Lasso -> vectorResource(Res.drawable.ic_lasso)
         StudioTool.Move -> Icons.Rounded.OpenWith
         StudioTool.Hand -> vectorResource(Res.drawable.ic_hand)
         StudioTool.Liquify -> vectorResource(Res.drawable.ic_liquify)

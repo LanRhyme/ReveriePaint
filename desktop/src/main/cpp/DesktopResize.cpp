@@ -182,7 +182,7 @@ void DesktopRaster::commitResize(Document next)
 
 bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 {
-    if (painting() || !validDimensions(width, height, m_current.planeCount())) return false;
+    if (painting() || m_current.selection.shape || !validDimensions(width, height, m_current.planeCount())) return false;
     if (m_current.width == width && m_current.height == height) return true;
     auto next = m_current;
     next.width = width;
@@ -215,7 +215,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY)
 {
     // Require overlap before performing any arithmetic on untrusted offsets.
-    if (painting() || !validDimensions(width, height, m_current.planeCount()) ||
+    if (painting() || m_current.selection.shape || !validDimensions(width, height, m_current.planeCount()) ||
         offsetX <= -m_current.width || offsetX >= width || offsetY <= -m_current.height || offsetY >= height) {
         return false;
     }

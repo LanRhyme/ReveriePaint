@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.studio.home.StudioAppearance
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
@@ -32,6 +33,8 @@ enum class StudioTool(
     Rectangle("tool_rectangle", Res.string.tool_rectangle, "R"),
     Ellipse("tool_ellipse", Res.string.tool_ellipse, "O"),
     Select("tool_select_rect", Res.string.tool_select, "S"),
+    SelectEllipse("tool_select_ellipse", Res.string.tool_select_ellipse),
+    Lasso("tool_lasso", Res.string.tool_lasso, "Shift+L"),
     Move("tool_move", Res.string.tool_move, "V"),
     Liquify("tool_liquify", Res.string.tool_liquify, "W"),
     Hand("tool_pan", Res.string.tool_hand, "H"),
@@ -39,6 +42,7 @@ enum class StudioTool(
 
     override val defaults = keys.toList()
     val gradient get() = this == LinearGradient || this == RadialGradient
+    val selects get() = this == Select || this == SelectEllipse || this == Lasso
 }
 
 enum class BrushTip(val title: StringResource, val diameter: Float) {
@@ -163,6 +167,7 @@ data class StudioDocument(
     val selection: CanvasArea? = null,
 ) {
     val current get() = layers.getOrNull(active)
+    val shapedSelection get() = selection != null && selection.shape != SelectionShape.Rectangle
     val editable get() = current?.node?.let { it.paint && (!it.maskSelected || it.maskEnabled == true) } == true &&
         canEdit(active)
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
@@ -334,7 +339,10 @@ class StudioState {
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> document.canUndo
         Command.Redo -> document.canRedo
-        Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
+        Command.Transform, Command.FlipLayerH, Command.FlipLayerV ->
+            !document.shapedSelection && document.editable && document.current?.targetAlphaLocked == false
+        Command.ResizeImage, Command.ResizeCanvas -> document.width > 0 && !document.shapedSelection
+        Command.Clear, Command.Cut ->
             document.editable && document.current?.targetAlphaLocked == false
         Command.Filters -> document.editable && document.current?.node?.maskSelected == false
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable

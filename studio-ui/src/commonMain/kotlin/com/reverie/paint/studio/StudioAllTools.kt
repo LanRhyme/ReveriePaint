@@ -27,14 +27,14 @@ import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
 
 internal val compactTools = listOf(
-    StudioTool.Brush, StudioTool.Eraser, StudioTool.Picker, StudioTool.Fill, StudioTool.Select,
+    StudioTool.Brush, StudioTool.Eraser, StudioTool.Picker, StudioTool.Fill, StudioTool.Lasso,
 )
 
 private val StudioTool.group get() = when (this) {
     StudioTool.Brush, StudioTool.Eraser -> ToolGroup.BRUSH
     StudioTool.Fill, StudioTool.LinearGradient, StudioTool.RadialGradient -> ToolGroup.FILL
     StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse -> ToolGroup.SHAPES
-    StudioTool.Select, StudioTool.Move -> ToolGroup.SELECTION
+    StudioTool.Select, StudioTool.SelectEllipse, StudioTool.Lasso, StudioTool.Move -> ToolGroup.SELECTION
     StudioTool.Hand -> ToolGroup.VIEW
     StudioTool.Picker, StudioTool.Liquify -> ToolGroup.OTHER
 }

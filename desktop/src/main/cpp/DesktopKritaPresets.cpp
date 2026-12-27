@@ -298,7 +298,16 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     auto stroke = std::make_shared<PresetStroke>();
     const auto bounds = editBounds();
     KisSelectionSP selection = new KisSelection();
-    selection->pixelSelection()->select(QRect(bounds.x, bounds.y, bounds.w, bounds.h));
+    if (m_current.selection.shape) {
+        quint8 row[MaxSide];
+        auto pixels = selection->pixelSelection();
+        for (int y = bounds.y; y < bounds.y + bounds.h; ++y) {
+            for (int dx = 0; dx < bounds.w; ++dx) {
+                row[dx] = m_current.selection.contains(bounds.x + dx, y) ? 255 : 0;
+            }
+            pixels->writeBytes(row, bounds.x, y, bounds.w, 1);
+        }
+    } else selection->pixelSelection()->select(QRect(bounds.x, bounds.y, bounds.w, bounds.h));
     selection->updateProjection();
     auto finalOp = op.isEmpty() ? QStringLiteral("normal") : op;
     if (m_pigmentMixing && finalOp == QStringLiteral("normal")) {

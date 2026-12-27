@@ -225,7 +225,7 @@ struct DesktopRaster::Transform {
 
 bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &t, uint8_t *out) const
 {
-    if (!editable() || alphaLocked() || !t.valid()) return false;
+    if (!editable() || alphaLocked() || m_current.selection.shape || !t.valid()) return false;
     const Transform plan(editBounds(), m_current.width, m_current.height, t);
     const auto &image = *m_current.layers[m_current.active].target();
     return renderPreviewRow(area, w, h, y, out, [&](Pixel before, int col, int row) {
@@ -235,10 +235,11 @@ bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int
 
 bool DesktopRaster::applyTransform(const LayerTransform &t)
 {
-    if (!editable() || alphaLocked() || !t.valid()) return false;
+    if (!editable() || alphaLocked() || m_current.selection.shape || !t.valid()) return false;
     const Transform plan(editBounds(), m_current.width, m_current.height, t);
     if (plan.identity) return true;
-    const auto from = plan.source, to = plan.target;
+    const auto from = plan.source;
+    const SelectionRegion to = plan.target;
     if (dirtyRectEmpty(to)) return false;
     const auto &image = *m_current.layers[m_current.active].target();
     std::shared_ptr<Raster> output;

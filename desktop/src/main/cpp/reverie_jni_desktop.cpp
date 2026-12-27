@@ -130,7 +130,8 @@ std::shared_ptr<Raster> importArgb(JNIEnv *env, jintArray pixels, int width, int
     return image;
 }
 
-jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect rect, bool mask = false)
+jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect rect, bool mask = false,
+                    bool clipSelection = false)
 {
     const auto &doc = g_core.document();
     if (g_core.painting() || index < 0 || index >= int(doc.layers.size()) ||
@@ -140,6 +141,11 @@ jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect
     Pixel row[MaxSide];
     for (int y = 0; y < rect.h; ++y) {
         plane->readRow(rect.y + y, row);
+        if (clipSelection && doc.selection.shape) {
+            for (int x = rect.x; x < rect.x + rect.w; ++x) {
+                if (!doc.selection.contains(x, rect.y + y)) row[x] = 0;
+            }
+        }
         env->SetIntArrayRegion(pixels, y * rect.w, rect.w, reinterpret_cast<const jint *>(row + rect.x));
         if (env->ExceptionCheck()) return JNI_FALSE;
     }
@@ -539,6 +545,34 @@ JNIEXPORT jboolean BRIDGE(setSelection)(JNIEnv *, jobject, jint x, jint y, jint 
     return g_core.setSelection(x, y, width, height);
 }
 
+JNIEXPORT jboolean BRIDGE(selectEllipse)(JNIEnv *, jobject, jint x, jint y, jint width, jint height)
+{
+    return edit([&] { return g_core.selectEllipse(x, y, width, height); });
+}
+
+JNIEXPORT jboolean BRIDGE(selectLasso)(JNIEnv *env, jobject, jintArray xy)
+{
+    return edit([&] {
+        const int size = xy ? env->GetArrayLength(xy) : 0;
+        if (size < 6 || size % 2 || size > MaxLassoPoints * 2) return false;
+        std::vector<int32_t> points(size);
+        env->GetIntArrayRegion(xy, 0, size, reinterpret_cast<jint *>(points.data()));
+        return !env->ExceptionCheck() && g_core.selectLasso(std::move(points));
+    });
+}
+
+JNIEXPORT jintArray BRIDGE(selectionOutline)(JNIEnv *env, jobject)
+{
+    const auto &shape = g_core.document().selection.shape;
+    if (!shape) return nullptr;
+    const auto &xy = shape->outline;
+    auto result = env->NewIntArray(jsize(xy.size()));
+    if (result && !xy.empty()) {
+        env->SetIntArrayRegion(result, 0, jsize(xy.size()), reinterpret_cast<const jint *>(xy.data()));
+    }
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
 JNIEXPORT jboolean BRIDGE(deselect)(JNIEnv *, jobject)
 {
     return g_core.deselect();
@@ -553,7 +587,7 @@ JNIEXPORT jboolean BRIDGE(copySelection)(JNIEnv *env, jobject, jintArray pixels)
 {
     const auto &doc = g_core.document();
     return exportArgb(env, pixels, doc.active, g_core.editBounds(),
-                      doc.active >= 0 && doc.layers[doc.active].maskSelected);
+                      doc.active >= 0 && doc.layers[doc.active].maskSelected, true);
 }
 
 JNIEXPORT jboolean BRIDGE(pasteSelection)(JNIEnv *env, jobject, jint x, jint y, jint w, jint h, jintArray pixels)

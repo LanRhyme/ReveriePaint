@@ -13,11 +13,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-data class CanvasArea(val x: Int, val y: Int, val width: Int, val height: Int) {
+data class CanvasArea(
+    val x: Int, val y: Int, val width: Int, val height: Int, val shape: SelectionShape = SelectionShape.Rectangle,
+) {
     fun valid(maxWidth: Int = 8192, maxHeight: Int = 8192) =
         width in 1..maxWidth && height in 1..maxHeight && x in 0..maxWidth - width &&
             y in 0..maxHeight - height && width.toLong() * height <= 16_777_216L

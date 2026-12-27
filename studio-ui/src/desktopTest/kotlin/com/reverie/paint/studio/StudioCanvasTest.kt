@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.CursorPreferences
 import kotlin.test.*
@@ -95,6 +96,34 @@ class StudioCanvasTest {
             assertTrue(outside(48_000_000L) < 1f)
             state.tool = StudioTool.Brush
             assertEquals(1f, outside(64_000_000L))
+        }
+    }
+
+    @Test fun lassoAndEllipseMaskFollowTheOutlineRatherThanTheBoundingBox() {
+        state.appearance.speed = UiAnimationSpeed.OFF
+        state.tool = StudioTool.SelectEllipse
+        val area = CanvasArea(432, 240, 160, 160, SelectionShape.Ellipse)
+        state.selectionPreview = area
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            scene.render(0L).close()
+            state.viewport.reset(actual = true)
+            fun verify(time: Long, selectedX: Int, gapX: Int) {
+                Snapshot.sendApplyNotifications()
+                scene.render(time).use { frame ->
+                    val pixels = frame.toComposeImageBitmap().toPixelMap()
+                    assertEquals(Color.White, pixels[selectedX, 320])
+                    assertTrue(pixels[gapX, 416].red < 1f)
+                }
+            }
+            verify(16_000_000L, 450, 516)
+            state.tool = StudioTool.Lasso
+            val triangle = SelectionShape.Lasso(listOf(0, 0, 160, 0, 0, 160))
+            state.selectionPreview = area.copy(shape = triangle)
+            verify(32_000_000L, 420, 490)
+            state.viewport.mirror()
+            verify(48_000_000L, 480, 410)
         }
     }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerBlend
@@ -20,7 +21,9 @@ data class LayerInfo(
     val node: LayerNode = LayerNode(),
 )
 
-data class SelectionRect(val x: Int, val y: Int, val width: Int, val height: Int)
+data class SelectionRect(
+    val x: Int, val y: Int, val width: Int, val height: Int, val shape: SelectionShape = SelectionShape.Rectangle,
+)
 
 /** Layers are bottom-first. A revision identifies a committed edit, including after undo/redo. */
 data class DocumentInfo(
@@ -175,7 +178,13 @@ object ReverieCoreBridge {
     fun info(): DocumentInfo {
         val data = metadata()
         val selection = if (data[8] > 0) {
-            SelectionRect(data[6].toInt(), data[7].toInt(), data[8].toInt(), data[9].toInt())
+            val xy = selectionOutline()
+            val shape = when {
+                xy == null -> SelectionShape.Rectangle
+                xy.isEmpty() -> SelectionShape.Ellipse
+                else -> SelectionShape.Lasso(xy.asList())
+            }
+            SelectionRect(data[6].toInt(), data[7].toInt(), data[8].toInt(), data[9].toInt(), shape)
         } else null
         val layers = List((data.size - 10) / 3) { index ->
             val flags = data[11 + index * 3].toInt()
@@ -311,12 +320,17 @@ object ReverieCoreBridge {
 
     /** A selection clips painting, fill, clear, filters and flips across layer switches. */
     external fun setSelection(x: Int, y: Int, width: Int, height: Int): Boolean
+    external fun selectEllipse(x: Int, y: Int, width: Int, height: Int): Boolean
+    external fun selectLasso(xy: IntArray): Boolean
+
+    /** Null for rectangles, empty for ellipses, otherwise relative XY pairs for the current lasso. */
+    private external fun selectionOutline(): IntArray?
     external fun deselect(): Boolean
 
     /** Move selected pixels on the active layer. The destination must fit inside the canvas. */
     external fun moveSelection(dx: Int, dy: Int): Boolean
 
-    /** Straight ARGB for the selected rectangle or the entire active layer when no selection exists. */
+    /** Straight ARGB within the selection bounds. Pixels outside the selected shape are transparent. */
     external fun copySelection(argb: IntArray): Boolean
 
     /** Paste over the active layer and select the intersection of the pasted image and the canvas. */

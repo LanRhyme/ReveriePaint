@@ -67,6 +67,7 @@ bool DesktopRaster::applyTone(const ToneTable &tone)
             const int end = std::min(rect.x + rect.w, x + Raster::Side - x % Raster::Side);
             if (const auto *span = image.span(x, y)) {
                 for (int col = x; col < end; ++col) {
+                    if (!m_current.selection.contains(col, y)) continue;
                     const auto before = span[col - x];
                     const auto after = adjust(before, tone, locked);
                     if (before == after) continue;
@@ -84,10 +85,9 @@ bool DesktopRaster::applyTone(const ToneTable &tone)
 bool DesktopRaster::renderTonePreviewRow(LayerArea &area, int width, int height, int y, const ToneTable &tone, uint8_t *out) const
 {
     if (!editable() || !tone.valid()) return false;
-    const auto rect = editBounds();
     const bool locked = alphaLocked();
     return renderPreviewRow(area, width, height, y, out, [&](Pixel src, int col, int row) {
-        if (col < rect.x || col >= rect.x + rect.w || row < rect.y || row >= rect.y + rect.h) return src;
+        if (!m_current.selection.contains(col, row)) return src;
         return adjust(src, tone, locked);
     });
 }

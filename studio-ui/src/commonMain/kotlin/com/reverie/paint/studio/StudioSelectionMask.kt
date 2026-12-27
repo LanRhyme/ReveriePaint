@@ -4,11 +4,13 @@ package com.reverie.paint.studio
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
 
 /** Selection mask palette and opacity mapping shared with Android's cached bitmap shader. */
@@ -29,7 +31,7 @@ internal fun rememberSelectionMask(state: StudioState): SelectionMask? {
     val selected by remember(state) {
         derivedStateOf { state.selectionPreview != null || state.document.selection != null }
     }
-    if (state.tool != StudioTool.Select || !selected) return null
+    if (!state.tool.selects || !selected) return null
     val speed = state.appearance.speed
     val phase = if (speed == UiAnimationSpeed.OFF) null else {
         rememberInfiniteTransition(label = "selection").animateFloat(
@@ -42,6 +44,32 @@ internal fun rememberSelectionMask(state: StudioState): SelectionMask? {
     return remember(period, phase) { SelectionMask(period, phase) }
 }
 
+/** One shared contour for the dashed boundary and inverse mask. Panning only changes the canvas transform. */
+internal class SelectionPath {
+    private val path = Path()
+    private var last: CanvasArea? = null
+
+    fun update(area: CanvasArea): Path {
+        if (last === area) return path
+        last = area
+        path.reset()
+        path.fillType = PathFillType.EvenOdd
+        val x = area.x.toFloat()
+        val y = area.y.toFloat()
+        when (val shape = area.shape) {
+            SelectionShape.Rectangle -> path.addRect(Rect(x, y, x + area.width, y + area.height))
+            SelectionShape.Ellipse -> path.addOval(Rect(x, y, x + area.width, y + area.height))
+            is SelectionShape.Lasso -> {
+                val xy = shape.xy
+                if (xy.size >= 2) path.moveTo(x + xy[0], y + xy[1])
+                for (i in 2 until xy.lastIndex step 2) path.lineTo(x + xy[i], y + xy[i + 1])
+                if (xy.size >= 6) path.close()
+            }
+        }
+        return path
+    }
+}
+
 internal class SelectionMask(private val period: Float, private val phase: State<Float>?) {
     private val stripes = Brush.linearGradient(
         0f to Color(SelectionStripe.DARK), .5f to Color(SelectionStripe.DARK),
@@ -49,7 +77,7 @@ internal class SelectionMask(private val period: Float, private val phase: State
         end = Offset(period / 2f, -period / 2f), tileMode = TileMode.Repeated,
     )
 
-    fun draw(scope: DrawScope, state: StudioState, selected: Offset, extent: Size) = with(scope) {
+    fun draw(scope: DrawScope, state: StudioState, path: Path) = with(scope) {
         val viewport = state.viewport
         val view = viewport.view
         val scale = viewport.scale
@@ -60,7 +88,7 @@ internal class SelectionMask(private val period: Float, private val phase: State
         val alpha = SelectionStripe.alpha(state.appearance.selectionMaskOpacity) / 255f
         // Clip in document coordinates, then undo the viewport for screen-fixed stripe spacing.
         clipRect(0f, 0f, width, height) {
-            clipRect(selected.x, selected.y, selected.x + extent.width, selected.y + extent.height, ClipOp.Difference) {
+            clipPath(path, ClipOp.Difference) {
                 withTransform({
                     translate(width / 2f, height / 2f)
                     scale(

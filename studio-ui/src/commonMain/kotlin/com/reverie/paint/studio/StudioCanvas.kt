@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.*
@@ -71,6 +70,7 @@ fun StudioCanvas(
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
     val selectionMask = rememberSelectionMask(state)
+    val selectionPath = remember { SelectionPath() }
     val options = state.appearance.cursor
     val drawing = !hand && state.tool in brushTools && !state.busy
     val cursor = when {
@@ -124,13 +124,12 @@ fun StudioCanvas(
             }
             val selection = state.selectionPreview ?: state.document.selection
             if (selection != null) {
-                val corner = Offset(selection.x.toFloat(), selection.y.toFloat())
-                val extent = Size(selection.width.toFloat(), selection.height.toFloat())
-                selectionMask?.draw(this, state, corner, extent)
+                val path = selectionPath.update(selection)
+                selectionMask?.draw(this, state, path)
                 val stroke = 1.dp.toPx() / scale
-                drawRect(Color.White, corner, extent, style = Stroke(stroke * 1.5f))
+                drawPath(path, Color.White, style = Stroke(stroke * 1.5f))
                 val dash = PathEffect.dashPathEffect(floatArrayOf(5 * stroke, 4 * stroke))
-                drawRect(Color.Black, corner, extent, style = Stroke(stroke, pathEffect = dash))
+                drawPath(path, Color.Black, style = Stroke(stroke, pathEffect = dash))
             }
         }
         if (drawing) drawBrushCursor(state, brushCursor, options, scale)

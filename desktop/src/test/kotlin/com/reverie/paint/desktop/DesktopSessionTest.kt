@@ -19,6 +19,7 @@ import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
@@ -1388,6 +1389,55 @@ class DesktopSessionTest {
         }
         assertEquals(0, pixel(40, 500))
         assertEquals(0, pixel(800, 500))
+    }
+
+    @Test
+    fun shapeSelectionDragsClipPixelsAndCancelOrReplaceWithoutLeavingStaleTools() {
+        event { session.create(64, 32, transparent = true) }
+        waitForIo()
+        edit {
+            down(5f, 4f, 1f, StudioTool.SelectEllipse)
+            move(25f, 24f, 1f)
+            up()
+        }
+        val ellipse = CanvasArea(5, 4, 20, 20, SelectionShape.Ellipse)
+        assertEquals(ellipse, state.document.selection)
+        edit {
+            state.color = Color.Red
+            down(14f, 15f, 1f, StudioTool.Fill)
+        }
+        assertEquals(Color.Red.toArgb(), pixel(14, 15))
+        assertEquals(0, pixel(5, 4))
+        edit {
+            down(6f, 3f, 1f, StudioTool.Lasso)
+            move(20f, 3f, 1f)
+            move(20f, 16f, 1f)
+            cancel()
+        }
+        assertNull(state.selectionPreview)
+        assertEquals(ellipse, state.document.selection)
+        edit {
+            down(6f, 3f, 1f, StudioTool.Lasso)
+            move(20f, 3f, 1f)
+            move(20f, 16f, 1f)
+            up()
+        }
+        val lasso = CanvasArea(6, 3, 14, 13, SelectionShape.Lasso(listOf(0, 0, 14, 0, 14, 13)))
+        assertEquals(lasso, state.document.selection)
+        event { controller.execute(Command.Transform) }
+        assertNull(controller.modal)
+        assertEquals(lasso, state.document.selection)
+        edit { command(Command.Clear) }
+        assertEquals(0, pixel(17, 9))
+        assertEquals(Color.Red.toArgb(), pixel(14, 15))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(17, 9))
+        assertEquals(lasso, state.document.selection)
+        event { session.create(64, 32, transparent = true) }
+        waitForIo()
+        assertNull(state.document.selection)
+        assertNull(state.selectionPreview)
+        assertTrue(state.available(Command.Transform))
     }
 
     @Test

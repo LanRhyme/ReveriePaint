@@ -1635,8 +1635,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
         }
         Tool.ENCLOSE_FILL -> {
             val lastPt = lassoPoints.lastOrNull()
-            val minMove = 3f
-            if (lastPt == null || hypot(docPos.x - lastPt.x, docPos.y - lastPt.y) >= minMove) {
+            if (lastPt == null || SelectionShape.shouldSample(docPos.x, docPos.y, lastPt.x, lastPt.y)) {
                 lassoPoints.add(docPos)
             }
             val now = System.nanoTime()
@@ -1649,8 +1648,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
             if (justFinishedLassoInDown) return
             val subMode = v.lassoSubMode
             val lastPt = lassoPoints.lastOrNull()
-            val minMove = 3f
-            if (lastPt == null || hypot(docPos.x - lastPt.x, docPos.y - lastPt.y) >= minMove) {
+            if (lastPt == null || SelectionShape.shouldSample(docPos.x, docPos.y, lastPt.x, lastPt.y)) {
                 lassoPoints.add(docPos)
             }
             val now = System.nanoTime()

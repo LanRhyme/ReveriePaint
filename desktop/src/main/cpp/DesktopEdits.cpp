@@ -139,7 +139,7 @@ bool DesktopRaster::mergeDown(int index)
 
 bool DesktopRaster::flipLayer(bool horizontal)
 {
-    if (!editable() || alphaLocked()) return false;
+    if (!editable() || alphaLocked() || m_current.selection.shape) return false;
     const auto &image = *m_current.layers[m_current.active].target();
     auto out = std::make_shared<Raster>(image);
     const auto rect = editBounds();
@@ -163,6 +163,7 @@ bool DesktopRaster::filterLayer(int filter)
     const auto rect = editBounds();
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
+            if (!m_current.selection.contains(x, y)) continue;
             const auto original = image.pixel(x, y);
             Pixel result;
             if (filter == Blur) {

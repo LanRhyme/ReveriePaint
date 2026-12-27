@@ -2,14 +2,15 @@
 #include "DesktopRaster.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace reverie::desktop {
 namespace {
-void clearRect(Raster &image, DirtyRect rect)
+void clearRect(Raster &image, const SelectionRegion &rect)
 {
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            if (image.pixel(x, y)) image.setPixel(x, y, 0);
+            if (rect.contains(x, y) && image.pixel(x, y)) image.setPixel(x, y, 0);
         }
     }
 }
@@ -29,6 +30,77 @@ bool DesktopRaster::setSelection(int x, int y, int width, int height)
     return true;
 }
 
+bool DesktopRaster::selectEllipse(int x, int y, int width, int height)
+{
+    if (painting() || x < 0 || y < 0 || width < 1 || height < 1 ||
+        x > m_current.width - width || y > m_current.height - height) return false;
+    SelectionRegion region(x, y, width, height);
+    auto shape = std::make_shared<SelectionShape>();
+    shape->bits.resize((width * height + 63) / 64);
+    // Pixel-center inclusion. The same integer mask drives both the standalone and Krita painters.
+    const int64_t ww = width * width, hh = height * height;
+    for (int row = 0; row < height; ++row) {
+        const int64_t dy = 2 * row + 1 - height;
+        const auto limit = ww * (hh - dy * dy);
+        for (int col = 0; col < width; ++col) {
+            const int64_t dx = 2 * col + 1 - width;
+            if (dx * dx * hh <= limit) shape->include(row * width + col);
+        }
+    }
+    region.shape = std::move(shape);
+    m_current.selection = std::move(region);
+    return true;
+}
+
+bool DesktopRaster::selectLasso(std::vector<int32_t> points)
+{
+    if (painting() || points.size() < 6 || points.size() % 2 || points.size() > MaxLassoPoints * 2) return false;
+    int left = m_current.width, top = m_current.height, right = 0, bottom = 0;
+    const int size = int(points.size());
+    for (int i = 0; i < size; i += 2) {
+        const int x = points[i], y = points[i + 1];
+        if (x < 0 || y < 0 || x > m_current.width || y > m_current.height) return false;
+        left = std::min(left, x);
+        right = std::max(right, x);
+        top = std::min(top, y);
+        bottom = std::max(bottom, y);
+    }
+    SelectionRegion region(left, top, right - left, bottom - top);
+    if (dirtyRectEmpty(region)) return false;
+    for (int i = 0; i < size; i += 2) {
+        points[i] -= left;
+        points[i + 1] -= top;
+    }
+    auto shape = std::make_shared<SelectionShape>();
+    shape->bits.resize((region.w * region.h + 63) / 64);
+    // Even-odd fill matches Android's QPainter::drawPolygon. For each pixel row, compute the
+    // first covered column after every crossing at y + .5. Pairing handles concave paths and loops.
+    std::vector<int> edges;
+    edges.reserve(size / 2);
+    bool covered = false;
+    for (int row = 0; row < region.h; ++row) {
+        edges.clear();
+        for (int i = 0, j = size - 2; i < size; j = i, i += 2) {
+            const int y0 = points[j + 1], y1 = points[i + 1];
+            if ((row < y0) == (row < y1)) continue;
+            const double x = points[j] + (row + .5 - y0) * (points[i] - points[j]) / (y1 - y0);
+            edges.push_back(int(std::ceil(x - .5)));
+        }
+        std::sort(edges.begin(), edges.end());
+        for (size_t i = 1; i < edges.size(); i += 2) {
+            for (int col = edges[i - 1]; col < edges[i]; ++col) {
+                shape->include(row * region.w + col);
+                covered = true;
+            }
+        }
+    }
+    if (!covered) return false;
+    shape->outline = std::move(points);
+    region.shape = std::move(shape);
+    m_current.selection = std::move(region);
+    return true;
+}
+
 bool DesktopRaster::deselect()
 {
     if (painting() || m_current.layers.empty()) return false;
@@ -40,15 +112,18 @@ bool DesktopRaster::clearLayer()
 {
     if (!editable() || alphaLocked()) return false;
     const auto &layer = m_current.layers[m_current.active];
-    const auto rect = editBounds();
-    if (rect.w == m_current.width && rect.h == m_current.height) {
+    const auto &rect = m_current.selection;
+    if (dirtyRectEmpty(rect) || (!rect.shape && rect.w == m_current.width && rect.h == m_current.height)) {
         if (layer.maskSelected) return changeMask(m_current.active, NodeAction::ClearMask, 0);
         commitLayer(std::make_shared<Raster>(m_current.width, m_current.height));
     } else {
         auto out = std::make_shared<Raster>(*layer.target());
         if (layer.maskSelected) {
             for (int y = rect.y; y < rect.y + rect.h; ++y) {
-                out->fillSpan(rect.x, rect.x + rect.w, y, 0xffffffffu);
+                if (!rect.shape) out->fillSpan(rect.x, rect.x + rect.w, y, 0xffffffffu);
+                else for (int x = rect.x; x < rect.x + rect.w; ++x) {
+                    if (rect.contains(x, y)) out->setPixel(x, y, 0xffffffffu);
+                }
             }
         } else {
             clearRect(*out, rect);
@@ -71,13 +146,16 @@ bool DesktopRaster::moveSelection(int dx, int dy)
     clearRect(*out, rect);
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
+            if (!rect.contains(x, y)) continue;
             const auto src = source.pixel(x, y);
             if (!(src >> 24)) continue;
             const auto dst = out->pixel(x + dx, y + dy);
             out->setPixel(x + dx, y + dy, over(dst, src, src >> 24));
         }
     }
-    const DirtyRect moved{rect.x + dx, rect.y + dy, rect.w, rect.h};
+    auto moved = rect;
+    moved.x += dx;
+    moved.y += dy;
     commitLayer(std::move(out), &moved);
     return true;
 }
@@ -94,6 +172,7 @@ bool DesktopRaster::pasteSelection(int x, int y, const Raster &source)
     auto out = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
     for (int row = top; row < bottom; ++row) {
         for (int col = left; col < right; ++col) {
+            if (m_current.selection.shape && !m_current.selection.contains(col, row)) continue;
             const auto src = source.pixel(col - x, row - y);
             if (!(src >> 24)) continue;
             const auto dst = out->pixel(col, row);
@@ -101,8 +180,8 @@ bool DesktopRaster::pasteSelection(int x, int y, const Raster &source)
             if (color != dst) out->setPixel(col, row, color);
         }
     }
-    const DirtyRect pasted{left, top, right - left, bottom - top};
-    commitLayer(std::move(out), &pasted);
+    const SelectionRegion pasted{left, top, right - left, bottom - top};
+    commitLayer(std::move(out), m_current.selection.shape ? nullptr : &pasted);
     return true;
 }
 } // namespace reverie::desktop

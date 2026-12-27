@@ -1,0 +1,4 @@
+<resources>
+    <string name="tool_select_ellipse">橢圓選擇</string>
+    <string name="tool_lasso">套索選擇</string>
+</resources>

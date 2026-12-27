@@ -48,11 +48,10 @@ bool DesktopRaster::renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int
 {
     if (width < 1 || height < 1 || width > MaxThumbnailSide || height > MaxThumbnailSide) return false;
     if (!y && !preparePixelFilter(plan, index, width, height)) return false;
-    const auto rect = editBounds();
     const bool locked = alphaLocked();
     const Adjustment filter(plan.config.argument);
     return renderPreviewRow(area, width, height, y, out, [&](Pixel src, int x, int row) {
-        if (plan.original || x < rect.x || x >= rect.x + rect.w || row < rect.y || row >= rect.y + rect.h) return src;
+        if (plan.original || !m_current.selection.contains(x, row)) return src;
         const int sx = (2 * x + 1) * width / (2 * m_current.width);
         const int sy = (2 * row + 1) * height / (2 * m_current.height);
         return adjusted(plan, filter, src, x, row, sy * width + sx, locked);
@@ -75,6 +74,7 @@ bool DesktopRaster::applyPixelFilter(int index, Pixel value, const Mapping &mapp
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         image.readRow(y, row);
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
+            if (!m_current.selection.contains(x, y)) continue;
             const Pixel after = adjusted(plan, filter, row[x], x, y, y * m_current.width + x, locked);
             if (after == row[x]) continue;
             if (!output) output = std::make_shared<Raster>(image);

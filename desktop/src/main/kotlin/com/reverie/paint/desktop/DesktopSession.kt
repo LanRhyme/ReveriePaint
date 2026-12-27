@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
@@ -225,7 +226,7 @@ internal class DesktopSession(
     private fun snapshot(info: DocumentInfo, reset: Boolean, stroke: Boolean) = StudioDocument(
         info.width, info.height, layers.read(info, reset, stroke),
         info.active, info.canUndo, info.canRedo, info.revision != savedRevision,
-        info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height) },
+        info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height, it.shape) },
     )
 
     private fun choosePreset(filename: String) {
@@ -706,7 +707,7 @@ internal class DesktopSession(
             }
             return
         }
-        if (tool == StudioTool.Select || tool == StudioTool.Move) {
+        if (tool.selects || tool == StudioTool.Move) {
             if (tool == StudioTool.Move && doc.selection == null) {
                 error = SessionError(Res.string.selection_required)
                 return
@@ -715,7 +716,7 @@ internal class DesktopSession(
                 error = SessionError(Res.string.engine_rejected)
                 return
             }
-            val drag = SelectionDrag(doc, x, y, moving = tool == StudioTool.Move)
+            val drag = SelectionDrag(doc, x, y, moving = tool == StudioTool.Move, tool = tool)
             selection = drag
             state.selectionPreview = drag.preview(x, y)
             return
@@ -816,12 +817,22 @@ internal class DesktopSession(
         if (drag != null) {
             selection = null
             val area = state.selectionPreview
-            val original = state.document.selection
+            val original = drag.document.selection
             state.selectionPreview = null
-            if (!cancel && area != null) {
-                edit {
-                    if (drag.moving && original != null) Core.moveSelection(area.x - original.x, area.y - original.y)
-                    else Core.setSelection(area.x, area.y, area.width, area.height)
+            if (cancel || area == null) return
+            if (drag.overflow) {
+                error = SessionError(Res.string.engine_rejected)
+                return
+            }
+            val shape = area.shape
+            if (shape is SelectionShape.Lasso && shape.xy.size < 6) return
+            edit {
+                when {
+                    workerDocument != drag.document -> false
+                    drag.moving && original != null -> Core.moveSelection(area.x - original.x, area.y - original.y)
+                    shape is SelectionShape.Lasso -> Core.selectLasso(shape.xy.toIntArray())
+                    shape == SelectionShape.Ellipse -> Core.selectEllipse(area.x, area.y, area.width, area.height)
+                    else -> Core.setSelection(area.x, area.y, area.width, area.height)
                 }
             }
             return

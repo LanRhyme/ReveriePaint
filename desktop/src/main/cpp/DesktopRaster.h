@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "DirtyRectList.h"
+#include "DesktopSelection.h"
 #include "PixelAlpha.h"
 #include <array>
 #include <cstdint>
@@ -147,7 +147,7 @@ struct Document {
     std::vector<Layer> layers;
     int active = -1;
     int64_t revision = 0;
-    DirtyRect selection; // Empty means the entire canvas is editable.
+    SelectionRegion selection; // Empty means the entire canvas is editable.
     bool hasGroups = false;
     bool hasClips = false;
     bool hasAdjustments = false;
@@ -255,6 +255,8 @@ public:
     bool resizeCanvas(int width, int height, int offsetX, int offsetY);
     DirtyRect editBounds() const;
     bool setSelection(int x, int y, int width, int height);
+    bool selectEllipse(int x, int y, int width, int height);
+    bool selectLasso(std::vector<int32_t> points);
     bool deselect();
     bool moveSelection(int dx, int dy);
     bool pasteSelection(int x, int y, const Raster &source);
@@ -386,7 +388,7 @@ private:
     }
     void markFull();
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
-    void commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection = nullptr);
+    void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
     void commitResize(Document next);
     void refresh(const FrameView &view = {});
     void compositeLayer(int index, int left, int right, int y, Pixel *out);

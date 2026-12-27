@@ -213,8 +213,14 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     for (const auto &layer : m_current.layers) {
         cost += sizeof(Layer) + layer.name.size() * sizeof(char16_t);
     }
+    if (restoreSelection && m_current.selection.shape) {
+        const auto &shape = *m_current.selection.shape;
+        cost += shape.bits.size() * sizeof(uint64_t) + shape.outline.size() * sizeof(int32_t);
+    }
     // Allocate the history slot first. Moving the existing document then cannot fail.
     m_undo.emplace_back();
+    // Ordinary steps always inherit the current selection on undo and redo.
+    if (!restoreSelection) m_current.selection = {};
     m_undo.back() = {std::move(m_current), cost, restoreSelection};
     m_undoBytes += cost;
     next.revision = m_nextRevision++;
@@ -230,7 +236,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     if (!painting()) markFull();
 }
 
-void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection)
+void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection)
 {
     const size_t bytes = image->changeCost(*m_current.layers[m_current.active].target());
     if (!bytes) {
@@ -251,7 +257,7 @@ bool DesktopRaster::undo()
     m_redo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
     m_undoBytes -= m_undo.back().bytes;
     m_current = std::move(m_undo.back().state);
-    if (!step.restoreSelection) m_current.selection = m_redo.back().state.selection;
+    if (!step.restoreSelection) m_current.selection = std::move(m_redo.back().state.selection);
     m_undo.pop_back();
     markFull();
     return true;
@@ -265,7 +271,7 @@ bool DesktopRaster::redo()
     m_undo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
     m_undoBytes += m_redo.back().bytes;
     m_current = std::move(m_redo.back().state);
-    if (!step.restoreSelection) m_current.selection = m_undo.back().state.selection;
+    if (!step.restoreSelection) m_current.selection = std::move(m_undo.back().state.selection);
     m_redo.pop_back();
     markFull();
     return true;
@@ -441,7 +447,7 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
                 const int at = row + column;
                 Pixel color = src ? src[column - x] : 0;
                 Pixel factor = coverage ? coverage[column - x] : 0;
-                if (live && !warp) {
+                if (live && !warp && m_current.selection.contains(column, y)) {
                     auto &target = layer.maskSelected ? factor : color;
                     target = gradient() ? gradientPixel(target, column, y) : strokePixel(target, at);
                 }
