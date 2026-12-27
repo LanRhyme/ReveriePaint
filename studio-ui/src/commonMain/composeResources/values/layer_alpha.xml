@@ -1,0 +1,6 @@
+<resources>
+    <string name="layer_op_clip">Clipping Mask</string>
+    <string name="layer_op_alpha_inherit">Inherit Alpha</string>
+    <string name="settings_layer_header_inherit_alpha_title">Layer Header Shortcut for Inherit Alpha</string>
+    <string name="settings_layer_header_inherit_alpha_desc">Use inherit alpha for the layer panel header button instead of clipping mask</string>
+</resources>

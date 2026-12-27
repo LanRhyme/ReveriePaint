@@ -34,7 +34,7 @@ internal fun StudioTimeline(
     onDisplay: (FrameDisplay) -> Unit,
 ) {
     val doc = state.document
-    if (doc.structured) {
+    if (!doc.independentFrames) {
         Text(stringResource(Res.string.tree_no_frames), Modifier.padding(12.dp), color = RevoTheme.colors.subText)
         return
     }

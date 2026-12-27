@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
@@ -71,6 +72,7 @@ object ReverieCoreBridge {
     private const val BLEND_SHIFT = 11
     private const val KIND_SHIFT = 16
     private const val DEPTH_SHIFT = 20
+    private const val ALPHA_SHIFT = 25
 
     private fun blendIndex(mode: String) = BLEND_MODES.indexOf(if (mode == "difference") "diff" else mode)
 
@@ -132,7 +134,8 @@ object ReverieCoreBridge {
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
             layer.opacity or (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
                 (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT) or
-                (layer.node.kind.code shl KIND_SHIFT) or (layer.node.depth shl DEPTH_SHIFT)
+                (layer.node.kind.code shl KIND_SHIFT) or (layer.node.depth shl DEPTH_SHIFT) or
+                (layer.node.alpha.code shl ALPHA_SHIFT)
         }
         return replace(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
@@ -158,7 +161,8 @@ object ReverieCoreBridge {
                 BLEND_MODES[(flags ushr BLEND_SHIFT) and 31], flags and ALPHA_LOCKED != 0,
                 LayerNode(
                     LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) },
-                    flags ushr DEPTH_SHIFT, data[12 + index * 3].toInt(),
+                    (flags ushr DEPTH_SHIFT) and 31, data[12 + index * 3].toInt(),
+                    LayerAlpha.entries.single { it.code == (flags ushr ALPHA_SHIFT) },
                 ),
             )
         }

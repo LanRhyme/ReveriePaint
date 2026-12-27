@@ -10,6 +10,7 @@ import com.reverie.paint.document.resolveLayerDropTarget
 import com.reverie.paint.document.resolveDisplayDropSlot
 import com.reverie.paint.studio.PaintingLayerInsertion
 import com.reverie.paint.studio.PaintingLayerToolbar
+import com.reverie.paint.studio.PaintingLayerPropertyButtons
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -816,75 +817,55 @@ internal fun LayerListView(
                 val canModifyProps = !vm.collab.isActive || vm.canModifyLayerPropsInCollab(selLayer)
                 val canDeleteSel = !vm.collab.isActive ||
                     (vm.canDeleteLayerInCollab(selLayer) && vm.isLayerTypeSupportedInCollab(selLayer))
-                TopIcon(
-                    resId = R.drawable.ic_merge_down,
-                    desc = stringResource(R.string.layer_op_merge_down),
-                    enabled = selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true && canDeleteSel,
-                    onClick = {
+                val canMerge = selectedIndex > 1 && !isBg && !isFilter && !selLayer.locked && canDeleteSel
+                val canLockAlpha = !isBg && !isFilter &&
+                    selLayer.nodeType != com.reverie.paint.model.LayerNodeType.VECTOR &&
+                    !vm.activeTextLayers.containsKey(selLayer.id) && canModifyProps
+                val batch = vm.selectedLayerIndices.isNotEmpty()
+                val canDeleteBatch = batch && (!vm.collab.isActive ||
+                    vm.selectedLayerIndices.any { vm.canDeleteLayerInCollab(vm.layers.getOrNull(it)) })
+                PaintingLayerPropertyButtons(
+                    locked = selLayer?.locked == true,
+                    alphaLocked = selLayer?.alphaLocked == true,
+                    clipped = selLayer?.clipped == true,
+                    inherited = selLayer?.alphaInherited == true,
+                    canMerge = canMerge,
+                    canLock = !isBg && (!vm.collab.isActive || vm.canToggleLayerLockInCollab(selLayer)),
+                    canLockAlpha = canLockAlpha,
+                    canSetAlpha = !isBg && canModifyProps,
+                    useInherit = vm.layerHeaderInheritAlpha,
+                    canDeleteBatch = canDeleteBatch,
+                    merge = {
                         val now = System.currentTimeMillis()
-                        if (now - lastLayerOpTime > 350L && selectedIndex > 1 && !isBg && !isFilter && selLayer?.locked != true) {
+                        if (now - lastLayerOpTime > 350L && canMerge) {
                             lastLayerOpTime = now
                             vm.mergeDown(selectedIndex)
                         }
                     },
-                )
-                val canLockAlpha = !isBg && !isFilter && selLayer != null &&
-                    selLayer.nodeType != com.reverie.paint.model.LayerNodeType.VECTOR &&
-                    !vm.activeTextLayers.containsKey(selLayer.id) && canModifyProps
-                TopIcon(
-                    resId = R.drawable.ic_alpha_lock,
-                    desc = stringResource(R.string.layer_op_alpha_lock),
-                    active = selLayer?.alphaLocked == true,
-                    enabled = canLockAlpha,
-                    onClick = {
+                    toggleLock = {
+                        if (selectedIndex >= 0 && !isBg) vm.setLayerLocked(selectedIndex, !selLayer.locked)
+                    },
+                    toggleLockAlpha = {
                         if (selectedIndex >= 0 && canLockAlpha) {
-                            vm.setLayerAlphaLocked(selectedIndex, !(selLayer?.alphaLocked == true))
+                            vm.setLayerAlphaLocked(selectedIndex, !selLayer.alphaLocked)
                         }
                     },
-                )
-                val useAlphaInherit = vm.layerHeaderInheritAlpha
-                TopIcon(
-                    resId = if (useAlphaInherit) R.drawable.ic_alpha_inherit else R.drawable.ic_clip,
-                    desc = stringResource(if (useAlphaInherit) R.string.layer_op_alpha_inherit else R.string.layer_op_clip),
-                    active = if (useAlphaInherit) selLayer?.alphaInherited == true else selLayer?.clipped == true,
-                    enabled = !isBg && canModifyProps,
-                    onClick = {
+                    toggleClip = {
+                        if (selectedIndex >= 0 && !isBg) vm.setLayerClipped(selectedIndex, !selLayer.clipped)
+                    },
+                    toggleInherit = {
                         if (selectedIndex >= 0 && !isBg) {
-                            if (useAlphaInherit) {
-                                vm.setLayerAlphaInherited(selectedIndex, !(selLayer?.alphaInherited == true))
-                            } else {
-                                vm.setLayerClipped(selectedIndex, !(selLayer?.clipped == true))
-                            }
+                            vm.setLayerAlphaInherited(selectedIndex, !selLayer.alphaInherited)
                         }
                     },
-                )
-                if (vm.selectedLayerIndices.isNotEmpty()) {
-                    val anyBatchDeletable = !vm.collab.isActive ||
-                        vm.selectedLayerIndices.any { vm.canDeleteLayerInCollab(vm.layers.getOrNull(it)) }
-                    TopIcon(
-                        resId = R.drawable.ic_trash,
-                        desc = stringResource(R.string.layer_batch_delete),
-                        active = anyBatchDeletable,
-                        enabled = anyBatchDeletable,
-                        onClick = {
-                            val now = System.currentTimeMillis()
-                            if (now - lastLayerOpTime > 350L) {
-                                lastLayerOpTime = now
-                                vm.removeSelectedLayers()
-                            }
-                        },
-                    )
-                }
-                TopIcon(
-                    resId = R.drawable.ic_lock,
-                    desc = stringResource(R.string.layer_op_lock_layer),
-                    active = selLayer?.locked == true,
-                    enabled = !isBg && (!vm.collab.isActive || vm.canToggleLayerLockInCollab(selLayer)),
-                    onClick = {
-                        if (selectedIndex >= 0 && !isBg) {
-                            vm.setLayerLocked(selectedIndex, !(selLayer?.locked == true))
+                    deleteBatch = if (!batch) null else ({
+                        val now = System.currentTimeMillis()
+                        if (now - lastLayerOpTime > 350L) {
+                            lastLayerOpTime = now
+                            vm.removeSelectedLayers()
                         }
-                    },
+                    }),
+                    accent = Morandi.accent, icon = Morandi.icon, subText = Morandi.subText,
                 )
             },
         )

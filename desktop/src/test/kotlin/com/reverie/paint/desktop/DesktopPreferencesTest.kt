@@ -36,6 +36,18 @@ class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
 
+    @Test fun layerHeaderAlphaShortcutDefaultsToClippingAndRestoresTheUserChoice() {
+        val prefs = DesktopPreferences(root)
+        val initial = StudioState()
+        prefs.restore(initial)
+        assertFalse(initial.layerHeaderInheritAlpha)
+        initial.layerHeaderInheritAlpha = true
+        prefs.save(initial)
+        val next = StudioState()
+        DesktopPreferences(root).restore(next)
+        assertTrue(next.layerHeaderInheritAlpha)
+    }
+
     @Test fun onlyFreshProfilesNeedTheLayoutGuideAndAnUnfinishedGuideRemainsPending() {
         val state = StudioState()
         val prefs = DesktopPreferences(root).apply { restore(state) }

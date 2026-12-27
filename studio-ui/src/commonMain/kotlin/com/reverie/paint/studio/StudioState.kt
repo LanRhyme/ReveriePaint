@@ -168,6 +168,7 @@ data class StudioDocument(
     val current get() = layers.getOrNull(active)
     val editable get() = current?.node?.paint == true && canEdit(active)
     val structured get() = layers.any { !it.node.paint }
+    val independentFrames get() = layers.all { it.node.independent }
 }
 
 sealed interface LayerEdit {
@@ -195,6 +196,7 @@ sealed interface LayerEdit {
 class StudioState {
     var document by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
     var workspace by mutableStateOf(Workspace.default())
+    var layerHeaderInheritAlpha by mutableStateOf(false)
     var style by mutableStateOf(StudioLayoutStyle())
         private set
     val studio get() = style.mode == WorkspaceMode.STUDIO
@@ -316,13 +318,14 @@ class StudioState {
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.group == false
-        Command.OnionSettings, Command.OnionSkin, Command.Animation -> !document.structured && document.layers.any { it.visible }
+        Command.OnionSettings, Command.OnionSkin, Command.Animation ->
+            document.independentFrames && document.layers.any { it.visible }
         Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null
         Command.NextFrame -> flipbook.display.adjacent(document, true) != null
         Command.Deselect -> document.selection != null
         Command.MergeDown -> document.editable && document.canMergeSources() &&
             listOf(document.current, document.layers.getOrNull(document.active - 1)).all {
-                it != null && it.node.paint && it.node.depth == document.current?.node?.depth &&
+                it != null && it.node.independent && it.node.depth == document.current?.node?.depth &&
                     it.visible && !it.locked && !it.alphaLocked && it.blend == LayerMode.Normal
             }
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,

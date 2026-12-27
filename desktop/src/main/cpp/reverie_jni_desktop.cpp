@@ -23,6 +23,8 @@ constexpr int AlphaLocked = 1 << 10;
 constexpr int BlendShift = 11;
 constexpr int KindShift = 16;
 constexpr int DepthShift = 20;
+constexpr int AlphaShift = 25;
+static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
 
 // Edits prepare their data before committing. Report any native exception
@@ -186,8 +188,10 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
         for (int i = 0; i < count; ++i) {
             const auto kind = LayerKind((attrs[i] >> KindShift) & 15);
             const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
-            const int depth = attrs[i] >> DepthShift;
-            if (kind > LayerKind::Clone || blend >= BlendMode::Count || depth < 0 || depth > MaxDepth ||
+            const int depth = (attrs[i] >> DepthShift) & 31;
+            const int alpha = attrs[i] >> AlphaShift;
+            if (kind > LayerKind::Clone || blend >= BlendMode::Count || depth > MaxDepth ||
+                alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
             auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
             if (!name) return false;
@@ -207,7 +211,7 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
             next.layers.push_back({0, std::move(text), (attrs[i] & Visible) != 0, (attrs[i] & Locked) != 0,
                                    attrs[i] & 255, std::move(image), blend, (attrs[i] & AlphaLocked) != 0,
                                    kind, depth, kind == LayerKind::Fill ? Pixel(args[i]) : 0,
-                                   kind == LayerKind::Clone ? args[i] : 0});
+                                   kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
         }
         return g_core.replace(std::move(next));
     });
@@ -225,7 +229,8 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
         values[count++] = layer.id;
         values[count++] = layer.opacity | (layer.visible ? Visible : 0) | (layer.locked ? Locked : 0) |
                           (layer.alphaLocked ? AlphaLocked : 0) | (int(layer.blendMode) << BlendShift) |
-                          (int(layer.kind) << KindShift) | (layer.depth << DepthShift);
+                          (int(layer.kind) << KindShift) | (layer.depth << DepthShift) |
+                          (int(layer.alpha) << AlphaShift);
         values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.fill);
     }
     auto array = env->NewLongArray(count);

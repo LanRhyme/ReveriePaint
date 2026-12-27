@@ -40,7 +40,7 @@ bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out,
             Pixel src = span ? span[col - first] : 0;
             if (active) src = adjust(src, col, row);
             if (!(src >> 24)) continue;
-            target[x] = layerPixel(target[x], src, layer);
+            target[x] = layer.clipEnd >= 0 ? src : layerPixel(target[x], src, layer);
         }
     });
     for (int x = 0; x < width; ++x) {

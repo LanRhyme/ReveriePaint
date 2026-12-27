@@ -30,6 +30,8 @@ void configure(KisLayerSP node, const Layer &layer)
     node->setName(QString::fromStdU16String(layer.name));
     node->setOpacity(layer.opacity);
     node->setVisible(layer.visible);
+    node->enableClippingLayer(layer.alpha == LayerAlpha::Clip);
+    node->disableAlphaChannel(layer.alpha == LayerAlpha::Inherit);
     if (auto *paint = dynamic_cast<KisPaintLayer *>(node.data())) paint->setAlphaLocked(layer.alphaLocked);
     node->setUserLocked(layer.locked);
     node->setCompositeOpId(modeId(layer.blendMode));
@@ -155,7 +157,8 @@ void DesktopRaster::syncGraph()
             node->setDirty(graph.image->bounds());
         }
         if (layer.opacity != prev.opacity || layer.visible != prev.visible || layer.blendMode != prev.blendMode ||
-            layer.locked != prev.locked || layer.alphaLocked != prev.alphaLocked || layer.name != prev.name) {
+            layer.locked != prev.locked || layer.alphaLocked != prev.alphaLocked ||
+            layer.alpha != prev.alpha || layer.name != prev.name) {
             configure(node, layer);
             node->setDirty(graph.image->bounds());
         }
@@ -174,10 +177,15 @@ Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
         for (size_t i = 0; i < result.size(); ++i) result[i] = cs->compositeOp(modeId(BlendMode(i)));
         return result;
     }();
+    const Pixel alpha = dst & 0xff000000u;
+    if (layer.alpha != LayerAlpha::Normal) {
+        if (!alpha) return 0;
+        dst |= 0xff000000u;
+    }
     ops[int(layer.blendMode)]->composite(reinterpret_cast<quint8 *>(&dst), 4,
                                          reinterpret_cast<const quint8 *>(&src), 4,
                                          nullptr, 0, 1, 1, layer.opacity / 255.f);
-    return dst;
+    return layer.alpha == LayerAlpha::Normal ? dst : (dst & 0xffffffu) | alpha;
 }
 
 void DesktopRaster::project(DirtyRect rect)

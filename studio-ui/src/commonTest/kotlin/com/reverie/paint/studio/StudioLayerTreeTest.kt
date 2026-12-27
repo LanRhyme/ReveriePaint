@@ -3,6 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import kotlin.test.*
@@ -18,6 +19,23 @@ class StudioLayerTreeTest {
             item(14, 0, LayerKind.Group), item(15, 0, LayerKind.Clone, 2),
         ), 2, false, false, false,
     )
+
+    @Test fun alphaDependenciesDisableFrameIsolationAndMergingWithoutRestrictingStaticRevp() {
+        val rows = listOf(item(10, 0), item(11, 0), item(12, 0))
+        val state = StudioState()
+        for (mode in LayerAlpha.entries) {
+            val top = rows.last().copy(node = LayerNode(alpha = mode))
+            val layerStack = rows.dropLast(1) + top
+            state.document = doc.copy(active = 2, layers = layerStack)
+            assertFalse(state.document.structured)
+            assertEquals(mode == LayerAlpha.Normal, state.available(Command.Animation))
+            assertEquals(mode == LayerAlpha.Normal, state.available(Command.MergeDown))
+            assertEquals(mode == LayerAlpha.Normal, FrameSequence.from(state.document, false).playable)
+            assertEquals(mode == LayerAlpha.Normal, FrameDisplay().adjacent(state.document, false) != null)
+            state.document = state.document.copy(active = 1)
+            assertEquals(mode != LayerAlpha.Clip, state.available(Command.MergeDown))
+        }
+    }
 
     @Test fun foldingSkipsWholeBranchesAndRetainsTheDocumentIndex() {
         assertEquals(listOf(5, 4, 0), doc.visibleRows(setOf(14L)).map { it.index })

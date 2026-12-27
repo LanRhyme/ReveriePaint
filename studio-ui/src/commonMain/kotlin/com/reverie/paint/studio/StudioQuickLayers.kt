@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
 @Composable
 fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerEdit: (LayerEdit) -> Unit) {
     val document = state.document
-    if (document.structured) {
+    if (!document.independentFrames) {
         StudioLayers(state, onCommand, onLayerEdit)
         return
     }

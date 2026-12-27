@@ -149,6 +149,7 @@ private fun desktopSearchRows(
     add(LAYOUT, Res.string.layout_presets)
     add(LAYOUT, Res.string.shortcuts)
     add(LAYOUT, Res.string.style_status)
+    add(LAYOUT, Res.string.settings_layer_header_inherit_alpha_title, Res.string.settings_layer_header_inherit_alpha_desc)
     if (state.style.mode == WorkspaceMode.ATTACHED) add(LAYOUT, Res.string.theme_left_hand_mode_title)
     add(STYLUS, Res.string.setting_speed_simulated_pressure_title, Res.string.setting_speed_simulated_pressure_desc)
     if (state.speedPressure) {
@@ -242,6 +243,7 @@ private fun LayoutPreferences(
     val presets = stringResource(Res.string.layout_presets)
     val shortcuts = stringResource(Res.string.shortcuts)
     val status = stringResource(Res.string.style_status)
+    val layerHeader = stringResource(Res.string.settings_layer_header_inherit_alpha_title)
     val left = stringResource(Res.string.theme_left_hand_mode_title)
     val options = state.appearance
     CanvasGridSettings(state.appearance)
@@ -276,6 +278,14 @@ private fun LayoutPreferences(
                     state.applyStyle(state.style.copy(leftHand = value))
                 }
             }
+        }
+        settingsRow(layerHeader, selection.highlightTitle == layerHeader) {
+            RevoSettingSwitch(
+                title = it, icon = { Icon(Icons.Rounded.Layers, null) },
+                summary = stringResource(Res.string.settings_layer_header_inherit_alpha_desc),
+                checked = state.layerHeaderInheritAlpha,
+                onCheckedChange = { enabled -> state.layerHeaderInheritAlpha = enabled },
+            )
         }
         settingsRow(shortcuts, selection.highlightTitle == shortcuts) {
             RevoSettingNavigation(title = it, icon = { Icon(Icons.Rounded.Keyboard, null) }, onClick = onShortcuts)

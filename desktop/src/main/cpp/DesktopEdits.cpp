@@ -62,6 +62,7 @@ bool DesktopRaster::mergeDown(int index)
     }
     // A blend mode depends on all lower layers. Flattening an isolated pair
     // would change the projection where other layers show through.
+    if (upper.alpha != LayerAlpha::Normal || lower.alpha != LayerAlpha::Normal || upper.clipEnd >= 0) return false;
     if (upper.locked || upper.alphaLocked || !upper.visible || upper.blendMode != BlendMode::Normal ||
         lower.locked || lower.alphaLocked || !lower.visible || lower.blendMode != BlendMode::Normal) return false;
     auto next = m_current;

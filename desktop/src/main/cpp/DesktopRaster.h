@@ -80,9 +80,10 @@ private:
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
 enum class LayerKind { Paint, Group, Fill, Clone };
+enum class LayerAlpha { Normal, Clip, Inherit };
 enum class NodeAction {
     Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
-    DeleteBranches, AddPaintAbove, AddFillAbove
+    DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha
 };
 
 struct Layer {
@@ -98,6 +99,10 @@ struct Layer {
     int depth = 0;
     Pixel fill = 0;
     int64_t sourceId = 0; // Stable paint layer ID, never an array position in a live document.
+    LayerAlpha alpha = LayerAlpha::Normal;
+    // Derived at commit. Clipped siblings reference their base, which records the end of the chain.
+    int clipBase = -1;
+    int clipEnd = -1;
 };
 
 struct Document {
@@ -108,13 +113,14 @@ struct Document {
     int64_t revision = 0;
     DirtyRect selection; // Empty means the entire canvas is editable.
     bool hasGroups = false;
+    bool hasClips = false;
     bool structured = false;
 
     int indexOf(int64_t id) const;
     int firstInBranch(int index) const;
     int parentOf(int index) const;
     bool unlocked(int index, bool requireVisible = false) const;
-    bool resolveNodes();
+    bool resolveNodes(bool editing = false);
 };
 
 // A cache key for a display projection, never part of Document or History.

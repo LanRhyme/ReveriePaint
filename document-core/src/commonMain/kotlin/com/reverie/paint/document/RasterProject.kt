@@ -55,12 +55,20 @@ data class RasterLimits(
     fun validate(document: RasterDocument) {
         if (!fits(document.width, document.height, document.layers.size)) fail(ProjectIssue.LIMIT)
         valid(document.active in document.layers.indices)
+        val siblings = BooleanArray(LayerNode.MAX_DEPTH + 1)
+        for (layer in document.layers) {
+            val node = layer.node
+            if (node.depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
+            valid(node.depth >= 0)
+            valid(node.alpha != LayerAlpha.Clip || siblings[node.depth])
+            if (node.group && node.depth < LayerNode.MAX_DEPTH) siblings[node.depth + 1] = false
+            siblings[node.depth] = true
+        }
         var maxDepth = 0
         for (layer in document.layers.asReversed()) {
             valid(layer.name.length <= maxNameLength && layer.opacity in 0..255)
             supported(layer.blendMode in blendModes)
             val node = layer.node
-            if (node.depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
             valid(node.depth in 0..maxDepth)
             maxDepth = node.depth + if (node.group) 1 else 0
             supported(node.paint || !layer.alphaLocked)

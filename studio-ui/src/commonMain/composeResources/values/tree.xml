@@ -8,6 +8,6 @@
     <string name="layer_ungroup">Ungroup</string>
     <string name="layer_clone">Clone Layer</string>
     <string name="layer_set_fill_ink">Use Foreground Color</string>
-    <string name="tree_no_frames">Frame playback requires a flat list of paint layers</string>
+    <string name="tree_no_frames">Frame playback requires ungrouped paint layers without clipping masks or inherited alpha</string>
     <string name="tree_ora_only">Save grouped or non-paint layers as OpenRaster (.ora)</string>
 </resources>

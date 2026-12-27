@@ -1,0 +1,6 @@
+<resources>
+    <string name="layer_op_clip">剪切蒙版</string>
+    <string name="layer_op_alpha_inherit">继承透明度</string>
+    <string name="settings_layer_header_inherit_alpha_title">图层顶部快捷为继承透明度</string>
+    <string name="settings_layer_header_inherit_alpha_desc">开启后图层面板顶部的快捷按钮换成继承透明度，关掉就是剪切蒙版喵</string>
+</resources>

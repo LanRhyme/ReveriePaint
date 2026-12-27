@@ -1,0 +1,6 @@
+<resources>
+    <string name="layer_op_clip">クリッピングマスク</string>
+    <string name="layer_op_alpha_inherit">アルファを継承/クリッピング</string>
+    <string name="settings_layer_header_inherit_alpha_title">レイヤー上部ショートカットを「透明度を継承」にする</string>
+    <string name="settings_layer_header_inherit_alpha_desc">有効にするとレイヤーパネル上部のショートカットが「クリッピングマスク」から「透明度を継承」に切り替わります</string>
+</resources>

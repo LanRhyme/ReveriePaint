@@ -11,6 +11,7 @@ import com.reverie.paint.studio.PaintingLayerGuides
 import com.reverie.paint.studio.PaintingGroupChevron
 import com.reverie.paint.studio.PaintingGroupThumbnail
 import com.reverie.paint.studio.PaintingLayerCaption
+import com.reverie.paint.studio.PaintingLayerAlphaBadge
 import com.reverie.paint.studio.LayerOpacityChip
 import com.reverie.paint.studio.LayerOpacityScrub
 import com.reverie.paint.studio.LayerRowPressGate
@@ -953,21 +954,7 @@ internal fun LayerRowContent(
                 }
             } else Modifier,
             badges = {
-                if (layer.clipped) {
-                    Icon(
-                        painterResource(R.drawable.ic_clip),
-                        contentDescription = stringResource(R.string.layer_op_clip),
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(12.dp),
-                    )
-                } else if (layer.alphaInherited) {
-                    Icon(
-                        painterResource(R.drawable.ic_alpha_inherit),
-                        contentDescription = stringResource(R.string.layer_op_alpha_inherit),
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
+                PaintingLayerAlphaBadge(layer.clipped, layer.alphaInherited, Morandi.accent)
                 if (layer.nodeType == 2) {
                     Icon(
                         painterResource(R.drawable.ic_fill),
@@ -1138,21 +1125,10 @@ internal fun LayerRowContent(
                     modifier = Modifier.size(13.dp),
                 )
             }
-            if (layer.clipped) {
-                Icon(
-                    painterResource(R.drawable.ic_clip),
-                    contentDescription = stringResource(R.string.layer_op_clip),
-                    tint = if (selected) Morandi.text.copy(alpha = 0.85f) else Morandi.subText,
-                    modifier = Modifier.size(13.dp),
-                )
-            } else if (layer.alphaInherited) {
-                Icon(
-                    painterResource(R.drawable.ic_alpha_inherit),
-                    contentDescription = stringResource(R.string.layer_op_alpha_inherit),
-                    tint = if (selected) Morandi.text.copy(alpha = 0.85f) else Morandi.subText,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
+            PaintingLayerAlphaBadge(
+                layer.clipped, layer.alphaInherited,
+                if (selected) Morandi.text.copy(alpha = 0.85f) else Morandi.subText, 13.dp,
+            )
             if (layer.isReference) {
                 Icon(
                     painterResource(R.drawable.ic_reference),

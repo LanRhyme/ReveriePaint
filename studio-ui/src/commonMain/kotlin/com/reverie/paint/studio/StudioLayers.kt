@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerDragTarget
 import com.reverie.paint.document.LayerDropPlacement
 import com.reverie.paint.document.LayerKind
@@ -31,6 +32,11 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
+
+private fun StudioDocument.toggleAlpha(index: Int, mode: LayerAlpha): LayerEdit.Node {
+    val next = if (layers[index].node.alpha == mode) LayerAlpha.Normal else mode
+    return LayerEdit.Node(index, NodeAction.SetAlpha, next.code)
+}
 
 private enum class LayerPage { List, Details, Blend }
 
@@ -132,31 +138,33 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
                 else execute(Command.AddLayer)
             },
             onGroup = { onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.Group, above, groupName)) },
-            more = { LayerOptions(state, active, above, canInsert, { renameId = current.id }, onEdit, execute) },
+            more = {
+                LayerOptions(
+                    state, active, above, canInsert, { renameId = current.id }, { remove = true }, onEdit, execute,
+                )
+            },
             properties = {
-                if (batch.isNotEmpty()) {
-                    val canDelete = !state.busy && doc.canDeleteSelection(batch)
-                    PaintingLayerButton(
-                        painterResource(Res.drawable.ic_trash), batchTitle, enabled = canDelete, active = canDelete,
-                    ) { askBatch = true }
-                }
-                PaintingLayerButton(
-                    painterResource(Res.drawable.ic_merge_down), stringResource(Command.MergeDown.title),
-                    enabled = state.available(Command.MergeDown),
-                ) { execute(Command.MergeDown) }
-                PaintingLayerButton(
-                    painterResource(Res.drawable.ic_alpha_lock),
-                    stringResource(if (current.alphaLocked) Res.string.alpha_locked else Res.string.alpha_lock),
-                    enabled = !state.busy && current.node.paint && doc.unlocked(active), active = current.alphaLocked,
-                ) { onEdit(LayerEdit.AlphaLock(active, !current.alphaLocked)) }
-                PaintingLayerButton(
-                    painterResource(Res.drawable.ic_trash), deleteTitle, enabled = !state.busy && doc.canDelete(active),
-                ) { remove = true }
-                PaintingLayerButton(
-                    painterResource(Res.drawable.ic_lock),
-                    stringResource(if (current.locked) Res.string.layer_unlock else Res.string.layer_locked),
-                    enabled = !state.busy, active = current.locked,
-                ) { onEdit(LayerEdit.Lock(active, !current.locked)) }
+                val unlocked = !state.busy && doc.unlocked(active)
+                PaintingLayerPropertyButtons(
+                    locked = current.locked,
+                    alphaLocked = current.alphaLocked,
+                    clipped = current.node.alpha == LayerAlpha.Clip,
+                    inherited = current.node.alpha == LayerAlpha.Inherit,
+                    canMerge = state.available(Command.MergeDown),
+                    canLock = !state.busy,
+                    canLockAlpha = unlocked && current.node.paint,
+                    canSetAlpha = unlocked && if (state.layerHeaderInheritAlpha) {
+                        active > 0 || current.node.alpha == LayerAlpha.Inherit
+                    } else doc.sibling(active, false) != null,
+                    useInherit = state.layerHeaderInheritAlpha,
+                    canDeleteBatch = !state.busy && doc.canDeleteSelection(batch),
+                    merge = { execute(Command.MergeDown) },
+                    toggleLock = { onEdit(LayerEdit.Lock(active, !current.locked)) },
+                    toggleLockAlpha = { onEdit(LayerEdit.AlphaLock(active, !current.alphaLocked)) },
+                    toggleClip = { onEdit(doc.toggleAlpha(active, LayerAlpha.Clip)) },
+                    toggleInherit = { onEdit(doc.toggleAlpha(active, LayerAlpha.Inherit)) },
+                    deleteBatch = if (batch.isNotEmpty()) ({ askBatch = true }) else null,
+                )
             },
         )
         Spacer(Modifier.height(4.dp))
@@ -198,7 +206,7 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
 @Composable
 private fun LayerOptions(
     state: StudioState, index: Int, above: Boolean, canInsert: Boolean,
-    rename: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
+    rename: () -> Unit, remove: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -219,6 +227,11 @@ private fun LayerOptions(
             RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
             val doc = state.document
             val layer = doc.layers[index]
+            RevoDropdownMenuItem(
+                stringResource(Res.string.delete_layer), enabled = !state.busy && doc.canDelete(index),
+                leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
+                onClick = { open = false; remove() },
+            )
             val fill = stringResource(Res.string.layer_default_fill)
             val number = remember(doc.layers, fill) {
                 nextLayerNumber(doc.layers.map { it.name }, fill, DefaultLayerName.Fill)
@@ -324,6 +337,11 @@ private fun StudioLayerRow(
             PaintingLayerCaption(
                 layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
                 selected, Modifier.weight(1f),
+                badges = {
+                    PaintingLayerAlphaBadge(
+                        layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
+                    )
+                },
                 nameModifier = if (enabled) {
                     Modifier.layerNameGesture(layer.id, selected, onClick, onRename)
                 } else Modifier,
@@ -341,6 +359,10 @@ private fun StudioLayerRow(
                     )
                 }
             }
+            PaintingLayerAlphaBadge(
+                layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
+                if (selected) colors.text.copy(.85f) else colors.subText, 13.dp,
+            )
             if (layer.alphaLocked) Icon(
                 vectorResource(Res.drawable.ic_alpha_lock), stringResource(Res.string.alpha_locked),
                 Modifier.size(14.dp), colors.accent,
@@ -467,6 +489,13 @@ private fun StudioLayerDetails(
                     moveIn = { groupPicker = true },
                 )
             },
+        )
+        PaintingLayerAlphaToggles(
+            layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
+            enabled = unlocked && (index > 0 || layer.node.alpha == LayerAlpha.Inherit),
+            canClip = unlocked && doc.sibling(index, false) != null,
+            toggleClip = { edit(doc.toggleAlpha(index, LayerAlpha.Clip)) },
+            toggleInherit = { edit(doc.toggleAlpha(index, LayerAlpha.Inherit)) },
         )
         if (!layer.node.paint && !layer.node.group) {
             PaintingLayerAction(

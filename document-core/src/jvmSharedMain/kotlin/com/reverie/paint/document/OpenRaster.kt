@@ -10,6 +10,7 @@ import org.w3c.dom.Element
 
 private val commonAttributes = setOf(
     "name", "x", "y", "opacity", "visibility", "composite-op", "edit-locked", "selected",
+    "reverie:clipped", "reverie:inherit-alpha",
 )
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
@@ -102,13 +103,23 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
         "hidden" -> false
         else -> fail(ProjectIssue.DAMAGED)
     }
-    val alphaLocked = if (hasAttributeNS(EXTENSION, "alpha-locked")) {
-        getAttributeNS(EXTENSION, "alpha-locked").toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
+    fun extensionFlag(name: String) = if (hasAttributeNS(EXTENSION, name)) {
+        getAttributeNS(EXTENSION, name).toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
     } else false
+    val alphaLocked = extensionFlag("alpha-locked")
+    val clipped = extensionFlag("clipped")
+    val inherited = extensionFlag("inherit-alpha")
+    valid(!clipped || !inherited)
+    val alpha = when {
+        clipped -> LayerAlpha.Clip
+        inherited -> LayerAlpha.Inherit
+        else -> LayerAlpha.Normal
+    }
     val opacity = attr("opacity", "1").toDoubleOrNull() ?: fail(ProjectIssue.DAMAGED)
     valid(opacity in 0.0..1.0)
     return RasterLayer(
-        getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked, node,
+        getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked,
+        node.copy(alpha = alpha),
     )
 }
 
@@ -142,10 +153,15 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             setAttribute("visibility", if (layer.visible) "visible" else "hidden")
             setAttribute("edit-locked", layer.locked.toString())
             if (layer.alphaLocked) setAttributeNS(EXTENSION, "reverie:alpha-locked", "true")
+            when (node.alpha) {
+                LayerAlpha.Clip -> setAttributeNS(EXTENSION, "reverie:clipped", "true")
+                LayerAlpha.Inherit -> setAttributeNS(EXTENSION, "reverie:inherit-alpha", "true")
+                LayerAlpha.Normal -> Unit
+            }
             setAttribute("composite-op", compositeOps[layer.blendMode] ?: fail(ProjectIssue.FEATURES))
             if (index == info.active) setAttribute("selected", "true")
             if (!node.group) setAttribute("src", ORA.layerPath(index))
-            // Keep ordinary layer PNGs so other OpenRaster readers see the same picture.
+            // Preserve raw layers. Readers without Reverie alpha extensions can use mergedimage.png.
             when (node.kind) {
                 LayerKind.Group -> {
                     setAttribute("isolation", "isolate")

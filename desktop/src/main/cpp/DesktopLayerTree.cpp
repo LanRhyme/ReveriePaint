@@ -35,18 +35,19 @@ bool Document::unlocked(int index, bool requireVisible) const
     return true;
 }
 
-bool Document::resolveNodes()
+bool Document::resolveNodes(bool editing)
 {
     // Reading top to bottom, only a group can introduce a deeper child level.
     int maxDepth = 0;
     hasGroups = false;
     structured = false;
+    hasClips = false;
     for (int i = int(layers.size()) - 1; i >= 0; --i) {
         auto &layer = layers[i];
         if (layer.depth < 0 || layer.depth > maxDepth || layer.depth > MaxDepth ||
             (layer.kind != LayerKind::Paint && layer.alphaLocked)) return false;
         maxDepth = layer.depth + int(layer.kind == LayerKind::Group);
-        structured |= layer.kind != LayerKind::Paint;
+        layer.clipBase = layer.clipEnd = -1;
         switch (layer.kind) {
         case LayerKind::Paint:
             if (!layer.image || !layer.image->fits(width, height)) return false;
@@ -67,6 +68,29 @@ bool Document::resolveNodes()
         default:
             return false;
         }
+    }
+    // Only preceding siblings are eligible as bases. A nested group may itself be
+    // clipped, so skip its children when linking its chain to the parent stack.
+    std::array<int, MaxDepth + 1> base;
+    base.fill(-1);
+    for (int i = 0; i < int(layers.size()); ++i) {
+        auto &layer = layers[i];
+        const int depth = layer.depth;
+        if (layer.kind == LayerKind::Group && depth < MaxDepth) base[depth + 1] = -1;
+        if (layer.alpha == LayerAlpha::Clip && base[depth] < 0) {
+            // A move can put a clipped layer at the bottom of an empty group. Refuse
+            // malformed input, but detach a displaced clip as part of the same edit.
+            if (!editing) return false;
+            layer.alpha = LayerAlpha::Normal;
+        }
+        if (layer.alpha == LayerAlpha::Clip) {
+            hasClips = true;
+            layer.clipBase = base[depth];
+            layers[base[depth]].clipEnd = i;
+        } else {
+            base[depth] = i;
+        }
+        structured |= layer.kind != LayerKind::Paint || layer.alpha != LayerAlpha::Normal;
     }
     return true;
 }
@@ -209,6 +233,9 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
             if (source < 0 || roots[source] >= 0) return false;
         }
         next.layers.push_back(layers[i]);
+        if (remove && layers[i].clipBase >= 0 && roots[layers[i].clipBase] >= 0) {
+            next.layers.back().alpha = LayerAlpha::Normal;
+        }
     }
     if (next.layers.empty()) return false;
     if (!group && !remove && std::equal(layers.begin(), layers.end(), next.layers.begin(),
@@ -250,6 +277,14 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     next.active = index;
     size_t cost = 0;
     switch (action) {
+    case NodeAction::SetAlpha:
+        if (value < int(LayerAlpha::Normal) || value > int(LayerAlpha::Inherit)) return false;
+        if (value == int(LayerAlpha::Clip) &&
+            (first == 0 || layers[first - 1].depth != selected.depth)) return false;
+        if (index == 0 && value != int(LayerAlpha::Normal)) return false;
+        if (selected.alpha == LayerAlpha(value)) return true;
+        layers[index].alpha = LayerAlpha(value);
+        break;
     case NodeAction::AddFill:
     case NodeAction::AddFillAbove:
     case NodeAction::AddPaintAbove:

@@ -6,6 +6,7 @@ package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.studio.PaintingBlendModes
 import com.reverie.paint.studio.PaintingLayerOperations
+import com.reverie.paint.studio.PaintingLayerAlphaToggles
 import com.reverie.paint.studio.PaintingLayerHierarchy
 import com.reverie.paint.studio.PaintingMoveToGroupDialog
 import com.reverie.paint.studio.PaintingLayerHeading
@@ -1212,12 +1213,11 @@ internal fun LayerDetailPage(
                 OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_group), layer?.locked == true || isBg, enabled = !isBg && canToggleLock) {
                     vm.setLayerLocked(index, !(layer?.locked == true))
                 }
-                OpToggle(R.drawable.ic_clip, stringResource(R.string.layer_op_clip), layer?.clipped == true, enabled = !isBg && canModifyProps) {
-                    vm.setLayerClipped(index, !(layer?.clipped == true))
-                }
-                OpToggle(R.drawable.ic_alpha_inherit, stringResource(R.string.layer_op_alpha_inherit), layer?.alphaInherited == true, enabled = !isBg && canModifyProps) {
-                    vm.setLayerAlphaInherited(index, !(layer?.alphaInherited == true))
-                }
+                PaintingLayerAlphaToggles(
+                    layer?.clipped == true, layer?.alphaInherited == true, !isBg && canModifyProps,
+                    toggleClip = { vm.setLayerClipped(index, layer?.clipped != true) },
+                    toggleInherit = { vm.setLayerAlphaInherited(index, layer?.alphaInherited != true) },
+                )
                 OpToggle(R.drawable.ic_sliders, stringResource(R.string.layer_op_pass_through), layer?.passThrough == true, enabled = canModifyProps) {
                     vm.setGroupPassThrough(index, layer?.passThrough != true)
                 }
@@ -1341,12 +1341,11 @@ internal fun LayerDetailPage(
                             enabled = !isFilterLayer) { triggerSelectFromLayer() }
                     },
                 )
-                OpToggle(R.drawable.ic_clip, stringResource(R.string.layer_op_clip), layer?.clipped == true, enabled = !isBg && canModifyProps) {
-                    vm.setLayerClipped(index, !(layer?.clipped == true))
-                }
-                OpToggle(R.drawable.ic_alpha_inherit, stringResource(R.string.layer_op_alpha_inherit), layer?.alphaInherited == true, enabled = !isBg && canModifyProps) {
-                    vm.setLayerAlphaInherited(index, !(layer?.alphaInherited == true))
-                }
+                PaintingLayerAlphaToggles(
+                    layer?.clipped == true, layer?.alphaInherited == true, !isBg && canModifyProps,
+                    toggleClip = { vm.setLayerClipped(index, layer?.clipped != true) },
+                    toggleInherit = { vm.setLayerAlphaInherited(index, layer?.alphaInherited != true) },
+                )
                 if (isTextLayer) {
                     val firstItem = vm.activeTextLayers[layer!!.id]?.firstOrNull()
                     if (firstItem != null) {

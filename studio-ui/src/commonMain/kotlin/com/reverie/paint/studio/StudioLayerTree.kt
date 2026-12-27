@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 
@@ -82,7 +83,8 @@ internal fun StudioDocument.groupTargets(index: Int): List<Int> {
 }
 
 internal fun StudioDocument.canMergeSources(): Boolean =
-    layers.none { it.node.kind == LayerKind.Clone && it.node.argument in active - 1..active }
+    sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&
+        layers.none { it.node.kind == LayerKind.Clone && it.node.argument in active - 1..active }
 
 internal data class LayerTreeRow(val index: Int, val hasNextSibling: Boolean, val openDepths: Set<Int>)
 

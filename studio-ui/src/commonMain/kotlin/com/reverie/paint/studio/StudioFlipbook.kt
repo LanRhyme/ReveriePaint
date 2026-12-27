@@ -17,6 +17,7 @@ data class FrameSequence(val layers: List<Int>, val background: Int) {
 
     companion object {
         fun from(document: StudioDocument, pin: Boolean): FrameSequence {
+            if (!document.independentFrames) return FrameSequence(emptyList(), -1)
             val selected = document.layers.indices.filter { document.layers[it].visible }
             val hasBase = pin && selected.size > 1 && selected.first() == 0
             return if (hasBase) FrameSequence(selected.drop(1), 0) else FrameSequence(selected, -1)

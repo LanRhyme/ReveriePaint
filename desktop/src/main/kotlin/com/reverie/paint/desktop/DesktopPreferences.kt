@@ -143,6 +143,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.appLanguage = read("app_language").orEmpty()
         state.viewport.locked = read("is_view_transform_locked")?.toBooleanStrictOrNull() ?: false
         state.applyStyle(values.restoreLayoutStyle())
+        state.layerHeaderInheritAlpha = read("layer_header_inherit_alpha")?.toBooleanStrictOrNull() ?: false
         state.wheelShape = read("wheel_shape")?.takeIf { it in setOf("SQUARE", "TRIANGLE", "CIRCLE") } ?: "SQUARE"
         state.colorModel = read("color_model")?.takeIf {
             state.wheelShape == "SQUARE" && it in setOf("hsv", "v-hsv", "hsl", "hsy")
@@ -268,6 +269,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeGradient(state.gradient)
             setProperty("is_view_transform_locked", state.viewport.locked.toString())
             storeLayoutStyle(state.style)
+            setProperty("layer_header_inherit_alpha", state.layerHeaderInheritAlpha.toString())
             setProperty("color_panel_tab", state.colorTab.name)
             setProperty("wheel_shape", state.wheelShape)
             setProperty("color_model", state.colorModel)

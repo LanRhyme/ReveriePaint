@@ -11,6 +11,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
+import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
@@ -254,6 +256,30 @@ class PaintingPanelSceneTest {
             assertEquals(state.color, state.sphereBase)
             panel.click(Res.string.color_harmony_subtab_wheel)
             assertFalse(state.shadingSphere)
+        }
+    }
+
+    @Test fun layerHeaderAndDetailsSetTheSameAlphaMode() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(StudioLayer(1, "Base", true, false, 255), StudioLayer(2, "Ink", true, false, 255)),
+                1, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        fun mode(alpha: LayerAlpha): LayerEdit = LayerEdit.Node(1, NodeAction.SetAlpha, alpha.code)
+        Panel(380, 840) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            panel.click(Res.string.layer_op_clip)
+            assertEquals(mode(LayerAlpha.Clip), edits.single())
+            val point = panel.text("Ink").boundsInRoot.center
+            panel.click(point.x + 120f, point.y)
+            panel.click(Res.string.layer_op_alpha_inherit)
+            assertEquals(mode(LayerAlpha.Inherit), edits.last())
+        }
+        state.layerHeaderInheritAlpha = true
+        Panel(380, 400) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            panel.click(Res.string.layer_op_alpha_inherit)
+            assertEquals(listOf(mode(LayerAlpha.Clip), mode(LayerAlpha.Inherit), mode(LayerAlpha.Inherit)), edits)
         }
     }
 

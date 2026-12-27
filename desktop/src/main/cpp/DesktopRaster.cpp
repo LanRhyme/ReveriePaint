@@ -200,7 +200,7 @@ void DesktopRaster::markFull()
 void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 {
     // Refresh clone aliases and derived images before touching the old state or its history.
-    if (!next.resolveNodes()) throw std::logic_error("Invalid layer tree");
+    if (!next.resolveNodes(true)) throw std::logic_error("Invalid layer tree");
     constexpr size_t maxHistoryBytes = 128u * 1024 * 1024;
     constexpr size_t maxEntries = 128;
     for (const auto &layer : m_current.layers) {
@@ -429,7 +429,8 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
                     color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
                 }
                 if (color >> 24) {
-                    out[column - left] = layerPixel(out[column - left], color, layer);
+                    out[column - left] = layer.clipEnd >= 0
+                        ? color : layerPixel(out[column - left], color, layer);
                 }
             }
         }
@@ -465,7 +466,7 @@ void DesktopRaster::refresh(const FrameView &view)
             const int right = rect.x + rect.w;
             Pixel *out = m_composite.data() + row + rect.x;
             if (!useGraph && view.active < 0) {
-                const int stride = m_current.hasGroups ? Raster::Side : rect.w;
+                const int stride = (m_current.hasGroups || m_current.hasClips) ? Raster::Side : rect.w;
                 for (int x = rect.x; x < right; x += stride) {
                     const int end = std::min(x + stride, right);
                     compositeStack<Raster::Side>(out + (x - rect.x), end - x, [&](int index, Pixel *target) {

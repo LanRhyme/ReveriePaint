@@ -95,8 +95,18 @@ private fun readPaintLayer(layer: JSONObject, index: Int): RasterLayer {
     valid(layer.int("index", index) == index)
     supported(layer.int("nodeType", 0) == 0 && layer.int("depth", 0) == 0)
     val mode = blendMode(layer.optString("blendMode", "normal"))
-    supported(!layer.flag("isGroup") && !layer.flag("isStrokeLayer") && !layer.flag("clipped"))
-    supported(!layer.flag("alphaInherited") && !layer.flag("animated") && layer.emptyList("keyframes"))
+    supported(!layer.flag("isGroup") && !layer.flag("isStrokeLayer"))
+    supported(!layer.flag("animated") && layer.emptyList("keyframes"))
+    val clipped = layer.flag("clipped")
+    val inherited = layer.flag("alphaInherited")
+    valid(!clipped || !inherited)
+    // Legacy Android projects used "clipped" for inherit-alpha before the dedicated bit existed.
+    val compositing = when {
+        inherited || (clipped && !layer.has("alphaInherited")) -> LayerAlpha.Inherit
+        clipped -> LayerAlpha.Clip
+        else -> LayerAlpha.Normal
+    }
+    supported(index > 0 || compositing == LayerAlpha.Normal)
     val background = layer.flag("background", index == 0)
     supported(background == (index == 0) && (!background || mode == "normal"))
     val alpha = layer.number("opacity", 1.0)
@@ -104,7 +114,7 @@ private fun readPaintLayer(layer: JSONObject, index: Int): RasterLayer {
     return RasterLayer(
         layer.getString("name"), layer.flag("visible", true),
         (alpha * 255).roundToInt(), layer.flag("locked", background),
-        mode, layer.flag("alphaLocked", background),
+        mode, layer.flag("alphaLocked", background), LayerNode(alpha = compositing),
     )
 }
 
@@ -114,9 +124,11 @@ private fun checkPaintNode(node: Element, layer: RasterLayer, index: Int) {
     node.children()
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
     supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink") && !node.hasAttribute("panel"))
-    for (key in listOf("is_fill", "is_stroke", "is_transparency_mask", "clipped", "inherit_alpha", "collab_perm")) {
+    for (key in listOf("is_fill", "is_stroke", "is_transparency_mask", "collab_perm")) {
         supported(node.int(key, 0) == 0)
     }
+    valid(node.int("clipped", 0) == (layer.node.alpha == LayerAlpha.Clip).bit())
+    valid(node.int("inherit_alpha", 0) == (layer.node.alpha == LayerAlpha.Inherit).bit())
     valid(node.int("alpha_locked", background.bit()) == layer.alphaLocked.bit())
     valid(node.getAttribute("filename") == REVP.layerPath(index) && node.getAttribute("name") == layer.name)
     valid(node.int("background", 0) == background.bit())
@@ -227,8 +239,8 @@ internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDoc
                 put("blendMode", blendMode(layer.blendMode))
                 put("locked", layer.locked)
                 put("alphaLocked", layer.alphaLocked)
-                put("clipped", false)
-                put("alphaInherited", false)
+                put("clipped", layer.node.alpha == LayerAlpha.Clip)
+                put("alphaInherited", layer.node.alpha == LayerAlpha.Inherit)
                 put("isGroup", false)
                 put("depth", 0)
                 put("background", index == 0)
@@ -252,8 +264,8 @@ internal fun ProjectArchiveCodec.writeRevp(zip: ZipOutputStream, info: RasterDoc
                 setAttribute("background", (index == 0).bit().toString())
                 setAttribute("x", "0")
                 setAttribute("y", "0")
-                setAttribute("clipped", "0")
-                setAttribute("inherit_alpha", "0")
+                setAttribute("clipped", (layer.node.alpha == LayerAlpha.Clip).bit().toString())
+                setAttribute("inherit_alpha", (layer.node.alpha == LayerAlpha.Inherit).bit().toString())
             }
         }
     })

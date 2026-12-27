@@ -4,6 +4,7 @@ package com.reverie.paint.desktop.files
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
@@ -38,6 +39,52 @@ class DocumentFilesTest {
     fun close() {
         Core.closeDocument()
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun `alpha relationships keep original pixels through ORA and REVP and reject lossy PSD export`() {
+        val layers = LayerAlpha.entries.map {
+            LayerInfo(0, it.name, true, 255, node = LayerNode(alpha = it))
+        }
+        val pixels = arrayOf(intArrayOf(-1, 0), intArrayOf(-2, -2), intArrayOf(-3, -3))
+        assertTrue(Core.replaceDocument(2, 1, layers, pixels, 1))
+        for (ext in DocumentFiles.projectExtensions) {
+            val file = File(directory, "alpha.$ext")
+            DocumentFiles.save(file)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(file))
+            assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+            assertContentEquals(pixels[1], readPixels(1))
+            assertEquals(-3, Core.pick(0, 0))
+            assertEquals(0, Core.pick(1, 0))
+            DocumentFiles.save(file)
+        }
+        val psd = File(directory, "alpha.psd")
+        assertFailsWith<IOException> { DocumentFiles.export(psd) }
+        assertFalse(psd.exists())
+        val source = File(directory, "alpha.revp")
+        val (meta, xml) = source.revpManifest()
+        val changed = File(directory, "changed.revp")
+        changed.rewriteRevp(source, meta, xml.replace("clipped=\"1\"", "clipped=\"0\""))
+        assertReject(changed)
+    }
+
+    @Test
+    fun `legacy Android clipped flag represented alpha inheritance until a separate field was added`() {
+        val input = File(directory, "alpha.revp")
+        for (legacy in listOf(true, false)) {
+            val flags = if (legacy) "\"clipped\":true" else "\"clipped\":true,\"alphaInherited\":false"
+            val normal = "\"opacity\":0.5"
+            val meta = androidMeta.replace(normal, "$normal,$flags")
+            input.archive(
+                "meta.json" to meta.toByteArray(),
+                "layer_000.png" to png(2, 2, -1), "layer_001.png" to png(2, 2, -2),
+            )
+            assertFalse(DocumentFiles.open(input))
+            val expected = if (legacy) LayerAlpha.Inherit else LayerAlpha.Clip
+            assertEquals(expected, Core.info().layers.last().node.alpha)
+            assertSaveProtected(input)
+        }
     }
 
     @Test
@@ -494,8 +541,8 @@ class DocumentFilesTest {
         val normal = androidMeta.toByteArray()
         val layers = arrayOf("layer_000.png" to png(2, 2, -1), "layer_001.png" to png(2, 2, 1))
         for (field in listOf(
-            "\"isGroup\":true", "\"blendMode\":\"hue\"", "\"clipped\":true",
-            "\"nodeType\":8", "\"animated\":true", "\"keyframes\":[1]", "\"alphaInherited\":true",
+            "\"isGroup\":true", "\"blendMode\":\"hue\"", "\"clipped\":true,\"alphaInherited\":true",
+            "\"nodeType\":8", "\"animated\":true", "\"keyframes\":[1]", "\"alphaInherited\":123",
         )) {
             val meta = androidMeta.replace("\"opacity\":0.5", "\"opacity\":0.5,$field")
             file.archive("meta.json" to meta.toByteArray(), *layers)
