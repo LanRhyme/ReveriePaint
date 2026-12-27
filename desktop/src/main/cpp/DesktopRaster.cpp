@@ -19,7 +19,7 @@ bool validDimensions(int width, int height, int count)
 #ifndef REVERIE_KRITA
 uint32_t supportedBlendModes()
 {
-    return (1u << (int(BlendMode::Exclusion) + 1)) - 1;
+    return (1u << int(BlendMode::Count)) - 1;
 }
 
 Raster::Raster(int w, int h, Pixel background)

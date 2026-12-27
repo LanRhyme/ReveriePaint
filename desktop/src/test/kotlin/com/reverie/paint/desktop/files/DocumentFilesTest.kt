@@ -666,8 +666,7 @@ class DocumentFilesTest {
 
     @Test
     fun `every native blend mode and independent alpha lock survive ORA and REVP`() {
-        val supported = if (Core.hasKritaBrushes()) LayerBlend.entries else LayerBlend.portable
-        assertEquals(supported.map { it.id }, Core.BLEND_MODES)
+        assertEquals(LayerBlend.entries.map { it.id }, Core.BLEND_MODES)
         assertEquals(LayerBlend.entries.map { it.id }.toSet(), archiveCodec.limits.blendModes)
         val layers = Core.BLEND_MODES.mapIndexed { i, mode ->
             LayerInfo(0, mode, true, 128, locked = i % 2 == 0, blendMode = mode, alphaLocked = i % 3 == 0)
@@ -715,6 +714,13 @@ class DocumentFilesTest {
             val saved = ZipFile(file).use { it.readEntry("stack.xml").decodeToString() }
             val expected = if (mode == "exclusion") "krita:exclusion" else op
             assertTrue("""composite-op="$expected"""" in saved, saved)
+        }
+        // These SVG operations are not interchangeable with Photoshop soft light or HSV value.
+        for (op in listOf("svg:soft-light", "svg:luminosity")) {
+            val layer = """<layer src="data/layer0.png" composite-op="$op"/>"""
+            val xml = """<image version="0.0.3" w="2" h="1"><stack>$layer</stack></image>"""
+            file.archive(mime, "stack.xml" to xml.toByteArray(), pixels)
+            assertReject(file)
         }
     }
 

@@ -34,12 +34,7 @@ class LayerBlendTest {
     @Test
     fun portableAndPartialBackendsKeepCategoryOrderAndHideEmptyCategories() {
         val portable = supportedBlendCategories(LayerMode.portable.map { it.menuId }.toSet())
-        assertEquals(5, portable.size)
-        assertEquals(
-            listOf("normal", "darken", "multiply", "lighten", "screen", "overlay", "hard_light",
-                "difference", "exclusion"),
-            portable.flatMap { it.opIds },
-        )
+        assertEquals(supportedBlendCategories(null), portable)
         val sparse = supportedBlendCategories(setOf("value", "linear light", "normal", "unknown"))
         assertEquals(listOf("normal", "linear light", "value"), sparse.map { it.opIds.single() })
         assertTrue(supportedBlendCategories(emptySet()).isEmpty())

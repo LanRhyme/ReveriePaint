@@ -41,7 +41,7 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
     fun canWritePsd(node: LayerNode) = node.independent && psd != null
 
     companion object {
-        val portable = entries.take(Exclusion.ordinal + 1)
+        val portable: List<LayerBlend> = entries
         private val byId = entries.associateBy { it.id }
         fun fromId(id: String) = byId[blendMode(id)]
     }

@@ -40,6 +40,7 @@ else()
     find_package(Threads REQUIRED)
     target_link_libraries(reverie_desktop PRIVATE Threads::Threads)
     target_sources(reverie_desktop PRIVATE
+        DesktopPortableBlend.cpp
         DesktopPortableBlur.cpp
         DesktopPortableFilters.cpp
         DesktopPortableSampling.cpp

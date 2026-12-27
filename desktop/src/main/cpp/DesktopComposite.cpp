@@ -162,19 +162,6 @@ void DesktopRaster::compositeGhost(int index, Pixel tint, int strength, int left
     }
 }
 
-#ifndef REVERIE_KRITA
-Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
-{
-    const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
-    if (layer.alpha != LayerAlpha::Normal || layer.kind == LayerKind::Adjustment) {
-        if (!(dst >> 24)) return 0;
-        const auto mixed = blend(dst | 0xff000000u, src, alpha, layer.blendMode);
-        return (dst & 0xff000000u) | (mixed & 0xffffffu);
-    }
-    return layer.blendMode == BlendMode::Normal ? over(dst, src, alpha) : blend(dst, src, alpha, layer.blendMode);
-}
-#endif
-
 Pixel DesktopRaster::framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under)
 {
     Pixel out = paper && (under >> 24) && paper->opacity ? layerPixel(0, under, *paper) : 0;
