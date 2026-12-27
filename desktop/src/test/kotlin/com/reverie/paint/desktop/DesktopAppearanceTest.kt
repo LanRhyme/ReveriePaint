@@ -26,6 +26,8 @@ class DesktopAppearanceTest {
                 appearance.apply {
                     customAccent = true
                     canvasOpenWaveEnabled = false
+                    magnificationInterpolation = true
+                    pixelGridEnabled = false
                     followSystem = true
                     canvasBackground = Color(0xff222222)
                     canvasDisplay = canvasDisplay.copy(fitToEdges = true, grid = false, opacity = .4f, sizeDp = 37)
@@ -42,6 +44,8 @@ class DesktopAppearanceTest {
             val options = restored.appearance
             assertFalse(restored.dark)
             assertTrue(options.followSystem)
+            assertTrue(options.magnificationInterpolation)
+            assertFalse(options.pixelGridEnabled)
             assertTrue(options.customAccent)
             assertFalse(options.canvasOpenWaveEnabled)
             assertEquals(original.accent, restored.accent)
@@ -78,6 +82,8 @@ class DesktopAppearanceTest {
             setProperty("corner_scale", "Infinity")
             setProperty("canvas_background", "NaN")
             setProperty("animation_speed", "unknown")
+            setProperty("mag_interpolation", "unknown")
+            setProperty("pixel_grid", "unknown")
             setProperty("canvas_open_wave_enabled", "not-a-boolean")
         }.restoreAppearance(options)
         assertEquals(ThemeStyle.MORANDI_TINTED, options.palette)
@@ -89,5 +95,7 @@ class DesktopAppearanceTest {
         assertEquals(1f, options.cornerScale)
         assertNull(options.canvasBackground)
         assertFalse(options.followSystem)
+        assertFalse(options.magnificationInterpolation)
+        assertTrue(options.pixelGridEnabled)
     }
 }

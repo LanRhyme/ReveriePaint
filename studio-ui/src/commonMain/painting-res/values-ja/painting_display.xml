@@ -1,0 +1,4 @@
+<resources>
+    <string name="settings_magnification_interpolation">ズーム時の画像補間</string>
+    <string name="settings_pixel_grid">拡大時にピクセルグリッドを表示</string>
+</resources>

@@ -361,6 +361,66 @@ class StudioCanvasTest {
         }
     }
 
+    @Test fun magnificationAndPixelGridChangeTheLiveViewWithoutChangingTheDocument() {
+        val document = state.document
+        val bitmap = ImageBitmap(document.width, document.height)
+        val paint = Paint().apply { color = Color.Black }
+        Canvas(bitmap).apply {
+            drawRect(0f, 0f, 512f, 640f, paint)
+            paint.color = Color.White
+            drawRect(512f, 0f, 1024f, 640f, paint)
+        }
+        val frame = listOf(DisplayTile(bitmap, IntOffset.Zero, Rect(0f, 0f, 1024f, 640f)))
+        val options = state.appearance
+        options.canvasDisplay = options.canvasDisplay.copy(grid = false)
+        options.canvasBackground = Color.Black
+        var quality = FilterQuality.None
+        ImageComposeScene(800, 560, Density(1f)) {
+            StudioCanvas(state, input, {
+                quality = it
+                drawDisplayTiles(frame, it)
+            })
+        }.withScene { scene ->
+            var time = 0L
+            fun pixels(): PixelMap {
+                Snapshot.sendApplyNotifications()
+                return scene.render(time++ * 16_000_000L).use { it.toComposeImageBitmap().toPixelMap() }
+            }
+            fun PixelMap.gridVisible() = (318..482).any { x -> (256..304).any { y ->
+                this[x, y].red in .05f..0.35f
+            } }
+            pixels()
+            assertTrue(state.viewport.scale < 1f)
+            pixels()
+            assertEquals(FilterQuality.Low, quality)
+            state.viewport.reset(actual = true)
+            state.viewport.zoom(true)
+            assertFalse(pixels().gridVisible())
+            assertEquals(FilterQuality.None, quality)
+            repeat(16) { state.viewport.zoom(true) }
+            assertTrue(state.viewport.scale >= 8f)
+            assertTrue(pixels().gridVisible())
+            options.pixelGridEnabled = false
+            val sharp = pixels()
+            assertFalse(sharp.gridVisible())
+            assertEquals(Color.Black, sharp[399, 280])
+            assertEquals(Color.White, sharp[400, 280])
+            options.magnificationInterpolation = true
+            assertTrue(pixels()[399, 280].red in .2f..0.8f)
+            assertEquals(FilterQuality.Low, quality)
+            options.magnificationInterpolation = false
+            options.pixelGridEnabled = true
+            state.viewport.rotate(clockwise = true)
+            state.viewport.mirror()
+            state.viewport.pan(12f, -20f)
+            assertTrue(pixels().gridVisible())
+            state.viewport.pan(100_000f, 0f)
+            assertFalse(pixels().gridVisible())
+            assertSame(document, state.document)
+            assertTrue(points.isEmpty())
+        }
+    }
+
     @Test fun fractionalScaleAndRotationHaveNoCheckerSeams() {
         ImageComposeScene(893, 697, Density(1.25f)) {
             StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })

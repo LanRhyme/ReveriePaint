@@ -1417,8 +1417,6 @@
     <string name="settings_canvas_rotation">画布可旋转</string>
     <string name="settings_canvas_rotation_snap">旋转吸附到正投射角</string>
     <string name="settings_canvas_rotation_snap_off">已关闭</string>
-    <string name="settings_magnification_interpolation">放大插值</string>
-    <string name="settings_pixel_grid">放大显示网格线</string>
     <string name="settings_undo_toast">撤销操作提醒</string>
     <string name="settings_transform_toast_title">画布缩放与旋转提示</string>
     <string name="settings_transform_toast_desc">缩放或旋转画布时在顶部显示倍率与角度提示弹窗</string>

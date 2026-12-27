@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.components
 
 import com.reverie.paint.studio.PaintingQuickSliderGroup
+import com.reverie.paint.studio.PaintingQuickSliderStyleSelector
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -185,34 +186,7 @@ internal fun QuickSliderStyleSelector(
     fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
     trackColor: Color = RevoTheme.colors.panel,
 ) {
-    val options = listOf(
-        QuickSliderStyle.CLASSIC to R.string.layout_quick_slider_style_classic,
-        QuickSliderStyle.PILL_KNOB to R.string.layout_quick_slider_style_pill,
-        QuickSliderStyle.PILL_FILL to R.string.layout_quick_slider_style_pill_fill,
-        QuickSliderStyle.CAPY to R.string.layout_quick_slider_style_capy,
-    )
-    val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    RevoSegmentedBar(
-        count = options.size,
-        selectedIndex = selectedIdx,
-        onSelect = { idx -> options.getOrNull(idx)?.let { onSelect(it.first) } },
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height),
-        trackColor = trackColor,
-        pillColor = RevoTheme.colors.accent,
-        trackCornerRadius = RevoTheme.corners.md,
-        pillCornerRadius = RevoTheme.corners.sm,
-    ) { idx, isActive ->
-        Text(
-            text = stringResource(options[idx].second),
-            color = if (isActive) RevoTheme.colors.onAccent else RevoTheme.colors.subText,
-            fontSize = fontSize,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
-    }
+    PaintingQuickSliderStyleSelector(selected, onSelect, modifier, height, fontSize, trackColor)
 }
 
 @Composable

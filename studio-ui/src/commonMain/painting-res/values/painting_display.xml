@@ -1,0 +1,4 @@
+<resources>
+    <string name="settings_magnification_interpolation">Interpolate Zoom</string>
+    <string name="settings_pixel_grid">Pixel Grid When Zoomed</string>
+</resources>

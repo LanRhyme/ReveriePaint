@@ -896,8 +896,6 @@
     <string name="settings_canvas_rotation">画布可旋转</string>
     <string name="settings_canvas_rotation_snap">旋转吸附到正投射角</string>
     <string name="settings_canvas_rotation_snap_off">关掉</string>
-    <string name="settings_magnification_interpolation">放大插值</string>
-    <string name="settings_pixel_grid">放大显示网格线</string>
     <string name="settings_undo_toast">撤销提示</string>
     <string name="settings_two_finger_undo_title">双指轻点画布倒退一爪</string>
     <string name="settings_two_finger_undo_desc">双指轻点画布，倒退一爪喵</string>

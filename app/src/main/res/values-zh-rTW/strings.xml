@@ -857,8 +857,6 @@
     <string name="settings_canvas_rotation">畫布可旋轉</string>
     <string name="settings_canvas_rotation_snap">旋轉吸附到正投射角</string>
     <string name="settings_canvas_rotation_snap_off">已關閉</string>
-    <string name="settings_magnification_interpolation">放大插值</string>
-    <string name="settings_pixel_grid">放大顯示網格線</string>
     <string name="settings_undo_toast">撤銷操作提醒</string>
     <string name="settings_two_finger_undo_title">雙指點選螢幕撤銷</string>
     <string name="settings_two_finger_undo_desc">雙指輕點畫布撤銷上一步操作</string>

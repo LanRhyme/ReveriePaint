@@ -524,10 +524,7 @@ private fun LayoutPreferences(
                 title = it, icon = { Icon(Icons.Rounded.History, null) },
                 summary = stringResource(Res.string.settings_undo_scrub_bar_desc),
                 checked = state.history.barEnabled,
-                onCheckedChange = { enabled ->
-                    state.history.barEnabled = enabled
-                    if (!enabled) state.history.session.hide()
-                },
+                onCheckedChange = state.history::updateBarEnabled,
             )
         }
         settingsRow(shortcuts, selection.highlightTitle == shortcuts) {

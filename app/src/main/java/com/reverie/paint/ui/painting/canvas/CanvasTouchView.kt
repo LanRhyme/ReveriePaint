@@ -31,7 +31,7 @@ import com.reverie.paint.perf.PerfHud
 import kotlin.math.hypot
 
 /** 单帧最多绘制的像素网格线条数, 超过则跳过网格 (防极端缩放下的掉帧) */
-internal const val MAX_VISIBLE_GRID_LINES = 6000
+internal const val MAX_VISIBLE_GRID_LINES = CanvasDecorGeometry.MAX_VISIBLE_GRID_LINES
 internal const val DYNAMIC_GUIDE_ABORT_FRAME = -1
 
 // ---- 分格工具手势常量 ----

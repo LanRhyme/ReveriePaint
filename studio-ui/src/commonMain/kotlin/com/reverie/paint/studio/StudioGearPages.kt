@@ -89,6 +89,11 @@ internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, ex
 internal fun StudioGearSettings(
     state: StudioState, execute: (Command) -> Unit, settings: (SettingsSubPage) -> Unit,
 ) {
+    var showView by remember { mutableStateOf(false) }
+    if (showView) {
+        StudioGearView(state, back = { showView = false }) { settings(SettingsSubPage.LAYOUT) }
+        return
+    }
     @Composable
     fun link(title: StringResource, icon: DrawableResource, open: () -> Unit) {
         PaintingSettingNavRow(stringResource(title), painterResource(icon), open)
@@ -112,7 +117,7 @@ internal fun StudioGearSettings(
             PaintingLoupeSettings(sample.loupe, { sample.loupe = it }, sample.offset, { sample.offset = it })
         }
         SettingsGroupCard(stringResource(Res.string.settings_group_canvas_display)) {
-            link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { settings(SettingsSubPage.LAYOUT) }
+            link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { showView = true }
             SettingsInnerDivider()
             link(Res.string.settings_theme, Res.drawable.ic_picker) { settings(SettingsSubPage.THEME) }
         }

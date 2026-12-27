@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.geometry.isSpecified
+import com.reverie.paint.model.CanvasDecorGeometry
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.studio.home.canvasBackdrop
@@ -80,6 +81,7 @@ fun StudioCanvas(
     val brushCursor = remember(state, input) { StudioBrushCursor() }
     val focused = LocalWindowInfo.current.isWindowFocused
     val display = state.appearance.canvasDisplay
+    val pixelGrid = remember { StudioPixelGrid() }
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
@@ -128,8 +130,11 @@ fun StudioCanvas(
             scale(if (viewport.mirrored) -scale else scale, if (viewport.flippedY) -scale else scale, Offset.Zero)
             translate(-width * .5f, -height * .5f)
         }) {
-            val sampling = if (scale >= 2f) FilterQuality.None else FilterQuality.Low
-            tiles(sampling)
+            val filtered = CanvasDecorGeometry.shouldFilterBitmap(scale, state.appearance.magnificationInterpolation)
+            tiles(if (filtered) FilterQuality.Low else FilterQuality.None)
+            if (CanvasDecorGeometry.pixelGridDrawn(state.appearance.pixelGridEnabled, scale)) {
+                pixelGrid.draw(drawContext.canvas, viewport, width, height)
+            }
             guides.draw(this, scale)
             val start = state.gradientStart
             val end = state.gradientEnd

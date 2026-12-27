@@ -51,6 +51,12 @@ import com.reverie.paint.studio.PaintingPanelScroll
 import com.reverie.paint.studio.PaintingPanelSettingRow
 import com.reverie.paint.studio.PaintingSettingNavRow
 import com.reverie.paint.studio.PaintingSpeedPressure
+import com.reverie.paint.studio.PaintingLayerHeaderSwitch
+import com.reverie.paint.studio.PaintingSubPageHeader
+import com.reverie.paint.studio.PaintingUndoBarSwitch
+import com.reverie.paint.studio.PaintingViewSampling
+import com.reverie.paint.studio.PaintingViewSliderStyle
+import com.reverie.paint.studio.StudioSwitchItem
 import com.reverie.paint.studio.SettingsCard
 import com.reverie.paint.studio.SettingsGroupCard
 import com.reverie.paint.studio.SettingsInnerDivider
@@ -64,7 +70,6 @@ import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.model.descRes
 import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.labelRes
-import com.reverie.paint.ui.components.QuickSliderStyleSelector
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.paintShape
@@ -125,7 +130,7 @@ internal fun SettingsTabPage(
                         .verticalScroll(viewScroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SubPageHeader(
+                    PaintingSubPageHeader(
                         title = stringResource(R.string.settings_view_display),
                         onBack = { currentSubPage = null },
                     )
@@ -184,28 +189,7 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        // 侧边滑块外观样式
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.layout_quick_slider_style_title),
-                                color = colors.text,
-                                fontSize = 13.sp,
-                            )
-                            Text(
-                                text = stringResource(R.string.layout_quick_slider_style_desc),
-                                color = colors.subText,
-                                fontSize = 11.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            QuickSliderStyleSelector(
-                                selected = vm.quickSliderStyle,
-                                onSelect = { vm.updateQuickSliderStyle(it) },
-                            )
-                        }
+                        PaintingViewSliderStyle(vm.quickSliderStyle) { vm.updateQuickSliderStyle(it) }
 
                         SettingsInnerDivider()
 
@@ -315,31 +299,7 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        // 图层面板顶部按钮行为 (默认关闭为剪切蒙版，开启为继承透明度)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_layer_header_inherit_alpha_title),
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_layer_header_inherit_alpha_desc),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.layerHeaderInheritAlpha,
-                                onCheckedChange = { vm.updateLayerHeaderInheritAlpha(it) },
-                            )
-                        }
+                        PaintingLayerHeaderSwitch(vm.layerHeaderInheritAlpha) { vm.updateLayerHeaderInheritAlpha(it) }
 
                         SettingsInnerDivider()
 
@@ -441,67 +401,15 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        // 放大插值
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                stringResource(R.string.settings_magnification_interpolation),
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                color = colors.text, fontSize = 13.sp,
-                            )
-                            RevoSwitch(
-                                checked = vm.magnificationInterpolation,
-                                onCheckedChange = { vm.updateMagnificationInterpolation(it) },
-                            )
-                        }
+                        PaintingViewSampling(
+                            vm.magnificationInterpolation, { vm.updateMagnificationInterpolation(it) },
+                            vm.pixelGridEnabled, { vm.updatePixelGridEnabled(it) },
+                        )
 
                         SettingsInnerDivider()
 
-                        // 放大显示网格线
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                stringResource(R.string.settings_pixel_grid),
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                color = colors.text,
-                                fontSize = 13.sp,
-                            )
-                            RevoSwitch(
-                                checked = vm.pixelGridEnabled,
-                                onCheckedChange = { vm.updatePixelGridEnabled(it) },
-                            )
-                        }
-
-                        SettingsInnerDivider()
-
-                        // 撤销操作提醒
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                stringResource(R.string.settings_undo_toast),
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                color = colors.text,
-                                fontSize = 13.sp,
-                            )
-                            RevoSwitch(
-                                checked = vm.undoToastEnabled,
-                                onCheckedChange = { vm.updateUndoToastEnabled(it) },
-                            )
+                        StudioSwitchItem(stringResource(R.string.settings_undo_toast), vm.undoToastEnabled) {
+                            vm.updateUndoToastEnabled(it)
                         }
 
                         SettingsInnerDivider()
@@ -534,31 +442,7 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        // 滑动撤销条
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_undo_scrub_bar_title),
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_undo_scrub_bar_desc),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.undoBarEnabled,
-                                onCheckedChange = { vm.updateUndoBarEnabled(it) },
-                            )
-                        }
+                        PaintingUndoBarSwitch(vm.undoBarEnabled) { vm.updateUndoBarEnabled(it) }
 
                         SettingsInnerDivider()
 
@@ -634,7 +518,7 @@ internal fun SettingsTabPage(
                         .verticalScroll(gestureScroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SubPageHeader(
+                    PaintingSubPageHeader(
                         title = stringResource(R.string.settings_gestures),
                         onBack = { currentSubPage = null },
                     )
@@ -917,7 +801,7 @@ internal fun SettingsTabPage(
                         .verticalScroll(colorScroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SubPageHeader(
+                    PaintingSubPageHeader(
                         title = stringResource(R.string.settings_color_title),
                         onBack = { currentSubPage = null },
                     )
@@ -1243,45 +1127,6 @@ internal fun SettingInfoRow(
     ) {
         Text(label, color = colors.subText, fontSize = 12.sp, modifier = Modifier.width(72.dp))
         Text(value, color = colors.text, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun SubPageHeader(
-    title: String,
-    onBack: () -> Unit,
-    action: (@Composable () -> Unit)? = null,
-) {
-    val colors = RevoTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(38.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RevoTheme.corners.paintShape(8.dp))
-                .clickable { onBack() }
-                .padding(vertical = 4.dp, horizontal = 2.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_left),
-                contentDescription = stringResource(R.string.common_back),
-                tint = colors.text,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                title,
-                color = colors.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        action?.invoke()
     }
 }
 

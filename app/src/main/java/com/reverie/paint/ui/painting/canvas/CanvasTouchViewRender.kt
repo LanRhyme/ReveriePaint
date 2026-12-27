@@ -308,7 +308,7 @@ internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: PublishedTi
 
 // scale 已包含适屏比例。缩小时始终过滤, 避免最近邻采样跳过细线。
 internal fun shouldFilterCanvasBitmap(scale: Float, magnificationInterpolation: Boolean): Boolean =
-    scale < 1f || magnificationInterpolation
+    CanvasDecorGeometry.shouldFilterBitmap(scale, magnificationInterpolation)
 
 internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     superOnDraw(canvas)

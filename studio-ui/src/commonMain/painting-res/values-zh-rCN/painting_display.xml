@@ -1,0 +1,4 @@
+<resources>
+    <string name="settings_magnification_interpolation">放大插值</string>
+    <string name="settings_pixel_grid">放大显示网格线</string>
+</resources>

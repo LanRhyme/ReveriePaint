@@ -25,6 +25,11 @@ class StudioHistory {
     internal var action by mutableStateOf<Command?>(null)
     internal var revision by mutableLongStateOf(0L)
 
+    fun updateBarEnabled(enabled: Boolean) {
+        barEnabled = enabled
+        if (!enabled) session.hide()
+    }
+
     fun notifyAction(redo: Boolean) {
         if (!toastEnabled) return
         action = if (redo) Command.Redo else Command.Undo

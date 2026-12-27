@@ -9,9 +9,15 @@ package com.reverie.paint.model
  *
  * Compose 覆盖层（CanvasOverlay）、主画布（CanvasTouchView.drawCanvas）和前缓冲重放
  * （FrontBufferDecorRecorder）共用这里的判据，保证三处画的是同一份内容、同一套坐标。
- * 纯 JVM，可单测。
+ * 桌面端复用像素网格的阈值、透明度与旋转视口裁剪。
  */
-internal object CanvasDecorGeometry {
+object CanvasDecorGeometry {
+    const val MAX_VISIBLE_GRID_LINES = 6000
+
+    /** 缩小时始终过滤，避免最近邻跳过细线；放大时由用户选择。 */
+    fun shouldFilterBitmap(scale: Float, magnificationInterpolation: Boolean): Boolean =
+        scale < 1f || magnificationInterpolation
+
     /**
      * 绘图辅助线是否显示。只看 [GuideMode]，**不看** `assistedDrawing`：
      * 3D 透视时 assistedDrawing 可能为 false（只显示不吸附），辅助线照样要画。

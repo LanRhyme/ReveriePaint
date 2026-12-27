@@ -857,8 +857,6 @@
     <string name="settings_canvas_rotation">キャンバスを回転</string>
     <string name="settings_canvas_rotation_snap">回転を90度ごとにスナップ</string>
     <string name="settings_canvas_rotation_snap_off">オフ</string>
-    <string name="settings_magnification_interpolation">ズーム時の画像補間</string>
-    <string name="settings_pixel_grid">拡大時にピクセルグリッドを表示</string>
     <string name="settings_undo_toast">取り消し操作の通知</string>
     <string name="settings_two_finger_undo_title">2本指タップで取り消し</string>
     <string name="settings_two_finger_undo_desc">キャンバスを2本指でタップして直前の操作を取り消します</string>

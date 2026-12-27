@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.home.SettingsSubPage
@@ -114,6 +115,32 @@ class StudioGearSceneTest {
                 clickText("JPEG")
                 clickText(runBlocking { getString(Res.string.export_to_file_format, "JPEG") })
                 assertEquals(listOf("jpg"), exports)
+                click(Res.string.layout_menu)
+                click(Res.string.panel_tab_settings)
+                click(Res.string.settings_view_display)
+                assertTrue(settings.isEmpty())
+                assertTrue(state.appearance.pixelGridEnabled)
+                assertFalse(state.appearance.magnificationInterpolation)
+                click(Res.string.settings_magnification_interpolation)
+                click(Res.string.settings_pixel_grid)
+                click(Res.string.layout_quick_slider_style_pill_fill)
+                click(Res.string.settings_layer_header_inherit_alpha_title)
+                click(Res.string.settings_undo_toast)
+                click(Res.string.settings_undo_scrub_bar_title)
+                assertTrue(state.appearance.magnificationInterpolation)
+                assertFalse(state.appearance.pixelGridEnabled)
+                assertEquals(QuickSliderStyle.PILL_FILL, state.appearance.panels.sliderStyle)
+                assertTrue(state.layerHeaderInheritAlpha)
+                assertFalse(state.history.toastEnabled)
+                assertFalse(state.history.barEnabled)
+                click(Res.string.common_back)
+                click(Res.string.settings_view_display)
+                click(Res.string.settings_pixel_grid)
+                assertTrue(state.appearance.pixelGridEnabled)
+                assertTrue(state.appearance.magnificationInterpolation)
+                click(Res.string.settings_layout)
+                assertEquals(SettingsSubPage.LAYOUT, settings.single())
+                settings.clear()
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
                 click(Res.string.settings_stylus)

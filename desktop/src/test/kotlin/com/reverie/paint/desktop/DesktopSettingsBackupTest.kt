@@ -52,6 +52,8 @@ class DesktopSettingsBackupTest {
             appearance.selectionMaskOpacity = .25f
             appearance.blurBackground = false
             appearance.canvasOpenWaveEnabled = false
+            appearance.magnificationInterpolation = true
+            appearance.pixelGridEnabled = false
             appearance.homeShaderPreset = HomeShaderPreset.SILK_VEIL
             appearance.homeShaderFollowArtwork = true
             appearance.homeShaderUserForced = true
@@ -87,6 +89,8 @@ class DesktopSettingsBackupTest {
         assertEquals(WorkspaceMode.FLOATING, state.style.mode)
         assertTrue(state.style.leftHand)
         assertFalse(state.appearance.canvasDisplay.grid)
+        assertTrue(state.appearance.magnificationInterpolation)
+        assertFalse(state.appearance.pixelGridEnabled)
         assertEquals(16, state.autoSaveMaxSnapshots)
         assertEquals(RenderScheduleMode.POWER_SAVER, state.renderScheduleMode)
         assertEquals(0, state.pressureCurve.preset)
@@ -110,6 +114,8 @@ class DesktopSettingsBackupTest {
         assertEquals(64, restored.appearance.layerHeight)
         assertFalse(restored.appearance.blurBackground)
         assertFalse(restored.appearance.canvasOpenWaveEnabled)
+        assertTrue(restored.appearance.magnificationInterpolation)
+        assertFalse(restored.appearance.pixelGridEnabled)
         assertEquals(HomeShaderPreset.SILK_VEIL, restored.appearance.homeShaderPreset)
         assertTrue(restored.appearance.homeShaderFollowArtwork)
         assertFalse(restored.appearance.homeShaderUserForced)

@@ -1440,8 +1440,6 @@
     <string name="settings_canvas_rotation_snap">Snap Rotation to Quarter Turns</string>
     <string name="settings_canvas_rotation_snap_off">Off</string>
     <string name="settings_canvas_rotation_snap_format" translatable="false">±%d°</string>
-    <string name="settings_magnification_interpolation">Interpolate Zoom</string>
-    <string name="settings_pixel_grid">Pixel Grid When Zoomed</string>
     <string name="settings_undo_toast">Undo Notifications</string>
     <string name="settings_transform_toast_title">Zoom &amp; Rotation Indicator</string>
     <string name="settings_transform_toast_desc">Show top popup with zoom percentage and rotation angle when transforming canvas</string>
