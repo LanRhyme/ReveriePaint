@@ -71,6 +71,7 @@ internal fun StudioState.captureSettingsBackup(
         "cursorOutlineReflectsActualSize" to appearance.cursor.reflectSize,
         "uiAnimationSpeed" to appearance.speed.id,
         "blurBackground" to appearance.blurBackground,
+        "canvasOpenWaveEnabled" to appearance.canvasOpenWaveEnabled,
         "home_shader_enabled" to appearance.homeShaderEnabled,
         "home_shader_preset" to appearance.homeShaderPreset.key,
         "home_shader_follow_artwork" to appearance.homeShaderFollowArtwork,
@@ -122,6 +123,7 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
         sliderStyle = QuickSliderStyle.entries.find { it.id == values["quick_slider_style"] } ?: panels.sliderStyle,
     )
     (values["blurBackground"] as? Boolean)?.let { appearance.blurBackground = it }
+    (values["canvasOpenWaveEnabled"] as? Boolean)?.let { appearance.canvasOpenWaveEnabled = it }
     (values["home_shader_enabled"] as? Boolean)?.let {
         appearance.homeShaderEnabled = it
         appearance.homeShaderUserForced = false
@@ -179,7 +181,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
-            "home_card_layout", "home_palette_mode",
+            "home_card_layout", "home_palette_mode", "canvasOpenWaveEnabled",
             "leftHandMode", "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
             "autoSaveMaxSnapshots", "autoSaveToastEnabled", "renderScheduleMode",
             "uiCornerScale", "uiOpacity", "popupPanelOpacity", "paintingUiScale", "quickSliderHeightDp",

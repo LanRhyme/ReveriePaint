@@ -1,0 +1,3 @@
+<resources>
+    <string name="theme_canvas_wave_desktop_desc">打开或新建画布时显示光波，关闭动效或启用节能温控时不播放</string>
+</resources>

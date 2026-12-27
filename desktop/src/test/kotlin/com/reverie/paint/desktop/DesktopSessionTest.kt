@@ -311,6 +311,34 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun canvasWaveBelongsToOneOpenedDocumentAndEndsAtTheFirstDab() {
+        val first = assertNotNull(session.openingWave)
+        val image = directory.resolve("test.png")
+        ImageIO.write(BufferedImage(96, 64, BufferedImage.TYPE_INT_ARGB), "png", image)
+        event { session.open(image) }
+        waitForIo()
+        assertNull(session.error)
+        val second = assertNotNull(session.openingWave)
+        assertNotSame(first, second)
+        edit {
+            finishOpeningWave(first)
+            assertSame(second, openingWave)
+            down(16f, 20f, 1f, StudioTool.Brush)
+            assertNull(openingWave)
+            up()
+        }
+        assertTrue(state.document.canUndo)
+        assertNull(session.openingWave)
+        event {
+            state.appearance.canvasOpenWaveEnabled = false
+            session.create(64, 64)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(session.openingWave)
+    }
+
+    @Test
     fun returningToHomeChecksQueuedStrokesAndDoesNotCreateAnImplicitDocument() {
         event {
             controller.tab = 1

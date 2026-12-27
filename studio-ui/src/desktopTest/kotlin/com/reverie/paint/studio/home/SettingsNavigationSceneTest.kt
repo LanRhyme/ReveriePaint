@@ -103,6 +103,11 @@ class SettingsNavigationSceneTest {
                 click(Res.string.theme_blur_title)
                 assertFalse(state.appearance.blurBackground)
                 if (width == 480) { back!!(); render() }
+                search(Res.string.theme_canvas_wave_title)
+                assertTrue(state.appearance.canvasOpenWaveEnabled)
+                click(Res.string.theme_canvas_wave_title)
+                assertFalse(state.appearance.canvasOpenWaveEnabled)
+                if (width == 480) { back!!(); render() }
                 search(Res.string.shortcuts)
                 click(Res.string.shortcuts)
                 assertTrue(shortcuts)

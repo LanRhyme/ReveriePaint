@@ -97,6 +97,13 @@ internal class DesktopSession(
     val frame: List<DisplayTile> get() = frames.snapshot()
     val drawTiles: TileRenderer = { quality -> frames.draw(this, quality) }
 
+    var openingWave by mutableStateOf<CanvasOpeningWave?>(null)
+        private set
+
+    fun finishOpeningWave(wave: CanvasOpeningWave) {
+        if (openingWave === wave) openingWave = null
+    }
+
     fun monitorTiles(meter: DesktopTileMeter?) {
         display.meter = meter
     }
@@ -380,6 +387,7 @@ internal class DesktopSession(
             if (tiles != null) frames.present(tiles)
             if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
+            if (reset) openingWave = CanvasOpeningWave.start(state)
             state.sampling.syncReference(doc.referenceLayer?.id, reset)
             state.savedSelections.publish(saved, reset)
             state.hasCheckpoint = checkpointIsCurrent
@@ -416,7 +424,10 @@ internal class DesktopSession(
     private fun submit(exclusive: Boolean = false, historyStep: Boolean = false, block: () -> Unit) {
         if (disposed || state.busy || drawing) return
         if (!historyStep) state.history.dismiss()
-        if (exclusive) state.busy = true
+        if (exclusive) {
+            openingWave = null
+            state.busy = true
+        }
         engine.execute {
             try {
                 block()
@@ -818,6 +829,7 @@ internal class DesktopSession(
     override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f) return
         if (disposed || state.busy || drawing || error != null) return
+        openingWave = null
         val doc = state.document
         if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return
         // An offset picker can start just outside the page and cross the edge during a drag.

@@ -24,6 +24,7 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
     fun bounded(key: String, range: ClosedFloatingPointRange<Float>, default: Float) =
         getProperty(key)?.toFloatOrNull()?.takeIf { it in range } ?: default
     target.blurBackground = getProperty("blur_background")?.toBooleanStrictOrNull() ?: true
+    target.canvasOpenWaveEnabled = getProperty("canvas_open_wave_enabled")?.toBooleanStrictOrNull() ?: true
     target.homeShaderEnabled = getProperty("home_shader_enabled")?.toBooleanStrictOrNull() ?: true
     target.homeShaderUserForced = target.homeShaderEnabled && getProperty("home_shader_user_forced") == "true"
     target.homeShaderPreset = HomeShaderPreset.fromKey(getProperty("home_shader_preset"))
@@ -79,6 +80,7 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
 
 internal fun Properties.storeAppearance(source: StudioAppearance) {
     setProperty("blur_background", source.blurBackground.toString())
+    setProperty("canvas_open_wave_enabled", source.canvasOpenWaveEnabled.toString())
     setProperty("home_shader_enabled", source.homeShaderEnabled.toString())
     setProperty("home_shader_user_forced", source.homeShaderUserForced.toString())
     setProperty("home_shader_preset", source.homeShaderPreset.key)

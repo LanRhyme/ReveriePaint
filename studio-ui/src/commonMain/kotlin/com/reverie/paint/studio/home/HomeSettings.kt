@@ -239,6 +239,7 @@ private fun desktopSearchRows(
     }
     val effects = Res.string.theme_category_effects
     add(THEME, Res.string.theme_blur_title, Res.string.theme_blur_desktop_desc, effects)
+    add(THEME, Res.string.theme_canvas_wave_title, Res.string.theme_canvas_wave_desktop_desc, effects)
     add(THEME, Res.string.settings_anim_speed_title, Res.string.settings_anim_speed_desc, effects)
     add(THEME, Res.string.theme_home_shader_title, Res.string.theme_home_shader_desc, effects)
     add(THEME, Res.string.theme_home_shader_preset_title, section = effects)
@@ -434,6 +435,8 @@ private fun AppearancePreferences(
         speed = options.speed, onSpeed = { options.speed = it },
         blur = options.blurBackground, onBlur = { options.blurBackground = it },
         blurSummary = stringResource(Res.string.theme_blur_desktop_desc),
+        wave = options.canvasOpenWaveEnabled, waveSupported = true, onWave = { options.canvasOpenWaveEnabled = it },
+        waveSummary = stringResource(Res.string.theme_canvas_wave_desktop_desc),
         shader = options.homeShaderEnabled,
         onShader = {
             options.homeShaderUserForced = it

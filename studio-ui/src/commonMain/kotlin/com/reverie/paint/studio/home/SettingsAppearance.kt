@@ -60,6 +60,7 @@ class StudioAppearance {
     var customAccent by mutableStateOf(false)
     var wallpaper by mutableStateOf(WallpaperDisplay())
     var blurBackground by mutableStateOf(true)
+    var canvasOpenWaveEnabled by mutableStateOf(true)
     var homeShaderEnabled by mutableStateOf(true)
     var homeShaderPreset by mutableStateOf(HomeShaderPreset.WATERCOLOR_AURORA)
     var homeShaderFollowArtwork by mutableStateOf(false)

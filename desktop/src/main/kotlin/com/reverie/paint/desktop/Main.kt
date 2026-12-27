@@ -125,11 +125,18 @@ fun main(args: Array<String>) {
                             LocalLayerFilter provides controller::openLayerFilter,
                             LocalLayerRowAction provides session::runLayerRowAction,
                         ) {
+                            val wave = session.openingWave
+                            val hud = state.performanceHudEnabled
                             StudioWorkspace(
                                 state, controller.title, logo, session, session.drawTiles, controller::execute,
                                 session::layer, cursors = DesktopDockCursors,
-                                canvasOverlay = if (state.performanceHudEnabled) {
-                                    { placement -> DesktopPerformanceHud(placement, session::monitorTiles) }
+                                canvasOverlay = if (hud || wave != null) {
+                                    { placement ->
+                                        if (wave != null) {
+                                            DesktopCanvasWave(wave, state.dark, session::finishOpeningWave)
+                                        }
+                                        if (hud) DesktopPerformanceHud(placement, session::monitorTiles)
+                                    }
                                 } else null,
                                 onFrameDisplay = { session.showFrames(it) },
                                 onLasso = session::selectLasso,

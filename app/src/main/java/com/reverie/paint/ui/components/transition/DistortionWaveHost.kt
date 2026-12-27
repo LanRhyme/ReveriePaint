@@ -44,7 +44,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -84,6 +83,8 @@ import com.reverie.paint.model.WaveParticle
 import com.reverie.paint.model.WaveRect
 import com.reverie.paint.model.WaveRgb
 import com.reverie.paint.model.WaveSize
+import com.reverie.paint.studio.drawWaveHighlights
+import com.reverie.paint.studio.drawWaveParticles
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -445,9 +446,7 @@ private fun DrawScope.drawFallbackWaveFrame(
     val halfHPx = (front.boxHalfY + front.radius) * density
     val cornerPx = front.radius * density
 
-    val primaryColor = palette.colors.firstOrNull()?.toComposeColor() ?: Color(0xFF879ED1)
-    val aheadColor = palette.ahead.toComposeColor()
-    val behindColor = palette.behind.toComposeColor()
+    val aheadColor = with(palette.ahead) { Color(r, g, b) }
 
     when (phase) {
         WavePhase.GATHERING -> {
@@ -529,84 +528,8 @@ private fun DrawScope.drawFallbackWaveFrame(
         WavePhase.IDLE -> Unit
     }
 
-    // 莫兰迪波前流光环 (显式按当前波前半径对齐渐变停点, 保证小卡片到全屏均呈现完整色带)
-    if (front.launched && front.glow > 0.005f) {
-        val bandAlpha = (front.glow * style.strength * 0.75f).coerceIn(0f, 0.85f)
-        val bandWidth = (style.lead * 0.65f * density).coerceAtLeast(12f)
-        val ringR = max(halfWPx, halfHPx).coerceAtLeast(1f)
-        val totalR = (ringR + bandWidth * 0.65f).coerceAtLeast(2f)
-        val innerStop = ((ringR - bandWidth * 0.65f) / totalR).coerceIn(0f, 0.90f)
-        val behindStop = ((ringR - bandWidth * 0.22f) / totalR).coerceIn(innerStop, 0.93f)
-        val crestStop = (ringR / totalR).coerceIn(behindStop, 0.96f)
-        val aheadStop = ((ringR + bandWidth * 0.28f) / totalR).coerceIn(crestStop, 0.99f)
-        val bandBrush = Brush.radialGradient(
-            colorStops = arrayOf(
-                innerStop to Color.Transparent,
-                behindStop to behindColor.copy(alpha = bandAlpha * 0.55f),
-                crestStop to primaryColor.copy(alpha = bandAlpha),
-                aheadStop to aheadColor.copy(alpha = bandAlpha * 0.85f),
-                1f to Color.Transparent,
-            ),
-            center = Offset(oxPx, oyPx),
-            radius = totalR,
-        )
-        drawRoundRect(
-            brush = bandBrush,
-            topLeft = Offset(oxPx - halfWPx, oyPx - halfHPx),
-            size = Size(halfWPx * 2f, halfHPx * 2f),
-            cornerRadius = CornerRadius(cornerPx, cornerPx),
-            style = Stroke(width = bandWidth),
-        )
-    }
-
-    // 屏幕圆角边缘柔光 + 细线余韵
-    if (front.rim > 0.005f) {
-        val screenR = style.cornerRadius * density
-        val rimStroke = style.rimWidth * 1.4f * density
-        val rimAlpha = (front.rim * 0.55f).coerceIn(0f, 0.75f)
-        drawRoundRect(
-            color = primaryColor.copy(alpha = rimAlpha),
-            topLeft = Offset(rimStroke * 0.25f, rimStroke * 0.25f),
-            size = Size((wPx - rimStroke * 0.5f).coerceAtLeast(1f), (hPx - rimStroke * 0.5f).coerceAtLeast(1f)),
-            cornerRadius = CornerRadius(screenR, screenR),
-            style = Stroke(width = rimStroke),
-        )
-        val hairAlpha = (front.rim * style.hairlineOpacity * 0.75f).coerceIn(0f, 0.9f)
-        val hairW = (style.hairlineWidth * density).coerceAtLeast(1f)
-        drawRoundRect(
-            color = Color.White.copy(alpha = hairAlpha),
-            topLeft = Offset(hairW * 0.5f, hairW * 0.5f),
-            size = Size((wPx - hairW).coerceAtLeast(1f), (hPx - hairW).coerceAtLeast(1f)),
-            cornerRadius = CornerRadius(screenR, screenR),
-            style = Stroke(width = hairW),
-        )
-    }
+    drawWaveHighlights(front, style, palette, density)
 }
-
-private fun DrawScope.drawWaveParticles(
-    particles: List<WaveParticle>,
-    front: WaveFront,
-    density: Float,
-    posScratch: FloatArray,
-) {
-    if (particles.isEmpty()) return
-    for (i in particles.indices) {
-        val p = particles[i]
-        val alpha = p.opacity(front)
-        if (alpha <= 0.01f) continue
-        p.positionInto(front, posScratch)
-        val xPx = posScratch[0] * density
-        val yPx = posScratch[1] * density
-        if (xPx < -16f || yPx < -16f || xPx > size.width + 16f || yPx > size.height + 16f) continue
-        drawCircle(
-            color = Color.White.copy(alpha = alpha),
-            radius = (p.sizeDp * 0.5f * density).coerceAtLeast(1f),
-            center = Offset(xPx, yPx),
-        )
-    }
-}
-
-private fun WaveRgb.toComposeColor(): Color = Color(red = r, green = g, blue = b, alpha = 1f)
 
 private fun resolveScreenCornerRadiusDp(view: android.view.View, density: Float): Float {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

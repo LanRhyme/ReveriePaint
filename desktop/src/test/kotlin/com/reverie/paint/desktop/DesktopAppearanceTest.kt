@@ -25,6 +25,7 @@ class DesktopAppearanceTest {
                 dark = false
                 appearance.apply {
                     customAccent = true
+                    canvasOpenWaveEnabled = false
                     followSystem = true
                     canvasBackground = Color(0xff222222)
                     canvasDisplay = canvasDisplay.copy(fitToEdges = true, grid = false, opacity = .4f, sizeDp = 37)
@@ -42,6 +43,7 @@ class DesktopAppearanceTest {
             assertFalse(restored.dark)
             assertTrue(options.followSystem)
             assertTrue(options.customAccent)
+            assertFalse(options.canvasOpenWaveEnabled)
             assertEquals(original.accent, restored.accent)
             assertEquals(original.appearance.canvasBackground, options.canvasBackground)
             assertEquals(original.appearance.canvasDisplay, options.canvasDisplay)
@@ -76,10 +78,12 @@ class DesktopAppearanceTest {
             setProperty("corner_scale", "Infinity")
             setProperty("canvas_background", "NaN")
             setProperty("animation_speed", "unknown")
+            setProperty("canvas_open_wave_enabled", "not-a-boolean")
         }.restoreAppearance(options)
         assertEquals(ThemeStyle.MORANDI_TINTED, options.palette)
         assertEquals("STANDARD", options.contrast)
         assertEquals(UiAnimationSpeed.NORMAL, options.speed)
+        assertTrue(options.canvasOpenWaveEnabled)
         assertEquals(AppScaleConfig.UI_MIN, options.uiScale)
         assertEquals(1f, options.fontScale)
         assertEquals(1f, options.cornerScale)

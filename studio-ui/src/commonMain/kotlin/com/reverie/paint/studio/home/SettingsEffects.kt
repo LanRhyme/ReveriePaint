@@ -36,6 +36,7 @@ fun ThemeEffects(
     onWave: ((Boolean) -> Unit)? = null,
     holidays: Boolean = false,
     onHolidays: ((Boolean) -> Unit)? = null,
+    waveSummary: String = stringResource(Res.string.theme_canvas_wave_desc),
 ) {
     val motion = RevoTheme.motion
     val spacing = Arrangement.spacedBy(3.dp)
@@ -53,9 +54,7 @@ fun ThemeEffects(
         if (onWave != null) DisplayCard(Res.string.theme_canvas_wave_title) { title ->
             RevoSettingSwitch(
                 title = title, icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                summary = stringResource(
-                    if (waveSupported) Res.string.theme_canvas_wave_desc else Res.string.theme_canvas_wave_unsupported,
-                ),
+                summary = if (waveSupported) waveSummary else stringResource(Res.string.theme_canvas_wave_unsupported),
                 checked = wave && waveSupported, enabled = waveSupported, onCheckedChange = onWave,
             )
         }

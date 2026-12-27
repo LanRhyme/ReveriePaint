@@ -1,0 +1,3 @@
+<resources>
+    <string name="theme_canvas_wave_desktop_desc">キャンバスを開く、または新規作成すると光の波を表示します。アニメーションがオフの場合や省電力・発熱抑制モードでは表示しません</string>
+</resources>

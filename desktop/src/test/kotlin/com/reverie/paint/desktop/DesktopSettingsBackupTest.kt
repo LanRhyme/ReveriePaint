@@ -51,6 +51,7 @@ class DesktopSettingsBackupTest {
             appearance.layerHeight = 64
             appearance.selectionMaskOpacity = .25f
             appearance.blurBackground = false
+            appearance.canvasOpenWaveEnabled = false
             appearance.homeShaderPreset = HomeShaderPreset.SILK_VEIL
             appearance.homeShaderFollowArtwork = true
             appearance.homeShaderUserForced = true
@@ -108,6 +109,7 @@ class DesktopSettingsBackupTest {
         assertEquals(original.appearance.cursor, restored.appearance.cursor)
         assertEquals(64, restored.appearance.layerHeight)
         assertFalse(restored.appearance.blurBackground)
+        assertFalse(restored.appearance.canvasOpenWaveEnabled)
         assertEquals(HomeShaderPreset.SILK_VEIL, restored.appearance.homeShaderPreset)
         assertTrue(restored.appearance.homeShaderFollowArtwork)
         assertFalse(restored.appearance.homeShaderUserForced)
@@ -121,6 +123,16 @@ class DesktopSettingsBackupTest {
         assertEquals(original.pressureSmoothing, restored.pressureSmoothing)
         assertEquals(Command.Save, restored.shortcuts.owner("Ctrl+F8"))
         assertEquals(state.palettes.users, restored.palettes.users)
+    }
+
+    @Test fun standaloneAndroidOpeningWavePreferenceRestoresInTheLayoutCategory() {
+        val backup = SettingsBackup(settings = mapOf("canvasOpenWaveEnabled" to false))
+        val state = StudioState()
+        val plan = PreparedSettingsBackup(backup)
+        assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+        plan.apply(plan.categories, state, DesktopPreferences(root))
+        assertFalse(state.appearance.canvasOpenWaveEnabled)
+        assertTrue(state.appearance.homeShaderEnabled)
     }
 
     @Test fun unsupportedAndroidOutlineAndInvalidSettingsLeaveWorkingValuesIntact() {

@@ -1,0 +1,3 @@
+<resources>
+    <string name="theme_canvas_wave_desktop_desc">Show a wave of light when opening or creating a canvas. Skipped with animations off or Power Saver on.</string>
+</resources>
