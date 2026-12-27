@@ -66,8 +66,9 @@ internal class DesktopSession(
     private val samples = StrokeSamples()
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
-    private class Enclosure(val options: EncloseFillOptions, val ink: Int)
-    private var enclosure: Enclosure? = null
+    private class Enclosure(val options: EncloseFillOptions, val ink: Int, val path: FreehandPath)
+    private var enclosure by mutableStateOf<Enclosure?>(null)
+    override val enclosePreview get() = enclosure?.path
     private var colorSelection: DesktopColorSelection? = null
     private var fill: DesktopFill? = null
     private var picker: DesktopPicker? = null
@@ -102,7 +103,8 @@ internal class DesktopSession(
     var target by mutableStateOf<File?>(null)
         private set
 
-    val drawing get() = stroke != null || selection != null || colorSelection != null || fill != null || picker != null
+    val drawing get() = stroke != null || selection != null || colorSelection != null ||
+        fill != null || enclosure != null || picker != null
 
     // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
     // can skip disposal altogether. In both cases drain the same engine queue
@@ -837,10 +839,13 @@ internal class DesktopSession(
                 error = SessionError(Res.string.layer_not_editable)
                 return
             }
-            enclosure = Enclosure(options, state.ink)
+            val path = FreehandPath(doc)
+            path.append(x, y)
+            enclosure = Enclosure(options, state.ink, path)
             if (!options.erase) state.palettes.addRecent(state.color)
+            return
         }
-        if (tool.selects || tool == StudioTool.Move || tool == StudioTool.EncloseFill) {
+        if (tool.selects || tool == StudioTool.Move) {
             if (tool == StudioTool.Move && doc.selection == null) {
                 error = SessionError(Res.string.selection_required)
                 return
@@ -965,6 +970,7 @@ internal class DesktopSession(
         picker?.move(x, y)
         fill?.update(state.sampling.fill.tolerance)
         colorSelection?.update(state.selectionOptions.tolerance)
+        enclosure?.path?.append(x, y)
         selection?.let { state.selectionPreview = it.preview(x, y) }
         val current = stroke ?: return
         if (current.direct) {
@@ -1016,11 +1022,29 @@ internal class DesktopSession(
             edit(operation = gesture.finish(cancel, state.selectionOptions.tolerance))
             return
         }
+        enclosure?.let { gesture ->
+            enclosure = null
+            if (cancel) return
+            val path = gesture.path
+            if (path.overflow) {
+                error = SessionError(Res.string.engine_rejected)
+                return
+            }
+            val points = path.pack() ?: return
+            val document = path.document
+            val ink = gesture.ink
+            val o = gesture.options
+            edit {
+                workerDocument == document && Core.encloseAndFill(
+                    points, ink, o.tolerance, o.sampleLayers, o.expand, o.feather, o.closeGap,
+                    o.regionMode.methodValue, o.specificColor, o.includeContour, o.erase,
+                )
+            }
+            return
+        }
         val drag = selection
         if (drag != null) {
             selection = null
-            val enclosed = enclosure
-            enclosure = null
             if (drag.moving) state.finishSelectionMove()
             val area = state.selectionPreview
             val original = drag.document.selection
@@ -1035,15 +1059,7 @@ internal class DesktopSession(
             val copy = copyOnDrag
             if (!drag.moving && shape is SelectionShape.Lasso) {
                 if (shape.xy.size < 6) return
-                val points = shape.xy.toIntArray()
-                if (enclosed == null) commitLasso(points, drag.document, mode)
-                else edit {
-                    val o = enclosed.options
-                    workerDocument == drag.document && Core.encloseAndFill(
-                        points, enclosed.ink, o.tolerance, o.sampleLayers, o.expand, o.feather, o.closeGap,
-                        o.regionMode.methodValue, o.specificColor, o.includeContour, o.erase,
-                    )
-                }
+                commitLasso(shape.xy.toIntArray(), drag.document, mode)
                 return
             }
             edit {

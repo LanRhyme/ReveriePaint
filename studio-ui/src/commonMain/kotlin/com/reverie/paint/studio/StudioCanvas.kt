@@ -41,6 +41,8 @@ typealias TileRenderer = DrawScope.(FilterQuality) -> Unit
 interface CanvasInput {
     /** Smoothed and mapped pressure for the currently active stroke. */
     val cursorPressure: Float get() = 1f
+    /** The live enclosure belongs to the captured gesture, independently of the selected tool. */
+    val enclosePreview: FreehandPath? get() = null
     fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
     fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
     fun up()
@@ -73,7 +75,9 @@ fun StudioCanvas(
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
-    val selectionMask = rememberSelectionMask(state)
+    val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
+    val selectionMask = if (enclosure == null) rememberSelectionMask(state) else null
+    val enclosurePhase = if (enclosure != null) rememberSelectionPhase(state.appearance.speed) else null
     val selectionPath = remember { SelectionPath() }
     val draftPath = remember { Path() }
     val accent = RevoTheme.colors.accent
@@ -130,8 +134,9 @@ fun StudioCanvas(
                 drawCircle(Color.Black, 5f * unit, end)
                 drawCircle(Color.White, 4f * unit, end)
             }
+            val outline = enclosure?.outline()
             val selection = state.selectionPreview ?: state.document.selection.takeUnless {
-                state.colorPreviewVisible || (state.lasso.active && state.selectionMode == 0)
+                state.colorPreviewVisible || ((state.lasso.active || outline != null) && state.selectionMode == 0)
             }
             if (selection != null) {
                 val path = selectionPath.update(selection)
@@ -140,6 +145,10 @@ fun StudioCanvas(
                 drawPath(path, Color.White, style = Stroke(stroke * 1.5f))
                 val dash = PathEffect.dashPathEffect(floatArrayOf(5 * stroke, 4 * stroke))
                 drawPath(path, Color.Black, style = Stroke(stroke, pathEffect = dash))
+            }
+            // Enclose and Fill draws only the live boundary. The engine still clips to the saved selection.
+            if (outline != null) clipRect(0f, 0f, width.toFloat(), height.toFloat()) {
+                drawLassoBoundary(outline, scale, enclosurePhase?.value ?: 0f, multiPart = false)
             }
             state.lasso.draw(this, draftPath, state, selectionMask, accent)
         }
@@ -212,6 +221,16 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent()
+                    // A second contact cancels the entire enclosure, even if it lifts before the first.
+                    if (gesture == Gesture.Draw && input.enclosePreview != null &&
+                        event.changes.any { it.id != pointer && it.pressed }
+                    ) {
+                        cancelDraw()
+                        state.keyboard.cancel()
+                        gesture = Gesture.None
+                        cursor.clear()
+                        continue
+                    }
                     val change = if (gesture == Gesture.None) event.changes.firstOrNull()
                     else event.changes.firstOrNull { it.id == pointer }
                     if (change == null) continue
@@ -251,6 +270,9 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 StudioTool.Picker
                             change.type == PointerType.Eraser -> StudioTool.Eraser
                             else -> state.tool
+                        }
+                        if (tool == StudioTool.EncloseFill && event.changes.any { it.id != pointer && it.pressed }) {
+                            continue
                         }
                         state.keyboard.down(tool)
                         gesture = if (tool == StudioTool.Hand) Gesture.Pan else {

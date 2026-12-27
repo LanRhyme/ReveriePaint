@@ -34,16 +34,20 @@ internal fun rememberSelectionMask(state: StudioState): SelectionMask? {
         }
     }
     if (!state.tool.selects || !selected) return null
-    val speed = state.appearance.speed
-    val phase = if (speed == UiAnimationSpeed.OFF) null else {
+    val phase = rememberSelectionPhase(state.appearance.speed)
+    val period = with(LocalDensity.current) { SelectionStripe.PERIOD_DP.dp.toPx() }
+    return remember(period, phase) { SelectionMask(period, phase) }
+}
+
+@Composable
+internal fun rememberSelectionPhase(speed: UiAnimationSpeed): State<Float>? {
+    return if (speed == UiAnimationSpeed.OFF) null else {
         rememberInfiniteTransition(label = "selection").animateFloat(
             0f, 1f,
             infiniteRepeatable(tween(if (speed == UiAnimationSpeed.FAST) 800 else 1200, easing = LinearEasing)),
             label = "selection phase",
         )
     }
-    val period = with(LocalDensity.current) { SelectionStripe.PERIOD_DP.dp.toPx() }
-    return remember(period, phase) { SelectionMask(period, phase) }
 }
 
 /** One shared contour for the dashed boundary and inverse mask. Panning only changes the canvas transform. */

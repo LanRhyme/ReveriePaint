@@ -23,6 +23,25 @@ class SelectionDragTest {
         assertEquals(SelectionShape.Lasso(listOf(8, 9, 11, 9)), first.shape)
     }
 
+    @Test fun enclosuresSampleBeforeRoundingAndOnlyPackCompleteBoundedContours() {
+        val path = FreehandPath(doc)
+        assertFalse(path.append(Float.NaN, 8f))
+        assertTrue(path.append(8.75f, 9.25f))
+        assertFalse(path.append(11.5f, 9.25f))
+        assertTrue(path.append(11.75f, 9.25f))
+        assertNull(path.pack())
+        assertTrue(path.append(-20f, 120f))
+        val triangle = assertNotNull(path.pack())
+        assertContentEquals(intArrayOf(8, 9, 11, 9, 0, 64), triangle)
+        repeat(SelectionShape.MAX_POINTS - 3) { path.append(if (it % 2 == 0) 0f else 20f, 10f) }
+        assertEquals(SelectionShape.MAX_POINTS * 2, path.pack()?.size)
+        assertFalse(path.append(80f, 42f))
+        assertTrue(path.overflow)
+        assertNull(path.pack())
+        assertContentEquals(intArrayOf(8, 9, 11, 9, 0, 64), triangle)
+        assertFalse(FreehandPath(doc.copy(width = 0)).append(3f, 8f))
+    }
+
     @Test fun ellipseTracksEndpointDistanceAndMovingRetainsShapeAtCanvasEdges() {
         val drag = SelectionDrag(doc, 84.5f, 22.7f, false, StudioTool.SelectEllipse)
         val ellipse = drag.preview(4.8f, 10.3f)

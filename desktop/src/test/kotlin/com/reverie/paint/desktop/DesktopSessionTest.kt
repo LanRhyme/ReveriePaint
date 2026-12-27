@@ -129,8 +129,12 @@ class DesktopSessionTest {
             state.sampling.enclose = EncloseFillOptions(erase = true)
             move(45f, 45f, 1f)
             move(5f, 45f, 1f)
-            assertIs<SelectionShape.Lasso>(state.selectionPreview?.shape)
+            assertTrue(drawing)
+            assertNull(state.selectionPreview)
+            assertContentEquals(intArrayOf(5, 5, 45, 5, 45, 45, 5, 45), enclosePreview?.pack())
             if (cancelled) cancel() else up()
+            assertNull(enclosePreview)
+            assertFalse(drawing)
             assertNull(state.selectionPreview)
         }
         edit { draw(true) }
@@ -143,6 +147,57 @@ class DesktopSessionTest {
         assertEquals(0, pixel(10, 10))
         edit { command(Command.Redo) }
         assertEquals(Color.Red.toArgb(), pixel(10, 10))
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun enclosureEscAndShortGesturesLeaveTheOriginalClipAndHistoryIntact() {
+        event { session.create(64, 64, transparent = true) }
+        waitForIo()
+        edit {
+            down(10f, 10f, 1f, StudioTool.SelectEllipse)
+            move(40f, 40f, 1f)
+            up()
+        }
+        val selected = state.document
+        assertEquals(SelectionShape.Ellipse, selected.selection?.shape)
+        fun DesktopSession.trace() {
+            down(4f, 4f, 1f, state.tool)
+            move(50f, 4f, 1f)
+            move(50f, 50f, 1f)
+            move(4f, 50f, 1f)
+            assertNotNull(enclosePreview)
+            assertNull(state.selectionPreview)
+            assertEquals(selected, state.document)
+        }
+        edit {
+            state.tool = StudioTool.EncloseFill
+            state.sampling.enclose = EncloseFillOptions(includeContour = true)
+            state.color = Color.Red
+            down(4f, 4f, 1f, state.tool)
+            move(12f, 4f, 1f)
+            up()
+            assertNull(enclosePreview)
+            trace()
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            assertNull(enclosePreview)
+            move(25f, 25f, 1f)
+            up()
+        }
+        assertEquals(selected, state.document)
+        assertEquals(0, pixel(25, 25))
+        edit {
+            trace()
+            up()
+        }
+        assertEquals(selected.selection, state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(25, 25))
+        assertEquals(0, pixel(11, 11))
+        edit { command(Command.Undo) }
+        assertEquals(selected.selection, state.document.selection)
+        assertEquals(0, pixel(25, 25))
+        assertFalse(state.document.canUndo)
+        assertTrue(state.document.canRedo)
     }
 
     @Test

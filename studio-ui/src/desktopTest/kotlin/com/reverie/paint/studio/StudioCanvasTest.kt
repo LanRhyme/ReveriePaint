@@ -3,12 +3,16 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import com.reverie.paint.model.LassoSubMode
@@ -149,6 +153,113 @@ class StudioCanvasTest {
             assertEquals(36, cancelled.last())
             send(PointerEventType.Release, 400)
             assertEquals(1, applied.size)
+        }
+    }
+
+    private inner class EnclosureInput : CanvasInput by input {
+        override var enclosePreview by mutableStateOf<FreehandPath?>(null)
+        var cancelled = false
+
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            assertEquals(StudioTool.EncloseFill, tool)
+            enclosePreview = FreehandPath(state.document).apply { append(x, y) }
+        }
+
+        override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+            enclosePreview?.append(x, y)
+        }
+
+        override fun up() {
+            ended = true
+            enclosePreview = null
+        }
+
+        override fun cancel() {
+            if (enclosePreview != null) cancelled = true
+            enclosePreview = null
+        }
+    }
+
+    @Test fun enclosureDrawsTheClosingEdgeWithoutStripesAndHonorsTheOriginalSelectionMode() {
+        state.tool = StudioTool.EncloseFill
+        state.document = state.document.copy(selection = CanvasArea(565, 360, 40, 36))
+        state.appearance.speed = UiAnimationSpeed.OFF
+        val adapter = EnclosureInput()
+        val captured = LassoInput(state, adapter) { _, _ -> fail("Unexpected selection") }
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, captured, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            fun send(type: PointerEventType, x: Float, y: Float) {
+                scene.sendPointerEvent(
+                    type, Offset(x, y), type = PointerType.Mouse,
+                    buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
+                    button = if (type == PointerEventType.Move) null else PointerButton.Primary,
+                )
+            }
+            fun frame(ms: Long): PixelMap {
+                Snapshot.sendApplyNotifications()
+                return scene.render(ms * 1_000_000L).use { it.toComposeImageBitmap().toPixelMap() }
+            }
+            fun PixelMap.saved() = (510..535).any { x -> (388..392).any { y -> this[x, y] != Color.White } }
+            fun PixelMap.closing(x: Int = 375) = (310..414).map { y -> this[x, y].toArgb() }
+            frame(0)
+            state.viewport.reset(actual = true)
+            frame(16)
+            send(PointerEventType.Press, 375.25f, 286.25f)
+            assertTrue(frame(32).saved())
+            send(PointerEventType.Move, 535.75f, 286.25f)
+            send(PointerEventType.Move, 375.25f, 446.75f)
+            val preview = frame(48)
+            // At 100%, the 1024 px document extends 62 px beyond each side of the 900 px viewport.
+            assertEquals(437.25f, assertNotNull(captured.enclosePreview?.outline()).getBounds().left, .001f)
+            assertFalse(preview.saved())
+            assertTrue(preview.closing().any { it != Color.White.toArgb() })
+            assertEquals(Color.White, preview[300, 350])
+            assertEquals(Color.White, preview[420, 310])
+            assertEquals(preview.closing(), frame(320).closing())
+            state.selectionMode = 1
+            assertTrue(frame(336).saved())
+            state.appearance.speed = UiAnimationSpeed.NORMAL
+            // Let the transition start and publish frames while the pointer remains still.
+            for (ms in 352L..640L step 48) {
+                Snapshot.sendApplyNotifications()
+                scene.render(ms * 1_000_000L).close()
+            }
+            assertNotEquals(preview.closing(), frame(684).closing())
+            state.viewport.mirror()
+            val mirrored = frame(700)
+            assertTrue(mirrored.closing(524).any { it != Color.White.toArgb() })
+            state.viewport.mirror()
+            state.selectionMode = 0
+            send(PointerEventType.Release, 375.25f, 446.75f)
+            val after = frame(716)
+            assertTrue(ended)
+            assertTrue(after.saved())
+            assertTrue(after.closing().all { it == Color.White.toArgb() })
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun secondTouchCancelsTheCapturedEnclosureBeforeEitherPointerLifts() {
+        state.tool = StudioTool.EncloseFill
+        val adapter = EnclosureInput()
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, adapter, {})
+        }.withScene { scene ->
+            scene.render(0L).close()
+            Snapshot.sendApplyNotifications()
+            scene.render(16_000_000L).close()
+            fun finger(id: Long, down: Boolean) = ComposeScenePointer(
+                PointerId(id), Offset(300f + id * 50f, 350f), down, PointerType.Touch,
+            )
+            scene.sendPointerEvent(PointerEventType.Press, listOf(finger(1, true)))
+            assertNotNull(adapter.enclosePreview)
+            scene.sendPointerEvent(PointerEventType.Press, listOf(finger(1, true), finger(2, true)))
+            assertTrue(adapter.cancelled)
+            assertNull(adapter.enclosePreview)
+            scene.sendPointerEvent(PointerEventType.Release, listOf(finger(1, true), finger(2, false)))
+            scene.sendPointerEvent(PointerEventType.Release, listOf(finger(1, false)))
+            assertFalse(ended)
         }
     }
 
