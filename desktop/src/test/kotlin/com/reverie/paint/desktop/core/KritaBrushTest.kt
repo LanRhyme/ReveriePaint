@@ -49,4 +49,143 @@ class KritaBrushTest {
         Core.cancelStroke()
         assertEquals(0, alpha(43, 32))
     }
+
+    private fun draw(erase: Boolean = false, copies: FloatArray = floatArrayOf()) =
+        Core.beginPresetStroke(30f, 32f, 1f, 0xff1888cc.toInt(), 24f, 1f, 0f, .15f, erase, copies)
+
+    @Test
+    fun bundledPresetsOnlyLoadFromThePrivateResourceLibrary() {
+        assertTrue(Core.newDocument(128, 64, 0))
+        assertNull(Core.loadKritaPreset("../Basic_circle.kpp"))
+        assertNull(Core.loadKritaPreset("missing.kpp"))
+        if (!Core.hasKritaBrushes()) {
+            assertTrue(Core.presetNames.isEmpty())
+            assertNull(Core.loadKritaPreset("Basic_circle.kpp"))
+            assertFalse(draw())
+            return
+        }
+        assertTrue(Core.presetNames.size >= 260)
+        assertTrue(Core.presetNames.any { it.endsWith(".myb") })
+        for (filename in Core.presetNames) {
+            val settings = assertNotNull(Core.loadKritaPreset(filename), filename)
+            assertEquals(5, settings.size)
+            assertTrue(settings.all { it.isFinite() }, filename)
+        }
+    }
+
+    @Test
+    fun everyBundledPaintOpCanDrawAndRoundTripThroughHistory() {
+        if (!Core.hasKritaBrushes()) return
+        // Smudge and filter presets need more than a blank layer to produce a visible stroke.
+        val side = 128
+        val source = IntArray(side * side) { index ->
+            if ((index % side / 8 + index / side / 8) % 2 == 0) 0xff82db30.toInt() else 0xff2055b0.toInt()
+        }
+        val stroke = FloatArray(60 * 3)
+        repeat(stroke.size / 3) { i ->
+            stroke[i * 3] = 21f + i * 1.5f
+            stroke[i * 3 + 1] = 50f + i % 15
+            stroke[i * 3 + 2] = .9f
+        }
+        val painted = IntArray(source.size)
+        val restored = IntArray(source.size)
+        for (name in Core.presetNames) {
+            assertTrue(Core.newDocument(side, side, 0), name)
+            assertTrue(Core.importLayer("Ink", source, side, side, 0, 0), name)
+            val settings = assertNotNull(Core.loadKritaPreset(name), name)
+            assertTrue(
+                Core.beginPresetStroke(
+                    20f, 60f, 1f, 0xffd15577.toInt(), 32f, 1f, settings[3], settings[4], false, floatArrayOf(),
+                ),
+                name,
+            )
+            assertTrue(Core.moveStroke(stroke, stroke.size / 3), name)
+            assertTrue(Core.endStroke(), name)
+            assertTrue(Core.readLayer(1, painted), name)
+            assertFalse(source.contentEquals(painted), name)
+            assertTrue(Core.undo() && Core.readLayer(1, restored), name)
+            assertContentEquals(source, restored, name)
+            assertTrue(Core.redo() && Core.readLayer(1, restored), name)
+            assertContentEquals(painted, restored, name)
+        }
+    }
+
+    @Test
+    fun presetPreviewClipsToSelectionAndCancelAndUndoPreservePixels() {
+        if (!Core.hasKritaBrushes()) return
+        assertTrue(Core.newDocument(128, 64, 0))
+        assertNotNull(Core.loadKritaPreset("Basic_circle.kpp"))
+        assertNull(Core.loadKritaPreset("missing.kpp"))
+        assertTrue(Core.setSelection(30, 10, 60, 40))
+        val blank = Core.info()
+        assertTrue(draw())
+        assertNull(Core.loadKritaPreset("Basic_mix.kpp"))
+        assertEquals(0, Core.pick(29, 32))
+        assertNotEquals(0, Core.pick(33, 32))
+        Core.cancelStroke()
+        assertEquals(blank, Core.info())
+        assertEquals(0, Core.pick(33, 32))
+        assertTrue(draw())
+        assertTrue(Core.moveStroke(floatArrayOf(55f, 32f, .8f, 95f, 32f, 1f), 2))
+        val preview = IntArray(128 * 64)
+        assertTrue(Core.render(preview))
+        assertTrue(Core.endStroke())
+        val pixels = IntArray(preview.size)
+        assertTrue(Core.readLayer(0, pixels))
+        assertContentEquals(preview, pixels)
+        assertTrue((30 until 90).any { pixels[32 * 128 + it] != 0 })
+        assertTrue(pixels.indices.all { it % 128 in 30..89 || pixels[it] == 0 })
+        assertTrue(Core.undo())
+        assertEquals(0, Core.pick(33, 32))
+        assertTrue(Core.redo())
+        assertEquals(preview[32 * 128 + 33], Core.pick(33, 32))
+        assertTrue(draw(erase = true))
+        assertTrue(Core.endStroke())
+        assertEquals(0, Core.pick(33, 32))
+    }
+
+    @Test
+    fun pixelSmudgeAndMyPaintUseRealPaintOpsAndIndependentSymmetryBranches() {
+        if (!Core.hasKritaBrushes()) return
+        for (name in listOf("Basic_circle.kpp", "Basic_mix.kpp", "d)_Ink_pen_(mypaint).myb")) {
+            assertTrue(Core.newDocument(128, 64, 0))
+            assertNotNull(Core.loadKritaPreset(name))
+            assertTrue(draw(copies = floatArrayOf(-1f, 0f, 128f, 0f, 1f, 0f)))
+            assertTrue(Core.moveStroke(floatArrayOf(36f, 30f, 1f, 41f, 29f, 1f, 47f, 28f, 1f), 3))
+            assertTrue(Core.endStroke())
+            val pixels = IntArray(128 * 64)
+            assertTrue(Core.readLayer(0, pixels))
+            for (half in 0..1) assertTrue(pixels.indices.any { it % 128 / 64 == half && pixels[it] != 0 }, name)
+            assertTrue(Core.setLayerAlphaLocked(0, true))
+            assertFalse(draw(erase = true))
+            assertTrue(Core.setLayerLocked(0, true))
+            assertFalse(draw())
+        }
+    }
+
+    @Test
+    fun alphaLockAndInvalidSamplesDoNotExpandThePaintedArea() {
+        if (!Core.hasKritaBrushes()) return
+        val original = IntArray(128 * 64)
+        original[32 * 128 + 30] = 0x80700011.toInt()
+        assertTrue(Core.replaceDocument(128, 64, listOf(LayerInfo(1, "Ink", true, 255)), arrayOf(original), 0))
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        assertNotNull(Core.loadKritaPreset("Basic_circle.kpp"))
+        assertTrue(draw())
+        assertFalse(Core.moveStroke(floatArrayOf(12f, 12f, 1f, Float.NaN, 19f, 1f), 2))
+        assertTrue(Core.endStroke())
+        val result = IntArray(original.size)
+        assertTrue(Core.readLayer(0, result))
+        assertFalse(result.contentEquals(original))
+        assertTrue(result.indices.all { (result[it] ushr 24) == (original[it] ushr 24) })
+        assertNotNull(Core.loadKritaPreset("Eraser_circle.kpp"))
+        val locked = Core.info()
+        assertFalse(draw())
+        assertEquals(locked, Core.info())
+        assertTrue(Core.setLayerAlphaLocked(0, false))
+        assertTrue(draw())
+        assertTrue(Core.endStroke())
+        assertTrue(Core.readLayer(0, result))
+        assertEquals(0, result[32 * 128 + 30] ushr 24)
+    }
 }

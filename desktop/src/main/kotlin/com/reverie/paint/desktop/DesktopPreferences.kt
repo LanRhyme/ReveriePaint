@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,6 +160,15 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val defaultTip = KritaTip()
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
+        fun isPreset(name: String) = name.endsWith(".kpp") || name.endsWith(".myb")
+        state.presets.favorites = read("preset_favorites")?.lines()?.filter(::isPreset)?.toSet().orEmpty()
+        state.presets.recent = read("preset_recent")?.lines()?.filter(::isPreset)?.distinct()?.take(20).orEmpty()
+        state.presets.active = read("preset_name")?.takeIf(::isPreset)?.let {
+            StudioPreset(
+                it, number("preset_flow", 0f..1f, 1f), number("preset_angle", -180f..180f, 0f),
+                number("preset_spacing", 0f..2f, 0f),
+            )
+        }
         state.autoTip = KritaTip(
             shape = KritaShape.entries.find { it.name == read("krita_shape") } ?: defaultTip.shape,
             ratio = number("krita_ratio", .08f..1f, defaultTip.ratio),
@@ -205,6 +215,14 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("tip", state.tip.name)
+            setProperty("preset_recent", state.presets.recent.joinToString("\n"))
+            setProperty("preset_favorites", state.presets.favorites.joinToString("\n"))
+            state.activePreset?.let {
+                setProperty("preset_name", it.filename)
+                setProperty("preset_flow", it.flow.toString())
+                setProperty("preset_angle", it.angle.toString())
+                setProperty("preset_spacing", it.spacing.toString())
+            }
             with(state.autoTip) {
                 setProperty("krita_shape", shape.name)
                 setProperty("krita_ratio", ratio.toString())

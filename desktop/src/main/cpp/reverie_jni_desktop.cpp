@@ -10,7 +10,13 @@
 using namespace reverie::desktop;
 
 namespace {
-DesktopRaster g_core; // All calls are serialized by the desktop engine dispatcher.
+// Release document resources explicitly on the engine thread. Static destructors
+// would run on the VM thread after Krita destroys its tile store (also on SIGTERM).
+#ifdef REVERIE_KRITA
+DesktopRaster &g_core = *new DesktopRaster;
+#else
+DesktopRaster g_core;
+#endif
 constexpr int Visible = 1 << 8;
 constexpr int Locked = 1 << 9;
 constexpr int AlphaLocked = 1 << 10;
@@ -120,7 +126,11 @@ jint beginTiles(JNIEnv *env, jintArray out, bool forceFull, const FrameView &vie
 {
     constexpr int capacity = reverie::DirtyRectList::kCapacity * 4;
     if (!canvasSize() || !validBuffer(env, out, capacity)) return -1;
-    const auto result = g_core.beginRenderTiles(forceFull, view);
+    reverie::DirtyRectList result;
+    if (!edit([&] {
+        result = g_core.beginRenderTiles(forceFull, view);
+        return true;
+    })) return -1;
     jint rects[capacity];
     for (int i = 0; i < result.count; ++i) {
         const auto &rect = result.rects[i];
@@ -130,7 +140,7 @@ jint beginTiles(JNIEnv *env, jintArray out, bool forceFull, const FrameView &vie
         rects[i * 4 + 3] = rect.h;
     }
     if (result.count) env->SetIntArrayRegion(out, 0, result.count * 4, rects);
-    return result.count;
+    return env->ExceptionCheck() ? -1 : result.count;
 }
 } // namespace
 
@@ -426,6 +436,44 @@ JNIEXPORT jboolean BRIDGE(hasKritaBrushes)(JNIEnv *, jobject)
     return hasKritaBrushes();
 }
 
+JNIEXPORT jfloatArray BRIDGE(loadKritaPreset)(JNIEnv *env, jobject, jstring filename)
+{
+#ifdef REVERIE_KRITA
+    std::u16string name;
+    DesktopRaster::PresetSettings settings;
+    auto result = env->NewFloatArray(settings.size());
+    if (!result || !edit([&] { return readName(env, filename, name) && g_core.loadPreset(name, settings); })) {
+        return nullptr;
+    }
+    env->SetFloatArrayRegion(result, 0, settings.size(), settings.data());
+    return env->ExceptionCheck() ? nullptr : result;
+#else
+    (void)env; (void)filename;
+    return nullptr;
+#endif
+}
+
+JNIEXPORT jboolean BRIDGE(beginPresetStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
+                                             jint color, jfloat size, jfloat flow, jfloat angle,
+                                             jfloat spacing, jboolean erase, jfloatArray copies)
+{
+#ifdef REVERIE_KRITA
+    jfloat matrices[MaxStrokeCopies * 6];
+    const int count = readCopies(env, copies, matrices);
+    if (count < 0 || g_core.painting()) return JNI_FALSE;
+    const auto started = edit([&] {
+        return g_core.beginPresetStroke(x, y, pressure, Pixel(color), size, flow,
+                                        angle, spacing, erase, matrices, count);
+    });
+    if (!started) g_core.cancelStroke();
+    return started;
+#else
+    (void)env; (void)x; (void)y; (void)pressure; (void)color; (void)size;
+    (void)flow; (void)angle; (void)spacing; (void)erase; (void)copies;
+    return JNI_FALSE;
+#endif
+}
+
 JNIEXPORT jboolean BRIDGE(beginKritaStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
                                             jint color, jfloat size, jint kind, jfloat ratio, jfloat hardness,
                                             jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies)
@@ -481,7 +529,7 @@ JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, j
     if (count <= 0 || count > MaxBatch || !validBuffer(env, input, count * 3)) return JNI_FALSE;
     jfloat samples[MaxBatch * 3];
     env->GetFloatArrayRegion(input, 0, count * 3, samples);
-    return !env->ExceptionCheck() && g_core.moveStroke(samples, count);
+    return !env->ExceptionCheck() && edit([&] { return g_core.moveStroke(samples, count); });
 }
 
 JNIEXPORT jboolean BRIDGE(endStroke)(JNIEnv *, jobject)
@@ -503,7 +551,11 @@ JNIEXPORT jboolean BRIDGE(fill)(JNIEnv *, jobject, jint x, jint y, jint color)
 
 JNIEXPORT jint BRIDGE(pick)(JNIEnv *, jobject, jint x, jint y)
 {
-    return jint(g_core.pick(x, y));
+    try {
+        return jint(g_core.pick(x, y));
+    } catch (...) {
+        return 0;
+    }
 }
 
 JNIEXPORT jint BRIDGE(pickFrame)(JNIEnv *, jobject, jint x, jint y, jint background)
@@ -521,8 +573,10 @@ JNIEXPORT jboolean BRIDGE(render)(JNIEnv *env, jobject, jintArray pixels)
 {
     const int count = canvasSize();
     if (!validBuffer(env, pixels, count)) return JNI_FALSE;
-    env->SetIntArrayRegion(pixels, 0, count, reinterpret_cast<const jint *>(g_core.render()));
-    return !env->ExceptionCheck();
+    return edit([&] {
+        env->SetIntArrayRegion(pixels, 0, count, reinterpret_cast<const jint *>(g_core.render()));
+        return !env->ExceptionCheck();
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(renderAnimationFrame)(JNIEnv *env, jobject, jint index, jint background,
@@ -542,8 +596,10 @@ JNIEXPORT jboolean BRIDGE(renderFrame)(JNIEnv *env, jobject, jbyteArray pixels)
 {
     const int count = canvasSize() * 4;
     if (!validBuffer(env, pixels, count)) return JNI_FALSE;
-    env->SetByteArrayRegion(pixels, 0, count, reinterpret_cast<const jbyte *>(g_core.renderFrame()));
-    return !env->ExceptionCheck();
+    return edit([&] {
+        env->SetByteArrayRegion(pixels, 0, count, reinterpret_cast<const jbyte *>(g_core.renderFrame()));
+        return !env->ExceptionCheck();
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(renderLayerThumbnail)(JNIEnv *env, jobject, jint index, jbyteArray pixels,

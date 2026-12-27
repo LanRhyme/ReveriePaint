@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.BrushSmoothing
@@ -58,6 +59,20 @@ class DesktopPreferencesTest {
         assertEquals("CIRCLE", restored.wheelShape)
         assertEquals("hsv", restored.colorModel)
         assertEquals(KritaTip(shape = KritaShape.Rectangle, spacing = .12f), restored.autoTip)
+    }
+
+    @Test fun presetSelectionAndFavoritesAreRestoredWithBoundedControls() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().apply {
+            presets.active = StudioPreset("Basic_mix.kpp", .5f, -90f, .17f)
+            presets.favorites = setOf("Basic_circle.kpp", "Basic_mix.kpp")
+        }
+        prefs.save(state)
+        val restored = StudioState().also(prefs::restore)
+        assertEquals(state.activePreset, restored.activePreset)
+        assertEquals(state.presets.favorites, restored.presets.favorites)
+        file.appendText("\npreset_flow=NaN\npreset_angle=800\npreset_spacing=-1\n")
+        assertEquals(StudioPreset("Basic_mix.kpp", 1f, 0f, 0f), StudioState().also(prefs::restore).activePreset)
     }
 
     @AfterTest fun cleanUp() {

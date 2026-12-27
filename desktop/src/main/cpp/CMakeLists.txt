@@ -8,7 +8,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     message(FATAL_ERROR "Reverie desktop requires GCC or Clang. Use LLVM-MinGW or ClangCL on Windows.")
 endif()
 
-# Default builds stay independent of Android and Qt. The optional Krita build adds auto tips.
+# Default builds stay independent of Android and Qt. The optional build uses Krita layers and paintops.
 add_library(reverie_desktop SHARED
     DesktopRaster.cpp
     DesktopKrita.cpp

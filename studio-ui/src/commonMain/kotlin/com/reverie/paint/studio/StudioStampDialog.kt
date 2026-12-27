@@ -130,7 +130,10 @@ private fun StampLibrary(state: StudioState, grid: LazyGridState, importFile: ()
     val full = library.items.size >= StudioStamps.MAX_STAMPS
     val hint = stringResource(Res.string.stamps_formats)
     fun choose(id: String?) {
-        if (library.select(id)) state.tool = StudioTool.Brush
+        if (library.select(id)) {
+            state.presets.active = null
+            state.tool = StudioTool.Brush
+        }
     }
     @Composable
     fun Import() {

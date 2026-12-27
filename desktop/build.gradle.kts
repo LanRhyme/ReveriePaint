@@ -67,7 +67,8 @@ val buildDesktopNative by tasks.registering(Exec::class) {
     dependsOn(configureDesktopNative)
     inputs.dir(cpp)
     if (kritaBuild != null) {
-        inputs.files(fileTree(kritaBuild.resolve("bin")) { include("libkrita*.so.*.*.*") })
+        inputs.files(fileTree(kritaBuild.resolve("bin")) { include("libkrita*.so.*.*.*", "krita*.so") })
+        inputs.file(rootProject.file("app/src/main/cpp/ReverieBrushResourcePool.cpp"))
         inputs.files(fileTree(kritaBuild.resolve("libs")) { include("**/*_export.h") })
     }
     if (windows) {
@@ -81,6 +82,11 @@ val buildDesktopNative by tasks.registering(Exec::class) {
     commandLine("cmake", "--build", nativeDir.get().asFile, "--clean-first", "--parallel", "2")
 }
 
+val kritaAssets = rootProject.file("app/src/main/assets")
+val kritaResources = rootProject.fileTree(kritaAssets) {
+    include("paintoppresets/*.kpp", "paintoppresets/*.myb", "paintoppresets/*_prev.png", "brushes/*", "patterns/*")
+}
+
 val stageKritaRuntime = kritaBuild?.let { build ->
     tasks.register<Exec>("stageKritaRuntime") {
         dependsOn(buildDesktopNative)
@@ -88,14 +94,18 @@ val stageKritaRuntime = kritaBuild?.let { build ->
         val libs = build.resolve("bin")
         val destination = nativeDir.get().dir("runtime")
         inputs.files(script, nativeOut.file(libraryName))
-        inputs.files(fileTree(libs) { include("libkrita*.so.*.*.*") })
+        inputs.files(fileTree(libs) { include("libkrita*.so.*.*.*", "krita*.so") })
+        inputs.files(kritaResources)
         outputs.dir(destination)
-        commandLine("python3", script, nativeOut.file(libraryName).asFile, libs, destination.asFile)
+        commandLine("python3", script, nativeOut.file(libraryName).asFile, libs, destination.asFile, kritaAssets)
     }
 }
 
 tasks.processResources {
-    if (stageKritaRuntime != null) from(stageKritaRuntime) { into("krita") }
+    if (stageKritaRuntime != null) {
+        from(stageKritaRuntime) { into("krita") }
+        from(kritaResources) { into("krita") }
+    }
     dependsOn(buildDesktopNative)
     from(nativeOut.file(libraryName))
     from(rootProject.file("art/icon.png"))

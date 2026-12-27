@@ -14,9 +14,19 @@ def dynamic(path):
     return subprocess.check_output(["readelf", "-d", path], env=dict(os.environ, LC_ALL="C"), text=True)
 
 
-def stage(jni, binary_dir, destination):
+# Load only these paint engines and the filters referenced by the packaged presets.
+PLUGINS = (
+    "defaultpaintops", "colorsmudgepaintop", "roundmarkerpaintop", "spraypaintop", "sketchpaintop",
+    "hairypaintop", "curvepaintop", "experimentpaintop", "gridpaintop", "particlepaintop",
+    "hatchingpaintop", "deformpaintop", "tangentnormalpaintop", "filterop", "blurfilter",
+    "unsharpfilter", "_colorspaces_extensions", "mypaintop",
+)
+
+
+def stage(jni, binary_dir, destination, assets):
     names = set()
-    pending = [jni]
+    plugins = [binary_dir / f"krita{name}.so" for name in PLUGINS]
+    pending = [jni, *plugins]
     while pending:
         current = pending.pop()
         for name in re.findall(r"\(NEEDED\).*?\[(libkrita[^\]]+)\]", dynamic(current)):
@@ -43,6 +53,24 @@ def stage(jni, binary_dir, destination):
                 previous.unlink()
         for name in names:
             (Path(tmp) / name).replace(destination / name)
+    modules = destination / "paintops"
+    modules.mkdir(exist_ok=True)
+    entries = []
+    for plugin in plugins:
+        out = modules / plugin.name
+        shutil.copyfile(plugin, out)
+        subprocess.run(["strip", "--strip-unneeded", out], check=True)
+        subprocess.run(["patchelf", "--set-rpath", "$ORIGIN/..", out], check=True)
+        entries.append(f"paintops/{plugin.name}")
+    for folder in ("brushes", "patterns", "paintoppresets"):
+        for asset in sorted((assets / folder).iterdir()):
+            if not asset.is_file() or (folder == "paintoppresets" and asset.suffix not in (".kpp", ".myb")):
+                continue
+            # The desktop input lacks a clone source, the legacy Dyna engine and pen tilt.
+            if asset.name in {"Clone_tool.kpp", "v)_Clone_Tool.kpp", "Special_dyna_dots.kpp", "Block_tilt.kpp"}:
+                continue
+            entries.append(f"{folder}/{asset.name}")
+    (destination / "krita-resources.txt").write_text("".join(n + "\n" for n in entries), encoding="utf-8")
     (destination / "krita-libraries.txt").write_text("".join(n + "\n" for n in sorted(names)))
     print(f"Staged {len(names)} Krita libraries")
 

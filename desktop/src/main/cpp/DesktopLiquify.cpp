@@ -55,20 +55,20 @@ Pixel sample(const Raster &image, const DirtyRect &bounds, float u, float v)
         (x - 1) % Side <= Side - 4 && (y - 1) % Side <= Side - 4) {
         const auto *top = image.span(x - 1, y - 1);
         if (!top) return 0;
-        const int stride = std::min(Side, image.width() - (x - 1) / Side * Side) * 4;
+        const int stride = image.tileStride(x - 1) * 4;
         const auto *row = reinterpret_cast<const uint8_t *>(top);
         LiquifyPixelSampling::bicubic16RowPtr(row, row + stride, row + 2 * stride, row + 3 * stride,
                                             fx, fy, out);
     } else {
         // Across tile seams gather from the original layer. At selection and
         // document edges replicate the closest selected pixel, never its neighbor.
-        constexpr Pixel empty = 0;
+        Pixel values[16];
         const uint8_t *tap[16];
         for (int j = 0; j < 4; ++j) {
             const int sy = std::clamp(y + j - 1, bounds.y, bottom);
             for (int i = 0; i < 4; ++i) {
-                const auto *value = image.span(std::clamp(x + i - 1, bounds.x, right), sy);
-                tap[j * 4 + i] = reinterpret_cast<const uint8_t *>(value ? value : &empty);
+                values[j * 4 + i] = image.pixel(std::clamp(x + i - 1, bounds.x, right), sy);
+                tap[j * 4 + i] = reinterpret_cast<const uint8_t *>(&values[j * 4 + i]);
             }
         }
         LiquifyPixelSampling::bicubic16(tap, fx, fy, 4, out);
@@ -179,10 +179,12 @@ const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *so
         x >= bounds.x + bounds.w || x + count <= bounds.x) return source;
     const auto &image = *m_current.layers[m_current.active].image;
     const bool keepAlpha = alphaLocked();
+    Pixel originalRow[Side]{};
+    if (source) std::copy_n(source, count, originalRow);
     LiquifyInverseField::Point offsets[Side];
     state.field.sampleRow(x, y, count, offsets, state.cache);
     for (int i = 0; i < count; ++i) {
-        const Pixel original = source ? source[i] : 0;
+        const Pixel original = originalRow[i];
         out[i] = original;
         const auto off = offsets[i];
         if ((off.x == 0 && off.y == 0) || x + i < bounds.x || x + i >= bounds.x + bounds.w ||
@@ -208,6 +210,7 @@ void DesktopRaster::commitLiquify()
             const int end = std::min(m_extent.x + m_extent.w, x + Side - x % Side);
             const auto *src = source.span(x, y);
             if (liquifySpan(x, y, end - x, src, warped) == warped) {
+                src = source.span(x, y);
                 for (int i = 0; i < end - x; ++i) {
                     if (warped[i] != (src ? src[i] : 0)) image->setPixel(x + i, y, warped[i]);
                 }

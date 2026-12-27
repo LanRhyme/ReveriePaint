@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-// Small standalone desktop backend for environments without a desktop build of Krita.
+// The desktop session uses Krita devices when available, otherwise standalone tiles.
 // No UI state, JNI objects or platform handles survive a call into the renderer.
 namespace reverie::desktop {
 using Pixel = uint32_t; // straight ARGB
@@ -31,7 +31,7 @@ constexpr int MaxThumbnailSide = 512;
 enum class BlendMode { Normal, Darken, Multiply, Lighten, Screen, Overlay, HardLight, Difference, Exclusion, Count };
 enum Brush {
     Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment,
-    LinearGradient, RadialGradient, Liquify, StampBrush
+    LinearGradient, RadialGradient, Liquify, StampBrush, PresetBrush
 };
 
 bool validDimensions(int width, int height, int count);
@@ -40,6 +40,13 @@ bool validDimensions(int width, int height, int count);
 class Raster {
 public:
     Raster(int w, int h, Pixel background = 0);
+#ifdef REVERIE_KRITA
+    Raster(const Raster &other);
+    Raster &operator=(const Raster &) = delete;
+    struct Device;
+    const Device &device() const;
+    void touched(DirtyRect rect);
+#endif
     Pixel pixel(int x, int y) const;
     void setPixel(int x, int y, Pixel color);
     void fillSpan(int left, int right, int y, Pixel color);
@@ -47,22 +54,27 @@ public:
     void putRow(int y, const Pixel *in);
 
     static constexpr int Side = 64;
-    // Pointer into a single tile row, valid up to the next tile boundary.
+    int tileStride(int x) const;
+    // Pointer into a single tile row, only until the next access to this device.
+    // Callers sampling elsewhere must copy their span before moving the cursor.
     const Pixel *span(int x, int y) const;
     bool fits(int w, int h) const { return m_width == w && m_height == h; }
     int width() const { return m_width; }
     int height() const { return m_height; }
     size_t changeCost(const Raster &other) const;
 private:
+#ifdef REVERIE_KRITA
+    std::shared_ptr<Device> m_device;
+#else
     using Tile = std::vector<Pixel>;
+    std::vector<std::shared_ptr<Tile>> m_tiles;
+#endif
     int index(int x, int y) const { return y / Side * m_cols + x / Side; }
-    int tileWidth(int x) const;
-    int offset(int x, int y) const { return y % Side * tileWidth(x) + x % Side; }
+    int offset(int x, int y) const { return y % Side * tileStride(x) + x % Side; }
     Pixel *detach(int x, int y);
     int m_width;
     int m_height;
     int m_cols;
-    std::vector<std::shared_ptr<Tile>> m_tiles;
 };
 
 struct Layer {
@@ -157,6 +169,12 @@ public:
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                               const float *copies, int count);
+#ifdef REVERIE_KRITA
+    using PresetSettings = std::array<float, 5>; // size, opacity, flow, angle, spacing (0 if unavailable)
+    bool loadPreset(const std::u16string &filename, PresetSettings &out);
+    bool beginPresetStroke(float x, float y, float pressure, Pixel color, float size, float flow,
+                           float angle, float spacing, bool erase, const float *copies, int count);
+#endif
     bool beginKritaStroke(float x, float y, float pressure, Pixel color, float size,
                           int kind, float ratio, float hardness, float spacing, float angle,
                           bool erase, const float *copies, int count);
@@ -246,6 +264,7 @@ private:
 
     bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
+    void clearDocument();
     bool editable() const;
     bool canInsertLayer() const;
     void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection);
@@ -257,6 +276,7 @@ private:
     void refresh(const FrameView &view = {});
     void compositeLayer(int index, int left, int right, int y);
     void compositeGhost(int index, Pixel tint, int strength, int left, int right, int y);
+    static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
     template<class Adjust>
     bool renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust) const;
@@ -283,6 +303,18 @@ private:
     void maskBounds(DirtyRect rect);
     void cover(int x, int y, float distance, float pressure, const StrokeCopy *copy = nullptr);
 
+#ifdef REVERIE_KRITA
+    struct KritaGraph;
+    struct PresetLibrary;
+    struct PresetStroke;
+    std::shared_ptr<PresetLibrary> m_library;
+    std::shared_ptr<KritaGraph> m_graph;
+    std::shared_ptr<PresetStroke> m_preset;
+    std::shared_ptr<Raster> m_preview;
+    void syncGraph();
+    void project(DirtyRect rect);
+    void movePreset(const float *samples, int count);
+#endif
     Document m_current;
     int64_t m_nextId = 1;
     int64_t m_nextRevision = 1;

@@ -161,11 +161,17 @@ void DesktopRaster::compositeGhost(int index, Pixel tint, int strength, int left
     }
 }
 
-Pixel DesktopRaster::framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under)
+#ifndef REVERIE_KRITA
+Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
 {
-    const auto dst = paper ? over(0, under, PixelAlpha::premultiply(under >> 24, paper->opacity)) : 0;
     const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
     return layer.blendMode == BlendMode::Normal ? over(dst, src, alpha) : blend(dst, src, alpha, layer.blendMode);
+}
+#endif
+
+Pixel DesktopRaster::framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under)
+{
+    return layerPixel(paper ? layerPixel(0, under, *paper) : 0, src, layer);
 }
 
 Pixel DesktopRaster::pickFrame(int x, int y, int background) const

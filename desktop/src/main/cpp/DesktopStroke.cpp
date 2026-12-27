@@ -57,7 +57,7 @@ void DesktopRaster::maskBounds(DirtyRect rect)
 
 void DesktopRaster::clearMask()
 {
-    if (gradient() || m_brush == Liquify) {
+    if (gradient() || m_brush == Liquify || m_brush == PresetBrush) {
         m_liquify.reset();
         m_extent = {};
         return;
@@ -304,6 +304,12 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
         const auto *p = samples + 3 * i;
         if (!validPoint(p[0], p[1], p[2])) return false;
     }
+#ifdef REVERIE_KRITA
+    if (m_preset) {
+        movePreset(samples, count);
+        return true;
+    }
+#endif
     if (m_brush == Liquify) return moveLiquify(samples, count);
     if (gradient()) {
         const auto *p = samples + 3 * (count - 1);
@@ -344,6 +350,17 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
 bool DesktopRaster::endStroke()
 {
     if (!painting()) return false;
+#ifdef REVERIE_KRITA
+    if (m_preset) {
+        m_preset.reset();
+        if (!dirtyRectEmpty(m_extent)) commitLayer(m_preview);
+        m_preview.reset();
+        appendOrCoalesce(m_dirty, m_extent);
+        m_extent = {};
+        m_brush = -1;
+        return true;
+    }
+#endif
     if (m_brush == Liquify) {
         commitLiquify();
         clearMask();
@@ -370,6 +387,10 @@ void DesktopRaster::cancelStroke()
 {
     if (!painting()) return;
     appendOrCoalesce(m_dirty, m_extent);
+#ifdef REVERIE_KRITA
+    m_preset.reset();
+    m_preview.reset();
+#endif
     clearMask();
     m_brush = -1;
 }

@@ -2,6 +2,7 @@
 #pragma once
 #include "DesktopRaster.h"
 #include "PixelAlpha.h"
+#include <algorithm>
 
 namespace reverie::desktop {
 // A read-only view of the full layer stack. The active-layer sampler may
@@ -20,6 +21,7 @@ bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out,
         const auto &layer = m_current.layers[i];
         if (!layer.visible || !layer.opacity) continue;
         const bool active = i == m_current.active;
+        Pixel source[Raster::Side];
         const Pixel *span = nullptr;
         int first = 0, end = 0;
         for (int x = 0; x < width; ++x) {
@@ -28,14 +30,17 @@ bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out,
                 first = col;
                 end = first + Raster::Side - first % Raster::Side;
                 span = layer.image->span(first, row);
+                if (active && span) {
+                    // Transform previews can sample another tile on this same device.
+                    std::copy_n(span, std::min(end, m_current.width) - first, source);
+                    span = source;
+                }
             }
             if (!span && !active) continue;
             Pixel src = span ? span[col - first] : 0;
             if (active) src = adjust(src, col, row);
             if (!(src >> 24)) continue;
-            const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
-            pixels[x] = layer.blendMode == BlendMode::Normal
-                ? over(pixels[x], src, alpha) : blend(pixels[x], src, alpha, layer.blendMode);
+            pixels[x] = layerPixel(pixels[x], src, layer);
         }
     }
     for (int x = 0; x < width; ++x) {

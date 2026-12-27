@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.PaintingBrushBasics
 import com.reverie.paint.studio.StudioAngleDial
 import com.reverie.paint.studio.StudioGroupCard
 import com.reverie.paint.studio.StudioInnerDivider
@@ -57,36 +58,14 @@ internal fun GeneralTabContent(
     var showBlendPicker by remember { mutableStateOf(false) }
 
     // 1. 核心笔刷参数 (Size / Opacity / Flow)
-    StudioGroupCard(stringResource(R.string.brush_studio_basic_params)) {
+    PaintingBrushBasics(
+        vm.brushSize, vm.brushOpacity, vm.brushFlow,
+        vm.brushMinSizeLimit.coerceAtLeast(0.5), vm.effectiveBrushMaxSize,
+        { vm.updateBrushSize(it) }, { vm.updateBrushOpacity(it) }, { vm.updateBrushFlow(it) },
+    ) { label, value, min, max, percent, change ->
         ModernParamSlider(
-            label = stringResource(R.string.brush_param_size),
-            value = vm.brushSize,
-            min = vm.brushMinSizeLimit.coerceAtLeast(0.5),
-            max = vm.effectiveBrushMaxSize,
-            unit = ParamUnit.PIXEL,
-            valuePillBg = colors.panelHi,
-            labelFontSize = 13.sp,
-            onChange = { vm.updateBrushSize(it) },
-        )
-        ModernParamSlider(
-            label = stringResource(R.string.brush_param_opacity),
-            value = vm.brushOpacity,
-            min = 0.05,
-            max = 1.0,
-            unit = ParamUnit.PERCENT,
-            valuePillBg = colors.panelHi,
-            labelFontSize = 13.sp,
-            onChange = { vm.updateBrushOpacity(it) },
-        )
-        ModernParamSlider(
-            label = stringResource(R.string.brush_param_flow),
-            value = vm.brushFlow,
-            min = 0.05,
-            max = 1.0,
-            unit = ParamUnit.PERCENT,
-            valuePillBg = colors.panelHi,
-            labelFontSize = 13.sp,
-            onChange = { vm.updateBrushFlow(it) },
+            label, value, min, max, if (percent) ParamUnit.PERCENT else ParamUnit.PIXEL,
+            valuePillBg = colors.panelHi, labelFontSize = 13.sp, onChange = change,
         )
     }
 

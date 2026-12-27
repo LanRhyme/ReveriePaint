@@ -19,6 +19,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 import kotlin.math.*
 
@@ -279,5 +281,25 @@ fun PaintingBrushParameter(
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(14.dp),
         )
+    }
+}
+
+/** Identical parameter order, limits and labels. The host owns the numeric input dialog. */
+@Composable
+fun PaintingBrushBasics(
+    size: Double,
+    opacity: Double,
+    flow: Double?,
+    minSize: Double,
+    maxSize: Double,
+    changeSize: (Double) -> Unit,
+    changeOpacity: (Double) -> Unit,
+    changeFlow: (Double) -> Unit,
+    parameter: @Composable (String, Double, Double, Double, Boolean, (Double) -> Unit) -> Unit,
+) {
+    StudioGroupCard(stringResource(Res.string.brush_studio_basic_params)) {
+        parameter(stringResource(Res.string.brush_param_size), size, minSize, maxSize, false, changeSize)
+        parameter(stringResource(Res.string.brush_param_opacity), opacity, .05, 1.0, true, changeOpacity)
+        if (flow != null) parameter(stringResource(Res.string.brush_param_flow), flow, .05, 1.0, true, changeFlow)
     }
 }

@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.PaintingPresetRow
+import com.reverie.paint.studio.PaintingBrushCategory
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -74,12 +76,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -713,11 +712,6 @@ fun BrushPanel(
                                                 onDispose { handle?.release() }
                                             }
                                             val sel = cat == selectedCategory
-                                            val iconRes = when (cat) {
-                                                BrushGroupIds.FAVORITE -> R.drawable.ic_star
-                                                BrushGroupIds.RECENT -> R.drawable.ic_clock
-                                                else -> null
-                                            }
                                             val canDrag = cat !in pinnedCategories
                                             val catGestureModifier = if (canDrag) {
                                                 Modifier.reorderDragGesture(
@@ -793,47 +787,18 @@ fun BrushPanel(
                                                 )
                                             }
 
-                                            Box(
-                                                modifier = Modifier
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        fadeOutSpec = null,
-                                                        placementSpec = if (isDraggingThis) null else tween(120)
-                                                    )
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 5.dp, vertical = 2.dp)
-                                                    .height(38.dp)
-                                                    .graphicsLayer {
-                                                        if (isDraggingThis) alpha = 0.25f
-                                                    }
-                                                    .clip(Theme.cornerShape(8.dp))
-                                                    .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
-                                                    .then(catGestureModifier),
-                                                contentAlignment = Alignment.CenterStart
+                                            PaintingBrushCategory(
+                                                group = cat,
+                                                title = brushCategoryDisplayName(cat),
+                                                selected = sel,
+                                                dragging = isDraggingThis,
+                                                gesture = catGestureModifier,
+                                                modifier = Modifier.animateItem(
+                                                    fadeInSpec = null,
+                                                    fadeOutSpec = null,
+                                                    placementSpec = if (isDraggingThis) null else tween(120),
+                                                ),
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    if (iconRes != null) {
-                                                        Icon(
-                                                            painter = painterResource(iconRes),
-                                                            contentDescription = null,
-                                                            tint = if (sel) Morandi.accent else Morandi.subText,
-                                                            modifier = Modifier.size(14.dp)
-                                                        )
-                                                        Spacer(Modifier.width(6.dp))
-                                                    }
-                                                    val catDisplayName = brushCategoryDisplayName(cat)
-                                                    Text(
-                                                        text = catDisplayName,
-                                                        color = if (sel) Morandi.accent else Morandi.subText,
-                                                        fontSize = 13.sp,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f, fill = false)
-                                                    )
-                                                }
                                                 val isSpecialCat = cat in BrushGroupIds.PINNED.toSet()
                                                 val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(cat)
                                                 val catIndexInList = categories.indexOf(cat)
@@ -2512,248 +2477,25 @@ private fun PresetListRow(
     itemGestureModifier: Modifier? = null,
     modifier: Modifier = Modifier,
 ) {
-    val showStroke = viewMode.showsStrokePreview
-    val showIcon = viewMode.showsPresetIcon
-    val rowHeight = if (showStroke) 50.dp else 40.dp
-    val cellBg = when {
-        isBatchMode && isChecked -> Morandi.accent.copy(alpha = 0.28f)
-        isSelected -> Morandi.accent.copy(alpha = 0.30f)
-        else -> Morandi.panelHi.copy(alpha = 0.35f)
-    }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(rowHeight)
-            .clip(Theme.cornerShape(8.dp))
-            .background(cellBg)
-            .then(
-                if (isSelected && !isBatchMode) {
-                    Modifier.border(1.5.dp, Morandi.accent, Theme.cornerShape(8.dp))
-                } else if (isBatchMode && isChecked) {
-                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), Theme.cornerShape(8.dp))
-                } else Modifier
-            )
-            .then(
-                itemGestureModifier ?: Modifier.combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                )
-            )
-            .padding(
-                start = if (showIcon) 5.dp else 8.dp,
-                end = if (showStroke) 6.dp else 4.dp,
-                top = if (showStroke) 4.dp else 3.dp,
-                bottom = if (showStroke) 4.dp else 3.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (isBatchMode) {
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(if (isChecked) Morandi.accent else Color.Transparent)
-                    .border(1.5.dp, if (isChecked) Morandi.accent else Morandi.hairline, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isChecked) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_check),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(11.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.width(6.dp))
-        }
-
-        if (showIcon) {
-            val iconSize = if (showStroke) 40.dp else 34.dp
-            val iconRadius = 6.dp
-            Box(
-                modifier = Modifier.size(iconSize),
-                contentAlignment = Alignment.Center
-            ) {
-                val bmp = rememberPresetThumb(preset)
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = preset.name,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (isSelected && !isBatchMode) {
-                                    Modifier.graphicsLayer {
-                                        scaleX = 1.05f
-                                        scaleY = 1.05f
-                                    }
-                                } else Modifier
-                            )
-                            .clip(Theme.cornerShape(iconRadius))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(Theme.cornerShape(iconRadius))
-                            .background(Morandi.panelHi)
-                    )
-                }
-                if (isModified) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(2.dp)
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.accent)
-                    )
-                }
-            }
-            Spacer(Modifier.width(if (showStroke) 7.dp else 8.dp))
-        }
-
-        val context = LocalContext.current
-        val translatedName = BrushPresetTranslations.getTranslatedDisplayName(context, preset.name)
-        val inUseText = if (isSelected && !isBatchMode) stringResource(R.string.brush_in_use_hint) else null
-        val fullSubtitle = remember(translatedName, inUseText, subtitleText) {
-            val parts = mutableListOf<String>()
-            if (translatedName != null) {
-                parts.add(translatedName)
-            }
-            if (inUseText != null) {
-                parts.add(inUseText)
-            }
-            if (subtitleText != null) {
-                parts.add(subtitleText)
-            }
-            if (parts.isNotEmpty()) parts.joinToString(" · ") else null
-        }
-
-        if (showStroke) {
-            val primaryColor = if (isSelected && !isBatchMode) Morandi.accent else Morandi.text
-            val secondaryColor = if (isSelected && !isBatchMode) {
-                Morandi.accent.copy(alpha = 0.8f)
-            } else {
-                Morandi.subText.copy(alpha = 0.72f)
-            }
-            val titleText = remember(preset.name, fullSubtitle, primaryColor, secondaryColor, isSelected, isBatchMode) {
-                buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = primaryColor,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isSelected && !isBatchMode) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    ) {
-                        append(preset.name)
-                    }
-                    if (fullSubtitle != null) {
-                        withStyle(
-                            SpanStyle(
-                                color = secondaryColor,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Normal,
-                            )
-                        ) {
-                            append("  ")
-                            append(fullSubtitle)
-                        }
-                    }
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!showIcon && isModified) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(Morandi.accent)
-                        )
-                    }
-                    Text(
-                        text = titleText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!isBatchMode) {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onToggleFav),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star),
-                                contentDescription = stringResource(if (isFav) R.string.brush_fav_remove else R.string.brush_fav_add),
-                                tint = if (isFav) Morandi.accent else Morandi.subText.copy(alpha = 0.30f),
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                    }
-                }
-                val previewTint = if (isSelected && !isBatchMode) Morandi.accent else Morandi.text
-                StrokePreviewStrip(
-                    strokePreview = strokePreview,
-                    tint = previewTint,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    preset.name,
-                    color = if (isSelected && !isBatchMode) Morandi.accent else Morandi.text,
-                    fontSize = 11.5.sp,
-                    fontWeight = if (isSelected && !isBatchMode) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (fullSubtitle != null) {
-                    Text(
-                        fullSubtitle,
-                        color = if (isSelected && !isBatchMode) Morandi.accent.copy(alpha = 0.85f) else Morandi.subText.copy(alpha = 0.75f),
-                        fontSize = 9.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            // Star button (hidden in batch mode)
-            if (!isBatchMode) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleFav),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(if (isFav) R.drawable.ic_star_filled else R.drawable.ic_star),
-                        contentDescription = stringResource(if (isFav) R.string.brush_fav_remove else R.string.brush_fav_add),
-                        tint = if (isFav) Morandi.accent else Morandi.subText.copy(alpha = 0.35f),
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
-        }
-    }
+    PaintingPresetRow(
+        name = preset.name,
+        isSelected = isSelected,
+        isFav = isFav,
+        thumbnail = { rememberPresetThumb(preset)?.asImageBitmap() },
+        onClick = onClick,
+        onToggleFav = onToggleFav,
+        modifier = modifier,
+        isModified = isModified,
+        isBatchMode = isBatchMode,
+        isChecked = isChecked,
+        translatedName = BrushPresetTranslations.getTranslatedDisplayName(LocalContext.current, preset.name),
+        subtitleText = subtitleText,
+        showStroke = viewMode.showsStrokePreview,
+        showIcon = viewMode.showsPresetIcon,
+        onLongClick = onLongClick,
+        itemGestureModifier = itemGestureModifier,
+        preview = { size, tint -> StrokePreviewStrip(strokePreview = strokePreview, tint = tint, modifier = size) },
+    )
 }
 
 @Composable

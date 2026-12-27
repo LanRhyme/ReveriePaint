@@ -4,48 +4,7 @@
 
 package com.reverie.paint.core
 
-/**
- * 笔刷分组的稳定标识。
- *
- * 持久化键、引擎判定与备份合并一律使用这里的 ASCII id；显示名由 `ui/` 侧按 id 映射
- * `@StringRes` 渲染。**新增分组标识只允许 ASCII，不得再把本地化显示名当主键**
- * （旧版本这么做过，切语言/改名都会让分组键漂移）。
- */
-object BrushGroupIds {
-    const val ALL = "all"
-    const val FAVORITE = "favorite"
-    const val RECENT = "recent"
-    const val IMPORTED = "imported"
-    /** 新建自定义笔刷的默认分组；不是内置分类，可改名/删除。 */
-    const val CUSTOM = "custom"
-
-    const val ERASER = "eraser"
-    const val MARKER = "marker"
-    const val SHAPE = "shape"
-    const val PIXEL = "pixel"
-    const val FX = "fx"
-    const val INK = "ink"
-    const val PENCIL = "pencil"
-    const val WATERCOLOR = "watercolor"
-    const val BLEND = "blend"
-    const val BASIC = "basic"
-    const val SKETCH = "sketch"
-    const val PAINT = "paint"
-    const val TEXTURE = "texture"
-    const val STAMP = "stamp"
-
-    /** 固定在分类列表最前面的三个入口，不参与拖拽排序。 */
-    val PINNED: List<String> = listOf(ALL, FAVORITE, RECENT)
-
-    /** 由预设名推导出的内置分类（不含 pinned 入口）。 */
-    val CATEGORIES: List<String> = listOf(
-        BASIC, PENCIL, INK, MARKER, PAINT, WATERCOLOR, BLEND, SKETCH,
-        SHAPE, FX, TEXTURE, STAMP, PIXEL, ERASER,
-    )
-
-    /** 内置分组全集（含 pinned）；这些分类禁止重命名/删除。 */
-    val BUILT_IN: Set<String> = (PINNED + CATEGORIES).toSet()
-}
+typealias BrushGroupIds = com.reverie.paint.model.BrushGroupIds
 
 /**
  * 旧版本把本地化显示名当主键。这张表只用于**一次性迁移与旧备份兼容**，

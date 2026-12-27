@@ -13,9 +13,10 @@ bool validDimensions(int width, int height, int count)
            width * height <= MaxTotalPixels / count;
 }
 
+#ifndef REVERIE_KRITA
 Raster::Raster(int w, int h, Pixel background)
-    : m_width(w), m_height(h), m_cols((w + Side - 1) / Side),
-      m_tiles(m_cols * ((h + Side - 1) / Side))
+    : m_tiles(((w + Side - 1) / Side) * ((h + Side - 1) / Side)),
+      m_width(w), m_height(h), m_cols((w + Side - 1) / Side)
 {
     if (background) {
         auto solid = std::make_shared<Tile>(Side * Side, background);
@@ -23,7 +24,7 @@ Raster::Raster(int w, int h, Pixel background)
     }
 }
 
-int Raster::tileWidth(int x) const
+int Raster::tileStride(int x) const
 {
     return std::min(Side, m_width - x / Side * Side);
 }
@@ -38,12 +39,14 @@ Pixel *Raster::detach(int x, int y)
 {
     auto &tile = m_tiles[index(x, y)];
     if (!tile || tile.use_count() != 1) {
-        const int length = tileWidth(x) * std::min(Side, m_height - y / Side * Side);
+        const int length = tileStride(x) * std::min(Side, m_height - y / Side * Side);
         tile = tile ? std::make_shared<Tile>(tile->begin(), tile->begin() + length)
                     : std::make_shared<Tile>(length);
     }
     return tile->data() + offset(x, y);
 }
+
+#endif
 
 Pixel Raster::pixel(int x, int y) const
 {
@@ -68,21 +71,22 @@ void Raster::fillSpan(int left, int right, int y, Pixel color)
 void Raster::readRow(int y, Pixel *out) const
 {
     for (int x = 0; x < m_width; x += Side) {
-        if (const auto *src = span(x, y)) std::copy_n(src, tileWidth(x), out + x);
-        else std::fill_n(out + x, tileWidth(x), 0u);
+        if (const auto *src = span(x, y)) std::copy_n(src, std::min(Side, m_width - x), out + x);
+        else std::fill_n(out + x, std::min(Side, m_width - x), 0u);
     }
 }
 
 void Raster::putRow(int y, const Pixel *in)
 {
     for (int x = 0; x < m_width; x += Side) {
-        const int length = tileWidth(x);
+        const int length = std::min(Side, m_width - x);
         if (std::any_of(in + x, in + x + length, [](Pixel value) { return value != 0; })) {
             std::copy_n(in + x, length, detach(x, y));
         }
     }
 }
 
+#ifndef REVERIE_KRITA
 size_t Raster::changeCost(const Raster &other) const
 {
     size_t total = 0;
@@ -94,6 +98,8 @@ size_t Raster::changeCost(const Raster &other) const
     }
     return total ? total + m_tiles.size() * sizeof(m_tiles[0]) : 0;
 }
+
+#endif
 
 bool DesktopRaster::create(int width, int height, Pixel background,
                            std::u16string layerName, std::u16string backgroundName)
@@ -131,7 +137,7 @@ bool DesktopRaster::replace(Document next)
     for (auto &layer : next.layers) layer.id = m_nextId++;
     next.revision = m_nextRevision++;
     next.selection = {};
-    close();
+    clearDocument();
     m_current = std::move(next);
     m_composite.swap(composite);
     m_coverage.swap(coverage);
@@ -143,6 +149,19 @@ bool DesktopRaster::replace(Document next)
 
 void DesktopRaster::close()
 {
+    clearDocument();
+#ifdef REVERIE_KRITA
+    m_library.reset();
+#endif
+}
+
+void DesktopRaster::clearDocument()
+{
+#ifdef REVERIE_KRITA
+    m_preset.reset();
+    m_preview.reset();
+    m_graph.reset();
+#endif
     m_current = {};
     m_projection = {};
     m_undo.clear();
@@ -393,10 +412,17 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y)
     const int row = y * m_current.width;
     const auto &layer = m_current.layers[index];
     if (!layer.visible || layer.opacity == 0) return;
-    const bool live = painting() && index == m_current.active;
+    const Raster *source = layer.image.get();
+    bool live = painting() && index == m_current.active;
+#ifdef REVERIE_KRITA
+    if (live && m_preview) {
+        source = m_preview.get();
+        live = false;
+    }
+#endif
     const bool warp = live && m_brush == Liquify;
     for (int x = left; x < right;) {
-        const Pixel *src = layer.image->span(x, y);
+        const Pixel *src = source->span(x, y);
         const int end = std::min(right, x + Raster::Side - x % Raster::Side);
         Pixel warped[Raster::Side];
         if (warp) src = liquifySpan(x, y, end - x, src, warped);
@@ -408,10 +434,7 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y)
                     color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
                 }
                 if (color >> 24) {
-                    const auto alpha = PixelAlpha::premultiply(color >> 24, layer.opacity);
-                    const auto dst = m_composite[at];
-                    m_composite[at] = layer.blendMode == BlendMode::Normal
-                        ? over(dst, color, alpha) : blend(dst, color, alpha, layer.blendMode);
+                    m_composite[at] = layerPixel(m_composite[at], color, layer);
                 }
             }
         }
@@ -427,16 +450,27 @@ void DesktopRaster::refresh(const FrameView &view)
         markFull();
         m_projection = view;
     }
+    // Frame isolation, onion skins and uncommitted strokes use the same devices
+    // but have their own transient projection, independent of the image graph.
+#ifdef REVERIE_KRITA
+    const bool useGraph = view.active < 0 && !painting();
+    if (useGraph && m_dirty.count) syncGraph();
+#else
+    constexpr bool useGraph = false;
+#endif
     for (int i = 0; i < m_dirty.count; ++i) {
         const auto &rect = m_dirty.rects[i];
         appendOrCoalesce(m_damage, rect);
+#ifdef REVERIE_KRITA
+        if (useGraph) project(rect);
+#endif
         for (int y = rect.y; y < rect.y + rect.h; ++y) {
             const int row = y * m_current.width;
-            std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
+            if (!useGraph) std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
             const int right = rect.x + rect.w;
-            if (view.active < 0) {
+            if (!useGraph && view.active < 0) {
                 for (int l = 0; l < int(m_current.layers.size()); ++l) compositeLayer(l, rect.x, right, y);
-            } else {
+            } else if (!useGraph) {
                 if (view.background >= 0) compositeLayer(view.background, rect.x, right, y);
                 for (int i = 0; i < view.count; ++i) {
                     const auto [index, tint] = view.ghosts[i];
@@ -448,6 +482,9 @@ void DesktopRaster::refresh(const FrameView &view)
                 const int at = row + x;
                 const Pixel color = m_composite[at];
                 const unsigned alpha = color >> 24;
+                // A single paint layer can be its own projection. Do not expose
+                // hidden RGB to the picker or exports after erasing a pixel.
+                if (!alpha) m_composite[at] = 0;
                 auto *out = m_frame.data() + at * 4;
                 out[0] = PixelAlpha::premultiply(color & 255, alpha);
                 out[1] = PixelAlpha::premultiply((color >> 8) & 255, alpha);

@@ -4,28 +4,7 @@
 
 package com.reverie.paint.core
 
-/**
- * Krita-style brush grouping: strictly aligned with Krita default presets.
- * 返回稳定 ASCII id（[BrushGroupIds]），显示名由 `ui/` 按 id 映射资源。
- */
-fun inferBrushGroup(name: String): String =
-    when {
-        name.startsWith("a)_Eraser", ignoreCase = true) || name.contains("Eraser", ignoreCase = true) -> BrushGroupIds.ERASER
-        name.startsWith("e)") || name.contains("Marker", ignoreCase = true) -> BrushGroupIds.MARKER
-        name.startsWith("t)") || name.contains("Shape", ignoreCase = true) || (name.contains("Fill", ignoreCase = true) && !name.contains("starfield", ignoreCase = true)) -> BrushGroupIds.SHAPE
-        name.startsWith("u)") || name.contains("Pixel", ignoreCase = true) || name.contains("pixel") -> BrushGroupIds.PIXEL
-        name.startsWith("l)") || name.startsWith("x)") || name.contains("Adjust", ignoreCase = true) || name.contains("FX", ignoreCase = true) || name.contains("Distort", ignoreCase = true) || name.contains("Clone", ignoreCase = true) || name.contains("Filter", ignoreCase = true) || name.contains("Move_tool") -> BrushGroupIds.FX
-        name.startsWith("d)") || name.startsWith("Ink", ignoreCase = true) || name.contains("_Ink", ignoreCase = true) || name.contains("Gpen", ignoreCase = true) || name.contains("ballpen", ignoreCase = true) || name.contains("sumi-e", ignoreCase = true) -> BrushGroupIds.INK
-        name.startsWith("c)") || name.startsWith("h)") || name.contains("Pencil", ignoreCase = true) || name.contains("Charcoal", ignoreCase = true) || name.contains("Chalk", ignoreCase = true) || name.contains("Pastel", ignoreCase = true) -> BrushGroupIds.PENCIL
-        name.startsWith("i)") || name.startsWith("j)") || name.contains("Wet", ignoreCase = true) || name.contains("Water", ignoreCase = true) || name.contains("Sparkle_wet") || name.contains("Splat_wet") -> BrushGroupIds.WATERCOLOR
-        name.startsWith("k)") || name.contains("Blender", ignoreCase = true) || name.contains("Smudge", ignoreCase = true) -> BrushGroupIds.BLEND
-        name.startsWith("b)") || name.contains("Airbrush", ignoreCase = true) || name.contains("Basic", ignoreCase = true) || name.startsWith("Layout") || name.startsWith("Quick") -> BrushGroupIds.BASIC
-        name.startsWith("v)_Sketching") || name.contains("Sketch", ignoreCase = true) || name.contains("Curve", ignoreCase = true) -> BrushGroupIds.SKETCH
-        name.startsWith("f)") || name.startsWith("g)") || name.startsWith("m)") || name.contains("Bristle", ignoreCase = true) || name.contains("Oils", ignoreCase = true) || name.contains("Block") || name.contains("Dry") || name.contains("Thick", ignoreCase = true) || name.contains("Impasto", ignoreCase = true) || name.contains("RGBA", ignoreCase = true) -> BrushGroupIds.PAINT
-        name.startsWith("w)") || name.startsWith("y)") || name.contains("Texture", ignoreCase = true) || name.contains("Textured", ignoreCase = true) || name.contains("Screentone", ignoreCase = true) || name.contains("Hatch", ignoreCase = true) || name.contains("Tangent", ignoreCase = true) || name.contains("Grid", ignoreCase = true) || name.contains("Sponge", ignoreCase = true) || name.contains("Rake", ignoreCase = true) || name.contains("Brush_", ignoreCase = true) -> BrushGroupIds.TEXTURE
-        name.startsWith("z)") || name.contains("Stamp", ignoreCase = true) || name.contains("Spray", ignoreCase = true) || name.contains("Splat", ignoreCase = true) || name.contains("particles", ignoreCase = true) || name.contains("Fuzzy", ignoreCase = true) || name.contains("dyna_dots", ignoreCase = true) || name.contains("Experimental", ignoreCase = true) -> BrushGroupIds.STAMP
-        else -> BrushGroupIds.BASIC
-    }
+fun inferBrushGroup(name: String): String = com.reverie.paint.model.inferBrushGroup(name)
 
 /** Per-preset independent brush parameters. */
 data class BrushParams(

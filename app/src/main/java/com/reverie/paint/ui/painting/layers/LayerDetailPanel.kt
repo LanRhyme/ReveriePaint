@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.studio.PaintingBlendModes
+import com.reverie.paint.studio.PaintingLayerOperations
 import com.reverie.paint.studio.PaintingLayerHeading
 import com.reverie.paint.studio.PaintingLayerBlendRow
 import com.reverie.paint.studio.PaintingLayerOpacity
@@ -1309,44 +1310,39 @@ internal fun LayerDetailPage(
                         }
                     }
                 }
-                if (!isTextLayer) {
-                    OpItem(
-                        R.drawable.ic_clear_layer,
-                        stringResource(R.string.layer_clear),
-                        enabled = !isBg && layer?.locked != true && !isFilterLayer && layer?.isGroup != true && canModifyProps,
-                    ) {
-                        vm.clearLayer(index)
-                    }
-                }
-                OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_delete_layer), enabled = !isBg && layer?.locked != true && canDelete) {
-                    vm.removeLayer(index)
-                    onBack()
-                }
-                if ((layer?.depth ?: 0) > 0) {
-                    OpItem(R.drawable.ic_folder_out, stringResource(R.string.layer_op_move_out_group), enabled = canModifyProps) { vm.moveLayerOut(index) }
-                }
-                if (availableGroups.isNotEmpty()) {
-                    OpItem(R.drawable.ic_folder_in, stringResource(R.string.layer_op_move_into_group), enabled = canModifyProps) { showGroupPicker = true }
-                }
-                if (!isTextLayer) {
-                    OpItem(R.drawable.ic_flip_h, stringResource(R.string.layer_op_flip_h), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerHorizontal(index) }
-                    OpItem(R.drawable.ic_flip_v, stringResource(R.string.layer_op_flip_v), enabled = !isFilterLayer && canModifyProps) { vm.flipLayerVertical(index) }
-                }
-                OpItem(R.drawable.ic_merge_down, stringResource(R.string.layer_op_merge_down), enabled = !isBg && index > 1 && !isFilterLayer && layer?.locked != true && canDelete) {
-                    vm.mergeDown(index)
-                    onBack()
-                }
-                OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_layer), enabled = !isFilterLayer) {
-                    triggerSelectFromLayer()
-                }
-                OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer?.locked == true || isBg, enabled = !isBg && canToggleLock) {
-                    vm.setLayerLocked(index, !(layer?.locked == true))
-                }
-                if (!isTextLayer && !isVector) {
-                    OpToggle(R.drawable.ic_alpha_lock, stringResource(R.string.layer_op_alpha_lock), layer?.alphaLocked == true, enabled = !isBg && !isFilterLayer && canModifyProps) {
-                        vm.setLayerAlphaLocked(index, !(layer?.alphaLocked == true))
-                    }
-                }
+                PaintingLayerOperations(
+                    locked = layer?.locked == true || isBg,
+                    alphaLocked = layer?.alphaLocked == true,
+                    canClear = !isBg && layer?.locked != true && !isFilterLayer && layer?.isGroup != true && canModifyProps,
+                    canDelete = !isBg && layer?.locked != true && canDelete,
+                    canFlip = !isFilterLayer && canModifyProps,
+                    canMerge = !isBg && index > 1 && !isFilterLayer && layer?.locked != true && canDelete,
+                    canLock = !isBg && canToggleLock,
+                    canLockAlpha = !isBg && !isFilterLayer && canModifyProps,
+                    clear = { vm.clearLayer(index) },
+                    delete = { vm.removeLayer(index); onBack() },
+                    flipHorizontal = { vm.flipLayerHorizontal(index) },
+                    flipVertical = { vm.flipLayerVertical(index) },
+                    merge = { vm.mergeDown(index); onBack() },
+                    toggleLock = { vm.setLayerLocked(index, layer?.locked != true) },
+                    toggleAlpha = { vm.setLayerAlphaLocked(index, layer?.alphaLocked != true) },
+                    showPixelActions = !isTextLayer,
+                    showAlpha = !isTextLayer && !isVector,
+                    hierarchy = {
+                        if ((layer?.depth ?: 0) > 0) {
+                            OpItem(R.drawable.ic_folder_out, stringResource(R.string.layer_op_move_out_group),
+                                enabled = canModifyProps) { vm.moveLayerOut(index) }
+                        }
+                        if (availableGroups.isNotEmpty()) {
+                            OpItem(R.drawable.ic_folder_in, stringResource(R.string.layer_op_move_into_group),
+                                enabled = canModifyProps) { showGroupPicker = true }
+                        }
+                    },
+                    selection = {
+                        OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_layer),
+                            enabled = !isFilterLayer) { triggerSelectFromLayer() }
+                    },
+                )
                 OpToggle(R.drawable.ic_clip, stringResource(R.string.layer_op_clip), layer?.clipped == true, enabled = !isBg && canModifyProps) {
                     vm.setLayerClipped(index, !(layer?.clipped == true))
                 }

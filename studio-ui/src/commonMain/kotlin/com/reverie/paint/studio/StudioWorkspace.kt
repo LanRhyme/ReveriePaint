@@ -103,7 +103,8 @@ private fun StudioStatus(
             label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
         } else {
             val tool = when (state.tool) {
-                StudioTool.Brush -> state.stamps.current?.name ?: stringResource(state.tip.title)
+                StudioTool.Brush -> state.stamps.current?.name ?: state.activePreset?.name
+                    ?: stringResource(state.tip.title)
                 StudioTool.Eraser -> listOfNotNull(
                     stringResource(state.tool.title), state.stamps.current?.name,
                 ).joinToString(" · ")

@@ -254,6 +254,8 @@ class StudioState {
     var guides by mutableStateOf(StudioGuides())
     val palettes = StudioPalettes()
     val stamps = StudioStamps()
+    val presets = StudioPresets()
+    val activePreset get() = if (stamps.selectedId == null) presets.active else null
     val flipbook = FlipbookOptions()
     val reference = ReferenceState()
     var showNavigator by mutableStateOf(false)

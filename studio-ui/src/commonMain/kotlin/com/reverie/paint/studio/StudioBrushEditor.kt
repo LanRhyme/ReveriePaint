@@ -28,6 +28,28 @@ private enum class EditorTab(val title: StringResource, val icon: DrawableResour
 
 @Composable
 fun StudioBrushPanel(state: StudioState) {
+    val hasLibrary = state.presets.names.isNotEmpty()
+    var editing by remember(hasLibrary) { mutableStateOf(!hasLibrary) }
+    if (!hasLibrary) {
+        StudioBrushEditor(state)
+        return
+    }
+    Column(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
+        if (editing) {
+            PaintingLayerHeading(
+                state.activePreset?.name ?: stringResource(Res.string.preset_edit),
+                stringResource(Res.string.preset_library),
+            ) { editing = false }
+            StudioBrushEditor(state)
+        } else {
+            StudioPresetBrowser(state) { editing = true }
+        }
+    }
+}
+
+@Composable
+private fun StudioBrushEditor(state: StudioState) {
+    val preset = state.activePreset
     var current by remember { mutableStateOf(EditorTab.General) }
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
         val wide = maxWidth >= 600.dp
@@ -49,23 +71,33 @@ fun StudioBrushPanel(state: StudioState) {
                     ) {
                         when (current) {
                             EditorTab.General -> {
-                                StudioGroupCard(stringResource(Res.string.brush_studio_basic_params)) {
+                                PaintingBrushBasics(
+                                    state.diameter.toDouble(), state.opacity.toDouble(), preset?.flow?.toDouble(),
+                                    1.0, 512.0,
+                                    { state.diameter = it.toFloat() },
+                                    { state.opacity = it.toFloat() },
+                                    { state.presets.active = preset?.copy(flow = it.toFloat()) },
+                                ) { label, value, min, max, percent, change ->
                                     BrushParameter(
-                                        state, stringResource(Res.string.brush_size), state.diameter, 1f..512f, " px",
-                                    ) { state.diameter = it }
-                                    BrushParameter(
-                                        state, stringResource(Res.string.opacity), state.opacity, .01f..1f, "%",
-                                    ) { state.opacity = it }
+                                        state, label, value.toFloat(), min.toFloat()..max.toFloat(),
+                                        if (percent) "%" else " px",
+                                    ) { change(it.toDouble()) }
                                 }
                                 BrushChoices(state)
                             }
                             EditorTab.Tip -> {
-                                if (state.stamps.current != null) {
+                                if (preset != null && preset.spacing > 0f) {
+                                    TipGeometry(
+                                        state, 1f, 0, preset.angle, preset.spacing,
+                                        { state.presets.active = preset.copy(angle = it) },
+                                        { state.presets.active = preset.copy(spacing = it) },
+                                    )
+                                } else if (state.stamps.current != null) {
                                     StampGeometry(state)
-                                } else if (state.kritaAvailable) {
+                                } else if (state.kritaAvailable && preset == null) {
                                     KritaGeometry(state)
                                 }
-                                BrushChoices(state, showKrita = state.stamps.current != null)
+                                BrushChoices(state, showKrita = state.stamps.current != null || preset != null)
                             }
                             EditorTab.Stroke -> StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
                                 StudioSmoothing(state)

@@ -73,7 +73,7 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     }
     if (page == LayerPage.Details) {
         StudioLayerDetails(
-            state, current, active, onEdit, { page = LayerPage.List },
+            state, current, active, onEdit, execute, { page = LayerPage.List },
             { blendLayerId = null; page = LayerPage.Blend }, { rename = true }, { remove = true },
         )
         return
@@ -244,7 +244,7 @@ private fun LayerOpacity(layer: StudioLayer, index: Int, edit: (LayerEdit) -> Un
 @Composable
 private fun StudioLayerDetails(
     state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
-    back: () -> Unit, blend: () -> Unit, rename: () -> Unit, remove: () -> Unit,
+    execute: (Command) -> Unit, back: () -> Unit, blend: () -> Unit, rename: () -> Unit, remove: () -> Unit,
 ) {
     val enabled = !state.busy
     var opacity by remember(layer.id, layer.opacity) { mutableIntStateOf(layer.opacity) }
@@ -279,17 +279,26 @@ private fun StudioLayerDetails(
         PaintingLayerToggle(
             painterResource(Res.drawable.ic_eye), stringResource(Res.string.layer_visible), layer.visible, enabled,
         ) { edit(LayerEdit.Show(index, !layer.visible)) }
-        PaintingLayerToggle(
-            painterResource(Res.drawable.ic_alpha_lock), stringResource(Res.string.alpha_lock), layer.alphaLocked, enabled,
-        ) { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) }
-        PaintingLayerToggle(
-            painterResource(Res.drawable.ic_lock), stringResource(Res.string.layer_locked), layer.locked, enabled,
-        ) { edit(LayerEdit.Lock(index, !layer.locked)) }
         StudioInnerDivider()
-        PaintingLayerAction(painterResource(Res.drawable.ic_rename), stringResource(Res.string.rename_layer), enabled, rename)
         PaintingLayerAction(
-            painterResource(Res.drawable.ic_trash), stringResource(Res.string.delete_layer),
-            enabled && state.document.layers.size > 1 && !layer.locked, remove,
+            painterResource(Res.drawable.ic_rename), stringResource(Res.string.rename_layer), enabled, rename,
+        )
+        PaintingLayerOperations(
+            locked = layer.locked,
+            alphaLocked = layer.alphaLocked,
+            canClear = state.available(Command.Clear),
+            canDelete = enabled && state.document.layers.size > 1 && !layer.locked,
+            canFlip = state.available(Command.FlipLayerH),
+            canMerge = state.available(Command.MergeDown),
+            canLock = enabled,
+            canLockAlpha = enabled,
+            clear = { execute(Command.Clear) },
+            delete = remove,
+            flipHorizontal = { execute(Command.FlipLayerH) },
+            flipVertical = { execute(Command.FlipLayerV) },
+            merge = { execute(Command.MergeDown) },
+            toggleLock = { edit(LayerEdit.Lock(index, !layer.locked)) },
+            toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
         )
     }
 }

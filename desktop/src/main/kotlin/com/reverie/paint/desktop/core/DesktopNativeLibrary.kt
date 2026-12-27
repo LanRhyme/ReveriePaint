@@ -17,6 +17,9 @@ internal object DesktopNativeLibrary {
     private const val NAME = "reverie_desktop"
     private const val WINDOWS_DLL = "reverie_desktop.dll"
 
+    var presets: List<String> = emptyList()
+        private set
+
     fun load(owner: Class<*>) {
         val filename = System.mapLibraryName(NAME)
         val source = owner.getResourceAsStream("/$filename")
@@ -57,6 +60,21 @@ internal object DesktopNativeLibrary {
                 }
             }
         }
+        val resources = checkNotNull(owner.getResourceAsStream("/krita/krita-resources.txt"))
+        val entries = resources.bufferedReader().use { it.readLines() }
+        val folders = setOf("paintops", "brushes", "patterns", "paintoppresets")
+        folders.forEach { Files.createDirectory(directory.resolve(it)).toFile().deleteOnExit() }
+        for (entry in entries) {
+            val folder = entry.substringBefore('/')
+            val file = directory.resolve(entry).normalize()
+            require(folder in folders && file.parent == directory.resolve(folder))
+            if (folder == "paintops") require(file.fileName.toString().matches(Regex("krita[_a-z]+[.]so")))
+            file.toFile().deleteOnExit()
+            checkNotNull(owner.getResourceAsStream("/krita/$entry")) { "Missing $entry" }.use {
+                Files.copy(it, file)
+            }
+        }
+        presets = entries.filter { it.startsWith("paintoppresets/") }.map { it.substringAfter('/') }
     }
 
     internal fun localAppData(configured: String?, home: String, encoding: Charset): Path {

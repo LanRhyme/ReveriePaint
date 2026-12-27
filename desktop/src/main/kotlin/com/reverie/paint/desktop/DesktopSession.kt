@@ -23,6 +23,7 @@ import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -73,7 +74,23 @@ internal class DesktopSession(
 
     val drawing get() = stroke != null || selection != null
 
+    // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
+    // can skip disposal altogether. In both cases drain the same engine queue
+    // before Krita's process-wide tile store starts tearing down.
+    private val shutdownHook = Thread({
+        try {
+            engine.execute { closeDocument() }
+            engine.shutdown()
+        } catch (_: RejectedExecutionException) {
+            // Normal disposal has already queued the close operation.
+        }
+        engine.awaitTermination(5, TimeUnit.SECONDS)
+    }, "ReveriePaint-shutdown")
+
     init {
+        Runtime.getRuntime().addShutdownHook(shutdownHook)
+        state.presets.select = ::choosePreset
+        state.presets.thumbnail = ::presetThumbnail
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
         engine.scheduleWithFixedDelay({ stats.tick() }, 1, 1, TimeUnit.SECONDS)
         engine.scheduleWithFixedDelay({
@@ -154,7 +171,42 @@ internal class DesktopSession(
     )
 
 
+    private fun choosePreset(filename: String) = submit(true) {
+        val result = loadDesktopPreset(filename)
+        publish {
+            if (result == null) {
+                error = SessionError(Res.string.preset_failed)
+            } else {
+                state.stamps.select(null)
+                state.presets.recent = (listOf(filename) + state.presets.recent).distinct().take(20)
+                state.presets.active = result.preset
+                state.diameter = result.size
+                state.opacity = result.opacity
+                state.tool = StudioTool.Brush
+            }
+            state.busy = false
+        }
+    }
+
+    private var libraryReady = false
+
+    private fun prepareLibrary() {
+        if (libraryReady) return
+        val krita = Core.hasKritaBrushes()
+        val names = Core.presetNames
+        val saved = state.presets.active
+        val restored = saved?.takeIf { it.filename in names && loadDesktopPreset(it.filename) != null }
+        libraryReady = true
+        publish {
+            state.kritaAvailable = krita
+            state.presets.names = names
+            state.presets.active = restored
+            if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
+        }
+    }
+
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: () -> Unit = {}) {
+        if (reset) prepareLibrary()
         val info = Core.info()
         if (!reset) stats.changed(info.revision, stroke)
         val doc = snapshot(info, reset, stroke)
@@ -217,7 +269,6 @@ internal class DesktopSession(
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300, done: () -> Unit = {},
     ) = submit(true) {
-        val krita = Core.hasKritaBrushes()
         val metadata = RasterMetadata(dpi = dpi)
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         clearRecovery(includeRestored = true)
@@ -225,8 +276,6 @@ internal class DesktopSession(
         savedFile = null
         stats.load(metadata, savedRevision)
         refresh(reset = true) {
-            state.kritaAvailable = krita
-            if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
             recovered = false
             target = null
             source = null
@@ -500,6 +549,7 @@ internal class DesktopSession(
         }
         val freehand = tool == StudioTool.Brush || tool == StudioTool.Eraser
         val stamp = if (freehand) state.stamps.current else null
+        val preset = if (freehand) state.activePreset else null
         val auto = if (freehand && stamp == null && state.tip == BrushTip.Krita) state.autoTip else null
         val mask = stamp?.let { tipMask(it.id) }
         if (stamp != null && mask == null) {
@@ -523,7 +573,9 @@ internal class DesktopSession(
         stroke = next
         engine.execute {
             val copies = guide.symmetryTransforms(doc.width, doc.height)
-            if (auto != null) {
+            if (preset != null) {
+                next.preset(initialX, initialY, initialPressure, ink, size, preset, copies ?: noCopies)
+            } else if (auto != null) {
                 next.autoTip(initialX, initialY, initialPressure, ink, size, auto, copies ?: noCopies)
             } else if (stamp != null && mask != null) {
                 next.stamp(initialX, initialY, initialPressure, ink, size, stamp, mask, copies ?: noCopies)
@@ -607,6 +659,17 @@ internal class DesktopSession(
             val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush)
             else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies)
             opened(accepted)
+        }
+
+        fun preset(
+            x: Float, y: Float, pressure: Float, ink: Int, size: Float, preset: StudioPreset, copies: FloatArray,
+        ) = guarded {
+            opened(
+                Core.beginPresetStroke(
+                    x, y, pressure, ink, size, preset.flow, preset.angle, preset.spacing,
+                    tool == StudioTool.Eraser, copies,
+                ),
+            )
         }
 
         fun autoTip(
@@ -738,10 +801,13 @@ internal class DesktopSession(
         cancel()
         disposed = true
         frames.present(emptyList())
+        state.presets.select = {}
+        state.presets.thumbnail = { null }
         state.mixing.dispatch = null
         engine.execute {
             runCatching { recovery.close() }
             closeDocument()
+            runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
         }
         engine.shutdown()
     }

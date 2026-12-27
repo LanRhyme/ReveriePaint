@@ -24,7 +24,8 @@ import top.reverienook.revo.ui.RevoTheme
 
 /** Returning from the eraser must keep a manually adjusted diameter. */
 internal fun StudioState.chooseQuickBrush(next: BrushTip) {
-    if (next != tip || stamps.selectedId != null) diameter = next.diameter
+    if (next != tip || stamps.selectedId != null || presets.active != null) diameter = next.diameter
+    presets.active = null
     stamps.select(null)
     tip = next
     tool = StudioTool.Brush
@@ -42,7 +43,7 @@ private val BrushTip.icon get() = when (this) {
 
 @Composable
 fun StudioQuickBrushes(state: StudioState, flow: RailFlow) {
-    val builtIn = state.tool == StudioTool.Brush && state.stamps.selectedId == null
+    val builtIn = state.tool == StudioTool.Brush && state.stamps.selectedId == null && state.activePreset == null
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val narrow = minOf(maxWidth, maxHeight) < BRUSH_GRID_MIN.dp
         val library = @Composable {

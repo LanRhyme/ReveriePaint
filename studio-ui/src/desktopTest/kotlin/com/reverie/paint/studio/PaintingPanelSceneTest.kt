@@ -191,7 +191,7 @@ class PaintingPanelSceneTest {
         Panel(380, 520) { StudioLayers(state, {}, edits::add) }.use { panel ->
             val point = panel.text("Paper").boundsInRoot.center
             panel.click(point.x, point.y)
-            panel.click(Res.string.alpha_lock)
+            panel.click(Res.string.layer_op_alpha_lock)
             assertEquals(LayerEdit.AlphaLock(0, true), edits.single())
             panel.click(Res.string.style_blend)
             panel.click(Res.string.mode_multiply)
@@ -219,6 +219,30 @@ class PaintingPanelSceneTest {
             assertEquals(LayerEdit.Blend(1, LayerMode.Screen), edits.single())
             panel.click(Res.string.common_back)
             assertTrue(panel.text("Ink").boundsInRoot.width > 0f)
+        }
+    }
+
+    @Test fun selectingAPresetTwiceOpensTheSharedBrushParameters() {
+        val state = StudioState().apply {
+            kritaAvailable = true
+            presets.names = listOf("Basic_circle.kpp", "Basic_mix.kpp")
+            presets.select = { presets.active = StudioPreset(it, .64f, 0f, .1f) }
+        }
+        Panel(380, 640) { StudioBrushPanel(state) }.use { panel ->
+            panel.click(Res.string.brush_cat_basic)
+            panel.click(Res.string.brush_fav_add)
+            panel.click(Res.string.brush_tab_fav)
+            assertEquals(setOf("Basic_circle.kpp"), state.presets.favorites)
+            panel.click(Res.string.brush_tab_all)
+            val title = panel.text("Basic mix").boundsInRoot.center
+            panel.click(title.x, title.y)
+            assertEquals("Basic_mix.kpp", state.activePreset?.filename)
+            panel.click(title.x, title.y)
+            assertTrue(panel.text("64%").boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_studio_tab_tip)
+            assertTrue(panel.text("10%").boundsInRoot.width > 0f)
+            panel.click(Res.string.preset_library)
+            assertTrue(panel.text("Basic circle").boundsInRoot.width > 0f)
         }
     }
 

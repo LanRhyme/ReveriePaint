@@ -628,6 +628,11 @@ class ReverieCoreBridgeTest {
             "diff" to (0xff8f25a3 to 0xa691536e),
             "exclusion" to (0xffa77daf to 0xa6976a71),
         )
+        // Krita RGB8 quantizes intermediate channels. Verify its exact values separately.
+        val kritaAlpha = listOf(
+            0xa6a15f4a, 0xa67c5f4b, 0xa679544a, 0xa6a16875, 0xa6a47376,
+            0xa6865e65, 0xa69b5e4d, 0xa690536f, 0xa6976a72,
+        )
         assertEquals(references.keys.toList(), Core.BLEND_MODES)
         val lower = intArrayOf(0xff4078b8.toInt(), 0x604078b8, 0x00ffffff, blue)
         val upper = intArrayOf(0xffcf5315.toInt(), 0x8fcf5315.toInt(), red, 0x00ffffff)
@@ -640,7 +645,9 @@ class ReverieCoreBridgeTest {
             assertEquals(red, Core.pick(2, 0), name)
             assertEquals(blue, Core.pick(3, 0), name)
             assertTrue(Core.setLayerOpacity(1, 201))
-            assertEquals(expected.second.toInt(), Core.pick(1, 0), name)
+            val alpha = if (Core.hasKritaBrushes()) kritaAlpha[Core.BLEND_MODES.indexOf(name)]
+                else expected.second
+            assertEquals(alpha.toInt(), Core.pick(1, 0), name)
         }
         assertContentEquals(lower, layer(0))
         assertContentEquals(upper, layer(1))

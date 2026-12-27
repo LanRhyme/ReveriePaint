@@ -87,6 +87,16 @@ object ReverieCoreBridge {
 
     external fun hasKritaBrushes(): Boolean
 
+    val presetNames: List<String> get() = DesktopNativeLibrary.presets
+
+    /** Size, opacity, flow, angle and spacing. A failed selection preserves the active preset. */
+    external fun loadKritaPreset(filename: String): FloatArray?
+
+    external fun beginPresetStroke(
+        x: Float, y: Float, pressure: Float, color: Int, size: Float, flow: Float,
+        angle: Float, spacing: Float, erase: Boolean, copies: FloatArray,
+    ): Boolean
+
     /** 0 = circle, 1 = rectangle, 2 = Gaussian. Subsequent samples use the usual stroke API. */
     external fun beginKritaStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, kind: Int, ratio: Float, hardness: Float,

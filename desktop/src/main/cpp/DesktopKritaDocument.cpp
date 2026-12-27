@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopKritaInternal.h"
+#include <KoColorSpaceRegistry.h>
+#include <KoCompositeOp.h>
+#include <kis_group_layer.h>
+#include <stdexcept>
+
+namespace reverie::desktop {
+namespace {
+const KoColorSpace *rgb()
+{
+    ensureKritaApplication();
+    const auto *cs = KoColorSpaceRegistry::instance()->rgb8();
+    if (!cs || cs->pixelSize() != sizeof(Pixel)) throw std::runtime_error("Krita RGB8 unavailable");
+    return cs;
+}
+
+QString modeId(BlendMode mode)
+{
+    static const char *const modes[] = {
+        "normal", "darken", "multiply", "lighten", "screen", "overlay", "hard_light", "diff", "exclusion"
+    };
+    static_assert(std::size(modes) == int(BlendMode::Count));
+    return QString::fromLatin1(modes[int(mode)]);
+}
+
+void configure(KisPaintLayerSP node, const Layer &layer)
+{
+    node->setName(QString::fromStdU16String(layer.name));
+    node->setOpacity(layer.opacity);
+    node->setVisible(layer.visible);
+    node->setAlphaLocked(layer.alphaLocked);
+    node->setUserLocked(layer.locked);
+    node->setCompositeOpId(modeId(layer.blendMode));
+}
+} // namespace
+
+Raster::Raster(int w, int h, Pixel background)
+    : m_device(std::make_shared<Device>()), m_width(w), m_height(h), m_cols((w + Side - 1) / Side)
+{
+    m_device->pixels = new KisPaintDevice(rgb());
+    m_device->changed.resize(m_cols * ((h + Side - 1) / Side), true);
+    if (background) m_device->pixels->fill(0, 0, w, h, reinterpret_cast<const quint8 *>(&background));
+}
+
+Raster::Raster(const Raster &other)
+    : m_device(std::make_shared<Device>()), m_width(other.m_width), m_height(other.m_height), m_cols(other.m_cols)
+{
+    m_device->pixels = new KisPaintDevice(*other.device().pixels);
+    m_device->changed.resize(other.m_device->changed.size());
+}
+
+const Raster::Device &Raster::device() const
+{
+    m_device->writer.clear();
+    m_device->reader.clear();
+    return *m_device;
+}
+
+int Raster::tileStride(int) const { return Side; } // Krita also stores a full tile at the right edge.
+
+const Pixel *Raster::span(int x, int y) const
+{
+    auto &d = *m_device;
+    if (!d.reader && !d.writer) d.reader = d.pixels->createRandomConstAccessorNG();
+    KisRandomConstAccessorNG *cursor = d.writer ? d.writer.data() : d.reader.data();
+    cursor->moveTo(x, y);
+    return reinterpret_cast<const Pixel *>(cursor->rawDataConst());
+}
+
+Pixel *Raster::detach(int x, int y)
+{
+    auto &d = *m_device;
+    if (!d.writer) {
+        d.reader.clear();
+        d.writer = d.pixels->createRandomAccessorNG();
+    }
+    d.changed[index(x, y)] = true;
+    d.writer->moveTo(x, y);
+    return reinterpret_cast<Pixel *>(d.writer->rawData());
+}
+
+void Raster::touched(DirtyRect rect)
+{
+    for (int y = rect.y / Side * Side; y < rect.y + rect.h; y += Side) {
+        for (int x = rect.x / Side * Side; x < rect.x + rect.w; x += Side) m_device->changed[index(x, y)] = true;
+    }
+}
+
+size_t Raster::changeCost(const Raster &) const
+{
+    const auto &changed = device().changed;
+    return std::count(changed.begin(), changed.end(), true) * Side * Side * sizeof(Pixel);
+}
+
+// The layer devices and history are Krita tile snapshots. Keep a single projection graph
+// across strokes. A changed layer shares the committed tiles without an ARGB round trip.
+void DesktopRaster::syncGraph()
+{
+    if (m_graph && m_graph->state.revision == m_current.revision) return;
+    const auto &doc = m_current;
+    const bool rebuild = !m_graph || doc.width != m_graph->state.width || doc.height != m_graph->state.height ||
+        !std::equal(doc.layers.begin(), doc.layers.end(), m_graph->state.layers.begin(), m_graph->state.layers.end(),
+                    [](const Layer &a, const Layer &b) { return a.id == b.id; });
+    if (rebuild) {
+        auto graph = std::make_shared<KritaGraph>();
+        graph->image = new KisImage(nullptr, doc.width, doc.height, rgb(), QStringLiteral("ReveriePaint"));
+        for (const auto &layer : doc.layers) {
+            KisPaintDeviceSP pixels = new KisPaintDevice(*layer.image->device().pixels);
+            KisPaintLayerSP node = new KisPaintLayer(graph->image, {}, layer.opacity, pixels);
+            configure(node, layer);
+            if (!graph->image->addNode(node, graph->image->rootLayer())) throw std::runtime_error("Krita layer");
+            graph->layers.push_back(node);
+        }
+        graph->image->initialRefreshGraph();
+        graph->image->waitForDone();
+        graph->state = doc;
+        m_graph = std::move(graph);
+        return;
+    }
+    auto &graph = *m_graph;
+    for (size_t i = 0; i < doc.layers.size(); ++i) {
+        const auto &layer = doc.layers[i];
+        const auto &prev = graph.state.layers[i];
+        auto node = graph.layers[i];
+        if (layer.image != prev.image) {
+            node->original()->makeCloneFromRough(layer.image->device().pixels, graph.image->bounds());
+            node->setDirty(graph.image->bounds());
+        }
+        if (layer.opacity != prev.opacity || layer.visible != prev.visible || layer.blendMode != prev.blendMode ||
+            layer.locked != prev.locked || layer.alphaLocked != prev.alphaLocked || layer.name != prev.name) {
+            configure(node, layer);
+            node->setDirty(graph.image->bounds());
+        }
+    }
+    graph.image->waitForDone();
+    graph.state = doc;
+}
+
+// Preview and animation samplers must use the image's RGB8 composite operations.
+// Krita applies layer opacity and rounds each channel at different stages than the portable renderer.
+Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
+{
+    static const auto ops = [] {
+        std::array<const KoCompositeOp *, int(BlendMode::Count)> result{};
+        const auto *cs = rgb();
+        for (size_t i = 0; i < result.size(); ++i) result[i] = cs->compositeOp(modeId(BlendMode(i)));
+        return result;
+    }();
+    ops[int(layer.blendMode)]->composite(reinterpret_cast<quint8 *>(&dst), 4,
+                                         reinterpret_cast<const quint8 *>(&src), 4,
+                                         nullptr, 0, 1, 1, layer.opacity / 255.f);
+    return dst;
+}
+
+void DesktopRaster::project(DirtyRect rect)
+{
+    auto projection = m_graph->image->projection();
+    for (int y = rect.y; y < rect.y + rect.h; ++y) {
+        auto *out = reinterpret_cast<quint8 *>(m_composite.data() + y * m_current.width + rect.x);
+        projection->readBytes(out, rect.x, y, rect.w, 1);
+    }
+}
+} // namespace reverie::desktop

@@ -1,6 +1,6 @@
 # Windows 与 Linux 桌面端
 
-桌面预览版面向 Windows x64 和 Linux x64。工程、工作区和界面部分通过 Kotlin Multiplatform 与 Android 共用。桌面使用 C++17 光栅后端。Android 的 Krita、Qt、KF6、触笔和前缓冲路径继续独立构建。
+桌面预览版面向 Windows x64 和 Linux x64。工程、工作区和界面部分通过 Kotlin Multiplatform 与 Android 共用。普通版使用 C++17 光栅后端，Linux x64 可选用 Krita 文档与笔刷引擎。Android 的 Krita、Qt、KF6、触笔和前缓冲路径继续独立构建。
 
 ## 使用
 
@@ -29,7 +29,7 @@ Linux 便携包可以手动加入当前用户的应用菜单。在解压目录�
 - 选择“文件 → 打开”或向窗口拖入一份作品，也可以在程序路径后附带文件路径。默认新建 1600 × 1100 像素、300 DPI 的白底画布。`Ctrl+N` 可选 A4、美国信纸、正方形、全高清等预设，也可自定义宽高、方向和透明底。
 - 画布内滚轮以光标为中心缩放，按空格拖动或中键拖动平移。Alt 点击或右键取色。键盘 `[` 与 `]` 调整笔径，`X` 交换前后景色，`B` 画笔、`E` 橡皮、`F` 填充、`I` 取色、`H` 平移。防抖、收笔和压感平滑复用 Android 的滤波算法。
 - 桌面 AWT 输入把笔设备当成鼠标，默认满压，不提供硬件压感或倾斜。可以在笔刷面板启用“速度模拟压感”。画笔和橡皮会随移动速度改变粗细和浓度，快速划动时收细。模拟按屏幕上的移动距离计算，按下时固定缩放和影响程度。
-- 笔刷编辑器在窄面板顶部显示标签，宽面板改用左侧栏。点击参数值可精确输入。Linux 的 Krita 版可在“笔刷 → 笔尖外形 → Krita 自动笔刷”选择圆形、矩形或高斯笔尖，调整硬度、长宽比、旋转角度和间距。
+- 笔刷编辑器在窄面板顶部显示标签，宽面板改用左侧栏。点击参数值可精确输入。Linux 的 Krita 版默认显示笔刷库，单击切换，重复单击进入编辑器。也可用“编辑笔刷 → 笔尖外形 → Krita 自动笔刷”选择圆形、矩形或高斯笔尖，调整硬度、长宽比、旋转角度和间距。
 - 在笔刷面板点“自定义笔尖”可导入形状、重命名、旋转和调整间距。选中的笔尖用于画笔和橡皮，支持选区、对称与压感平滑。点击任一内置笔刷可切回。间距为笔径的 5%–200%，高分度对称配合大笔径和小间距会增加绘制时间。
 - `S` 框选，`V` 移动选区内的像素，`Ctrl+A` 全选，`Ctrl+D` 取消选择。剪贴板操作读取当前层，粘贴到选区左上角，无选区时居中。剪贴板不保存多图层结构。视图镜像与旋转只影响显示，图像菜单中的旋转与裁剪修改作品。
 - `Ctrl+T` 打开“编辑 → 变换”。有矩形选区时只变换当前层的选中区域，否则变换整个当前层。拖动预览平移，拖动角点缩放，拖动圆点旋转。可输入文档像素偏移、缩放百分比和角度，切换等比、镜像、平滑或最近邻采样。吸附可以对齐二维网格或 45° 轴线与画布中线，旋转吸附以 15° 为一步。
@@ -104,7 +104,7 @@ Linux 便携包可以手动加入当前用户的应用菜单。在解压目录�
 
 桌面导入时读取兼容的 DPI、创建时间、绘画耗时和笔画数，另存静态副本时延续这些数值。副本会重新分配普通图层 UUID，不复制作者资料、原设备路径和图层色标。Android 保存路径可能舍入低透明度的 RGB、丢弃全透明像素的隐藏颜色或替换空图层名。重要作品请保留原件。
 
-桌面上限为单边 8192 像素、总面积 16,777,216 像素、128 个图层，所有图层合计 67,108,864 像素。文件读写还受可用堆内存和格式附加层限制。复杂 Krita 笔刷、分组、非像素图层、关键帧动画工程、无限画布、插件和协同需使用 Android 版。
+桌面上限为单边 8192 像素、总面积 16,777,216 像素、128 个图层，所有图层合计 67,108,864 像素。文件读写还受可用堆内存和格式附加层限制。高级笔刷动态编辑、分组、非像素图层、关键帧动画工程、无限画布、插件和协同需使用 Android 版。
 
 ## 偏好与恢复
 
@@ -147,26 +147,32 @@ Linux 上交叉编译 Windows 包需提供解压好的 LLVM-MinGW 和 Windows JR
 
 产物位于 `desktop/build/distributions`。普通包和带 `-portable` 后缀的便携包分别生成。后者要求提供对应系统、x64 架构的可分发完整 JRE 17 以上目录，保留运行时的许可证和声明。构建任务读取 `release` 校验系统与架构，不会自行下载 JRE。Windows 便携版只查找解压目录下的 `runtime\bin\javaw.exe`。普通版使用 `JAVA_HOME` 下的 Java，未设置时从 `PATH` 查找。交叉构建无法代替 Windows 实机对高 DPI、触笔、剪贴板和文件对话框的验证。
 
-### Linux x64 的 Krita 自动笔刷
+### Linux x64 的 Krita 文档与笔刷
 
-可选构建参数 `desktopKritaBuild` 指向已配置的 Linux x64 Krita 构建目录，相对路径从本仓库根目录解析。保留对应的源码目录、`CMakeCache.txt`、生成的头文件和 `bin` 下的共享库及链接。先用原有的桌面构建配置编译 `kritaimage`。编译 JNI 还需匹配的 Qt 6 Core、KF6 I18n、Boost 开发文件，打包用 Python 3、GNU binutils 和 patchelf。
+可选参数 `desktopKritaBuild` 指向从本仓库根目录解析的 Linux x64 Krita 构建目录。使用[项目的 Krita 源码和补丁](../../patches/krita/README.md)，开启 Qt 6 和 MyPaint 支持。保留匹配的源码、`CMakeCache.txt`、生成头文件和 `bin` 下的库及符号链接。避免混用不同版本的 Qt、Krita 或 OpenEXR 产物。编译 JNI 需要 Qt 6 Core、Gui、Xml，KF6 I18n、Config、CoreAddons，Eigen 3、Imath 和 Boost 开发文件。打包需要 Python 3、GNU binutils 和 patchelf。
 
 ```bash
-ninja -C ../krita-source/build-desktop kritaimage
+ninja -C ../krita-source/build-desktop \
+    kritadefaultpaintops kritacolorsmudgepaintop kritaroundmarkerpaintop kritaspraypaintop \
+    kritasketchpaintop kritahairypaintop kritacurvepaintop kritaexperimentpaintop kritagridpaintop \
+    kritaparticlepaintop kritahatchingpaintop kritadeformpaintop kritatangentnormalpaintop \
+    kritafilterop kritablurfilter kritaunsharpfilter krita_colorspaces_extensions kritamypaintop
 ./gradlew -PdesktopKritaBuild=../krita-source/build-desktop :desktop:test :desktop:distZip
 ./scripts/check_desktop_native.sh --classes desktop/build/classes/kotlin/main \
     desktop/build/native/linux-x64-krita/out/libreverie_desktop.so
 ```
 
-解压 `desktop/build/distributions/ReveriePaint-linux-x64-krita.zip` 后启动 `bin/ReveriePaint`。打包脚本按 ELF 依赖递归收集带版本的 `libkrita*.so`，只在副本上剥离符号并写入 `$ORIGIN` 搜索路径。运行时 JNI 与这些库解压到同一临时目录。目标系统仍须安装 Java 17 以上及 ABI 兼容的 Qt 6、KF6 和其他系统依赖。便携包只额外携带 JRE。省略该属性即可构建普通版，Windows 目前仅支持普通版。
+解压 `desktop/build/distributions/ReveriePaint-linux-x64-krita.zip` 后启动 `bin/ReveriePaint`。打包脚本从 JNI 和绘画插件递归收集带版本的 Krita 库，只在副本上剥离符号并改写搜索路径。启动时提取到专用临时目录，插件只从该目录加载。目标机仍须安装 Java 17 以上和 ABI 兼容的 Qt 6、KF6、libmypaint 等系统库。省略该属性即可构建普通版，Windows 目前仅支持普通版。
 
-首次使用自动笔刷时，引擎线程初始化 `QCoreApplication`，由 Krita 生成笔尖蒙版。仅在形状、长宽比或硬度变化时重新计算。桌面 C++ 引擎继续处理笔画采样、擦除、选区、合成与历史。此构建尚未接入 Krita 文档引擎、完整预设和绘画插件。
+- 引擎线程创建 `QCoreApplication`。RGB8 图层和历史快照使用 `KisPaintDevice` 写时复制，`KisImage` 和 `KisPaintLayer` 负责文档投影。实时笔迹、调色预览和逐帧显示复用同一组 RGB8 合成操作。半透明通道取整可能与普通版略有差异。
+- 笔刷库读取 Android 资源，支持 264 个 KPP 和 7 个 MyPaint 预设。按分类、最近使用或收藏筛选，再次点击当前预设可编辑参数。重启恢复所选预设及参数。资源池与 Android 共用，按需解码笔尖与纹理。笔画走 `KisPainter` 和对应的绘画插件，取消时丢弃临时设备，抬笔后整笔撤销。
+- 现有桌面输入缺少克隆源和真实倾斜数据，暂未列出两个克隆预设和 `Block_tilt`。旧版 Dyna 引擎未注册，也未列出。复合蒙版、间接绘制、笔锋动态和 Android 处理链仍可能有差异。画布大小、图层类型和工程格式限制仍适用，不提供 Krita 原生 KRA 读写。
 
 ## 架构与回归
 
 - `:workspace-core` 的 commonMain 包含工作区几何、布局状态、视口变换和导航器投影。Android 和桌面 JVM 在 jvmSharedMain 共用版本化 JSON 读写。
-- `:document-core` 在 commonMain 定义工程结构、笔画滤波、速度模拟压感、渐变色标、辅助线几何、颜色模型转换、和谐配色、光影球采样、OKLCH 转换、液化参数、动画播放步进、洋葱皮邻帧选择与衰减、导出规则和快捷键方案，在 jvmSharedMain 提供分层 PSD 读写、ABR 采样解码、GGR 编解码、调色板量化、清单字段、兼容键、归档校验与编码。Android 列表、模板、打开和近期小组件使用共享清单。仅桌面静态导入器施加桌面能力限制。桌面 XML 解析器禁用外部实体。
-- `:studio-ui` 的 CMP 组件使用 RevoUI。两个宿主共用模式选择与预览、顶栏和侧栏排列、停靠面板缩放、颜色面板骨架与标签、三种色轮、方块、和谐色轮、3D 光影球、通道滑块、记忆色与色卡网格、图层操作分组、行布局、缩略图边框、不透明度、图层设置控件、混合模式列表、笔刷编辑器标签、参数卡片和角度盘。同时供 Android 原生资源和共享控件使用的矢量图标维护在 [painting-res](../../studio-ui/src/commonMain/painting-res/drawable/) 中，Android 页面仍可通过 `R.drawable` 访问。只供共享控件使用的图标放入 [Compose 资源目录](../../studio-ui/src/commonMain/composeResources/drawable/)。工作区标签、分隔和缩放控件、快捷操作网格与笔刷条、Steffen 曲线和渐变映射查找表也由两端共用。Android 保留手势、原生视图和遮挡计算的宿主逻辑。桌面输入使用画布局部物理像素，共用视口逆变换。脏区瓦片按内部边界硬裁剪，避免分数缩放时露出棋盘格。
+- `:document-core` 在 commonMain 定义工程结构、笔刷分类规则、笔画滤波、速度模拟压感、渐变色标、辅助线几何、颜色模型转换、和谐配色、光影球采样、OKLCH 转换、液化参数、动画播放步进、洋葱皮邻帧选择与衰减、导出规则和快捷键方案，在 jvmSharedMain 提供分层 PSD 读写、ABR 采样解码、GGR 编解码、调色板量化、清单字段、兼容键、归档校验与编码。Android 列表、模板、打开和近期小组件使用共享清单。仅桌面静态导入器施加桌面能力限制。桌面 XML 解析器禁用外部实体。
+- `:studio-ui` 的 CMP 组件使用 RevoUI。两个宿主共用模式选择与预览、顶栏和侧栏排列、停靠面板缩放、颜色面板骨架与标签、三种色轮、方块、和谐色轮、3D 光影球、通道滑块、记忆色与色卡网格、图层操作分组、行布局、缩略图边框、不透明度、图层设置与像素层操作、混合模式列表、笔刷分类栏与预设列表行、笔刷编辑器标签、基础参数组和角度盘。同时供 Android 原生资源和共享控件使用的矢量图标维护在 [painting-res](../../studio-ui/src/commonMain/painting-res/drawable/) 中，Android 页面仍可通过 `R.drawable` 访问。只供共享控件使用的图标放入 [Compose 资源目录](../../studio-ui/src/commonMain/composeResources/drawable/)。工作区标签、分隔和缩放控件、快捷操作网格与笔刷条、Steffen 曲线和渐变映射查找表也由两端共用。Android 保留手势、原生视图和遮挡计算的宿主逻辑。桌面输入使用画布局部物理像素，共用视口逆变换。脏区瓦片按内部边界硬裁剪，避免分数缩放时露出棋盘格。
 - `:desktop` 负责窗口、文件选择、快捷键、显示和串行引擎队列。C++ 拥有文档、笔画、像素和撤销历史。按笔冻结参数，合并移动采样，约每 8 ms 提交一批，抬笔时提交尾点。展示使用只读的 Skia 位图，和 JNI 传输缓存分离。主画布和导航器录制命令时借用瓦片，替换时释放旧位图句柄，显式快照继续保留引用。事件线程忙时只排队一帧笔画预览，后续脏区合并至下一次绘制。JNI 接口集中在 `desktop/core/ReverieCoreBridge.kt` 与 `reverie_jni_*.cpp`。混色盘直接编译 Android 现有的 `ReverieCoreMixingPalette.cpp`，桌面液化使用相同的逆位移场与双三次采样头文件。色彩调整与仿射变换共用预览队列和原生合成逻辑，复用 Android 的变换吸附算法与预览尺寸策略，长边上限取 512。预览由引擎按目标像素中心采样，在合成前计算效果，不消耗画布脏区。
 
 逐帧绘制沿用同一份文档和瓦片。共享的 [OnionSkin](../../document-core/src/commonMain/kotlin/com/reverie/paint/model/OnionSkin.kt) 只处理升序帧号与不透明度。Android 传入关键帧时间，桌面由 [FrameDisplay](../../studio-ui/src/commonMain/kotlin/com/reverie/paint/studio/StudioFrameDisplay.kt) 从播放序列取得可见层索引。桌面引擎按显示模式、活动层、背景、参考层与颜色区分合成缓存。切换显示或读取完整作品时重新合成，同一视图的连续笔画只更新脏区。

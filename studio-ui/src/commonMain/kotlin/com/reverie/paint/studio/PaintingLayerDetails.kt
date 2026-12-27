@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
 @Composable
@@ -92,7 +94,7 @@ fun PaintingLayerHeading(title: String, back: String, onBack: () -> Unit) {
             Modifier.size(32.dp).clip(RevoSmoothCornerShape(RevoTheme.corners.sm)).clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(Res.drawable.ic_chevron), back, Modifier.size(18.dp), colors.icon)
+            Icon(painterResource(Res.drawable.ic_chevron), back, Modifier.size(18.dp).rotate(180f), colors.icon)
         }
         Text(
             title, Modifier.weight(1f), colors.text, fontSize = 14.sp,
@@ -182,5 +184,52 @@ fun PaintingLayerCaption(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             content = attributes,
         )
+    }
+}
+
+/** Standard paint-layer actions. Hierarchy, selection and node-specific actions are supplied by the host. */
+@Composable
+fun PaintingLayerOperations(
+    locked: Boolean,
+    alphaLocked: Boolean,
+    canClear: Boolean,
+    canDelete: Boolean,
+    canFlip: Boolean,
+    canMerge: Boolean,
+    canLock: Boolean,
+    canLockAlpha: Boolean,
+    clear: () -> Unit,
+    delete: () -> Unit,
+    flipHorizontal: () -> Unit,
+    flipVertical: () -> Unit,
+    merge: () -> Unit,
+    toggleLock: () -> Unit,
+    toggleAlpha: () -> Unit,
+    showPixelActions: Boolean = true,
+    showAlpha: Boolean = true,
+    hierarchy: @Composable () -> Unit = {},
+    selection: @Composable () -> Unit = {},
+) {
+    if (showPixelActions) {
+        PaintingLayerAction(painterResource(Res.drawable.ic_clear_layer), stringResource(Res.string.layer_clear),
+            canClear, clear)
+    }
+    PaintingLayerAction(painterResource(Res.drawable.ic_trash), stringResource(Res.string.layer_op_delete_layer),
+        canDelete, delete)
+    hierarchy()
+    if (showPixelActions) {
+        PaintingLayerAction(painterResource(Res.drawable.ic_flip_h), stringResource(Res.string.layer_op_flip_h),
+            canFlip, flipHorizontal)
+        PaintingLayerAction(painterResource(Res.drawable.ic_flip_v), stringResource(Res.string.layer_op_flip_v),
+            canFlip, flipVertical)
+    }
+    PaintingLayerAction(painterResource(Res.drawable.ic_merge_down), stringResource(Res.string.layer_op_merge_down),
+        canMerge, merge)
+    selection()
+    PaintingLayerToggle(painterResource(Res.drawable.ic_lock), stringResource(Res.string.layer_op_lock_layer),
+        locked, canLock, toggleLock)
+    if (showAlpha) {
+        PaintingLayerToggle(painterResource(Res.drawable.ic_alpha_lock), stringResource(Res.string.layer_op_alpha_lock),
+            alphaLocked, canLockAlpha, toggleAlpha)
     }
 }
