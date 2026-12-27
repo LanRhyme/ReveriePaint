@@ -25,6 +25,10 @@ import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 
+internal fun StudioPresets.tipItem(filename: String): BrushPatternItem =
+    customMaskTips[filename]?.let { BrushPatternItem(filename, it, isCustom = true) }
+        ?: BrushPatternItem(filename, brushTipDisplayName(filename))
+
 /** Blank names denote the generated tip in the UI. Engine adapters own any wire-format sentinel. */
 @Composable
 fun PaintingBrushTipPicker(
@@ -82,19 +86,15 @@ internal fun StudioBrushTipPicker(
     selected: String,
     onSelect: (String) -> Unit,
     dismiss: () -> Unit,
+    automatic: Boolean = false,
 ) {
     val items = remember(library.maskTips, library.customMaskTips) {
         brushTipItems(library.maskTips, library.customMaskTips)
     }
     val label = stringResource(Res.string.brush_studio_tip_import_btn)
-    val onImport: (() -> Unit)? = library.importMaskTip?.let { choose ->
-        {
-            dismiss()
-            choose(label, onSelect)
-        }
-    }
-    PaintingBrushTipPicker(items, selected, onSelect, dismiss, automatic = true, onImport = onImport) {
-        PaintingPatternThumbnail(it.filename, it.name, library.maskTipThumbnail)
+    val onImport: (() -> Unit)? = library.importMaskTip?.let { choose -> { choose(label, onSelect) } }
+    PaintingBrushTipPicker(items, selected, onSelect, dismiss, automatic = automatic, onImport = onImport) {
+        PaintingPatternThumbnail(it.filename, it.displayName(), library.maskTipThumbnail)
     }
 }
 

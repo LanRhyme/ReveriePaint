@@ -4,6 +4,8 @@
 
 package com.reverie.paint.core.brushstore
 
+import com.reverie.paint.core.KppHelper
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -105,5 +107,71 @@ class MaterializeTest {
         assertArrayEquals(snap.readBytes(), target.readBytes())
         // 构建后重新对齐 mtime，下一次启动才能继续命中快检
         assertEquals(snap.lastModified(), target.lastModified())
+    }
+
+    @Test
+    fun `texture followed by masking keeps the enabled flag through Krita preset cleanup`() {
+        val edits = BrushOverrideStore.Overrides(
+            controls = mapOf(
+                ControlId.TEXTURE_ENABLED.key to true,
+                ControlId.TEXTURE_PATTERN.key to "InkPaw.png",
+                ControlId.MASKING_ENABLED.key to true,
+                ControlId.MASKING_TIP_ASSET.key to "Fireworks.png",
+            ),
+        )
+        val bytes = EffectivePresetBuilder.build(KppFixtures.bytes("Basic_circle"), "kpp", edits)
+        val xml = requireNotNull(KppHelper.readPresetXml(bytes))
+        val loaded = kritaPatternCleanup(xml)
+        assertEquals(xml, loaded)
+        val params = PresetPropertyMap.readParams(loaded)
+        assertTrue(params.maskingEnabled)
+        assertEquals("Fireworks.png", params.maskingTipAsset)
+        assertTrue(params.textureEnabled)
+        assertEquals("InkPaw.png", params.texturePattern)
+    }
+
+    @Test
+    fun `imported and restored snapshots with empty pattern digests are repaired once on reload`() {
+        BrushStoreBootstrap.run(tmp, presetDir, "1", ::assets, migrate = { true })
+        val id = BrushIdentity.newImportedId()
+        BrushIdentity.register(BrushIdentity.Entry(id, "Legacy", "kpp", BrushIdentity.Kind.IMPORTED))
+        val xml = """<Preset name="Legacy" paintopid="paintbrush">
+            <param type="string" name="Texture/Pattern/PatternMD5"><![CDATA[]]></param>
+            <param type="string" name="MaskingBrush/Enabled"><![CDATA[true]]></param>
+            <param type="string" name="Other"><![CDATA[]]></param>
+        </Preset>""".trimIndent()
+        assertFalse(KppXml.getBool(kritaPatternCleanup(xml), "MaskingBrush/Enabled", false))
+        val legacy = KppHelper.replacePresetXml(KppFixtures.bytes("Basic_circle"), xml)
+        PresetSnapshotStore.putImported(id, "kpp", legacy, JSONObject())
+        val restoredId = BrushIdentity.builtinId(stems.first())
+        PresetSnapshotStore.replaceForRestore(restoredId, "kpp", legacy)
+        assertRepairsOnce(id, legacy)
+        assertRepairsOnce(restoredId, legacy)
+    }
+
+    private fun assertRepairsOnce(id: String, legacy: ByteArray) {
+        val target = EffectivePresetBuilder.targetFile(presetDir, BrushIdentity.entry(id)!!)
+        target.writeBytes(legacy)
+        assertTrue(target.setLastModified(PresetSnapshotStore.snapshotFile(id)!!.lastModified()))
+        val repaired = EffectivePresetBuilder.materialize(id, presetDir)!!
+        assertTrue(repaired.written)
+        val loaded = kritaPatternCleanup(KppHelper.readPresetXml(target.readBytes())!!)
+        assertTrue(KppXml.getBool(loaded, "MaskingBrush/Enabled", false))
+        assertEquals("", KppXml.get(loaded, "Texture/Pattern/PatternMD5"))
+        assertTrue(loaded.contains("""name="Other"><![CDATA[]]>"""))
+        assertArrayEquals(legacy, PresetSnapshotStore.read(id))
+        assertTrue(EffectivePresetBuilder.materialize(id, presetDir)!!.md5.isEmpty())
+    }
+
+    // QImageReader flattens the XML before KisPaintOpPreset::loadFromDevice removes broken pattern digests.
+    private fun kritaPatternCleanup(xml: String): String {
+        val pattern = Regex(
+            """<param (?:type="string" )?name="Texture/Pattern/PatternMD5"(?: type="string")?>""" +
+                """<!\[CDATA\[(.+?)\]\]></param>""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+        val match = pattern.find(xml) ?: return xml
+        if (match.groupValues[1].all { it.isLetterOrDigit() || it in "+/=" }) return xml
+        return xml.removeRange(match.range)
     }
 }

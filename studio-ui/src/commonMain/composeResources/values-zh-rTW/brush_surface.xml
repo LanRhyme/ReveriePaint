@@ -1,4 +1,5 @@
 <resources>
+    <string name="brush_studio_asset_custom_prefix">自定義: %1$s</string>
     <string name="brush_studio_tip_custom_tag">使用者自定義貼圖</string>
     <string name="brush_studio_tip_builtin_tag">Krita 內建貼圖</string>
     <string name="brush_studio_color_smudge_title">Krita 混色塗抹動態 (Color Smudge)</string>

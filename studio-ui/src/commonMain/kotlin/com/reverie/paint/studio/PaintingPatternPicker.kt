@@ -37,7 +37,11 @@ data class BrushPatternItem(
     val filename: String,
     val name: String = filename.substringBeforeLast('.').replace('_', ' '),
     val isCustom: Boolean = false,
-)
+) {
+    @Composable
+    fun displayName(): String =
+        if (isCustom) stringResource(Res.string.brush_studio_asset_custom_prefix, name) else name
+}
 
 @Composable
 internal fun StudioPatternPicker(
@@ -47,16 +51,10 @@ internal fun StudioPatternPicker(
     dismiss: () -> Unit,
 ) {
     val label = stringResource(Res.string.brush_studio_pattern_import)
-    val importer = library.importPattern
     val items = remember(library.patterns, library.customPatterns) {
         brushPatternItems(library.patterns, library.customPatterns)
     }
-    val onImport: (() -> Unit)? = importer?.let { choose ->
-        {
-            dismiss()
-            choose(label, onSelect)
-        }
-    }
+    val onImport: (() -> Unit)? = library.importPattern?.let { choose -> { choose(label, onSelect) } }
     PaintingPatternPicker(items, selected, onSelect, dismiss, onImport) {
         StudioPatternThumb(library, it.filename)
     }
@@ -64,7 +62,7 @@ internal fun StudioPatternPicker(
 
 @Composable
 internal fun StudioPatternThumb(library: StudioPresets, filename: String) {
-    PaintingPatternThumbnail(filename, library.patternItem(filename).name, library.patternThumbnail)
+    PaintingPatternThumbnail(filename, library.patternItem(filename).displayName(), library.patternThumbnail)
 }
 
 internal fun StudioPresets.patternItem(filename: String) =
@@ -165,7 +163,11 @@ fun PaintingPatternPicker(
                         Icon(painterResource(Res.drawable.ic_x), null, Modifier.size(size), textSub)
                     }
                 }
-                PaintingPatternGrid(patterns, selected, onSelect, onImport != null, textMain, textSub, thumbnail)
+                // Only an explicit tile selection closes the picker. Import updates the active asset in place.
+                PaintingPatternGrid(patterns, selected, {
+                    onSelect(it)
+                    dismiss()
+                }, onImport != null, textMain, textSub, thumbnail)
             }
         }
     }
@@ -182,7 +184,7 @@ internal fun PaintingPatternGrid(
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
     val colors = RevoTheme.colors
-    var category by remember(allowCustom) { mutableIntStateOf(0) }
+    var category by remember(allowCustom, selected) { mutableIntStateOf(0) }
     if (allowCustom) {
         Spacer(Modifier.height(10.dp))
         val categories = listOf(
@@ -245,7 +247,7 @@ internal fun PaintingPatternGrid(
                     thumbnail(item)
                 }
                 Text(
-                    text = item.name,
+                    text = item.displayName(),
                     color = if (active) colors.accent else textMain,
                     fontSize = 10.sp,
                     maxLines = 1,

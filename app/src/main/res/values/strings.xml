@@ -2318,7 +2318,6 @@
     <string name="brush_studio_tip_filter_custom">Custom</string>
     <string name="brush_studio_tip_import_btn">Import Tip</string>
     <string name="brush_studio_tip_preset_default">Preset Default Tip</string>
-    <string name="brush_studio_tip_custom_prefix">Custom: %s</string>
     <string name="brush_studio_tip_default">Default Tip</string>
     <string name="brush_studio_tip_custom_tag">User Custom Texture</string>
     <string name="brush_studio_tip_builtin_tag">Krita Built-in Texture</string>
@@ -2354,7 +2353,6 @@
     <string name="brush_studio_pattern_choose">Change Pattern</string>
     <string name="brush_studio_pattern_import">Import Pattern</string>
     <string name="brush_studio_pattern_default">Default Paper</string>
-    <string name="brush_studio_pattern_custom_prefix">Custom: %s</string>
     <string name="brush_studio_pattern_toast_imported">Imported texture pattern: %s</string>
     <string name="brush_studio_pattern_toast_failed">Failed to import pattern</string>
     <string name="brush_studio_scratchpad_sub">Native Krita Engine Offline Preview</string>

@@ -1527,7 +1527,6 @@
     <string name="brush_studio_tip_filter_custom">カスタム</string>
     <string name="brush_studio_tip_import_btn">先端をインポート</string>
     <string name="brush_studio_tip_preset_default">プリセット標準先端</string>
-    <string name="brush_studio_tip_custom_prefix">カスタム: %s</string>
     <string name="brush_studio_tip_default">デフォルト先端</string>
     <string name="brush_studio_tip_custom_tag">ユーザーカスタムテクスチャ</string>
     <string name="brush_studio_tip_builtin_tag">Krita 内蔵テクスチャ</string>
@@ -1563,7 +1562,6 @@
     <string name="brush_studio_pattern_choose">パターンを変更</string>
     <string name="brush_studio_pattern_import">パターンをインポート</string>
     <string name="brush_studio_pattern_default">デフォルト用紙テクスチャ</string>
-    <string name="brush_studio_pattern_custom_prefix">カスタム: %s</string>
     <string name="brush_studio_pattern_toast_imported">テクスチャパターンをインポートしました: %s</string>
     <string name="brush_studio_pattern_toast_failed">テクスチャパターンのインポートに失敗しました</string>
     <string name="brush_studio_scratchpad_sub">Krita コアエンジンによるオフラインレンダリング</string>

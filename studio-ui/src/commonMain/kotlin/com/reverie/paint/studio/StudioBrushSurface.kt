@@ -2,7 +2,6 @@
 package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
-import com.reverie.paint.model.brushTipDisplayName
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -32,12 +31,12 @@ internal fun StudioBrushSurface(
         StudioTab.TIP -> {
             val preset = state.activePreset ?: return
             val asset = config[PresetField.Tip]?.takeUnless { it == "auto" }.orEmpty()
-            val custom = state.presets.customMaskTips[asset]
-            val label = custom ?: brushTipDisplayName(asset)
+            val item = state.presets.tipItem(asset)
+            val label = item.displayName()
             var open by remember { mutableStateOf(false) }
             val shape = code(PresetField.TipShape)
             PaintingBrushTip(
-                asset, label, custom != null,
+                asset, label, item.isCustom,
                 code(PresetField.TipMask), shape, code(PresetField.TipSpikes),
                 number(PresetField.TipFade), number(PresetField.TipSoftness),
                 number(PresetField.TipDensity), number(PresetField.TipRandomness), flag(PresetField.TipAntiAlias),
@@ -75,7 +74,6 @@ internal fun StudioBrushSurface(
             if (open) {
                 StudioBrushTipPicker(state.presets, asset, onSelect = {
                     change(PresetField.Tip, it.ifBlank { "auto" })
-                    open = false
                 }, dismiss = { open = false })
             }
         }
@@ -113,11 +111,10 @@ internal fun StudioBrushSurface(
                         var open by remember { mutableStateOf(false) }
                         StudioSelectorRow(
                             stringResource(Res.string.brush_studio_pattern_title),
-                            state.presets.patternItem(pattern).name,
+                            state.presets.patternItem(pattern).displayName(),
                         ) { open = true }
                         if (open) StudioPatternPicker(state.presets, pattern, onSelect = {
                             change(PresetField.Pattern, it)
-                            open = false
                         }, dismiss = { open = false })
                     }
                 }
@@ -160,7 +157,7 @@ internal fun StudioBrushSurface(
                 number(PresetField.TextureStrength), number(PresetField.TextureMinimum),
                 flag(PresetField.TextureInvert), flag(PresetField.TextureSoft),
                 number(PresetField.TextureBrightness), number(PresetField.TextureContrast),
-                patternName = state.presets.patternItem(pattern).name.takeIf { it.isNotEmpty() },
+                patternName = state.presets.patternItem(pattern).displayName().takeIf { it.isNotEmpty() },
                 customPattern = pattern in state.presets.customPatterns,
                 thumbnail = { StudioPatternThumb(state.presets, pattern) },
                 onOpenPatternPicker = { open = true },
@@ -169,7 +166,6 @@ internal fun StudioBrushSurface(
             if (open) {
                 StudioPatternPicker(state.presets, pattern, onSelect = {
                     change(PresetField.Pattern, it)
-                    open = false
                 }, dismiss = { open = false })
             }
         }
@@ -185,9 +181,12 @@ internal fun StudioBrushSurface(
                 if (tip != null) {
                     val asset = if (tip == "auto") "" else tip
                     var open by remember { mutableStateOf(false) }
-                    val label = state.presets.customMaskTips[asset]
-                    PaintingMaskTip(asset, label, code(PresetField.MaskShape), blend, choose = { open = true }) {
-                        PaintingPatternThumbnail(asset, label ?: asset, state.presets.maskTipThumbnail)
+                    val item = state.presets.tipItem(asset)
+                    val label = item.displayName()
+                    // Imported desktop assets are normalized to PNG and stored by digest.
+                    val displayFile = if (item.isCustom) "${item.name}.png" else asset
+                    PaintingMaskTip(displayFile, label, code(PresetField.MaskShape), blend, choose = { open = true }) {
+                        PaintingPatternThumbnail(asset, label, state.presets.maskTipThumbnail)
                     }
                     PaintingMaskParameters(
                         asset.isBlank(), number(PresetField.MaskRatio), number(PresetField.MaskSpacing),
@@ -197,8 +196,7 @@ internal fun StudioBrushSurface(
                     if (open) {
                         StudioBrushTipPicker(state.presets, asset, onSelect = {
                             change(PresetField.MaskTip, it.ifBlank { "auto" })
-                            open = false
-                        }, dismiss = { open = false })
+                        }, dismiss = { open = false }, automatic = true)
                     }
                 } else {
                     StudioGroupCard(stringResource(Res.string.brush_studio_masking_tip_section)) {

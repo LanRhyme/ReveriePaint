@@ -26,6 +26,7 @@
     <string name="brush_studio_blend_hard_mix_softer_ps">Hard Mix Softer</string>
     <string name="brush_studio_precision_level">Precision Level (1 ~ 5)</string>
     <string name="brush_studio_precision_auto">Auto Precision</string>
+    <string name="brush_studio_asset_custom_prefix">Custom: %1$s</string>
     <string name="brush_studio_tip_custom_tag">User Custom Texture</string>
     <string name="brush_studio_tip_builtin_tag">Krita Built-in Texture</string>
     <string name="brush_studio_color_smudge_title">Krita Color Smudge Dynamics</string>

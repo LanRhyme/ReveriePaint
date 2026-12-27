@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import com.reverie.paint.R
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.model.decodeBrushPattern
 import com.reverie.paint.model.decodeBrushTip
@@ -105,7 +104,7 @@ internal object BrushTipDecoder {
  */
 internal fun buildTipItems(context: Context): List<BrushTipItem> {
     val custom = ResourceDirs.tips(context.filesDir).listFiles().orEmpty().filter { it.isFile }
-        .associate { it.name to context.getString(R.string.brush_studio_tip_custom_prefix, it.nameWithoutExtension) }
+        .associate { it.name to it.nameWithoutExtension }
     val files = runCatching { context.assets.list("brushes")?.toList() }.getOrNull().orEmpty()
     return brushTipItems(files.filterNot { it.endsWith(".svg", true) }, custom)
 }
@@ -190,9 +189,7 @@ internal object BrushPatternDecoder {
 internal fun buildPatternItems(context: Context): List<PatternItem> {
     val custom = ResourceDirs.patterns(context.filesDir).listFiles().orEmpty()
         .filter { it.isFile }
-        .associate { file ->
-            file.name to context.getString(R.string.brush_studio_pattern_custom_prefix, file.nameWithoutExtension)
-        }
+        .associate { it.name to it.nameWithoutExtension }
     val builtins = runCatching { context.assets.list("patterns")?.toList() }.getOrNull().orEmpty()
     return brushPatternItems(builtins, custom)
 }
@@ -218,6 +215,6 @@ internal fun BrushPatternPickerModal(
     textSub: Color,
 ) {
     PaintingPatternPicker(allPatterns, currentPattern, onSelectPattern, onDismiss, onImportPattern, textMain, textSub) {
-        PatternThumb(it.filename, it.name)
+        PatternThumb(it.filename, it.displayName())
     }
 }

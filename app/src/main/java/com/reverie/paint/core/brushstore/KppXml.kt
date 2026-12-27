@@ -81,8 +81,27 @@ object KppXml {
         return v.equals("true", ignoreCase = true) || v == "1"
     }
 
+    // Krita 的 KisPaintOpPreset::loadFromDevice 会清理旧版非 Base64 的 PatternMD5。
+    // 它用 (.+?) 匹配 CDATA 内容，空 CDATA 会一直匹配并删除下一个参数（常为 MaskingBrush/Enabled）。
+    // 保留用来清除旧引用的空字符串语义，但不用 CDATA 表示空值。
+    private const val PATTERN_MD5 = "Texture/Pattern/PatternMD5"
+    private const val EMPTY_PATTERN_MD5 = """<param type="string" name="$PATTERN_MD5"></param>"""
+
+    internal fun fixEmptyPatternMd5(xml: String): String {
+        if (PATTERN_MD5 !in xml) return xml
+        val empty = hits(xml, PATTERN_MD5).filter { xml.startsWith("<![CDATA[]]></param>", it.bodyStart) }
+        if (empty.isEmpty()) return xml
+        val out = StringBuilder(xml)
+        for (hit in empty.asReversed()) out.replace(hit.start, hit.end, EMPTY_PATTERN_MD5)
+        return out.toString()
+    }
+
     fun set(xml: String, name: String, value: String): String {
-        val canonical = """<param type="string" name="$name"><![CDATA[$value]]></param>"""
+        val canonical = if (name == PATTERN_MD5 && value.isEmpty()) {
+            EMPTY_PATTERN_MD5
+        } else {
+            """<param type="string" name="$name"><![CDATA[$value]]></param>"""
+        }
         val matches = hits(xml, name)
         if (matches.isEmpty()) {
             val end = xml.lastIndexOf("</Preset>")

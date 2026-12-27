@@ -117,7 +117,7 @@ internal fun TipTabContent(
     val current = remember(vm.brushTipAsset, allTips) { allTips.firstOrNull { it.filename == vm.brushTipAsset } }
     val brushDefGate = studioGateReason(vm, ControlId.ANGLE)
     PaintingBrushTip(
-        vm.brushTipAsset, current?.name, current?.isCustom == true,
+        vm.brushTipAsset, current?.displayName(), current?.isCustom == true,
         BrushValue(vm.brushTipMaskType, vm::updateBrushTipMaskType),
         BrushValue(vm.brushTipShape, vm::updateBrushTipShape),
         BrushValue(vm.brushSpikes, vm::updateBrushSpikes),
@@ -129,7 +129,7 @@ internal fun TipTabContent(
         BrushValue(vm.brushApplication, vm::updateBrushApplication),
         BrushValue(vm.brushLightnessStrength, vm::updateBrushLightnessStrength),
         androidValueSlider, { vm.updateBrushTipAsset("") }, onOpenTipPicker,
-        { TipThumb(vm.brushTipAsset, current?.name) }, brushDefGate, textMain, textSub,
+        { TipThumb(vm.brushTipAsset, current?.displayName()) }, brushDefGate, textMain, textSub,
     ) {
         BrushDynamicCurveEditor(
             config = vm.getBrushDynamicOption("LightnessStrength"),
@@ -298,5 +298,5 @@ internal fun BrushTipPickerModal(
 ) {
     PaintingBrushTipPicker(
         allTips, currentAsset, onSelectTip, onDismiss, automatic, onImportTip, textMain, textSub,
-    ) { TipThumb(it.filename, it.name) }
+    ) { TipThumb(it.filename, it.displayName()) }
 }

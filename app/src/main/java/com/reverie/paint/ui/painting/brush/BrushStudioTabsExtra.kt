@@ -125,11 +125,11 @@ internal fun TextureTabContent(
         textureSoft = BrushValue(vm.brushTextureSoft, vm::updateBrushTextureSoft),
         textureBrightness = BrushValue(vm.brushTextureBrightness, vm::updateBrushTextureBrightness),
         textureContrast = BrushValue(vm.brushTextureContrast, vm::updateBrushTextureContrast),
-        patternName = curPattern?.name,
+        patternName = curPattern?.displayName(),
         customPattern = curPattern?.isCustom == true,
         thumbnail = {
             CheckerboardBackground(Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)))
-            PatternThumb(vm.brushTexturePattern, curPattern?.name)
+            PatternThumb(vm.brushTexturePattern, curPattern?.displayName())
         },
         onOpenPatternPicker = onOpenPatternPicker,
         slider = androidValueSlider,
@@ -156,11 +156,11 @@ internal fun MaskingTabContent(
 
     if (vm.brushMaskingEnabled) {
         PaintingMaskTip(
-            vm.brushMaskingTipAsset, maskTip?.name,
+            vm.brushMaskingTipAsset, maskTip?.displayName(),
             BrushValue(vm.brushMaskingTipShape, vm::updateBrushMaskingTipShape),
             BrushValue(vm.brushMaskingCompositeOp, vm::updateBrushMaskingCompositeOp),
             onOpenMaskingTipPicker, textMain, textSub,
-        ) { TipThumb(vm.brushMaskingTipAsset, maskTip?.name) }
+        ) { TipThumb(vm.brushMaskingTipAsset, maskTip?.displayName()) }
         PaintingMaskParameters(
             vm.brushMaskingTipAsset.isBlank(),
             BrushValue(vm.brushMaskingSizeRatio, vm::updateBrushMaskingSizeRatio),

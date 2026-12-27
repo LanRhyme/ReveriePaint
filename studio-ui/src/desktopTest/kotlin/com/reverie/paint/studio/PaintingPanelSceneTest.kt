@@ -692,6 +692,64 @@ class PaintingPanelSceneTest {
         }
     }
 
+    private fun customAssetLabel(name: String) = runBlocking {
+        getString(Res.string.brush_studio_asset_custom_prefix, name)
+    }
+
+    @Test fun importedTextureAndMaskUseDisplayNamesAndKeepThePickerOpenUntilSelection() {
+        val tip = "rp_b_${"b".repeat(64)}.png"
+        val pattern = "rp_p_${"a".repeat(64)}.png"
+        val state = StudioState().apply {
+            kritaAvailable = true
+            presets.importMaskTip = { _, select ->
+                presets.customMaskTips = mapOf(tip to "Fireworks")
+                select(tip)
+            }
+            presets.importPattern = { _, select ->
+                presets.customPatterns = mapOf(pattern to "InkPaw")
+                select(pattern)
+            }
+            val options = PresetDynamics.load(
+                "mask=1\n@MaskTip=auto\n@MaskShape=0\n@MaskMode=multiply\n@Texture=1\n@Pattern=Paper.pat",
+            )
+            presets.active = StudioPreset("Basic_circle.kpp", 1f, 0f, .1f, options)
+        }
+        Panel(860, 1200) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_texture)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_pattern_choose)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_pattern_import)
+            panel.settleBrushTab()
+            assertEquals(pattern, state.activePreset?.dynamics?.get(PresetField.Pattern))
+            panel.click(Res.string.brush_studio_tip_filter_custom)
+            panel.click(Res.string.common_close)
+            panel.settleBrushTab()
+            panel.text(customAssetLabel("InkPaw"))
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_masking_tip_choose)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_tip_import_btn)
+            panel.settleBrushTab()
+            assertEquals(tip, state.activePreset?.dynamics?.get(PresetField.MaskTip))
+            panel.click(Res.string.brush_studio_tip_filter_custom)
+            panel.click(Res.string.common_close)
+            panel.settleBrushTab()
+            panel.text(customAssetLabel("Fireworks"))
+            panel.text("Fireworks.png")
+            panel.click(Res.string.brush_studio_masking_tip_choose)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_prop_auto_vector)
+            panel.settleBrushTab()
+            assertEquals("auto", state.activePreset?.dynamics?.get(PresetField.MaskTip))
+            panel.click(Res.string.brush_studio_tip_square)
+            assertEquals("1", state.activePreset?.dynamics?.get(PresetField.MaskShape))
+        }
+    }
+
     @Test fun textureGridFiltersByOriginAndSelectsTheOriginalResourceName() {
         val items = listOf(BrushPatternItem("ink_dots.pat"), BrushPatternItem("my.png", "Custom ink", true))
         val chosen = mutableListOf<String>()
@@ -710,7 +768,7 @@ class PaintingPanelSceneTest {
         }.use { panel ->
             assertEquals(items.map { it.filename }.toSet(), loaded.toSet())
             panel.click(Res.string.brush_studio_tip_filter_custom)
-            val custom = panel.text("Custom ink").boundsInRoot.center
+            val custom = panel.text(customAssetLabel("Custom ink")).boundsInRoot.center
             panel.click(custom.x, custom.y)
             panel.click(Res.string.brush_studio_tip_filter_builtin)
             val builtin = panel.text("ink dots").boundsInRoot.center
@@ -735,7 +793,7 @@ class PaintingPanelSceneTest {
         }.use { panel ->
             assertEquals(tips.map { it.filename }.toSet(), loaded.toSet())
             panel.click(Res.string.brush_studio_tip_filter_custom)
-            val custom = panel.text("Custom tip").boundsInRoot.center
+            val custom = panel.text(customAssetLabel("Custom tip")).boundsInRoot.center
             panel.click(custom.x, custom.y)
             panel.click(Res.string.brush_studio_tip_filter_builtin)
             val builtin = panel.text("Chalk").boundsInRoot.center
@@ -759,7 +817,7 @@ class PaintingPanelSceneTest {
         }.use { panel ->
             panel.click(Res.string.brush_studio_tab_tip)
             panel.settleBrushTab()
-            assertTrue(panel.text("Custom tip").boundsInRoot.width > 0)
+            assertTrue(panel.text(customAssetLabel("Custom tip")).boundsInRoot.width > 0)
             panel.click(Res.string.brush_studio_dyn_lightness)
             assertTrue(state.activePreset?.dynamics?.options?.get("LightnessStrength")?.enabled == true)
             panel.click(Res.string.brush_studio_tip_app_gradient)

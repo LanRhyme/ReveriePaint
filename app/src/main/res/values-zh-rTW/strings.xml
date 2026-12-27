@@ -1527,7 +1527,6 @@
     <string name="brush_studio_tip_filter_custom">自定義</string>
     <string name="brush_studio_tip_import_btn">匯入筆尖</string>
     <string name="brush_studio_tip_preset_default">預設預設筆尖</string>
-    <string name="brush_studio_tip_custom_prefix">自定義: %s</string>
     <string name="brush_studio_tip_default">預設筆尖</string>
     <string name="brush_studio_tip_custom_tag">使用者自定義貼圖</string>
     <string name="brush_studio_tip_builtin_tag">Krita 內建貼圖</string>
@@ -1563,7 +1562,6 @@
     <string name="brush_studio_pattern_choose">更換紋理</string>
     <string name="brush_studio_pattern_import">匯入圖案</string>
     <string name="brush_studio_pattern_default">預設紙紋</string>
-    <string name="brush_studio_pattern_custom_prefix">自定義: %s</string>
     <string name="brush_studio_pattern_toast_imported">已匯入紋理圖案: %s</string>
     <string name="brush_studio_pattern_toast_failed">紋理圖案匯入失敗</string>
     <string name="brush_studio_scratchpad_sub">Krita 核心引擎離線渲染</string>

@@ -271,7 +271,7 @@ class AbrSnapshotBuilderTest {
         assertTrue(xml.contains("""name="Texture/Pattern/PatternFileName"><![CDATA[abr_pat_x.png]]>"""))
         assertTrue(xml.contains("""name="Texture/Pattern/Name"><![CDATA[abr_pat_x.png]]>"""))
         assertTrue(xml.contains("""name="Texture/Pattern/PatternMD5Sum"><![CDATA[0123456789abcdef0123456789abcdef]]>"""))
-        assertTrue(xml.contains("""name="Texture/Pattern/PatternMD5"><![CDATA[]]>"""))
+        assertTrue(xml.contains("""name="Texture/Pattern/PatternMD5"></param>"""))
         assertTrue(
             "Texture must be enabled",
             xml.contains("""Texture/Pattern/Enabled"><![CDATA[true]]>""") || xml.contains("""Texture/Pattern/Enabled">true<"""),

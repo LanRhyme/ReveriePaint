@@ -1575,7 +1575,6 @@
     <string name="brush_studio_tip_filter_custom">自定义</string>
     <string name="brush_studio_tip_import_btn">叼进来笔尖</string>
     <string name="brush_studio_tip_preset_default">预设默认笔尖</string>
-    <string name="brush_studio_tip_custom_prefix">自定义: %s</string>
     <string name="brush_studio_tip_default">默认笔尖</string>
     <string name="brush_studio_tip_custom_tag">用户自定义贴图</string>
     <string name="brush_studio_tip_builtin_tag">Krita 内置贴图</string>
@@ -1611,7 +1610,6 @@
     <string name="brush_studio_pattern_choose">更换纹理</string>
     <string name="brush_studio_pattern_import">叼进来图案</string>
     <string name="brush_studio_pattern_default">默认纸纹</string>
-    <string name="brush_studio_pattern_custom_prefix">自定义: %s</string>
     <string name="brush_studio_pattern_toast_imported">纹理图案叼进来啦: %s</string>
     <string name="brush_studio_pattern_toast_failed">纹理图案没叼进来喵</string>
     <string name="brush_studio_scratchpad_sub">Krita 核心引擎离线渲染</string>

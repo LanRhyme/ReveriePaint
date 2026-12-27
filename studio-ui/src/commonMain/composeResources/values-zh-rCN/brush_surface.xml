@@ -26,6 +26,7 @@
     <string name="brush_studio_blend_hard_mix_softer_ps">柔和实色混合</string>
     <string name="brush_studio_precision_level">精度等级 (1 粗略 ~ 5 精细)</string>
     <string name="brush_studio_precision_auto">自动调整精度</string>
+    <string name="brush_studio_asset_custom_prefix">自定义: %1$s</string>
     <string name="brush_studio_tip_custom_tag">用户自定义贴图</string>
     <string name="brush_studio_tip_builtin_tag">Krita 内置贴图</string>
     <string name="brush_studio_color_smudge_title">Krita 混色涂抹动态 (Color Smudge)</string>

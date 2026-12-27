@@ -324,10 +324,7 @@ fun BrushStudioPage(
             BrushTipPickerModal(
                 allTips = allTipItems,
                 currentAsset = vm.brushTipAsset,
-                onSelectTip = { asset ->
-                    vm.updateBrushTipAsset(asset)
-                    showTipPickerModal = false
-                },
+                onSelectTip = { vm.updateBrushTipAsset(it) },
                 onImportTip = {
                     importTipForMasking = false
                     importTipLauncher.launch(arrayOf("*/*"))
@@ -342,10 +339,7 @@ fun BrushStudioPage(
             BrushTipPickerModal(
                 allTips = allTipItems,
                 currentAsset = vm.brushMaskingTipAsset,
-                onSelectTip = { asset ->
-                    vm.updateBrushMaskingTipAsset(asset)
-                    showMaskingTipPickerModal = false
-                },
+                onSelectTip = { vm.updateBrushMaskingTipAsset(it) },
                 onImportTip = {
                     importTipForMasking = true
                     importTipLauncher.launch(arrayOf("*/*"))
@@ -361,10 +355,7 @@ fun BrushStudioPage(
             BrushPatternPickerModal(
                 allPatterns = allPatternItems,
                 currentPattern = vm.brushTexturePattern,
-                onSelectPattern = { pat ->
-                    vm.updateBrushTexturePattern(pat)
-                    showPatternPickerModal = false
-                },
+                onSelectPattern = { vm.updateBrushTexturePattern(it) },
                 onImportPattern = {
                     importPatternLauncher.launch(arrayOf("*/*"))
                 },

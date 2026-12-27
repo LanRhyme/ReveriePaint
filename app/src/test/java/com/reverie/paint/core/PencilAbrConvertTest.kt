@@ -77,7 +77,7 @@ class PencilAbrConvertTest {
         assertTrue(xml.contains("""name="Texture/Pattern/PatternFileName"><![CDATA[${ref.file}]]>"""))
         assertTrue(xml.contains("""name="Texture/Pattern/Name"><![CDATA[${ref.file}]]>"""))
         assertTrue(xml.contains("""name="Texture/Pattern/PatternMD5Sum"><![CDATA[$expectedMd5]]>"""))
-        assertTrue(xml.contains("""name="Texture/Pattern/PatternMD5"><![CDATA[]]>"""))
+        assertTrue(xml.contains("""name="Texture/Pattern/PatternMD5"></param>"""))
         assertTrue(xml.contains("""name="Texture/Pattern/TexturingMode"><![CDATA[1]]>"""))
         assertTrue(xml.contains("""name="Texture/Strength/Value"><![CDATA[0.98]]>"""))
 
