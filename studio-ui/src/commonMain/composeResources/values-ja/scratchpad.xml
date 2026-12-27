@@ -1,4 +1,5 @@
 <resources>
+    <string name="draft_mode">デスクトップ ラスター</string>
     <string name="brush_studio_import_thumbnail">アイコンをインポート</string>
     <string name="brush_studio_scratchpad_clear">クリア</string>
     <string name="brush_studio_scratchpad_hint">ここに自由に描画して描き味をテストできます</string>

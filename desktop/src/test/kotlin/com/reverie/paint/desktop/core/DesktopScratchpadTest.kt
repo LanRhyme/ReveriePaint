@@ -68,6 +68,40 @@ class DesktopScratchpadTest {
         assertFalse(Core.info().canUndo)
     }
 
+    @Test fun sampledTipMatchesMainCanvasAndKeepsItsOwnUndo() {
+        assertTrue(Core.newDocument(40, 30, 0))
+        val before = Core.info()
+        val mask = byteArrayOf(-1, 64, 0, -128, 0, -1)
+        val path = floatArrayOf(8f, 5.5f, 1f, 20f, 5.5f, 1f, 20f, 14f, .5f)
+        fun start(w: Int, h: Int, tip: ByteArray?) = Core.processScratchpad(
+            Core.SCRATCH_BEGIN, 40, 30, path, 1, Core.SCRATCH_STAMP, -1, 3f,
+            1f, 90f, 2f, 0, 1f, .7f, pixels, stampWidth = w, stampHeight = h, stampMask = tip,
+        )
+        assertEquals(-1, start(3, 2, null))
+        assertEquals(-1, start(2, 2, mask))
+        assertEquals(-1, start(Int.MAX_VALUE, 2, mask))
+        val input = mask.copyOf()
+        assertEquals(2, start(3, 2, input))
+        input.fill(0)
+        val move = path.copyOfRange(3, 9)
+        assertEquals(1, Core.processScratchpad(
+            Core.SCRATCH_END, 40, 30, move, 2, 0, 0, 0f, 0f, 0f, 0f, 0, 0f, 0f, pixels,
+        ))
+        val alpha = IntArray(40 * 30) { pixels[it * 4 + 3].toInt() and 255 }
+        assertTrue(alpha.any { it == 255 })
+        assertEquals(2, start(3, 2, mask))
+        assertEquals(1, run(Core.SCRATCH_CANCEL))
+        assertEquals(0, run(Core.SCRATCH_UNDO))
+        assertTrue(pixels.all { it == 0.toByte() })
+        assertEquals(before, Core.info())
+        assertTrue(Core.beginStampStroke(8f, 5.5f, 1f, -1, 3f, 3, 2, mask, 2f, 90f, false, floatArrayOf()))
+        assertTrue(Core.moveStroke(move, 2))
+        assertTrue(Core.endStroke())
+        val canvas = IntArray(40 * 30)
+        assertTrue(Core.render(canvas))
+        assertContentEquals(canvas.map { it ushr 24 }.toIntArray(), alpha)
+    }
+
     @Test fun timedScratchDabsStayIsolatedFromDocumentHistory() {
         if (!Core.hasKritaBrushes()) return
         assertTrue(Core.newDocument(40, 30, 0))

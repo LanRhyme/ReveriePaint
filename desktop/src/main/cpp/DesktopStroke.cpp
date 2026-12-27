@@ -342,7 +342,8 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
 // surface, so autosaving and reading the original document remain safe between input batches.
 int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
                            int brush, Pixel ink, float size, float flow, float angle, float spacing,
-                           int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times)
+                           int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
+                           const SampledTip &stamp)
 {
     pixels = nullptr;
     if (action == ScratchOp::Clear) {
@@ -372,6 +373,9 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                 pad.m_library = m_library;
                 accepted = pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing, false, nullptr, 0);
 #endif
+            } else if (brush == ScratchStamp) {
+                accepted = pad.beginStampStroke(x, y, pressure, ink, size, stamp.width, stamp.height, stamp.mask,
+                                                spacing, angle, false, nullptr, 0);
             } else if (brush == -2) {
                 accepted = pad.beginKritaStroke(x, y, pressure, ink, size, shape, ratio, hardness,
                                                 spacing, angle, false, nullptr, 0);

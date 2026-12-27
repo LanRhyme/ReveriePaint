@@ -282,7 +282,9 @@ internal class DesktopSession(
         return true
     }
 
-    fun brushPreview() = DesktopScratchpad(state, engine, ::publish, ::applyDynamics) { fail(it, false) }
+    fun brushPreview() = DesktopScratchpad(state, engine, ::publish, ::applyDynamics, { id ->
+        tipMask(id).also { if (it == null) error = SessionError(Res.string.tip_missing) }
+    }) { fail(it, false) }
 
     private fun prepareLibrary() {
         if (libraryReady) return

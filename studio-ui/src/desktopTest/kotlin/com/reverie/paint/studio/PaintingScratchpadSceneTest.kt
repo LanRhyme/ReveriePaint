@@ -24,9 +24,10 @@ class PaintingScratchpadSceneTest {
         var undone = 0
         var cleared = 0
         val ink = mutableStateOf(Color.Black)
+        val engine = mutableStateOf(Res.string.brush_studio_scratchpad_sub)
         val scene = ImageComposeScene(340, 128) {
             PaintingScratchpad(
-                wide = false, modifier = Modifier.fillMaxSize(),
+                wide = false, modifier = Modifier.fillMaxSize(), engineLabel = engine.value,
                 canUndo = true, canClear = true,
                 undo = { undone++ }, clear = { cleared++ },
                 ink = ink.value, selectColor = { ink.value = it }, size = 12f, opacity = .5f,
@@ -46,6 +47,7 @@ class PaintingScratchpadSceneTest {
         fun find(value: String): SemanticsNode? {
             fun visit(node: SemanticsNode): SemanticsNode? {
                 if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true) return node
+                if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true) return node
                 return node.children.firstNotNullOfOrNull(::visit)
             }
             return scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
@@ -58,6 +60,11 @@ class PaintingScratchpadSceneTest {
         try {
             render()
             assertTrue(height > 0)
+            assertNotNull(find(label(Res.string.brush_studio_scratchpad_sub)))
+            engine.value = Res.string.draft_mode
+            render()
+            assertNotNull(find(label(Res.string.draft_mode)))
+            assertNull(find(label(Res.string.brush_studio_scratchpad_sub)))
             assertNull(find(label(Res.string.brush_studio_scratchpad_set_icon)))
             assertNull(find(label(Res.string.brush_studio_import_thumbnail)))
             click(label(Res.string.brush_studio_scratchpad_undo))

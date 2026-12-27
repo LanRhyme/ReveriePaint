@@ -3,7 +3,12 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -940,6 +945,51 @@ class DesktopSessionTest {
         event { session.error = null }
         edit { command(Command.Undo) }
         assertFalse(state.document.modified)
+    }
+
+    @Test
+    fun importedTipIsCapturedBeforeScratchpadWorkIsQueued() {
+        val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 90f)
+        val batch = StampImport.prepare(listOf(tip))
+        lateinit var pad: DesktopScratchpad
+        val before = state.document
+        val position = Offset(48f, 48f)
+        val point = PointerInputChange(
+            PointerId(1L), 10L, position, true, 1f, 0L, position, false, false, PointerType.Mouse,
+        )
+        event {
+            assertTrue(preferences.stampStore.install(state.stamps, batch))
+            state.diameter = 32f
+            state.opacity = 1f
+            pad = session.brushPreview()
+            assertTrue(pad.begin(point, IntSize(96, 96), Color.Red, 1f))
+            state.stamps.select(null)
+            pad.finish(cancel = false)
+        }
+        fun waitForPad(ready: () -> Boolean) {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (System.nanoTime() < deadline) {
+                var done = false
+                event { done = ready() }
+                if (done) return
+                Thread.sleep(5)
+            }
+            fail("Scratchpad did not settle")
+        }
+        try {
+            waitForPad { pad.canUndo }
+            event {
+                val pixels = assertNotNull(pad.image).toPixelMap()
+                assertTrue(pixels[48, 40].alpha > .8f)
+                assertTrue(pixels[48, 56].alpha < .2f)
+                pad.undo()
+            }
+            waitForPad { !pad.hasInk && !pad.canUndo }
+            assertEquals(before, state.document)
+            assertNull(session.error)
+        } finally {
+            event { pad.dispose() }
+        }
     }
 
     @Test

@@ -53,6 +53,7 @@ fun PaintingScratchpad(
     expanded: Boolean = true,
     toggleExpanded: (() -> Unit)? = null,
     close: (() -> Unit)? = null,
+    engineLabel: StringResource = Res.string.brush_studio_scratchpad_sub,
     canvas: @Composable (Modifier) -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -63,7 +64,7 @@ fun PaintingScratchpad(
         modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.lg))
             .background(colors.panel).padding(12.dp),
     ) {
-        ScratchpadHeader {
+        ScratchpadHeader(engineLabel) {
             ScratchpadAction(
                 Res.drawable.ic_undo, Res.string.brush_studio_scratchpad_undo, undo, enabled = canUndo,
             )
@@ -123,7 +124,7 @@ fun PaintingScratchpad(
 }
 
 @Composable
-private fun ScratchpadHeader(buttons: @Composable RowScope.() -> Unit) {
+private fun ScratchpadHeader(engineLabel: StringResource, buttons: @Composable RowScope.() -> Unit) {
     val colors = RevoTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
@@ -136,7 +137,7 @@ private fun ScratchpadHeader(buttons: @Composable RowScope.() -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                stringResource(Res.string.brush_studio_scratchpad_sub),
+                stringResource(engineLabel),
                 color = colors.subText, fontSize = 10.sp, lineHeight = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )

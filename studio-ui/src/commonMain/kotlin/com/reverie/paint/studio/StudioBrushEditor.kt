@@ -83,7 +83,8 @@ fun StudioBrushWorkbench(
         Column(Modifier.fillMaxSize()) {
             PaintingBrushHeading(
                 title = stringResource(Res.string.brush_studio_workbench),
-                name = state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
+                name = state.stamps.current?.name
+                    ?: state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
                     ?: stringResource(Res.string.brush_studio_custom_brush),
                 back = stringResource(Res.string.preset_library),
                 onBack = onBack,

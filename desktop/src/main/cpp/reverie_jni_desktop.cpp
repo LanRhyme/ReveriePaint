@@ -120,6 +120,16 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
     return length > 0 && array && env->GetArrayLength(array) >= length;
 }
 
+// Only the engine thread accesses this buffer. Both surfaces copy the tip before returning.
+const uint8_t *readStampMask(JNIEnv *env, int width, int height, jbyteArray mask)
+{
+    if (!mask || width < 1 || width > MaxStampSide || height < 1 || height > MaxStampSide ||
+        env->GetArrayLength(mask) != width * height) return nullptr;
+    static jbyte input[MaxStampSide * MaxStampSide];
+    env->GetByteArrayRegion(mask, 0, width * height, input);
+    return env->ExceptionCheck() ? nullptr : reinterpret_cast<const uint8_t *>(input);
+}
+
 int readCopies(JNIEnv *env, jfloatArray copies, jfloat *matrices)
 {
     if (!copies) return -1;
@@ -980,17 +990,13 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
                                             jint color, jfloat size, jint width, jint height, jbyteArray mask,
                                             jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies)
 {
-    if (!mask || !copies || width < 1 || width > MaxStampSide || height < 1 || height > MaxStampSide ||
-        env->GetArrayLength(mask) != width * height) return JNI_FALSE;
+    if (!copies) return JNI_FALSE;
     jfloat matrices[MaxStrokeCopies * 6];
     const int count = readCopies(env, copies, matrices);
     if (count < 0) return JNI_FALSE;
-    // Calls are serialized on the engine thread. Keep this 256 KiB staging
-    // buffer off the JVM thread stack without pinning Java memory during a dab.
-    static jbyte input[MaxStampSide * MaxStampSide];
-    env->GetByteArrayRegion(mask, 0, width * height, input);
-    return !env->ExceptionCheck() && g_core.beginStampStroke(
-        x, y, pressure, Pixel(color), size, width, height, reinterpret_cast<const uint8_t *>(input),
+    const auto *pixels = readStampMask(env, width, height, mask);
+    return pixels && g_core.beginStampStroke(
+        x, y, pressure, Pixel(color), size, width, height, pixels,
         spacing, angle, erase, matrices, count);
 }
 
@@ -1017,13 +1023,19 @@ JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *, jobject, jfloat x, jfloat y, j
 JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint width, jint height,
                                         jfloatArray input, jint count, jint brush, jint ink, jfloat size, jfloat flow,
                                         jfloat angle, jfloat spacing, jint shape, jfloat ratio, jfloat hardness,
-                                        jbyteArray output, jintArray elapsedMs)
+                                        jbyteArray output, jintArray elapsedMs,
+                                        jint stampWidth, jint stampHeight, jbyteArray stampMask)
 {
     if (width < 1 || height < 1 || width > DesktopRaster::ScratchSide || height > DesktopRaster::ScratchSide ||
         count < 0 || count > MaxBatch || (count && !validBuffer(env, input, 3 * count))) return -1;
     const int bytes = width * height * 4;
     const auto op = static_cast<DesktopRaster::ScratchOp>(action);
     if (op != DesktopRaster::ScratchOp::Clear && !validBuffer(env, output, bytes)) return -1;
+    DesktopRaster::SampledTip stamp{stampWidth, stampHeight, nullptr};
+    if (op == DesktopRaster::ScratchOp::Begin && brush == DesktopRaster::ScratchStamp) {
+        stamp.mask = readStampMask(env, stampWidth, stampHeight, stampMask);
+        if (!stamp.mask) return -1;
+    }
     jfloat points[MaxBatch * 3];
     if (count) env->GetFloatArrayRegion(input, 0, count * 3, points);
     if (env->ExceptionCheck()) return -1;
@@ -1036,7 +1048,7 @@ JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint
     try {
         const uint8_t *frame = nullptr;
         const int flags = g_core.scratch(op, width, height, points, count, brush, Pixel(ink), size, flow, angle,
-                                         spacing, shape, ratio, hardness, frame, elapsedMs ? times : nullptr);
+                                         spacing, shape, ratio, hardness, frame, elapsedMs ? times : nullptr, stamp);
         if (frame) env->SetByteArrayRegion(output, 0, bytes, reinterpret_cast<const jbyte *>(frame));
         return env->ExceptionCheck() ? -1 : flags;
     } catch (...) {

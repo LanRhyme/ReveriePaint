@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.*
+import com.reverie.paint.studio.resources.*
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -48,7 +49,7 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
     var background by remember { mutableIntStateOf(0) }
     val pad = remember(session) { session.brushPreview() }
     DisposableEffect(pad) { onDispose { pad.dispose() } }
-    LaunchedEffect(state.activePreset, state.tip, state.autoTip, state.diameter, state.opacity) {
+    LaunchedEffect(state.activePreset, state.tip, state.autoTip, state.stamps.current, state.diameter, state.opacity) {
         if (!pad.drawing && pad.hasInk) pad.clear()
     }
     val focused = LocalWindowInfo.current.isWindowFocused
@@ -68,11 +69,14 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
         }
         val height = if (expanded) 220.dp else 140.dp
         val icons = scratchpadIconActions(state) { pad.image }
+        val krita = state.activePreset != null ||
+            (state.stamps.current == null && state.kritaAvailable && state.tip == BrushTip.Krita)
         PaintingScratchpad(
             wide, if (wide) modifier else modifier.height(height).padding(horizontal = 8.dp, vertical = 6.dp),
             expanded = expanded, toggleExpanded = { expanded = !expanded }, close = { visible = false },
             background = background, onBackground = { background = it },
             setThumbnail = icons.capture, importThumbnail = icons.importImage,
+            engineLabel = if (krita) Res.string.brush_studio_scratchpad_sub else Res.string.draft_mode,
             canUndo = pad.canUndo && !pad.drawing, canClear = pad.hasInk && !pad.drawing,
             undo = pad::undo, clear = pad::clear, ink = ink, selectColor = { ink = it },
             size = state.diameter, opacity = state.opacity, baseInk = state.color, empty = !pad.hasInk,
@@ -111,9 +115,8 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
             }
         }
     }
-    // Imported sample masks use a different engine entry point. Never substitute a generic tip for them.
     StudioBrushWorkbench(
-        state, back, if (state.stamps.current == null) preview else null,
+        state, back, preview,
         scratchpadVisible = visible, toggleScratchpad = { visible = !visible },
     )
 }
@@ -125,6 +128,7 @@ internal class DesktopScratchpad(
     private val engine: ScheduledExecutorService,
     private val publish: (() -> Unit) -> Unit,
     private val preparePreset: (StudioPreset, Int) -> Boolean,
+    private val tipMask: (String) -> ByteArray?,
     private val report: (Throwable) -> Unit,
 ) {
     private class Batch {
@@ -133,6 +137,8 @@ internal class DesktopScratchpad(
         var count = 0
         var op = Core.SCRATCH_CLEAR
         var preset: StudioPreset? = null
+        var stamp: StudioStamp? = null
+        var mask: ByteArray? = null
         var tip = KritaTip()
         var brush = Core.ROUND
         var ink = 0
@@ -189,6 +195,8 @@ internal class DesktopScratchpad(
         }
         val zoom = size.width.toFloat() / width
         val diameter = (state.diameter / zoom).coerceIn(1f, 512f)
+        val stamp = state.stamps.current
+        val mask = stamp?.let { tipMask(it.id) ?: return false }
         val preset = state.activePreset
         samples.begin(
             pos.x / zoom, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
@@ -200,11 +208,14 @@ internal class DesktopScratchpad(
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset
+        start.stamp = stamp
+        start.mask = mask
         start.secondary = state.previousColor.toArgb()
         start.tip = state.autoTip
         start.ink = ink.copy(alpha = state.opacity).toArgb()
         start.diameter = diameter
         start.brush = when {
+            stamp != null -> Core.SCRATCH_STAMP
             start.preset != null -> Core.SCRATCH_PRESET
             state.tip == BrushTip.Krita && state.kritaAvailable -> Core.SCRATCH_AUTO
             else -> state.tip.nativeBrush()
@@ -290,6 +301,8 @@ internal class DesktopScratchpad(
                 publish {
                     busy = false
                     if (!closed) {
+                        b.stamp = null
+                        b.mask = null
                         pool.addLast(b)
                         if (result == null) {
                             pending.clear()
@@ -315,10 +328,13 @@ internal class DesktopScratchpad(
         val preset = b.preset
         if (preset != null) check(preparePreset(preset, b.secondary))
         if (transfer.isEmpty() && b.op != Core.SCRATCH_CLEAR) transfer = ByteArray(width * height * 4)
+        val stamp = b.stamp
         val flags = Core.processScratchpad(
             b.op, width, height, b.points, b.count, b.brush, b.ink, b.diameter,
-            preset?.flow ?: 1f, preset?.angle ?: b.tip.angle, preset?.spacing ?: b.tip.spacing,
+            preset?.flow ?: 1f, stamp?.angle ?: preset?.angle ?: b.tip.angle,
+            stamp?.spacing ?: preset?.spacing ?: b.tip.spacing,
             b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer, b.times,
+            stamp?.width ?: 0, stamp?.height ?: 0, b.mask,
         )
         check(flags >= 0) { "Brush preview failed" }
         if (flags == 0) return null to false

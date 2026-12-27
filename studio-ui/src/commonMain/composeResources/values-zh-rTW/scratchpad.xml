@@ -1,4 +1,5 @@
 <resources>
+    <string name="draft_mode">桌面點陣</string>
     <string name="brush_studio_import_thumbnail">匯入圖示</string>
     <string name="brush_studio_scratchpad_clear">清空</string>
     <string name="brush_studio_scratchpad_hint">在此隨意畫線測試手感</string>

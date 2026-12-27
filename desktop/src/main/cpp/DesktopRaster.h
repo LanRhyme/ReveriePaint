@@ -344,9 +344,16 @@ public:
     // A temporary brush test surface shares the preset pool, never the document or its history.
     enum class ScratchOp { Clear, Begin, Move, End, Cancel, Undo };
     static constexpr int ScratchSide = 1024;
+    static constexpr int ScratchStamp = -3;
+    struct SampledTip {
+        int width;
+        int height;
+        const uint8_t *mask;
+    };
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
-                int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times = nullptr);
+                int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
+                const SampledTip &stamp);
     bool moveStroke(const float *samples, int count, const int *times = nullptr);
     bool endStroke();
     void cancelStroke();

@@ -1,4 +1,5 @@
 <resources>
+    <string name="draft_mode">桌面光栅喵</string>
     <string name="brush_studio_import_thumbnail">叼进来图标</string>
     <string name="brush_studio_scratchpad_clear">统统扫光</string>
     <string name="brush_studio_scratchpad_hint">在这儿随便画两笔试试手感</string>

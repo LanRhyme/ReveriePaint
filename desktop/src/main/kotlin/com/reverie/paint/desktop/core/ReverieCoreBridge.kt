@@ -610,11 +610,13 @@ object ReverieCoreBridge {
     const val SCRATCH_UNDO = 5
     const val SCRATCH_PRESET = -1
     const val SCRATCH_AUTO = -2
+    const val SCRATCH_STAMP = -3
 
     external fun processScratchpad(
         action: Int, width: Int, height: Int, input: FloatArray, count: Int,
         brush: Int, ink: Int, size: Float, flow: Float, angle: Float, spacing: Float,
         shape: Int, ratio: Float, hardness: Float, output: ByteArray, elapsedMs: IntArray? = null,
+        stampWidth: Int = 0, stampHeight: Int = 0, stampMask: ByteArray? = null,
     ): Int
 
     /**
