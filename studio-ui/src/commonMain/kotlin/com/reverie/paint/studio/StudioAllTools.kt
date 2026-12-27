@@ -2,7 +2,6 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,19 +10,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.platform.LocalDensity
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.ToolGroup
@@ -211,28 +200,11 @@ internal fun StudioTools(state: StudioState, flow: RailFlow, execute: (Command) 
                 },
             )
         } else {
-            Popup(ToolWindowOrigin, { more = false }, PopupProperties(focusable = true)) {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(focus) { focus.requestFocus() }
-                StudioAllTools(
-                    state, pinned, execute, { more = false }, { customize = true },
-                    Modifier.onPreviewKeyEvent {
-                        if (it.key != Key.Escape || it.type != KeyEventType.KeyDown) false else {
-                            more = false
-                            true
-                        }
-                    }.focusRequester(focus).focusable(),
-                )
+            StudioRailPopup({ more = false }) { modifier ->
+                StudioAllTools(state, pinned, execute, { more = false }, { customize = true }, modifier)
             }
         }
     }
-}
-
-// The panel computes its own screen-relative rail insets, independent of rail scale and lane count.
-private object ToolWindowOrigin : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize,
-    ) = IntOffset.Zero
 }
 
 @Composable

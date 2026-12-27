@@ -8,8 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.model.workspace.WorkspaceMode
 import top.reverienook.revo.ui.RevoSmoothCornerShape
@@ -27,8 +25,8 @@ fun StudioPixelFilterDialog(
         StudioFilterEditor(state, initial, preview, request, apply, dismiss)
         return
     }
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+    StudioRailPopup(dismiss) { modifier ->
+        BoxWithConstraints(modifier.fillMaxSize()) {
             val style = state.style
             val popup = PaintingPopup.Layers
             val (anchor, padding) = popup.placement(
