@@ -10,6 +10,9 @@ data class RasterLayer(
     val blendMode: String = "normal",
     val alphaLocked: Boolean = false,
     val node: LayerNode = LayerNode(),
+    val isReference: Boolean = false,
+    val isBackground: Boolean = false,
+    val uuid: String? = null,
 )
 
 data class RasterDocument(
@@ -62,6 +65,7 @@ data class RasterLimits(
     fun validate(document: RasterDocument) {
         if (!fits(document.width, document.height, document.planeCount)) fail(ProjectIssue.LIMIT)
         validateSelections(document)
+        document.validateLayerIdentities()
         valid(document.active in document.layers.indices)
         val siblings = BooleanArray(LayerNode.MAX_DEPTH + 1)
         for (layer in document.layers) {

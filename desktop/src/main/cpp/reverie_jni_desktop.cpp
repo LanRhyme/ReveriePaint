@@ -27,6 +27,8 @@ constexpr int AlphaShift = 25;
 constexpr int Mask = 1 << 27;
 constexpr int MaskEnabled = 1 << 28;
 constexpr int MaskSelected = 1 << 29;
+constexpr int Reference = 1 << 30;
+constexpr int Background = int(1u << 31);
 static_assert(int(BlendMode::Count) <= (1 << (KindShift - BlendShift)));
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
@@ -229,11 +231,12 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                    jintArray flags, jobjectArray pixels, jint active, jintArray arguments,
                                    jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
-                                   jobjectArray selectionMasks)
+                                   jobjectArray selectionMasks, jobjectArray uuids)
 {
-    if (!names || !flags || !pixels || !arguments) return JNI_FALSE;
+    if (!names || !flags || !pixels || !arguments || !uuids) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
+        env->GetArrayLength(uuids) != count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
         env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count) ||
         (mappings && env->GetArrayLength(mappings) != count)) return JNI_FALSE;
@@ -259,7 +262,7 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
             const int alpha = (attrs[i] >> AlphaShift) & 3;
             const bool masked = (attrs[i] & Mask) != 0;
             if ((masked && kind != LayerKind::Paint) || (!masked && (attrs[i] & MaskEnabled)) ||
-                uint32_t(attrs[i]) >= MaskSelected) return false;
+                (attrs[i] & MaskSelected)) return false;
             if (kind > LayerKind::Adjustment || !supportsBlendMode(blend) || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
@@ -283,6 +286,12 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
                                    kind, depth, (kind == LayerKind::Fill || kind == LayerKind::Adjustment)
                                        ? Pixel(args[i]) : 0,
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
+            auto &layer = next.layers.back();
+            layer.reference = (attrs[i] & Reference) != 0;
+            layer.background = (attrs[i] & Background) != 0;
+            auto uuid = static_cast<jstring>(env->GetObjectArrayElement(uuids, i));
+            if (!uuid || !readName(env, uuid, layer.uuid)) return false;
+            env->DeleteLocalRef(uuid);
             if (mappings) {
                 auto data = static_cast<jintArray>(env->GetObjectArrayElement(mappings, i));
                 if (env->ExceptionCheck() || !readMapping(env, data, next.layers.back().mapping)) return false;
@@ -318,7 +327,8 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (int(layer.kind) << KindShift) | (layer.depth << DepthShift) |
                           (int(layer.alpha) << AlphaShift) | (layer.mask ? Mask : 0) |
                           (layer.mask && layer.maskEnabled ? MaskEnabled : 0) |
-                          (layer.maskSelected ? MaskSelected : 0);
+                          (layer.maskSelected ? MaskSelected : 0) | (layer.reference ? Reference : 0) |
+                          (layer.background ? Background : 0);
         values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
     }
     values[count++] = doc.storedSelectionRevision;
@@ -335,6 +345,25 @@ JNIEXPORT jstring BRIDGE(layerName)(JNIEnv *env, jobject, jint index)
     jchar value[MaxNameLength];
     std::copy(s.begin(), s.end(), value);
     return env->NewString(value, jsize(s.size()));
+}
+
+JNIEXPORT jstring BRIDGE(layerUuid)(JNIEnv *env, jobject, jint index)
+{
+    const auto &layers = g_core.document().layers;
+    if (index < 0 || index >= int(layers.size())) return nullptr;
+    const auto &id = layers[index].uuid;
+    if (id.empty()) return nullptr;
+    jchar value[MaxNameLength];
+    std::copy(id.begin(), id.end(), value);
+    return env->NewString(value, jsize(id.size()));
+}
+
+JNIEXPORT jboolean BRIDGE(markReference)(JNIEnv *env, jobject, jlong id, jboolean enabled, jstring uuid)
+{
+    return edit([&] {
+        std::u16string value;
+        return readName(env, uuid, value) && g_core.setReferenceLayer(id, enabled, std::move(value));
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(addLayer)(JNIEnv *env, jobject, jstring name)
@@ -1003,6 +1032,53 @@ JNIEXPORT void BRIDGE(cancelStroke)(JNIEnv *, jobject)
 JNIEXPORT jboolean BRIDGE(fill)(JNIEnv *, jobject, jint x, jint y, jint color)
 {
     return edit([&] { return g_core.fill(x, y, Pixel(color)); });
+}
+
+JNIEXPORT jboolean BRIDGE(startFill)(JNIEnv *env, jobject, jint x, jint y, jint color, jint tolerance,
+                                    jint sampleLayers, jint expand, jint feather, jint closeGap,
+                                    jfloat opacity, jint mode, jintArray pattern, jint width, jint height)
+{
+    return edit([&] {
+        FillPreview fill{};
+        fill.seed = {false, x, y, tolerance, sampleLayers, expand, feather, closeGap, 0, 0};
+        fill.color = Pixel(color);
+        fill.blendMode = BlendMode(mode);
+        fill.opacity = opacity;
+        if (pattern) {
+            if (width < 1 || height < 1 || width > 2048 || height > 2048 ||
+                env->GetArrayLength(pattern) != width * height) return false;
+            fill.tileWidth = width;
+            fill.tileHeight = height;
+            fill.tile.resize(width * height);
+            env->GetIntArrayRegion(pattern, 0, width * height, reinterpret_cast<jint *>(fill.tile.data()));
+            if (env->ExceptionCheck()) return false;
+        } else if (width || height) return false;
+        return g_core.beginFillPreview(std::move(fill));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(updateFillPreview)(JNIEnv *, jobject, jint tolerance)
+{
+    return edit([&] { return g_core.updateFillPreview(tolerance); });
+}
+
+JNIEXPORT jboolean BRIDGE(commitFillPreview)(JNIEnv *, jobject)
+{
+    return edit([&] { return g_core.commitFillPreview(); });
+}
+
+JNIEXPORT jboolean BRIDGE(cancelFillPreview)(JNIEnv *, jobject)
+{
+    return g_core.cancelFillPreview();
+}
+
+JNIEXPORT jint BRIDGE(pickColor)(JNIEnv *, jobject, jint x, jint y, jint sampleLayers)
+{
+    try {
+        return jint(g_core.pickColor(x, y, sampleLayers));
+    } catch (...) {
+        return 0;
+    }
 }
 
 JNIEXPORT jint BRIDGE(pick)(JNIEnv *, jobject, jint x, jint y)

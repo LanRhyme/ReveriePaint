@@ -201,7 +201,8 @@ class DocumentFilesTest {
                 android.rewriteRevp(desktop, meta, xml)
                 assertFalse(DocumentFiles.open(android))
                 assertEquals(active, Core.info().active)
-                assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+                val restored = Core.info().layers.map { it.copy(id = 0) }
+                assertEquals(listOf(bottom.copy(isBackground = true), top), restored)
                 assertContentEquals(ink, readPixels(1))
                 assertSaveProtected(android)
             }

@@ -129,6 +129,9 @@ struct Layer {
     bool maskEnabled = true;
     bool maskSelected = false;
     Mapping mapping = {};
+    bool reference = false;
+    bool background = false;
+    std::u16string uuid = {};
 
     const auto &target() const { return maskSelected ? mask : image; }
     auto &target() { return maskSelected ? mask : image; }
@@ -139,6 +142,19 @@ struct Layer {
         const unsigned alpha = ((paint >> 24) * coverage(p) + 127) / 255;
         return alpha ? (paint & 0xffffffu) | (alpha << 24) : 0;
     }
+};
+
+struct FillPreview {
+    ColorSelection seed;
+    Pixel color;
+    float opacity;
+    BlendMode blendMode;
+    int tileWidth, tileHeight;
+    std::vector<Pixel> tile;
+    // One threshold byte per source pixel freezes the pre-edit projection for the whole drag.
+    std::vector<uint8_t> thresholds;
+    std::array<bool, 101> present{};
+    DirtyRect dirty;
 };
 
 struct Document {
@@ -219,7 +235,7 @@ public:
     bool replace(Document next);
     void close();
     const Document &document() const { return m_current; }
-    bool painting() const { return m_brush >= 0; }
+    bool painting() const { return m_brush >= 0 || m_fill != nullptr; }
     bool setPigmentMixing(bool enabled)
     {
         if (painting() || m_current.layers.empty()) return false;
@@ -238,6 +254,7 @@ public:
     bool renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
     bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
     bool selectLayer(int index);
+    bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerVisible(int index, bool visible);
     bool setLayerLocked(int index, bool locked);
     bool setLayerAlphaLocked(int index, bool locked);
@@ -319,6 +336,11 @@ public:
     void cancelStroke();
     bool fill(int x, int y, Pixel color);
     Pixel pick(int x, int y);
+    Pixel pickColor(int x, int y, int sampling);
+    bool beginFillPreview(FillPreview fill);
+    bool updateFillPreview(int tolerance);
+    bool commitFillPreview();
+    bool cancelFillPreview();
     Pixel pickFrame(int x, int y, int background) const;
     const Pixel *render();
     bool renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const;
@@ -398,6 +420,9 @@ private:
     void clearDocument();
     bool commitSelections(StoredSelections items);
     bool applySelection(const SelectionRegion &incoming, int mode);
+    const Raster *sampleLayer(int sampling) const;
+    bool colorCandidates(const ColorSelection &options, std::vector<uint8_t> &mask, bool thresholds = false);
+    bool renderFill(FillPreview &fill, int tolerance);
     bool previewValid() const;
     void resetSelectionModifiers();
     bool editable() const;
@@ -456,11 +481,12 @@ private:
     std::shared_ptr<PresetLibrary> m_library;
     std::shared_ptr<KritaGraph> m_graph;
     std::shared_ptr<PresetStroke> m_preset;
-    std::shared_ptr<Raster> m_preview;
     void syncGraph();
     void project(DirtyRect rect);
     void movePreset(const float *samples, int count, const int *times = nullptr);
 #endif
+    std::shared_ptr<Raster> m_preview;
+    std::unique_ptr<FillPreview> m_fill;
     std::unique_ptr<DesktopRaster> m_scratch;
     Document m_current;
     SelectionBaseline m_selectionBase;

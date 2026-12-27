@@ -57,6 +57,9 @@ struct ColorSelection {
     int x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth, mode;
 };
 
+// A wand adjusts its raw mask separately. Fills apply the engine's grow/feather while flooding.
+bool floodCoverage(std::vector<uint8_t> &mask, int w, int h, const ColorSelection &seed);
+
 // A slider always starts from raw coverage, not the already modified last result.
 struct SelectionBaseline {
     std::vector<uint8_t> raw;

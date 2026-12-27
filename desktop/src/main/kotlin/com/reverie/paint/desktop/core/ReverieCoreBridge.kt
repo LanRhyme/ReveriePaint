@@ -14,7 +14,7 @@ import com.reverie.paint.document.isSelectionLabel
 
 typealias StoredSelectionInfo = com.reverie.paint.document.RasterSelection
 
-data class LayerInfo(
+data class LayerInfo @JvmOverloads constructor(
     val id: Long,
     val name: String,
     val visible: Boolean,
@@ -23,6 +23,9 @@ data class LayerInfo(
     val blendMode: String = "normal",
     val alphaLocked: Boolean = false,
     val node: LayerNode = LayerNode(),
+    val isReference: Boolean = false,
+    val isBackground: Boolean = false,
+    val uuid: String? = null,
 )
 
 data class SelectionRect(
@@ -96,6 +99,8 @@ object ReverieCoreBridge {
     private const val MASK = 1 shl 27
     private const val MASK_ENABLED = 1 shl 28
     private const val MASK_SELECTED = 1 shl 29
+    private const val REFERENCE = 1 shl 30
+    private const val BACKGROUND = 1 shl 31
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
@@ -165,6 +170,7 @@ object ReverieCoreBridge {
         val flags = IntArray(layers.size) { index ->
             val layer = layers[index]
             val mode = blendIndex(layer.blendMode)
+            if (layer.uuid?.let { it.isBlank() || it.length > MAX_NAME_LENGTH } == true) return false
             if (layer.node.mapping?.let { !layer.node.adjustment || it.filter.encode() != layer.node.argument } == true) {
                 return false
             }
@@ -173,7 +179,8 @@ object ReverieCoreBridge {
                 (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT) or
                 (layer.node.kind.code shl KIND_SHIFT) or (layer.node.depth shl DEPTH_SHIFT) or
                 (layer.node.alpha.code shl ALPHA_SHIFT) or (if (layer.node.hasMask) MASK else 0) or
-                (if (layer.node.maskEnabled == true) MASK_ENABLED else 0)
+                (if (layer.node.maskEnabled == true) MASK_ENABLED else 0) or
+                (if (layer.isReference) REFERENCE else 0) or (if (layer.isBackground) BACKGROUND else 0)
         }
         return replace(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
@@ -186,13 +193,17 @@ object ReverieCoreBridge {
                 if (i % 2 == 0) item.id else item.name
             },
             selectionMasks,
+            Array(layers.size) { index ->
+                val layer = layers[index]
+                layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
+            },
         )
     }
 
     private external fun replace(
         width: Int, height: Int, names: Array<String>, flags: IntArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
-        selectionLabels: Array<String>, selectionMasks: Array<ByteArray>,
+        selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
     ): Boolean
 
     /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
@@ -232,6 +243,7 @@ object ReverieCoreBridge {
                     maskEnabled = if (flags and MASK != 0) flags and MASK_ENABLED != 0 else null,
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                 ),
+                flags and REFERENCE != 0, flags and BACKGROUND != 0, layerUuid(index),
             )
         }
         return DocumentInfo(
@@ -261,6 +273,13 @@ object ReverieCoreBridge {
 
     private external fun metadata(): LongArray
     private external fun layerName(index: Int): String
+    private external fun layerUuid(index: Int): String?
+    private external fun markReference(id: Long, enabled: Boolean, uuid: String): Boolean
+
+    /** Only the first marking needs a new archive identity. Imported UUIDs are kept by the engine. */
+    fun setReferenceLayer(id: Long, enabled: Boolean): Boolean =
+        markReference(id, enabled, if (enabled) java.util.UUID.randomUUID().toString() else "")
+
     external fun addLayer(name: String): Boolean
 
     /** Insert a decoded straight ARGB image above the active layer, clipped to the canvas. */
@@ -478,6 +497,42 @@ object ReverieCoreBridge {
     external fun cancelStroke()
     external fun fill(x: Int, y: Int, color: Int): Boolean
     external fun pick(x: Int, y: Int): Int
+
+    /** 0 = editing plane, 1 = whole projection, 2 = reference ink. Transparent or unavailable returns zero. */
+    external fun pickColor(x: Int, y: Int, sampleLayers: Int): Int
+
+    /** The optional tile is straight ARGB in row-major order and anchored at canvas (0, 0). */
+    fun beginFillPreview(
+        x: Int, y: Int, color: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int, closeGap: Int,
+        opacity: Float, blend: String = "normal", pattern: IntArray? = null,
+        patternWidth: Int = 0, patternHeight: Int = 0,
+    ): Boolean = startFill(
+        x, y, color, tolerance, sampleLayers, expand, feather, closeGap, opacity, blendIndex(blend),
+        pattern, patternWidth, patternHeight,
+    )
+
+    fun floodFillAt(
+        x: Int, y: Int, color: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int, closeGap: Int,
+        opacity: Float, blend: String = "normal", pattern: IntArray? = null,
+        patternWidth: Int = 0, patternHeight: Int = 0,
+    ): Boolean {
+        if (!beginFillPreview(
+                x, y, color, tolerance, sampleLayers, expand, feather, closeGap, opacity,
+                blend, pattern, patternWidth, patternHeight,
+            )
+        ) return false
+        if (commitFillPreview()) return true
+        cancelFillPreview()
+        return false
+    }
+
+    private external fun startFill(
+        x: Int, y: Int, color: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int, closeGap: Int,
+        opacity: Float, mode: Int, pattern: IntArray?, patternWidth: Int, patternHeight: Int,
+    ): Boolean
+    external fun updateFillPreview(tolerance: Int): Boolean
+    external fun commitFillPreview(): Boolean
+    external fun cancelFillPreview(): Boolean
 
     /** Sample the active drawing over its optional paper, excluding onion skins. */
     external fun pickFrame(x: Int, y: Int, background: Int): Int

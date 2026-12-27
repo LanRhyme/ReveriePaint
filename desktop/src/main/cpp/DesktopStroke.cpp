@@ -300,7 +300,7 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
 
 bool DesktopRaster::moveStroke(const float *samples, int count, const int *times)
 {
-    if (!painting() || !samples || count <= 0 || count > MaxBatch) return false;
+    if (m_brush < 0 || !samples || count <= 0 || count > MaxBatch) return false;
     // Reject invalid batches atomically.
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
@@ -430,7 +430,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
 
 bool DesktopRaster::endStroke()
 {
-    if (!painting()) return false;
+    if (m_brush < 0) return false;
 #ifdef REVERIE_KRITA
     if (m_preset) {
         m_preset.reset();
@@ -469,7 +469,7 @@ bool DesktopRaster::endStroke()
 
 void DesktopRaster::cancelStroke()
 {
-    if (!painting()) return;
+    if (m_brush < 0) return;
     appendOrCoalesce(m_dirty, m_extent);
 #ifdef REVERIE_KRITA
     m_preset.reset();

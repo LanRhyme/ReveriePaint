@@ -78,7 +78,10 @@ private fun installDocument(
     selectionMasks: Array<ByteArray> = emptyArray(),
 ) {
     val layers = document.layers.map {
-        LayerInfo(0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
+        LayerInfo(
+            0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node,
+            it.isReference, it.isBackground, it.uuid,
+        )
     }
     transfer(Core.replaceDocument(
         document.width, document.height, layers, pixels, document.active, masks, document.selections, selectionMasks,
@@ -200,7 +203,10 @@ internal fun writeProject(
     zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
 ) {
     val layers = info.layers.map {
-        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
+        RasterLayer(
+            it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node,
+            it.isReference, it.isBackground, it.uuid,
+        )
     }
     val document = RasterDocument(info.width, info.height, layers, info.active, Core.storedSelections())
     val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)

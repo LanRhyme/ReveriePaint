@@ -2,6 +2,7 @@
 package com.reverie.paint.document
 
 import com.reverie.paint.document.RasterFormat.REVP
+import java.util.UUID
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
@@ -13,14 +14,12 @@ import org.w3c.dom.Element
 // reserve a hidden background so transparent and editable bottom layers stay editable in ReverieCore.
 private const val DESKTOP_APP = "ReveriePaint Desktop"
 private const val EXISTING_PAPER = "desktopWhiteBackground"
-// Android rewrites appName on save, but preserves an existing XML layer UUID across syncLayersFromImage.
-// Reserve this UUID only for the temporary paper, never for a user layer.
-private const val PAPER_UUID = "6cf2fefb-b438-524f-a94a-dbbb50472d71"
 private val paper = RasterLayer("Background", false, 255, locked = true, alphaLocked = true)
 
 /** The host must also verify the full-resolution pixels before choosing this representation. */
 fun RasterDocument.canUseRevpBackground(): Boolean {
     val bottom = layers.firstOrNull() ?: return false
+    if (bottom.isReference || layers.indexOfFirst { it.isBackground } > 0) return false
     return active in 1..layers.lastIndex && bottom.visible && bottom.locked && bottom.alphaLocked &&
         bottom.opacity == 255 && bottom.blendMode == "normal" && bottom.node == LayerNode()
 }
@@ -37,7 +36,7 @@ private val nodeAttributes = setOf(
     "name", "filename", "visible", "opacity", "compositeop", "locked", "alpha_locked",
     "background", "x", "y", "clipped", "inherit_alpha",
 )
-private val paperAttributes = nodeAttributes + "uuid"
+private val nodeAttributesWithUuid = nodeAttributes + "uuid"
 private val androidPaperFields = layerFields + setOf(
     "colorLabel", "strokeSize", "strokeColor", "strokePosition", "strokeOpacity",
 )
@@ -63,7 +62,7 @@ private fun checkStaticProject(meta: JSONObject) {
     supported(meta.int("colorDepth", 8) == 8 && meta.optString("colorMode", "RGB") in setOf(
         "RGB", "RGB 8-bit", "RGB 8-bit (sRGB)",
     ))
-    supported(!meta.flag("isCollab") && !meta.has("reference_layer_uuid"))
+    supported(!meta.flag("isCollab"))
     for (name in listOf("active3DLayers", "activeTextLayers", "assets")) {
         supported(meta.emptyList(name))
     }
@@ -143,7 +142,8 @@ private fun reservedPaper(
     val json = meta.getJSONArray("layers").getJSONObject(0)
     val keys = json.keys().asSequence().toSet()
     return keys.containsAll(layerFields) && androidPaperFields.containsAll(keys) && json.int("colorLabel", 0) == 0 &&
-        first.onlyAttributes(paperAttributes + "color_label") && meta.int("layerCount", layers.size) == layers.size &&
+        first.onlyAttributes(nodeAttributesWithUuid + "color_label") &&
+        meta.int("layerCount", layers.size) == layers.size &&
         first.int("x") == 0 && first.int("y") == 0 && first.int("color_label", 0) == 0 &&
         listOf("selectedLayerIndex", "activeLayerIndex", "currentLayerIndex").all { meta.int(it, selected) == selected }
 }
@@ -164,23 +164,29 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
     val selections = meta.readSelections()
+    val ids = meta.revpLayerIds(nodes)
+    val reference = meta.opt(REFERENCE_LAYER)
     val fields = buildSet {
         addAll(desktopFields)
         if (existingPaper) add(EXISTING_PAPER)
+        if (meta.has(BACKGROUND_INDEX)) add(BACKGROUND_INDEX)
+        if (reference != null) add(REFERENCE_LAYER)
         if (selections.isNotEmpty()) add(STORED_SELECTIONS)
     }
     var editable = desktop && keys - revpStatsFields == fields && metadata.completeFor(meta) &&
         tree != null && !tree.hasAttributes()
-    val layers = List(list.length()) { i ->
+    val layers = MutableList(list.length()) { i ->
         val json = list.getJSONObject(i)
-        val layer = readPaintLayer(json, i)
+        val id = ids.getOrNull(i)
+        val layer = readPaintLayer(json, i).copy(isReference = id != null && id == reference, uuid = id)
         if (nodes != null) {
             checkPaintNode(nodes[i], layer, i)
             // REVP snapshots use canvas coordinates. ReverieCoreLayerIO applies node offsets
             // before restoring those pixels, so translating the PNG here would move it twice.
             val x = nodes[i].int("x", 0)
             val y = nodes[i].int("y", 0)
-            val keys = if (i == 0 && nodes[i].getAttribute("uuid") == PAPER_UUID) paperAttributes else nodeAttributes
+            val hasId = id != null || (i == 0 && nodes[i].getAttribute("uuid") == PAPER_UUID)
+            val keys = if (hasId) nodeAttributesWithUuid else nodeAttributes
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(keys) &&
                 json.keys().asSequence().toSet() == layerFields
         }
@@ -195,10 +201,21 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     }
     val synthetic = !existingPaper && reservedPaper(meta, nodes, layers, selected, editable)
     val start = synthetic.bit()
+    val background = when {
+        desktop && meta.has(BACKGROUND_INDEX) -> meta.int(BACKGROUND_INDEX).also {
+            valid(it in start..layers.lastIndex)
+        }
+        !desktop && !synthetic -> 0
+        else -> -1
+    }
+    if (background >= 0) layers[background] = layers[background].copy(isBackground = true)
     val document = RasterDocument(
         meta.int("width"), meta.int("height"), layers.drop(start), selected - start, selections,
     )
-    if (existingPaper) valid(document.canUseRevpBackground() && nodes?.first()?.hasAttribute("uuid") == false)
+    if (existingPaper) {
+        valid(document.canUseRevpBackground())
+        valid(nodes?.first()?.hasAttribute("uuid") == false || layers.first().uuid != null)
+    }
     return RasterProject(
         document,
         (start..layers.lastIndex).map { LayerSource(REVP.layerPath(it)) },
@@ -215,6 +232,9 @@ internal fun ProjectArchiveCodec.writeRevp(
 ) {
     val layers = if (useExistingPaper) info.layers else listOf(paper) + info.layers
     val selected = if (useExistingPaper) info.active else info.active + 1
+    val reference = layers.singleOrNull { it.isReference }
+    val referenceId = reference?.let { it.uuid ?: UUID.randomUUID().toString() }
+    val background = layers.indexOfFirst { it.isBackground }
     val now = System.currentTimeMillis()
     val meta = JSONObject().apply {
         put("version", 1)
@@ -228,6 +248,8 @@ internal fun ProjectArchiveCodec.writeRevp(
         putSelections(info.selections)
         put("modifiedTime", now)
         if (useExistingPaper) put(EXISTING_PAPER, true)
+        if (referenceId != null) put(REFERENCE_LAYER, referenceId)
+        if (background >= 0) put(BACKGROUND_INDEX, background)
         put("selectedLayerIndex", selected)
         put("activeLayerIndex", selected)
         put("layerCount", layers.size)
@@ -256,7 +278,12 @@ internal fun ProjectArchiveCodec.writeRevp(
             child("paintlayer") {
                 setLayerName(layer.name)
                 setAttribute("filename", REVP.layerPath(index))
-                if (index == 0 && !useExistingPaper) setAttribute("uuid", PAPER_UUID)
+                val id = when {
+                    index == 0 && !useExistingPaper -> PAPER_UUID
+                    layer.isReference -> referenceId
+                    else -> layer.uuid
+                }
+                if (id != null) setAttribute("uuid", id)
                 setAttribute("visible", layer.visible.bit().toString())
                 setAttribute("opacity", layer.opacity.toString())
                 setAttribute("compositeop", blendMode(layer.blendMode))

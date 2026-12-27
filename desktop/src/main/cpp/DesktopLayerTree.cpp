@@ -173,6 +173,8 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name)
     for (int offset = 0; offset < count; ++offset) {
         auto &copy = next.layers[index + 1 + offset];
         copy.id = m_nextId + offset;
+        copy.reference = copy.background = false;
+        copy.uuid.clear();
         if (copy.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(copy.sourceId);
             if (source >= first && source <= index) copy.sourceId = m_nextId + source - first;

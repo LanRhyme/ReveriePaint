@@ -25,6 +25,7 @@ add_library(reverie_desktop SHARED
     DesktopSelection.cpp
     DesktopStoredSelection.cpp
     DesktopSelectionTools.cpp
+    DesktopFill.cpp
     DesktopComposite.cpp
     ../../../../app/src/main/cpp/ReverieCoreMixingPalette.cpp
     reverie_jni_desktop.cpp

@@ -120,6 +120,7 @@ bool DesktopRaster::create(int width, int height, Pixel background,
         // Match a new Android document without adding an undoable edit or locking imported layers.
         next.layers.push_back({0, std::move(backgroundName), true, true, 255,
                                std::make_shared<Raster>(width, height, background)});
+        next.layers.back().background = true;
     }
     next.active = int(next.layers.size());
     next.layers.push_back({0, std::move(layerName), true, false, 255, std::make_shared<Raster>(width, height)});
@@ -130,7 +131,19 @@ bool DesktopRaster::replace(Document next)
 {
     if (!validDimensions(next.width, next.height, int(next.layers.size())) ||
         next.active < 0 || next.active >= int(next.layers.size())) return false;
+    bool reference = false, background = false;
     for (auto &layer : next.layers) {
+        if ((layer.reference || layer.background) && layer.kind != LayerKind::Paint) return false;
+        if (layer.reference && (reference || layer.background)) return false;
+        if (layer.background && background) return false;
+        reference |= layer.reference;
+        background |= layer.background;
+        if (!layer.uuid.empty()) {
+            for (const auto &other : next.layers) {
+                if (&other == &layer) break;
+                if (layer.uuid == other.uuid) return false;
+            }
+        }
         if (layer.kind == LayerKind::Clone) {
             // The transfer protocol uses array indices. IDs belong to this engine session.
             if (layer.sourceId < 0 || layer.sourceId >= int(next.layers.size())) return false;
@@ -177,9 +190,10 @@ void DesktopRaster::clearDocument()
     resetSelectionModifiers();
     m_scratch.reset();
     m_filterArea = {};
+    m_fill.reset();
+    m_preview.reset();
 #ifdef REVERIE_KRITA
     m_preset.reset();
-    m_preview.reset();
     m_graph.reset();
 #endif
     m_pigmentMixing = false;
@@ -450,12 +464,10 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
     const Raster *mask = layer.maskEnabled ? layer.mask.get() : nullptr;
     const auto &active = m_current.layers[m_current.active];
     bool live = painting() && (index == m_current.active || (!active.maskSelected && layer.sourceId == active.id));
-#ifdef REVERIE_KRITA
     if (live && m_preview) {
         (layer.maskSelected ? mask : source) = m_preview.get();
         live = false;
     }
-#endif
     const bool warp = live && m_brush == Liquify;
     for (int x = left; x < right;) {
         const Pixel *src = source->span(x, y);
