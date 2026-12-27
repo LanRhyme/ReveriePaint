@@ -15,6 +15,9 @@ class GalleryFolders {
         private set
     var membership by mutableStateOf(emptyMap<String, String>())
         private set
+    /** A cover is an artwork key, not its current position in the sorted gallery. */
+    var covers by mutableStateOf(emptyMap<String, String>())
+        private set
     var current by mutableStateOf("")
         private set
 
@@ -24,8 +27,8 @@ class GalleryFolders {
 
     fun up() = enter(parent(current))
 
-    fun add(key: String) {
-        if (current.isNotEmpty() && key !in membership) membership = membership + (key to current)
+    fun add(key: String, folder: String = current) {
+        if (folder in folders && key !in membership) membership = membership + (key to folder)
     }
 
     internal fun hasName(name: String) = join(current, name) in folders
@@ -47,9 +50,48 @@ class GalleryFolders {
 
     fun retain(keys: Set<String>) {
         membership = membership.filterKeys { it in keys }
+        covers = validCovers(covers)
     }
 
-    fun restore(paths: List<String>, files: Map<String, String>) {
+    fun replaceArtwork(old: String, new: String) {
+        if (old == new) return
+        val folder = membership[old]
+        membership = (membership - old - new).let { if (folder == null) it else it + (new to folder) }
+        covers = validCovers(covers.filterValues { it != new }.mapValues { if (it.value == old) new else it.value })
+    }
+
+    internal fun setCover(folder: String, artwork: String?): Boolean {
+        if (folder !in folders || (artwork != null && !inside(membership[artwork].orEmpty(), folder))) return false
+        covers = if (artwork == null) covers - folder else covers + (folder to artwork)
+        return true
+    }
+
+    private fun validCovers(items: Map<String, String>) = items.filter { (path, key) ->
+        path in folders && inside(membership[key].orEmpty(), path)
+    }
+
+    internal fun renameError(folder: String, input: String): GalleryFolderError? {
+        val name = input.trim()
+        val path = join(current, name)
+        return when {
+            folder !in folders || parent(folder) != current -> GalleryFolderError.Failed
+            !validName(name) -> GalleryFolderError.Invalid
+            path != folder && path in folders -> GalleryFolderError.Exists
+            else -> null
+        }
+    }
+
+    internal fun rename(folder: String, input: String): Boolean {
+        if (renameError(folder, input) != null) return false
+        val target = join(current, input.trim())
+        fun renamed(path: String) = if (inside(path, folder)) target + path.removePrefix(folder) else path
+        folders = folders.mapTo(mutableSetOf(), ::renamed)
+        membership = membership.mapValues { renamed(it.value) }
+        covers = covers.mapKeys { renamed(it.key) }
+        return true
+    }
+
+    fun restore(paths: List<String>, files: Map<String, String>, savedCovers: Map<String, String> = emptyMap()) {
         val accepted = mutableSetOf<String>()
         for (path in paths.take(MAX_FOLDERS).sortedBy(::depth)) {
             if (depth(path) > MAX_DEPTH || path.split('/').any { !validName(it) }) continue
@@ -57,6 +99,7 @@ class GalleryFolders {
         }
         folders = accepted
         membership = files.filterValues { it in accepted }
+        covers = validCovers(savedCovers)
         current = ""
     }
 
@@ -94,6 +137,7 @@ class GalleryFolders {
         }
         folders = folders.mapTo(mutableSetOf(), ::relocated)
         membership = next
+        covers = validCovers(covers.mapKeys { relocated(it.key) })
         return true
     }
 
@@ -107,6 +151,7 @@ class GalleryFolders {
             folders = folders - removed
         }
         membership = membership - files
+        covers = validCovers(covers)
         return files
     }
 
@@ -119,7 +164,10 @@ class GalleryFolders {
             val contents = artworks.filter { inside(membership[it.key].orEmpty(), path) }
                 .distinctBy { it.key }.sortedByDescending { it.modified }
             val name = path.substringAfterLast('/')
-            GalleryEntry(HomeArtwork(PREFIX + path, name, contents.firstOrNull()?.modified ?: 0L), path, contents)
+            val modified = contents.firstOrNull()?.modified ?: 0L
+            val cover = covers[path]?.let { key -> contents.find { it.key == key } }
+            val ordered = if (cover == null) contents else listOf(cover) + (contents - cover)
+            GalleryEntry(HomeArtwork(PREFIX + path, name, modified), path, ordered)
         }.filter { it.artwork.name.contains(query.trim(), ignoreCase = true) }.toList()
         val files = galleryEntries(children[current].orEmpty(), query, sort).map { GalleryEntry(it) }
         return when (sort) {

@@ -22,6 +22,8 @@ import com.reverie.paint.studio.create.CanvasCreationOptions
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.home.*
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.gallery_toast_path_copied
+import com.reverie.paint.studio.resources.project_default_copy_name
 import com.reverie.paint.studio.resources.create_from_image
 import com.reverie.paint.studio.resources.stats_storage_unavailable
 import com.reverie.paint.studio.resources.home_palette_color_applied
@@ -44,6 +46,7 @@ private fun readGalleryEntry(file: File): HomeArtwork? {
     return HomeArtwork(
         file.path, file.nameWithoutExtension, modified, preview?.width ?: 0, preview?.height ?: 0,
         preview?.layers ?: 0, preview?.seconds ?: 0, file.parentFile?.name.orEmpty(), preview?.strokes ?: 0,
+        file.length(), preview?.created ?: 0L, preview?.dpi,
     )
 }
 
@@ -124,6 +127,8 @@ internal fun DesktopHome(controller: DesktopController) {
         }
     }
     val feedback = remember { RevoSnackbarHostState() }
+    val copied = stringResource(Res.string.gallery_toast_path_copied)
+    val copySuffix = stringResource(Res.string.project_default_copy_name, "")
     val scope = rememberCoroutineScope()
     val profile = state.authorProfiles.active.profile
     val open: (HomeArtwork) -> Unit = { controller.open(File(it.key)) }
@@ -193,13 +198,24 @@ internal fun DesktopHome(controller: DesktopController) {
                     artworks, thumbnail, open, create, onImport = { controller.execute(Command.Open) },
                     onRefresh = { generation++ }, onForget = prefs::forgetProjects,
                     preferences = prefs.galleryOptions, folders = prefs.galleryFolders,
+                    files = remember(controller, copied, copySuffix) {
+                        controller.galleryFileActions(copySuffix) {
+                            scope.launch { feedback.showSnackbar(copied) }
+                        }
+                    },
+                    onMessage = { text ->
+                        scope.launch {
+                            feedback.dismiss()
+                            feedback.showSnackbar(text)
+                        }
+                    },
                     onRecovery = { controller.recoveryCopies() },
                     onOverlayChange = { overlay = it }, registerBack = { controller.galleryBack = it },
                 )
                 else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.startTab }
             }
         }
-        if (selection == 0) {
+        if (selection == 0 || selection == 1) {
             RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
         }
         if (selection != 1 || !overlay) {

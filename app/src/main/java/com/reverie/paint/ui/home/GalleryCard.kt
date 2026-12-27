@@ -24,8 +24,6 @@ import com.reverie.paint.studio.home.*
 import com.reverie.paint.ui.components.surfaceRim
 import com.reverie.paint.ui.theme.AppColors
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -263,24 +261,6 @@ internal fun CardMetaSection(
     dense: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val justNowLabel = stringResource(R.string.gallery_time_just_now)
-    val minsAgoFormat = stringResource(R.string.gallery_time_minutes_ago)
-    val hoursAgoFormat = stringResource(R.string.gallery_time_hours_ago)
-    val daysAgoFormat = stringResource(R.string.gallery_time_days_ago)
-
-    val secondaryMeta = when {
-        project.strokeCount > 0 -> pluralStringResource(R.plurals.gallery_stroke_count, project.strokeCount, project.strokeCount)
-        project.lastModified > 0L -> remember(project.lastModified, justNowLabel) {
-            formatRelativeModifiedTime(
-                timestampMs = project.lastModified,
-                justNow = justNowLabel,
-                minsFormat = minsAgoFormat,
-                hoursFormat = hoursAgoFormat,
-                daysFormat = daysAgoFormat,
-            )
-        }
-        else -> null
-    }
     val count = project.items.size
     GalleryMetadata(
         title = project.name,
@@ -291,7 +271,7 @@ internal fun CardMetaSection(
         subtitle = when {
             project.isFolder -> pluralStringResource(R.plurals.gallery_stack_artworks_count, count, count)
             project.isAutoSaved -> stringResource(R.string.gallery_status_autosave)
-            else -> secondaryMeta
+            else -> gallerySubtitle(project.strokeCount, project.lastModified)
         },
         autoSaved = project.isAutoSaved && !project.isFolder,
         showDetails = showDetails,
@@ -300,24 +280,4 @@ internal fun CardMetaSection(
         onTitleClick = onRenameClick,
         onLongClick = onLongClick,
     )
-}
-
-private fun formatRelativeModifiedTime(
-    timestampMs: Long,
-    justNow: String,
-    minsFormat: String,
-    hoursFormat: String,
-    daysFormat: String,
-): String {
-    val diffMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
-    val mins = diffMs / 60_000L
-    val hours = diffMs / 3_600_000L
-    val days = diffMs / 86_400_000L
-    return when {
-        mins < 1L -> justNow
-        mins < 60L -> String.format(Locale.getDefault(), minsFormat, mins.toInt())
-        hours < 24L -> String.format(Locale.getDefault(), hoursFormat, hours.toInt())
-        days < 7L -> String.format(Locale.getDefault(), daysFormat, days.toInt())
-        else -> SimpleDateFormat("MM/dd", Locale.getDefault()).format(Date(timestampMs))
-    }
 }

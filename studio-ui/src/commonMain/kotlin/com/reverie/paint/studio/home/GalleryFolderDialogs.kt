@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -43,10 +42,6 @@ fun GalleryCreateDialog(
     onDismiss: () -> Unit,
     properties: DialogProperties = DialogProperties(),
 ) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
     var error by remember(folderName) { mutableStateOf<GalleryFolderError?>(null) }
     val submit = {
         if (folderName.isNotBlank()) {
@@ -58,6 +53,51 @@ fun GalleryCreateDialog(
         }
     }
 
+    val message = when (error) {
+        GalleryFolderError.Exists -> Res.string.home_rename_error_folder_exists
+        GalleryFolderError.Invalid -> Res.string.gallery_invalid_album
+        GalleryFolderError.Failed -> Res.string.gallery_create_failed
+        null -> null
+    }
+    GalleryNameDialog(
+        colors, stringResource(Res.string.home_dialog_new_folder_title), folderName, onFolderNameChange,
+        stringResource(Res.string.common_create), folderName.isNotBlank(), submit, onDismiss, properties,
+        error = message?.let { stringResource(it) }, hint = stringResource(Res.string.home_dialog_folder_name_hint),
+    )
+}
+
+@Composable
+fun GalleryRenameDialog(
+    colors: HomePalette,
+    isFolder: Boolean,
+    name: String,
+    onNameChange: (String) -> Unit,
+    onRename: (String) -> Unit,
+    onDismiss: () -> Unit,
+    errorText: String? = null,
+    confirmEnabled: Boolean = name.isNotBlank() && errorText == null,
+    properties: DialogProperties = DialogProperties(),
+    description: String? = null,
+) {
+    val title = if (isFolder) Res.string.home_dialog_rename_folder_title
+        else Res.string.home_dialog_rename_project_title
+    GalleryNameDialog(
+        colors, stringResource(title), name, onNameChange, stringResource(Res.string.common_confirm), confirmEnabled,
+        { if (confirmEnabled && name.isNotBlank()) onRename(name.trim()) }, onDismiss, properties, errorText,
+        description = description,
+    )
+}
+
+@Composable
+private fun GalleryNameDialog(
+    colors: HomePalette, title: String, name: String, onNameChange: (String) -> Unit,
+    confirmLabel: String, confirmEnabled: Boolean, submit: () -> Unit, onDismiss: () -> Unit,
+    properties: DialogProperties, error: String?, hint: String? = null, description: String? = null,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = properties,
@@ -73,21 +113,26 @@ fun GalleryCreateDialog(
         ) {
             Column {
                 Text(
-                    text = stringResource(Res.string.home_dialog_new_folder_title),
+                    text = title,
                     color = colors.text,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                 )
+                if (description != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(description, color = colors.subText, fontSize = 12.sp)
+                }
                 Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
-                    value = folderName,
-                    onValueChange = onFolderNameChange,
+                    value = name,
+                    onValueChange = onNameChange,
                     singleLine = true,
                     shape = RoundedCornerShape(RevoTheme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
+                    isError = error != null,
                     placeholder = {
-                        Text(stringResource(Res.string.home_dialog_folder_name_hint), color = colors.subText)
+                        if (hint != null) Text(hint, color = colors.subText)
                     },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.text,
@@ -97,18 +142,17 @@ fun GalleryCreateDialog(
                         focusedContainerColor = colors.panelHi,
                         unfocusedContainerColor = colors.panelHi,
                         cursorColor = colors.accent,
+                        errorContainerColor = colors.panelHi,
+                        errorBorderColor = RevoTheme.colors.error,
+                        errorCursorColor = RevoTheme.colors.error,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
                 )
-                error?.let {
-                    val message = when (it) {
-                        GalleryFolderError.Exists -> Res.string.home_rename_error_folder_exists
-                        GalleryFolderError.Invalid -> Res.string.gallery_invalid_album
-                        else -> Res.string.gallery_create_failed
-                    }
-                    Text(stringResource(message), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                if (error != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(error, color = RevoTheme.colors.error, fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(
@@ -120,8 +164,8 @@ fun GalleryCreateDialog(
                         Text(stringResource(Res.string.common_cancel))
                     }
                     Spacer(Modifier.width(8.dp))
-                    RevoTextButton(onClick = submit, primary = true, enabled = folderName.isNotBlank()) {
-                        Text(stringResource(Res.string.common_create), fontWeight = FontWeight.Bold)
+                    RevoTextButton(onClick = submit, primary = true, enabled = confirmEnabled) {
+                        Text(confirmLabel, fontWeight = FontWeight.Bold)
                     }
                 }
             }

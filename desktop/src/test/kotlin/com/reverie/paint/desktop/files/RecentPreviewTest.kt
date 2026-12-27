@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
 
 /** Run without the painting JNI library to catch unintended engine initialization. */
 class RecentPreviewTest {
+    private val created = 1_700_000_000_000L
     private val directory = Files.createTempDirectory("作品🪷").toFile()
 
     @AfterTest
@@ -61,7 +62,7 @@ class RecentPreviewTest {
             assertEquals(192, image.height)
             for (bad in listOf(null, broken, tooWide, huge)) {
                 val input = project(format, bad, bad)
-                assertEquals(RecentPreview(null, 1280, 640, 2), readRecentPreview(input))
+                assertEquals(RecentPreview(null, 1280, 640, 2, created = created), readRecentPreview(input))
             }
         }
     }
@@ -141,7 +142,7 @@ class RecentPreviewTest {
         val file = File(directory, "分层." + format.extension)
         val layers = listOf(RasterLayer("底", true, 255), RasterLayer("墨", true, 128))
         ZipOutputStream(file.outputStream()).use { zip ->
-            archiveCodec.writeManifest(zip, format, RasterDocument(1280, 640, layers, 1))
+            archiveCodec.writeManifest(zip, format, RasterDocument(1280, 640, layers, 1), createdTime = created)
             val count = if (format == RasterFormat.REVP) layers.size + 1 else layers.size
             repeat(count) { zip.entry(format.layerPath(it), byteArrayOf(0)) } // Intentionally undecodable.
             if (thumbnail != null) zip.entry(format.thumbnail, thumbnail)

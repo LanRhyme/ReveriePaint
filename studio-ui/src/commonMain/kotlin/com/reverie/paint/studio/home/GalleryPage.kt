@@ -21,10 +21,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.resources.*
 import kotlin.math.abs
-import kotlin.time.Clock
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -65,9 +70,26 @@ fun HomeGallery(
     registerBack: ((() -> Unit)?) -> Unit = {},
     preferences: GalleryPreferences = remember { GalleryPreferences() },
     folders: GalleryFolders = remember { GalleryFolders() },
+    files: GalleryFileActions? = null,
+    onMessage: (String) -> Unit = {},
 ) {
     val colors = homePalette()
     val current = folders.current
+    val drag = key(current) {
+        val targets = rememberGalleryDropTargets()
+        remember { GalleryDrag(current, targets) }
+    }
+    val scope = rememberCoroutineScope()
+    fun notify(message: GalleryNotice) {
+        scope.launch { onMessage(message.text()) }
+    }
+    fun setCover(folder: String, item: HomeArtwork?) {
+        if (!folders.setCover(folder, item?.key)) return
+        notify(
+            if (item == null) GalleryNotice(Res.string.gallery_toast_cover_cleared)
+            else GalleryNotice(Res.string.gallery_toast_cover_set, item.name),
+        )
+    }
     val rootGrid = rememberLazyGridState()
     val grid = if (current.isEmpty()) rootGrid else key(current) { rememberLazyGridState() }
     val entrance = remember(current) { GalleryEntranceTracker() }
@@ -77,9 +99,13 @@ fun HomeGallery(
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf(false) }
+    var menu by remember(current) { mutableStateOf<String?>(null) }
+    var dialog by remember(current) { mutableStateOf<GalleryItemDialog?>(null) }
     var creating by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
-    val entries = remember(artworks, query, preferences.sort, current, folders.folders, folders.membership) {
+    val entries = remember(
+        artworks, query, preferences.sort, current, folders.folders, folders.membership, folders.covers,
+    ) {
         folders.entries(artworks, query, preferences.sort)
     }
     val keys = remember(entries) { entries.mapTo(mutableSetOf()) { it.artwork.key } }
@@ -99,13 +125,23 @@ fun HomeGallery(
     }
 
     LaunchedEffect(keys) {
-        if (keys.isEmpty()) stopSelecting() else if (selected != selection) selected = selection
+        if (selected != selection) selected = selection
+        if (selection.isEmpty()) {
+            moving = false
+            confirm = false
+        }
+        if (menu?.let(keys::contains) == false) menu = null
+        if (dialog?.key?.let(keys::contains) == false) dialog = null
     }
     val overlay by rememberUpdatedState(onOverlayChange)
     val back by rememberUpdatedState(registerBack)
-    DisposableEffect(selecting, searching, confirm, showMore, current, moving, creating) {
-        overlay(selecting || searching)
+    val dragging = drag.source != null
+    DisposableEffect(selecting, searching, confirm, showMore, current, moving, creating, menu, dialog, dragging) {
+        overlay(selecting || searching || dragging)
         back(when {
+            dragging -> drag::cancel
+            menu != null -> { { menu = null } }
+            dialog != null -> { { dialog = null } }
             creating -> { { creating = false } }
             moving -> { { moving = false } }
             confirm -> { { confirm = false } }
@@ -126,7 +162,8 @@ fun HomeGallery(
             .background(colors.panel.copy(alpha = .94f)).border(.75.dp, studioHairlineBrush(colors), CircleShape)
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    val proposed = if (creating || drag.targets.artwork != null) nextFolderName(folders) else ""
+    BoxWithConstraints(modifier.fillMaxSize().onGloballyPositioned { drag.origin = it.positionInRoot() }) {
         val layout = remember(preferences.cardSize, maxWidth) { GalleryLayout(preferences.cardSize, maxWidth) }
         if (entries.isEmpty()) {
             GalleryEmptyState(
@@ -135,33 +172,90 @@ fun HomeGallery(
             )
         } else {
             GalleryGrid(layout, grid) {
-                itemsIndexed(entries, key = { _, entry -> entry.artwork.key }) { index, entry ->
+                itemsIndexed(
+                    entries,
+                    key = { _, entry -> entry.artwork.key },
+                    contentType = { _, entry -> if (entry.folder == null) "artwork" else "stack" },
+                ) { index, entry ->
                     val item = entry.artwork
                     fun toggle() {
                         selecting = true
                         selected = if (item.key in selection) selection - item.key else selection + item.key
                     }
-                    GalleryTile(
-                        entry, colors, thumbnail, preferences.showMeta, layout.denseCard, selecting,
-                        item.key in selection, rememberGalleryEntrance(entrance, item.key, index),
-                        onClick = {
-                            when {
-                                selecting -> toggle()
-                                entry.folder != null -> {
-                                    stopSearching()
-                                    folders.enter(entry.folder)
-                                }
-                                else -> onOpen(item)
-                            }
-                        },
-                        onLongClick = if (onForget != null) ::toggle else null,
-                        modifier = Modifier.animateItem(
+                    fun openEntry() {
+                        if (entry.folder != null) {
+                            stopSearching()
+                            folders.enter(entry.folder)
+                        } else onOpen(item)
+                    }
+                    val isCover = folders.covers[current] == item.key
+                    val canRename = entry.folder != null || files != null
+                    val longClick = if (selecting) null else ({ menu = item.key })
+                    Box(
+                        Modifier.animateItem(
                             fadeInSpec = null, placementSpec = RevoTheme.motion.enterSpring(),
                             fadeOutSpec = RevoTheme.motion.exitTween(140),
-                        ),
-                    )
+                        ).galleryDragItem(
+                            drag, entry, menu == null && dialog == null, selecting, item.key in selection,
+                            onSwipe = { key, add ->
+                                if (key in keys && (key in selected) != add) {
+                                    selected = if (add) selected + key else selected - key
+                                }
+                            },
+                            onDrop = { drag.finish(folders, keys, proposed)?.let(::notify) },
+                        ).pointerInput(item.key, selecting) {
+                            if (selecting) return@pointerInput
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                        event.changes.forEach { it.consume() }
+                                        menu = item.key
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        GalleryTile(
+                            entry, colors, thumbnail, preferences.showMeta, layout.denseCard, selecting,
+                            item.key in selection, rememberGalleryEntrance(entrance, item.key, index),
+                            onClick = { if (selecting) toggle() else openEntry() },
+                            onTitleClick = {
+                                when {
+                                    selecting -> toggle()
+                                    canRename -> dialog = GalleryItemDialog.Rename(item.key)
+                                    else -> openEntry()
+                                }
+                            },
+                            onLongClick = longClick, isCover = isCover, drag = drag,
+                        )
+                        GalleryItemMenu(
+                            menu == item.key, colors, entry.folder != null, isCover,
+                            onDismiss = { menu = null }, onOpen = ::openEntry,
+                            onMove = {
+                                selected = setOf(item.key)
+                                moving = true
+                            },
+                            onDetails = { dialog = GalleryItemDialog.Info(item.key) },
+                            onRename = if (canRename) ({ dialog = GalleryItemDialog.Rename(item.key) }) else null,
+                            onCover = when {
+                                entry.folder != null -> ({ dialog = GalleryItemDialog.Cover(item.key) })
+                                current.isEmpty() -> null
+                                else -> ({ setCover(current, if (isCover) null else item) })
+                            },
+                            onDuplicate = if (files != null && entry.folder == null) ({
+                                files.duplicate(listOf(item))
+                            }) else null,
+                            onRemove = if (onForget == null) null else ({
+                                selected = setOf(item.key)
+                                confirm = true
+                            }),
+                            removeFromIndex = true,
+                        )
+                    }
                 }
             }
+            RevoTopRightScrollIndicator(gridState = grid, topPadding = GALLERY_TOP + 6.dp, endPadding = 6.dp)
         }
 
         val scrolled by remember(grid) {
@@ -170,19 +264,23 @@ fun HomeGallery(
         GalleryHeader(
             isWide = layout.isTabletWidth, cardSize = preferences.cardSize, showMeta = preferences.showMeta,
             sortMode = preferences.sort, colors = colors, capsule = capsule, itemCount = entries.size,
-            isSelectMode = selecting, selectedCount = selection.size, allSelected = selection == keys,
+            isSelectMode = selecting, selectedCount = selection.size,
+            allSelected = selection.isNotEmpty() && selection == keys,
             isSearchActive = searching, searchQuery = query, isScrolled = scrolled, hasCustomBg = false,
             showMoreMenu = showMore, onSearchQueryChange = { query = it }, onOpenSearch = { searching = true },
             onCloseSearch = ::stopSearching,
             onToggleSelectAll = { selected = if (selection == keys) emptySet() else keys },
             onDoneSelect = ::stopSelecting, onToggleMoreMenu = { showMore = it }, onImportClick = onImport,
-            onEnterSelectMode = if (onForget != null && entries.isNotEmpty()) ({ selecting = true }) else null,
+            onEnterSelectMode = if (onForget != null) ({
+                selected = emptySet()
+                selecting = true
+            }) else null,
             onNewStackClick = { creating = true },
             folderTitle = if (current.isEmpty()) null else {
                 {
                     GalleryFolderBackPill(
-                        current.replace("/", " / "), entries.size, false, false, colors, capsule,
-                        onExitFolder = folders::up, onBounds = {},
+                        current.replace("/", " / "), entries.size, dragging, drag.targets.leaving, colors, capsule,
+                        onExitFolder = folders::up, onBounds = { drag.header = it },
                     )
                 }
             },
@@ -191,13 +289,12 @@ fun HomeGallery(
             onToggleShowCardMeta = { preferences.showMeta = it },
         )
 
-        if (creating) {
-            val base = stringResource(Res.string.gallery_new_stack_default)
-            var proposed = base
-            var number = 1
-            while (folders.hasName(proposed)) {
-                proposed = stringResource(Res.string.gallery_new_stack_default_indexed, number++)
+        dialog?.let { active ->
+            entries.find { it.artwork.key == active.key }?.let { entry ->
+                GalleryItemDialogContent(active, entry, folders, colors, thumbnail, files, ::setCover) { dialog = null }
             }
+        }
+        if (creating) {
             var name by remember { mutableStateOf(proposed) }
             GalleryCreateDialog(
                 colors, name, { name = it },
@@ -209,13 +306,21 @@ fun HomeGallery(
                 onDismiss = { creating = false },
             )
         }
-        if (selecting && onForget != null) {
+        if (onForget != null || moving) {
             val remove = stringResource(Res.string.gallery_remove_index)
-            GallerySelectionActions(
-                colors, selection.size, canShareOrDuplicate = false, surface = capsule, deleteText = remove,
-                onMove = { moving = true }, onDelete = { confirm = true },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            if (selecting && onForget != null) {
+                val selectedArt = entries.filter { it.folder == null && it.artwork.key in selection }.map { it.artwork }
+                GallerySelectionActions(
+                    colors, selection.size, canShareOrDuplicate = selectedArt.isNotEmpty(),
+                    surface = capsule, deleteText = remove,
+                    onDuplicate = if (files == null) null else ({
+                        files.duplicate(selectedArt)
+                        stopSelecting()
+                    }),
+                    onMove = { moving = true }, onDelete = { confirm = true },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
             if (moving && !creating) {
                 val targets = folders.choices(selection)
                 val counts = folders.membership.values.groupingBy { it }.eachCount()
@@ -227,7 +332,7 @@ fun HomeGallery(
                     onNewFolder = { creating = true },
                 )
             }
-            if (confirm) {
+            if (confirm && onForget != null) {
                 RevoConfirmDialog(
                     remove, stringResource(
                         if (folders.selectedFolders(selection).isEmpty()) Res.string.gallery_remove_index_desc
@@ -242,7 +347,20 @@ fun HomeGallery(
                 )
             }
         }
+        drag.source?.let { item ->
+            GalleryDragPreview(item.key, item.preview(thumbnail), drag.position - drag.origin, 1, colors)
+        }
     }
+}
+
+@Composable
+private fun nextFolderName(folders: GalleryFolders): String {
+    var proposed = stringResource(Res.string.gallery_new_stack_default)
+    var number = 1
+    while (folders.hasName(proposed)) {
+        proposed = stringResource(Res.string.gallery_new_stack_default_indexed, number++)
+    }
+    return proposed
 }
 
 @Composable
@@ -251,11 +369,26 @@ private fun GalleryTile(
     showDetails: Boolean, dense: Boolean,
     selecting: Boolean, selected: Boolean,
     entrance: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
-    onClick: () -> Unit, onLongClick: (() -> Unit)?, modifier: Modifier,
+    onClick: () -> Unit, onTitleClick: () -> Unit, onLongClick: (() -> Unit)?, isCover: Boolean,
+    drag: GalleryDrag,
 ) {
     val item = entry.artwork
     val interaction = remember { MutableInteractionSource() }
     val motion = RevoTheme.motion
+    val source = drag.source?.key == item.key
+    val folderHover = entry.folder != null && drag.targets.folder == entry.folder
+    val artworkHover = drag.targets.artwork == item.key
+    val dragAlpha by animateFloatAsState(
+        when {
+            source -> .22f
+            drag.source != null && !folderHover && !artworkHover -> .8f
+            else -> 1f
+        },
+        motion.exitTween(150), label = "DragFocusAlpha",
+    )
+    val dragScale by animateFloatAsState(
+        if (source) .92f else if (folderHover) 1.07f else 1f, motion.enterSpring(), label = "DragScale",
+    )
     val ring by animateDpAsState(if (selected) 2.5.dp else 0.dp, motion.enterSpring(), label = "CardBorderWidth")
     val tint by animateColorAsState(
         if (selected) colors.accent.copy(alpha = .16f) else Color.Transparent, motion.colorSpec(), label = "CardTint",
@@ -263,10 +396,10 @@ private fun GalleryTile(
     val selectionScale by animateFloatAsState(if (selected) .96f else 1f, motion.enterSpring(), label = "CardScale")
     val angle = remember(item.key) { (abs(item.key.hashCode() % 5) - 2) * 1.1f }
     Column(
-        modifier.graphicsLayer {
+        Modifier.fillMaxWidth().graphicsLayer {
             val enter = entrance.value.coerceIn(0f, 1f)
-            alpha = (enter * 1.35f).coerceIn(0f, 1f)
-            scaleX = (.9f + .1f * enter) * selectionScale
+            alpha = (enter * 1.35f).coerceIn(0f, 1f) * dragAlpha
+            scaleX = (.9f + .1f * enter) * selectionScale * dragScale
             scaleY = scaleX
             rotationZ = (1f - enter) * angle
             translationY = (1f - enter) * 16.dp.toPx()
@@ -281,11 +414,11 @@ private fun GalleryTile(
             val count = entry.children.size
             GalleryFolderFrame(
                 entry.cover(0, thumbnail), entry.cover(1, thumbnail), entry.cover(2, thumbnail),
-                fan, ring, false, selected, selecting, colors,
+                fan, ring, folderHover, selected, selecting, colors,
             )
             GalleryMetadata(
                 item.name, colors, null, pluralStringResource(Res.plurals.gallery_stack_artworks_count, count, count),
-                onClick, onLongClick, showDetails, dense,
+                onTitleClick, onLongClick, showDetails, dense,
             )
             return@Column
         }
@@ -296,11 +429,22 @@ private fun GalleryTile(
             thumb != null -> thumb.width.toFloat() / thumb.height.coerceAtLeast(1)
             else -> 1f
         }
-        GalleryArtworkFrame(thumb, aspect, ring, tint, selected, selecting, colors = colors)
+        GalleryArtworkFrame(
+            thumb, aspect, ring, tint, selected, selecting,
+            isMergePending = artworkHover && !drag.targets.ready,
+            isMergeTarget = artworkHover && drag.targets.ready, colors = colors, thumbnailScale = ContentScale.Crop,
+        ) {
+            if (isCover) GalleryBadge(
+                stringResource(Res.string.gallery_cover_badge), painterResource(Res.drawable.ic_image),
+                Color(0xFF141418).copy(alpha = .68f), Color.White, Color.White.copy(alpha = .16f), dense,
+                Modifier.align(Alignment.BottomStart).padding(6.dp),
+            )
+        }
         GalleryMetadata(
             item.name, colors,
             if (sized) stringResource(Res.string.gallery_dimensions, item.width, item.height) else null,
-            if (showDetails) gallerySubtitle(item) else null, onClick, onLongClick, showDetails, dense,
+            if (showDetails) gallerySubtitle(item.strokes, item.modified) else null,
+            onTitleClick, onLongClick, showDetails, dense,
         )
     }
 }
@@ -308,21 +452,13 @@ private fun GalleryTile(
 @Composable
 private fun GalleryEntry.cover(index: Int, thumbnail: @Composable (HomeArtwork) -> ImageBitmap?): FolderPreview {
     val child = children.getOrNull(index) ?: return FolderPreview(null)
-    val image = thumbnail(child)
-    val width = child.width.takeIf { it > 0 } ?: image?.width ?: 1
-    val height = child.height.takeIf { it > 0 } ?: image?.height ?: 1
-    return FolderPreview(image, width.toFloat() / height)
+    return child.preview(thumbnail)
 }
 
 @Composable
-private fun gallerySubtitle(item: HomeArtwork): String? {
-    if (item.strokes > 0) return pluralStringResource(Res.plurals.gallery_stroke_count, item.strokes, item.strokes)
-    if (item.modified <= 0L) return null
-    val minutes = (Clock.System.now().toEpochMilliseconds() - item.modified).coerceAtLeast(0L) / 60_000L
-    return when {
-        minutes < 1 -> stringResource(Res.string.gallery_time_just_now)
-        minutes < 60 -> stringResource(Res.string.gallery_time_minutes_ago, minutes.toInt())
-        minutes < 1440 -> stringResource(Res.string.gallery_time_hours_ago, (minutes / 60).toInt())
-        else -> stringResource(Res.string.gallery_time_days_ago, (minutes / 1440).toInt())
-    }
+private fun HomeArtwork.preview(thumbnail: @Composable (HomeArtwork) -> ImageBitmap?): FolderPreview {
+    val image = thumbnail(this)
+    val w = width.takeIf { it > 0 } ?: image?.width ?: 1
+    val h = height.takeIf { it > 0 } ?: image?.height ?: 1
+    return FolderPreview(image, w.toFloat() / h.coerceAtLeast(1), ContentScale.Crop)
 }

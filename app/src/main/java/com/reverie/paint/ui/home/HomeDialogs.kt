@@ -7,64 +7,45 @@ package com.reverie.paint.ui.home
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ProjectRenameError
+import com.reverie.paint.studio.home.FolderPreview
+import com.reverie.paint.studio.home.GalleryCoverDialog
+import com.reverie.paint.studio.home.GalleryDetailsDialog
+import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.home.GalleryCreateDialog
 import com.reverie.paint.studio.home.GalleryFolderError
 import com.reverie.paint.studio.home.GalleryMoveDialog
+import com.reverie.paint.studio.home.GalleryRenameDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.reverie.paint.model.TimelapseStorage
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.AppColors
-import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.Theme
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.*
 import androidx.compose.ui.res.pluralStringResource
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoHoldToConfirmButton
 import top.reverienook.revo.ui.RevoTextButton
-import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
 internal fun NewFolderDialog(
@@ -100,84 +81,10 @@ internal fun RenameProjectDialog(
     errorText: String? = null,
     confirmEnabled: Boolean = name.isNotBlank() && errorText == null,
 ) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-    val submit = {
-        if (confirmEnabled && name.isNotBlank()) onRename(name.trim())
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
+    GalleryRenameDialog(
+        colors.homePalette(), project.isFolder, name, onNameChange, onRename, onDismiss, errorText, confirmEnabled,
         properties = DialogProperties(decorFitsSystemWindows = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(328.dp)
-                .imePadding()
-                .revoDialogSurface(
-                    containerColor = colors.panel,
-                )
-                .padding(22.dp),
-        ) {
-            Column {
-                Text(
-                    text = if (project.isFolder) stringResource(R.string.home_dialog_rename_folder_title) else stringResource(R.string.home_dialog_rename_project_title),
-                    color = colors.text,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = onNameChange,
-                    singleLine = true,
-                    shape = PaintCornerShape(Theme.corners.md),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    isError = errorText != null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.text,
-                        unfocusedTextColor = colors.text,
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = Color.Transparent,
-                        errorBorderColor = colors.error,
-                        focusedContainerColor = colors.panelHi,
-                        unfocusedContainerColor = colors.panelHi,
-                        errorContainerColor = colors.panelHi,
-                        cursorColor = colors.accent,
-                        errorCursorColor = colors.error,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-                )
-                if (errorText != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = errorText,
-                        color = colors.error,
-                        fontSize = 12.sp,
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    RevoTextButton(onClick = submit, primary = true, enabled = confirmEnabled) {
-                        Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -343,194 +250,21 @@ internal fun ChooseFolderCoverDialog(
     onResetCover: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val hairlineBrush = remember(colors.isDarkTheme()) { artboardHairlineBrush(colors) }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .revoDialogSurface(
-                        containerColor = colors.panel,
-                    )
-                    .padding(22.dp),
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(colors.accent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_image),
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.gallery_dialog_choose_cover_title),
-                                color = colors.text,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = folder.name,
-                                color = colors.subText,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    if (folder.items.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.gallery_empty_stack_desc),
-                                color = colors.subText,
-                                fontSize = 13.sp,
-                            )
-                        }
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 90.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 280.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(folder.items, key = { it.filePath }) { item ->
-                                val thumb = rememberThumbnail(item.previewPath, item.lastModified)
-                                val isCover = item.isFolderCover
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(PaintCornerShape(Theme.corners.md))
-                                        .clickable {
-                                            onSelectCover(item)
-                                            onDismiss()
-                                        }
-                                        .padding(4.dp),
-                                ) {
-                                    val coverShape = Theme.cornerShape(10.dp)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(1f)
-                                            .clip(coverShape)
-                                            .background(colors.panelHi)
-                                            .then(
-                                                if (isCover) {
-                                                    Modifier.border(2.5.dp, colors.accent, coverShape)
-                                                } else {
-                                                    Modifier.border(0.75.dp, hairlineBrush, coverShape)
-                                                },
-                                            ),
-                                    ) {
-                                        if (thumb != null) {
-                                            Image(
-                                                bitmap = thumb.asImageBitmap(),
-                                                contentDescription = item.name,
-                                                contentScale = item.thumbnailScale,
-                                                modifier = Modifier.fillMaxSize(item.thumbnailFraction),
-                                            )
-                                        }
-                                        if (isCover) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(colors.accent)
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.gallery_cover_badge),
-                                                    color = colors.onAccent,
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = File(item.filePath).relativeTo(File(folder.filePath))
-                                            .invariantSeparatorsPath.substringBeforeLast('.'),
-                                        color = if (isCover) colors.accent else colors.text,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontWeight = if (isCover) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RevoTextButton(
-                            onClick = {
-                                onResetCover()
-                                onDismiss()
-                            },
-                            contentColor = colors.subText,
-                        ) {
-                            Text(stringResource(R.string.gallery_action_clear_cover), fontSize = 13.sp)
-                        }
-                        RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
-                            Text(
-                                stringResource(R.string.common_cancel),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    GalleryCoverDialog(
+        colors.homePalette(), folder.name, folder.items,
+        key = { it.filePath },
+        label = { File(it.filePath).relativeTo(File(folder.filePath)).invariantSeparatorsPath.substringBeforeLast('.') },
+        selected = { it.isFolderCover },
+        preview = {
+            FolderPreview(
+                rememberThumbnail(it.previewPath, it.lastModified)?.asImageBitmap(),
+                thumbnailScale = it.thumbnailScale, thumbnailFraction = it.thumbnailFraction,
+            )
+        },
+        onSelectCover = onSelectCover, onResetCover = onResetCover, onDismiss = onDismiss,
+    )
 }
 
-/**
- * 工程详细信息面板 (长按画作/画集菜单呼出)
- */
 @Composable
 internal fun ProjectDetailsDialog(
     colors: AppColors,
@@ -539,10 +273,6 @@ internal fun ProjectDetailsDialog(
 ) {
     val context = LocalContext.current
     val toastCopied = stringResource(R.string.gallery_toast_path_copied)
-    val isDark = colors.isDarkTheme()
-    val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
-    val rowDividerColor = (if (isDark) Color.White else Color.Black).copy(alpha = 0.06f)
-
     val thumb = if (project.isFolder) {
         val firstItem = project.items.firstOrNull()
         rememberThumbnail(firstItem?.previewPath, firstItem?.lastModified ?: 0L)
@@ -557,36 +287,12 @@ internal fun ProjectDetailsDialog(
         else -> stringResource(R.string.gallery_details_type_artwork)
     }
 
-    val createdFormatted = remember(project.createdTime) {
-        if (project.createdTime > 0L) {
-            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(project.createdTime))
-        } else {
-            "—"
-        }
-    }
-
-    val dateFormatted = remember(project.lastModified) {
-        if (project.lastModified > 0L) {
-            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(project.lastModified))
-        } else {
-            "—"
-        }
-    }
-
     val totalSize = remember(project) {
         if (project.isFolder) {
             project.items.sumOf { it.fileSize }
         } else {
             project.fileSize
         }
-    }
-
-    val formattedSize = remember(totalSize) {
-        formatFileSize(totalSize)
-    }
-
-    val formattedDuration = remember(project.elapsedSeconds) {
-        formatDuration(project.elapsedSeconds)
     }
 
     val hasReplay = remember(project) {
@@ -603,355 +309,25 @@ internal fun ProjectDetailsDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 440.dp)
-                .heightIn(max = 600.dp)
-                .fillMaxWidth()
-                .revoDialogSurface(
-                    containerColor = colors.panel,
-                )
-                .padding(20.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                // Header: Thumbnail + Title + Type Badge
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val thumbShape = PaintCornerShape(Theme.corners.md)
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .shadow(6.dp, thumbShape, clip = false)
-                            .clip(thumbShape)
-                            .background(colors.panelHi)
-                            .border(0.75.dp, hairlineBrush, thumbShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (thumb != null) {
-                            Image(
-                                bitmap = thumb.asImageBitmap(),
-                                contentDescription = project.name,
-                                contentScale = project.thumbnailScale,
-                                modifier = Modifier.fillMaxSize(project.thumbnailFraction),
-                            )
-                        } else {
-                            Icon(
-                                painter = painterResource(if (project.isFolder) R.drawable.ic_folders else R.drawable.ic_image),
-                                contentDescription = null,
-                                tint = colors.subText.copy(alpha = 0.7f),
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.width(14.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = project.name,
-                            color = colors.text,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(colors.panelHi)
-                                    .border(0.5.dp, hairlineBrush, CircleShape)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    text = typeLabel,
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                            if (hasReplay) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(colors.accent.copy(alpha = 0.14f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.gallery_action_replay),
-                                        color = colors.accent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Quick Metrics Strip for artworks
-                if (!project.isFolder && project.width > 0 && project.height > 0) {
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        QuickMetricTile(
-                            label = stringResource(R.string.gallery_details_dimensions),
-                            value = "${project.width}×${project.height}",
-                            colors = colors,
-                            modifier = Modifier.weight(1.2f),
-                        )
-                        QuickMetricTile(
-                            label = stringResource(R.string.gallery_details_layers),
-                            value = "${project.layerCount}",
-                            colors = colors,
-                            modifier = Modifier.weight(0.8f),
-                        )
-                        QuickMetricTile(
-                            label = if (project.strokeCount > 0) {
-                                stringResource(R.string.gallery_details_strokes)
-                            } else {
-                                stringResource(R.string.gallery_details_time)
-                            },
-                            value = if (project.strokeCount > 0) {
-                                "${project.strokeCount}"
-                            } else {
-                                formattedDuration
-                            },
-                            colors = colors,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                // Detail Items Card
-                val detailCardShape = PaintCornerShape(Theme.corners.lg)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(detailCardShape)
-                        .background(colors.panelHi.copy(alpha = 0.55f))
-                        .border(0.75.dp, hairlineBrush, detailCardShape)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    if (project.isFolder) {
-                        DetailRow(
-                            label = stringResource(R.string.gallery_details_stack_count),
-                            value = pluralStringResource(R.plurals.gallery_stack_artworks_count, project.items.size, project.items.size),
-                            colors = colors,
-                        )
-                        DetailDivider(rowDividerColor)
-                    } else {
-                        DetailRow(
-                            label = stringResource(R.string.gallery_details_dpi),
-                            value = "${project.dpi} DPI",
-                            colors = colors,
-                        )
-                        DetailDivider(rowDividerColor)
-                        DetailRow(
-                            label = stringResource(R.string.gallery_details_color_mode),
-                            value = project.colorMode,
-                            colors = colors,
-                        )
-                        DetailDivider(rowDividerColor)
-                        if (project.elapsedSeconds > 0L && project.strokeCount > 0) {
-                            DetailRow(
-                                label = stringResource(R.string.gallery_details_time),
-                                value = formattedDuration,
-                                colors = colors,
-                            )
-                            DetailDivider(rowDividerColor)
-                        }
-                    }
-
-                    DetailRow(
-                        label = stringResource(R.string.gallery_details_file_size),
-                        value = formattedSize,
-                        colors = colors,
-                    )
-                    DetailDivider(rowDividerColor)
-
-                    if (!project.isFolder) {
-                        DetailRow(
-                            label = stringResource(R.string.gallery_details_created),
-                            value = createdFormatted,
-                            colors = colors,
-                        )
-                        DetailDivider(rowDividerColor)
-                    }
-
-                    DetailRow(
-                        label = stringResource(R.string.gallery_details_modified),
-                        value = dateFormatted,
-                        colors = colors,
-                    )
-
-                    val displayPath = if (project.isFolder) project.folderPath else project.filePath
-                    if (displayPath.isNotEmpty()) {
-                        DetailDivider(rowDividerColor)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(Theme.cornerShape(6.dp))
-                                .clickable {
-                                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("path", displayPath))
-                                    Toast.makeText(context, toastCopied, Toast.LENGTH_SHORT).show()
-                                }
-                                .padding(vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.gallery_details_path),
-                                color = colors.subText,
-                                fontSize = 12.sp,
-                                modifier = Modifier.width(76.dp),
-                            )
-                            Text(
-                                text = displayPath,
-                                color = colors.text,
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                painter = painterResource(R.drawable.ic_copy),
-                                contentDescription = null,
-                                tint = colors.subText,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                // Footer button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
-                        Text(stringResource(R.string.close), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickMetricTile(
-    label: String,
-    value: String,
-    colors: AppColors,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(Theme.cornerShape(14.dp))
-            .background(colors.panelHi.copy(alpha = 0.72f))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        horizontalAlignment = Alignment.Start,
-    ) {
-        Text(
-            text = label,
-            color = colors.subText,
-            fontSize = 10.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = value,
-            color = colors.text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            style = TextStyle(fontFeatureSettings = "tnum"),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun DetailDivider(color: Color) {
-    HorizontalDivider(
-        thickness = 0.5.dp,
-        color = color,
-        modifier = Modifier.padding(vertical = 2.dp),
+    GalleryDetailsDialog(
+        colors.homePalette(),
+        HomeArtwork(
+            project.filePath, project.name, project.lastModified, project.width, project.height, project.layerCount,
+            project.elapsedSeconds, project.folderPath, project.strokeCount, totalSize, project.createdTime, project.dpi,
+        ),
+        FolderPreview(
+            thumb?.asImageBitmap(), thumbnailScale = project.thumbnailScale, thumbnailFraction = project.thumbnailFraction,
+        ),
+        onDismiss = onDismiss,
+        onCopyPath = { path ->
+            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as? android.content.ClipboardManager
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("path", path))
+            Toast.makeText(context, toastCopied, Toast.LENGTH_SHORT).show()
+        },
+        folderCount = if (project.isFolder) project.items.size else null,
+        colorMode = project.colorMode,
+        hasReplay = hasReplay,
+        type = typeLabel,
     )
-}
-
-@Composable
-private fun DetailRow(
-    label: String,
-    value: String,
-    colors: AppColors,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = colors.subText,
-            fontSize = 12.sp,
-            modifier = Modifier.width(76.dp),
-        )
-        Text(
-            text = value,
-            color = colors.text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            style = TextStyle(fontFeatureSettings = "tnum"),
-        )
-    }
-}
-
-private fun formatFileSize(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val kb = bytes / 1024.0
-    val mb = kb / 1024.0
-    val gb = mb / 1024.0
-    return when {
-        gb >= 1.0 -> String.format(Locale.getDefault(), "%.2f GB", gb)
-        mb >= 1.0 -> String.format(Locale.getDefault(), "%.1f MB", mb)
-        kb >= 1.0 -> String.format(Locale.getDefault(), "%.1f KB", kb)
-        else -> "$bytes B"
-    }
-}
-
-private fun formatDuration(seconds: Long): String {
-    if (seconds <= 0L) return "0s"
-    val hours = seconds / 3600
-    val mins = (seconds % 3600) / 60
-    val secs = seconds % 60
-    return when {
-        hours > 0 -> "${hours}h ${mins}m"
-        mins > 0 -> "${mins}m ${secs}s"
-        else -> "${secs}s"
-    }
 }

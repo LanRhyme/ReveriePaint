@@ -18,6 +18,9 @@ data class HomeArtwork(
     val seconds: Long = 0,
     val folder: String = "",
     val strokes: Int = 0,
+    val fileSize: Long = 0,
+    val created: Long = 0,
+    val dpi: Int? = null,
 )
 
 @Immutable

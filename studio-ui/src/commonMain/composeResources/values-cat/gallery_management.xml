@@ -1,0 +1,45 @@
+<resources>
+    <string name="close">关掉</string>
+    <string name="gallery_action_clear_cover">把封面撤掉</string>
+    <string name="gallery_action_delete_artwork">拍飞作品</string>
+    <string name="gallery_action_delete_stack">拍飞画集</string>
+    <string name="gallery_action_details">瞧瞧详情喵</string>
+    <string name="gallery_action_move_to_stack">挪进画集…</string>
+    <string name="gallery_action_open_artwork">打开作品</string>
+    <string name="gallery_action_open_stack">进画集</string>
+    <string name="gallery_action_replay">看回放</string>
+    <string name="gallery_action_set_as_cover">拿它当封面</string>
+    <string name="gallery_action_set_stack_cover">换个画集封面…</string>
+    <string name="gallery_cover_badge">封面</string>
+    <string name="gallery_details_color_mode">色彩模式</string>
+    <string name="gallery_details_created">揉出来的时间</string>
+    <string name="gallery_details_dimensions">画纸尺寸</string>
+    <string name="gallery_details_dpi">分辨率 (DPI)</string>
+    <string name="gallery_details_file_size">文件大小</string>
+    <string name="gallery_details_layers">叠了多少层</string>
+    <string name="gallery_details_modified">上次动爪时间</string>
+    <string name="gallery_details_path">藏在哪儿喵</string>
+    <string name="gallery_details_stack_count">收纳的作品</string>
+    <string name="gallery_details_strokes">爪印总数</string>
+    <string name="gallery_details_time">埋头画了多久</string>
+    <string name="gallery_details_type_artwork">单幅画作</string>
+    <string name="gallery_details_type_stack">画集</string>
+    <string name="gallery_dialog_choose_cover_title">挑张画集封面</string>
+    <string name="gallery_toast_cover_cleared">画集封面撤掉啦喵</string>
+    <string name="gallery_toast_cover_set">画集封面换成「%1$s」啦喵 (=^･ω･^=)</string>
+    <string name="gallery_toast_moved_out">已经把 %1$d 个工程叼出画集啦喵</string>
+    <string name="gallery_toast_moved_to_stack">%1$d 个作品都叼进「%2$s」啦喵</string>
+    <string name="gallery_toast_path_copied">藏画路径已经拷进剪贴板啦喵</string>
+    <string name="gallery_toast_stack_merged">已经揉成新画集「%1$s」啦喵</string>
+    <string name="home_dialog_rename_folder_title">给画集改个名</string>
+    <string name="home_dialog_rename_project_title">给作品改个名</string>
+    <string name="home_draft_duplicate">变个分身</string>
+    <string name="home_draft_rename">改个名字</string>
+    <string name="home_rename_error_failed">改名失败了，稍后再试一下喵</string>
+    <string name="home_rename_error_project_exists">已经有一幅叫这个名字的画啦，换个名字吧喵</string>
+    <string name="project_default_copy_name">%1$s 副本</string>
+    <string name="gallery_move_failed">未能移动全部所选项，请检查是否有同名画集喵</string>
+    <string name="gallery_rename_file_info">将同时更改磁盘上的文件名，目录和扩展名保持不变喵</string>
+    <string name="gallery_duplicate_failed">部分作品复制失败，请检查空间和目录权限喵</string>
+    <string name="gallery_rename_invalid_file">请输入不含扩展名的有效文件名喵</string>
+</resources>

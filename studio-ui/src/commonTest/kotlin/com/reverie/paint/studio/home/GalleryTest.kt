@@ -88,6 +88,46 @@ class GalleryTest {
     }
 
     @Test
+    fun coversAndDescendantsFollowRenamedAndMovedStacksWithoutAffectingTheirSortOrder() {
+        val folders = GalleryFolders()
+        folders.restore(listOf("A", "A/child", "B"), mapOf("a" to "A", "b" to "A/child"))
+        assertFalse(folders.setCover("B", "b"))
+        assertTrue(folders.setCover("A", "b"))
+        assertTrue(folders.setCover("A/child", "b"))
+        assertFalse(folders.rename("A", "B"))
+        assertFalse(folders.rename("A", "../escape"))
+        assertTrue(folders.rename("A", " Sketch "))
+        val branch = folders.entries(artworks, "", "MODIFIED").first()
+        assertEquals("Sketch", branch.folder)
+        assertEquals(3000L, branch.artwork.modified)
+        assertEquals(listOf("b", "a"), branch.children.map { it.key })
+        assertTrue(folders.move(setOf(branch.artwork.key), "B"))
+        assertEquals("B/Sketch/child", folders.membership["b"])
+        assertEquals(setOf("B/Sketch", "B/Sketch/child"), folders.covers.keys)
+        folders.replaceArtwork("b", "renamed")
+        assertTrue(folders.covers.values.all { it == "renamed" })
+        folders.enter("B/Sketch/child")
+        assertTrue(folders.move(setOf("renamed"), "B/Sketch"))
+        assertEquals(mapOf("B/Sketch" to "renamed"), folders.covers)
+        folders.retain(setOf("a"))
+        assertTrue(folders.covers.isEmpty())
+    }
+
+    @Test
+    fun invalidCoverReferencesAndRemovedBranchesAreDiscarded() {
+        val folders = GalleryFolders()
+        folders.restore(
+            listOf("A", "B"), mapOf("a" to "A", "b" to "B"),
+            mapOf("A" to "b", "B" to "b", "A/missing" to "a"),
+        )
+        assertEquals(mapOf("B" to "b"), folders.covers)
+        val branch = folders.entries(artworks, "B", "NAME").single { it.folder == "B" }
+        folders.forget(setOf(branch.artwork.key))
+        assertTrue(folders.covers.isEmpty())
+        assertEquals(mapOf("a" to "A"), folders.membership)
+    }
+
+    @Test
     fun creatingAStackFromSelectionIsAtomicAndNewEntriesFollowTheCurrentLocation() {
         val folders = GalleryFolders()
         assertNull(folders.create("A", setOf("a", "b")))

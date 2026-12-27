@@ -9,7 +9,9 @@ import java.util.Properties
 internal fun Properties.storeGalleryFolders(folders: GalleryFolders, gallery: List<File>) {
     val paths = folders.folders.sorted()
     val indices = paths.withIndex().associate { it.value to it.index }
+    val files = gallery.withIndex().associate { it.value.path to it.index }
     paths.forEachIndexed { index, path ->
+        folders.covers[path]?.let(files::get)?.let { setProperty("gallery_cover_$index", it.toString()) }
         setProperty("gallery_folder_$index", path.substringAfterLast('/'))
         val parent = indices[path.substringBeforeLast('/', "")]
         if (parent != null) setProperty("gallery_parent_$index", parent.toString())
@@ -45,5 +47,12 @@ internal fun Properties.restoreGalleryFolders(folders: GalleryFolders, gallery: 
         val target = getProperty(key).toIntOrNull()?.let(paths::get) ?: continue
         if (path in known) membership[path] = target
     }
-    folders.restore(paths.values.toList(), membership)
+    val covers = buildMap {
+        for ((index, folder) in paths) {
+            val member = getProperty("gallery_cover_$index")?.toIntOrNull() ?: continue
+            val key = getProperty("gallery_$member") ?: continue
+            if (key in known) put(folder, key)
+        }
+    }
+    folders.restore(paths.values.toList(), membership, covers)
 }

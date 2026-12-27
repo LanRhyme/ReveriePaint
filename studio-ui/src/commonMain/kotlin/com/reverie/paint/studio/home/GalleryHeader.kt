@@ -772,6 +772,47 @@ private fun GalleryFloatingSearchBar(
 }
 
 @Composable
-private fun GalleryMenuIcon(icon: DrawableResource) {
+internal fun GalleryMenuIcon(icon: DrawableResource) {
     Icon(painterResource(icon), null, Modifier.size(18.dp))
+}
+
+@Composable
+fun GalleryBadge(
+    text: String,
+    icon: androidx.compose.ui.graphics.painter.Painter? = null,
+    containerColor: Color,
+    contentColor: Color,
+    borderColor: Color,
+    dense: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(0.5.dp, borderColor, CircleShape)
+            .padding(horizontal = if (dense) 4.5.dp else 6.5.dp, vertical = if (dense) 3.5.dp else 2.5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                painter = icon,
+                contentDescription = if (dense) text else null,
+                tint = contentColor,
+                modifier = Modifier.size(if (dense) 11.dp else 10.dp),
+            )
+        }
+        // 窄卡片 (手机三列) 只留图标, 文字角标会和相邻角标互相压住
+        if (!dense || icon == null) {
+            Text(
+                text = text,
+                color = contentColor,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }

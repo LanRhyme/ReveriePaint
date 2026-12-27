@@ -108,13 +108,21 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     var homeLayout by mutableStateOf(HomeCardLayoutConfig())
     var homePaletteMode by androidx.compose.runtime.mutableIntStateOf(0)
 
-    fun rememberProject(file: File) {
+    fun rememberProject(file: File) = rememberProject(file, galleryFolders.current)
+
+    fun rememberProject(file: File, folder: String) {
         val entry = file.absoluteFile.normalize()
-        if (entry !in gallery) galleryFolders.add(entry.path)
+        if (entry !in gallery) galleryFolders.add(entry.path, folder)
         recent = listOf(entry) + recent
         gallery = (listOf(entry) + gallery).distinct().take(MAX_GALLERY)
         galleryFolders.retain(gallery.mapTo(mutableSetOf()) { it.path })
         directory = entry.parentFile
+    }
+
+    fun renamedGalleryFile(old: File, new: File) {
+        galleryFolders.replaceArtwork(old.path, new.path)
+        gallery = gallery.map { if (it == old) new else it }.distinct()
+        recent = recent.map { if (it == old) new else it }
     }
 
     fun forgetProjects(paths: Set<String>) {

@@ -16,7 +16,7 @@ import javax.imageio.stream.MemoryCacheImageInputStream
 
 internal data class RecentPreview(
     val image: ImageBitmap?, val width: Int, val height: Int, val layers: Int?,
-    val seconds: Long = 0, val strokes: Int = 0, val dpi: Int? = null,
+    val seconds: Long = 0, val strokes: Int = 0, val dpi: Int? = null, val created: Long = 0,
 )
 
 private const val PREVIEW_EDGE = 384
@@ -48,6 +48,7 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
                 RecentPreview(
                     image, document.width, document.height, document.layers.size,
                     project.metadata.elapsedSeconds ?: 0, project.metadata.strokeCount ?: 0, project.metadata.dpi,
+                    project.metadata.createdTime ?: 0L,
                 )
             }
         }

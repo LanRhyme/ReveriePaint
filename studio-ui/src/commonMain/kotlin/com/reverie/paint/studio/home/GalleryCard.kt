@@ -27,7 +27,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
+import kotlin.time.Clock
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -57,12 +59,12 @@ fun GalleryArtworkFrame(
     )
     // 400ms 互叠合并倒计时进度环
     val mergeProgress = remember { Animatable(0f) }
-    LaunchedEffect(isMergePending) {
-        if (isMergePending) {
+    LaunchedEffect(isMergePending, motion) {
+        if (isMergePending && motion != RevoMotion.Off) {
             mergeProgress.snapTo(0f)
-            mergeProgress.animateTo(1f, tween(400, easing = LinearEasing))
+            mergeProgress.animateTo(1f, tween(GALLERY_MERGE_MILLIS, easing = LinearEasing))
         } else {
-            mergeProgress.snapTo(0f)
+            mergeProgress.snapTo(if (isMergePending) 1f else 0f)
         }
     }
     // 拖拽互叠合并提示脉冲光圈
@@ -421,5 +423,19 @@ fun GalleryMetadata(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun gallerySubtitle(strokes: Int, modified: Long): String? {
+    if (strokes > 0) return pluralStringResource(Res.plurals.gallery_stroke_count, strokes, strokes)
+    if (modified <= 0L) return null
+    val minutes = (Clock.System.now().toEpochMilliseconds() - modified).coerceAtLeast(0L) / 60_000L
+    return when {
+        minutes < 1 -> stringResource(Res.string.gallery_time_just_now)
+        minutes < 60 -> stringResource(Res.string.gallery_time_minutes_ago, minutes.toInt())
+        minutes < 1440 -> stringResource(Res.string.gallery_time_hours_ago, (minutes / 60).toInt())
+        minutes < 7 * 1440 -> stringResource(Res.string.gallery_time_days_ago, (minutes / 1440).toInt())
+        else -> remember(modified) { galleryDate(modified, compact = true) }
     }
 }

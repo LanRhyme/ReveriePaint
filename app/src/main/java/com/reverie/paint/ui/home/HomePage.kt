@@ -65,7 +65,6 @@ import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.dialog.SponsorPromptDialog
 import com.reverie.paint.ui.dialog.SponsorsDialog
 import com.reverie.paint.ui.dialog.StarPromptDialog
-import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
@@ -74,8 +73,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.io.File
 import java.util.*
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import top.reverienook.revo.ui.revoDialogSurface
 
@@ -143,11 +140,7 @@ fun HomePage(vm: PaintViewModel) {
     // Drag-and-drop projects to album stack or merge into new stack
     var draggingProject by remember { mutableStateOf<Project?>(null) }
     var dragTouchRootPos by remember { mutableStateOf(Offset.Zero) }
-    var dragStartRootPos by remember { mutableStateOf(Offset.Zero) }
-    var hoveredFolderKey by remember { mutableStateOf<String?>(null) }
-    var hoveredMergeArtworkKey by remember { mutableStateOf<String?>(null) }
-    var isMergeReady by remember { mutableStateOf(false) }
-    var isHoveringExitFolder by remember { mutableStateOf(false) }
+    val dropTargets = rememberGalleryDropTargets()
     var folderHeaderBounds by remember { mutableStateOf<Rect?>(null) }
     var lastClickedFolderBounds by remember { mutableStateOf<Rect?>(null) }
     val folderBoundsMap = remember { mutableStateMapOf<String, Rect>() }
@@ -265,10 +258,10 @@ fun HomePage(vm: PaintViewModel) {
 
     val dropHaptic = LocalHapticFeedback.current
     fun finishDrop(project: Project) {
-        val targetKey = hoveredFolderKey ?: hoveredMergeArtworkKey
+        val targetKey = dropTargets.folder ?: dropTargets.artwork
         val target = vm.projects.firstOrNull { it.filePath == targetKey }
         val message = when {
-            isHoveringExitFolder -> {
+            dropTargets.leaving -> {
                 if (vm.moveProjectsToFolder(listOf(project), vm.parentAlbum())) toastMovedOut.format(1)
                 else albumMoveFailed
             }
@@ -277,7 +270,7 @@ fun HomePage(vm: PaintViewModel) {
                     toastMovedToStack.format(1, target.name)
                 } else albumMoveFailed
             }
-            target != null && isMergeReady -> {
+            target != null && dropTargets.ready -> {
                 val name = generateDefaultStackName(vm.projects, defaultStackBaseName, defaultStackIndexedFormat)
                 if (vm.createStackWithProjects(name, listOf(project, target))) toastStackMerged.format(name)
                 else albumMoveFailed
@@ -791,9 +784,9 @@ fun HomePage(vm: PaintViewModel) {
                                         )
                                         val cardRingWidth = maxOf(borderStrokeWidth, holdRingWidth)
 
-                                        val isFolderHovered = p.isFolder && hoveredFolderKey == p.filePath
-                                        val isMergePendingTarget = !p.isFolder && hoveredMergeArtworkKey == p.filePath && !isMergeReady
-                                        val isMergeReadyTarget = !p.isFolder && hoveredMergeArtworkKey == p.filePath && isMergeReady
+                                        val isFolderHovered = p.isFolder && dropTargets.folder == p.filePath
+                                        val isMergePendingTarget = !p.isFolder && dropTargets.artwork == p.filePath && !dropTargets.ready
+                                        val isMergeReadyTarget = !p.isFolder && dropTargets.artwork == p.filePath && dropTargets.ready
                                         // 画集卡片按压或拖拽悬停扇形展开: 单个进度驱动三层, Procreate 宽幅弹性扇开
                                         val fanPress by animateFloatAsState(
                                             targetValue = if (isPressed || isFolderHovered) 1f else 0f,
@@ -949,9 +942,9 @@ fun HomePage(vm: PaintViewModel) {
                                                                         if (isSwiping) {
                                                                             change.consume()
                                                                             val rootPos = itemCoordinates?.localToRoot(change.position) ?: (downRoot + (change.position - downPos))
-                                                                            val hitItem = allItemBoundsMap.entries.firstOrNull { it.value.contains(rootPos) }
+                                                                            val hitItem = galleryCardAt(rootPos, allItemBoundsMap)
                                                                             if (hitItem != null) {
-                                                                                val target = currentProjects.firstOrNull { it.filePath == hitItem.key }
+                                                                                val target = currentProjects.firstOrNull { it.filePath == hitItem }
                                                                                 if (target != null) {
                                                                                     if (!startSelected && !selectedProjects.contains(target)) {
                                                                                         selectedProjects.add(target)
@@ -1011,7 +1004,7 @@ fun HomePage(vm: PaintViewModel) {
                                                                         var totalDrag = Offset.Zero
                                                                         var currentPos = itemCoordinates?.localToRoot(currentPointer.position) ?: downRoot
                                                                         val pointerId = currentPointer.id
-                                                                        var mergeTimerStart = 0L
+                                                                        var released = false
 
                                                                         while (true) {
                                                                             val event = awaitPointerEvent()
@@ -1019,6 +1012,7 @@ fun HomePage(vm: PaintViewModel) {
                                                                             if (change.isConsumed) break
 
                                                                             if (change.changedToUpIgnoreConsumed()) {
+                                                                                released = true
                                                                                 change.consume()
                                                                                 break
                                                                             }
@@ -1029,7 +1023,6 @@ fun HomePage(vm: PaintViewModel) {
                                                                             if (!dragStarted && totalDrag.getDistance() > touchSlop) {
                                                                                 dragStarted = true
                                                                                 draggingProject = currentProject
-                                                                                dragStartRootPos = currentPos
                                                                                 dragTouchRootPos = currentPos
                                                                             }
 
@@ -1043,60 +1036,25 @@ fun HomePage(vm: PaintViewModel) {
                                                                                     folderHeaderBounds?.inflate(24.dp.toPx())?.contains(dragTouchRootPos) == true ||
                                                                                     dragTouchRootPos.y < 88.dp.toPx()
                                                                                 )
-                                                                                if (isExit != isHoveringExitFolder) {
-                                                                                    isHoveringExitFolder = isExit
-                                                                                    if (isExit) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                                }
-
-                                                                                // 2. 判断是否拖入已有画集
-                                                                                if (!isExit) {
-                                                                                    val hitFolder = folderBoundsMap.entries.firstOrNull { (_, rect) -> rect.contains(dragTouchRootPos) }
-                                                                                    if (hitFolder?.key != hoveredFolderKey) {
-                                                                                        if (hitFolder != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                                        hoveredFolderKey = hitFolder?.key
-                                                                                    }
-
-                                                                                    // 3. 判断是否拖入单张画作互叠 (400ms 触发合成新画集)
-                                                                                    if (hitFolder == null) {
-                                                                                        val hitArt = artworkBoundsMap.entries.firstOrNull { (k, rect) ->
-                                                                                            k != currentProject.filePath && rect.contains(dragTouchRootPos)
-                                                                                        }
-                                                                                        val newMergeKey = hitArt?.key
-                                                                                        if (newMergeKey != hoveredMergeArtworkKey) {
-                                                                                            hoveredMergeArtworkKey = newMergeKey
-                                                                                            mergeTimerStart = if (newMergeKey != null) System.currentTimeMillis() else 0L
-                                                                                            isMergeReady = false
-                                                                                        } else if (newMergeKey != null && !isMergeReady && mergeTimerStart > 0L) {
-                                                                                            if (System.currentTimeMillis() - mergeTimerStart >= 400L) {
-                                                                                                isMergeReady = true
-                                                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                                            }
-                                                                                        }
-                                                                                    } else {
-                                                                                        hoveredMergeArtworkKey = null
-                                                                                        isMergeReady = false
-                                                                                    }
-                                                                                } else {
-                                                                                    hoveredFolderKey = null
-                                                                                    hoveredMergeArtworkKey = null
-                                                                                    isMergeReady = false
-                                                                                }
+                                                                                dropTargets.hover(
+                                                                                    currentPos, currentProject.filePath, isExit,
+                                                                                    folderBoundsMap, artworkBoundsMap,
+                                                                                )
                                                                             }
                                                                         }
 
-                                                                        if (dragStarted) {
+                                                                        if (released && dragStarted) {
                                                                             finishDrop(currentProject)
-                                                                            draggingProject = null
-                                                                            dragTouchRootPos = Offset.Zero
-                                                                            hoveredFolderKey = null
-                                                                            hoveredMergeArtworkKey = null
-                                                                            isMergeReady = false
-                                                                            isHoveringExitFolder = false
-                                                                        } else {
+                                                                        } else if (released) {
                                                                             longPressedProject = currentProject
                                                                         }
                                                                     }
                                                                 } finally {
+                                                                    if (draggingProject?.filePath == currentProject.filePath) {
+                                                                        draggingProject = null
+                                                                        dragTouchRootPos = Offset.Zero
+                                                                        dropTargets.clear()
+                                                                    }
                                                                     endPress(true)
                                                                     holdLifted = false
                                                                 }
@@ -1204,140 +1162,66 @@ fun HomePage(vm: PaintViewModel) {
                                                 )
                                             }
 
-                                            // Long-press Context Dropdown Menu
-                                            HomeDropdownMenu(
+                                            GalleryItemMenu(
                                                 expanded = longPressedProject == p,
-                                                onDismissRequest = { longPressedProject = null },
-                                            ) {
-                                                HomeDropdownMenuItem(
-                                                    text = if (p.isFolder) stringResource(R.string.gallery_action_open_stack) else stringResource(R.string.gallery_action_open_artwork),
-                                                    icon = R.drawable.ic_external_link,
-                                                    onClick = {
-                                                        longPressedProject = null
-                                                        if (p.isFolder) {
-                                                            vm.currentFolder = p
-                                                            vm.refreshProjects()
-                                                        } else {
-                                                            val cardRect = artworkBoundsMap[p.filePath]?.let {
-                                                                com.reverie.paint.model.WaveRect(it.left, it.top, it.right, it.bottom)
-                                                            }
-                                                            vm.openProjectFromGallery(
-                                                                p = p,
-                                                                cardBoundsPx = cardRect,
-                                                                focusPx = null,
-                                                                delayCaptureFrames = 2,
+                                                colors = colors.homePalette(),
+                                                isFolder = p.isFolder,
+                                                isCover = p.isFolderCover,
+                                                onDismiss = { longPressedProject = null },
+                                                onOpen = {
+                                                    if (p.isFolder) {
+                                                        vm.currentFolder = p
+                                                        vm.refreshProjects()
+                                                    } else {
+                                                        val cardRect = artworkBoundsMap[p.filePath]?.let {
+                                                            com.reverie.paint.model.WaveRect(
+                                                                it.left, it.top, it.right, it.bottom,
                                                             )
                                                         }
-                                                    },
-                                                )
-                                                if (!p.isFolder) {
-                                                    HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.gallery_action_replay),
-                                                        icon = R.drawable.ic_play,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            vm.goReplay(p)
-                                                        },
-                                                    )
-                                                }
-                                                if (p.isFolder) {
-                                                    HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.book3d_open),
-                                                        icon = R.drawable.ic_book_3d,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            book3dAlbumName = p.name
-                                                            book3dProjects = p.items
-                                                            showBook3d = true
-                                                        },
-                                                    )
-                                                }
-                                                GalleryMenuDivider(colors.homePalette())
-                                                if (!p.isFolder) {
-                                                    HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.home_draft_duplicate),
-                                                        icon = R.drawable.ic_copy,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            vm.duplicateProject(p)
-                                                        },
-                                                    )
-                                                }
-                                                HomeDropdownMenuItem(
-                                                    text = stringResource(R.string.gallery_action_move_to_stack),
-                                                    icon = R.drawable.ic_folder_symlink,
-                                                    onClick = {
-                                                        longPressedProject = null
-                                                        targetMoveProjects = listOf(p)
-                                                        showMoveDialog = true
-                                                    },
-                                                )
-                                                if (!p.isFolder) {
-                                                    if (currentFolder != null) {
-                                                        if (p.isFolderCover) {
-                                                            HomeDropdownMenuItem(
-                                                                text = stringResource(R.string.gallery_action_clear_cover),
-                                                                icon = R.drawable.ic_x,
-                                                                onClick = {
-                                                                    longPressedProject = null
-                                                                    vm.clearFolderCover(currentFolder)
-                                                                    Toast.makeText(context, toastCoverCleared, Toast.LENGTH_SHORT).show()
-                                                                },
-                                                            )
-                                                        } else {
-                                                            HomeDropdownMenuItem(
-                                                                text = stringResource(R.string.gallery_action_set_as_cover),
-                                                                icon = R.drawable.ic_image,
-                                                                onClick = {
-                                                                    longPressedProject = null
-                                                                    vm.setFolderCover(currentFolder, p)
-                                                                    Toast.makeText(context, String.format(toastCoverSet, p.name), Toast.LENGTH_SHORT).show()
-                                                                },
-                                                            )
-                                                        }
+                                                        vm.openProjectFromGallery(
+                                                            p = p, cardBoundsPx = cardRect, focusPx = null,
+                                                            delayCaptureFrames = 2,
+                                                        )
                                                     }
-                                                }
-                                                if (p.isFolder) {
-                                                    HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.gallery_action_set_stack_cover),
-                                                        icon = R.drawable.ic_image,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            targetCoverFolder = p
-                                                            showChooseCoverDialog = true
-                                                        },
-                                                    )
-                                                }
-                                                GalleryMenuDivider(colors.homePalette())
-                                                HomeDropdownMenuItem(
-                                                    text = stringResource(R.string.home_draft_rename),
-                                                    icon = R.drawable.ic_pencil,
-                                                    onClick = {
-                                                        longPressedProject = null
-                                                        targetRenameProject = p
-                                                        newProjectName = p.name
-                                                        showRenameDialog = true
-                                                    },
-                                                )
-                                                HomeDropdownMenuItem(
-                                                    text = stringResource(R.string.gallery_action_details),
-                                                    icon = R.drawable.ic_info_circle,
-                                                    onClick = {
-                                                        longPressedProject = null
-                                                        detailsProject = p
-                                                    },
-                                                )
-                                                GalleryMenuDivider(colors.homePalette())
-                                                HomeDropdownMenuItem(
-                                                    text = if (p.isFolder) stringResource(R.string.gallery_action_delete_stack) else stringResource(R.string.gallery_action_delete_artwork),
-                                                    icon = R.drawable.ic_trash,
-                                                    isDestructive = true,
-                                                    onClick = {
-                                                        longPressedProject = null
-                                                        projectToDelete = p
-                                                    },
-                                                )
-                                            }
+                                                },
+                                                onReplay = if (p.isFolder) null else ({ vm.goReplay(p) }),
+                                                onBook = if (!p.isFolder) null else ({
+                                                    book3dAlbumName = p.name
+                                                    book3dProjects = p.items
+                                                    showBook3d = true
+                                                }),
+                                                onDuplicate = if (p.isFolder) null else ({ vm.duplicateProject(p) }),
+                                                onMove = {
+                                                    targetMoveProjects = listOf(p)
+                                                    showMoveDialog = true
+                                                },
+                                                onCover = when {
+                                                    p.isFolder -> ({
+                                                        targetCoverFolder = p
+                                                        showChooseCoverDialog = true
+                                                    })
+                                                    currentFolder == null -> null
+                                                    p.isFolderCover -> ({
+                                                        vm.clearFolderCover(currentFolder)
+                                                        Toast.makeText(
+                                                            context, toastCoverCleared, Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    })
+                                                    else -> ({
+                                                        vm.setFolderCover(currentFolder, p)
+                                                        Toast.makeText(
+                                                            context, toastCoverSet.format(p.name), Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    })
+                                                },
+                                                onRename = {
+                                                    targetRenameProject = p
+                                                    newProjectName = p.name
+                                                    showRenameDialog = true
+                                                },
+                                                onDetails = { detailsProject = p },
+                                                onRemove = { projectToDelete = p },
+                                            )
                                         }
                                     }
                                 }
@@ -1418,7 +1302,7 @@ fun HomePage(vm: PaintViewModel) {
                 isSearchActive = isSearchActive,
                 searchQuery = vm.searchQuery,
                 isDragging = draggingProject != null,
-                isHoveringExitFolder = isHoveringExitFolder,
+                isHoveringExitFolder = dropTargets.leaving,
                 isScrolled = isGalleryScrolled,
                 hasCustomBg = hasCustomBg,
                 showMoreMenu = showMoreMenu,
@@ -1579,40 +1463,4 @@ fun HomePage(vm: PaintViewModel) {
             com.reverie.paint.ui.dialog.WorkspaceSetupDialog(vm, vm::completeWorkspaceSetup)
         }
     }
-}
-
-@Composable
-private fun HomeDropdownMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    RevoDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        modifier = modifier,
-        content = content,
-    )
-}
-
-@Composable
-private fun HomeDropdownMenuItem(
-    text: String,
-    icon: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isDestructive: Boolean = false,
-    textColor: Color? = null,
-    iconColor: Color? = null,
-) {
-    RevoDropdownMenuItem(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        leadingIcon = { PaintingMenuIcon(icon) },
-        isDestructive = isDestructive,
-        textColor = textColor,
-        iconColor = iconColor,
-    )
 }
