@@ -46,6 +46,9 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ProjectRenameError
+import com.reverie.paint.studio.home.GalleryCreateDialog
+import com.reverie.paint.studio.home.GalleryFolderError
+import com.reverie.paint.studio.home.GalleryMoveDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.reverie.paint.model.TimelapseStorage
@@ -71,88 +74,19 @@ internal fun NewFolderDialog(
     onCreate: (String) -> ProjectRenameError?,
     onDismiss: () -> Unit,
 ) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-    var error by remember(folderName) { mutableStateOf<ProjectRenameError?>(null) }
-    val submit = {
-        if (folderName.isNotBlank()) {
-            error = onCreate(folderName.trim())
-            if (error == null) {
-                onDismiss()
-                onFolderNameChange("")
+    GalleryCreateDialog(
+        colors.homePalette(), folderName, onFolderNameChange,
+        onCreate = {
+            when (onCreate(it)) {
+                null -> null
+                ProjectRenameError.ALREADY_EXISTS -> GalleryFolderError.Exists
+                ProjectRenameError.INVALID_CHARS -> GalleryFolderError.Invalid
+                else -> GalleryFolderError.Failed
             }
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
+        },
+        onDismiss = onDismiss,
         properties = DialogProperties(decorFitsSystemWindows = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(328.dp)
-                .imePadding()
-                .revoDialogSurface(
-                    containerColor = colors.panel,
-                )
-                .padding(22.dp),
-        ) {
-            Column {
-                Text(
-                    text = stringResource(R.string.home_dialog_new_folder_title),
-                    color = colors.text,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = onFolderNameChange,
-                    singleLine = true,
-                    shape = PaintCornerShape(Theme.corners.md),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    placeholder = { Text(stringResource(R.string.home_dialog_folder_name_hint), color = colors.subText) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.text,
-                        unfocusedTextColor = colors.text,
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = colors.panelHi,
-                        unfocusedContainerColor = colors.panelHi,
-                        cursorColor = colors.accent,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-                )
-                error?.let {
-                    val message = when (it) {
-                        ProjectRenameError.ALREADY_EXISTS -> R.string.home_rename_error_folder_exists
-                        ProjectRenameError.INVALID_CHARS -> R.string.gallery_invalid_album
-                        else -> R.string.gallery_create_failed
-                    }
-                    Text(stringResource(message), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    RevoTextButton(onClick = submit, primary = true, enabled = folderName.isNotBlank()) {
-                        Text(stringResource(R.string.common_create), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -262,7 +196,6 @@ internal fun MoveProjectDialog(
             ProjectAlbums(rootDir).choices(currentFolder?.filePath, targetMoveProjects)
         }
     }
-    val folderChoices = choices.orEmpty()
     val rootMessage = stringResource(R.string.home_toast_moved_to_root)
     val folderMessage = stringResource(R.string.home_toast_moved_to_folder)
     val failure = stringResource(R.string.gallery_move_failed)
@@ -271,134 +204,14 @@ internal fun MoveProjectDialog(
         Toast.makeText(context, if (moved) message else failure, Toast.LENGTH_SHORT).show()
         onMoved()
     }
-    val hasRootOption = currentFolder != null
-    val totalRows = (if (hasRootOption) 1 else 0) + folderChoices.size
-
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(328.dp)
-                .revoDialogSurface(
-                    containerColor = colors.panel,
-                )
-                .padding(22.dp),
-        ) {
-            Column {
-                Text(
-                    text = stringResource(R.string.home_dialog_move_title),
-                    color = colors.text,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(14.dp))
-                if (choices == null) {
-                    Text(stringResource(R.string.common_loading), color = colors.subText)
-                } else if (totalRows == 0) {
-                    Text(
-                        text = stringResource(R.string.home_dialog_move_empty_folders),
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 300.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        var rowIdx = 0
-                        if (hasRootOption) {
-                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = Theme.corner(14.dp), smallRadius = Theme.corners.xs)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(rowShape)
-                                    .background(colors.panelHi)
-                                    .clickable {
-                                        moveTo(rootDir, rootMessage)
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_folder_symlink),
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = stringResource(R.string.home_dialog_move_to_root),
-                                    color = colors.accent,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        folderChoices.forEach { (folderName, count) ->
-                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = Theme.corner(14.dp), smallRadius = Theme.corners.xs)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(rowShape)
-                                    .background(colors.panelHi)
-                                    .clickable {
-                                        moveTo(rootDir.resolve(folderName), folderMessage.format(folderName))
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_folder),
-                                    contentDescription = null,
-                                    tint = colors.icon,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = folderName,
-                                    color = colors.text,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(colors.panel.copy(alpha = 0.7f))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = "$count",
-                                        color = colors.subText,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        style = TextStyle(fontFeatureSettings = "tnum"),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                }
-            }
-        }
-    }
+    GalleryMoveDialog(
+        colors.homePalette(), choices, currentFolder != null,
+        onMove = { folderName ->
+            if (folderName.isEmpty()) moveTo(rootDir, rootMessage)
+            else moveTo(rootDir.resolve(folderName), folderMessage.format(folderName))
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

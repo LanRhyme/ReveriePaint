@@ -68,4 +68,6 @@
     <string name="brush_cat_stamp">印章与喷溅</string>
     <string name="brush_cat_pixel">像素画</string>
     <string name="brush_cat_eraser">橡皮擦</string>
+    <string name="brush_studio_workbench">笔刷工作台</string>
+    <string name="brush_studio_custom_brush">自定义笔刷</string>
 </resources>

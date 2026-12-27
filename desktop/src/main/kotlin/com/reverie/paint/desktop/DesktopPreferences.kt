@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.studio.home.GalleryFolders
 import com.reverie.paint.studio.home.GalleryPreferences
 import com.reverie.paint.studio.create.CanvasPresetItem
 import com.reverie.paint.studio.KritaTip
@@ -77,6 +78,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         set(files) {
             recentFiles = files.asSequence().map { it.absoluteFile.normalize() }.distinct().take(MAX_RECENT).toList()
         }
+    var workspaceSetupCompleted by mutableStateOf(false)
+    val galleryFolders = GalleryFolders()
     var gallery by mutableStateOf<List<File>>(emptyList())
         private set
     var galleryOptions = GalleryPreferences()
@@ -86,13 +89,16 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
 
     fun rememberProject(file: File) {
         val entry = file.absoluteFile.normalize()
+        if (entry !in gallery) galleryFolders.add(entry.path)
         recent = listOf(entry) + recent
         gallery = (listOf(entry) + gallery).distinct().take(MAX_GALLERY)
+        galleryFolders.retain(gallery.mapTo(mutableSetOf()) { it.path })
         directory = entry.parentFile
     }
 
     fun forgetProjects(paths: Set<String>) {
         gallery = gallery.filterNot { it.path in paths }
+        galleryFolders.retain(gallery.mapTo(mutableSetOf()) { it.path })
         recent = recent.filterNot { it.path in paths }
     }
 
@@ -122,6 +128,11 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         } catch (_: InvalidPathException) {
             null
         }
+        // Existing desktop installs already have a layout. Do not reset it on upgrade.
+        workspaceSetupCompleted = read("workspace_setup_completed_v2")?.toBooleanStrictOrNull() ?: true
+        state.promptSaveOnExit = read("prompt_save_on_exit")?.toBooleanStrictOrNull() ?: true
+        state.appLanguage = read("app_language").orEmpty()
+        state.viewport.locked = read("is_view_transform_locked")?.toBooleanStrictOrNull() ?: false
         state.applyStyle(values.restoreLayoutStyle())
         state.wheelShape = read("wheel_shape")?.takeIf { it in setOf("SQUARE", "TRIANGLE", "CIRCLE") } ?: "SQUARE"
         state.colorModel = read("color_model")?.takeIf {
@@ -141,6 +152,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             state.palettes.users, read("palette_id"),
             read("recent_colors").orEmpty().split(',').take(16),
         )
+        state.palettes.showDefaultRecent = read("recent_defaults")?.toBooleanStrictOrNull()
+            ?: (read("recent_colors") == null)
         state.fadeToTransparent = read("gradient_fade")?.toBooleanStrictOrNull() ?: false
         state.flipbook.display = FrameDisplay(
             pin = read("frames_background")?.toBooleanStrictOrNull() ?: false,
@@ -224,14 +237,20 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         directory = path("directory")
         recent = (0 until MAX_RECENT).mapNotNull { path("recent_$it") ?: path("recent.$it") }
         gallery = ((0 until MAX_GALLERY).mapNotNull { path("gallery_$it") } + recent).distinct().take(MAX_GALLERY)
+        values.restoreGalleryFolders(galleryFolders, gallery)
     }
 
     @Throws(IOException::class)
     fun save(state: StudioState) {
         val values = Properties().apply {
             setProperty("version", "1")
+            setProperty("workspace_setup_completed_v2", workspaceSetupCompleted.toString())
+            setProperty("prompt_save_on_exit", state.promptSaveOnExit.toString())
+            setProperty("app_language", state.appLanguage)
+            storeGalleryFolders(galleryFolders, gallery)
             storeGuides(state.guides)
             storeGradient(state.gradient)
+            setProperty("is_view_transform_locked", state.viewport.locked.toString())
             storeLayoutStyle(state.style)
             setProperty("color_panel_tab", state.colorTab.name)
             setProperty("wheel_shape", state.wheelShape)
@@ -255,6 +274,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             gallery.forEachIndexed { i, entry -> setProperty("gallery_$i", entry.path) }
             setProperty("tool", state.tool.name)
             setProperty("shortcuts", state.shortcuts.encode())
+            setProperty("recent_defaults", state.palettes.showDefaultRecent.toString())
             setProperty("recent_colors", state.palettes.recent.joinToString(","))
             setProperty("gradient_fade", state.fadeToTransparent.toString())
             setProperty("frames_background", state.flipbook.pin.toString())

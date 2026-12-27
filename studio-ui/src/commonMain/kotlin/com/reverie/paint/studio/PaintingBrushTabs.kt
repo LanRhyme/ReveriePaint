@@ -71,10 +71,17 @@ fun <T : Any> PaintingBrushTabs(
             tabs.forEach { Tab(it) }
         }
     } else {
-        val list = rememberLazyListState()
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = tabs.indexOf(current).coerceAtLeast(0))
         LaunchedEffect(current, tabs) {
             val index = tabs.indexOf(current)
-            if (index >= 0) list.scrollToItem(index)
+            if (index < 0) return@LaunchedEffect
+            val layout = list.layoutInfo
+            val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+            if (item == null || item.offset < layout.viewportStartOffset ||
+                item.offset + item.size > layout.viewportEndOffset
+            ) {
+                list.requestScrollToItem(index)
+            }
         }
         LazyRow(
             Modifier.fillMaxWidth().background(colors.panel), state = list,

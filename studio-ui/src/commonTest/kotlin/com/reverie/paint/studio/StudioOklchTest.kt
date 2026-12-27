@@ -8,7 +8,7 @@ import kotlin.test.*
 
 class StudioOklchTest {
     @Test fun sliderCoordinatesSurviveClippingWhileTheBrushUsesSrgb() {
-        val state = StudioState().apply { opacity = .35f }
+        val state = StudioState().apply { color = Color(0xFF344D80); opacity = .35f }
         val editor = OklchEditor(state)
         val initial = state.color
         val requested = OklchColor(.5f, .35f, 140f)

@@ -133,6 +133,50 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun guideWaitsForHomeAndAppliesTheSelectionOnlyOnce() {
+        assertFalse(controller.setupRequired)
+        event { controller.execute(Command.Home) }
+        waitForIo()
+        assertTrue(controller.setupRequired)
+        event {
+            controller.completeSetup(false, 1.1f, 1.2f, state.style)
+            controller.completeSetup(true, 1f, 1f, state.style)
+        }
+        assertFalse(controller.setupRequired)
+        assertEquals(1, controller.tab)
+        assertEquals(2, state.homeEntry)
+        assertEquals(1.1f, state.appearance.uiScale)
+        assertEquals(1.2f, state.appearance.fontScale)
+    }
+
+    @Test
+    fun returningWithoutAPromptSavesBeforeLeavingAndKeepsTheDocumentOnFailure() {
+        val file = File(directory, "prompt.ora")
+        event { session.save(file) }
+        waitForIo()
+        assertNull(session.error)
+        event {
+            state.promptSaveOnExit = false
+            session.command(Command.AddLayer)
+            controller.execute(Command.Home)
+        }
+        waitForIo()
+        assertNull(controller.modal)
+        assertFalse(controller.painting)
+        event { session.open(file) }
+        waitForIo()
+        assertEquals(2, state.document.layers.size)
+        file.writeText("externally changed")
+        edit { command(Command.AddLayer) }
+        event { controller.execute(Command.Home) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertTrue(controller.painting)
+        assertTrue(state.document.modified)
+        assertEquals("externally changed", file.readText())
+    }
+
+    @Test
     fun settingsOpenedFromACanvasKeepTheDocumentAndTheUndoHistory() {
         edit { command(Command.AddLayer) }
         val doc = state.document

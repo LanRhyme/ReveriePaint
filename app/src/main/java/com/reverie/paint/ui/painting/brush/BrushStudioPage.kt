@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.PaintingBrushEditorLayout
+import com.reverie.paint.studio.PaintingBrushHeading
 import com.reverie.paint.studio.StudioTab
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -22,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -31,7 +31,6 @@ import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDropdownMenu
@@ -166,7 +165,6 @@ fun BrushStudioPage(
 
     val colors = RevoTheme.colors
     val pageBg = colors.bg
-    val panelBg = colors.panel
     val cardBg = colors.panelHi
     val borderCol = colors.text.copy(alpha = 0.08f)
     val textMain = colors.text
@@ -181,49 +179,12 @@ fun BrushStudioPage(
         BoxWithConstraints(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
             val isWideScreen = maxWidth >= 600.dp
             Column(modifier = Modifier.fillMaxSize()) {
-                // ---- Top Header Bar ----
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .background(panelBg)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                PaintingBrushHeading(
+                    title = stringResource(R.string.brush_studio_workbench),
+                    name = preset?.name ?: stringResource(R.string.brush_studio_custom_brush),
+                    back = stringResource(R.string.brush_studio_back_canvas),
+                    onBack = handleClose,
                 ) {
-                    PaintingIconButton(
-                        R.drawable.ic_arrow_left,
-                        stringResource(R.string.brush_studio_back_canvas),
-                        handleClose,
-                        size = 34.dp,
-                        tint = textMain,
-                    )
-
-                    Text(
-                        stringResource(R.string.brush_studio_workbench),
-                        color = textMain,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-
-                    Spacer(Modifier.width(8.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .clip(PaintCornerShape(RevoTheme.corners.sm))
-                            .background(colors.panelHi)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            preset?.name ?: stringResource(R.string.brush_studio_custom_brush),
-                            color = textSub,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
                     // 还原修改动作
                     val hasChanges = vm.hasBrushStudioChanges()
                     PaintingIconButton(
@@ -342,8 +303,6 @@ fun BrushStudioPage(
                     }
                 }
             }
-
-            Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
 
                 // 折叠状态下的快速呼出栏
                 @Composable

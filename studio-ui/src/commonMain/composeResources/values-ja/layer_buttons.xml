@@ -1,0 +1,4 @@
+<resources>
+    <string name="layer_default_paint_layer_base">ペイントレイヤー</string>
+    <string name="layer_more_types">その他のレイヤー</string>
+</resources>

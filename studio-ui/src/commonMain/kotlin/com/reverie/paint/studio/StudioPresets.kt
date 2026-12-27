@@ -51,8 +51,9 @@ internal fun StudioPresetBrowser(state: StudioState, edit: () -> Unit) {
         BrushGroupIds.RECENT -> library.recent.filter { it in library.names }
         else -> grouped[category].orEmpty()
     }
-    val scroll = rememberLazyListState()
-    LaunchedEffect(category) { scroll.scrollToItem((entries.indexOf(active) - 1).coerceAtLeast(0)) }
+    val scroll = key(category) {
+        rememberLazyListState(initialFirstVisibleItemIndex = (entries.indexOf(active) - 1).coerceAtLeast(0))
+    }
     Row(Modifier.fillMaxSize()) {
         val groups = BrushGroupIds.PINNED + BrushGroupIds.CATEGORIES.filter { it in grouped }
         LazyColumn(
@@ -65,31 +66,34 @@ internal fun StudioPresetBrowser(state: StudioState, edit: () -> Unit) {
                 )
             }
         }
-        LazyColumn(
-            Modifier.weight(1f).fillMaxHeight(), state = scroll, verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-        ) {
-            item {
-                RevoTextButton(edit, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(Res.string.preset_edit))
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            PaintingBrushLibraryHeader {
+                PaintingBrushCategoryHeading(brushGroupLabel(category)) {
+                    RevoTextButton(edit) { Text(stringResource(Res.string.preset_edit)) }
                 }
             }
-            items(entries, key = { it }) { filename ->
-                val star = filename in library.favorites
-                PaintingPresetRow(
-                    name = filename.substringBeforeLast('.').replace('_', ' '),
-                    isSelected = active == filename,
-                    isFav = star,
-                    thumbnail = {
-                        produceState<ImageBitmap?>(null, filename) { value = library.thumbnail(filename) }.value
-                    },
-                    onClick = {
-                        if (filename == active) edit() else if (!state.busy) library.select(filename)
-                    },
-                    onToggleFav = {
-                        library.favorites = if (star) library.favorites - filename else library.favorites + filename
-                    },
-                )
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f), state = scroll,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+            ) {
+                items(entries, key = { it }) { filename ->
+                    val star = filename in library.favorites
+                    PaintingPresetRow(
+                        name = filename.substringBeforeLast('.').replace('_', ' '),
+                        isSelected = active == filename,
+                        isFav = star,
+                        thumbnail = {
+                            produceState<ImageBitmap?>(null, filename) { value = library.thumbnail(filename) }.value
+                        },
+                        onClick = {
+                            if (filename == active) edit() else if (!state.busy) library.select(filename)
+                        },
+                        onToggleFav = {
+                            library.favorites = if (star) library.favorites - filename else library.favorites + filename
+                        },
+                    )
+                }
             }
         }
     }

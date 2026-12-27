@@ -39,4 +39,29 @@
     <plurals name="gallery_stroke_count">
         <item quantity="other">%1$d 笔</item>
     </plurals>
+    <string name="common_cancel">算啦</string>
+    <string name="common_copy">变个分身</string>
+    <string name="common_create">揉一个</string>
+    <string name="common_delete">一爪拍飞</string>
+    <string name="common_loading">正在努力搬运中喵… ( =ω= )</string>
+    <string name="common_move">挪一挪</string>
+    <string name="common_share">拿去看</string>
+    <string name="gallery_badge_stack">画集</string>
+    <string name="gallery_drag_drop_to_stack">松爪就归进画集</string>
+    <string name="gallery_drag_exit_hint">拖到这里移出画集</string>
+    <string name="gallery_drag_move_out">松爪叼出画集</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="other">%1$d 个作品</item>
+    </plurals>
+    <string name="home_dialog_folder_name_hint">画集名称</string>
+    <string name="home_dialog_move_empty_folders">还没有画集，先去右上角菜单揉一个喵 (ฅ^ω^*ฅ)</string>
+    <string name="home_dialog_move_title">把作品挪进画集</string>
+    <string name="home_dialog_move_to_root">挪到画廊最外层</string>
+    <string name="home_dialog_new_folder_title">揉个画集</string>
+    <string name="home_rename_error_folder_exists">已经有同名画集了，换个名字吧喵</string>
+    <string name="gallery_remove_stack_desc">从画廊移除选中的画集和里面的所有记录吗？原始文件还会留在设备上喵</string>
+    <string name="gallery_create_failed">无法创建画集喵</string>
+    <string name="gallery_invalid_album">请换个画集名称，名称不能包含路径分隔符或以点开头喵</string>
+    <string name="gallery_new_stack_default">还没起名的画集</string>
+    <string name="gallery_new_stack_default_indexed">还没起名的画集 %1$d</string>
 </resources>

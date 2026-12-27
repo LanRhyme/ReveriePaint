@@ -652,7 +652,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                 inspector = {
                     PaperCanvasPreview(
                         widthVal, heightVal, maxLayers, onOrientationChange, useInfiniteCanvas,
-                        getAspectRatioLabel(widthVal, heightVal, context),
+                        canvasRatioLabel(widthVal, heightVal),
                     )
                     CanvasDimensionsCard(
                         unit = selectedUnit.unit,

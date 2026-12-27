@@ -99,59 +99,6 @@ fun getDeviceScreenResolution(context: Context): Pair<Int, Int> {
 }
 
 /**
- * Returns human-readable aspect ratio label.
- */
-fun getAspectRatioLabel(w: Int, h: Int, context: Context? = null): String {
-    if (w <= 0 || h <= 0) return ""
-    // Specific standard paper / comic dimensions
-    if ((w == 2150 && h == 3035) || (w == 3035 && h == 2150)) {
-        return if (w <= h) context?.getString(R.string.create_ratio_b5_comic) ?: "B5 Comic" else context?.getString(R.string.create_ratio_b5_landscape) ?: "B5 Landscape"
-    }
-    if ((w == 2480 && h == 3508) || (w == 3508 && h == 2480)) {
-        return if (w <= h) context?.getString(R.string.create_ratio_a4_paper) ?: "A4 Paper" else context?.getString(R.string.create_ratio_a4_landscape) ?: "A4 Landscape"
-    }
-    if ((w == 2550 && h == 3300) || (w == 3300 && h == 2550)) {
-        return if (w <= h) context?.getString(R.string.create_ratio_us_letter) ?: "US Letter" else context?.getString(R.string.create_ratio_us_letter_landscape) ?: "US Letter Landscape"
-    }
-    if ((w == 2550 && h == 4200) || (w == 4200 && h == 2550)) {
-        return if (w <= h) context?.getString(R.string.create_ratio_us_legal) ?: "US Legal" else context?.getString(R.string.create_ratio_us_legal_landscape) ?: "US Legal Landscape"
-    }
-    if ((w == 3300 && h == 5100) || (w == 5100 && h == 3300)) {
-        return if (w <= h) context?.getString(R.string.create_ratio_us_tabloid) ?: "US Tabloid" else context?.getString(R.string.create_ratio_us_tabloid_landscape) ?: "US Tabloid Landscape"
-    }
-    if ((w == 2175 && h == 3150) || (w == 3150 && h == 2175)) {
-        return if (w <= h) context?.getString(R.string.create_ratio_us_executive) ?: "US Executive" else context?.getString(R.string.create_ratio_us_executive_landscape) ?: "US Executive Landscape"
-    }
-    val ratio = w.toFloat() / h.toFloat()
-    return when {
-        abs(ratio - 1.0f) < 0.01f -> context?.getString(R.string.create_ratio_square) ?: "1:1 Square"
-        abs(ratio - 16f / 9f) < 0.02f -> context?.getString(R.string.create_ratio_widescreen) ?: "16:9 Widescreen"
-        abs(ratio - 9f / 16f) < 0.02f -> context?.getString(R.string.create_ratio_portrait_9_16) ?: "9:16 Portrait"
-        abs(ratio - 4f / 3f) < 0.02f -> context?.getString(R.string.create_ratio_standard_4_3) ?: "4:3 Standard"
-        abs(ratio - 3f / 4f) < 0.02f -> context?.getString(R.string.create_ratio_portrait_3_4) ?: "3:4 Portrait"
-        abs(ratio - 1080f / 2400f) < 0.02f -> context?.getString(R.string.create_ratio_wallpaper_20_9) ?: "20:9 Wallpaper"
-        abs(ratio - 1080f / 4000f) < 0.02f -> context?.getString(R.string.create_ratio_webtoon) ?: "Webtoon Strip"
-        else -> {
-            val gcdVal = gcd(w, h)
-            val rw = w / gcdVal
-            val rh = h / gcdVal
-            if (rw in 1..20 && rh in 1..20) "$rw:$rh" else if (w >= h) context?.getString(R.string.create_ratio_landscape) ?: "Landscape Canvas" else context?.getString(R.string.create_ratio_portrait) ?: "Portrait Canvas"
-        }
-    }
-}
-
-private fun gcd(a: Int, b: Int): Int {
-    var x = a
-    var y = b
-    while (y != 0) {
-        val t = y
-        y = x % y
-        x = t
-    }
-    return x
-}
-
-/**
  * SharedPreferences JSON storage for custom presets.
  */
 object CustomPresetManager {

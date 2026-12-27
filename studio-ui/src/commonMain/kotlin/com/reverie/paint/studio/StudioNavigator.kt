@@ -127,7 +127,7 @@ private fun ReferenceViewport.update(
     val view = viewport.view
     updateMain(
         viewport.width, viewport.height, docWidth, docHeight, viewport.scale, view.rotation,
-        view.panX, view.panY, viewport.mirrored, false,
+        view.panX, view.panY, viewport.mirrored, viewport.flippedY,
     )
     project(center.x, center.y, docWidth * fit, docHeight * fit, 0f)
     return true
@@ -149,7 +149,7 @@ private fun Modifier.navigatorInput(viewport: StudioViewport, width: Int, height
                 if (event.type != PointerEventType.Press && event.type != PointerEventType.Scroll) continue
                 val down = event.changes.firstOrNull() ?: continue
                 val at = down.position
-                if (down.isConsumed || !at.isFinite) continue
+                if (viewport.locked || down.isConsumed || !at.isFinite) continue
                 val area = size
                 val fit = CanvasFit.scale(area.width, area.height, width, height, false) ?: continue
                 val center = Offset(area.width / 2f, area.height / 2f)
@@ -175,10 +175,12 @@ private fun Modifier.navigatorInput(viewport: StudioViewport, width: Int, height
                 down.consume()
                 val original = viewport.view
                 val mirrored = viewport.mirrored
+                val flippedY = viewport.flippedY
                 val main = IntSize(viewport.width, viewport.height)
                 if (!grabbed) viewport.centerOn(frame)
                 var last = viewport.view
-                fun sameView() = last == viewport.view && mirrored == viewport.mirrored &&
+                fun sameView() = !viewport.locked && last == viewport.view &&
+                    mirrored == viewport.mirrored && flippedY == viewport.flippedY &&
                     main.width == viewport.width && main.height == viewport.height
                 val slop = if (down.type == PointerType.Mouse) 2.dp.toPx() else viewConfiguration.touchSlop
                 var moved = false

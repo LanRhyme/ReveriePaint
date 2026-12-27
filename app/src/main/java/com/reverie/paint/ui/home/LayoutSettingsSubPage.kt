@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.home
 
 import com.reverie.paint.studio.home.WorkspacePreferences
+import com.reverie.paint.studio.home.CanvasDisplay
+import com.reverie.paint.studio.home.CanvasGridSettings
 import com.reverie.paint.studio.home.InterfaceScaleSettings
 import com.reverie.paint.studio.home.HandednessSetting
 import androidx.annotation.StringRes
@@ -13,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Opacity
@@ -39,7 +39,6 @@ import com.reverie.paint.ui.painting.FloatingLayoutConfigDialog
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingSlider
-import top.reverienook.revo.ui.RevoSettingSwitch
 
 @Composable
 internal fun LayoutSettingsSubPage(
@@ -87,50 +86,11 @@ internal fun LayoutSettingsSubPage(
 
 @Composable
 private fun CanvasDisplaySettings(vm: PaintViewModel) {
-    val grid = vm.canvasGridEnabled
-    SettingGroup {
-        PaintSettingCard(R.string.settings_fit_canvas_to_edges, first = true) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.FitScreen, null) },
-                summary = stringResource(R.string.settings_fit_canvas_to_edges_desc),
-                checked = vm.fitCanvasToEdges,
-                onCheckedChange = vm::updateFitCanvasToEdges,
-            )
-        }
-        PaintSettingCard(R.string.theme_canvas_grid_title, last = !grid) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.Rounded.GridOn, null) },
-                summary = stringResource(R.string.theme_canvas_grid_desc),
-                checked = grid,
-                onCheckedChange = vm::updateCanvasGridEnabled,
-            )
-        }
-        PaintSettingDetails(grid) {
-            PaintSettingCard(R.string.theme_canvas_grid_opacity) { title ->
-                PercentSettingSlider(
-                    title = title,
-                    icon = Icons.Rounded.Opacity,
-                    summary = R.string.theme_canvas_grid_opacity_desc,
-                    value = vm.canvasGridOpacity,
-                    valueRange = 0.05f..0.60f,
-                    onValueChange = vm::updateCanvasGridOpacity,
-                )
-            }
-            PaintSettingCard(R.string.theme_canvas_grid_size, last = true) { title ->
-                RevoSettingSlider(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.AspectRatio, null) },
-                    summary = stringResource(R.string.theme_canvas_grid_size_desc),
-                    value = vm.canvasGridSizeDp.toFloat(),
-                    valueText = stringResource(R.string.theme_value_dp, vm.canvasGridSizeDp),
-                    valueRange = 12f..48f,
-                    onValueChange = { vm.updateCanvasGridSizeDp(it.roundToInt()) },
-                )
-            }
-        }
-    }
+    CanvasGridSettings(
+        CanvasDisplay(vm.fitCanvasToEdges, vm.canvasGridEnabled, vm.canvasGridOpacity, vm.canvasGridSizeDp),
+        vm::updateFitCanvasToEdges, vm::updateCanvasGridEnabled, vm::updateCanvasGridOpacity,
+        vm::updateCanvasGridSizeDp,
+    )
 }
 
 @Composable

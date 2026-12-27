@@ -29,7 +29,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalFocusManager
 import org.jetbrains.compose.resources.stringResource
 import com.reverie.paint.studio.resources.*
 import androidx.compose.ui.unit.dp
@@ -111,31 +110,33 @@ internal fun Modifier.clearFocusOnTap(focusManager: FocusManager): Modifier =
         }
     }
 
+/** Keep Enter/IME submission and the visible list on the same ranked results. */
+internal class SettingsLookup(private val rows: List<SettingsSearchRow>) {
+    private val forms = rows.map { row ->
+        val raw = "${row.title} ${row.summary} ${row.section} ${row.pageTitle}".lowercase()
+        listOf(raw) + pinyinForms(raw)
+    }
+
+    fun matches(query: String): List<SettingsSearchRow> {
+        val normalized = query.trim().lowercase()
+        if (normalized.isEmpty()) return emptyList()
+        val tokens = normalized.split(' ').filter { it.isNotEmpty() }
+        val found = rows.filterIndexed { index, _ ->
+            forms[index].any { form -> tokens.all { it in form } }
+        }
+        return found.sortedBy { if (it.title.equals(normalized, ignoreCase = true)) 0 else 1 }
+    }
+}
+
 @Composable
 internal fun SettingsSearchResults(
     query: String,
-    rows: List<SettingsSearchRow>,
+    matches: List<SettingsSearchRow>,
     onPick: (SettingsSearchRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
     val motion = RevoTheme.motion
-    val focusManager = LocalFocusManager.current
-    val tokens = query.trim().lowercase().split(' ').filter { it.isNotEmpty() }
-    val haystacks = remember(rows) {
-        rows.map { row ->
-            val raw = "${row.title} ${row.summary} ${row.section} ${row.pageTitle}".lowercase()
-            listOf(raw) + pinyinForms(raw)
-        }
-    }
-    val matches = if (tokens.isEmpty()) {
-        emptyList()
-    } else {
-        rows.indices
-            .filter { index -> haystacks[index].any { haystack -> tokens.all { haystack.contains(it) } } }
-            .map { rows[it] }
-    }
-
     // 每次查询变化重播一次逐项入场
     var generation by remember { mutableIntStateOf(0) }
     LaunchedEffect(query) { generation++ }
@@ -172,10 +173,7 @@ internal fun SettingsSearchResults(
                             title = row.title,
                             summary = row.summary.ifBlank { row.section },
                             badge = row.pageTitle,
-                            onClick = {
-                                focusManager.clearFocus()
-                                onPick(row)
-                            },
+                            onClick = { onPick(row) },
                         )
                     }
                 }

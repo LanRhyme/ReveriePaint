@@ -68,6 +68,9 @@ internal fun DesktopHome(controller: DesktopController) {
     val create = { controller.execute(Command.New) }
     val now = remember { System.currentTimeMillis() }
     val selection = if (controller.tab == 0 && state.homeEntry == 2) 1 else controller.tab
+    LaunchedEffect(selection) {
+        if (selection != 1) prefs.galleryFolders.enter("")
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg)) {
         HomeTabs(selection) { tab ->
             when (tab) {
@@ -83,7 +86,8 @@ internal fun DesktopHome(controller: DesktopController) {
                 )
                 1 -> HomeGallery(
                     artworks, thumbnail, open, create, onImport = { controller.execute(Command.Open) },
-                    onRefresh = { generation++ }, onForget = prefs::forgetProjects, preferences = prefs.galleryOptions,
+                    onRefresh = { generation++ }, onForget = prefs::forgetProjects,
+                    preferences = prefs.galleryOptions, folders = prefs.galleryFolders,
                     onRecovery = { controller.recoveryCopies() },
                     onOverlayChange = { overlay = it }, registerBack = { controller.galleryBack = it },
                 )

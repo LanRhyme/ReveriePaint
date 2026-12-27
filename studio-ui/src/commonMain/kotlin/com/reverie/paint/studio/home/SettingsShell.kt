@@ -226,27 +226,30 @@ private fun SettingsMainPage(
                 modifier = Modifier.padding(bottom = 12.dp),
             )
 
+            val focusManager = LocalFocusManager.current
+            val rows = if (query.isBlank()) emptyList() else searchRows()
+            val lookup = remember(rows) { SettingsLookup(rows) }
+            val matches = remember(query, lookup) { lookup.matches(query) }
+            fun pick(row: SettingsSearchRow) {
+                focusManager.clearFocus()
+                selection.request(row.page, row.title, row.section)
+                onNavigate(row.page)
+            }
             RevoSearchBar(
                 query = query, onQueryChange = onQueryChange,
+                onSearch = { matches.firstOrNull()?.let(::pick) },
                 placeholder = stringResource(Res.string.settings_search_hint),
                 clearDescription = stringResource(Res.string.settings_search_clear),
                 modifier = Modifier.padding(bottom = 12.dp).then(inputGuard()),
             )
-            Column(modifier = Modifier.clearFocusOnTap(LocalFocusManager.current)) {
+            Column(modifier = Modifier.clearFocusOnTap(focusManager)) {
                 AnimatedVisibility(
                     visible = query.isNotBlank(),
                     enter = motion.expandEnter(),
                     exit = motion.collapseExit(),
                 ) {
                     Column {
-                        SettingsSearchResults(
-                            query = query,
-                            rows = searchRows(),
-                            onPick = { row ->
-                                selection.request(row.page, row.title, row.section)
-                                onNavigate(row.page)
-                            },
-                        )
+                        SettingsSearchResults(query, matches, ::pick)
                         Spacer(Modifier.height(100.dp))
                     }
                 }

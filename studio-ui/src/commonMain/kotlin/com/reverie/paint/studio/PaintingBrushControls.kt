@@ -88,6 +88,22 @@ fun StudioInnerDivider() {
 }
 
 @Composable
+fun PaintingBrushGeometry(
+    angle: Float,
+    ratio: Float,
+    tipShape: Int,
+    onAngleChange: (Float) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    StudioGroupCard(stringResource(Res.string.brush_studio_geo_title)) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+            StudioAngleDial(angle, ratio, onAngleChange, Modifier.size(104.dp), tipShape)
+        }
+        content()
+    }
+}
+
+@Composable
 fun StudioAngleDial(
     angle: Float,
     ratio: Float,

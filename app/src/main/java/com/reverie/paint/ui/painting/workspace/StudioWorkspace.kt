@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.ui.painting.workspace
 
+import com.reverie.paint.studio.PaintingRailContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -116,21 +117,9 @@ internal fun StudioWorkspace(
                 val shell = Modifier.studioAt(frame, box, z).followDrag(frame, node, win, box)
                     .clipToBounds().background(colors.panel).panelInput(vm, win)
                 val flow = geometry.rails.flow(node, box)
-                if (flow.vertical) {
-                    Column(shell, horizontalAlignment = Alignment.CenterHorizontally) {
-                        StudioGrip(vm, drag, node, box, files, Modifier.fillMaxWidth().height(25.dp))
-                        Box(Modifier.weight(1f).width((36 * flow.lanes).dp)) {
-                            content(node.item, true, flow.lanes)
-                        }
-                    }
-                } else {
-                    Row(shell, verticalAlignment = Alignment.CenterVertically) {
-                        StudioGrip(vm, drag, node, box, files, Modifier.fillMaxHeight().width(25.dp))
-                        Box(Modifier.weight(1f).height((36 * flow.lanes).dp)) {
-                            content(node.item, false, flow.lanes)
-                        }
-                    }
-                }
+                PaintingRailContainer(
+                    shell, flow, grip = { StudioGrip(vm, drag, node, box, files, it) },
+                ) { content(node.item, flow.vertical, flow.lanes) }
             }
             is Tabs -> if (node.isBrushStrip && minOf(box.w, box.h) < BRUSH_GRID_MIN) {
                 key("brushStrip") {

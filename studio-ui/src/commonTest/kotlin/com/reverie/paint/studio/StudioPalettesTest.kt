@@ -2,10 +2,27 @@
 package com.reverie.paint.studio
 
 import androidx.compose.ui.graphics.Color
+import com.reverie.paint.model.PaintingColorDefaults
 import kotlin.test.*
 
 class StudioPalettesTest {
     private val library = StudioPalettes()
+
+    @Test fun defaultHistoryCanBeClearedWithoutReseedingAfterRestore() {
+        assertEquals(PaintingColorDefaults.recent, library.quickRecent)
+        library.addRecent(Color.Red)
+        assertEquals("#FF0000", library.quickRecent.first())
+        assertEquals(16, library.quickRecent.size)
+        library.clearRecent()
+        assertFalse(library.showDefaultRecent)
+        assertTrue(library.quickRecent.isEmpty())
+        val restored = StudioPalettes()
+        restored.restore(library.users, library.selectedId, library.recent)
+        restored.showDefaultRecent = library.showDefaultRecent
+        assertTrue(restored.quickRecent.isEmpty())
+        restored.addRecent(Color.Blue)
+        assertEquals(listOf("#0000FF"), restored.quickRecent)
+    }
 
     @Test fun defaultSwatchesStayReadOnlyAndCanSeedAnIndependentEditableCopy() {
         val original = palette.map(Color::paletteHex)

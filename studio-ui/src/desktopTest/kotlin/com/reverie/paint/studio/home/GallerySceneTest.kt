@@ -14,6 +14,7 @@ import kotlin.test.*
 class GallerySceneTest {
     @Test
     fun galleryDispatchesCreateImportAndOpenAndExitsSelectionWithoutForgettingFiles() {
+        val folders = GalleryFolders()
         var artworks by mutableStateOf(emptyList<HomeArtwork>())
         var result = ""
         var back: (() -> Unit)? = null
@@ -29,6 +30,7 @@ class GallerySceneTest {
             search = stringResource(Res.string.common_search)
             HomeGallery(
                 artworks, { null }, { result = it.key }, { result = "create" }, { result = "import" },
+                folders = folders,
                 onForget = { fail("Selection mode must not remove an artwork without confirmation") },
                 onOverlayChange = { overlay = it }, registerBack = { back = it },
             )
@@ -75,6 +77,19 @@ class GallerySceneTest {
             assertNotNull(back).invoke()
             render()
             assertFalse(overlay)
+            assertNull(folders.create("Collection"))
+            assertTrue(folders.move(setOf("work"), "Collection"))
+            render()
+            click("Collection")
+            assertEquals("Collection", folders.current)
+            click("Artwork")
+            assertEquals("work", result)
+            assertNotNull(back).invoke()
+            render()
+            assertEquals("", folders.current)
+            click("Collection")
+            click("Collection")
+            assertEquals("", folders.current)
         } finally {
             scene.close()
         }

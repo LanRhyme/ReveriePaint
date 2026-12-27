@@ -21,7 +21,7 @@
     <string name="settings_group_creation_copyright">创作与版权</string>
     <string name="settings_group_sync">同步与备份</string>
     <string name="settings_group_tools">偏好与硬件</string>
-    <string name="settings_home_summary">启动页面与自动保存历史</string>
+    <string name="settings_home_summary">应用语言、启动页面、退出提示与自动保存</string>
     <string name="settings_input_summary">模拟压感与压感平滑</string>
     <string name="settings_layout">界面与布局</string>
     <string name="settings_layout_sub">画布网格、面板透明度与缩放、停靠或悬浮工作区</string>
@@ -113,4 +113,26 @@
     <string name="settings_sponsors_sub">在爱发电支持作者与后续开发维护</string>
     <string name="settings_website">项目官网</string>
     <string name="settings_website_sub">访问 ReveriePaint 官方主页</string>
+    <string name="settings_language">应用语言</string>
+    <string name="settings_language_sub">选择应用内语言或跟随系统</string>
+    <string name="settings_lang_follow_system">跟随系统</string>
+    <string name="settings_lang_zh_cn">简体中文</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_ja">日本語</string>
+    <string name="settings_lang_zh_tw">繁體中文 (台灣)</string>
+    <string name="settings_lang_cat">猫猫语</string>
+    <string name="settings_prompt_save_exit">退出时提示保存</string>
+    <string name="settings_prompt_save_exit_sub">若当前画布有未保存的修改，退出到主页时提示保存</string>
+    <string name="settings_prompt_save_desktop_sub">画布有改动时，返回主页前询问是否保存。关闭后会先保存再返回</string>
+    <string name="settings_auto_save_info_title">自动保存机制说明</string>
+    <string name="settings_auto_save_info_desc">自动保存将在后台静默执行，仅在画布产生修改时触发，且绝不会打断您当前的笔画绘制</string>
+    <string name="setting_speed_simulated_pressure_title">速度模拟压感</string>
+    <string name="setting_speed_simulated_pressure_desc">适用于指绘与无压感笔，根据运笔快慢动态模拟下笔压力</string>
+    <string name="setting_speed_pressure_influence_title">速度影响程度</string>
+    <string name="setting_speed_pressure_influence_desc">调节运笔速度对笔画粗细压感的强弱影响</string>
+    <string name="stylus_pressure_smoothing_title">压感平滑</string>
+    <string name="stylus_pressure_smoothing_desc">对曲线映射后的压感作时域平滑，抑制快速压感变化引起的笔刷粗细突变（独立于笔画防抖生效）</string>
+    <string name="stylus_curve_mapping">压力曲线映射</string>
+    <string name="stylus_curve_mapping_desc">手感偏硬时可选用「轻压灵敏」预设或微调控制点</string>
+    <string name="stylus_curve_title">全局压力曲线</string>
 </resources>

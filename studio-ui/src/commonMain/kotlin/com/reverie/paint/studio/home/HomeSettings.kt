@@ -17,7 +17,6 @@ import com.reverie.paint.studio.home.SettingsSubPage.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
-import kotlin.math.roundToInt
 
 private val availablePages = setOf(GENERAL, THEME, LAYOUT, STYLUS, ABOUT)
 
@@ -34,7 +33,8 @@ fun HomeSettings(
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
-        var current by remember { mutableStateOf(if (wide) GENERAL else MAIN) }
+        var current by remember { mutableStateOf(if (wide || state.reopenGeneralSettings) GENERAL else MAIN) }
+        LaunchedEffect(state) { state.reopenGeneralSettings = false }
         val selection = remember { SettingsSelection() }
         val smallScreen = maxWidth < 600.dp
         val page = if (wide && current == MAIN) GENERAL else current
@@ -55,10 +55,10 @@ fun HomeSettings(
             val (title, summary) = desktopPage(target)
             SettingsDetailPage(stringResource(title), stringResource(summary), back, false, goBack) {
                 when (target) {
-                    GENERAL, MAIN -> GeneralPreferences(state, selection, onRecovery)
+                    GENERAL, MAIN -> GeneralPreferences(state, onRecovery)
                     THEME -> AppearancePreferences(state, selection)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
-                    STYLUS -> InputPreferences(state, selection)
+                    STYLUS -> InputPreferences(state)
                     ABOUT -> {
                         SettingsAbout(
                             subtitle = stringResource(
@@ -93,15 +93,20 @@ private fun desktopSearchRows(state: StudioState, recovery: Boolean): List<Setti
     val rows = mutableListOf<SettingsSearchRow>()
 
     @Composable
-    fun add(page: SettingsSubPage, title: StringResource, hint: StringResource? = null) {
+    fun add(
+        page: SettingsSubPage, title: StringResource, hint: StringResource? = null,
+        section: StringResource? = null,
+    ) {
         val (label, summary) = desktopPage(page)
         rows += SettingsSearchRow(
             page, stringResource(title), hint?.let { stringResource(it) }.orEmpty(),
-            stringResource(summary), stringResource(label),
+            stringResource(section ?: summary), stringResource(label),
         )
     }
 
+    if (state.changeLanguage != null) add(GENERAL, Res.string.settings_language, Res.string.settings_language_sub)
     add(GENERAL, Res.string.layout_home_default_tab_title, Res.string.layout_home_default_tab_desc)
+    add(GENERAL, Res.string.settings_prompt_save_exit, Res.string.settings_prompt_save_desktop_sub)
     if (recovery) {
         add(GENERAL, Res.string.settings_auto_save_enable, Res.string.settings_auto_save_enable_sub)
         if (state.autoSaveEnabled) {
@@ -115,6 +120,11 @@ private fun desktopSearchRows(state: StudioState, recovery: Boolean): List<Setti
     add(THEME, Res.string.theme_accent_palette, Res.string.theme_accent_desc)
     add(THEME, Res.string.theme_canvas_bg_title, Res.string.theme_canvas_bg_desc)
     add(THEME, Res.string.settings_anim_speed_title, Res.string.settings_anim_speed_desc)
+    val canvas = Res.string.layout_category_canvas
+    add(LAYOUT, Res.string.settings_fit_canvas_to_edges, Res.string.settings_fit_canvas_to_edges_desc, canvas)
+    add(LAYOUT, Res.string.theme_canvas_grid_title, Res.string.theme_canvas_grid_desc, canvas)
+    add(LAYOUT, Res.string.theme_canvas_grid_opacity, Res.string.theme_canvas_grid_opacity_desc, canvas)
+    add(LAYOUT, Res.string.theme_canvas_grid_size, Res.string.theme_canvas_grid_size_desc, canvas)
     add(LAYOUT, Res.string.layout_app_ui_scale_title, Res.string.layout_app_ui_scale_desc)
     add(LAYOUT, Res.string.layout_app_font_scale_title, Res.string.layout_app_font_scale_desc)
     add(LAYOUT, Res.string.theme_corner_scale_title, Res.string.theme_corner_scale_desc)
@@ -130,41 +140,39 @@ private fun desktopSearchRows(state: StudioState, recovery: Boolean): List<Setti
     add(LAYOUT, Res.string.shortcuts)
     add(LAYOUT, Res.string.style_status)
     if (state.style.mode == WorkspaceMode.ATTACHED) add(LAYOUT, Res.string.theme_left_hand_mode_title)
-    add(STYLUS, Res.string.simulate_pressure)
-    if (state.speedPressure) add(STYLUS, Res.string.simulate_strength)
-    add(STYLUS, Res.string.pressure_smoothing)
+    add(STYLUS, Res.string.setting_speed_simulated_pressure_title, Res.string.setting_speed_simulated_pressure_desc)
+    if (state.speedPressure) {
+        add(STYLUS, Res.string.setting_speed_pressure_influence_title, Res.string.setting_speed_pressure_influence_desc)
+    }
+    add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc)
     add(ABOUT, Res.string.settings_website, Res.string.settings_website_sub)
     add(ABOUT, Res.string.settings_about, Res.string.about_oss_self)
     return rows
 }
 
 @Composable
-private fun GeneralPreferences(state: StudioState, selection: SettingsSelection, onRecovery: (() -> Unit)?) {
-    val start = stringResource(Res.string.layout_home_default_tab_title)
-    SettingsSection(stringResource(Res.string.settings_category_basic))
-    RevoSettingGroup {
-        settingsRow(start, selection.highlightTitle == start) {
-            LandingTabSetting(it, state.homeEntry) { value -> state.homeEntry = value }
-        }
-    }
+private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?) {
+    BasicPreferences(
+        language = state.appLanguage, homeEntry = state.homeEntry, promptSaveOnExit = state.promptSaveOnExit,
+        onLanguage = state.changeLanguage?.let { change ->
+            { code: String ->
+                state.reopenGeneralSettings = true
+                change(code)
+            }
+        },
+        onHomeEntry = { state.homeEntry = it },
+        onPromptSaveOnExit = { state.promptSaveOnExit = it },
+        saveSummary = stringResource(Res.string.settings_prompt_save_desktop_sub),
+    )
     if (onRecovery != null) {
-        val save = stringResource(Res.string.settings_auto_save_enable)
-        val interval = stringResource(Res.string.settings_auto_save_interval)
-        val history = stringResource(Res.string.settings_auto_save_history)
-        SettingsSection(stringResource(Res.string.settings_auto_save))
-        RevoSettingGroup {
-            settingsRow(save, selection.highlightTitle == save) {
-                AutoSaveSetting(it, state.autoSaveEnabled) { enabled -> state.autoSaveEnabled = enabled }
-            }
-            if (state.autoSaveEnabled) {
-                settingsRow(interval, selection.highlightTitle == interval) {
-                    AutoSaveIntervalSetting(it, state.autoSaveIntervalMinutes) { minutes ->
-                        state.autoSaveIntervalMinutes = minutes
-                    }
-                }
-            }
-            settingsRow(history, selection.highlightTitle == history) { RecoverySetting(it, onRecovery) }
-        }
+        AutoSavePreferences(
+            enabled = state.autoSaveEnabled,
+            minutes = state.autoSaveIntervalMinutes,
+            onEnabled = { state.autoSaveEnabled = it },
+            onInterval = { state.autoSaveIntervalMinutes = it },
+            onHistory = onRecovery,
+            keepHistoryVisible = true,
+        )
     }
 }
 
@@ -213,6 +221,8 @@ private fun LayoutPreferences(
     val status = stringResource(Res.string.style_status)
     val left = stringResource(Res.string.theme_left_hand_mode_title)
     val options = state.appearance
+    CanvasGridSettings(state.appearance)
+    Spacer(Modifier.height(8.dp))
     InterfaceScaleSettings(
         options.uiScale, options.fontScale, options.cornerScale,
         { options.uiScale = it }, { options.fontScale = it }, { options.cornerScale = it },
@@ -251,37 +261,10 @@ private fun LayoutPreferences(
 }
 
 @Composable
-private fun InputPreferences(state: StudioState, selection: SettingsSelection) {
-    val pressure = stringResource(Res.string.simulate_pressure)
-    val strength = stringResource(Res.string.simulate_strength)
-    val smoothing = stringResource(Res.string.pressure_smoothing)
-    SettingsSection(stringResource(Res.string.brush_sensor_pressure))
-    RevoSettingGroup {
-        settingsRow(pressure, selection.highlightTitle == pressure) {
-            RevoSettingSwitch(
-                title = it, checked = state.speedPressure, icon = { Icon(Icons.Rounded.Speed, null) },
-                onCheckedChange = { value -> state.speedPressure = value },
-            )
-        }
-        if (state.speedPressure) {
-            settingsRow(strength, selection.highlightTitle == strength) {
-                PressureSlider(it, state.speedPressureInfluence, .05f..1f) { value ->
-                    state.speedPressureInfluence = value
-                }
-            }
-        }
-        settingsRow(smoothing, selection.highlightTitle == smoothing) {
-            PressureSlider(it, state.pressureSmoothing, 0f..1f) { value -> state.pressureSmoothing = value }
-        }
-    }
-}
-
-@Composable
-private fun PressureSlider(
-    title: String, value: Float, range: ClosedFloatingPointRange<Float>, change: (Float) -> Unit,
-) {
-    RevoSettingSlider(
-        title = title, icon = { Icon(Icons.Rounded.Tune, null) },
-        value = value, valueText = "${(value * 100).roundToInt()}%", valueRange = range, onValueChange = change,
+private fun InputPreferences(state: StudioState) {
+    SimulatedPressureSettings(
+        enabled = state.speedPressure, influence = state.speedPressureInfluence,
+        onEnabled = { state.speedPressure = it }, onInfluence = { state.speedPressureInfluence = it },
     )
+    PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it })
 }

@@ -40,4 +40,64 @@ class GalleryTest {
         assertFalse(entrance.markEntered(latest.key))
         assertTrue(entrance.hasEntered(latest.key))
     }
+
+    @Test
+    fun nestedStacksMoveAndReturnWithoutCyclesOrDestructiveFileActions() {
+        val folders = GalleryFolders()
+        assertNull(folders.create("A"))
+        assertNull(folders.create("B"))
+        assertEquals(GalleryFolderError.Exists, folders.create(" A "))
+        assertEquals(GalleryFolderError.Invalid, folders.create("../unsafe"))
+        assertTrue(folders.move(setOf("a", "b"), "A"))
+        folders.enter("A")
+        assertNull(folders.create("子画集"))
+        assertTrue(folders.move(setOf("a"), "A/子画集"))
+        folders.up()
+        val key = folders.entries(artworks, "A", "NAME").single { it.folder == "A" }.artwork.key
+        assertEquals(listOf("B"), folders.choices(setOf(key)))
+        assertFalse(folders.move(setOf(key), "A/子画集"))
+        assertTrue(folders.move(setOf(key), "B"))
+        assertEquals("B/A/子画集", folders.membership["a"])
+        folders.enter("B")
+        val branch = folders.entries(artworks, "", "NAME").single()
+        assertEquals("B/A", branch.folder)
+        assertEquals(setOf("a", "b"), folders.forget(setOf(branch.artwork.key)))
+        assertEquals(setOf("B"), folders.folders)
+        assertTrue(folders.membership.isEmpty())
+        folders.up()
+        assertEquals("", folders.current)
+    }
+
+    @Test
+    fun malformedFoldersCannotHideProjectsOrLeakMembershipAfterRemoval() {
+        val folders = GalleryFolders()
+        folders.restore(
+            listOf("missing/child", "A/child", "A", "A/../bad", "/hidden"),
+            mapOf("a" to "A/child", "b" to "missing/child"),
+        )
+        assertEquals(setOf("A", "A/child"), folders.folders)
+        assertEquals(mapOf("a" to "A/child"), folders.membership)
+        folders.enter("A/child")
+        assertEquals(listOf("a"), folders.entries(artworks, "", "NAME").map { it.artwork.key })
+        assertTrue(folders.move(setOf("a"), ""))
+        assertTrue(folders.membership.isEmpty())
+        folders.up()
+        assertEquals("A", folders.current)
+        folders.retain(emptySet())
+        assertTrue(folders.membership.isEmpty())
+    }
+
+    @Test
+    fun creatingAStackFromSelectionIsAtomicAndNewEntriesFollowTheCurrentLocation() {
+        val folders = GalleryFolders()
+        assertNull(folders.create("A", setOf("a", "b")))
+        folders.enter("A")
+        folders.add("c")
+        assertEquals(mapOf("a" to "A", "b" to "A", "c" to "A"), folders.membership)
+        folders.up()
+        assertEquals(GalleryFolderError.Failed, folders.create("B", setOf("a")))
+        assertEquals(setOf("A"), folders.folders)
+        folders.add("d")
+        assertFalse("d" in folders.membership)
+    }
 }

@@ -55,6 +55,7 @@ class StudioAppearance {
     var palette by mutableStateOf(ThemeStyle.MORANDI_TINTED)
     var speed by mutableStateOf(UiAnimationSpeed.NORMAL)
     var customAccent by mutableStateOf(false)
+    var canvasDisplay by mutableStateOf(CanvasDisplay())
     var canvasBackground by mutableStateOf<Color?>(null)
     var cornerScale by mutableFloatStateOf(1f)
     var uiScale by mutableFloatStateOf(1f)
@@ -80,5 +81,8 @@ fun StudioTheme(state: StudioState, content: @Composable () -> Unit) {
     val density = remember(base, options.uiScale, options.fontScale) {
         Density(base.density * options.uiScale, base.fontScale * options.fontScale)
     }
-    CompositionLocalProvider(LocalDensity provides density) { RevoTheme(style, content) }
+    CompositionLocalProvider(LocalDensity provides density) {
+        // Compose resources read the JVM locale at composition time. Keep the document and host outside this key.
+        key(state.appLanguage) { RevoTheme(style, content) }
+    }
 }

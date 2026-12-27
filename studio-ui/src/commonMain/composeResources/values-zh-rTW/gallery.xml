@@ -39,4 +39,29 @@
     <plurals name="gallery_stroke_count">
         <item quantity="other">%1$d 筆</item>
     </plurals>
+    <string name="common_cancel">取消</string>
+    <string name="common_copy">複製</string>
+    <string name="common_create">建立</string>
+    <string name="common_delete">刪除</string>
+    <string name="common_loading">載入中</string>
+    <string name="common_move">移動</string>
+    <string name="common_share">分享</string>
+    <string name="gallery_badge_stack">畫集</string>
+    <string name="gallery_drag_drop_to_stack">鬆手歸入畫集</string>
+    <string name="gallery_drag_exit_hint">拖到此處移出畫集</string>
+    <string name="gallery_drag_move_out">鬆手移出畫集</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="other">%1$d 個作品</item>
+    </plurals>
+    <string name="home_dialog_folder_name_hint">畫集名稱</string>
+    <string name="home_dialog_move_empty_folders">當前暫無畫集，可先在右上角選單中新建畫集</string>
+    <string name="home_dialog_move_title">移動作品到畫集</string>
+    <string name="home_dialog_move_to_root">移出到畫廊根目錄</string>
+    <string name="home_dialog_new_folder_title">新建畫集</string>
+    <string name="home_rename_error_folder_exists">已存在同名畫集，請更換名稱</string>
+    <string name="gallery_remove_stack_desc">從畫廊移除所選畫集與其中的所有記錄？原始檔會保留在裝置上</string>
+    <string name="gallery_create_failed">無法建立畫集</string>
+    <string name="gallery_invalid_album">請選擇其他畫集名稱，名稱不能包含路徑分隔符號或以點開頭</string>
+    <string name="gallery_new_stack_default">未命名畫集</string>
+    <string name="gallery_new_stack_default_indexed">未命名畫集 %1$d</string>
 </resources>

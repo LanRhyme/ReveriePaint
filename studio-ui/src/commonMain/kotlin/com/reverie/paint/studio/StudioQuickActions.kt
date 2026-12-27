@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
@@ -40,6 +41,8 @@ private val shortcuts = listOf(
     Command.RotateLeft to Icons.AutoMirrored.Rounded.RotateLeft,
     Command.RotateRight to Icons.AutoMirrored.Rounded.RotateRight,
     Command.Mirror to Icons.Rounded.Flip,
+    Command.FlipVertical to Icons.Rounded.FlipCameraAndroid,
+    Command.LockView to Icons.Rounded.Lock,
 )
 
 @Composable
@@ -50,10 +53,15 @@ fun StudioQuickActions(state: StudioState, onCommand: (Command) -> Unit) {
             val (command, icon) = shortcuts[index]
             val title = stringResource(command.title)
             val enabled = state.available(command)
-            val active = command == Command.Mirror && state.viewport.mirrored
+            val selected = when (command) {
+                Command.Mirror -> state.viewport.mirrored
+                Command.FlipVertical -> state.viewport.flippedY
+                Command.LockView -> state.viewport.locked
+                else -> null
+            }
             if (labels) {
                 RevoTextButton(
-                    { onCommand(command) }, Modifier.fillMaxWidth(), primary = active, enabled = enabled,
+                    { onCommand(command) }, Modifier.fillMaxWidth(), primary = selected == true, enabled = enabled,
                 ) {
                     Icon(icon, null, Modifier.size(16.dp))
                     Text(title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -61,7 +69,7 @@ fun StudioQuickActions(state: StudioState, onCommand: (Command) -> Unit) {
             } else {
                 val hotkey = state.shortcuts.primary(command)
                 val hint = if (hotkey.isEmpty()) title else "$title  ($hotkey)"
-                ActionIcon(icon, hint, enabled, selected = active.takeIf { command == Command.Mirror }) {
+                ActionIcon(icon, hint, enabled, selected = selected) {
                     onCommand(command)
                 }
             }
@@ -78,6 +86,7 @@ internal fun QuickEditor(
     title: String,
     swatch: Color? = null,
     selected: Boolean? = null,
+    railSwatch: Boolean = false,
     body: @Composable () -> Unit,
 ) {
     var popup by remember { mutableStateOf(false) }
@@ -87,6 +96,7 @@ internal fun QuickEditor(
         else state.openEditor(item)
     }
     if (swatch == null) ActionIcon(icon, title, enabled = !state.busy, selected = selected, onClick = open)
+    else if (railSwatch) PaintingRailSwatch(swatch, Modifier.size(32.dp).clickable(onClickLabel = title, onClick = open))
     else RevoColorDot(swatch, title, open, size = 32.dp)
     if (popup) {
         RevoDialogSurface({ popup = false }) {

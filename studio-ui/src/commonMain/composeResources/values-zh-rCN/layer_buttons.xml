@@ -1,0 +1,4 @@
+<resources>
+    <string name="layer_default_paint_layer_base">颜料图层</string>
+    <string name="layer_more_types">更多图层</string>
+</resources>

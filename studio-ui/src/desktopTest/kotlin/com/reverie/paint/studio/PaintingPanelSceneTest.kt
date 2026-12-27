@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -20,7 +21,9 @@ import kotlin.test.*
 
 class PaintingPanelSceneTest {
     private class Panel(width: Int, height: Int, content: @Composable () -> Unit) : AutoCloseable {
-        private val scene = ImageComposeScene(width, height) { content() }
+        // Render and drain scene effects on the calling thread. A concurrent AWT scroll can otherwise
+        // force a lazy-list remeasure while ImageComposeScene.render is already laying out the same tree.
+        private val scene = ImageComposeScene(width, height, coroutineContext = Dispatchers.Unconfined) { content() }
         private var time = 1000L
 
         init { render() }

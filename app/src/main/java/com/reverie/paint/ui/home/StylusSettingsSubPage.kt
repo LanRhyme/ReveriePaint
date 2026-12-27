@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.home
 
 import android.hardware.input.InputManager
+import com.reverie.paint.studio.home.PressureResponseSettings
+import com.reverie.paint.studio.home.SimulatedPressureSettings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +21,6 @@ import androidx.compose.material.icons.rounded.ControlCamera
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -84,7 +85,6 @@ import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoSettingDropdown
 import top.reverienook.revo.ui.RevoSettingGroup
-import top.reverienook.revo.ui.RevoSettingItem
 import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -216,45 +216,18 @@ internal fun StylusSettingsSubPage(
         }
 
         // 2. 速度模拟压感
-        SettingCategoryTitle(stringResource(R.string.setting_speed_simulated_pressure_title))
-        SettingGroup {
-            PaintSettingCard(
-                R.string.setting_speed_simulated_pressure_title,
-                first = true,
-                last = !vm.speedSimulatedPressureEnabled,
-            ) { title ->
+        SimulatedPressureSettings(
+            enabled = vm.speedSimulatedPressureEnabled, influence = vm.speedPressureInfluence,
+            onEnabled = vm::updateSpeedSimulatedPressureEnabled, onInfluence = vm::updateSpeedPressureInfluence,
+        ) {
+            PaintSettingCard(R.string.setting_speed_pressure_finger_only_title, last = true) { title ->
                 RevoSettingSwitch(
-                    icon = { SettingIcon(Icons.Rounded.Speed, tint = LocalContentColor.current) },
+                    icon = { SettingIcon(R.drawable.ic_hand, tint = LocalContentColor.current) },
                     title = title,
-                    summary = stringResource(R.string.setting_speed_simulated_pressure_desc),
-                    checked = vm.speedSimulatedPressureEnabled,
-                    onCheckedChange = { vm.updateSpeedSimulatedPressureEnabled(it) },
+                    summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
+                    checked = vm.speedPressureFingerOnly,
+                    onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
                 )
-            }
-            PaintSettingDetails(vm.speedSimulatedPressureEnabled) {
-                PaintSettingCard(R.string.setting_speed_pressure_influence_title) { title ->
-                    RevoSettingSlider(
-                        icon = { SettingIcon(Icons.Rounded.Speed, tint = LocalContentColor.current) },
-                        title = title,
-                        summary = stringResource(R.string.setting_speed_pressure_influence_desc),
-                        valueText = stringResource(
-                            R.string.theme_value_percent,
-                            (vm.speedPressureInfluence * 100).roundToInt(),
-                        ),
-                        value = vm.speedPressureInfluence,
-                        valueRange = 0.05f..1f,
-                        onValueChange = vm::updateSpeedPressureInfluence,
-                    )
-                }
-                PaintSettingCard(R.string.setting_speed_pressure_finger_only_title, last = true) { title ->
-                    RevoSettingSwitch(
-                        icon = { SettingIcon(R.drawable.ic_hand, tint = LocalContentColor.current) },
-                        title = title,
-                        summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
-                        checked = vm.speedPressureFingerOnly,
-                        onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
-                    )
-                }
             }
         }
 
@@ -367,39 +340,14 @@ internal fun StylusSettingsSubPage(
         }
 
         // 3. 全局压力曲线
-        SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
-        val curve = stringResource(R.string.stylus_curve_mapping)
-        val smoothing = stringResource(R.string.stylus_pressure_smoothing_title)
-        RevoSettingGroup {
-            searchItem(curve) { title ->
-                RevoSettingItem(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.Timeline, null) },
-                    summary = stringResource(R.string.stylus_curve_mapping_desc),
-                    below = {
-                        CompactPressureCurveCard(
-                            points = vm.pressureControlPoints,
-                            presetIndex = vm.pressureCurvePreset,
-                            onSelectPreset = vm::updatePressureCurvePreset,
-                            onOpenEditDialog = { showPressureCurveDialog = true },
-                            onOpenHelpDialog = { showHelpDialog = true },
-                        )
-                    },
-                )
-            }
-            searchItem(smoothing) { title ->
-                RevoSettingSlider(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.Timeline, null) },
-                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
-                    valueText = stringResource(
-                        R.string.theme_value_percent,
-                        (vm.pressureSmoothing * 100).roundToInt(),
-                    ),
-                    value = vm.pressureSmoothing,
-                    onValueChange = vm::updatePressureSmoothing,
-                )
-            }
+        PressureResponseSettings(vm.pressureSmoothing, vm::updatePressureSmoothing) {
+            CompactPressureCurveCard(
+                points = vm.pressureControlPoints,
+                presetIndex = vm.pressureCurvePreset,
+                onSelectPreset = vm::updatePressureCurvePreset,
+                onOpenEditDialog = { showPressureCurveDialog = true },
+                onOpenHelpDialog = { showHelpDialog = true },
+            )
         }
     }
 

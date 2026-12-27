@@ -66,13 +66,14 @@ internal class DesktopController(
     val session: DesktopSession,
     val prefs: DesktopPreferences,
     private val windowState: WindowState,
-    private val labels: FileLabels,
+    var labels: FileLabels,
     private val exit: () -> Unit,
 ) {
     private val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     private val previewIO = Dispatchers.IO.limitedParallelism(2)
     val state = session.state
     val painting get() = state.document.width > 0
+    val setupRequired get() = !prefs.workspaceSetupCompleted && !painting && !settingsOverCanvas
     val startTab get() = if (state.homeEntry == 0) 0 else 1
     var tab by mutableIntStateOf(startTab)
     var settingsOverCanvas by mutableStateOf(false)
@@ -94,12 +95,22 @@ internal class DesktopController(
     private val blocked get() = modal != null || choosing || session.error != null ||
         state.palettes.managing || state.editingGradient || state.stamps.managing
 
+    fun completeSetup(home: Boolean, uiScale: Float, fontScale: Float, style: StudioLayoutStyle) {
+        if (!setupRequired) return
+        state.homeEntry = if (home) 0 else 2
+        state.appearance.uiScale = uiScale
+        state.appearance.fontScale = fontScale
+        state.applyStyle(style)
+        tab = startTab
+        prefs.workspaceSetupCompleted = true
+    }
+
     fun key(event: KeyEvent): Boolean {
         if (modal == Modal.New && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
             modal = null
             return true
         }
-        if (blocked) return false
+        if (blocked || setupRequired) return false
         if (!painting || settingsOverCanvas) {
             if (event.type != KeyEventType.KeyDown) return false
             if (event.key == Key.Escape) {
@@ -165,9 +176,9 @@ internal class DesktopController(
             Command.Save -> save()
             Command.SaveAs -> save(forceNew = true)
             Command.Export -> save(export = true)
-            Command.Home -> guard { session.returnHome() }
+            Command.Home -> guard(autoSave = !state.promptSaveOnExit) { session.returnHome() }
             Command.Settings -> if (painting) settingsOverCanvas = true else tab = 2
-            Command.Close -> guard(::close)
+            Command.Close -> guard(proceed = ::close)
             Command.ZoomIn -> view.zoom(true)
             Command.ZoomOut -> view.zoom(false)
             Command.Fit -> view.reset()
@@ -175,6 +186,8 @@ internal class DesktopController(
             Command.RotateLeft -> view.rotate(false)
             Command.RotateRight -> view.rotate(true)
             Command.Mirror -> view.mirror()
+            Command.FlipVertical -> view.mirror(vertical = true)
+            Command.LockView -> view.locked = !view.locked
             Command.Tone, Command.Transform -> session.settled {
                 if (state.available(command)) {
                     modal = if (command == Command.Tone) Modal.Tone(session.tonePreview(::previewFailure))
@@ -224,9 +237,13 @@ internal class DesktopController(
         guard { session.open(file.absoluteFile) }
     }
 
-    private fun guard(proceed: () -> Unit) {
+    private fun guard(autoSave: Boolean = false, proceed: () -> Unit) {
         session.settled {
-            if (state.document.modified) modal = Modal.Unsaved(proceed) else proceed()
+            when {
+                !state.document.modified -> proceed()
+                autoSave -> save(done = proceed)
+                else -> modal = Modal.Unsaved(proceed)
+            }
         }
     }
 

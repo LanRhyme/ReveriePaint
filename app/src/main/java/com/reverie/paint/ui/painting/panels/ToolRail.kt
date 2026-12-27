@@ -4,12 +4,13 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.studio.PaintingRailSwatch
+import com.reverie.paint.studio.BrushSizeScale
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import com.reverie.paint.ui.components.PaintQuickSlider
 import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -657,25 +658,16 @@ private fun SliderPanelColorButton(
     val parsedColor = remember(brushColor) {
         runCatching { parseColor(brushColor) }.getOrElse { Color.Black }
     }
-    Box(
-        modifier = modifier.tapOrDragGesture(
+    PaintingRailSwatch(
+        parsedColor,
+        modifier.tapOrDragGesture(
             onTap = onOpenColor,
             onDragStart = onColorDropStart,
             onDragMove = onColorDropMove,
             onDragEnd = onColorDropEnd,
             onDragCancel = onColorDropCancel,
         ),
-        contentAlignment = Alignment.Center,
-    ) {
-        // 实心满不透明度渲染色块, 避免与半透明滑块面板底色叠加产生色差
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(parsedColor)
-                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-        )
-    }
+    )
 }
 
 /**
@@ -895,11 +887,8 @@ private fun BrushSizeGroup(
 
     val minL = vm.brushMinSizeLimit.coerceAtLeast(0.5)
     val maxL = vm.effectiveBrushMaxSize
-    val logMin = kotlin.math.ln(minL)
-    val logMax = kotlin.math.ln(maxL)
-    val range = (logMax - logMin).coerceAtLeast(1e-6)
-    val current = brushSize.coerceIn(minL, maxL)
-    val frac = ((kotlin.math.ln(current) - logMin) / range).toFloat().coerceIn(0f, 1f)
+    val scale = remember(minL, maxL) { BrushSizeScale(minL, maxL) }
+    val frac = scale.fraction(brushSize)
 
     val currentScreenRadiusPx = (brushSize * canvasScale() * 0.5).toFloat()
 
@@ -911,11 +900,11 @@ private fun BrushSizeGroup(
         iconRes = R.drawable.ic_brush,
         fraction = frac,
         onFraction = { f ->
-            val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
+            val raw = scale.size(f)
             onBrushSize(raw, false)
         },
         onRelease = { f ->
-            val raw = kotlin.math.exp(logMin + f.toDouble() * range).coerceIn(minL, maxL)
+            val raw = scale.size(f)
             onBrushSize(raw, true)
         },
         valueText = formattedValue,
@@ -936,7 +925,7 @@ private fun BrushSizeGroup(
         },
         slider = PresetSlider.SIZE,
         input = remember(minL, maxL) { QuickSliderInput.size(minL, maxL) },
-        parameter = current,
+        parameter = brushSize.coerceIn(minL, maxL),
         onCommitValue = { onBrushSize(it, true) },
         formatPreset = { p ->
             if (p < 10.0) String.format(java.util.Locale.US, "%.1f", p) else "${p.toInt()}"

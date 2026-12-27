@@ -1,0 +1,24 @@
+<resources>
+    <string name="workspace_setup_apply">应用设置</string>
+    <string name="workspace_setup_confirm">完成并进入</string>
+    <string name="workspace_setup_docked_hint">工具栏和滑块贴边固定</string>
+    <string name="workspace_setup_floating_hint">自由调整悬浮栏位置</string>
+    <string name="workspace_setup_footer_hint">之后可在设置中随时调整</string>
+    <string name="workspace_setup_home_desc_local">展示继续创作、创作节律与画室资讯</string>
+    <string name="workspace_setup_home_desc_off">隐藏主页，启动直达画廊并精简底部导航栏</string>
+    <string name="workspace_setup_home_enable">开启主页</string>
+    <string name="workspace_setup_home_hide">仅保留画廊</string>
+    <string name="workspace_setup_home_title">画室主页</string>
+    <string name="workspace_setup_keep">保留原设置</string>
+    <string name="workspace_setup_preview_body">界面控件与文本将以当前比例显示</string>
+    <string name="workspace_setup_preview_title">缩放效果实时预览</string>
+    <string name="workspace_setup_reset_scale">重置</string>
+    <string name="workspace_setup_size">显示大小</string>
+    <string name="workspace_setup_studio_guide">新手引导使用基础布局，完成或跳过后进入专业工作区</string>
+    <string name="workspace_setup_studio_hint">停靠面板，组合标签</string>
+    <string name="workspace_setup_subtitle">选择适合你的绘画布局</string>
+    <string name="workspace_setup_title">欢迎来到 ReveriePaint</string>
+    <string name="workspace_setup_ui_scale">界面大小</string>
+    <string name="workspace_setup_upgrade_desc">新增专业工作区，你可以切换布局，也可以保留原设置</string>
+    <string name="workspace_setup_upgrade_title">选择绘画布局</string>
+</resources>

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,11 +33,9 @@ fun PaintingColorHeader(
     foreground: Color,
     secondary: Color,
     swap: Modifier,
-    extra: @Composable RowScope.() -> Unit = {},
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), RevoTheme.colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        extra()
         val shape = RevoSmoothCornerShape(RevoTheme.corners.xs)
         Box(Modifier.size(34.dp, 24.dp).then(swap)) {
             Box(Modifier.size(18.dp).align(Alignment.BottomEnd).clip(shape).background(secondary))
@@ -113,14 +116,25 @@ fun LayerPreviewGrid(modifier: Modifier = Modifier) {
 fun PaintingColorPanel(
     modifier: Modifier,
     embedded: Boolean,
+    selectedTab: Int,
     header: @Composable () -> Unit,
     tabs: @Composable () -> Unit,
-    page: @Composable BoxScope.() -> Unit,
+    page: @Composable (Int) -> Unit,
 ) {
-    Column(modifier) {
+    val motion = RevoTheme.motion
+    Column(if (embedded) modifier.fillMaxSize().padding(8.dp) else modifier) {
         header()
         Spacer(Modifier.height(8.dp))
-        Box(if (embedded) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), content = page)
+        Box(if (embedded) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth()) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    (fadeIn(motion.exitTween(110)) togetherWith
+                        fadeOut(motion.exitTween(70))) using SizeTransform(clip = false)
+                },
+                label = "ColorPanelTabAnimation",
+            ) { tab -> page(tab) }
+        }
         Spacer(Modifier.height(10.dp))
         tabs()
     }

@@ -42,7 +42,7 @@ private val commandGroups = linkedMapOf(
     ),
     Res.string.view_menu to listOf(
         Command.ZoomIn, Command.ZoomOut, Command.ActualSize, Command.Fit, Command.RotateLeft,
-        Command.RotateRight, Command.Mirror, Command.Guides, Command.Navigator,
+        Command.RotateRight, Command.Mirror, Command.FlipVertical, Command.LockView, Command.Guides, Command.Navigator,
         Command.PreviousFrame, Command.NextFrame, Command.OnionSkin, Command.OnionSettings,
         Command.FullScreen, Command.Shortcuts,
     ),
@@ -59,7 +59,8 @@ internal val studioButtons = buildMap {
             ROTATE_CCW -> StudioButton(Command.RotateLeft, Res.drawable.ic_rotate_ccw)
             ROTATE_CW -> StudioButton(Command.RotateRight, Res.drawable.ic_rotate_cw)
             FLIP_H -> StudioButton(Command.Mirror, Res.drawable.ic_flip_horizontal)
-            FLIP_V, LOCK_VIEW -> continue
+            FLIP_V -> StudioButton(Command.FlipVertical, Res.drawable.ic_flip_vertical)
+            LOCK_VIEW -> StudioButton(Command.LockView, Res.drawable.ic_lock)
             PICK_COLOR -> StudioButton(StudioTool.Picker, Res.drawable.ic_picker)
             SWAP_COLOR -> StudioButton(InkAction.Swap, Res.drawable.ic_swap_colors)
             NEW_LAYER -> StudioButton(Command.AddLayer, Res.drawable.ic_square_plus)
@@ -86,15 +87,16 @@ internal fun PaintingToolbar(
             enabled = if (action is Command) state.available(action) else !state.busy,
             selected = when (action) {
                 Command.Mirror -> state.viewport.mirrored
+                Command.FlipVertical -> state.viewport.flippedY
+                Command.LockView -> state.viewport.locked
                 is StudioTool -> state.tool == action
                 else -> null
             },
             placement = if (vertical) RevoTooltipPlacement.End else RevoTooltipPlacement.Below,
         ) { state.activate(action, execute) }
     }
-    val padding = if (vertical) Modifier.padding(vertical = 4.dp) else Modifier.padding(horizontal = 4.dp)
     PaintingTopBarContent(
-        Modifier.fillMaxSize().then(padding), vertical, state.studio,
+        Modifier.fillMaxSize().railBorder(state.studio), vertical, state.studio,
         if (state.studio) studioButtons.keys.toList() else emptyList(),
         history = {
             button(Command.Undo, Res.drawable.ic_undo)

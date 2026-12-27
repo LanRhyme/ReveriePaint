@@ -1,0 +1,24 @@
+<resources>
+    <string name="workspace_setup_apply">Apply</string>
+    <string name="workspace_setup_confirm">Start Creating</string>
+    <string name="workspace_setup_docked_hint">Tools stay along the edges</string>
+    <string name="workspace_setup_floating_hint">Move the bars over your canvas</string>
+    <string name="workspace_setup_footer_hint">You can change these options in Settings</string>
+    <string name="workspace_setup_home_desc_local">Show the latest work, creative activity and studio news on the home page</string>
+    <string name="workspace_setup_home_desc_off">Hides Studio Home and starts directly in Gallery with a minimal bottom bar</string>
+    <string name="workspace_setup_home_enable">Enable Home</string>
+    <string name="workspace_setup_home_hide">Gallery Only</string>
+    <string name="workspace_setup_home_title">Studio Home</string>
+    <string name="workspace_setup_keep">Keep current</string>
+    <string name="workspace_setup_preview_body">Buttons, panels, and labels will use this proportion</string>
+    <string name="workspace_setup_preview_title">Live Scale Preview</string>
+    <string name="workspace_setup_reset_scale">Reset</string>
+    <string name="workspace_setup_size">Display size</string>
+    <string name="workspace_setup_studio_guide">The tutorial uses the basic layout. Studio opens when you finish or skip it</string>
+    <string name="workspace_setup_studio_hint">Dock panels or group them into tabs</string>
+    <string name="workspace_setup_subtitle">Choose a layout for your canvas</string>
+    <string name="workspace_setup_title">Welcome to ReveriePaint</string>
+    <string name="workspace_setup_ui_scale">Interface</string>
+    <string name="workspace_setup_upgrade_desc">Try the new Studio workspace or keep your current settings</string>
+    <string name="workspace_setup_upgrade_title">Choose a canvas layout</string>
+</resources>

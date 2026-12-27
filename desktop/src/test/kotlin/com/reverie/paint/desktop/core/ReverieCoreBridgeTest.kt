@@ -93,6 +93,9 @@ class ReverieCoreBridgeTest {
     @Test
     fun selectionDoesNotDirtyAndLockedOrHiddenLayersRejectPainting() {
         assertTrue(Core.newDocument(5, 4))
+        assertTrue(Core.info().layers.first().locked)
+        assertFalse(Core.info().canUndo)
+        assertFalse(Core.info().layers.last().locked)
         val revision = Core.info().revision
         assertTrue(Core.selectLayer(0))
         assertEquals(revision, Core.info().revision)

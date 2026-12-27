@@ -1,0 +1,23 @@
+<resources>
+    <string name="create_ratio_a4_landscape">A4 Landscape</string>
+    <string name="create_ratio_a4_paper">A4 Paper</string>
+    <string name="create_ratio_b5_comic">B5 Comic</string>
+    <string name="create_ratio_b5_landscape">B5 Landscape</string>
+    <string name="create_ratio_landscape">Landscape Canvas</string>
+    <string name="create_ratio_portrait">Portrait Canvas</string>
+    <string name="create_ratio_portrait_3_4">3:4 Portrait</string>
+    <string name="create_ratio_portrait_9_16">9:16 Portrait</string>
+    <string name="create_ratio_square">1:1 Square</string>
+    <string name="create_ratio_standard_4_3">4:3 Standard</string>
+    <string name="create_ratio_us_executive">US Executive</string>
+    <string name="create_ratio_us_executive_landscape">US Executive Landscape</string>
+    <string name="create_ratio_us_legal">US Legal</string>
+    <string name="create_ratio_us_legal_landscape">US Legal Landscape</string>
+    <string name="create_ratio_us_letter">US Letter</string>
+    <string name="create_ratio_us_letter_landscape">US Letter Landscape</string>
+    <string name="create_ratio_us_tabloid">US Tabloid</string>
+    <string name="create_ratio_us_tabloid_landscape">US Tabloid Landscape</string>
+    <string name="create_ratio_wallpaper_20_9">20:9 Wallpaper</string>
+    <string name="create_ratio_webtoon">Webtoon Strip</string>
+    <string name="create_ratio_widescreen">16:9 Widescreen</string>
+</resources>

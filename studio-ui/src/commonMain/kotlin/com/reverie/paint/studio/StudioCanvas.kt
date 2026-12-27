@@ -2,7 +2,6 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,6 +20,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.geometry.isSpecified
+import com.reverie.paint.studio.home.canvasBackdrop
+import com.reverie.paint.studio.home.rememberCanvasGrid
 
 /** A tile includes a one-pixel sampling border at interior edges for smooth fractional zoom. */
 class DisplayTile(
@@ -55,11 +56,15 @@ fun StudioCanvas(
     var area by remember { mutableStateOf(IntSize.Zero) }
     var hover by remember { mutableStateOf(Offset.Unspecified) }
     val focused = LocalWindowInfo.current.isWindowFocused
-    val checker = rememberChecker()
+    val display = state.appearance.canvasDisplay
+    val background = state.appearance.canvasBackground ?: if (state.dark) Color(0xff242428) else Color(0xffe0e0e4)
+    val grid = rememberCanvasGrid(background, display.grid, display.opacity, display.sizeDp)
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
     val cursor = if (hand) PointerIcon.Hand else PointerIcon.Crosshair
-    LaunchedEffect(width, height) { viewport.resize(area.width, area.height, width, height) }
+    LaunchedEffect(width, height, display.fitToEdges) {
+        viewport.resize(area.width, area.height, width, height, display.fitToEdges)
+    }
     LaunchedEffect(focused) {
         if (!focused) {
             state.handHeld = false
@@ -69,12 +74,10 @@ fun StudioCanvas(
     }
     Canvas(
         modifier.fillMaxSize().clipToBounds()
-            .background(
-                state.appearance.canvasBackground ?: if (state.dark) Color(0xff191b20) else Color(0xffd5d8dd)
-            )
+            .canvasBackdrop(background, grid)
             .onSizeChanged {
                 area = it
-                viewport.resize(it.width, it.height, state.document.width, state.document.height)
+                viewport.resize(it.width, it.height, state.document.width, state.document.height, display.fitToEdges)
             }
             .pointerHoverIcon(cursor)
             .canvasInput(state, input) { hover = it },
@@ -85,13 +88,9 @@ fun StudioCanvas(
         withTransform({
             translate(center.x + view.panX, center.y + view.panY)
             rotate(view.rotation, Offset.Zero)
-            scale(if (viewport.mirrored) -scale else scale, scale, Offset.Zero)
+            scale(if (viewport.mirrored) -scale else scale, if (viewport.flippedY) -scale else scale, Offset.Zero)
             translate(-width * .5f, -height * .5f)
         }) {
-            val extent = Size(width.toFloat(), height.toFloat())
-            drawRect(Color.Black.copy(.18f), Offset(0f, 3.dp.toPx() / scale), extent)
-            // Keep the checker squares constant in screen space.
-            scale(1f / scale, 1f / scale, Offset.Zero) { drawRect(checker, size = extent * scale) }
             val sampling = if (scale >= 2f) FilterQuality.None else FilterQuality.Low
             tiles(sampling)
             guides.draw(this, scale)

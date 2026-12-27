@@ -1,0 +1,29 @@
+<resources>
+    <string name="layout_app_font_scale_title">字体大小</string>
+    <string name="panel_dock_dialog_title">悬浮面板布局调整</string>
+    <string name="theme_layout_docked">贴边布局</string>
+    <string name="theme_layout_floating">自由悬浮模式</string>
+    <string name="theme_layout_studio">专业工作区</string>
+    <string name="workspace_setup_apply">应用设置</string>
+    <string name="workspace_setup_confirm">搞定，开画啦喵！</string>
+    <string name="workspace_setup_docked_hint">工具栏和滑块贴边固定</string>
+    <string name="workspace_setup_floating_hint">悬浮栏想放哪儿都行喵</string>
+    <string name="workspace_setup_footer_hint">以后随时能在设置里改喵</string>
+    <string name="workspace_setup_home_desc_local">展示继续创作、创作节律与画室资讯喵</string>
+    <string name="workspace_setup_home_desc_off">把主页藏起来，一打开就直达画廊，底下导航也瘦身喵</string>
+    <string name="workspace_setup_home_enable">开主页</string>
+    <string name="workspace_setup_home_hide">只留画廊</string>
+    <string name="workspace_setup_home_title">画室主页</string>
+    <string name="workspace_setup_keep">保留原设置</string>
+    <string name="workspace_setup_preview_body">按钮、面板和文字都会按这个比例显示喵</string>
+    <string name="workspace_setup_preview_title">实时瞄一眼缩放效果</string>
+    <string name="workspace_setup_reset_scale">从头再来</string>
+    <string name="workspace_setup_size">显示大小</string>
+    <string name="workspace_setup_studio_guide">新手引导先用基础布局，完成或跳过后就进入专业工作区喵</string>
+    <string name="workspace_setup_studio_hint">停靠面板，组合标签</string>
+    <string name="workspace_setup_subtitle">挑个画起来顺手的布局喵</string>
+    <string name="workspace_setup_title">欢迎来到 ReveriePaint 喵！(ฅ^ω^*ฅ)</string>
+    <string name="workspace_setup_ui_scale">界面大小</string>
+    <string name="workspace_setup_upgrade_desc">新增了专业工作区，可以换个布局，也能保留原设置喵</string>
+    <string name="workspace_setup_upgrade_title">挑个绘画布局喵</string>
+</resources>

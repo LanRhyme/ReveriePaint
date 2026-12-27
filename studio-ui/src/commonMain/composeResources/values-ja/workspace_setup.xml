@@ -1,0 +1,29 @@
+<resources>
+    <string name="layout_app_font_scale_title">文字サイズ</string>
+    <string name="panel_dock_dialog_title">フローティング配置の設定</string>
+    <string name="theme_layout_docked">固定ドック</string>
+    <string name="theme_layout_floating">フリーフローティングモード</string>
+    <string name="theme_layout_studio">プロ用ワークスペース</string>
+    <string name="workspace_setup_apply">設定を適用</string>
+    <string name="workspace_setup_confirm">完了して始める</string>
+    <string name="workspace_setup_docked_hint">ツールバーとスライダーを端に固定</string>
+    <string name="workspace_setup_floating_hint">バーを好きな位置に移動</string>
+    <string name="workspace_setup_footer_hint">あとから設定でいつでも変更できます</string>
+    <string name="workspace_setup_home_desc_local">ホームに制作の続き、制作リズム、アトリエのお知らせを表示します</string>
+    <string name="workspace_setup_home_desc_off">ホームを非表示にし、起動時にギャラリーへ直行して下部バーを簡素化します</string>
+    <string name="workspace_setup_home_enable">ホームを有効にする</string>
+    <string name="workspace_setup_home_hide">ギャラリーのみ</string>
+    <string name="workspace_setup_home_title">スタジオホーム</string>
+    <string name="workspace_setup_keep">今の設定を使う</string>
+    <string name="workspace_setup_preview_body">ボタン、パネル、ラベルがこの比率で表示されます</string>
+    <string name="workspace_setup_preview_title">スケールのライブプレビュー</string>
+    <string name="workspace_setup_reset_scale">リセット</string>
+    <string name="workspace_setup_size">表示サイズ</string>
+    <string name="workspace_setup_studio_guide">チュートリアルでは基本レイアウトを使用し、完了またはスキップするとプロ用ワークスペースに切り替わります</string>
+    <string name="workspace_setup_studio_hint">パネルを固定しタブにまとめる</string>
+    <string name="workspace_setup_subtitle">描きやすいレイアウトを選びましょう</string>
+    <string name="workspace_setup_title">ReveriePaint へようこそ</string>
+    <string name="workspace_setup_ui_scale">UI サイズ</string>
+    <string name="workspace_setup_upgrade_desc">新しいプロ用ワークスペースを試すか、今の設定をそのまま使えます</string>
+    <string name="workspace_setup_upgrade_title">キャンバスのレイアウトを選択</string>
+</resources>

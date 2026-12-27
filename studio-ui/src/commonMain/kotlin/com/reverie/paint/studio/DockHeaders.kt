@@ -5,10 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,17 +88,13 @@ internal fun DockRail(
     val (node, bounds, window) = cell
     val base = Modifier.dockAt(bounds, geometry.level(window)).clipToBounds()
         .background(RevoTheme.colors.panel).panel(window)
-    if (flow.vertical) {
-        Column(base, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!workspace.locked) DockGrip(input, node, bounds, label, vertical = true)
-            Box(Modifier.weight(1f).fillMaxWidth()) { body() }
-        }
-    } else {
-        Row(base, verticalAlignment = Alignment.CenterVertically) {
-            if (!workspace.locked) DockGrip(input, node, bounds, label)
-            Box(Modifier.weight(1f).fillMaxHeight()) { body() }
-        }
-    }
+    PaintingRailContainer(
+        base, flow,
+        grip = { modifier ->
+            if (!workspace.locked) DockGrip(input, node, bounds, label, flow.vertical, modifier)
+        },
+        content = body,
+    )
 }
 
 @Composable
@@ -112,6 +104,7 @@ private fun DockGrip(
     bounds: DockRect,
     label: (DockItem) -> String,
     vertical: Boolean = false,
+    modifier: Modifier = Modifier,
 ) = with(input) {
     var expanded by remember { mutableStateOf(false) }
     val locked = workspace.locked
@@ -119,13 +112,10 @@ private fun DockGrip(
         RevoIconButton(
             description = stringResource(if (locked) Res.string.unlock_layout else Res.string.layout_menu),
             onClick = { if (locked) edit(workspace.copy(locked = false)) else expanded = true },
-            modifier = Modifier.movable(node, bounds),
+            modifier = modifier.movable(node, bounds),
             size = TAB_GRIP.dp, iconSize = 17.dp, tint = RevoTheme.colors.subText,
-        ) { tint, size ->
-            Icon(
-                if (locked) Icons.Rounded.Lock else Icons.Rounded.DragIndicator,
-                null, Modifier.size(size).rotate(if (vertical) 90f else 0f), tint,
-            )
+        ) { _, _ ->
+            PaintingGripGlyph(locked, vertical)
         }
         if (locked) return@Box
         RevoDropdownMenu(expanded, onDismissRequest = { expanded = false }) {

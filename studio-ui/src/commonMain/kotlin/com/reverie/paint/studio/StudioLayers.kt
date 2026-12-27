@@ -4,7 +4,6 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -92,56 +91,33 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
         if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
     }
     Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                Box(Modifier.width(this@BoxWithConstraints.maxWidth.coerceAtLeast(296.dp))) {
-                    PaintingLayerActions(
-                        divider = RevoTheme.colors.hairline,
-                        create = {
-                            ActionIcon(
-                                vectorResource(Res.drawable.ic_square_plus), stringResource(Res.string.add_layer),
-                                !state.busy,
-                            ) {
-                                execute(Command.AddLayer)
-                            }
-                            ActionIcon(
-                                vectorResource(Res.drawable.ic_folder), stringResource(Res.string.layer_add_group),
-                                !state.busy && doc.canGroup(active),
-                            ) { onEdit(LayerEdit.Node(active, NodeAction.Group, name = groupName)) }
-                            ActionIcon(
-                                vectorResource(Res.drawable.ic_copy), stringResource(Command.Duplicate.title),
-                                state.available(Command.Duplicate),
-                            ) { execute(Command.Duplicate) }
-                            LayerOptions(state, active, { rename = true }, onEdit)
-                        },
-                        properties = {
-                            ActionIcon(
-                                vectorResource(Res.drawable.ic_merge_down), stringResource(Command.MergeDown.title),
-                                state.available(Command.MergeDown),
-                            ) { execute(Command.MergeDown) }
-                            ActionIcon(
-                                vectorResource(Res.drawable.ic_alpha_lock),
-                                stringResource(
-                                    if (current.alphaLocked) Res.string.alpha_locked else Res.string.alpha_lock,
-                                ),
-                                !state.busy && current.node.paint, selected = current.alphaLocked,
-                            ) { onEdit(LayerEdit.AlphaLock(active, !current.alphaLocked)) }
-                            ActionIcon(
-                                vectorResource(Res.drawable.ic_trash), deleteTitle,
-                                !state.busy && doc.canDelete(active),
-                            ) { remove = true }
-                            ActionIcon(
-                                vectorResource(if (current.locked) Res.drawable.ic_lock else Res.drawable.ic_lock_open),
-                                stringResource(
-                                    if (current.locked) Res.string.layer_unlock else Res.string.layer_locked,
-                                ),
-                                !state.busy, selected = current.locked,
-                            ) { onEdit(LayerEdit.Lock(active, !current.locked)) }
-                        },
-                    )
-                }
-            }
-        }
+        PaintingLayerToolbar(
+            addEnabled = !state.busy && doc.unlocked(doc.parent(active)),
+            groupEnabled = !state.busy && doc.canGroup(active),
+            onAdd = { execute(Command.AddLayer) },
+            onGroup = { onEdit(LayerEdit.Node(active, NodeAction.Group, name = groupName)) },
+            more = { LayerOptions(state, active, { rename = true }, onEdit, execute) },
+            properties = {
+                PaintingLayerButton(
+                    painterResource(Res.drawable.ic_merge_down), stringResource(Command.MergeDown.title),
+                    enabled = state.available(Command.MergeDown),
+                ) { execute(Command.MergeDown) }
+                PaintingLayerButton(
+                    painterResource(Res.drawable.ic_alpha_lock),
+                    stringResource(if (current.alphaLocked) Res.string.alpha_locked else Res.string.alpha_lock),
+                    enabled = !state.busy && current.node.paint && doc.unlocked(active), active = current.alphaLocked,
+                ) { onEdit(LayerEdit.AlphaLock(active, !current.alphaLocked)) }
+                PaintingLayerButton(
+                    painterResource(Res.drawable.ic_trash), deleteTitle, enabled = !state.busy && doc.canDelete(active),
+                ) { remove = true }
+                PaintingLayerButton(
+                    painterResource(Res.drawable.ic_lock),
+                    stringResource(if (current.locked) Res.string.layer_unlock else Res.string.layer_locked),
+                    enabled = !state.busy, active = current.locked,
+                ) { onEdit(LayerEdit.Lock(active, !current.locked)) }
+            },
+        )
+        Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.weight(1f), state = list) {
             items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
                 val row = rows[reverse]
@@ -164,13 +140,25 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
 }
 
 @Composable
-private fun LayerOptions(state: StudioState, index: Int, rename: () -> Unit, edit: (LayerEdit) -> Unit) {
+private fun LayerOptions(
+    state: StudioState, index: Int, rename: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
-        ActionIcon(
-            vectorResource(Res.drawable.ic_layers), stringResource(Res.string.style_layer_options), !state.busy,
+        PaintingLayerButton(
+            painterResource(Res.drawable.ic_layers), stringResource(Res.string.layer_more_types), !state.busy, open,
         ) { open = true }
         RevoDropdownMenu(open, { open = false }) {
+            RevoDropdownMenuItem(
+                stringResource(Command.Duplicate.title), enabled = state.available(Command.Duplicate),
+                leadingIcon = { Icon(painterResource(Res.drawable.ic_copy), null, Modifier.size(18.dp)) },
+                onClick = { open = false; execute(Command.Duplicate) },
+            )
+            RevoDropdownMenuItem(
+                stringResource(Command.ImportLayer.title), enabled = state.available(Command.ImportLayer),
+                leadingIcon = { Icon(painterResource(Res.drawable.ic_image), null, Modifier.size(18.dp)) },
+                onClick = { open = false; execute(Command.ImportLayer) },
+            )
             RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
             val doc = state.document
             val layer = doc.layers[index]

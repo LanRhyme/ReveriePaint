@@ -27,6 +27,7 @@ class DesktopAppearanceTest {
                     customAccent = true
                     followSystem = true
                     canvasBackground = Color(0xff222222)
+                    canvasDisplay = canvasDisplay.copy(fitToEdges = true, grid = false, opacity = .4f, sizeDp = 37)
                     palette = ThemeStyle.WARM_EARTHY
                     contrast = "HIGH"
                     speed = UiAnimationSpeed.OFF
@@ -43,6 +44,7 @@ class DesktopAppearanceTest {
             assertTrue(options.customAccent)
             assertEquals(original.accent, restored.accent)
             assertEquals(original.appearance.canvasBackground, options.canvasBackground)
+            assertEquals(original.appearance.canvasDisplay, options.canvasDisplay)
             assertEquals(1.2f, options.uiScale, .0001f)
             assertEquals(.9f, options.fontScale, .0001f)
             assertEquals(.7f, options.cornerScale)

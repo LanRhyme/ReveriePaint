@@ -45,7 +45,6 @@ fun CanvasCreationPage(
     val systemList = rememberLazyListState()
     val savedList = rememberLazyListState()
     val scroll = rememberScrollState()
-    val preset = (if (saved) presets else system).firstOrNull { it.matches(width, height, dpi, false) }
     val valid = area != null && layers > 0 && !state.busy
     val onCreate = { if (valid) create(area, options.transparent, dpi) }
     if (saving && area != null) {
@@ -111,7 +110,7 @@ fun CanvasCreationPage(
                 inspector = {
                     PaperCanvasPreview(
                         width, height, layers, { if (it != (width >= height)) options.swap() }, false,
-                        preset?.name ?: stringResource(Res.string.create_custom_badge),
+                        canvasRatioLabel(width, height),
                     )
                     fun mm(px: Int) = formatUnitValue(pxToUnit(px.toDouble(), CanvasUnit.MM, dpi), CanvasUnit.MM)
                     CanvasDimensionsCard(

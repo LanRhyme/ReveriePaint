@@ -35,9 +35,8 @@ fun PaintingQuickSwatches(
     onSelect: (String) -> Unit,
     onClear: () -> Unit,
     onAdd: (() -> Unit)?,
-    startWithPalette: Boolean = false,
 ) {
-    var palette by remember { mutableStateOf(startWithPalette) }
+    var palette by remember { mutableStateOf(false) }
     val theme = RevoTheme.colors
     val shape = RevoSmoothCornerShape(RevoTheme.corners.xs)
     @Composable

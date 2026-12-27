@@ -4,7 +4,7 @@
 
 package com.reverie.paint.ui.painting.layers
 
-import com.reverie.paint.studio.PaintingLayerActions
+import com.reverie.paint.studio.PaintingLayerToolbar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -607,32 +607,25 @@ internal fun LayerListView(
         val isFilter = selLayer?.nodeType == 3
 
         // Top actions: [Creation group] | Divider | [Properties/State group]
-        PaintingLayerActions(
+        PaintingLayerToolbar(
+            batchDelete = vm.selectedLayerIndices.isNotEmpty(),
             divider = Morandi.hairline,
-            create = {
-                TopIcon(
-                    resId = R.drawable.ic_square_plus,
-                    desc = stringResource(R.string.layer_add_paint_layer),
-                    onClick = {
-                        val now = System.currentTimeMillis()
-                        if (now - lastLayerOpTime > 350L) {
-                            lastLayerOpTime = now
-                            vm.clearLayerSelection()
-                            vm.addLayer()
-                        }
-                    },
-                )
-                TopIcon(
-                    resId = R.drawable.ic_folder_plus,
-                    desc = stringResource(R.string.layer_add_group),
-                    onClick = {
-                        val now = System.currentTimeMillis()
-                        if (now - lastLayerOpTime > 350L) {
-                            lastLayerOpTime = now
-                            vm.addGroupLayer()
-                        }
-                    },
-                )
+            onAdd = {
+                val now = System.currentTimeMillis()
+                if (now - lastLayerOpTime > 350L) {
+                    lastLayerOpTime = now
+                    vm.clearLayerSelection()
+                    vm.addLayer()
+                }
+            },
+            onGroup = {
+                val now = System.currentTimeMillis()
+                if (now - lastLayerOpTime > 350L) {
+                    lastLayerOpTime = now
+                    vm.addGroupLayer()
+                }
+            },
+            more = {
                 Box {
                     TopIcon(
                         resId = R.drawable.ic_layers,

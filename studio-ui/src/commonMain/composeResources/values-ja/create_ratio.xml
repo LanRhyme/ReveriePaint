@@ -1,0 +1,23 @@
+<resources>
+    <string name="create_ratio_a4_landscape">A4 横</string>
+    <string name="create_ratio_a4_paper">A4 用紙</string>
+    <string name="create_ratio_b5_comic">B5 マンガ</string>
+    <string name="create_ratio_b5_landscape">B5 横</string>
+    <string name="create_ratio_landscape">横向きキャンバス</string>
+    <string name="create_ratio_portrait">縦向きキャンバス</string>
+    <string name="create_ratio_portrait_3_4">3:4 縦画面</string>
+    <string name="create_ratio_portrait_9_16">9:16 縦画面</string>
+    <string name="create_ratio_square">1:1 正方形</string>
+    <string name="create_ratio_standard_4_3">4:3 標準</string>
+    <string name="create_ratio_us_executive">US エグゼクティブ</string>
+    <string name="create_ratio_us_executive_landscape">US エグゼクティブ 横</string>
+    <string name="create_ratio_us_legal">US リーガル</string>
+    <string name="create_ratio_us_legal_landscape">US リーガル 横</string>
+    <string name="create_ratio_us_letter">US レター</string>
+    <string name="create_ratio_us_letter_landscape">US レター 横</string>
+    <string name="create_ratio_us_tabloid">US タブロイド</string>
+    <string name="create_ratio_us_tabloid_landscape">US タブロイド 横</string>
+    <string name="create_ratio_wallpaper_20_9">20:9 壁紙</string>
+    <string name="create_ratio_webtoon">Webtoon 縦スクロール</string>
+    <string name="create_ratio_widescreen">16:9 ワイドスクリーン</string>
+</resources>

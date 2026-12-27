@@ -11,11 +11,6 @@ import com.reverie.paint.studio.PaintingColorPanel
 import com.reverie.paint.studio.PaintingColorTabs
 import com.reverie.paint.studio.StudioColorTab
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,7 +52,6 @@ import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
@@ -213,7 +207,7 @@ fun ColorPanel(
             }
 
             PaintingColorPanel(
-                modifier = if (embedded) Modifier.fillMaxSize().padding(8.dp) else Modifier
+                modifier = if (embedded) Modifier else Modifier
                     .systemHoverIcon(context)
                     .width(280.dp)
                     .clip(panelShape)
@@ -233,6 +227,7 @@ fun ColorPanel(
                     )
                     .padding(12.dp),
                 embedded = embedded,
+                selectedTab = vm.colorPanelTab,
                 header = {
                     ColorPanelHeader(
                         activeTab = vm.colorPanelTab,
@@ -268,74 +263,65 @@ fun ColorPanel(
                         )
                     }
                 },
-            ) {
-                AnimatedContent(
-                    targetState = vm.colorPanelTab,
-                    transitionSpec = {
-                        (fadeIn(Motion.exitTween(110)) togetherWith
-                            fadeOut(Motion.exitTween(70))) using SizeTransform(clip = false)
-                    },
-                    label = "ColorPanelTabAnimation"
-                ) { tab ->
-                    when (tab) {
-                        0 -> WheelColorPage(
-                            vm = vm,
-                            embedded = embedded,
-                            hue = hue,
-                            sat = sat,
-                            valB = valB,
-                            onHue = { hue = it; updateColorHsv(it, sat, valB) },
-                            onSatVal = { s, v -> sat = s; valB = v; updateColorHsv(hue, s, v) },
-                            onSat = { sat = it; updateColorHsv(hue, it, valB) },
-                            onVal = { valB = it; updateColorHsv(hue, sat, it) },
-                            onInteractionStart = { isInteracting = true },
-                            onInteractionEnd = { isInteracting = false }
-                        )
-                        1 -> SquareHsbColorPage(
-                            vm = vm,
-                            embedded = embedded,
-                            hue = hue,
-                            sat = sat,
-                            valB = valB,
-                            onHue = { hue = it; updateColorHsv(it, sat, valB) },
-                            onSatVal = { s, v -> sat = s; valB = v; updateColorHsv(hue, s, v) },
-                            onInteractionStart = { isInteracting = true },
-                            onInteractionEnd = { isInteracting = false }
-                        )
-                        2 -> ColorHarmonyPage(
-                            vm = vm,
-                            embedded = embedded,
-                            hue = hue,
-                            sat = sat,
-                            valB = valB,
-                            onHue = { hue = it; updateColorHsv(it, sat, valB) },
-                            onSatVal = { s, v -> sat = s; valB = v; updateColorHsv(hue, s, v) },
-                            onSat = { sat = it; updateColorHsv(hue, it, valB) },
-                            onVal = { valB = it; updateColorHsv(hue, sat, it) },
-                            onInteractionStart = { isInteracting = true },
-                            onInteractionEnd = { isInteracting = false }
-                        )
-                        3 -> PalettesPage(
-                            vm = vm,
-                            embedded = embedded,
-                            onColorSelected = { hex ->
-                                vm.updateBrushColor(hex)
-                            }
-                        )
-                        4 -> SlidersNumericPage(
-                            vm = vm,
-                            embedded = embedded,
-                            hue = hue,
-                            sat = sat,
-                            valB = valB,
-                            onHsvChange = { h, s, v ->
-                                hue = h; sat = s; valB = v
-                                updateColorHsv(h, s, v)
-                            },
-                            onInteractionStart = { isInteracting = true },
-                            onInteractionEnd = { isInteracting = false }
-                        )
-                    }
+            ) { tab ->
+                when (tab) {
+                    0 -> WheelColorPage(
+                        vm = vm,
+                        embedded = embedded,
+                        hue = hue,
+                        sat = sat,
+                        valB = valB,
+                        onHue = { hue = it; updateColorHsv(it, sat, valB) },
+                        onSatVal = { s, v -> sat = s; valB = v; updateColorHsv(hue, s, v) },
+                        onSat = { sat = it; updateColorHsv(hue, it, valB) },
+                        onVal = { valB = it; updateColorHsv(hue, sat, it) },
+                        onInteractionStart = { isInteracting = true },
+                        onInteractionEnd = { isInteracting = false }
+                    )
+                    1 -> SquareHsbColorPage(
+                        vm = vm,
+                        embedded = embedded,
+                        hue = hue,
+                        sat = sat,
+                        valB = valB,
+                        onHue = { hue = it; updateColorHsv(it, sat, valB) },
+                        onSatVal = { s, v -> sat = s; valB = v; updateColorHsv(hue, s, v) },
+                        onInteractionStart = { isInteracting = true },
+                        onInteractionEnd = { isInteracting = false }
+                    )
+                    2 -> ColorHarmonyPage(
+                        vm = vm,
+                        embedded = embedded,
+                        hue = hue,
+                        sat = sat,
+                        valB = valB,
+                        onHue = { hue = it; updateColorHsv(it, sat, valB) },
+                        onSatVal = { s, v -> sat = s; valB = v; updateColorHsv(hue, s, v) },
+                        onSat = { sat = it; updateColorHsv(hue, it, valB) },
+                        onVal = { valB = it; updateColorHsv(hue, sat, it) },
+                        onInteractionStart = { isInteracting = true },
+                        onInteractionEnd = { isInteracting = false }
+                    )
+                    3 -> PalettesPage(
+                        vm = vm,
+                        embedded = embedded,
+                        onColorSelected = { hex ->
+                            vm.updateBrushColor(hex)
+                        }
+                    )
+                    4 -> SlidersNumericPage(
+                        vm = vm,
+                        embedded = embedded,
+                        hue = hue,
+                        sat = sat,
+                        valB = valB,
+                        onHsvChange = { h, s, v ->
+                            hue = h; sat = s; valB = v
+                            updateColorHsv(h, s, v)
+                        },
+                        onInteractionStart = { isInteracting = true },
+                        onInteractionEnd = { isInteracting = false }
+                    )
                 }
             }
         }

@@ -1,0 +1,15 @@
+<resources>
+    <string name="layout_category_canvas">Canvas Display</string>
+    <string name="settings_fit_canvas_to_edges">Fit canvas to screen edges</string>
+    <string name="settings_fit_canvas_to_edges_desc">Fit the whole canvas without extra margins. Floating toolbars stay on top.</string>
+    <string name="theme_canvas_grid_desc">Display a subtle textured viewport grid on workspace background and transparent canvas</string>
+    <string name="theme_canvas_grid_opacity">Grid Opacity</string>
+    <string name="theme_canvas_grid_opacity_desc">Adjust grid line opacity for a clean, understated texture</string>
+    <string name="theme_canvas_grid_size">Grid Size</string>
+    <string name="theme_canvas_grid_size_desc">Control grid cell spacing and density</string>
+    <string name="theme_canvas_grid_title">Background Grid</string>
+    <string name="theme_value_dp">%1$d dp</string>
+    <string name="theme_value_percent">%1$d%%</string>
+    <string name="flip_canvas_vertical">Flip View Vertically</string>
+    <string name="lock_view">Lock View</string>
+</resources>

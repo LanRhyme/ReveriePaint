@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.BrushSensor
@@ -39,10 +38,12 @@ fun StudioBrushPanel(state: StudioState) {
     }
     Column(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
         if (editing) {
-            PaintingLayerHeading(
-                state.activePreset?.name ?: stringResource(Res.string.preset_edit),
-                stringResource(Res.string.preset_library),
-            ) { editing = false }
+            PaintingBrushHeading(
+                title = stringResource(Res.string.brush_studio_workbench),
+                name = state.activePreset?.name ?: stringResource(Res.string.brush_studio_custom_brush),
+                back = stringResource(Res.string.preset_library),
+                onBack = { editing = false },
+            )
             StudioBrushEditor(state)
         } else {
             StudioPresetBrowser(state) { editing = true }
@@ -225,11 +226,9 @@ private fun TipGeometry(
     state: StudioState, ratio: Float, shape: Int, angle: Float, spacing: Float,
     changeAngle: (Float) -> Unit, changeSpacing: (Float) -> Unit,
 ) {
-    StudioGroupCard(stringResource(Res.string.brush_studio_geo_title)) {
-        StudioAngleDial(
-            angle, ratio, { changeAngle(if (it > 180f) it - 360f else it) },
-            Modifier.align(Alignment.CenterHorizontally).size(104.dp), shape,
-        )
+    PaintingBrushGeometry(
+        angle, ratio, shape, { changeAngle(if (it > 180f) it - 360f else it) },
+    ) {
         BrushParameter(state, stringResource(Res.string.tip_angle_editor), angle, StudioStamps.ANGLE, "°", changeAngle)
         BrushParameter(
             state, stringResource(Res.string.tip_spacing_editor), spacing, StudioStamps.SPACING, "%", changeSpacing,

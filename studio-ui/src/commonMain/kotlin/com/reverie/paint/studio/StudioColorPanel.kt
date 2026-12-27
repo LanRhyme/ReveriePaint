@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.ColorHarmonyMode
+import com.reverie.paint.model.PaintingColorDefaults
 import com.reverie.paint.model.hsvModelToRgb
 import com.reverie.paint.model.rgbToHsvModel
 import com.reverie.paint.studio.resources.*
@@ -62,30 +63,62 @@ fun StudioColorPanel(state: StudioState) {
     val start = { state.previousColor = state.color }
     val tabs = StudioColorTab.entries
     PaintingColorPanel(
-        modifier = Modifier.fillMaxSize().padding(8.dp),
+        modifier = Modifier,
         embedded = true,
+        selectedTab = state.colorTab.ordinal,
         header = {
             val swap = stringResource(Res.string.palette_swap)
             PaintingColorHeader(
                 stringResource(state.colorTab.title), state.color, state.previousColor,
                 Modifier.clickable(onClickLabel = swap) { state.selectColor(state.previousColor) },
-            ) {
-                RevoTextButton(onClick = { edit = true }, modifier = Modifier.height(30.dp)) {
-                    Text(hex, fontSize = 12.sp)
-                }
-                Spacer(Modifier.width(6.dp))
-            }
+            )
         },
         tabs = {
             PaintingColorTabs(state.colorTab.ordinal, { state.colorTab = tabs[it] })
         },
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+    ) { index ->
+        val tab = tabs[index]
+        if (tab == StudioColorTab.Wheel || tab == StudioColorTab.Square) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.tool.gradient) GradientMode(state)
+                val square = tab == StudioColorTab.Square
+                val onHue = { hue: Float -> select(hsv.copy(hue = hue)) }
+                val onSatVal = { s: Float, v: Float -> select(hsv.copy(saturation = s, value = v)) }
+                PaintingColorFieldPage(
+                    true, square, hsv.hue, hsv.saturation, hsv.value, state.colorModel,
+                    onHue, { select(hsv.copy(saturation = it)) }, { select(hsv.copy(value = it)) }, start, {},
+                    numberInput = { label, value, max, suffix, commit, dismiss ->
+                        ChannelInput(state, label, value, max, suffix, commit, dismiss)
+                    },
+                    picker = {
+                        if (square) {
+                            PaintingColorSquare(
+                                hsv.hue, hsv.saturation, hsv.value, onSatVal,
+                                onInteractionStart = start, colorModel = state.colorModel,
+                            )
+                        } else {
+                            PaintingColorWheel(
+                                hsv.hue, hsv.saturation, hsv.value, onHue, onSatVal,
+                                onInteractionStart = start, shape = state.wheelShape, colorModel = state.colorModel,
+                            )
+                            PaintingWheelOptions(
+                                state.wheelShape, state.colorModel,
+                                onShape = {
+                                    state.wheelShape = it
+                                    if (it != "SQUARE") state.colorModel = "hsv"
+                                },
+                                onModel = { state.colorModel = it },
+                            )
+                        }
+                    },
+                    swatches = { StudioQuickSwatches(state, hex) },
+                )
+            }
+        } else BoxWithConstraints(Modifier.fillMaxSize()) {
             val space = maxHeight - if (state.tool.gradient) 46.dp else 0.dp
-            val field = state.colorTab == StudioColorTab.Wheel || state.colorTab == StudioColorTab.Square
-            val harmony = state.colorTab == StudioColorTab.Harmony
+            val harmony = tab == StudioColorTab.Harmony
             val sphere = harmony && state.shadingSphere
-            val swatches = (field || harmony) && space >= (if (harmony) 342.dp else 310.dp)
+            val swatches = harmony && space >= 342.dp
             val reserved = if (swatches) 166.dp else 76.dp
             val fieldHeight = (space - reserved).coerceIn(100.dp, 270.dp)
             Column(
@@ -93,27 +126,7 @@ fun StudioColorPanel(state: StudioState) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.tool.gradient) GradientMode(state)
-                when (state.colorTab) {
-                    StudioColorTab.Square -> Box(Modifier.fillMaxWidth().height(fieldHeight)) {
-                        PaintingColorSquare(
-                            hsv.hue, hsv.saturation, hsv.value,
-                            onSatVal = { s, v -> select(hsv.copy(saturation = s, value = v)) },
-                            onInteractionStart = start, colorModel = state.colorModel,
-                        )
-                    }
-                    StudioColorTab.Wheel -> {
-                        Box(Modifier.fillMaxWidth().height(fieldHeight)) {
-                            PaintingColorWheel(
-                                hsv.hue, hsv.saturation, hsv.value,
-                                onHue = { select(hsv.copy(hue = it)) },
-                                onSatVal = { s, v -> select(hsv.copy(saturation = s, value = v)) },
-                                onInteractionStart = start, shape = state.wheelShape, colorModel = state.colorModel,
-                            )
-                            PaintingWheelOptions(
-                                state.wheelShape, state.colorModel, { state.wheelShape = it }, { state.colorModel = it },
-                            )
-                        }
-                    }
+                when (tab) {
                     StudioColorTab.Harmony -> {
                         PaintingHarmonyTabs(
                             stringResource(Res.string.color_harmony_subtab_wheel),
@@ -131,9 +144,9 @@ fun StudioColorPanel(state: StudioState) {
                         }
                     }
                     StudioColorTab.Palette -> StudioPaletteSwatches(state)
-                    StudioColorTab.Sliders -> Unit
+                    else -> Unit
                 }
-                if (field || (harmony && !sphere) || state.colorTab == StudioColorTab.Sliders) {
+                if ((harmony && !sphere) || tab == StudioColorTab.Sliders) {
                     PaintingHsvSliders(
                         hsv.hue, hsv.saturation, hsv.value,
                         onHue = { select(hsv.copy(hue = it)) },
@@ -144,7 +157,7 @@ fun StudioColorPanel(state: StudioState) {
                     ) { label, value, max, suffix, commit, dismiss ->
                         ChannelInput(state, label, value, max, suffix, commit, dismiss)
                     }
-                    if (state.colorTab == StudioColorTab.Sliders) {
+                    if (tab == StudioColorTab.Sliders) {
                         PaintingColorChannels(
                             state.color.toArgb(), { select(Hsv.from(Color(it), hsv.hue, state.colorModel)) }, start, {},
                             numberInput = { name, value, max, suffix, change, dismiss ->
@@ -191,10 +204,10 @@ private fun StudioQuickSwatches(state: StudioState, hex: String) {
         paletteLabel = library.current?.name ?: stringResource(Res.string.palettes_default),
         clearLabel = stringResource(Res.string.style_clear),
         saveLabel = stringResource(Res.string.style_add_color),
-        recent = library.recent, colors = library.colors, selected = hex, resolve = ::paletteColor,
+        recent = remember(library.recent, library.showDefaultRecent) { library.quickRecent },
+        colors = library.current?.colors ?: PaintingColorDefaults.basic, selected = hex, resolve = ::paletteColor,
         onSelect = { state.selectColor(paletteColor(it)) }, onClear = library::clearRecent,
         onAdd = if (canAdd) ({ library.add(state.color) }) else null,
-        startWithPalette = library.recent.isEmpty(),
     )
 }
 

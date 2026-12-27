@@ -39,4 +39,29 @@
     <plurals name="gallery_stroke_count">
         <item quantity="other">%1$d ストローク</item>
     </plurals>
+    <string name="common_cancel">キャンセル</string>
+    <string name="common_copy">コピー</string>
+    <string name="common_create">作成(C)</string>
+    <string name="common_delete">削除</string>
+    <string name="common_loading">読み込み中...</string>
+    <string name="common_move">移動</string>
+    <string name="common_share">共有</string>
+    <string name="gallery_badge_stack">スタック</string>
+    <string name="gallery_drag_drop_to_stack">ドロップしてスタックに追加</string>
+    <string name="gallery_drag_exit_hint">ここへドラッグしてスタックから出す</string>
+    <string name="gallery_drag_move_out">ドロップしてスタックから移動</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="other">%1$d 作品</item>
+    </plurals>
+    <string name="home_dialog_folder_name_hint">フォルダー名</string>
+    <string name="home_dialog_move_empty_folders">フォルダーがありません。右上のメニューからフォルダーを新規作成してください</string>
+    <string name="home_dialog_move_title">作品をフォルダーに移動</string>
+    <string name="home_dialog_move_to_root">ギャラリーのルートに移動</string>
+    <string name="home_dialog_new_folder_title">新規フォルダー</string>
+    <string name="home_rename_error_folder_exists">同じ名前のフォルダが既に存在します</string>
+    <string name="gallery_remove_stack_desc">選択した画集とその中のすべての項目をギャラリーから外しますか？元のファイルは端末に残ります</string>
+    <string name="gallery_create_failed">画集を作成できませんでした</string>
+    <string name="gallery_invalid_album">別の画集名を入力してください。区切り文字や先頭のピリオドは使用できません</string>
+    <string name="gallery_new_stack_default">無題のスタック</string>
+    <string name="gallery_new_stack_default_indexed">名称未設定のアートコレクション %1$d</string>
 </resources>

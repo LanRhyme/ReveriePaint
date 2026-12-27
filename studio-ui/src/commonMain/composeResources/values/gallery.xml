@@ -40,4 +40,30 @@
         <item quantity="one">%1$d stroke</item>
         <item quantity="other">%1$d strokes</item>
     </plurals>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_copy">Copy</string>
+    <string name="common_create">Create</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_loading">Loading</string>
+    <string name="common_move">Move</string>
+    <string name="common_share">Share</string>
+    <string name="gallery_badge_stack">Stack</string>
+    <string name="gallery_create_failed">Could not create stack</string>
+    <string name="gallery_drag_drop_to_stack">Drop to add into stack</string>
+    <string name="gallery_drag_exit_hint">Drag here to move out</string>
+    <string name="gallery_drag_move_out">Drop to move out of stack</string>
+    <string name="gallery_invalid_album">Choose another stack name. Hidden names, reserved names and path separators are not allowed.</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="one">%1$d artwork</item>
+        <item quantity="other">%1$d artworks</item>
+    </plurals>
+    <string name="home_dialog_folder_name_hint">Folder Name</string>
+    <string name="home_dialog_move_empty_folders">No folders yet. Create a folder from the top right menu first</string>
+    <string name="home_dialog_move_title">Move to Folder</string>
+    <string name="home_dialog_move_to_root">Move to Root Gallery</string>
+    <string name="home_dialog_new_folder_title">New Folder</string>
+    <string name="home_rename_error_folder_exists">A folder with this name already exists</string>
+    <string name="gallery_remove_stack_desc">Remove the selected stacks and all their entries from the gallery? The original files will stay on your device.</string>
+    <string name="gallery_new_stack_default">Untitled Stack</string>
+    <string name="gallery_new_stack_default_indexed">Untitled Stack %1$d</string>
 </resources>

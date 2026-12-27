@@ -28,6 +28,7 @@ import javax.swing.UIManager
 fun main(args: Array<String>) {
     val preferences = DesktopPreferences()
     val state = StudioState().also { preferences.restore(it) }
+    installDesktopLanguage(state)
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
     val path = if (args.singleOrNull() == "--windows-launcher") {
         System.getenv("REVERIEPAINT_OPEN_DOCUMENT")
@@ -45,21 +46,29 @@ fun main(args: Array<String>) {
             width = preferences.windowWidth.coerceAtMost(area.width).dp,
             height = preferences.windowHeight.coerceAtMost(area.height).dp,
         )
-        val layer = stringResource(Res.string.layer_name)
-        val background = stringResource(Res.string.background_name)
-        val copy = stringResource(Res.string.copy_layer)
-        val labels = FileLabels(
-            stringResource(Res.string.file_open), stringResource(Res.string.save_project),
-            stringResource(Res.string.image_export), stringResource(Res.string.untitled),
-            stringResource(Res.string.recovery_label), stringResource(Res.string.reference_open),
-            stringResource(Res.string.layer_import), stringResource(Res.string.flipbook_export),
-        )
+        val layer = key(state.appLanguage) { stringResource(Res.string.layer_default_paint_layer_base) }
+        val background = key(state.appLanguage) { stringResource(Res.string.background_name) }
+        val copy = key(state.appLanguage) { stringResource(Res.string.copy_layer) }
+        val labels = key(state.appLanguage) {
+            FileLabels(
+                stringResource(Res.string.file_open), stringResource(Res.string.save_project),
+                stringResource(Res.string.image_export), stringResource(Res.string.untitled),
+                stringResource(Res.string.recovery_label), stringResource(Res.string.reference_open),
+                stringResource(Res.string.layer_import), stringResource(Res.string.flipbook_export),
+            )
+        }
         val session = remember {
             DesktopSession(state, layer, background, copy, tipMask = preferences.stampStore::mask) { file ->
                 preferences.rememberProject(file)
             }
         }
         val controller = remember { DesktopController(session, preferences, windowState, labels, ::exitApplication) }
+        SideEffect {
+            session.layerLabel = layer
+            session.backgroundLabel = background
+            session.copyLabel = copy
+            controller.labels = labels
+        }
         DisposableEffect(session) {
             if (initial != null) session.open(initial) else controller.recoveryCopies(startup = true)
             onDispose {
@@ -109,6 +118,14 @@ internal fun DesktopDialogs(controller: DesktopController) {
         return
     }
     val canEdit = controller.modal == null && !session.state.busy && !controller.choosing
+    if (canEdit && controller.setupRequired) {
+        val state = session.state
+        StudioWorkspaceSetup(
+            state.style, state.homeEntry != 2, state.appearance.uiScale, state.appearance.fontScale,
+            controller::completeSetup,
+        )
+        return
+    }
     if (canEdit && session.state.stamps.managing) {
         val read = stringResource(Res.string.stamps_import)
         val write = stringResource(Res.string.stamps_export)

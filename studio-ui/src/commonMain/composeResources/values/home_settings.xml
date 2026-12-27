@@ -21,7 +21,7 @@
     <string name="settings_group_creation_copyright">Creation &amp; Copyright</string>
     <string name="settings_group_sync">Sync &amp; Backup</string>
     <string name="settings_group_tools">Preferences &amp; Hardware</string>
-    <string name="settings_home_summary">Startup page and auto-save history</string>
+    <string name="settings_home_summary">Language, startup page, save prompts and auto-save</string>
     <string name="settings_input_summary">Pressure simulation and smoothing</string>
     <string name="settings_layout">Interface &amp; Layout</string>
     <string name="settings_layout_sub">Canvas grid, panel opacity and scale, docked or floating workspace</string>
@@ -113,4 +113,26 @@
     <string name="settings_sponsors_sub">Support author on Afdian for future maintenance</string>
     <string name="settings_website">Official Website</string>
     <string name="settings_website_sub">Visit ReveriePaint official homepage</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_sub">Choose app language or follow system</string>
+    <string name="settings_lang_follow_system">Follow System</string>
+    <string name="settings_lang_zh_cn">简体中文 (Chinese Simplified)</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_ja">Japanese</string>
+    <string name="settings_lang_zh_tw">Traditional Chinese (Taiwan)</string>
+    <string name="settings_lang_cat">Cat Language</string>
+    <string name="settings_prompt_save_exit">Prompt Save on Exit</string>
+    <string name="settings_prompt_save_exit_sub">Prompt to save unsaved canvas changes before returning to home</string>
+    <string name="settings_prompt_save_desktop_sub">Ask before returning home with unsaved changes. When off, changes are saved first.</string>
+    <string name="settings_auto_save_info_title">About Auto-save</string>
+    <string name="settings_auto_save_info_desc">Auto-save runs silently in the background only when changes occur, without interrupting your drawing strokes</string>
+    <string name="setting_speed_simulated_pressure_title">Speed-Simulated Pressure</string>
+    <string name="setting_speed_simulated_pressure_desc">For finger and capacitive styluses, dynamically simulates pressure based on stroke speed</string>
+    <string name="setting_speed_pressure_influence_title">Speed Influence</string>
+    <string name="setting_speed_pressure_influence_desc">Adjust the intensity of stroke speed variation on pressure</string>
+    <string name="stylus_pressure_smoothing_title">Pressure Smoothing</string>
+    <string name="stylus_pressure_smoothing_desc">Smooth rapid pressure spikes in time to reduce sudden brush size jumps, independent of stroke stabilization</string>
+    <string name="stylus_curve_mapping">Pressure Curve Mapping</string>
+    <string name="stylus_curve_mapping_desc">Choose soft presets or adjust curve control points for personalized tactile response</string>
+    <string name="stylus_curve_title">Global Pressure Curve</string>
 </resources>

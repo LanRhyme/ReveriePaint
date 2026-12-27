@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -97,7 +96,6 @@ fun TopBar(
             }
         )
         .glassBorder(shape)
-        .padding(horizontal = if (isVertical) 2.dp else 4.dp, vertical = if (isVertical) 4.dp else 2.dp)
 
     val actions = when {
         embedded -> vm.floatingUiConfig.topBarActionIds.ifEmpty { studioActions }

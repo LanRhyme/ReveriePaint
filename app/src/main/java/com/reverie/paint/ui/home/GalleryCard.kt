@@ -6,56 +6,28 @@ package com.reverie.paint.ui.home
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.Project
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.*
 import com.reverie.paint.ui.components.surfaceRim
 import com.reverie.paint.ui.theme.AppColors
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.blendColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.reverienook.revo.ui.liquidSheen
 
 // In-Memory LRU Cache for high-performance thumbnail rendering without disk jank
 internal object ThumbnailCache {
@@ -257,21 +229,6 @@ internal fun FolderThumbnailBox(
     colors: AppColors,
     modifier: Modifier = Modifier,
 ) {
-    val hoverRingWidth by animateDpAsState(
-        targetValue = if (isFolderHovered) 3.dp else 0.dp,
-        animationSpec = Motion.springSpec(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "FolderHoverRingWidth",
-    )
-    val hoverRingAlpha by animateFloatAsState(
-        targetValue = if (isFolderHovered) 1f else 0f,
-        animationSpec = Motion.exitTween(160),
-        label = "FolderHoverRingAlpha",
-    )
-    val ringAlpha = if (borderStrokeWidth > 0.dp) 1f else hoverRingAlpha
-
     val item0 = project.items.getOrNull(0)
     val item1 = project.items.getOrNull(1)
     val item2 = project.items.getOrNull(2)
@@ -280,230 +237,16 @@ internal fun FolderThumbnailBox(
     val thumb1 = rememberThumbnail(item1?.previewPath, item1?.lastModified ?: 0L)
     val thumb2 = rememberThumbnail(item2?.previewPath, item2?.lastModified ?: 0L)
 
-    val ratio0 = item0?.previewAspect(thumb0?.width, thumb0?.height)?.coerceIn(0.72f, 1.38f) ?: 1f
-    val ratio1 = item1?.previewAspect(thumb1?.width, thumb1?.height, ratio0)?.coerceIn(0.72f, 1.38f) ?: ratio0
-    val ratio2 = item2?.previewAspect(thumb2?.width, thumb2?.height, ratio0)?.coerceIn(0.72f, 1.38f) ?: ratio0
-
-    val isDark = colors.isDarkTheme()
-    val stackShape = PaintCornerShape(Theme.corners.md)
-    val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
-    val backHairlineColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
-    val back1Fill = if (isDark) blendColors(colors.panelHi, Color.White, 0.08f) else blendColors(colors.panel, Color.Black, 0.07f)
-    val back2Fill = if (isDark) blendColors(colors.panelHi, Color.White, 0.14f) else blendColors(colors.panel, Color.Black, 0.03f)
-    val frontFill = if (thumb0 != null) {
-        if (isDark) colors.panelHi else Color.White
-    } else {
-        colors.panelHi
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1f),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Stacked layer 1 (左后散落卡片 — 适配 160dp 网格的清晰露角)
-        Box(
-            modifier = Modifier
-                .fillMaxSize(0.83f)
-                .aspectRatio(ratio2, matchHeightConstraintsFirst = ratio2 < 1.0f)
-                .graphicsLayer {
-                    rotationZ = -7.5f - 7.5f * fanPress
-                    translationX = (-6.5).dp.toPx() - 6.dp.toPx() * fanPress
-                    translationY = (-2.5).dp.toPx() - 4.dp.toPx() * fanPress
-                }
-                .shadow(
-                    elevation = if (isDark) 7.dp else 5.dp,
-                    shape = stackShape,
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.14f),
-                    clip = false,
-                )
-                .clip(stackShape)
-                .background(back1Fill)
-                .border(0.75.dp, backHairlineColor, stackShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (thumb2 != null) {
-                Image(
-                    bitmap = thumb2.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = item2.thumbnailScale,
-                    modifier = Modifier.fillMaxSize(item2.thumbnailFraction),
-                )
-                Box(
-                    modifier = Modifier.fillMaxSize().background(
-                        Color.Black.copy(alpha = 0.14f),
-                    ),
-                )
-            }
-        }
-
-        // Stacked layer 2 (右后散落卡片 — 适配 160dp 网格的清晰露角)
-        Box(
-            modifier = Modifier
-                .fillMaxSize(0.84f)
-                .aspectRatio(ratio1, matchHeightConstraintsFirst = ratio1 < 1.0f)
-                .graphicsLayer {
-                    rotationZ = 6.5f + 6.5f * fanPress
-                    translationX = 6.5.dp.toPx() + 6.dp.toPx() * fanPress
-                    translationY = (-2).dp.toPx() - 3.dp.toPx() * fanPress
-                }
-                .shadow(
-                    elevation = if (isDark) 9.dp else 7.dp,
-                    shape = stackShape,
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.44f else 0.16f),
-                    clip = false,
-                )
-                .clip(stackShape)
-                .background(back2Fill)
-                .border(0.75.dp, backHairlineColor, stackShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (thumb1 != null) {
-                Image(
-                    bitmap = thumb1.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = item1.thumbnailScale,
-                    modifier = Modifier.fillMaxSize(item1.thumbnailFraction),
-                )
-                Box(
-                    modifier = Modifier.fillMaxSize().background(
-                        Color.Black.copy(alpha = 0.06f),
-                    ),
-                )
-            }
-        }
-
-        // Foreground main folder cover (顶层主封面)
-        val finalRingWidth = maxOf(hoverRingWidth, borderStrokeWidth)
-        val coverHoverLift by animateFloatAsState(
-            targetValue = if (isFolderHovered) 1f else 0f,
-            animationSpec = Motion.snapBouncy,
-            label = "FolderCoverHoverLift",
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize(0.87f)
-                .aspectRatio(ratio0, matchHeightConstraintsFirst = ratio0 < 1.0f)
-                .graphicsLayer {
-                    rotationZ = -0.5f - 1.3f * fanPress
-                    translationY = 2.dp.toPx() - 4.dp.toPx() * fanPress - 2.dp.toPx() * coverHoverLift
-                }
-                .shadow(
-                    elevation = if (isDark) 13.dp else 10.dp,
-                    shape = stackShape,
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.18f),
-                    clip = false,
-                )
-                .clip(stackShape)
-                .liquidSheen(trigger = isSelected)
-                .background(frontFill)
-                .then(
-                    if (finalRingWidth > 0.dp) {
-                        Modifier.border(
-                            width = finalRingWidth,
-                            color = colors.accent.copy(alpha = ringAlpha),
-                            shape = stackShape,
-                        )
-                    } else {
-                        Modifier.surfaceRim(stackShape, hairlineBrush)
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (thumb0 != null) {
-                Image(
-                    bitmap = thumb0.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = item0.thumbnailScale,
-                    modifier = Modifier.fillMaxSize(item0.thumbnailFraction),
-                )
-            } else {
-                val innerFolderShape = PaintCornerShape(Theme.corners.sm)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(10.dp)
-                        .clip(innerFolderShape)
-                        .background(colors.panel.copy(alpha = 0.55f))
-                        .border(0.5.dp, hairlineBrush, innerFolderShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_folders),
-                            contentDescription = null,
-                            tint = colors.subText.copy(alpha = 0.7f),
-                            modifier = Modifier.size(30.dp),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.gallery_badge_stack),
-                            color = colors.subText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-
-            // 多选模式勾选角标 (贴合顶层主封面右下角)
-            GallerySelectionBadge(
-                isSelectMode = isSelectMode,
-                isSelected = isSelected,
-                colors = colors.homePalette(),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp),
-            )
-        }
-
-        // Drop hint badge when dragging project over folder
-        AnimatedVisibility(
-            visible = isFolderHovered,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                scaleIn(
-                    Motion.springSpec(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                    initialScale = 0.8f,
-                ) + fadeIn(Motion.exitTween(140))
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                scaleOut(Motion.exitTween(120), targetScale = 0.9f) + fadeOut(Motion.exitTween(100))
-            },
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            Row(
-                modifier = Modifier
-                    .shadow(10.dp, CircleShape, clip = false)
-                    .clip(CircleShape)
-                    .background(colors.panel.copy(alpha = 0.96f))
-                    .border(0.75.dp, studioHairlineBrush(colors), CircleShape)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_folders),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(R.string.gallery_drag_drop_to_stack),
-                    color = colors.text,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
+    GalleryFolderFrame(
+        FolderPreview(thumb0?.asImageBitmap(), item0?.previewAspect(thumb0?.width, thumb0?.height),
+            item0.thumbnailScale, item0.thumbnailFraction),
+        FolderPreview(thumb1?.asImageBitmap(), item1?.previewAspect(thumb1?.width, thumb1?.height),
+            item1.thumbnailScale, item1.thumbnailFraction),
+        FolderPreview(thumb2?.asImageBitmap(), item2?.previewAspect(thumb2?.width, thumb2?.height),
+            item2.thumbnailScale, item2.thumbnailFraction),
+        fanPress, borderStrokeWidth, isFolderHovered, isSelected, isSelectMode, colors.homePalette(), modifier,
+        rim = { shape, brush -> Modifier.surfaceRim(shape, brush) },
+    )
 }
 
 /**

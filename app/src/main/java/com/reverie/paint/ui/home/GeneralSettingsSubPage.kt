@@ -4,31 +4,24 @@
 
 package com.reverie.paint.ui.home
 
-import com.reverie.paint.studio.home.AutoSaveIntervalSetting
-import com.reverie.paint.studio.home.AutoSaveSetting
-import com.reverie.paint.studio.home.LandingTabSetting
-import com.reverie.paint.studio.home.RecoverySetting
+import com.reverie.paint.studio.home.AutoSavePreferences
+import com.reverie.paint.studio.home.BasicPreferences
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.HomeEntryMode
@@ -36,7 +29,6 @@ import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import top.reverienook.revo.ui.RevoSettingDropdown
 import top.reverienook.revo.ui.RevoSettingGroup
-import top.reverienook.revo.ui.RevoSettingInfoCard
 import top.reverienook.revo.ui.RevoSettingSwitch
 
 @Composable
@@ -54,10 +46,26 @@ internal fun GeneralSettingsSubPage(
         compact = compact,
         onBack = onBack,
     ) {
-        SettingCategoryTitle(stringResource(R.string.settings_category_basic))
-        BasicSettings(vm)
-        SettingCategoryTitle(stringResource(R.string.settings_auto_save))
-        AutoSaveSettings(vm, onHistory = { showAutoSaveHistoryDialog = true })
+        val activity = LocalActivity.current
+        BasicPreferences(
+            language = LanguageManager.currentLanguage.code,
+            homeEntry = vm.currentHomeEntryMode().id,
+            promptSaveOnExit = vm.promptSaveOnExit,
+            onLanguage = if (activity == null) null else { code ->
+                LanguageManager.setLanguage(activity, AppLanguage.fromCode(code))
+            },
+            onHomeEntry = { vm.updateHomeEntryMode(HomeEntryMode.fromId(it)) },
+            onPromptSaveOnExit = vm::updatePromptSaveOnExit,
+        )
+        AutoSavePreferences(
+            enabled = vm.autoSaveEnabled,
+            minutes = vm.autoSaveIntervalMinutes,
+            onEnabled = vm::updateAutoSaveEnabled,
+            onInterval = vm::updateAutoSaveIntervalMinutes,
+            onHistory = { showAutoSaveHistoryDialog = true },
+        ) {
+            SnapshotSettings(vm)
+        }
         SettingCategoryTitle(stringResource(R.string.settings_category_timelapse))
         TimelapseSettings(vm)
         SettingCategoryTitle(stringResource(R.string.settings_category_storage_perf))
@@ -69,95 +77,29 @@ internal fun GeneralSettingsSubPage(
 }
 
 @Composable
-private fun BasicSettings(vm: PaintViewModel) {
-    val language = stringResource(R.string.settings_language)
-    val home = stringResource(R.string.layout_home_default_tab_title)
-    val save = stringResource(R.string.settings_prompt_save_exit)
-    RevoSettingGroup {
-        searchItem(language) { title ->
-            val activity = LocalActivity.current
-            val current = LanguageManager.currentLanguage
-            val options = listOf(
-                AppLanguage.FOLLOW_SYSTEM to stringResource(R.string.settings_lang_follow_system),
-                AppLanguage.ZH_CN to stringResource(R.string.settings_lang_zh_cn),
-                AppLanguage.EN to stringResource(R.string.settings_lang_en),
-                AppLanguage.JA to stringResource(R.string.settings_lang_ja),
-                AppLanguage.ZH_TW to stringResource(R.string.settings_lang_zh_tw),
-                AppLanguage.CAT to stringResource(R.string.settings_lang_cat),
-            )
-            RevoSettingDropdown(
-                title = title,
-                summary = stringResource(R.string.settings_language_sub),
-                icon = { Icon(Icons.Rounded.Language, null) },
-                options = options.map { it.second },
-                selectedIndex = options.indexOfFirst { it.first == current }.coerceAtLeast(0),
-                enabled = activity != null,
-                onSelect = { index ->
-                    val selected = options[index].first
-                    if (activity != null && selected != current) LanguageManager.setLanguage(activity, selected)
-                },
-            )
-        }
-        searchItem(home) { title ->
-            LandingTabSetting(title, vm.currentHomeEntryMode().id) {
-                vm.updateHomeEntryMode(HomeEntryMode.fromId(it))
-            }
-        }
-        searchItem(save) { title ->
-            RevoSettingSwitch(
-                title = title,
-                icon = { Icon(Icons.AutoMirrored.Rounded.ExitToApp, null) },
-                summary = stringResource(R.string.settings_prompt_save_exit_sub),
-                checked = vm.promptSaveOnExit,
-                onCheckedChange = vm::updatePromptSaveOnExit,
-            )
-        }
+private fun SnapshotSettings(vm: PaintViewModel) {
+    PaintSettingCard(R.string.settings_auto_save_max_snapshots) { title ->
+        PaintSettingSegment(
+            title = title,
+            icon = Icons.Rounded.History,
+            summary = stringResource(R.string.settings_auto_save_max_snapshots_sub),
+            options = listOf(3, 5, 8, 12, 16, 24).map {
+                val unit = if (it == 8) R.string.settings_snapshot_count_default
+                else R.string.settings_snapshot_count_unit
+                it to stringResource(unit, it)
+            },
+            selected = vm.autoSaveMaxSnapshots,
+            onSelect = vm::updateAutoSaveMaxSnapshots,
+        )
     }
-}
-
-@Composable
-private fun AutoSaveSettings(vm: PaintViewModel, onHistory: () -> Unit) {
-    val enabled = vm.autoSaveEnabled
-    SettingGroup {
-        PaintSettingCard(R.string.settings_auto_save_enable, first = true, last = !enabled) { title ->
-            AutoSaveSetting(title, enabled, vm::updateAutoSaveEnabled)
-        }
-        PaintSettingDetails(enabled) {
-            PaintSettingCard(R.string.settings_auto_save_interval) { title ->
-                AutoSaveIntervalSetting(title, vm.autoSaveIntervalMinutes, vm::updateAutoSaveIntervalMinutes)
-            }
-            PaintSettingCard(R.string.settings_auto_save_max_snapshots) { title ->
-                PaintSettingSegment(
-                    title = title,
-                    icon = Icons.Rounded.History,
-                    summary = stringResource(R.string.settings_auto_save_max_snapshots_sub),
-                    options = listOf(3, 5, 8, 12, 16, 24).map {
-                        val unit = if (it == 8) R.string.settings_snapshot_count_default
-                        else R.string.settings_snapshot_count_unit
-                        it to stringResource(unit, it)
-                    },
-                    selected = vm.autoSaveMaxSnapshots,
-                    onSelect = vm::updateAutoSaveMaxSnapshots,
-                )
-            }
-            PaintSettingCard(R.string.settings_auto_save_toast) { title ->
-                RevoSettingSwitch(
-                    title = title,
-                    icon = { Icon(Icons.Rounded.NotificationsActive, null) },
-                    summary = stringResource(R.string.settings_auto_save_toast_sub),
-                    checked = vm.autoSaveToastEnabled,
-                    onCheckedChange = vm::updateAutoSaveToastEnabled,
-                )
-            }
-            PaintSettingCard(R.string.settings_auto_save_history, last = true) { title ->
-                RecoverySetting(title, onHistory)
-            }
-            RevoSettingInfoCard(
-                title = stringResource(R.string.settings_auto_save_info_title),
-                text = stringResource(R.string.settings_auto_save_info_desc),
-                modifier = Modifier.padding(top = 5.dp),
-            )
-        }
+    PaintSettingCard(R.string.settings_auto_save_toast) { title ->
+        RevoSettingSwitch(
+            title = title,
+            icon = { Icon(Icons.Rounded.NotificationsActive, null) },
+            summary = stringResource(R.string.settings_auto_save_toast_sub),
+            checked = vm.autoSaveToastEnabled,
+            onCheckedChange = vm::updateAutoSaveToastEnabled,
+        )
     }
 }
 

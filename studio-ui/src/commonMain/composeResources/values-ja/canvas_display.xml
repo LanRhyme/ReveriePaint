@@ -1,0 +1,15 @@
+<resources>
+    <string name="layout_category_canvas">キャンバス表示</string>
+    <string name="settings_fit_canvas_to_edges">キャンバスを画面の端まで表示</string>
+    <string name="settings_fit_canvas_to_edges_desc">縦横比を保ち、余白を最小限にしてキャンバス全体を表示します。フローティングツールバーは手前に表示されます</string>
+    <string name="theme_canvas_grid_desc">キャンバス外のワークスペースおよび透明部分に繊細なグリッドを表示</string>
+    <string name="theme_canvas_grid_opacity">グリッドの不透明度</string>
+    <string name="theme_canvas_grid_opacity_desc">背景グリッドの線の濃淡を調整</string>
+    <string name="theme_canvas_grid_size">グリッドサイズ</string>
+    <string name="theme_canvas_grid_size_desc">グリッドのマス目の間隔を調整</string>
+    <string name="theme_canvas_grid_title">背景グリッド</string>
+    <string name="theme_value_dp">%1$d dp</string>
+    <string name="theme_value_percent">%1$d%%</string>
+    <string name="flip_canvas_vertical">キャンバスを上下反転</string>
+    <string name="lock_view">ビューをロック</string>
+</resources>

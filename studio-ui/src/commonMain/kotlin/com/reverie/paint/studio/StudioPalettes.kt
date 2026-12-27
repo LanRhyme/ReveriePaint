@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import com.reverie.paint.model.PaintingColorDefaults
 
 /** Matches the Android palette record. IDs identify editable collections, names need not be unique. */
 data class StudioPalette(val id: String, val name: String, val colors: List<String>)
@@ -44,6 +45,9 @@ class StudioPalettes {
         private set
     var recent by mutableStateOf<List<String>>(emptyList())
         private set
+    var showDefaultRecent by mutableStateOf(true)
+    val quickRecent: List<String>
+        get() = if (showDefaultRecent) (recent + PaintingColorDefaults.recent).distinct().take(MAX_RECENT) else recent
     var managing by mutableStateOf(false)
 
     /** A null selection always refers to the existing, read-only studio swatches. */
@@ -133,5 +137,8 @@ class StudioPalettes {
         recent = (listOf(hex) + recent.filterNot { it == hex }).take(MAX_RECENT)
     }
 
-    fun clearRecent() { recent = emptyList() }
+    fun clearRecent() {
+        recent = emptyList()
+        showDefaultRecent = false
+    }
 }

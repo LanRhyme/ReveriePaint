@@ -112,6 +112,8 @@ enum class Command(
     RotateLeft("rotate_canvas_ccw", Res.string.rotate_left, "4"),
     RotateRight("rotate_canvas", Res.string.rotate_right, "6"),
     Mirror("flip_canvas", Res.string.mirror, "M"),
+    FlipVertical("flip_canvas_v", Res.string.flip_canvas_vertical),
+    LockView("lock_view", Res.string.lock_view),
     Animation("layer_animation", Res.string.flipbook_open),
     PreviousFrame("anim_prev_frame", Res.string.flipbook_back, ","),
     NextFrame("anim_next_frame", Res.string.flipbook_next, "."),
@@ -220,6 +222,10 @@ class StudioState {
 
     var dark by mutableStateOf(true)
     var homeEntry by mutableIntStateOf(0)
+    var promptSaveOnExit by mutableStateOf(true)
+    var appLanguage by mutableStateOf("")
+    var changeLanguage: ((String) -> Unit)? = null
+    internal var reopenGeneralSettings = false
     var autoSaveEnabled by mutableStateOf(true)
     var autoSaveIntervalMinutes by mutableIntStateOf(5)
     var accent by mutableStateOf(paletteColor(DEFAULT_ACCENT_HEX))
@@ -255,7 +261,7 @@ class StudioState {
     var speedPressureInfluence by mutableFloatStateOf(.7f)
     var diameter by mutableFloatStateOf(BrushTip.Round.diameter)
     var opacity by mutableFloatStateOf(1f)
-    var color by mutableStateOf(Color(0xFF344D80))
+    var color by mutableStateOf(Color.Black)
     var previousColor by mutableStateOf(Color.White)
     var fadeToTransparent by mutableStateOf(false)
     var gradientStart by mutableStateOf(Offset.Unspecified)
@@ -294,6 +300,8 @@ class StudioState {
     }
 
     fun available(command: Command): Boolean = !busy && when (command) {
+        Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
+        Command.RotateRight, Command.Mirror, Command.FlipVertical -> document.width > 0 && !viewport.locked
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> document.canUndo
         Command.Redo -> document.canRedo
@@ -333,11 +341,14 @@ class StudioViewport {
         private set
     var mirrored by mutableStateOf(false)
         private set
+    var flippedY by mutableStateOf(false)
+        private set
+    var locked by mutableStateOf(false)
     private var fit by mutableFloatStateOf(1f)
     val scale get() = view.zoom * fit
 
-    fun resize(w: Int, h: Int, documentWidth: Int, documentHeight: Int) {
-        val next = CanvasFit.scale(w, h, documentWidth, documentHeight, false) ?: return
+    fun resize(w: Int, h: Int, documentWidth: Int, documentHeight: Int, fitToEdges: Boolean = false) {
+        val next = CanvasFit.scale(w, h, documentWidth, documentHeight, fitToEdges) ?: return
         if (docWidth == documentWidth && docHeight == documentHeight && fit != next) {
             view = view.copy(panX = view.panX * next / fit, panY = view.panY * next / fit)
         }
@@ -352,19 +363,20 @@ class StudioViewport {
     private fun refresh() {
         transform.update(
             width, height, view.panX, view.panY, view.zoom, fit, view.rotation,
-            docWidth, docHeight, docWidth, docHeight, flipX = mirrored,
+            docWidth, docHeight, docWidth, docHeight, flipX = mirrored, flipY = flippedY,
         )
     }
 
     fun screenToDoc(x: Float, y: Float, out: FloatArray) = transform.screenToDoc(x, y, out)
 
     fun pan(dx: Float, dy: Float) {
-        if (!dx.isFinite() || !dy.isFinite()) return
+        if (locked || !dx.isFinite() || !dy.isFinite()) return
         view = view.copy(panX = view.panX + dx, panY = view.panY + dy)
         refresh()
     }
 
     fun zoom(increase: Boolean, x: Float = width / 2f, y: Float = height / 2f) {
+        if (locked) return
         anchor.point(x, y, width, height)
         view = anchor.step(
             view.zoom, view.rotation, view.panX, view.panY, width, height,
@@ -376,19 +388,22 @@ class StudioViewport {
     fun reset(actual: Boolean = false) {
         view = CanvasViewportTransform(if (actual) 1f / fit else 1f, 0f, 0f, 0f)
         mirrored = false
+        flippedY = false
         refresh()
     }
 
     fun rotate(clockwise: Boolean) {
+        if (locked) return
         val step = if (clockwise) CanvasViewportStep.ROTATE_CW else CanvasViewportStep.ROTATE_CCW
         view = step.apply(view.zoom, view.rotation, view.panX, view.panY, false) ?: return
         refresh()
     }
 
-    fun mirror() {
-        viewFlipMirroredPan(view.panX, view.panY, view.rotation, true, false, scratch)
+    fun mirror(vertical: Boolean = false) {
+        if (locked) return
+        viewFlipMirroredPan(view.panX, view.panY, view.rotation, !vertical, vertical, scratch)
         view = view.copy(panX = scratch[0], panY = scratch[1])
-        mirrored = !mirrored
+        if (vertical) flippedY = !flippedY else mirrored = !mirrored
         refresh()
     }
 }

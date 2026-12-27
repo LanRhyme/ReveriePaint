@@ -20,11 +20,6 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun StudioStyleOptions(style: StudioLayoutStyle, update: (StudioLayoutStyle) -> Unit) {
-    val config = style.floating
-    val tools = compactTools.map { rememberVectorPainter(it.icon) } +
-        rememberVectorPainter(vectorResource(Res.drawable.ic_menu))
-    val top = listOf(vectorResource(Res.drawable.ic_undo), vectorResource(Res.drawable.ic_redo))
-    val end = listOf(Res.drawable.ic_layers, Res.drawable.ic_settings, Res.drawable.ic_x).map { vectorResource(it) }
     WorkspaceModeChoices(
         wide = true, selected = style.mode, onSelect = { update(style.copy(mode = it)) },
         labels = { mode ->
@@ -36,12 +31,7 @@ internal fun StudioStyleOptions(style: StudioLayoutStyle, update: (StudioLayoutS
             stringResource(name) to stringResource(hint)
         },
     ) { mode, modifier ->
-        val actions = if (mode == WorkspaceMode.STUDIO) {
-            studioButtons.values.map { vectorResource(it.icon) }
-        } else emptyList()
-        PaintingLayoutPreview(
-            mode, config, style.leftHand, (top + actions + end).map { rememberVectorPainter(it) }, tools, modifier,
-        )
+        StudioModePreview(mode, style.floating, style.leftHand, modifier)
     }
     @Composable
     fun toggle(title: String, value: Boolean, change: (Boolean) -> Unit) {
@@ -54,24 +44,47 @@ internal fun StudioStyleOptions(style: StudioLayoutStyle, update: (StudioLayoutS
         toggle(stringResource(Res.string.layout_left), style.leftHand) { update(style.copy(leftHand = it)) }
     }
     if (style.mode == WorkspaceMode.FLOATING) {
-        fun edit(next: FloatingUiConfig) = update(style.copy(floating = next))
-        RailPosition(stringResource(Res.string.panel_top), config.topBarPosition) {
-            edit(config.copy(topBarPosition = it))
-        }
-        RailPosition(stringResource(Res.string.panel_tools), config.toolRailPosition) {
-            edit(config.copy(toolRailPosition = it))
-        }
-        RailPosition(stringResource(Res.string.panel_sliders), config.sliderRailPosition) {
-            edit(config.copy(sliderRailPosition = it))
-        }
-        StudioIntegerSlider(stringResource(Res.string.style_margin), config.marginDp.toFloat(), 8f..48f, " dp") {
-            edit(config.copy(marginDp = it.roundToInt()))
-        }
-        StudioIntegerSlider(stringResource(Res.string.style_zoom), config.scale * 100, 70f..140f, "%") {
-            edit(config.copy(scale = it / 100f))
-        }
-        RevoTextButton({ edit(FloatingUiConfig()) }) { Text(stringResource(Res.string.style_restore)) }
+        FloatingRailOptions(style.floating) { update(style.copy(floating = it)) }
     }
+}
+
+@Composable
+internal fun StudioModePreview(
+    mode: WorkspaceMode,
+    config: FloatingUiConfig,
+    leftHand: Boolean,
+    modifier: Modifier,
+) {
+    val tools = compactTools.map { rememberVectorPainter(it.icon) } +
+        rememberVectorPainter(vectorResource(Res.drawable.ic_menu))
+    val top = listOf(vectorResource(Res.drawable.ic_undo), vectorResource(Res.drawable.ic_redo))
+    val end = listOf(Res.drawable.ic_layers, Res.drawable.ic_settings, Res.drawable.ic_x).map { vectorResource(it) }
+    val actions = if (mode == WorkspaceMode.STUDIO) {
+        studioButtons.values.map { vectorResource(it.icon) }
+    } else emptyList()
+    PaintingLayoutPreview(
+        mode, config, leftHand, (top + actions + end).map { rememberVectorPainter(it) }, tools, modifier,
+    )
+}
+
+@Composable
+internal fun FloatingRailOptions(config: FloatingUiConfig, edit: (FloatingUiConfig) -> Unit) {
+    RailPosition(stringResource(Res.string.panel_top), config.topBarPosition) {
+        edit(config.copy(topBarPosition = it))
+    }
+    RailPosition(stringResource(Res.string.panel_tools), config.toolRailPosition) {
+        edit(config.copy(toolRailPosition = it))
+    }
+    RailPosition(stringResource(Res.string.panel_sliders), config.sliderRailPosition) {
+        edit(config.copy(sliderRailPosition = it))
+    }
+    StudioIntegerSlider(stringResource(Res.string.style_margin), config.marginDp.toFloat(), 8f..48f, " dp") {
+        edit(config.copy(marginDp = it.roundToInt()))
+    }
+    StudioIntegerSlider(stringResource(Res.string.style_zoom), config.scale * 100, 70f..140f, "%") {
+        edit(config.copy(scale = it / 100f))
+    }
+    RevoTextButton({ edit(FloatingUiConfig()) }) { Text(stringResource(Res.string.style_restore)) }
 }
 
 @Composable

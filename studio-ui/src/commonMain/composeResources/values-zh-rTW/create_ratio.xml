@@ -1,0 +1,23 @@
+<resources>
+    <string name="create_ratio_a4_landscape">A4 橫版</string>
+    <string name="create_ratio_a4_paper">A4 紙張</string>
+    <string name="create_ratio_b5_comic">B5 漫畫</string>
+    <string name="create_ratio_b5_landscape">B5 橫版</string>
+    <string name="create_ratio_landscape">橫屏畫幅</string>
+    <string name="create_ratio_portrait">豎屏畫幅</string>
+    <string name="create_ratio_portrait_3_4">3:4 豎屏</string>
+    <string name="create_ratio_portrait_9_16">9:16 豎屏</string>
+    <string name="create_ratio_square">1:1 正方形</string>
+    <string name="create_ratio_standard_4_3">4:3 標準</string>
+    <string name="create_ratio_us_executive">美製 Executive</string>
+    <string name="create_ratio_us_executive_landscape">美製 Executive 橫版</string>
+    <string name="create_ratio_us_legal">美製 Legal</string>
+    <string name="create_ratio_us_legal_landscape">美製 Legal 橫版</string>
+    <string name="create_ratio_us_letter">美製 Letter</string>
+    <string name="create_ratio_us_letter_landscape">美製 Letter 橫版</string>
+    <string name="create_ratio_us_tabloid">美製 Tabloid</string>
+    <string name="create_ratio_us_tabloid_landscape">美製 Tabloid 橫版</string>
+    <string name="create_ratio_wallpaper_20_9">20:9 手機桌布</string>
+    <string name="create_ratio_webtoon">長圖條漫</string>
+    <string name="create_ratio_widescreen">16:9 寬屏</string>
+</resources>

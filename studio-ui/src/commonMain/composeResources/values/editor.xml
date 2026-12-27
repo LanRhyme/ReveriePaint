@@ -68,4 +68,6 @@
     <string name="brush_cat_stamp">Stamps &amp; Splatters</string>
     <string name="brush_cat_pixel">Pixel Art</string>
     <string name="brush_cat_eraser">Erasers</string>
+    <string name="brush_studio_workbench">Brush Studio</string>
+    <string name="brush_studio_custom_brush">Custom Brush</string>
 </resources>

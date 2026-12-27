@@ -7,7 +7,7 @@ package com.reverie.paint.ui.painting.brush
 import com.reverie.paint.studio.StudioSwitchItem
 import com.reverie.paint.studio.PaintingBrushDynamics
 import com.reverie.paint.studio.PaintingBrushBasics
-import com.reverie.paint.studio.StudioAngleDial
+import com.reverie.paint.studio.PaintingBrushGeometry
 import com.reverie.paint.studio.StudioGroupCard
 import com.reverie.paint.studio.StudioInnerDivider
 import androidx.compose.foundation.Image
@@ -468,20 +468,12 @@ internal fun TipTabContent(
     }
 
     // 2. 几何形态与罗盘旋转
-    StudioGroupCard(stringResource(R.string.brush_studio_geo_title)) {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            StudioAngleDial(
-                angle = vm.brushAngle.toFloat(),
-                ratio = vm.brushRatio.toFloat(),
-                onAngleChange = { vm.updateBrushAngle(it.toDouble()) },
-                modifier = Modifier.size(104.dp),
-                tipShape = if (isAutoBrush) vm.brushTipShape else 0,
-            )
-        }
-
+    PaintingBrushGeometry(
+        angle = vm.brushAngle.toFloat(),
+        ratio = vm.brushRatio.toFloat(),
+        tipShape = if (isAutoBrush) vm.brushTipShape else 0,
+        onAngleChange = { vm.updateBrushAngle(it.toDouble()) },
+    ) {
         StudioSliderItem(
             label = stringResource(R.string.brush_studio_geo_aspect_ratio),
             value = vm.brushRatio,

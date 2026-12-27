@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.components
 
+import com.reverie.paint.studio.PaintingQuickSliderGroup
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -128,14 +129,14 @@ internal fun PaintQuickSlider(
         }
     }
     var popup by remember { mutableStateOf(false) }
-    val slider = @Composable {
+    PaintingQuickSliderGroup(isHorizontal, label, length) { sliderModifier ->
         Box {
             RevoQuickSlider(
                 fraction = fraction,
                 onFractionChange = onFraction,
                 label = title,
                 valueText = valueText,
-                modifier = if (isHorizontal) Modifier.size(length, 32.dp) else Modifier.size(32.dp, length),
+                modifier = sliderModifier,
                 orientation = if (isHorizontal) Orientation.Horizontal else Orientation.Vertical,
                 style = style,
                 tapered = previewCircleRadiusPx != null,
@@ -176,20 +177,6 @@ internal fun PaintQuickSlider(
                     onDismiss = { popup = false },
                 )
             }
-        }
-    }
-    val caption = @Composable {
-        Text(label, color = RevoTheme.colors.subText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    }
-    if (isHorizontal) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            caption()
-            slider()
-        }
-    } else {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            caption()
-            slider()
         }
     }
 }

@@ -34,9 +34,9 @@ import java.util.concurrent.TimeUnit
  */
 internal class DesktopSession(
     val state: StudioState,
-    private val layerLabel: String,
-    private val backgroundLabel: String,
-    private val copyLabel: String,
+    @Volatile var layerLabel: String,
+    @Volatile var backgroundLabel: String,
+    @Volatile var copyLabel: String,
     private val clipboard: DesktopClipboard = DesktopClipboard(),
     private val recovery: RecoveryStore = RecoveryStore(),
     private val tipMask: (String) -> ByteArray? = { null },
@@ -553,7 +553,7 @@ internal class DesktopSession(
         }
         if (tool == StudioTool.Liquify) {
             val warp = state.liquify
-            val mode = warp.modeForView(state.viewport.mirrored)
+            val mode = warp.modeForView(state.viewport.mirrored xor state.viewport.flippedY)
             val next = Stroke(tool)
             stroke = next
             engine.execute { next.liquify(x, y, pressure, mode, warp) }

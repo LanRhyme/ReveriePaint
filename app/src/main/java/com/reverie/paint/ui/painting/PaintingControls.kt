@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting
 
+import com.reverie.paint.studio.PaintingRailIcon
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -17,7 +18,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.theme.PaintRevoTheme
-import top.reverienook.revo.ui.RevoIconButton
 
 /** 只在已迁移的绘画控件入口使用，沿用外层文字行高，避免 Material 正文撑高紧凑工具栏和弹窗 */
 @Composable
@@ -41,18 +41,7 @@ internal fun PaintingIconButton(
     enabled: Boolean = true,
     selected: Boolean? = null,
 ) {
-    RevoIconButton(
-        description = description,
-        onClick = onClick,
-        modifier = modifier,
-        size = size,
-        iconSize = iconSize,
-        tint = tint,
-        enabled = enabled,
-        selected = selected,
-    ) { glyphTint, glyphSize ->
-        Icon(painterResource(icon), null, Modifier.size(glyphSize), tint = glyphTint)
-    }
+    PaintingRailIcon(painterResource(icon), description, onClick, modifier, size, iconSize, tint, enabled, selected)
 }
 
 /** 菜单项通过 LocalContentColor 提供选中、禁用和危险操作的图标色。 */

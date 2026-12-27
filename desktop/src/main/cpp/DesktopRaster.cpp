@@ -111,7 +111,8 @@ bool DesktopRaster::create(int width, int height, Pixel background,
     next.width = width;
     next.height = height;
     if (background) {
-        next.layers.push_back({0, std::move(backgroundName), true, false, 255,
+        // Match a new Android document without adding an undoable edit or locking imported layers.
+        next.layers.push_back({0, std::move(backgroundName), true, true, 255,
                                std::make_shared<Raster>(width, height, background)});
     }
     next.active = int(next.layers.size());

@@ -23,7 +23,12 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.RectangleShape
+
+@Composable
+internal fun Modifier.railBorder(embedded: Boolean): Modifier =
+    if (embedded) glassBorder(RectangleShape) else this
 
 internal val StudioTool.icon: ImageVector
     @Composable get() = when (this) {
@@ -52,10 +57,9 @@ internal fun ActionIcon(
     onClick: () -> Unit,
 ) {
     RevoTooltip(title, placement = placement) {
-        RevoIconButton(
-            description = title, onClick = onClick, enabled = enabled,
-            selected = selected, size = 32.dp, iconSize = 18.dp,
-        ) { tint, size -> Icon(icon, null, Modifier.size(size), tint) }
+        PaintingRailIcon(
+            rememberVectorPainter(icon), title, onClick, enabled = enabled, selected = selected,
+        )
     }
 }
 
@@ -104,19 +108,22 @@ fun StudioTools(state: StudioState, flow: RailFlow) {
     } else {
         Modifier.fillMaxHeight().padding(horizontal = 4.dp).horizontalScroll(rememberScrollState())
     }
-    ToolButtonStrip(strip, !flow.vertical, flow.lanes) { tools.forEach { button(it) } }
+    Box(Modifier.fillMaxSize().railBorder(state.studio)) {
+        ToolButtonStrip(strip, !flow.vertical, flow.lanes) { tools.forEach { button(it) } }
+    }
 }
 
 @Composable
 fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = false) {
     val orientation = if (flow.vertical) Orientation.Vertical else Orientation.Horizontal
     val liquify = state.tool == StudioTool.Liquify
+    val scale = remember { BrushSizeScale(1.0, 512.0) }
     val diameter: @Composable (Modifier) -> Unit = { modifier ->
         RevoQuickSlider(
-            if (liquify) state.liquify.position else sqrt((state.diameter - 1f).coerceAtLeast(0f) / 511f),
+            if (liquify) state.liquify.position else scale.fraction(state.diameter.toDouble()),
             {
                 if (liquify) state.liquify = state.liquify.adjusted(it)
-                else state.diameter = 1f + it * it * 511f
+                else state.diameter = scale.size(it).toFloat()
             },
             stringResource(Res.string.brush_size),
             if (liquify) state.liquify.sizeText else state.diameterText, modifier, orientation,
@@ -135,16 +142,17 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
         )
     }
     if (includeColor) {
-        val slider = if (flow.vertical) Modifier.fillMaxHeight().width(26.dp)
-        else Modifier.fillMaxWidth().height(26.dp)
+        val length = RailMetrics().sliderLength.dp
         PaintingSliderRail(
-            Modifier.fillMaxSize(), !flow.vertical, flow.lanes,
+            Modifier.fillMaxSize().railBorder(state.studio), !flow.vertical, flow.lanes,
             color = {
                 QuickEditor(
                     state, DockItem.COLOR, Icons.Rounded.Palette, stringResource(Res.string.panel_color), state.color,
+                    railSwatch = true,
                 ) { StudioColorPanel(state) }
             },
-            sizeSlider = { diameter(slider) }, secondary = { opacity(slider) },
+            sizeSlider = { PaintingQuickSliderGroup(!flow.vertical, "S", length, diameter) },
+            secondary = { PaintingQuickSliderGroup(!flow.vertical, "O", length, opacity) },
         )
         return
     }

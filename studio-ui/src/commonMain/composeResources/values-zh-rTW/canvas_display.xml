@@ -1,0 +1,15 @@
+<resources>
+    <string name="layout_category_canvas">畫布顯示</string>
+    <string name="settings_fit_canvas_to_edges">適應畫布時貼邊顯示</string>
+    <string name="settings_fit_canvas_to_edges_desc">等比例顯示完整畫布，移除多餘留白，懸浮工具列仍會顯示在畫布上方</string>
+    <string name="theme_canvas_grid_desc">在畫布工作區背景與透明區域呈現靜止微透質感網格</string>
+    <string name="theme_canvas_grid_opacity">網格不透明度</string>
+    <string name="theme_canvas_grid_opacity_desc">調節背景網格線條深淺，低不透明度更顯輕盈素雅</string>
+    <string name="theme_canvas_grid_size">網格尺寸</string>
+    <string name="theme_canvas_grid_size_desc">控制網格單元格疏密間距</string>
+    <string name="theme_canvas_grid_title">背景網格</string>
+    <string name="theme_value_dp">%1$d dp</string>
+    <string name="theme_value_percent">%1$d%%</string>
+    <string name="flip_canvas_vertical">檢視垂直翻轉</string>
+    <string name="lock_view">鎖定檢視</string>
+</resources>

@@ -8,7 +8,8 @@ import com.reverie.paint.R
 import com.reverie.paint.ui.create.CanvasPresetItem
 import com.reverie.paint.ui.create.CanvasUnit
 import com.reverie.paint.ui.create.formatUnitValue
-import com.reverie.paint.ui.create.getAspectRatioLabel
+import com.reverie.paint.studio.create.canvasAspectRatio
+import com.reverie.paint.studio.resources.*
 import com.reverie.paint.ui.create.pxToUnit
 import com.reverie.paint.ui.create.unitToPx
 import org.junit.Assert.assertEquals
@@ -18,27 +19,27 @@ import org.junit.Test
 class CreateCanvasLogicTest {
 
     @Test
-    fun `getAspectRatioLabel accurately identifies common aspect ratios`() {
-        assertEquals("1:1 Square", getAspectRatioLabel(2048, 2048))
-        assertEquals("1:1 Square", getAspectRatioLabel(4096, 4096))
-        assertEquals("16:9 Widescreen", getAspectRatioLabel(3840, 2160))
-        assertEquals("16:9 Widescreen", getAspectRatioLabel(1920, 1080))
-        assertEquals("9:16 Portrait", getAspectRatioLabel(1080, 1920))
-        assertEquals("4:3 Standard", getAspectRatioLabel(2048, 1536))
-        assertEquals("3:4 Portrait", getAspectRatioLabel(1536, 2048))
-        assertEquals("A4 Paper", getAspectRatioLabel(2480, 3508))
-        assertEquals("A4 Landscape", getAspectRatioLabel(3508, 2480))
-        assertEquals("B5 Comic", getAspectRatioLabel(2150, 3035))
-        assertEquals("20:9 Wallpaper", getAspectRatioLabel(1080, 2400))
-        assertEquals("Webtoon Strip", getAspectRatioLabel(1080, 4000))
+    fun `canvasAspectRatio accurately identifies common aspect ratios`() {
+        assertEquals(Res.string.create_ratio_square, canvasAspectRatio(2048, 2048).label)
+        assertEquals(Res.string.create_ratio_square, canvasAspectRatio(4096, 4096).label)
+        assertEquals(Res.string.create_ratio_widescreen, canvasAspectRatio(3840, 2160).label)
+        assertEquals(Res.string.create_ratio_widescreen, canvasAspectRatio(1920, 1080).label)
+        assertEquals(Res.string.create_ratio_portrait_9_16, canvasAspectRatio(1080, 1920).label)
+        assertEquals(Res.string.create_ratio_standard_4_3, canvasAspectRatio(2048, 1536).label)
+        assertEquals(Res.string.create_ratio_portrait_3_4, canvasAspectRatio(1536, 2048).label)
+        assertEquals(Res.string.create_ratio_a4_paper, canvasAspectRatio(2480, 3508).label)
+        assertEquals(Res.string.create_ratio_a4_landscape, canvasAspectRatio(3508, 2480).label)
+        assertEquals(Res.string.create_ratio_b5_comic, canvasAspectRatio(2150, 3035).label)
+        assertEquals(Res.string.create_ratio_wallpaper_20_9, canvasAspectRatio(1080, 2400).label)
+        assertEquals(Res.string.create_ratio_webtoon, canvasAspectRatio(1080, 4000).label)
     }
 
     @Test
-    fun `getAspectRatioLabel handles edge cases and arbitrary aspect ratios`() {
-        assertEquals("", getAspectRatioLabel(0, 0))
-        assertEquals("", getAspectRatioLabel(-100, 200))
-        assertEquals("3:2", getAspectRatioLabel(3000, 2000))
-        assertEquals("5:4", getAspectRatioLabel(2500, 2000))
+    fun `canvasAspectRatio handles edge cases and arbitrary aspect ratios`() {
+        assertEquals("", canvasAspectRatio(0, 0).text)
+        assertEquals("", canvasAspectRatio(-100, 200).text)
+        assertEquals("3:2", canvasAspectRatio(3000, 2000).text)
+        assertEquals("5:4", canvasAspectRatio(2500, 2000).text)
     }
 
     @Test
@@ -119,9 +120,9 @@ class CreateCanvasLogicTest {
     fun `minimum canvas size 8px is correctly bounded and labeled`() {
         assertEquals(8, com.reverie.paint.ui.create.MIN_CANVAS_SIZE)
         assertEquals(8192, com.reverie.paint.ui.create.MAX_CANVAS_SIZE)
-        assertEquals("1:1 Square", getAspectRatioLabel(8, 8))
-        assertEquals("2:1", getAspectRatioLabel(16, 8))
-        assertEquals("1:2", getAspectRatioLabel(8, 16))
+        assertEquals(Res.string.create_ratio_square, canvasAspectRatio(8, 8).label)
+        assertEquals("2:1", canvasAspectRatio(16, 8).text)
+        assertEquals("1:2", canvasAspectRatio(8, 16).text)
 
         // Clamping logic
         assertEquals(8, 0.coerceIn(com.reverie.paint.ui.create.MIN_CANVAS_SIZE, com.reverie.paint.ui.create.MAX_CANVAS_SIZE))

@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio.home
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.*
+import kotlin.math.roundToInt
+
+@Composable
+fun SimulatedPressureSettings(
+    enabled: Boolean,
+    influence: Float,
+    onEnabled: (Boolean) -> Unit,
+    onInfluence: (Float) -> Unit,
+    stylusOverride: (@Composable () -> Unit)? = null,
+) {
+    val title = stringResource(Res.string.setting_speed_simulated_pressure_title)
+    val strength = stringResource(Res.string.setting_speed_pressure_influence_title)
+    val highlight = LocalSettingsSelection.current?.highlightTitle
+    val motion = RevoTheme.motion
+    SettingsSection(title)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        RevoSettingCard(
+            modifier = Modifier.settingsAnchor(title), first = true, last = !enabled,
+            highlighted = highlight == title,
+        ) {
+            RevoSettingSwitch(
+                title = title, icon = { Icon(Icons.Rounded.Speed, null) },
+                summary = stringResource(Res.string.setting_speed_simulated_pressure_desc),
+                checked = enabled, onCheckedChange = onEnabled,
+            )
+        }
+        AnimatedVisibility(enabled, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                RevoSettingCard(
+                    modifier = Modifier.settingsAnchor(strength), first = false, last = stylusOverride == null,
+                    highlighted = highlight == strength,
+                ) {
+                    RevoSettingSlider(
+                        title = strength, icon = { Icon(Icons.Rounded.Speed, null) },
+                        summary = stringResource(Res.string.setting_speed_pressure_influence_desc),
+                        value = influence, valueRange = .05f..1f, valueText = "${(influence * 100).roundToInt()}%",
+                        onValueChange = onInfluence,
+                    )
+                }
+                stylusOverride?.invoke()
+            }
+        }
+    }
+}
+
+@Composable
+fun PressureResponseSettings(
+    smoothing: Float,
+    onSmoothing: (Float) -> Unit,
+    curveEditor: (@Composable () -> Unit)? = null,
+) {
+    val curve = stringResource(Res.string.stylus_curve_mapping)
+    val title = stringResource(Res.string.stylus_pressure_smoothing_title)
+    val highlight = LocalSettingsSelection.current?.highlightTitle
+    SettingsSection(stringResource(Res.string.stylus_curve_title))
+    RevoSettingGroup {
+        if (curveEditor != null) {
+            settingsRow(curve, highlight == curve) {
+                RevoSettingItem(
+                    title = it, icon = { Icon(Icons.Rounded.Timeline, null) },
+                    summary = stringResource(Res.string.stylus_curve_mapping_desc), below = { curveEditor() },
+                )
+            }
+        }
+        settingsRow(title, highlight == title) {
+            RevoSettingSlider(
+                title = it, icon = { Icon(Icons.Rounded.Timeline, null) },
+                summary = stringResource(Res.string.stylus_pressure_smoothing_desc),
+                value = smoothing, valueText = "${(smoothing * 100).roundToInt()}%", onValueChange = onSmoothing,
+            )
+        }
+    }
+}

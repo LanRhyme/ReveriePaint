@@ -6,6 +6,8 @@ package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.PaintingPresetRow
 import com.reverie.paint.studio.PaintingBrushCategory
+import com.reverie.paint.studio.PaintingBrushCategoryHeading
+import com.reverie.paint.studio.PaintingBrushLibraryHeader
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -868,13 +870,7 @@ fun BrushPanel(
                                         }
                                     }
 
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(52.dp)
-                                            .padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                    PaintingBrushLibraryHeader {
                                         if (isBatchMode) {
                                             Text(
                                                 stringResource(R.string.brush_batch_selected_count, selectedPresets.size),
@@ -987,19 +983,8 @@ fun BrushPanel(
                                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                             )
                                         } else {
-                                            Text(
+                                            PaintingBrushCategoryHeading(
                                                 brushCategoryDisplayName(selectedCategory),
-                                                color = Morandi.text,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 BrushHeaderActionButton(
                                                     iconRes = R.drawable.ic_search,

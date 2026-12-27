@@ -36,6 +36,27 @@ class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
 
+    @Test fun onlyFreshProfilesNeedTheLayoutGuideAndAnUnfinishedGuideRemainsPending() {
+        val state = StudioState()
+        val prefs = DesktopPreferences(root).apply { restore(state) }
+        assertFalse(prefs.workspaceSetupCompleted)
+        assertTrue(state.studio)
+        prefs.save(state)
+        assertFalse(DesktopPreferences(root).apply { restore(StudioState()) }.workspaceSetupCompleted)
+        prefs.workspaceSetupCompleted = true
+        state.promptSaveOnExit = false
+        state.appLanguage = "en"
+        prefs.save(state)
+        val next = StudioState()
+        assertTrue(DesktopPreferences(root).apply { restore(next) }.workspaceSetupCompleted)
+        assertFalse(next.promptSaveOnExit)
+        assertEquals("en", next.appLanguage)
+        file.writeText("version=1\n")
+        val upgraded = StudioState()
+        assertTrue(DesktopPreferences(root).apply { restore(upgraded) }.workspaceSetupCompleted)
+        assertTrue(upgraded.promptSaveOnExit)
+    }
+
     @Test fun homeRemembersOnlyExplicitProjectsAndRestoresGalleryLayoutAndPresetEdits() {
         val prefs = DesktopPreferences(root)
         val state = StudioState()

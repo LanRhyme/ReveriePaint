@@ -22,8 +22,12 @@ fun PaintingTopBarContent(
     panels: @Composable () -> Unit,
 ) {
     val spacing = Arrangement.spacedBy(2.dp)
+    val bar = contentModifier.padding(
+        horizontal = if (isVertical) 2.dp else 4.dp,
+        vertical = if (isVertical) 4.dp else 2.dp,
+    )
     if (isVertical) {
-        Column(contentModifier, spacing, Alignment.CenterHorizontally) {
+        Column(bar, spacing, Alignment.CenterHorizontally) {
             history()
             if (actions.isNotEmpty()) {
                 LazyColumn(Modifier.weight(1f, fill = embedded), verticalArrangement = spacing) {
@@ -33,7 +37,7 @@ fun PaintingTopBarContent(
             panels()
         }
     } else {
-        Row(contentModifier, spacing, Alignment.CenterVertically) {
+        Row(bar, spacing, Alignment.CenterVertically) {
             history()
             if (actions.isNotEmpty()) {
                 LazyRow(Modifier.weight(1f, fill = embedded), horizontalArrangement = spacing) {

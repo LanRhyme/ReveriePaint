@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.ui.painting.workspace
 
+import com.reverie.paint.studio.PaintingGripGlyph
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -123,15 +120,9 @@ internal fun StudioGrip(
         },
         contentAlignment = Alignment.Center,
     ) {
-        val tint = RevoTheme.colors.subText
-        if (layout.locked) {
-            Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(14.dp), tint)
-        } else {
-            val horizontal = (node is Rail && frame.geometry.rails.flow(node, bounds).vertical) ||
-                (node.isBrushStrip && bounds.h > bounds.w)
-            val grip = if (horizontal) Modifier.size(15.dp, 3.dp) else Modifier.size(3.dp, 14.dp)
-            Box(grip.background(tint.copy(alpha = .5f), CircleShape))
-        }
+        val horizontal = (node is Rail && frame.geometry.rails.flow(node, bounds).vertical) ||
+            (node.isBrushStrip && bounds.h > bounds.w)
+        PaintingGripGlyph(layout.locked, horizontal)
         RevoDropdownMenu(expanded, { expanded = false }) {
             fun apply(next: Workspace) {
                 expanded = false

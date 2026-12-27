@@ -197,7 +197,7 @@ fun GalleryEmptyState(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 280.dp),
             )
-            if (!isInFolder) {
+            if (!isInFolder || isSearching) {
                 Spacer(Modifier.height(22.dp))
                 if (isSearching) {
                     EmptyStatePillButton(
