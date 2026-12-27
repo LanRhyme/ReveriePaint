@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.model.InitialBrush
 import com.reverie.paint.core.brushstore.ReverieBrushArchive
 import com.reverie.paint.core.brushstore.BrushAssetManifest
 import com.reverie.paint.core.brushstore.BrushImportPipeline
@@ -124,7 +125,7 @@ internal fun PaintViewModel.primeActiveBrushForCanvasEntry() {
         val fallbackName = if (savedToolId == "eraser") {
             listOf("a)_Eraser_Circle", "Eraser_circle")
         } else {
-            listOf("b)_Basic-5_Size_default", "b)_Basic-5_Size_Opacity")
+            InitialBrush.candidates
         }
         val fallbackFile = entryFile ?: fallbackName.asSequence()
             .flatMap { stem -> BrushImportPipeline.PRESET_EXTS.asSequence().map { ext -> File(dir, "$stem.$ext") } }

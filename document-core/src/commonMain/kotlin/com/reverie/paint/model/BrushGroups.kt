@@ -98,3 +98,10 @@ fun inferBrushGroup(name: String): String =
             name.contains("Experimental", ignoreCase = true) -> BrushGroupIds.STAMP
         else -> BrushGroupIds.BASIC
     }
+
+/** Ordered Krita resource stems. Resolve the extension from the installed library on each host. */
+object InitialBrush {
+    const val PRIMARY = "b)_Basic-5_Size_default"
+    const val SECONDARY = "b)_Basic-5_Size_Opacity"
+    val candidates = listOf(PRIMARY, SECONDARY)
+}

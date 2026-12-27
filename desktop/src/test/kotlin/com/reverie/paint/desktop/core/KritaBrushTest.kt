@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop.core
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.loadInitialBrush
+import com.reverie.paint.model.InitialBrush
 import kotlin.test.*
 
 class KritaBrushTest {
@@ -90,6 +92,18 @@ class KritaBrushTest {
         assertTrue(Core.endStroke())
         fun coverage(pixels: IntArray) = pixels.indices.count { pixels[it] != source[it] }
         assertTrue(coverage(read()) > coverage(masked))
+    }
+
+    @Test
+    fun initialBrushUsesAndroidPriorityAndReadsThePresetSize() {
+        assertNull(loadInitialBrush(emptyList()))
+        if (!Core.hasKritaBrushes()) return
+        val primary = InitialBrush.PRIMARY + ".kpp"
+        val second = InitialBrush.SECONDARY + ".kpp"
+        val initial = assertNotNull(loadInitialBrush(listOf(second, primary)))
+        assertEquals(primary, initial.preset.filename)
+        assertEquals(40f, initial.defaults.size)
+        assertEquals(second, loadInitialBrush(listOf(second))?.preset?.filename)
     }
 
     @Test

@@ -19,6 +19,7 @@ import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.symmetryTransforms
@@ -46,6 +47,7 @@ internal class DesktopSession(
     private val tipMask: (String) -> ByteArray? = { null },
     private val creationStats: DesktopCreationStats? = null,
     private val brushAssets: DesktopBrushAssets? = null,
+    private val initialBrushPending: Boolean = false,
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
@@ -267,6 +269,9 @@ internal class DesktopSession(
         val saved = state.presets.active
         val patterns = brushAssets?.patterns?.restore().orEmpty()
         val tips = brushAssets?.tips?.restore().orEmpty()
+        val first = if (initialBrushPending && krita && saved == null && state.stamps.selectedId == null) {
+            loadInitialBrush(names)
+        } else null
         val restored = saved?.let {
             loadDesktopPreset(
                 it.filename, it, patterns.keys, tips.keys, source = state.presets.catalog.source(it.filename),
@@ -286,8 +291,13 @@ internal class DesktopSession(
             state.presets.customPatterns = patterns
             state.presets.patternThumbnail = if (brushAssets != null) brushAssets.patterns::thumbnail
             else ::desktopPatternThumbnail
-            state.presets.defaults = restored?.defaults
-            state.presets.active = restored?.preset
+            state.presets.defaults = (restored ?: first)?.defaults
+            if (first != null) {
+                first.defaults.applyTo(state)
+                state.presets.category = BrushGroupIds.BASIC
+            } else {
+                state.presets.active = restored?.preset
+            }
             if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
         }
     }

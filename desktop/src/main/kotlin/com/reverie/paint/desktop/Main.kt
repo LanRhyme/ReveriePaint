@@ -65,6 +65,7 @@ fun main(args: Array<String>) {
             DesktopSession(
                 state, layer, background, copy, tipMask = preferences.stampStore::mask,
                 creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
+                initialBrushPending = preferences.initialBrushPending,
             ) { file ->
                 preferences.rememberProject(file)
             }

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.BrushCopyInput
+import com.reverie.paint.model.InitialBrush
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetSettings
@@ -14,6 +15,12 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
 
 internal data class LoadedPreset(val preset: StudioPreset, val defaults: StudioPresetSettings)
+
+/** Run on the engine queue, after the bundled paintops and assets are ready. */
+internal fun loadInitialBrush(names: List<String>): LoadedPreset? =
+    InitialBrush.candidates.firstNotNullOfOrNull { stem ->
+        names.firstOrNull { it.substringBeforeLast('.') == stem }?.let { loadDesktopPreset(it) }
+    }
 
 internal fun loadDesktopPreset(
     filename: String,

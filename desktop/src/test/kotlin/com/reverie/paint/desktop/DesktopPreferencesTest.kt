@@ -148,6 +148,22 @@ class DesktopPreferencesTest {
         assertEquals(KritaTip(shape = KritaShape.Rectangle, spacing = .12f), restored.autoTip)
     }
 
+    @Test fun closingAtHomeDoesNotFreezeTheFallbackTipAndSavedChoicesWin() {
+        val fresh = DesktopPreferences(root)
+        val state = StudioState()
+        fresh.restore(state)
+        assertTrue(fresh.initialBrushPending)
+        fresh.save(state)
+        val next = DesktopPreferences(root)
+        next.restore(state)
+        assertTrue(next.initialBrushPending)
+        state.presets.names = listOf("basic.kpp")
+        next.save(state)
+        val saved = DesktopPreferences(root)
+        saved.restore(StudioState())
+        assertFalse(saved.initialBrushPending)
+    }
+
     @Test fun presetSelectionAndFavoritesAreRestoredWithBoundedControls() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().apply {

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.model.InitialBrush
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.HandlerThread
@@ -987,8 +988,8 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
         val isBrushTool = t == com.reverie.paint.model.Tool.BRUSH
         val isResumingSameDrawingTool = (toolId == lastDrawingToolId)
 
-        val defaultBrushIdx = brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_default" }?.index
-            ?: brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_Opacity" }?.index
+        val defaultBrushIdx = brushPresets.firstOrNull { it.name == InitialBrush.PRIMARY }?.index
+            ?: brushPresets.firstOrNull { it.name == InitialBrush.SECONDARY }?.index
             ?: brushPresets.firstOrNull {
                 it.group == BrushGroupIds.BASIC && !it.name.startsWith("a)_Eraser", ignoreCase = true) &&
                     !it.name.contains("Eraser", ignoreCase = true)

@@ -94,6 +94,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         set(files) {
             recentFiles = files.asSequence().map { it.absoluteFile.normalize() }.distinct().take(MAX_RECENT).toList()
         }
+    var initialBrushPending = !file.exists()
+        private set
+
     var workspaceSetupCompleted by mutableStateOf(false)
     var ignoreLargeCanvasWarning by mutableStateOf(false)
     val galleryFolders = GalleryFolders()
@@ -253,6 +256,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             spacing = number("krita_spacing", .05f..2f, defaultTip.spacing),
             angle = number("krita_angle", -180f..180f, defaultTip.angle),
         )
+        initialBrushPending = read("tip") == null && read("diameter") == null && state.presets.active == null
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
         state.diameter = read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter
         state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in .01f..1f } ?: state.opacity
@@ -333,7 +337,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("frames_mode", state.flipbook.mode.name)
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
-            setProperty("tip", state.tip.name)
+            // Closing at Home before creating a document must not commit the fallback round brush.
+            val uninitialized = initialBrushPending && state.presets.names.isEmpty() && state.activePreset == null &&
+                state.tip == BrushTip.Round && state.diameter == BrushTip.Round.diameter && state.stamps.selectedId == null
+            if (!uninitialized) {
+                setProperty("tip", state.tip.name)
+                setProperty("diameter", state.diameter.toString())
+            }
             setProperty("brush_panel_view_mode", state.presets.mode.prefValue)
             setProperty("preset_category", state.presets.category)
             setProperty("preset_recent", state.presets.recent.joinToString("\n"))
@@ -366,7 +376,6 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("pressure_curve", state.pressureCurve.encode())
             setProperty("speed_pressure", state.speedPressure.toString())
             setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())
-            setProperty("diameter", state.diameter.toString())
             setProperty("opacity", state.opacity.toString())
             setProperty("color", state.color.toArgb().toString())
             setProperty("previous_color", state.previousColor.toArgb().toString())
