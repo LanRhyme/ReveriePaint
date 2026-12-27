@@ -1,6 +1,6 @@
 # Host API 全量方法与权限手册
 
-> 权威数据源: [PluginPermission.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginPermission.kt)、[PluginMethodPermissions.kt](../../app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt)、[PluginShortcutPolicy.kt](../../app/src/main/java/com/reverie/paint/model/PluginShortcutPolicy.kt)、`PaintViewModelPluginScript.kt` 及 `core/plugin/PluginHost*.kt`
+> 权威数据源: [PluginPermission.kt](../../document-core/src/commonMain/kotlin/com/reverie/paint/model/plugin/PluginPermission.kt)、[PluginMethodPermissions.kt](../../app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt)、[PluginShortcutPolicy.kt](../../app/src/main/java/com/reverie/paint/model/PluginShortcutPolicy.kt)、`PaintViewModelPluginScript.kt` 及 `core/plugin/PluginHost*.kt`
 
 ---
 

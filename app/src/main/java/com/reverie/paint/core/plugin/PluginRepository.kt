@@ -310,11 +310,7 @@ object PluginRepository {
                     throw InstallAbort(PluginInstallErrorCode.MISSING_ENTRY_FILE, path)
                 }
             }
-            val schema = if (manifest.paramsPath != null) {
-                validateParamsEntry(zip, manifest.paramsPath)
-            } else {
-                PluginParamSchema.EMPTY
-            }
+            val schema = manifest.paramsPath?.let { validateParamsEntry(zip, it) } ?: PluginParamSchema.EMPTY
             val extraParamsPaths = (
                 manifest.tools.mapNotNull { it.paramsPath } +
                     manifest.panels.mapNotNull { it.paramsPath } +

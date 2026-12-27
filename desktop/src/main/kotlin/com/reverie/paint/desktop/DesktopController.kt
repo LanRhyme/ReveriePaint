@@ -430,25 +430,34 @@ internal class DesktopController(
         if (state.busy || choosing || modal != null) return
         chooseFile({ assetChooser(owner, prefs.directory, title, formats, save) }) { file ->
             val perform = {
-                state.busy = true
-                tasks.launch {
-                    try {
-                        complete(withContext(Dispatchers.IO) { transfer(file) })
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        val issue = (failure as? FileFailure)?.issue
-                        session.error = if (!save && unsupported != null &&
-                            (issue == FileError.FEATURES || issue == FileError.DAMAGED)
-                        ) SessionError(Res.string.file_error, description = unsupported)
-                        else SessionError(Res.string.file_error, failure)
-                    } finally {
-                        state.busy = false
-                    }
-                }
-                Unit
+                transferAsset({ transfer(file) }, if (save) null else unsupported, complete = complete)
             }
             if (save && file.exists()) modal = Modal.Replace(file, perform) else perform()
+        }
+    }
+
+    internal fun <T> transferAsset(
+        transfer: () -> T, unsupported: StringResource? = null, failureMessage: StringResource? = null,
+        complete: (T) -> Unit,
+    ) {
+        if (state.busy) return
+        state.busy = true
+        tasks.launch {
+            try {
+                complete(withContext(Dispatchers.IO) { transfer() })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                val issue = (failure as? FileFailure)?.issue
+                session.error = when {
+                    failureMessage != null -> SessionError(Res.string.file_error, description = failureMessage)
+                    unsupported != null && (issue == FileError.FEATURES || issue == FileError.DAMAGED) ->
+                        SessionError(Res.string.file_error, description = unsupported)
+                    else -> SessionError(Res.string.file_error, failure)
+                }
+            } finally {
+                state.busy = false
+            }
         }
     }
 

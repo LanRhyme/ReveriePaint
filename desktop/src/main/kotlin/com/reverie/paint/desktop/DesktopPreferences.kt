@@ -77,6 +77,9 @@ private fun configHome(): File {
 internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val file = configDirectory.resolve("settings.properties")
     val paletteStore = DesktopPaletteStore(configDirectory)
+    val resourcePacks = DesktopResourcePacks(configDirectory)
+    var resourcePackLoadError by mutableStateOf(false)
+        private set
     private val brushStore = DesktopBrushStore(configDirectory)
     val stampStore = DesktopStampStore(configDirectory)
     val brushAssets = DesktopBrushAssets(configDirectory)
@@ -120,6 +123,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
 
     fun restore(state: StudioState) {
         paletteStore.restore(state.palettes)
+        try {
+            state.resourcePacks = resourcePacks.restore()
+            resourcePackLoadError = false
+        } catch (_: Exception) {
+            // Never overwrite a damaged or unreadable catalog with an empty one.
+            resourcePackLoadError = true
+        }
         brushStore.restore(state.presets)
         stampStore.restore(state.stamps)
         val values = try {

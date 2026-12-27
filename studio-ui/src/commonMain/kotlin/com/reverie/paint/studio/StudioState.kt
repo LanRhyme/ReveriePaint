@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.*
+import com.reverie.paint.model.plugin.ResourcePack
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -249,6 +250,7 @@ class StudioState {
     var accent by mutableStateOf(paletteColor(DEFAULT_ACCENT_HEX))
     val appearance = StudioAppearance()
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
+    var resourcePacks by mutableStateOf<List<ResourcePack>>(emptyList())
     var gradient by mutableStateOf(StudioGradient())
     var editingGradient by mutableStateOf(false)
     private var selectedTool by mutableStateOf(StudioTool.Brush)

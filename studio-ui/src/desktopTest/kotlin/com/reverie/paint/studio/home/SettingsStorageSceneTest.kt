@@ -29,6 +29,7 @@ class SettingsStorageSceneTest {
     @Test
     fun hostSettingsShowBackupAndLicenseRowsAndCanReturnFromDeveloperOptions() {
         val labels = mapOf(
+            SettingsSubPage.PLUGINS to Res.string.plugin_import,
             SettingsSubPage.SYNC to Res.string.backup_restore_title,
             SettingsSubPage.ABOUT to Res.string.settings_licenses,
             SettingsSubPage.PRIVACY to Res.string.settings_developer_options,
@@ -36,12 +37,17 @@ class SettingsStorageSceneTest {
         for (width in listOf(480, 1440)) for ((page, resource) in labels) {
             val state = StudioState()
             var back: (() -> Unit)? = null
+            var importer: String? = null
             val scene = ImageComposeScene(width, 960) {
                 StudioTheme(state) {
                     HomeSettings(
                         state, {}, {}, {}, initialPage = page, registerBack = { back = it },
                         backups = SettingsBackupActions({ _, _, _ -> }, { _, _ -> }),
                         environment = SettingsEnvironment("System", "Engine") {},
+                        plugins = ResourcePackActions(
+                            loadError = false, inspect = { title, _ -> importer = title },
+                            setEnabled = { _, _, _ -> }, uninstall = {}, copyPalettes = { _, _ -> },
+                        ),
                     )
                 }
             }
@@ -57,6 +63,10 @@ class SettingsStorageSceneTest {
                 val label = runBlocking { getString(resource) }
                 val click = scene.semanticsOwners.firstNotNullOfOrNull { action(it.rootSemanticsNode, label) }
                 assertNotNull(click, "$page ($width)")
+                if (page == SettingsSubPage.PLUGINS) {
+                    assertTrue(click())
+                    assertEquals(label, importer)
+                }
                 if (page == SettingsSubPage.PRIVACY) {
                     assertTrue(click())
                     render()

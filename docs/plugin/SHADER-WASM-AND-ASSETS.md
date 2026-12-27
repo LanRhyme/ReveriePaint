@@ -1,6 +1,6 @@
 # Shader、WASM、资源包与调试验证指南
 
-> 对应实现与示例: [PluginShaderRuntime.kt](../../app/src/main/java/com/reverie/paint/core/plugin/PluginShaderRuntime.kt)、[PluginWasmRuntime.kt](../../app/src/main/java/com/reverie/paint/core/plugin/PluginWasmRuntime.kt)、`PluginPalettePack.kt` / `PluginGradientPack.kt` / `PluginPatternPack.kt` 及 [plugin-samples/](../../plugin-samples)
+> 对应实现与示例: [PluginShaderRuntime.kt](../../app/src/main/java/com/reverie/paint/core/plugin/PluginShaderRuntime.kt)、[PluginWasmRuntime.kt](../../app/src/main/java/com/reverie/paint/core/plugin/PluginWasmRuntime.kt)、[PluginPalettePack.kt](../../document-core/src/jvmSharedMain/kotlin/com/reverie/paint/model/plugin/PluginPalettePack.kt) / [PluginGradientPack.kt](../../document-core/src/jvmSharedMain/kotlin/com/reverie/paint/model/plugin/PluginGradientPack.kt) / `PluginPatternPack.kt` 及 [plugin-samples/](../../plugin-samples)
 
 ---
 
@@ -97,6 +97,17 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `brushes` | 字符串数组 `["brushes/ink.kpp", "brushes/s.abr"]` | `<= 32` 条、扩展名仅限 `.kpp` / `.abr`、单条 `<= 32 MiB` | 按插件名建立分组，撞名自动重命名，绝不覆盖内置笔刷 |
 
 ---
+
+### 桌面端资源包
+
+桌面端在「设置」→「插件管理」导入本地 `.revplugin`，支持上表中的色板和渐变。包必须声明
+`palette_write`，可同时声明 `palette_read`。桌面端不执行脚本、着色器或 WASM，含笔刷、图案、
+其他权限或可执行入口的包会被拒绝。[读取器](../../document-core/src/jvmSharedMain/kotlin/com/reverie/paint/model/plugin/ResourcePackArchive.kt)
+只读取清单及声明的色板和渐变，不按 ZIP 路径解压。桌面渐变编辑器要求相邻色标间隔至少为 0.0002。
+
+首次安装后需确认权限才能启用。打开详情可将色板复制到用户库，已启用包的渐变也可从渐变编辑器中选取。
+卸载会移除包及其渐变目录，已复制的色板和当前已选用的渐变保持不变。桌面本地资源目录最多保留 32 个包，
+保存的清单、颜色与授权信息合计不超过 4 MiB。
 
 ## 4. 官方示例与自测工具
 

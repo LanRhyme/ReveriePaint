@@ -36,6 +36,7 @@ fun HomeSettings(
     statistics: (@Composable () -> Unit)? = null,
     backups: SettingsBackupActions? = null,
     environment: SettingsEnvironment? = null,
+    plugins: ResourcePackActions? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
@@ -44,6 +45,7 @@ fun HomeSettings(
             if (statistics != null) add(STATISTICS)
             if (backups != null) add(SYNC)
             if (environment != null) add(PRIVACY)
+            if (plugins != null) add(PLUGINS)
         }
         var current by remember {
             val start = initialPage.takeIf { it in pages }
@@ -103,6 +105,9 @@ fun HomeSettings(
                     THEME -> AppearancePreferences(state, selection)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
                     STYLUS -> InputPreferences(state)
+                    PLUGINS -> if (plugins != null) {
+                        ResourcePackSettings(state, plugins) { scope.launch { messages.showSnackbar(it) } }
+                    }
                     PRIVACY -> {
                         val image = state.reference.image
                         val bytes = if (image == null) 0L else image.width.toLong() * image.height * 4
@@ -149,6 +154,7 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
     LAYOUT -> Res.string.settings_layout to Res.string.settings_layout_summary
     STYLUS -> Res.string.settings_stylus to Res.string.settings_input_summary
     AUTHOR -> Res.string.author_settings_title to Res.string.author_settings_subtitle
+    PLUGINS -> Res.string.plugin_manager_entry to Res.string.plugin_pack_summary
     PRIVACY -> Res.string.settings_privacy_advanced to Res.string.privacy_desktop_summary
     STATISTICS -> Res.string.stats_title to Res.string.stats_subtitle
     SYNC -> Res.string.settings_sync to Res.string.backup_portable_summary
@@ -232,6 +238,7 @@ private fun desktopSearchRows(
     add(AUTHOR, Res.string.author_field_website, section = contact)
     add(AUTHOR, copyright, section = copyright)
     add(AUTHOR, Res.string.author_field_copyright, section = copyright)
+    if (PLUGINS in pages) add(PLUGINS, Res.string.plugin_import, Res.string.plugin_pack_summary)
     if (PRIVACY in pages) {
         val runtime = Res.string.settings_category_environment
         add(PRIVACY, Res.string.reference_cache_clear, section = Res.string.reference_cache_title)

@@ -108,7 +108,17 @@ val stageKritaRuntime = kritaBuild?.let { build ->
     }
 }
 
+// The plugin API checks the same release version on both hosts, including development builds.
+val hostVersion = providers.fileContents(rootProject.layout.projectDirectory.file("app/build.gradle.kts"))
+    .asText.map { script ->
+        script.lineSequence().single { it.trimStart().startsWith("versionName = ") }
+            .substringAfter('"').substringBefore('"')
+    }
+
 tasks.processResources {
+    val releaseName = hostVersion.get()
+    inputs.property("hostVersion", releaseName)
+    filesMatching("reverie-version.properties") { expand("hostVersion" to releaseName) }
     from(kritaAssets) { include("i18n/brush_names/*.json") }
     if (stageKritaRuntime != null) {
         from(stageKritaRuntime) { into("krita") }

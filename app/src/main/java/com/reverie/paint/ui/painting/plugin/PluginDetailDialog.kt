@@ -96,6 +96,8 @@ import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginType
+import com.reverie.paint.studio.home.PermissionRow
+import com.reverie.paint.studio.home.PluginStatusPill
 import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.home.settingGroupShape
@@ -396,8 +398,9 @@ private fun OverviewTabContent(
     }
 
     // 元信息卡
-    val compatText = if (manifest.maxAppVersion != null) {
-        stringResource(R.string.plugin_app_version_range, manifest.minAppVersion, manifest.maxAppVersion)
+    val maxVersion = manifest.maxAppVersion
+    val compatText = if (maxVersion != null) {
+        stringResource(R.string.plugin_app_version_range, manifest.minAppVersion, maxVersion)
     } else {
         stringResource(R.string.plugin_min_app_version, manifest.minAppVersion)
     }
@@ -1037,8 +1040,9 @@ private fun SettingsTabContent(
         return
     }
 
+    val htmlPath = settingsDef.htmlPath
     when {
-        settingsDef.htmlPath != null -> {
+        htmlPath != null -> {
             val h = (settingsDef.height ?: 320).coerceIn(140, 480)
             Box(
                 modifier = Modifier
@@ -1050,7 +1054,7 @@ private fun SettingsTabContent(
                 PluginWebViewHost(
                     vm = vm,
                     plugin = plugin,
-                    htmlPath = settingsDef.htmlPath,
+                    htmlPath = htmlPath,
                     modifier = Modifier.fillMaxWidth().height(h.dp),
                 )
             }

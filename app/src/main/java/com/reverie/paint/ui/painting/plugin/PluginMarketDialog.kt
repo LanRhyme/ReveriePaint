@@ -86,6 +86,8 @@ import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.plugin.MarketPluginEntry
 import com.reverie.paint.model.plugin.PluginMarketParser
 import com.reverie.paint.model.plugin.PluginType
+import com.reverie.paint.studio.home.PermissionRow
+import com.reverie.paint.studio.home.PluginStatusPill
 import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoChip

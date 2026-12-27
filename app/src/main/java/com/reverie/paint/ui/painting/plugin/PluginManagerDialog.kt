@@ -9,13 +9,10 @@ package com.reverie.paint.ui.painting.plugin
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,9 +31,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PowerOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,9 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -94,13 +85,16 @@ import com.reverie.paint.core.pluginUninstallPrompt
 import com.reverie.paint.core.refreshInstalledPlugins
 import com.reverie.paint.core.setPluginEnabled
 import com.reverie.paint.core.showActionToast
-import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
+import com.reverie.paint.studio.home.PluginActionHeaderCard
+import com.reverie.paint.studio.home.PluginEmptyState
+import com.reverie.paint.studio.home.PluginGroupTitle
+import com.reverie.paint.studio.home.PluginPermissionPrompt
+import com.reverie.paint.studio.home.PluginRemovalPrompt
 import com.reverie.paint.ui.home.settingsInputGuard
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoChevronIcon
-import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
@@ -363,31 +357,9 @@ internal fun PluginManagerContent(
         // ---- 插件卡片列表 / 空态 ----
         if (plugins.isEmpty()) {
             Spacer(Modifier.height(14.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (embedded) Modifier.heightIn(min = 148.dp) else Modifier.weight(1f))
-                    .clip(pillShape)
-                    .background(cardColor)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = stringResource(R.string.plugin_empty),
-                        color = colors.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.plugin_empty_hint),
-                        color = colors.subText,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                    )
-                }
-            }
+            PluginEmptyState(
+                cardColor, modifier = if (embedded) Modifier.heightIn(min = 148.dp) else Modifier.weight(1f),
+            )
         } else if (visiblePlugins.isEmpty()) {
             Spacer(Modifier.height(14.dp))
             Box(
@@ -467,14 +439,10 @@ internal fun PluginManagerContent(
         PluginPermissionDialog(vm, plugin)
     }
     vm.pluginUninstallPrompt?.let { plugin ->
-        RevoConfirmDialog(
-            title = stringResource(R.string.plugin_uninstall_confirm_title, plugin.displayName),
-            message = stringResource(R.string.plugin_uninstall_confirm_body),
+        PluginRemovalPrompt(
+            plugin.displayName,
             onConfirm = { vm.confirmUninstallPlugin(plugin.id) },
-            onDismissRequest = { vm.pluginUninstallPrompt = null },
-            cancelText = stringResource(R.string.common_cancel),
-            isDestructive = true,
-            confirmText = stringResource(R.string.plugin_uninstall),
+            onDismiss = { vm.pluginUninstallPrompt = null },
         )
     }
     vm.pluginInstallError?.let { failure ->
@@ -493,243 +461,6 @@ internal fun PluginManagerContent(
     if (vm.pluginMarketOpen) {
         PluginMarketDialog(vm)
     }
-}
-
-/**
- * 紧凑无边框 Hero 操作卡: 莫兰迪柔光点缀 + 精炼统计条 + 统一 RevoTheme.corners.card 按钮区
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PluginActionHeaderCard(
-    totalCount: Int,
-    enabledCount: Int,
-    attentionCount: Int,
-    showStats: Boolean,
-    cardColor: Color,
-    innerChipColor: Color,
-    importBusy: Boolean,
-    updateCount: Int,
-    hasVisiblePlugins: Boolean,
-    sandboxInfoExpanded: Boolean,
-    onMarketClick: () -> Unit,
-    onImportClick: () -> Unit,
-    onLogClick: () -> Unit,
-    onConsoleClick: () -> Unit,
-    onEnableAll: () -> Unit,
-    onDisableAll: () -> Unit,
-    onToggleSandboxInfo: () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    val cardShape = PaintCornerShape(RevoTheme.corners.card)
-    var moreMenuOpen by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(cardColor),
-    ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.accent.copy(alpha = 0.14f), Color.Transparent),
-                    center = Offset(w * 0.90f, h * 0.20f),
-                    radius = w * 0.55f,
-                ),
-                center = Offset(w * 0.90f, h * 0.20f),
-                radius = w * 0.55f,
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (showStats) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    CompactStatItem(
-                        value = totalCount.toString(),
-                        label = stringResource(R.string.plugin_stat_installed),
-                        valueColor = colors.text,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(14.dp)
-                            .background(colors.hairline),
-                    )
-                    CompactStatItem(
-                        value = enabledCount.toString(),
-                        label = stringResource(R.string.plugin_stat_enabled),
-                        valueColor = colors.accent,
-                    )
-                    if (attentionCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(14.dp)
-                                .background(colors.hairline),
-                        )
-                        CompactStatItem(
-                            value = attentionCount.toString(),
-                            label = stringResource(R.string.plugin_stat_attention),
-                            valueColor = colors.warning,
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FlowRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RevoTextButton(
-                        onClick = onMarketClick,
-                        primary = true,
-                    ) {
-                        Text(
-                            if (updateCount > 0) {
-                                stringResource(R.string.plugin_market_open_with_updates, updateCount)
-                            } else {
-                                stringResource(R.string.plugin_market_open)
-                            },
-                            fontSize = 13.sp,
-                        )
-                    }
-                    RevoTextButton(
-                        onClick = onImportClick,
-                        contentColor = colors.text,
-                        containerColor = innerChipColor,
-                        enabled = !importBusy,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_import), null, Modifier.size(16.dp))
-                        Text(
-                            if (importBusy) {
-                                stringResource(R.string.plugin_import_busy)
-                            } else {
-                                stringResource(R.string.plugin_import)
-                            },
-                            fontSize = 13.sp,
-                        )
-                    }
-                    RevoTextButton(
-                        onClick = onLogClick,
-                        contentColor = colors.text,
-                        containerColor = innerChipColor,
-                    ) {
-                        Text(stringResource(R.string.plugin_log), fontSize = 13.sp)
-                    }
-                    RevoTextButton(
-                        onClick = onConsoleClick,
-                        contentColor = colors.text,
-                        containerColor = innerChipColor,
-                    ) {
-                        Text(stringResource(R.string.plugin_console), fontSize = 13.sp)
-                    }
-                }
-
-                Box {
-                    RevoIconButton(
-                        description = stringResource(R.string.plugin_more_actions),
-                        onClick = { moreMenuOpen = true },
-                        size = 38.dp,
-                        iconSize = 18.dp,
-                        tint = if (moreMenuOpen) colors.accent else colors.icon,
-                    ) { tint, size ->
-                        Icon(Icons.Rounded.MoreVert, null, Modifier.size(size), tint)
-                    }
-                    RevoDropdownMenu(
-                        expanded = moreMenuOpen,
-                        onDismissRequest = { moreMenuOpen = false },
-                    ) {
-                        if (hasVisiblePlugins) {
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.plugin_manager_enable_all),
-                                leadingIcon = { Icon(painterResource(R.drawable.ic_circle_check), null) },
-                                onClick = {
-                                    moreMenuOpen = false
-                                    onEnableAll()
-                                },
-                            )
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.plugin_manager_disable_all),
-                                leadingIcon = { Icon(Icons.Rounded.PowerOff, null) },
-                                onClick = {
-                                    moreMenuOpen = false
-                                    onDisableAll()
-                                },
-                            )
-                            HorizontalDivider(
-                                color = colors.hairline,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.plugin_sandbox_info_toggle),
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_info_circle), null) },
-                            selected = sandboxInfoExpanded,
-                            onClick = {
-                                moreMenuOpen = false
-                                onToggleSandboxInfo()
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactStatItem(
-    value: String,
-    label: String,
-    valueColor: Color,
-) {
-    val colors = RevoTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            text = value,
-            color = valueColor,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = label,
-            color = colors.subText,
-            fontSize = 12.sp,
-        )
-    }
-}
-
-@Composable
-private fun PluginGroupTitle(title: String) {
-    val colors = RevoTheme.colors
-    Text(
-        text = title,
-        color = colors.accent,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.6.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 1.dp),
-    )
 }
 
 /** 搜索匹配: 名称 (含本地化名) / id / 作者; [keyword] 需已小写 */
@@ -770,61 +501,11 @@ private fun groupPlugins(plugins: List<InstalledPlugin>): List<PluginGroup> = li
 
 @Composable
 private fun PluginPermissionDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
-    val colors = RevoTheme.colors
     val manifest = plugin.manifest ?: return
-    RevoDialogSurface(
-        onDismissRequest = { vm.dismissPluginPermissionPrompt() },
-        maxWidth = 380.dp,
-        containerColor = colors.panel,
-    ) {
-        Text(
-            text = stringResource(R.string.plugin_permission_confirm_title, plugin.displayName),
-            color = colors.text,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.plugin_permission_confirm_body),
-            color = colors.subText,
-            fontSize = 12.5.sp,
-            lineHeight = 17.sp,
-        )
-        Spacer(Modifier.height(14.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 240.dp)
-                .clip(PaintCornerShape(RevoTheme.corners.md))
-                .background(colors.panelHi)
-                .padding(12.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            manifest.permissions.forEach { perm ->
-                PermissionRow(perm, granted = false)
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            RevoTextButton(
-                onClick = { vm.dismissPluginPermissionPrompt() },
-                contentColor = colors.subText,
-            ) {
-                Text(stringResource(R.string.plugin_permission_deny), fontSize = 14.sp)
-            }
-            Spacer(Modifier.width(8.dp))
-            RevoTextButton(
-                onClick = { vm.confirmPluginPermissions(plugin.id) },
-                primary = true,
-            ) {
-                Text(stringResource(R.string.plugin_permission_allow), fontSize = 14.sp)
-            }
-        }
-    }
+    PluginPermissionPrompt(
+        plugin.displayName, manifest.permissions,
+        onAllow = { vm.confirmPluginPermissions(plugin.id) }, onDeny = { vm.dismissPluginPermissionPrompt() },
+    )
 }
 
 @Composable
@@ -980,28 +661,5 @@ internal fun pluginTypeLabel(type: PluginType): String = stringResource(
         PluginType.SCRIPT_JS -> R.string.plugin_type_script_js
         PluginType.PIXEL_WASM -> R.string.plugin_type_pixel_wasm
         PluginType.RESOURCE_PACK -> R.string.plugin_type_resource_pack
-    }
-)
-
-@Composable
-internal fun pluginPermissionLabel(perm: PluginPermission): String = stringResource(
-    when (perm) {
-        PluginPermission.DOCUMENT_META -> R.string.plugin_perm_document_meta
-        PluginPermission.LAYER_READ -> R.string.plugin_perm_layer_read
-        PluginPermission.LAYER_WRITE -> R.string.plugin_perm_layer_write
-        PluginPermission.SELECTION_READ -> R.string.plugin_perm_selection_read
-        PluginPermission.SELECTION_WRITE -> R.string.plugin_perm_selection_write
-        PluginPermission.PALETTE_READ -> R.string.plugin_perm_palette_read
-        PluginPermission.PALETTE_WRITE -> R.string.plugin_perm_palette_write
-        PluginPermission.CANVAS_WRITE -> R.string.plugin_perm_canvas_write
-        PluginPermission.EXPORT -> R.string.plugin_perm_export
-        PluginPermission.NETWORK -> R.string.plugin_perm_network
-        PluginPermission.COLLAB_READ -> R.string.plugin_perm_collab_read
-        PluginPermission.BRUSH_WRITE -> R.string.plugin_perm_brush_write
-        PluginPermission.STYLUS_WRITE -> R.string.plugin_perm_stylus_write
-        PluginPermission.MODEL_INFER -> R.string.plugin_perm_model_infer
-        PluginPermission.FILE_IO -> R.string.plugin_perm_file_io
-        PluginPermission.WORKSPACE -> R.string.plugin_perm_workspace
-        PluginPermission.PLUGIN_BUS -> R.string.plugin_perm_plugin_bus
     }
 )

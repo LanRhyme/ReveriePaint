@@ -1,6 +1,6 @@
 # 插件包结构、Manifest 与声明式参数规范
 
-> 对应校验实现: [PluginManifest.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginManifest.kt)、[PluginPathGuard.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginPathGuard.kt)、[PluginParamSchema.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginParamSchema.kt)、[PluginModelPack.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginModelPack.kt)
+> 对应校验实现: [PluginManifest.kt](../../document-core/src/jvmSharedMain/kotlin/com/reverie/paint/model/plugin/PluginManifest.kt)、[PluginPathGuard.kt](../../document-core/src/commonMain/kotlin/com/reverie/paint/model/plugin/PluginPathGuard.kt)、[PluginParamSchema.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginParamSchema.kt)、[PluginModelPack.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginModelPack.kt)
 
 ---
 

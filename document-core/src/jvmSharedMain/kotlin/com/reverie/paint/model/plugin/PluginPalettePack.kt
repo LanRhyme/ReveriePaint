@@ -6,8 +6,6 @@ package com.reverie.paint.model.plugin
 
 import org.json.JSONObject
 
-data class PluginPalette(val name: String, val colors: List<String>)
-
 object PluginPalettePack {
 
     const val MAX_PALETTES = 16

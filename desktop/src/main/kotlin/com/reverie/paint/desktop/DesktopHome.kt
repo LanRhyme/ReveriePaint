@@ -55,6 +55,7 @@ internal fun DesktopSettings(
         initialPage = initialPage,
         statistics = { DesktopStatistics(controller.prefs, artworks) },
         backups = remember(controller) { controller.backupActions() },
+        plugins = remember(controller) { controller.resourcePackActions() },
         environment = environment,
     )
 }

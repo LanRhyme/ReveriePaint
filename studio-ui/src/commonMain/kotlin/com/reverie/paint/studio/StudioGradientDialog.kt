@@ -88,6 +88,7 @@ fun StudioGradientDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             GradientOptions(state)
+            PackGradients(state) { selection = 0 }
             val preview = stringResource(Res.string.gradients_preview)
             // Revo's RTL track mirrors both the brush and pointer mapping without rounding any stop positions.
             CompositionLocalProvider(LocalLayoutDirection provides gradient.direction) {
@@ -119,6 +120,32 @@ fun StudioGradientDialog(
                 }
             }
             Text(stringResource(Res.string.gradients_format), color = RevoTheme.colors.subText, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun PackGradients(state: StudioState, reset: () -> Unit) {
+    val ramps = remember(state.resourcePacks) {
+        state.resourcePacks.filter { it.enabled }.flatMap { pack ->
+            pack.gradients.map { gradient -> "${pack.name} · ${gradient.name}" to gradient.stops }
+        }
+    }
+    if (ramps.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        RevoTextButton({ expanded = true }) { Text(stringResource(Res.string.plugin_pack_gradient)) }
+        RevoDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ramps.forEach { (title, stops) ->
+                RevoDropdownMenuItem(
+                    text = title, selected = state.gradient.stops == stops,
+                    onClick = {
+                        expanded = false
+                        state.gradient = state.gradient.copy(stops = stops)
+                        reset()
+                    },
+                )
+            }
         }
     }
 }

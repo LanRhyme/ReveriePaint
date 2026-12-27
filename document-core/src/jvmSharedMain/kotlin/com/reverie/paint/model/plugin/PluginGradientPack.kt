@@ -6,12 +6,6 @@ package com.reverie.paint.model.plugin
 
 import org.json.JSONObject
 
-/** 单个渐变色标 (position: 0f..1f, colorArgb: 32 位 ARGB) */
-data class PluginGradientStop(val position: Float, val colorArgb: Int)
-
-/** 一条渐变预设声明 */
-data class PluginGradient(val name: String, val stops: List<PluginGradientStop>)
-
 object PluginGradientPack {
 
     const val MAX_GRADIENTS = 32

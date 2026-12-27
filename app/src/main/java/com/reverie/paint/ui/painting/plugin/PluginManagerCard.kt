@@ -15,22 +15,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PowerOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,11 +34,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.currentAppVersionForPlugins
@@ -59,13 +47,12 @@ import com.reverie.paint.core.pluginMarketCatalog
 import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.requestInstallMarketPlugin
 import com.reverie.paint.core.setPluginEnabled
-import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
+import com.reverie.paint.studio.home.PluginEntryCard
+import com.reverie.paint.studio.home.PluginStatusPill
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
-import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
 
 /**
  * 无边框纯色阶层插件卡片: 点击左侧主区域或右侧箭头打开详情弹窗, 开关独立交互不串扰
@@ -79,8 +66,6 @@ internal fun PluginCard(
     val colors = RevoTheme.colors
     val localized = vm.pluginTexts[plugin.id]
     val manifest = plugin.manifest
-    val shape = PaintCornerShape(RevoTheme.corners.card)
-    val interaction = remember { MutableInteractionSource() }
     val marketEntry = remember(vm.pluginMarketCatalog, plugin.id) {
         vm.findMarketEntry(plugin.id)
     }
@@ -91,163 +76,58 @@ internal fun PluginCard(
         marketEntry?.isCompatibleWith(vm.currentAppVersionForPlugins()) == true
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressScale(interaction, pressedScale = 0.985f)
-            .clip(shape)
-            .background(containerColor),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 主体点击区: 与右侧 RevoSwitch 物理隔离
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                ) { vm.openPluginDetail(plugin.id) }
-                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PluginIconTile(
-                vm = vm,
-                plugin = plugin,
-                size = 38.dp,
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = localized?.name ?: plugin.displayName,
-                        color = if (plugin.isBroken) colors.error else colors.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+    val subtitle = if (plugin.isBroken || manifest == null) {
+        stringResource(R.string.plugin_broken_hint)
+    } else {
+        val versionText = plugin.storedVersion.ifBlank { manifest.version }
+        val ver = stringResource(R.string.plugin_version, versionText)
+        if (manifest.author.isNotBlank()) {
+            ver + " · " + stringResource(R.string.plugin_author, manifest.author)
+        } else {
+            ver
+        }
+    }
+    PluginEntryCard(
+        name = localized?.name ?: plugin.displayName, subtitle = subtitle,
+        description = localized?.description ?: manifest?.description.orEmpty(),
+        enabled = plugin.enabled, broken = plugin.isBroken, containerColor = containerColor,
+        onToggle = { vm.setPluginEnabled(plugin.id, it) },
+        onDetails = { vm.openPluginDetail(plugin.id) },
+        icon = { PluginIconTile(vm, plugin, 38.dp) },
+        badges = {
+            when {
+                plugin.isBroken -> {
+                    PluginStatusPill(
+                        text = stringResource(R.string.plugin_broken),
+                        tint = colors.error,
                     )
-                    when {
-                        plugin.isBroken -> {
-                            PluginStatusPill(
-                                text = stringResource(R.string.plugin_broken),
-                                tint = colors.error,
-                            )
-                        }
-                        plugin.needsPermissionConfirm -> {
-                            PluginStatusPill(
-                                text = stringResource(R.string.plugin_detail_status_pending),
-                                tint = colors.warning,
-                            )
-                        }
-                        manifest != null -> {
-                            PluginStatusPill(
-                                text = pluginTypeLabel(manifest.type),
-                                tint = pluginTypeTint(manifest.type),
-                            )
-                        }
-                    }
-                    if (hasMarketUpdate && marketEntry != null) {
-                        PluginStatusPill(
-                            text = stringResource(R.string.plugin_market_update_badge, marketEntry.version),
-                            tint = if (updateCompatible) colors.warning else colors.subText,
-                            modifier = if (updateCompatible) {
-                                Modifier.clickable { vm.requestInstallMarketPlugin(marketEntry) }
-                            } else {
-                                Modifier
-                            },
-                        )
-                    }
                 }
-
-                Spacer(Modifier.height(1.5.dp))
-                val subtitle = if (plugin.isBroken || manifest == null) {
-                    stringResource(R.string.plugin_broken_hint)
-                } else {
-                    val versionText = plugin.storedVersion.ifBlank { manifest.version }
-                    val ver = stringResource(R.string.plugin_version, versionText)
-                    if (manifest.author.isNotBlank()) {
-                        ver + " · " + stringResource(R.string.plugin_author, manifest.author)
+                plugin.needsPermissionConfirm -> {
+                    PluginStatusPill(
+                        text = stringResource(R.string.plugin_detail_status_pending),
+                        tint = colors.warning,
+                    )
+                }
+                manifest != null -> {
+                    PluginStatusPill(
+                        text = pluginTypeLabel(manifest.type),
+                        tint = pluginTypeTint(manifest.type),
+                    )
+                }
+            }
+            if (hasMarketUpdate && marketEntry != null) {
+                PluginStatusPill(
+                    text = stringResource(R.string.plugin_market_update_badge, marketEntry.version),
+                    tint = if (updateCompatible) colors.warning else colors.subText,
+                    modifier = if (updateCompatible) {
+                        Modifier.clickable { vm.requestInstallMarketPlugin(marketEntry) }
                     } else {
-                        ver
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    color = colors.subText,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                val description = localized?.description ?: manifest?.description.orEmpty()
-                if (!plugin.isBroken && description.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = description,
-                        color = colors.subText.copy(alpha = 0.78f),
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        // 右侧独立控制区: RevoSwitch 不在 clickable 祖先下
-        Row(
-            modifier = Modifier.padding(end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RevoSwitch(
-                checked = plugin.enabled,
-                onCheckedChange = { vm.setPluginEnabled(plugin.id, it) },
-                enabled = !plugin.isBroken,
-            )
-            Spacer(Modifier.width(4.dp))
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(PaintCornerShape(RevoTheme.corners.sm))
-                    .clickable { vm.openPluginDetail(plugin.id) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron),
-                    contentDescription = stringResource(R.string.plugin_details),
-                    tint = colors.subText.copy(alpha = 0.45f),
-                    modifier = Modifier.size(14.dp),
+                        Modifier
+                    },
                 )
             }
-        }
-    }
-}
-
-/** 轻量状态/类型角标 (统一 RevoTheme.corners.xs 用户圆角) */
-@Composable
-internal fun PluginStatusPill(
-    text: String,
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .clip(PaintCornerShape(Theme.corners.xs))
-            .background(tint.copy(alpha = 0.14f))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = text,
-            color = tint,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+        },
+    )
 }
 
 /** 插件类型对应的语义着色 */
@@ -405,49 +285,5 @@ internal fun PluginIconTile(
                 }
             }
         }
-    }
-}
-
-/** 权限明细行: 风险点 + 名称 + 高危标记 + 已授权/未授权 */
-@Composable
-internal fun PermissionRow(perm: PluginPermission, granted: Boolean) {
-    val colors = Theme.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(if (perm.isHighRisk) colors.warning else colors.accent),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = pluginPermissionLabel(perm),
-            color = colors.text,
-            fontSize = 12.sp,
-            modifier = Modifier.weight(1f),
-        )
-        if (perm.isHighRisk) {
-            Box(
-                modifier = Modifier
-                    .clip(PaintCornerShape(Theme.corners.xs))
-                    .background(colors.warning.copy(alpha = 0.16f))
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.plugin_permission_high_risk),
-                    color = colors.warning,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            text = stringResource(
-                if (granted) R.string.plugin_permission_granted else R.string.plugin_permission_not_granted
-            ),
-            color = if (granted) colors.accent else colors.subText,
-            fontSize = 11.sp,
-        )
     }
 }
