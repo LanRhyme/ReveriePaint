@@ -60,8 +60,4 @@
     </string-array>
     <string name="home_card_news_title">Studio News</string>
     <string name="home_news_pinned">Pinned</string>
-    <string name="home_workspace_tip">Tip</string>
-    <string name="home_workspace_title">Three workspace layouts</string>
-    <string name="home_workspace_summary">Switch between docked panels, floating tools and the studio workspace.</string>
-    <string name="home_workspace_action">Choose layout</string>
 </resources>

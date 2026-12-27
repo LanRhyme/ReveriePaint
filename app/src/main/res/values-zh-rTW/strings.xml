@@ -5428,8 +5428,6 @@
     <string name="holiday_failed">收藏失敗，請重試</string>
     <string name="holiday_fireworks">煙火筆刷</string>
     <string name="holiday_paw">貓爪印章</string>
-    <string name="home_streak_days_chip">連續 %d 天</string>
-    <string name="home_today_duration_chip">今日 %s</string>
     <string name="home_shader_cycle_desc">切換背景流光</string>
     <string name="home_shader_preset_toast">流光背景：%s</string>
     <string name="home_hero_badge_active">正在創作</string>
@@ -5492,10 +5490,6 @@
     <string name="home_card_quick_canvas_desc">常用畫布尺寸直達與範本專案入口</string>
     <string name="home_card_shortcuts_title">畫室捷徑</string>
     <string name="home_card_shortcuts_desc">茶繪連線、3D 畫冊與自動儲存恢復</string>
-    <string name="home_news_badge_update">資訊</string>
-    <string name="home_news_version_title">ReveriePaint %s 動態</string>
-    <string name="home_news_fallback_summary">點擊檢視最新版本的功能亮點、筆刷引擎改進與問題修復</string>
-    <string name="home_news_read_more">檢視詳情</string>
     <string name="home_edit_layout">編輯版面</string>
     <string name="home_edit_done">完成</string>
     <string name="home_edit_hidden_tray">已隱藏卡片 · 點擊添回主頁</string>
@@ -5533,19 +5527,6 @@
     <string name="home_palette_rule_monochrome">同色明度階</string>
     <string name="home_palette_from_art_label">取自《%s》</string>
     <string name="home_palette_no_art_hint">暫無畫作，顯示隨機和諧配色</string>
-    <string name="home_news_dialog_title">畫室資訊</string>
-    <string name="home_news_dialog_synced_at">同步於 %s</string>
-    <string name="home_news_dialog_local_subtitle">目前顯示本機兜底日誌 v%s</string>
-    <string name="home_news_refresh">重新整理資訊</string>
-    <string name="home_news_refresh_failed">讀取遠端資訊失敗，已保留本機快取或日誌</string>
-    <string name="home_news_changelog_btn">更新日誌</string>
-    <string name="home_news_pinned">置頂</string>
-    <string name="home_news_action_open_url">開啟連結</string>
-    <string name="home_news_action_plugin_market">前往外掛市集</string>
-    <string name="home_news_action_changelog">檢視完整更新日誌</string>
-    <string name="home_news_action_check_update">檢查應用更新</string>
-    <string name="home_news_prev_item">上一則資訊</string>
-    <string name="home_news_next_item">下一則資訊</string>
 
     <!-- 工作區首次設定 -->
     <string name="layout_app_ui_scale_title">整體介面縮放</string>

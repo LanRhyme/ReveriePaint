@@ -145,10 +145,17 @@ internal fun DesktopHome(controller: DesktopController) {
     val profile = state.authorProfiles.active.profile
     val open: (HomeArtwork) -> Unit = { controller.open(File(it.key)) }
     val create = { controller.execute(Command.New) }
-    val now = remember { System.currentTimeMillis() }
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L - value.mod(60_000L))
+            value = System.currentTimeMillis()
+        }
+    }
+    val localOffset = TimeZone.getDefault().getOffset(now).toLong()
+    val localNow = now + localOffset
     val selection = if (controller.tab == 0 && state.homeEntry == 2) 1 else controller.tab
     var initialPage by remember { mutableStateOf(SettingsSubPage.MAIN) }
-    val activity by produceState(CreationStatsSummary(), selection) {
+    val activity by produceState(CreationStatsSummary(), selection, localNow.floorDiv(86_400_000L)) {
         if (selection == 0) value = prefs.creationStats.snapshot().summary
     }
     LaunchedEffect(selection) {
@@ -179,9 +186,11 @@ internal fun DesktopHome(controller: DesktopController) {
                     },
                     onRecovery = { controller.recoveryCopies() },
                     onOpenTemplates = controller::openTemplates,
-                    onLayouts = { controller.execute(Command.Layouts) },
-                    localEpochMillis = now + TimeZone.getDefault().getOffset(now),
-                    localOffsetMillis = TimeZone.getDefault().getOffset(now).toLong(),
+                    news = { palette, editing -> DesktopStudioNews(prefs.news, palette, appearance.speed, editing) },
+                    dailyQuotes = prefs.dailyQuotes,
+                    onQuoteCopied = { scope.launch { feedback.showSnackbar(it) } },
+                    localEpochMillis = localNow,
+                    localOffsetMillis = localOffset,
                     layout = prefs.homeLayout, onLayoutChange = { prefs.homeLayout = it },
                     artist = profile.nickname.ifBlank { profile.name },
                     onAuthor = {

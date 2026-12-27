@@ -1,0 +1,20 @@
+<resources>
+    <string name="home_streak_days_chip">連續 %1$d 天</string>
+    <string name="home_today_duration_chip">今日 %1$s</string>
+    <string name="home_news_badge_update">資訊</string>
+    <string name="home_news_version_title">ReveriePaint %1$s 動態</string>
+    <string name="home_news_fallback_summary">點擊檢視最新版本的功能亮點、筆刷引擎改進與問題修復</string>
+    <string name="home_news_read_more">檢視詳情</string>
+    <string name="home_news_dialog_title">畫室資訊</string>
+    <string name="home_news_dialog_synced_at">同步於 %1$s</string>
+    <string name="home_news_dialog_local_subtitle">目前顯示本機兜底日誌 v%1$s</string>
+    <string name="home_news_refresh">重新整理資訊</string>
+    <string name="home_news_refresh_failed">讀取遠端資訊失敗，已保留本機快取或日誌</string>
+    <string name="home_news_changelog_btn">更新日誌</string>
+    <string name="home_news_action_open_url">開啟連結</string>
+    <string name="home_news_action_plugin_market">前往外掛市集</string>
+    <string name="home_news_action_changelog">檢視完整更新日誌</string>
+    <string name="home_news_action_check_update">檢查應用更新</string>
+    <string name="home_news_prev_item">上一則資訊</string>
+    <string name="home_news_next_item">下一則資訊</string>
+</resources>

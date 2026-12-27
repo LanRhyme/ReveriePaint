@@ -60,8 +60,4 @@
     </string-array>
     <string name="home_card_news_title">画室资讯</string>
     <string name="home_news_pinned">置顶</string>
-    <string name="home_workspace_tip">提示</string>
-    <string name="home_workspace_title">三种工作区布局</string>
-    <string name="home_workspace_summary">在贴边布局、自由悬浮模式和专业工作区之间切换，找到适合你的绘画方式</string>
-    <string name="home_workspace_action">选择布局</string>
 </resources>

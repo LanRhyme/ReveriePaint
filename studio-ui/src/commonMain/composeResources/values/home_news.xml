@@ -1,0 +1,20 @@
+<resources>
+    <string name="home_streak_days_chip">%1$d day streak</string>
+    <string name="home_today_duration_chip">Today %1$s</string>
+    <string name="home_news_badge_update">NEWS</string>
+    <string name="home_news_version_title">ReveriePaint %1$s</string>
+    <string name="home_news_fallback_summary">Tap to inspect the latest brush engine updates, fixes, and studio highlights</string>
+    <string name="home_news_read_more">Read more</string>
+    <string name="home_news_dialog_title">Studio News</string>
+    <string name="home_news_dialog_synced_at">Updated %1$s</string>
+    <string name="home_news_dialog_local_subtitle">Offline fallback · local changelog v%1$s</string>
+    <string name="home_news_refresh">Refresh news</string>
+    <string name="home_news_refresh_failed">Could not reach studio feed, showing cached content</string>
+    <string name="home_news_changelog_btn">Changelog</string>
+    <string name="home_news_action_open_url">Open link</string>
+    <string name="home_news_action_plugin_market">Open Plugin Market</string>
+    <string name="home_news_action_changelog">View full changelog</string>
+    <string name="home_news_action_check_update">Check for updates</string>
+    <string name="home_news_prev_item">Previous news</string>
+    <string name="home_news_next_item">Next news</string>
+</resources>

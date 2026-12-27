@@ -2,9 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * StudioNewsDialog.kt - 主页工作室资讯详情弹窗: 支持多条动态切换、Markdown 正文、R2 封面图、手动刷新与快捷动作跳转
  */
-package com.reverie.paint.ui.dialog
+package com.reverie.paint.studio.home
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,36 +42,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoSmoothCornerShape
+import top.reverienook.revo.ui.RevoTheme
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.BuildConfig
-import com.reverie.paint.R
 import com.reverie.paint.model.StudioNewsAction
 import com.reverie.paint.model.StudioNewsActionType
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.StudioNewsTone
-import com.reverie.paint.ui.components.MarkdownView
-import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
-import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
-internal fun StudioNewsDialog(
+fun StudioNewsDialog(
     items: List<StudioNewsItem>,
     initialItemId: String?,
-    coverBitmaps: Map<String, Bitmap>,
+    version: String,
+    cover: (String) -> ImageBitmap?,
     syncedTimeText: String?,
     isRefreshing: Boolean,
     refreshFailed: Boolean,
@@ -82,7 +79,7 @@ internal fun StudioNewsDialog(
     onTriggerAction: (StudioNewsAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val safeItems = remember(items) { items }
     var selectedId by remember(initialItemId, safeItems) {
         mutableStateOf(
@@ -97,8 +94,8 @@ internal fun StudioNewsDialog(
         if (!cover.isNullOrBlank()) onRequestCover(cover)
     }
 
-    val refreshDesc = stringResource(R.string.home_news_refresh)
-    val closeDesc = stringResource(R.string.common_cancel)
+    val refreshDesc = stringResource(Res.string.home_news_refresh)
+    val closeDesc = stringResource(Res.string.common_cancel)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -143,14 +140,14 @@ internal fun StudioNewsDialog(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.home_news_dialog_title),
+                                text = stringResource(Res.string.home_news_dialog_title),
                                 color = colors.text,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             val subtitle = when {
-                                syncedTimeText != null -> stringResource(R.string.home_news_dialog_synced_at, syncedTimeText)
-                                else -> stringResource(R.string.home_news_dialog_local_subtitle, BuildConfig.VERSION_NAME)
+                                syncedTimeText != null -> stringResource(Res.string.home_news_dialog_synced_at, syncedTimeText)
+                                else -> stringResource(Res.string.home_news_dialog_local_subtitle, version)
                             }
                             Text(
                                 text = subtitle,
@@ -167,7 +164,7 @@ internal fun StudioNewsDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         RevoChip(
-                            text = stringResource(R.string.home_news_changelog_btn),
+                            text = stringResource(Res.string.home_news_changelog_btn),
                             onClick = onOpenChangelog,
                         )
                         RevoIconButton(
@@ -205,12 +202,12 @@ internal fun StudioNewsDialog(
                 if (refreshFailed) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = stringResource(R.string.home_news_refresh_failed),
+                        text = stringResource(Res.string.home_news_refresh_failed),
                         color = colors.warning,
                         fontSize = 11.5.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(PaintCornerShape(Theme.corners.sm))
+                            .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                             .background(colors.warning.copy(alpha = 0.12f))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
@@ -258,7 +255,7 @@ internal fun StudioNewsDialog(
                             .weight(1f, fill = false)
                             .heightIn(min = 120.dp, max = 440.dp)
                             .fillMaxWidth()
-                            .clip(PaintCornerShape(Theme.corners.md))
+                            .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
                             .background(colors.panelHi.copy(alpha = 0.55f)),
                     ) {
                         Column(
@@ -267,16 +264,16 @@ internal fun StudioNewsDialog(
                                 .verticalScroll(detailScroll)
                                 .padding(14.dp),
                         ) {
-                            val coverBmp = activeItem.coverUrl?.let { coverBitmaps[it] }
+                            val coverBmp = activeItem.coverUrl?.let { cover(it) }
                             if (coverBmp != null) {
                                 Image(
-                                    bitmap = coverBmp.asImageBitmap(),
+                                    bitmap = coverBmp,
                                     contentDescription = activeItem.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = 180.dp)
-                                        .clip(PaintCornerShape(Theme.corners.sm)),
+                                        .clip(RevoSmoothCornerShape(RevoTheme.corners.sm)),
                                 )
                                 Spacer(Modifier.height(12.dp))
                             }
@@ -300,7 +297,7 @@ internal fun StudioNewsDialog(
                                         modifier = Modifier.size(12.dp),
                                     )
                                     Text(
-                                        text = activeItem.tag.ifBlank { stringResource(R.string.home_news_badge_update) },
+                                        text = activeItem.tag.ifBlank { stringResource(Res.string.home_news_badge_update) },
                                         color = toneTint,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -322,7 +319,7 @@ internal fun StudioNewsDialog(
                                             modifier = Modifier.size(11.dp),
                                         )
                                         Text(
-                                            text = stringResource(R.string.home_news_pinned),
+                                            text = stringResource(Res.string.home_news_pinned),
                                             color = colors.accent,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -354,28 +351,27 @@ internal fun StudioNewsDialog(
                             if (markdownBody.isNotBlank()) {
                                 MarkdownView(
                                     markdown = markdownBody,
+                                    allowedLinkSchemes = setOf("https", "http"),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
 
-                        PaintRevoTheme {
-                            RevoTopRightScrollIndicator(
-                                scrollState = detailScroll,
-                                topPadding = 6.dp,
-                                endPadding = 6.dp,
-                            )
-                        }
+                        RevoTopRightScrollIndicator(
+                            scrollState = detailScroll,
+                            topPadding = 6.dp,
+                            endPadding = 6.dp,
+                        )
                     }
 
                     val action = activeItem.action
                     if (action.type != StudioNewsActionType.NONE) {
                         Spacer(Modifier.height(14.dp))
                         val defaultActionLabel = when (action.type) {
-                            StudioNewsActionType.URL -> stringResource(R.string.home_news_action_open_url)
-                            StudioNewsActionType.PLUGIN_MARKET -> stringResource(R.string.home_news_action_plugin_market)
-                            StudioNewsActionType.CHANGELOG -> stringResource(R.string.home_news_action_changelog)
-                            StudioNewsActionType.CHECK_UPDATE -> stringResource(R.string.home_news_action_check_update)
+                            StudioNewsActionType.URL -> stringResource(Res.string.home_news_action_open_url)
+                            StudioNewsActionType.PLUGIN_MARKET -> stringResource(Res.string.home_news_action_plugin_market)
+                            StudioNewsActionType.CHANGELOG -> stringResource(Res.string.home_news_action_changelog)
+                            StudioNewsActionType.CHECK_UPDATE -> stringResource(Res.string.home_news_action_check_update)
                             StudioNewsActionType.NONE -> ""
                         }
                         val actionLabel = action.label.ifBlank { defaultActionLabel }

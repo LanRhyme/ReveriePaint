@@ -5433,8 +5433,6 @@
     <string name="holiday_failed">保存できませんでした。再試行してください</string>
     <string name="holiday_fireworks">花火のブラシ</string>
     <string name="holiday_paw">肉球スタンプ</string>
-    <string name="home_streak_days_chip">%d 日連続</string>
-    <string name="home_today_duration_chip">今日 %s</string>
     <string name="home_shader_cycle_desc">背景シェーダー切替</string>
     <string name="home_shader_preset_toast">背景エフェクト: %s</string>
     <string name="home_hero_badge_active">制作中</string>
@@ -5497,10 +5495,6 @@
     <string name="home_card_quick_canvas_desc">ワンタップサイズ作成とテンプレート</string>
     <string name="home_card_shortcuts_title">ショートカット</string>
     <string name="home_card_shortcuts_desc">茶絵ルーム・3D画冊・自動保存</string>
-    <string name="home_news_badge_update">ニュース</string>
-    <string name="home_news_version_title">ReveriePaint %s</string>
-    <string name="home_news_fallback_summary">タップして最新のブラシエンジン改善・修正点・スタジオ情報を見る</string>
-    <string name="home_news_read_more">詳細を見る</string>
     <string name="home_edit_layout">編集</string>
     <string name="home_edit_done">完了</string>
     <string name="home_edit_hidden_tray">非表示のカード · タップして追加</string>
@@ -5538,19 +5532,6 @@
     <string name="home_palette_rule_monochrome">明度グラデ</string>
     <string name="home_palette_from_art_label">「%s」より</string>
     <string name="home_palette_no_art_hint">作品がないため調和パレットを表示中</string>
-    <string name="home_news_dialog_title">スタジオニュース</string>
-    <string name="home_news_dialog_synced_at">%s に更新</string>
-    <string name="home_news_dialog_local_subtitle">オフライン · ローカル変更履歴 v%s</string>
-    <string name="home_news_refresh">ニュースを更新</string>
-    <string name="home_news_refresh_failed">フィードに接続できませんでした（キャッシュを表示中）</string>
-    <string name="home_news_changelog_btn">更新履歴</string>
-    <string name="home_news_pinned">ピン留め</string>
-    <string name="home_news_action_open_url">リンクを開く</string>
-    <string name="home_news_action_plugin_market">マーケットを開く</string>
-    <string name="home_news_action_changelog">すべての更新履歴を見る</string>
-    <string name="home_news_action_check_update">アップデートを確認</string>
-    <string name="home_news_prev_item">前のニュース</string>
-    <string name="home_news_next_item">次のニュース</string>
 
     <string name="canvas_memory_row_playback">アニメーションキャッシュ</string>
     <string name="canvas_memory_row_pool">タイルプール</string>

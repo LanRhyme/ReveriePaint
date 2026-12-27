@@ -90,6 +90,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     val stampStore = DesktopStampStore(configDirectory)
     val brushAssets = DesktopBrushAssets(configDirectory)
     val templateStore = DesktopTemplateStore(configDirectory)
+    val news by lazy { DesktopNewsStore(configDirectory, enabled = desktopNewsEnabled) }
+    val dailyQuotes = DesktopDailyQuotes(configDirectory).actions
     val creationStats by lazy { DesktopCreationStats(configDirectory, gallery) }
     private var recentFiles by mutableStateOf(emptyList<File>())
     var recent: List<File>

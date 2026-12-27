@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package com.reverie.paint.core.home
+package com.reverie.paint.community
 
 import com.reverie.paint.model.ProjectContributor
+import com.reverie.paint.model.StudioNewsFeed
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 
-/** Called only from the contributors dialog. Responses never supply a destination URL. */
+/** Only contact project services, with a fixed time and byte budget and no redirects. */
 object ProjectCommunity {
     private val client by lazy {
         OkHttpClient.Builder()
@@ -26,6 +28,22 @@ object ProjectCommunity {
             body.bytes()
         }
     }
+
+    const val NEWS_LIMIT = 1024 * 1024
+
+    private val newsHosts = setOf(
+        StudioNewsFeed.DEFAULT_PRIMARY_FEED_URL, StudioNewsFeed.DEFAULT_PAGES_FALLBACK_URL,
+    ).map { requireNotNull(it.toHttpUrlOrNull()).host }
+
+    internal fun trustedNewsUrl(url: String): Boolean {
+        val target = url.toHttpUrlOrNull() ?: return false
+        return target.isHttps && target.host in newsHosts && target.port == 443 &&
+            target.username.isEmpty() && target.password.isEmpty()
+    }
+
+    fun news(url: String): ByteArray? = if (trustedNewsUrl(url)) fetch(url, NEWS_LIMIT.toLong()) else null
+
+    fun newsCover(url: String): ByteArray? = if (trustedNewsUrl(url)) fetch(url, 2L * 1024 * 1024) else null
 
     fun contributors(): List<ProjectContributor> {
         val url = "https://api.github.com/repos/LanRhyme/ReveriePaint/contributors?per_page=100"

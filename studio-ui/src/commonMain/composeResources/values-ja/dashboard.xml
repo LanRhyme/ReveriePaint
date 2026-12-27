@@ -49,8 +49,4 @@
     </string-array>
     <string name="home_card_news_title">スタジオニュース</string>
     <string name="home_news_pinned">ピン留め</string>
-    <string name="home_workspace_tip">ヒント</string>
-    <string name="home_workspace_title">3 つのワークスペース</string>
-    <string name="home_workspace_summary">ドッキング、フローティング、スタジオの中から描きやすい配置を選べます</string>
-    <string name="home_workspace_action">配置を選択</string>
 </resources>

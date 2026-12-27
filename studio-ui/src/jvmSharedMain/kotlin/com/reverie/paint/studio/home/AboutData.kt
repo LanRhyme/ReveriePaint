@@ -2,7 +2,7 @@
 package com.reverie.paint.studio.home
 
 import androidx.compose.ui.graphics.ImageBitmap
-import com.reverie.paint.core.home.ProjectCommunity
+import com.reverie.paint.community.ProjectCommunity
 import com.reverie.paint.model.MarkdownParser
 import com.reverie.paint.model.ProjectContributor
 import com.reverie.paint.model.ReleaseNotesLocalizer

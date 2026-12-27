@@ -56,7 +56,7 @@
 }
 ```
 
-### 客户端过滤与安全约束（`StudioNewsModels.kt`）
+### 客户端过滤与安全约束（`StudioNewsFeedParser.kt`）
 
 - **时间窗 (`startsAt` / `endsAt`)**：采用纯 Kotlin ISO-8601 解析器，兼容 Android API 23+，按客户端当前时间精确控制上下线
 - **版本定向 (`minAppVersion` / `maxAppVersion`)**：复用 `VersionComparator`，支持只对新版本展示特性公告或只对旧版本展示升级提示
@@ -73,9 +73,13 @@
 - **静默节流同步**：距离上次拉取 >= 5 分钟才后台请求 `BuildConfig.NEWS_FEED_URL`；弹窗内点刷新按钮时追加时间戳参数主动穿透 CDN 拉取最新内容
 - **构建配置切换**：可通过 Gradle 属性 `-PnewsFeedUrl=<url>` 指向本地联调端，或 `-PnewsFeed=false` 在纯离线/第三方构建中关闭远端资讯请求
 
+Android 与桌面共用[资讯卡状态与刷新](../../studio-ui/src/jvmSharedMain/kotlin/com/reverie/paint/studio/home/StudioNews.kt)和[解析器](../../document-core/src/jvmSharedMain/kotlin/com/reverie/paint/model/StudioNewsFeedParser.kt)。桌面端的[缓存与图片解码](../../desktop/src/main/kotlin/com/reverie/paint/desktop/DesktopNews.kt)使用配置目录下的 `studio_news.json`。桌面自动请求只访问项目的两个 HTTPS 分发域名，拒绝重定向。资讯上限为 1 MiB，封面上限为 2 MiB。普通链接由用户点击后交给浏览器，桌面隐藏 Android 插件市场和安装更新动作。
+
+两端均可用 `-PnewsFeed=false` 构建以停用远程画室资讯。`-PnewsFeedUrl` 自定义地址仅用于 Android。每日一言使用单独的服务与缓存。
+
 ## 4. 代码分布
 
 - 服务端 Worker 与控制台：[news/worker/README.md](../../news/worker/README.md)
-- 纯 Kotlin 模型与单测：[StudioNewsModels.kt](../../app/src/main/java/com/reverie/paint/model/StudioNewsModels.kt) · [StudioNewsModelsTest.kt](../../app/src/test/java/com/reverie/paint/model/StudioNewsModelsTest.kt)
+- 纯 Kotlin 模型与单测：[StudioNewsModels.kt](../../document-core/src/commonMain/kotlin/com/reverie/paint/model/StudioNewsModels.kt) · [StudioNewsModelsTest.kt](../../app/src/test/java/com/reverie/paint/model/StudioNewsModelsTest.kt)
 - 缓存与拉取仓库：[StudioNewsRepository.kt](../../app/src/main/java/com/reverie/paint/core/home/StudioNewsRepository.kt)
-- 主页轮播卡与详情弹窗：[StudioNewsCard.kt](../../app/src/main/java/com/reverie/paint/ui/home/StudioNewsCard.kt) · [StudioNewsDialog.kt](../../app/src/main/java/com/reverie/paint/ui/dialog/StudioNewsDialog.kt)
+- 主页轮播卡与详情弹窗：[StudioNewsCard.kt](../../studio-ui/src/commonMain/kotlin/com/reverie/paint/studio/home/StudioNewsCard.kt) · [StudioNewsDialog.kt](../../studio-ui/src/commonMain/kotlin/com/reverie/paint/studio/home/StudioNewsDialog.kt)

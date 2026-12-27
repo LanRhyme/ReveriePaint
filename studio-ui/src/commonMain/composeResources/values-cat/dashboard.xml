@@ -49,8 +49,4 @@
     </string-array>
     <string name="home_card_news_title">貓窩小報</string>
     <string name="home_news_pinned">釘起來</string>
-    <string name="home_workspace_tip">提示喵</string>
-    <string name="home_workspace_title">三种工作区布局</string>
-    <string name="home_workspace_summary">试试贴边布局、自由悬浮模式和专业工作区，挑一个顺爪的布局喵</string>
-    <string name="home_workspace_action">选择布局</string>
 </resources>

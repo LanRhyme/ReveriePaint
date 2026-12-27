@@ -2,9 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * StudioNewsCard.kt - 主页资讯/动态卡片: 支持多条置顶与定时资讯轮播、手势切换与封面缩略图
  */
-package com.reverie.paint.ui.home
+package com.reverie.paint.studio.home
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,30 +34,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoSmoothCornerShape
+import top.reverienook.revo.ui.RevoTheme
 import androidx.compose.ui.unit.dp
-import com.reverie.paint.R
-import com.reverie.paint.studio.home.StudioNewsSlide
 import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.StudioNewsTone
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.theme.AppColors
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.Theme
-import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun StudioNewsCard(
-    colors: AppColors,
-    hazeState: HazeState?,
+fun StudioNewsCard(
+    colors: HomePalette,
+    backdrop: Modifier?,
+    animSpeed: UiAnimationSpeed,
     items: List<StudioNewsItem>,
     carouselIntervalMs: Long,
-    coverBitmaps: Map<String, Bitmap>,
+    cover: (String) -> ImageBitmap?,
     isEditingLayout: Boolean,
     onRequestCover: (String) -> Unit,
     onClickItem: (StudioNewsItem) -> Unit,
@@ -68,9 +64,8 @@ internal fun StudioNewsCard(
     val pagerState = rememberPagerState(pageCount = { items.size })
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val scope = rememberCoroutineScope()
-    val animSpeed = Motion.currentSpeed
 
-    LaunchedEffect(items.size, carouselIntervalMs, isDragged, isEditingLayout) {
+    LaunchedEffect(items.size, carouselIntervalMs, isDragged, isEditingLayout, animSpeed) {
         if (items.size <= 1 || isDragged || isEditingLayout) return@LaunchedEffect
         val waitMs = carouselIntervalMs.coerceIn(2500L, 30000L)
         while (true) {
@@ -86,10 +81,10 @@ internal fun StudioNewsCard(
 
     val currentItem = items.getOrElse(pagerState.currentPage) { items.first() }
 
-    StudioGlassSurface(
+    HomeCardSurface(
         colors = colors,
-        hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
+        backdrop = backdrop,
+        shape = RevoSmoothCornerShape(RevoTheme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = { onClickItem(currentItem) },
         modifier = modifier.fillMaxWidth(),
@@ -100,34 +95,34 @@ internal fun StudioNewsCard(
                 userScrollEnabled = items.size > 1 && !isEditingLayout,
                 modifier = Modifier.fillMaxWidth(),
             ) { page ->
-                val item = items[page]
+                val item = items.getOrNull(page) ?: return@HorizontalPager
                 LaunchedEffect(item.coverUrl) {
                     val cover = item.coverUrl
                     if (!cover.isNullOrBlank()) onRequestCover(cover)
                 }
                 StudioNewsSlide(
-                    colors = colors.homePalette(),
+                    colors = colors,
                     title = item.title,
                     summary = item.summary,
-                    tag = item.tag.ifBlank { stringResource(R.string.home_news_badge_update) },
-                    action = stringResource(R.string.home_news_read_more),
+                    tag = item.tag.ifBlank { stringResource(Res.string.home_news_badge_update) },
+                    action = stringResource(Res.string.home_news_read_more),
                     pinned = item.pinned,
                     badgeIcon = when (item.tone) {
                         StudioNewsTone.WARNING -> Icons.Rounded.Campaign
                         StudioNewsTone.ACCENT -> Icons.Rounded.AutoAwesome
                         StudioNewsTone.DEFAULT -> Icons.Rounded.Newspaper
                     },
-                    badgeTint = if (item.tone == StudioNewsTone.WARNING) colors.warning else colors.accent,
+                    badgeTint = if (item.tone == StudioNewsTone.WARNING) RevoTheme.colors.warning else colors.accent,
                     badgeAlpha = if (item.tone == StudioNewsTone.DEFAULT) .14f else .16f,
                 ) {
-                    item.coverUrl?.let { coverBitmaps[it] }?.let { coverBitmap ->
+                    item.coverUrl?.let { cover(it) }?.let { coverBitmap ->
                         Image(
-                            bitmap = coverBitmap.asImageBitmap(),
+                            bitmap = coverBitmap,
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(width = 72.dp, height = 44.dp)
-                                .clip(PaintCornerShape(Theme.corners.sm))
+                                .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                                 .background(Color.Black.copy(alpha = 0.08f)),
                         )
                     }

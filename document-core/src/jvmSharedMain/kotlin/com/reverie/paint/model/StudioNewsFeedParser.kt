@@ -11,64 +11,6 @@ import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
-enum class StudioNewsTone(val wire: String) {
-    DEFAULT("default"),
-    ACCENT("accent"),
-    WARNING("warning"),
-    ;
-
-    companion object {
-        fun fromWire(wire: String?): StudioNewsTone =
-            entries.firstOrNull { it.wire == wire?.trim()?.lowercase() } ?: DEFAULT
-    }
-}
-
-enum class StudioNewsActionType(val wire: String) {
-    NONE("none"),
-    URL("url"),
-    PLUGIN_MARKET("plugin_market"),
-    CHANGELOG("changelog"),
-    CHECK_UPDATE("check_update"),
-    ;
-
-    companion object {
-        fun fromWire(wire: String?): StudioNewsActionType =
-            entries.firstOrNull { it.wire == wire?.trim()?.lowercase() } ?: NONE
-    }
-}
-
-data class StudioNewsAction(
-    val type: StudioNewsActionType = StudioNewsActionType.NONE,
-    val label: String = "",
-    val target: String? = null,
-)
-
-data class StudioNewsItem(
-    val id: String,
-    val tag: String,
-    val title: String,
-    val summary: String,
-    val bodyMarkdown: String = "",
-    val coverUrl: String? = null,
-    val publishedAt: String = "",
-    val tone: StudioNewsTone = StudioNewsTone.DEFAULT,
-    val pinned: Boolean = false,
-    val priority: Int = 0,
-    val action: StudioNewsAction = StudioNewsAction(),
-    val isLocalFallback: Boolean = false,
-)
-
-data class StudioNewsFeed(
-    val enabled: Boolean = true,
-    val updatedAt: String = "",
-    val carouselIntervalMs: Long = DEFAULT_CAROUSEL_INTERVAL_MS,
-    val items: List<StudioNewsItem> = emptyList(),
-) {
-    companion object {
-        const val DEFAULT_CAROUSEL_INTERVAL_MS = 6000L
-    }
-}
-
 object StudioNewsFeedParser {
 
     private val ISO_TIMESTAMP_RE = Regex(
@@ -232,7 +174,7 @@ object StudioNewsFeedParser {
     /**
      * 纯 Kotlin 解析 ISO-8601 UTC / 偏移时间戳, 兼容 Android minSdk 23 与 JVM 单测
      */
-    internal fun parseIsoEpochMs(raw: String): Long? {
+    fun parseIsoEpochMs(raw: String): Long? {
         val match = ISO_TIMESTAMP_RE.matchEntire(raw.trim()) ?: return null
         val year = match.groupValues[1].toIntOrNull() ?: return null
         val month = match.groupValues[2].toIntOrNull() ?: return null

@@ -5428,8 +5428,6 @@
     <string name="holiday_failed">沒收好，再試試喵</string>
     <string name="holiday_fireworks">煙火筆刷喵</string>
     <string name="holiday_paw">肉球印章喵</string>
-    <string name="home_streak_days_chip">連畫 %d 天喵</string>
-    <string name="home_today_duration_chip">今天 %s</string>
     <string name="home_shader_cycle_desc">換個背景流光</string>
     <string name="home_shader_preset_toast">換上流光毛皮：%s 喵</string>
     <string name="home_hero_badge_active">熱乎畫稿</string>
@@ -5492,10 +5490,6 @@
     <string name="home_card_quick_canvas_desc">常用畫紙尺寸跟範本盒子</string>
     <string name="home_card_shortcuts_title">貓窩捷徑</string>
     <string name="home_card_shortcuts_desc">茶繪聯機、3D 畫冊與自動備份</string>
-    <string name="home_news_badge_update">小報</string>
-    <string name="home_news_version_title">ReveriePaint %s 新鮮事</string>
-    <string name="home_news_fallback_summary">點這看看這次新磨好的筆刷跟小修小補喵</string>
-    <string name="home_news_read_more">展開看看</string>
     <string name="home_edit_layout">排卡片</string>
     <string name="home_edit_done">排好囉</string>
     <string name="home_edit_hidden_tray">收在紙箱裡的卡片 · 點了放出來</string>
@@ -5533,19 +5527,6 @@
     <string name="home_palette_rule_monochrome">深淺漸變</string>
     <string name="home_palette_from_art_label">抓自《%s》</string>
     <string name="home_palette_no_art_hint">還沒找到畫作，先吐一組和諧毛線球配色喵</string>
-    <string name="home_news_dialog_title">貓窩小報</string>
-    <string name="home_news_dialog_synced_at">更新於 %s</string>
-    <string name="home_news_dialog_local_subtitle">離線看本機備份小本本 v%s</string>
-    <string name="home_news_refresh">重新聞聞新報紙</string>
-    <string name="home_news_refresh_failed">沒接到遠端小報，先看本地留存的喵</string>
-    <string name="home_news_changelog_btn">版本小本本</string>
-    <string name="home_news_pinned">釘起來</string>
-    <string name="home_news_action_open_url">踩過去打開連結</string>
-    <string name="home_news_action_plugin_market">衝進插件市集</string>
-    <string name="home_news_action_changelog">看完整版本小本本</string>
-    <string name="home_news_action_check_update">嗅嗅看有沒有新版</string>
-    <string name="home_news_prev_item">上一張小報</string>
-    <string name="home_news_next_item">下一張小報</string>
 
     <string name="canvas_memory_row_playback">动画帧缓存</string>
     <string name="canvas_memory_row_pool">瓦片缓存池</string>

@@ -7,9 +7,6 @@ package com.reverie.paint.ui.home
 import com.reverie.paint.studio.home.*
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.ic_book_3d
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -36,24 +33,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -67,8 +60,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
@@ -99,15 +90,11 @@ import com.reverie.paint.model.HomeCardKey
 import com.reverie.paint.model.HomeCardLayoutConfig
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ReleaseNotesLocalizer
-import com.reverie.paint.model.StudioNewsActionType
-import com.reverie.paint.model.StudioNewsFeed
-import com.reverie.paint.model.StudioNewsItem
 import com.reverie.paint.model.WaveRect
 import com.reverie.paint.ui.create.MAX_CANVAS_SIZE
 import com.reverie.paint.ui.create.MIN_CANVAS_SIZE
 import com.reverie.paint.ui.create.getDeviceScreenResolution
 import com.reverie.paint.ui.dialog.ChangelogDialog
-import com.reverie.paint.ui.dialog.StudioNewsDialog
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
@@ -117,12 +104,9 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipFile
 import kotlin.math.max
@@ -284,7 +268,6 @@ internal fun StudioHomeContent(
     onOpenAutoSaveHistory: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val uiLocale = ConfigurationCompat.getLocales(LocalConfiguration.current).get(0) ?: Locale.US
     val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale(context = context))
 
@@ -336,142 +319,23 @@ internal fun StudioHomeContent(
         }
     }
 
-    val newsBadgeLabel = stringResource(R.string.home_news_badge_update)
-    val newsTitleFmt = stringResource(R.string.home_news_version_title)
-    val newsFallbackSummary = stringResource(R.string.home_news_fallback_summary)
-    val newsChangelogActionLabel = stringResource(R.string.home_news_action_changelog)
-    val uriHandler = LocalUriHandler.current
-    val appVersionForNews = BuildConfig.VERSION_NAME.substringBefore('-')
-
-    var localFallbackNews by remember {
-        mutableStateOf(
-            StudioNewsItem(
-                id = "release_${BuildConfig.VERSION_NAME}",
-                tag = newsBadgeLabel,
-                title = String.format(uiLocale, newsTitleFmt, "v${BuildConfig.VERSION_NAME}"),
-                summary = newsFallbackSummary,
-            ),
+    val news = remember(context, uiLocale, preferChinese) {
+        val version = BuildConfig.VERSION_NAME.substringBefore('-')
+        StudioNewsSource(
+            version = BuildConfig.VERSION_NAME,
+            locale = uiLocale,
+            changelog = { ReleaseNotesLocalizer.loadBundled(preferChinese) { context.assets.open(it) } },
+            cached = { StudioNewsRepository.loadCachedFeed(context, preferChinese, version) },
+            refresh = { force ->
+                if (force || StudioNewsRepository.shouldAutoRefresh(context)) {
+                    StudioNewsRepository.fetchAndCacheFeed(context, preferChinese, version, force).getOrNull()
+                } else null
+            },
+            cover = { StudioNewsRepository.fetchCoverBitmap(it)?.asImageBitmap() },
         )
     }
-    var newsFeedItems by remember { mutableStateOf(listOf(localFallbackNews)) }
-    var newsCarouselMs by remember { mutableLongStateOf(StudioNewsFeed.DEFAULT_CAROUSEL_INTERVAL_MS) }
-    var newsSyncedAtMs by remember { mutableStateOf<Long?>(null) }
-    var showNewsDialog by remember { mutableStateOf(false) }
-    var selectedNewsItemId by remember { mutableStateOf<String?>(null) }
-    var isRefreshingNews by remember { mutableStateOf(false) }
-    var newsRefreshFailed by remember { mutableStateOf(false) }
-    val newsCoverBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
-    val inflightNewsCovers = remember { HashSet<String>() }
 
-    fun requestNewsCover(url: String) {
-        if (newsCoverBitmaps.containsKey(url) || !inflightNewsCovers.add(url)) return
-        scope.launch(Dispatchers.IO) {
-            val bmp = StudioNewsRepository.fetchCoverBitmap(url)
-            withContext(Dispatchers.Main) {
-                inflightNewsCovers.remove(url)
-                if (bmp != null) {
-                    newsCoverBitmaps[url] = bmp
-                }
-            }
-        }
-    }
-
-    fun applyRemoteOrFallback(
-        feed: StudioNewsFeed?,
-        fetchedAtMs: Long?,
-        fallback: StudioNewsItem,
-    ) {
-        if (feed != null && feed.enabled && feed.items.isNotEmpty()) {
-            newsFeedItems = feed.items
-            newsCarouselMs = feed.carouselIntervalMs
-            newsSyncedAtMs = fetchedAtMs
-        } else {
-            newsFeedItems = listOf(fallback)
-            newsCarouselMs = StudioNewsFeed.DEFAULT_CAROUSEL_INTERVAL_MS
-            newsSyncedAtMs = null
-        }
-    }
-
-    LaunchedEffect(
-        preferChinese,
-        newsBadgeLabel,
-        newsTitleFmt,
-        newsFallbackSummary,
-        newsChangelogActionLabel,
-    ) {
-        val (fallback, cached, needFetch) = withContext(Dispatchers.IO) {
-            val fb = StudioNewsRepository.loadLocalChangelogFallback(
-                context = context,
-                badge = newsBadgeLabel,
-                titleFmt = newsTitleFmt,
-                fallbackSummary = newsFallbackSummary,
-                changelogActionLabel = newsChangelogActionLabel,
-                preferChinese = preferChinese,
-                locale = uiLocale,
-            )
-            val c = StudioNewsRepository.loadCachedFeed(
-                context = context,
-                preferChinese = preferChinese,
-                appVersion = appVersionForNews,
-            )
-            Triple(fb, c, StudioNewsRepository.shouldAutoRefresh(context))
-        }
-        localFallbackNews = fallback
-        applyRemoteOrFallback(cached?.feed, cached?.fetchedAtMs, fallback)
-
-        if (needFetch) {
-            val fetched = withContext(Dispatchers.IO) {
-                StudioNewsRepository.fetchAndCacheFeed(
-                    context = context,
-                    preferChinese = preferChinese,
-                    appVersion = appVersionForNews,
-                    forceRefresh = false,
-                ).getOrNull()
-            }
-            if (fetched != null) {
-                applyRemoteOrFallback(fetched.feed, fetched.fetchedAtMs, fallback)
-            }
-        }
-    }
-
-    // 一言：优先展示上次缓存，按日期判断是否请求公开接口；请求失败保留旧内容
-    var currentQuote by remember(preferChinese) {
-        mutableStateOf(
-            DailyQuoteStore.peekCached(preferChinese)
-                ?: DailyQuoteStore.fallbackQuote(preferChinese),
-        )
-    }
-    var quoteLoading by remember { mutableStateOf(false) }
-
-    val refreshLiveQuote: () -> Unit = {
-        if (!quoteLoading) {
-            quoteLoading = true
-            scope.launch {
-                val fetched = DailyQuoteStore.fetchAndCache(context, preferChinese)
-                if (fetched != null) {
-                    currentQuote = fetched
-                }
-                quoteLoading = false
-            }
-        }
-    }
-
-    LaunchedEffect(preferChinese) {
-        val cached = withContext(Dispatchers.IO) {
-            DailyQuoteStore.loadCached(context, preferChinese)
-        }
-        if (cached != null) {
-            currentQuote = cached.quote
-        }
-        if (cached == null || !DailyQuoteStore.isToday(cached.day)) {
-            quoteLoading = true
-            val fetched = DailyQuoteStore.fetchAndCache(context, preferChinese)
-            if (fetched != null) {
-                currentQuote = fetched
-            }
-            quoteLoading = false
-        }
-    }
+    val dailyQuotes = rememberAndroidQuotes()
 
     val effectiveHaze = if (vm.blurBackground) backdropHazeState else null
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -532,7 +396,6 @@ internal fun StudioHomeContent(
         cardBoundsMap.keys.retainAll(visibleCards.toSet())
     }
 
-    val quoteCopiedToast = stringResource(R.string.home_quote_copied)
     val pluginWidgetLimitToast = stringResource(
         R.string.home_plugin_widget_limit,
         HomeCardLayoutConfig.MAX_VISIBLE_PLUGIN_WIDGETS,
@@ -571,21 +434,10 @@ internal fun StudioHomeContent(
                 },
             )
 
-            HomeCardId.DAILY_QUOTE -> DailyQuoteCard(
-                colors = colors.homePalette(),
-                backdrop = colors.dashboardBackdrop(effectiveHaze),
-                quote = HomeQuote(currentQuote.text, currentQuote.author),
-                preferChinese = preferChinese,
-                isLoading = quoteLoading,
-                isEditing = isEditingLayout,
-                onRefresh = refreshLiveQuote,
-                onCopy = {
-                    val dash = if (preferChinese) "——" else "—"
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("quote", "${currentQuote.text} $dash ${currentQuote.author}"))
-                    Toast.makeText(context, quoteCopiedToast, Toast.LENGTH_SHORT).show()
-                },
-            )
+            HomeCardId.DAILY_QUOTE -> DailyQuoteTile(
+                colors.homePalette(), colors.dashboardBackdrop(effectiveHaze), dailyQuotes,
+                preferChinese, todayKey, isEditingLayout,
+            ) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
 
             HomeCardId.CREATION_RHYTHM -> DelicateHeatmapCard(
                 vm = vm,
@@ -600,20 +452,13 @@ internal fun StudioHomeContent(
                 onClick = { if (!isEditingLayout) onOpenStats() },
             )
 
-            HomeCardId.STUDIO_NEWS -> StudioNewsCard(
-                colors = colors,
-                hazeState = effectiveHaze,
-                items = newsFeedItems,
-                carouselIntervalMs = newsCarouselMs,
-                coverBitmaps = newsCoverBitmaps,
-                isEditingLayout = isEditingLayout,
-                onRequestCover = ::requestNewsCover,
-                onClickItem = { item ->
-                    if (!isEditingLayout) {
-                        selectedNewsItemId = item.id
-                        newsRefreshFailed = false
-                        showNewsDialog = true
-                    }
+            HomeCardId.STUDIO_NEWS -> StudioNews(
+                news, colors.homePalette(), colors.dashboardBackdrop(effectiveHaze), Motion.currentSpeed,
+                editing = isEditingLayout,
+                onChangelog = { showChangelogDialog = true },
+                onPlugin = { vm.openPluginMarket(it) },
+                onUpdate = {
+                    if (!UpdateManager.isChecking) UpdateManager.checkForUpdates(context, isManual = true)
                 },
             )
 
@@ -814,74 +659,6 @@ internal fun StudioHomeContent(
         },
     )
 
-    if (showNewsDialog) {
-        val syncedTimeText = newsSyncedAtMs?.let { ts ->
-            SimpleDateFormat("MM-dd HH:mm", uiLocale).format(Date(ts))
-        }
-        StudioNewsDialog(
-            items = newsFeedItems,
-            initialItemId = selectedNewsItemId,
-            coverBitmaps = newsCoverBitmaps,
-            syncedTimeText = syncedTimeText,
-            isRefreshing = isRefreshingNews,
-            refreshFailed = newsRefreshFailed,
-            onRefresh = {
-                if (!isRefreshingNews) {
-                    isRefreshingNews = true
-                    newsRefreshFailed = false
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) {
-                            StudioNewsRepository.fetchAndCacheFeed(
-                                context = context,
-                                preferChinese = preferChinese,
-                                appVersion = appVersionForNews,
-                                forceRefresh = true,
-                            )
-                        }
-                        isRefreshingNews = false
-                        res.onSuccess { fetched ->
-                            applyRemoteOrFallback(fetched.feed, fetched.fetchedAtMs, localFallbackNews)
-                            selectedNewsItemId = newsFeedItems.firstOrNull()?.id
-                        }.onFailure {
-                            newsRefreshFailed = true
-                        }
-                    }
-                }
-            },
-            onRequestCover = ::requestNewsCover,
-            onOpenChangelog = {
-                showNewsDialog = false
-                showChangelogDialog = true
-            },
-            onTriggerAction = { action ->
-                when (action.type) {
-                    StudioNewsActionType.URL -> {
-                        val target = action.target
-                        if (!target.isNullOrBlank()) {
-                            runCatching { uriHandler.openUri(target) }
-                        }
-                    }
-                    StudioNewsActionType.PLUGIN_MARKET -> {
-                        showNewsDialog = false
-                        vm.openPluginMarket(action.target)
-                    }
-                    StudioNewsActionType.CHANGELOG -> {
-                        showNewsDialog = false
-                        showChangelogDialog = true
-                    }
-                    StudioNewsActionType.CHECK_UPDATE -> {
-                        showNewsDialog = false
-                        if (!UpdateManager.isChecking) {
-                            UpdateManager.checkForUpdates(context, isManual = true)
-                        }
-                    }
-                    StudioNewsActionType.NONE -> Unit
-                }
-            },
-            onDismiss = { showNewsDialog = false },
-        )
-    }
-
     if (showChangelogDialog) {
         ChangelogDialog(
             onDismiss = { showChangelogDialog = false },
@@ -952,66 +729,14 @@ private fun StudioGreetingHeader(
             { HolidayPalette(vm, colors, holiday, HolidayAnchor.GREETING, isPhone) }
         } else null,
         status = if (stats.currentStreakDays > 0 || todaySeconds >= 60L) {
-            { StatusBadgeChip(colors, hazeState, stats, todaySeconds, uiLocale, onClickStats) }
-        } else null,
-    )
-}
-
-@Composable
-private fun StatusBadgeChip(
-    colors: AppColors,
-    hazeState: HazeState?,
-    stats: CreationStatsSummary,
-    todaySeconds: Long,
-    uiLocale: Locale,
-    onClick: () -> Unit,
-) {
-    if (stats.currentStreakDays <= 0 && todaySeconds < 60L) return
-    StudioGlassSurface(
-        colors = colors,
-        hazeState = hazeState,
-        shape = CircleShape,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-        onClick = onClick,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (stats.currentStreakDays > 0) {
-                Icon(
-                    imageVector = Icons.Rounded.LocalFireDepartment,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(R.string.home_streak_days_chip, stats.currentStreakDays),
-                    color = colors.text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_clock),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(
-                        R.string.home_today_duration_chip,
-                        formatCompactDuration(todaySeconds, uiLocale),
-                    ),
-                    color = colors.text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+            {
+                StudioActivityBadge(
+                    colors.homePalette(), colors.dashboardBackdrop(hazeState), stats, todaySeconds,
+                    duration = { formatCompactDuration(it, uiLocale) }, onClick = onClickStats,
                 )
             }
-        }
-    }
+        } else null,
+    )
 }
 
 private fun Project.dashboardArt() = HomeArtwork(

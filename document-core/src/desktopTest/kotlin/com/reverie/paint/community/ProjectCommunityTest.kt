@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package com.reverie.paint.core.home
+package com.reverie.paint.community
 
 import com.reverie.paint.model.ProjectContributor
 import com.reverie.paint.model.ReleaseNotesLocalizer

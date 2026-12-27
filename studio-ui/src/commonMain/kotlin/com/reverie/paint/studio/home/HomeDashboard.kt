@@ -9,8 +9,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
@@ -62,12 +60,12 @@ internal fun savedArtworkWeeks(
 }
 
 private fun dashboardDuration(seconds: Long): String {
+    if (seconds <= 0L) return "0m"
     val hours = seconds / 3600
     val minutes = seconds % 3600 / 60
     return if (hours > 0) "${hours}h ${minutes}m" else "${minutes.coerceAtLeast(1)}m"
 }
 
-@Suppress("DEPRECATION")
 @Composable
 fun HomeDashboard(
     artworks: List<HomeArtwork>,
@@ -78,7 +76,9 @@ fun HomeDashboard(
     onGallery: () -> Unit,
     onSettings: () -> Unit,
     onRecovery: () -> Unit,
-    onLayouts: () -> Unit,
+    news: @Composable (HomePalette, Boolean) -> Unit,
+    dailyQuotes: DailyQuoteActions,
+    onQuoteCopied: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     localEpochMillis: Long = Clock.System.now().toEpochMilliseconds(),
     localOffsetMillis: Long = 0L,
@@ -95,14 +95,10 @@ fun HomeDashboard(
     onSelectHero: ((String) -> Unit)? = null,
 ) {
     val colors = homePalette()
-    val clipboard = LocalClipboardManager.current
     val today = localEpochMillis.floorDiv(DAY)
     val hour = (localEpochMillis.mod(DAY) / 3_600_000).toInt()
-    val chinese = Locale.current.language == "zh"
-    val quotes = stringArrayResource(Res.array.dashboard_quotes)
+    val chinese = Locale.current.language in setOf("zh", "cat")
     val labels = stringArrayResource(Res.array.dashboard_weekdays)
-    var quoteIndex by remember(today, quotes.size) { mutableIntStateOf(today.mod(quotes.size)) }
-    val quote = quotes[quoteIndex].let { HomeQuote(it.substringBefore('|'), it.substringAfter('|')) }
     val recent = remember(artworks) { artworks.take(12) }
     var selected by remember { mutableStateOf<String?>(null) }
     val hero = recent.find { it.key == (selectedHero ?: selected) } ?: recent.firstOrNull()
@@ -123,6 +119,7 @@ fun HomeDashboard(
     }
     val languageTag = Locale.current.toLanguageTag()
     val summary = statistics ?: CreationStatsSummary()
+    val todaySeconds = summary.dailyActivities[summary.asOfDate]?.durationSeconds ?: 0L
     val openStats = { if (!editing) onStatistics() }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -136,6 +133,9 @@ fun HomeDashboard(
                 StudioGreetingHeader(
                     hour, colors, null, isPhone, editing,
                     artist = artist,
+                    status = if (summary.currentStreakDays > 0 || todaySeconds >= 60L) {
+                        { StudioActivityBadge(colors, null, summary, todaySeconds, ::dashboardDuration, openStats) }
+                    } else null,
                     onClickAuthor = onAuthor,
                     onToggleEdit = { editing = !editing },
                     onResetLayout = { onLayoutChange(HomeCardLayoutConfig()) },
@@ -161,13 +161,8 @@ fun HomeDashboard(
                         onStartNew = { if (!editing) onNew() },
                         formatDuration = ::dashboardDuration,
                     )
-                    HomeCardId.DAILY_QUOTE -> DailyQuoteCard(
-                        colors, null, quote, chinese, isLoading = false, isEditing = editing,
-                        onRefresh = { quoteIndex = (quoteIndex + 1) % quotes.size },
-                        onCopy = {
-                            val dash = if (chinese) "——" else "—"
-                            clipboard.setText(AnnotatedString("${quote.text} $dash ${quote.author}"))
-                        },
+                    HomeCardId.DAILY_QUOTE -> DailyQuoteTile(
+                        colors, null, dailyQuotes, chinese, today.toString(), editing, onQuoteCopied,
                     )
                     HomeCardId.CREATION_RHYTHM -> HomeActivityCard(
                         colors, null, phone,
@@ -176,16 +171,7 @@ fun HomeDashboard(
                         summary = stringResource(Res.string.home_heatmap_total_strokes, total),
                         onClick = { if (!editing) onStatistics() },
                     )
-                    HomeCardId.STUDIO_NEWS -> HomeCardSurface(
-                        colors, null, onClick = { if (!editing) onLayouts() },
-                    ) {
-                        StudioNewsSlide(
-                            colors, stringResource(Res.string.home_workspace_title),
-                            stringResource(Res.string.home_workspace_summary),
-                            stringResource(Res.string.home_workspace_tip),
-                            stringResource(Res.string.home_workspace_action),
-                        )
-                    }
+                    HomeCardId.STUDIO_NEWS -> news(colors, editing)
                     HomeCardId.QUICK_CANVAS -> QuickCanvasCard(
                         colors, null,
                         animation = onQuickAnimation != null,

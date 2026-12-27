@@ -1,0 +1,20 @@
+<resources>
+    <string name="home_streak_days_chip">連畫 %1$d 天喵</string>
+    <string name="home_today_duration_chip">今天 %1$s</string>
+    <string name="home_news_badge_update">小報</string>
+    <string name="home_news_version_title">ReveriePaint %1$s 新鮮事</string>
+    <string name="home_news_fallback_summary">點這看看這次新磨好的筆刷跟小修小補喵</string>
+    <string name="home_news_read_more">展開看看</string>
+    <string name="home_news_dialog_title">貓窩小報</string>
+    <string name="home_news_dialog_synced_at">更新於 %1$s</string>
+    <string name="home_news_dialog_local_subtitle">離線看本機備份小本本 v%1$s</string>
+    <string name="home_news_refresh">重新聞聞新報紙</string>
+    <string name="home_news_refresh_failed">沒接到遠端小報，先看本地留存的喵</string>
+    <string name="home_news_changelog_btn">版本小本本</string>
+    <string name="home_news_action_open_url">踩過去打開連結</string>
+    <string name="home_news_action_plugin_market">衝進插件市集</string>
+    <string name="home_news_action_changelog">看完整版本小本本</string>
+    <string name="home_news_action_check_update">嗅嗅看有沒有新版</string>
+    <string name="home_news_prev_item">上一張小報</string>
+    <string name="home_news_next_item">下一張小報</string>
+</resources>

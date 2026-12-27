@@ -49,10 +49,6 @@
     </string-array>
     <string name="home_card_news_title">畫室資訊</string>
     <string name="home_news_pinned">置頂</string>
-    <string name="home_workspace_tip">提示</string>
-    <string name="home_workspace_title">三種工作區佈局</string>
-    <string name="home_workspace_summary">在貼邊佈局、自由懸浮模式與專業工作區之間切換，找到適合你的繪畫方式</string>
-    <string name="home_workspace_action">選擇佈局</string>
     <string-array name="dashboard_quotes">
         <item>凡是過往，皆為序章。|莎士比亞</item>
         <item>黑夜給了我黑色的眼睛，我卻用它尋找光明。|顧城</item>

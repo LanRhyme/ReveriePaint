@@ -10,6 +10,9 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.model.HomeCardLayoutConfig
+import com.reverie.paint.model.CreationStatsSummary
+import com.reverie.paint.model.StudioNewsItem
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
@@ -33,11 +36,13 @@ class HomeDashboardSceneTest {
 
     @Test fun emptyHeroAndRecentArtworkUseDifferentActions() {
         var created = false
-        var selectedLayout = false
+        var newsId: String? = null
+        var stats = false
         var size: Pair<Int, Int>? = null
         var animation: Pair<Int, Int>? = null
         var opened: String? = null
         val artworks = mutableStateOf(emptyList<HomeArtwork>())
+        val quotes = DailyQuoteActions({ null }, { _, _, _ -> null })
         val scene = ImageComposeScene(1440, 960) {
             HomeDashboard(
                 artworks = artworks.value, thumbnail = { null },
@@ -45,7 +50,17 @@ class HomeDashboardSceneTest {
                 onQuickCreate = { w, h -> size = w to h },
                 onQuickAnimation = { w, h -> animation = w to h },
                 onGallery = {}, onSettings = {}, onRecovery = {},
-                onLayouts = { selectedLayout = true }, localEpochMillis = 0L,
+                localEpochMillis = 0L, dailyQuotes = quotes,
+                statistics = CreationStatsSummary(currentStreakDays = 3),
+                onStatistics = { stats = true },
+                news = { colors, editing ->
+                    StudioNewsCard(
+                        colors, null, UiAnimationSpeed.OFF,
+                        listOf(StudioNewsItem("release", "Test", "Local", "Summary")), 6000L,
+                        cover = { null }, isEditingLayout = editing,
+                        onRequestCover = {}, onClickItem = { newsId = it.id },
+                    )
+                },
             )
         }
         var time = 1000L
@@ -56,8 +71,8 @@ class HomeDashboardSceneTest {
                 scene.render(time * 1_000_000).close()
             }
         }
-        fun click(label: StringResource) {
-            val title = runBlocking { getString(label) }
+        fun click(label: StringResource, vararg args: Any) {
+            val title = runBlocking { getString(label, *args) }
             fun lookup(node: SemanticsNode): SemanticsNode? {
                 val strings = node.config.getOrNull(SemanticsProperties.Text)
                 if (strings?.any { it.text == title } == true) return node
@@ -83,8 +98,10 @@ class HomeDashboardSceneTest {
             draw()
             click(Res.string.home_hero_empty_cta)
             assertTrue(created)
-            click(Res.string.home_workspace_action)
-            assertTrue(selectedLayout)
+            click(Res.string.home_news_read_more)
+            assertEquals("release", newsId)
+            click(Res.string.home_streak_days_chip, 3)
+            assertTrue(stats)
             click(Res.string.home_quick_preset_square)
             assertEquals(2048 to 2048, size)
             click(Res.string.home_quick_preset_animation)

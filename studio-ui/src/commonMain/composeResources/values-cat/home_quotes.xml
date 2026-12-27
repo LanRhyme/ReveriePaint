@@ -1,0 +1,16 @@
+<resources>
+    <string name="home_quote_copied">叼進剪貼簿啦喵</string>
+    <string name="home_quote_source_hitokoto">一言</string>
+    <string name="home_quote_source_poetry">今日诗词</string>
+    <string name="home_quote_unknown">佚名</string>
+    <string-array name="dashboard_quotes">
+        <item>凡是过往，皆为序章。|莎士比亚</item>
+        <item>黑夜给了我黑色的眼睛，我却用它寻找光明。|顾城</item>
+        <item>山川是不卷收的文章，日月为你掌灯伴读。|简媜</item>
+        <item>世界以痛吻我，要我报之以歌。|泰戈尔</item>
+        <item>保持热爱，奔赴下一场山海。|佚名</item>
+        <item>风起于青萍之末，浪成于微澜之间。|宋玉</item>
+        <item>生活明朗，万物可爱。|季羡林</item>
+        <item>心有山海，静而不争。|佚名</item>
+    </string-array>
+</resources>

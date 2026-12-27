@@ -119,7 +119,11 @@ val hostVersion = providers.fileContents(rootProject.layout.projectDirectory.fil
 tasks.processResources {
     val releaseName = hostVersion.get()
     inputs.property("hostVersion", releaseName)
-    filesMatching("reverie-version.properties") { expand("hostVersion" to releaseName) }
+    val newsEnabled = providers.gradleProperty("newsFeed").orNull?.toBoolean() != false
+    inputs.property("newsEnabled", newsEnabled)
+    filesMatching("reverie-version.properties") {
+        expand("hostVersion" to releaseName, "newsEnabled" to newsEnabled.toString())
+    }
     from(rootProject.layout.projectDirectory) { include("CHANGELOG.md", "CHANGELOG_ZH.md") }
     from(kritaAssets) { include("i18n/brush_names/*.json") }
     if (stageKritaRuntime != null) {

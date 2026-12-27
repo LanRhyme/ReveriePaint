@@ -10,14 +10,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
-import java.util.Properties
 import org.json.JSONArray
 import org.json.JSONObject
-
-internal val desktopHostVersion by lazy {
-    val input = checkNotNull(DesktopResourcePacks::class.java.getResourceAsStream("/reverie-version.properties"))
-    input.use { Properties().apply { load(it) }.getProperty("version") }.also { require(it.isNotBlank()) }
-}
 
 /** One bounded catalog. A single atomic replacement commits both content and matching user approval. */
 internal class DesktopResourcePacks(private val directory: File) {

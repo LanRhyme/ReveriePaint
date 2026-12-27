@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.*
 import top.reverienook.revo.ui.RevoTheme
@@ -244,6 +245,63 @@ fun StudioGreetingHeader(
         if (isPhone && !isEditingLayout && status != null) {
             Spacer(Modifier.height(10.dp))
             status()
+        }
+    }
+}
+
+@Composable
+fun StudioActivityBadge(
+    colors: HomePalette,
+    backdrop: Modifier?,
+    stats: CreationStatsSummary,
+    todaySeconds: Long,
+    duration: (Long) -> String,
+    onClick: () -> Unit,
+) {
+    if (stats.currentStreakDays <= 0 && todaySeconds < 60L) return
+    HomeCardSurface(
+        colors = colors,
+        backdrop = backdrop,
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+        onClick = onClick,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (stats.currentStreakDays > 0) {
+                Icon(
+                    imageVector = Icons.Rounded.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(Res.string.home_streak_days_chip, stats.currentStreakDays),
+                    color = colors.text,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_clock),
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(
+                        Res.string.home_today_duration_chip,
+                        duration(todaySeconds),
+                    ),
+                    color = colors.text,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

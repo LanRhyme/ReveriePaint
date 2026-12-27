@@ -1,0 +1,20 @@
+<resources>
+    <string name="home_streak_days_chip">%1$d 日連続</string>
+    <string name="home_today_duration_chip">今日 %1$s</string>
+    <string name="home_news_badge_update">ニュース</string>
+    <string name="home_news_version_title">ReveriePaint %1$s</string>
+    <string name="home_news_fallback_summary">タップして最新のブラシエンジン改善・修正点・スタジオ情報を見る</string>
+    <string name="home_news_read_more">詳細を見る</string>
+    <string name="home_news_dialog_title">スタジオニュース</string>
+    <string name="home_news_dialog_synced_at">%1$s に更新</string>
+    <string name="home_news_dialog_local_subtitle">オフライン · ローカル変更履歴 v%1$s</string>
+    <string name="home_news_refresh">ニュースを更新</string>
+    <string name="home_news_refresh_failed">フィードに接続できませんでした（キャッシュを表示中）</string>
+    <string name="home_news_changelog_btn">更新履歴</string>
+    <string name="home_news_action_open_url">リンクを開く</string>
+    <string name="home_news_action_plugin_market">マーケットを開く</string>
+    <string name="home_news_action_changelog">すべての更新履歴を見る</string>
+    <string name="home_news_action_check_update">アップデートを確認</string>
+    <string name="home_news_prev_item">前のニュース</string>
+    <string name="home_news_next_item">次のニュース</string>
+</resources>
