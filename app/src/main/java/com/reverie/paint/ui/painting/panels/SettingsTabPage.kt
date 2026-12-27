@@ -999,21 +999,12 @@ internal fun SettingsTabPage(
 
                     // 2. 显示与色彩
                     SettingsGroupCard(title = stringResource(R.string.settings_group_canvas_display)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text(stringResource(R.string.pigment_mixing), color = colors.text, fontSize = 13.sp)
-                                Text(
-                                    stringResource(R.string.pigment_mixing_hint),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                    lineHeight = 15.sp,
-                                )
-                            }
-                            RevoSwitch(checked = vm.pigmentMixing, onCheckedChange = vm::updatePigmentMixing)
-                        }
+                        StudioSwitchItem(
+                            label = stringResource(R.string.pigment_mixing),
+                            checked = vm.pigmentMixing,
+                            subtitle = stringResource(R.string.pigment_mixing_hint),
+                            onCheckedChange = vm::updatePigmentMixing,
+                        )
                         SettingsInnerDivider()
 
                         SettingNavRow(

@@ -79,9 +79,9 @@ internal class DesktopSession(
     // Only the source file retains its existing credit. Never add an imported identity to the
     // profile list, recovery snapshots, or a new file created via Save As.
     private var sourceAuthor: AuthorProfile? = null
-    private var savedRevision = 0L
+    private var savedVersion: DesktopProjectStats.Version? = null
     private var savedFile: FileVersion? = null
-    private var checkpointRevision: Long? = null
+    private var checkpointVersion: DesktopProjectStats.Version? = null
     private var checkpointMinutes = 0
     private var recoveredFile: File? = null
     private var templateSource: File? = null
@@ -138,6 +138,7 @@ internal class DesktopSession(
         state.history.scrubTo = history::scrubTo
         state.history.activity = history::activity
         state.presets.select = ::choosePreset
+        state.updatePigmentMixing = ::updatePigmentMixing
         state.presets.thumbnail = { presetThumbnail(state.presets.catalog.source(it)) }
         val previews = DesktopBrushPreviews(engine) { inStroke }
         state.presets.stroke = { id, settings ->
@@ -165,10 +166,10 @@ internal class DesktopSession(
 
     private fun checkpoint() {
         try {
-            val revision = Core.info().revision
-            if (checkpointRevision == revision || revision == savedRevision) return
+            val version = stats.version(Core.info().revision)
+            if (checkpointVersion == version || version == savedVersion) return
             recovery.checkpoint(stats.snapshot(), state.autoSaveMaxSnapshots)
-            checkpointRevision = revision
+            checkpointVersion = version
             recoveryWarning = false
             publish { state.checkpointSaved() }
         } catch (failure: Exception) {
@@ -178,8 +179,8 @@ internal class DesktopSession(
 
     private fun clearRecovery(includeRestored: Boolean = false) {
         try {
-            if (checkpointRevision != null) recovery.clear()
-            checkpointRevision = null
+            if (checkpointVersion != null) recovery.clear()
+            checkpointVersion = null
             if (includeRestored) recoveredFile?.let { recovery.discard(it) }
         } catch (failure: IOException) {
             warnRecovery(failure)
@@ -231,6 +232,7 @@ internal class DesktopSession(
             history.reset()
             frames.present(emptyList())
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
+            state.pigmentMixing = false
             state.clearOverlayPanels()
             state.reference.install("", null)
             state.selectionPreview = null
@@ -257,9 +259,11 @@ internal class DesktopSession(
         if (!disposed) update()
     }
 
-    private fun snapshot(info: DocumentInfo, reset: Boolean, stroke: Boolean) = StudioDocument(
+    private fun snapshot(
+        info: DocumentInfo, version: DesktopProjectStats.Version, reset: Boolean, stroke: Boolean,
+    ) = StudioDocument(
         info.width, info.height, layers.read(info, reset, stroke),
-        info.active, info.canUndo, info.canRedo, info.revision != savedRevision,
+        info.active, info.canUndo, info.canRedo, version != savedVersion,
         info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height, it.shape) },
     )
 
@@ -364,6 +368,16 @@ internal class DesktopSession(
         engine.execute { if (workerDocument != null) Core.setUndoLimit(steps) }
     }
 
+    private fun updatePigmentMixing(enabled: Boolean) {
+        if (state.document.current == null) return
+        edit {
+            if (enabled == (stats.pigmentMixing == true)) return@edit true
+            if (!Core.setPigmentMixing(enabled)) return@edit false
+            stats.pigmentMixing = enabled
+            true
+        }
+    }
+
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: (DocumentInfo) -> Unit = {}) {
         if (reset) {
             Core.setUndoLimit(state.maxUndoSteps)
@@ -372,11 +386,12 @@ internal class DesktopSession(
         }
         val info = Core.info()
         if (!reset) stats.changed(info.revision, stroke)
-        val doc = snapshot(info, reset, stroke)
+        val version = stats.version(info.revision)
+        val doc = snapshot(info, version, reset, stroke)
         val saved = savedSelections.read(info, reset)
         workerDocument = doc
-        if (!doc.modified && checkpointRevision != null) clearRecovery()
-        val checkpointIsCurrent = info.revision == checkpointRevision
+        if (!doc.modified && checkpointVersion != null) clearRecovery()
+        val checkpointIsCurrent = version == checkpointVersion
         val view = if (reset) display.settings.copy(mode = FrameMode.ALL) else display.settings
         val tiles = display.update(doc, view, reset)
         publish {
@@ -390,6 +405,7 @@ internal class DesktopSession(
             if (tiles != null) frames.present(tiles)
             if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
+            state.pigmentMixing = version.pigmentMixing
             if (reset) openingWave = CanvasOpeningWave.start(state)
             state.sampling.syncReference(doc.referenceLayer?.id, reset)
             state.savedSelections.publish(saved, reset)
@@ -450,11 +466,12 @@ internal class DesktopSession(
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         if (pigmentMixing) check(Core.setPigmentMixing(true))
         clearRecovery(includeRestored = true)
-        savedRevision = Core.info().revision
+        val revision = Core.info().revision
         savedFile = null
         templateSource = null
         sourceAuthor = null
-        stats.load(metadata, savedRevision)
+        stats.load(metadata, revision)
+        savedVersion = stats.version(revision)
         creationStats?.recordCanvas()
         refresh(reset = true) {
             recovered = false
@@ -486,7 +503,7 @@ internal class DesktopSession(
         } else metadata
         stats.load(initial, revision)
         if (asTemplate) creationStats?.recordCanvas()
-        savedRevision = if (independent) -1L else revision
+        savedVersion = if (independent) null else stats.version(revision)
         refresh(reset = true) {
             recovered = restore
             source = file.takeUnless { independent }
@@ -572,7 +589,7 @@ internal class DesktopSession(
                 sourceAuthor = credit
                 creationStats?.flush()
                 clearRecovery(includeRestored = true)
-                savedRevision = Core.info().revision
+                savedVersion = stats.version(Core.info().revision)
                 refresh {
                     recovered = false
                     source = file
@@ -1334,6 +1351,7 @@ internal class DesktopSession(
         disposed = true
         frames.present(emptyList())
         state.presets.select = {}
+        state.updatePigmentMixing = {}
         state.presets.thumbnail = { null }
         state.presets.maskTipThumbnail = { null }
         state.presets.patternThumbnail = { null }

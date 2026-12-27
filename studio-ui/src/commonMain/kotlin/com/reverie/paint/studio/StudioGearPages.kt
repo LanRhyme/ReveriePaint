@@ -124,6 +124,13 @@ internal fun StudioGearSettings(
             link(Res.string.settings_stylus, Res.drawable.ic_pencil) { settings(SettingsSubPage.STYLUS) }
         }
         SettingsGroupCard(stringResource(Res.string.settings_group_canvas_display)) {
+            StudioSwitchItem(
+                label = stringResource(Res.string.pigment_mixing),
+                checked = state.pigmentMixing,
+                subtitle = stringResource(Res.string.pigment_mixing_hint),
+                onCheckedChange = state.updatePigmentMixing,
+            )
+            SettingsInnerDivider()
             link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { detail = GearDetail.View }
             SettingsInnerDivider()
             link(Res.string.settings_color_title, Res.drawable.ic_picker) { detail = GearDetail.Color }

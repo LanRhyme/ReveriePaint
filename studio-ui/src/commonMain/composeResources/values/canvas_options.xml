@@ -1,5 +1,6 @@
 <resources>
     <string name="pigment_mixing">Pigment mixing</string>
+    <string name="pigment_mixing_hint">Simulate paint mixing from the next stroke. Saved with this project.</string>
     <string name="create_pigment_mixing_hint">Mix paint when layering or smudging</string>
     <string name="create_anim_timeline_active">Timeline</string>
     <string name="create_anim_single_frame">Static Frame</string>

@@ -6,14 +6,19 @@ import com.reverie.paint.model.PaintingActivityClock
 
 /** Accessed only by the engine queue. Statistics describe work performed, including work later undone. */
 internal class DesktopProjectStats(private val creation: DesktopCreationStats? = null) {
+    // Mixing affects future strokes and file metadata, independently of the pixel undo history.
+    data class Version(val revision: Long, val pigmentMixing: Boolean)
+
     private val clock = PaintingActivityClock()
     private var created = 0L
     private var seconds = 0L
     private var strokes = 0
     private var lastRevision = 0L
-    private var pigmentMixing: Boolean? = null
+    var pigmentMixing: Boolean? = null
     var dpi = 300
         private set
+
+    fun version(revision: Long) = Version(revision, pigmentMixing == true)
 
     fun load(input: RasterMetadata, revision: Long, now: Long = System.currentTimeMillis()) {
         clock.reset()

@@ -62,6 +62,7 @@ class StudioGearSceneTest {
         for (mode in WorkspaceMode.entries) {
             val state = StudioState().apply {
                 document = doc
+                updatePigmentMixing = { pigmentMixing = it }
                 appearance.speed = UiAnimationSpeed.OFF
                 applyStyle(StudioLayoutStyle(mode))
             }
@@ -139,6 +140,10 @@ class StudioGearSceneTest {
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
                 val beforeView = scrollForDetails()
+                click(Res.string.pigment_mixing)
+                assertTrue(state.pigmentMixing)
+                click(Res.string.pigment_mixing)
+                assertFalse(state.pigmentMixing)
                 click(Res.string.settings_view_display)
                 assertTrue(settings.isEmpty())
                 assertTrue(state.appearance.pixelGridEnabled)

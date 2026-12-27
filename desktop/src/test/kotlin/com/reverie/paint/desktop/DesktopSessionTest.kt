@@ -611,6 +611,95 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun pigmentChangesAffectTheNextStrokeWithoutChangingExistingPixelsOrTakingAnUndoSlot() {
+        assertFalse(state.pigmentMixing)
+        edit { state.updatePigmentMixing(true) }
+        assertTrue(state.pigmentMixing)
+        assertTrue(state.document.modified)
+        assertFalse(state.document.canUndo)
+        edit { state.updatePigmentMixing(false) }
+        assertFalse(state.document.modified)
+        edit {
+            state.diameter = 18f
+            state.color = Color.Yellow
+            state.opacity = 1f
+            down(36.5f, 48.5f, 1f, StudioTool.Brush)
+            // The document cannot change mixing partway through an active stroke.
+            state.updatePigmentMixing(true)
+            up()
+        }
+        assertFalse(state.pigmentMixing)
+        val yellow = pixel(36, 48)
+        val file = directory.resolve("mix.ora")
+        event { session.save(file) }
+        waitForIo()
+        fun DesktopSession.overlap() {
+            state.color = Color.Blue
+            state.opacity = .5f
+            down(36.5f, 48.5f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit { overlap() }
+        val regular = pixel(36, 48)
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        edit { state.updatePigmentMixing(true) }
+        assertTrue(state.document.modified)
+        assertTrue(state.document.canRedo)
+        assertEquals(yellow, pixel(36, 48))
+        edit { command(Command.Redo) }
+        assertEquals(regular, pixel(36, 48))
+        assertTrue(state.pigmentMixing)
+        edit { command(Command.Undo) }
+        assertTrue(state.document.modified)
+        edit { state.updatePigmentMixing(false) }
+        assertFalse(state.document.modified)
+        edit {
+            state.updatePigmentMixing(true)
+            overlap()
+        }
+        val mixed = pixel(36, 48)
+        assertNotEquals(regular, mixed)
+        assertTrue((mixed ushr 8 and 255) > (mixed ushr 16 and 255))
+    }
+
+    @Test
+    fun pigmentOnlyEditsSaveBothValuesAndRestoreWithoutLeakingAcrossDocuments() {
+        for (extension in listOf("revp", "ora")) {
+            val file = directory.resolve("mixing.$extension")
+            for (enabled in listOf(true, false)) {
+                edit { state.updatePigmentMixing(enabled) }
+                assertTrue(state.document.modified)
+                event { session.save(file) }
+                waitForIo()
+                assertNull(session.error)
+                assertFalse(state.document.modified)
+                event { session.create(12, 12, pigmentMixing = !enabled) }
+                waitForIo()
+                assertEquals(!enabled, state.pigmentMixing)
+                event { session.open(file) }
+                waitForIo()
+                assertNull(session.error)
+                assertEquals(enabled, state.pigmentMixing)
+                assertFalse(state.document.modified)
+            }
+        }
+        event {
+            state.updatePigmentMixing(true)
+            controller.execute(Command.Home)
+        }
+        waitForIo()
+        val prompt = assertIs<Modal.Unsaved>(controller.modal)
+        event {
+            controller.modal = null
+            prompt.proceed()
+        }
+        waitForIo()
+        assertFalse(state.pigmentMixing)
+        assertTrue(state.document.layers.isEmpty())
+    }
+
+    @Test
     fun metadataFollowsTheDocumentAcrossSaveAsAndAnOpenFailure() {
         fun properties(): com.reverie.paint.document.RasterMetadata {
             event { controller.execute(Command.Properties) }

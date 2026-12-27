@@ -1,5 +1,6 @@
 <resources>
     <string name="pigment_mixing">颜料混色喵</string>
+    <string name="pigment_mixing_hint">在同一图层叠色时模拟颜料混合，从下一笔生效，随工程保存喵</string>
     <string name="create_pigment_mixing_hint">叠色和涂抹时让颜料自然混合喵</string>
     <string name="create_anim_timeline_active">含时间轴</string>
     <string name="create_anim_single_frame">静态单帧</string>

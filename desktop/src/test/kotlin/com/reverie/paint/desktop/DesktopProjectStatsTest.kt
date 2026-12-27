@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.document.RasterMetadata
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 class DesktopProjectStatsTest {
     @Test
@@ -21,6 +22,24 @@ class DesktopProjectStatsTest {
         stats.load(RasterMetadata(), revision = 10, now = 4820)
         stats.tick(5250)
         assertEquals(RasterMetadata(300, 4820L, 0, 0L), stats.snapshot())
+    }
+
+    @Test
+    fun saveAndRecoveryVersionsIncludeMixingWithoutAdvancingStrokeStatistics() {
+        val stats = DesktopProjectStats()
+        stats.load(RasterMetadata(), revision = 7, now = 1000)
+        val original = stats.version(7)
+        val input = stats.snapshot()
+        stats.pigmentMixing = true
+        val checkpoint = stats.version(7)
+        assertNotEquals(original, checkpoint)
+        assertEquals(input.copy(pigmentMixing = true), stats.snapshot())
+        assertNotEquals(checkpoint, stats.version(8))
+        stats.pigmentMixing = false
+        assertEquals(original, stats.version(7))
+        assertEquals(input.copy(pigmentMixing = false), stats.snapshot())
+        stats.load(input, revision = 8, now = 1000)
+        assertEquals(input, stats.snapshot())
     }
 
     @Test

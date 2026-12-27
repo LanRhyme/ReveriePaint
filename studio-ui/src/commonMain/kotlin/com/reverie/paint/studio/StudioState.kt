@@ -426,6 +426,8 @@ class StudioState {
     val reference = ReferenceState()
     var showNavigator by mutableStateOf(false)
     val mixing = StudioMixingState()
+    var pigmentMixing by mutableStateOf(false)
+    var updatePigmentMixing: (Boolean) -> Unit = {}
 
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
     val diameterText: String get() = diameter.roundToInt().toString() + " px"
