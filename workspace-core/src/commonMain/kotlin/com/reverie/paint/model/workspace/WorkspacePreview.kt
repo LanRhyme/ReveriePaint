@@ -27,10 +27,12 @@ fun paintingBars(
     width: Float,
     height: Float,
     buttons: Int = 5,
+    sliderLength: Int = 175,
 ): Map<DockItem, DockRect> {
     if (mode == WorkspaceMode.STUDIO || !width.isFinite() || !height.isFinite() || width <= 0 || height <= 0) {
         return emptyMap()
     }
+    val sliderSpan = 90f + 2 * sliderLength.coerceIn(100, 260)
     if (mode == WorkspaceMode.ATTACHED) {
         val size = minOf(36f, width, height)
         val x = if (leftHand) width - size else 0f
@@ -38,7 +40,7 @@ fun paintingBars(
         val available = (height - 48f).coerceAtLeast(0f)
         val gap = minOf(if (available < 520f) 8f else 48f, available / 8f)
         val tools = minOf(200f, (available - gap) * .45f)
-        val sliders = minOf(440f, available - gap - tools)
+        val sliders = minOf(sliderSpan, available - gap - tools)
         return mapOf(
             TOP to DockRect(if (leftHand) 0f else width - bar, 0f, bar, size),
             TOOLS to DockRect(x, height - sliders - gap - tools, size, tools),
@@ -58,7 +60,7 @@ fun paintingBars(
     val gap = 8f * zoom
     val items = mapOf("TOPBAR" to TOP, "TOOLRAIL" to TOOLS, "SLIDERRAIL" to SLIDERS)
     val edges = items.entries.associate { (id, item) -> item to slots.positions.getValue(id).edge }
-    val preferred = mapOf(TOP to buttons.coerceIn(5, 21) * 34f + 6, TOOLS to 200f, SLIDERS to 440f)
+    val preferred = mapOf(TOP to buttons.coerceIn(5, 21) * 34f + 6, TOOLS to 200f, SLIDERS to sliderSpan)
     val result = mutableMapOf<DockItem, DockRect>()
     // Vertical strips go first. Reserve their actual bounds at each horizontal strip's height.
     val groups = slots.positions.keys.groupBy { slots.positions.getValue(it).edge to slots.inwardOffset(it) }

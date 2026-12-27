@@ -125,6 +125,9 @@ class DesktopStudioSceneTest {
             val original = state.workspace
             val cycle = listOf(WorkspaceMode.STUDIO) + WorkspaceMode.entries
             for (mode in cycle) {
+                // Leave the painted center before measuring the next layout. The hover crosshair is an overlay.
+                scene.sendPointerEvent(PointerEventType.Move, Offset(1f, 1f), type = PointerType.Mouse, timeMillis = time)
+                render()
                 state.applyStyle(state.style.copy(mode = mode))
                 render()
                 val center = if (state.studio) {

@@ -85,7 +85,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoQuickSlider
-import top.reverienook.revo.ui.RevoQuickSliderStyle
+import com.reverie.paint.studio.home.revo
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTheme
@@ -113,12 +113,7 @@ internal fun PaintQuickSlider(
     hazeState: HazeState?,
     previewCircleRadiusPx: Float? = null,
 ) {
-    val style = when (vm.quickSliderStyle) {
-        QuickSliderStyle.CLASSIC -> RevoQuickSliderStyle.Classic
-        QuickSliderStyle.PILL_KNOB -> RevoQuickSliderStyle.PillKnob
-        QuickSliderStyle.PILL_FILL -> RevoQuickSliderStyle.PillFill
-        QuickSliderStyle.CAPY -> RevoQuickSliderStyle.Capy
-    }
+    val style = vm.quickSliderStyle.revo()
     val length = vm.quickSliderHeightDp.dp
     val leftHand = vm.leftHandMode
     val tooltipOffset = with(LocalDensity.current) {

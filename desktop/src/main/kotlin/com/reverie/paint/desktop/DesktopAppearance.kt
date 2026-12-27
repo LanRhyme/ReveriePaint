@@ -6,14 +6,35 @@ import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.AppScaleConfig
 import com.reverie.paint.model.MAX_CORNER_SCALE
 import com.reverie.paint.model.MIN_CORNER_SCALE
+import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.SelectionStripe
 import com.reverie.paint.studio.home.CanvasDisplay
+import com.reverie.paint.studio.home.CursorPreferences
+import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.studio.home.StudioAppearance
 import java.util.Properties
 
 internal fun Properties.restoreAppearance(target: StudioAppearance) {
     fun scale(key: String) = getProperty(key)?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 1f
+    fun opacity(key: String, default: Float) = getProperty(key)?.toFloatOrNull()?.takeIf { it in .2f..1f } ?: default
+    target.selectionMaskOpacity = getProperty("selection_mask_opacity")?.toFloatOrNull()
+        ?.takeIf { it in 0.1f..0.9f } ?: SelectionStripe.DEFAULT_OPACITY
+    target.cursor = CursorPreferences(
+        brushMode = getProperty("brush_cursor_mode")?.toIntOrNull()?.takeIf { it in 0..3 } ?: 3,
+        eraserMode = getProperty("eraser_cursor_mode")?.toIntOrNull()?.takeIf { it in 0..3 } ?: 3,
+        style = getProperty("cursor_style_mode")?.toIntOrNull()?.takeIf { it in 0..5 } ?: 5,
+        reflectSize = getProperty("cursor_outline_reflects_actual_size")?.toBooleanStrictOrNull() ?: true,
+    )
+    target.panels = PaintingPanelDisplay(
+        mainOpacity = opacity("ui_opacity", 1f),
+        floatingOpacity = opacity("popup_panel_opacity", .95f),
+        scale = scale("painting_ui_scale").coerceIn(.75f, 1.35f),
+        sliderHeight = getProperty("quick_slider_height_dp")?.toIntOrNull()?.coerceIn(100, 260) ?: 175,
+        sliderStyle = QuickSliderStyle.fromId(getProperty("quick_slider_style")),
+    )
+    target.layerHeight = getProperty("layer_row_height_dp")?.toIntOrNull()?.takeIf { it in listOf(44, 52, 64) } ?: 52
     target.followSystem = getProperty("theme_follow_system").toBoolean()
     target.customAccent = getProperty("custom_accent").toBoolean()
     val defaults = CanvasDisplay()
@@ -41,6 +62,21 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
 }
 
 internal fun Properties.storeAppearance(source: StudioAppearance) {
+    setProperty("selection_mask_opacity", source.selectionMaskOpacity.toString())
+    with(source.cursor) {
+        setProperty("brush_cursor_mode", brushMode.toString())
+        setProperty("eraser_cursor_mode", eraserMode.toString())
+        setProperty("cursor_style_mode", style.toString())
+        setProperty("cursor_outline_reflects_actual_size", reflectSize.toString())
+    }
+    with(source.panels) {
+        setProperty("ui_opacity", mainOpacity.toString())
+        setProperty("popup_panel_opacity", floatingOpacity.toString())
+        setProperty("painting_ui_scale", scale.toString())
+        setProperty("quick_slider_height_dp", sliderHeight.toString())
+        setProperty("quick_slider_style", sliderStyle.id)
+    }
+    setProperty("layer_row_height_dp", source.layerHeight.toString())
     setProperty("theme_follow_system", source.followSystem.toString())
     setProperty("custom_accent", source.customAccent.toString())
     with(source.canvasDisplay) {

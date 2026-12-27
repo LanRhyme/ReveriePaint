@@ -37,6 +37,8 @@ internal expect fun androidx.compose.ui.graphics.Canvas.clipDisplayTile(bounds: 
 typealias TileRenderer = DrawScope.(FilterQuality) -> Unit
 
 interface CanvasInput {
+    /** Smoothed and mapped pressure for the currently active stroke. */
+    val cursorPressure: Float get() = 1f
     fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
     fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
     fun up()
@@ -49,26 +51,35 @@ fun StudioCanvas(
     input: CanvasInput,
     tiles: TileRenderer,
     modifier: Modifier = Modifier,
+    hiddenPointer: PointerIcon = PointerIcon.Default,
 ) {
     val viewport = state.viewport
     val width = state.document.width
     val height = state.document.height
     var area by remember { mutableStateOf(IntSize.Zero) }
-    var hover by remember { mutableStateOf(Offset.Unspecified) }
+    val brushCursor = remember(state, input) { StudioBrushCursor() }
     val focused = LocalWindowInfo.current.isWindowFocused
     val display = state.appearance.canvasDisplay
     val background = state.appearance.canvasBackground ?: if (state.dark) Color(0xff242428) else Color(0xffe0e0e4)
     val grid = rememberCanvasGrid(background, display.grid, display.opacity, display.sizeDp)
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
-    val cursor = if (hand) PointerIcon.Hand else PointerIcon.Crosshair
+    val selectionMask = rememberSelectionMask(state)
+    val options = state.appearance.cursor
+    val drawing = !hand && state.tool in brushTools && !state.busy
+    val cursor = when {
+        hand -> PointerIcon.Hand
+        !drawing -> PointerIcon.Crosshair
+        options.style == 4 || !brushCursor.visible(options, state.tool) -> PointerIcon.Default
+        else -> hiddenPointer
+    }
     LaunchedEffect(width, height, display.fitToEdges) {
         viewport.resize(area.width, area.height, width, height, display.fitToEdges)
     }
     LaunchedEffect(focused) {
         if (!focused) {
             state.handHeld = false
-            hover = Offset.Unspecified
+            brushCursor.clear()
             input.cancel()
         }
     }
@@ -80,7 +91,7 @@ fun StudioCanvas(
                 viewport.resize(it.width, it.height, state.document.width, state.document.height, display.fitToEdges)
             }
             .pointerHoverIcon(cursor)
-            .canvasInput(state, input) { hover = it },
+            .canvasInput(state, input, brushCursor),
     ) {
         if (width <= 0 || height <= 0) return@Canvas
         val view = viewport.view
@@ -109,17 +120,14 @@ fun StudioCanvas(
             if (selection != null) {
                 val corner = Offset(selection.x.toFloat(), selection.y.toFloat())
                 val extent = Size(selection.width.toFloat(), selection.height.toFloat())
+                selectionMask?.draw(this, state, corner, extent)
                 val stroke = 1.dp.toPx() / scale
                 drawRect(Color.White, corner, extent, style = Stroke(stroke * 1.5f))
                 val dash = PathEffect.dashPathEffect(floatArrayOf(5 * stroke, 4 * stroke))
                 drawRect(Color.Black, corner, extent, style = Stroke(stroke, pathEffect = dash))
             }
         }
-        if (hover.isSpecified && !hand && state.tool in brushTools && !state.busy) {
-            val radius = (state.cursorDiameter * scale / 2f).coerceAtLeast(2.dp.toPx())
-            drawCircle(Color.Black.copy(.75f), radius, hover, style = Stroke(2.dp.toPx()))
-            drawCircle(Color.White, radius, hover, style = Stroke(1.dp.toPx()))
-        }
+        if (drawing) drawBrushCursor(state, brushCursor, options, scale)
     }
 }
 
@@ -157,7 +165,7 @@ internal fun rememberChecker(): Brush {
 
 private enum class Gesture { None, Pan, Draw, Tap }
 
-private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, hover: (Offset) -> Unit): Modifier =
+private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor: StudioBrushCursor): Modifier =
     pointerInput(state, input) {
         val doc = FloatArray(2)
         val viewport = state.viewport
@@ -176,15 +184,17 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, hover: 
                     if (!point.isFinite) {
                         if (gesture == Gesture.Draw) input.cancel()
                         gesture = Gesture.None
-                        hover(Offset.Unspecified)
+                        cursor.clear()
                         continue
                     }
-                    hover(if (event.type == PointerEventType.Exit) Offset.Unspecified else point)
                     if (change.isConsumed || state.busy) {
+                        cursor.clear()
                         if (gesture == Gesture.Draw) input.cancel()
                         gesture = Gesture.None
                         continue
                     }
+                    cursor.position = if (event.type == PointerEventType.Exit) Offset.Unspecified else point
+                    cursor.eraser = change.type == PointerType.Eraser
                     if (event.type == PointerEventType.Scroll) {
                         val scroll = change.scrollDelta.y
                         if (gesture == Gesture.None && scroll != 0f) viewport.zoom(scroll < 0, point.x, point.y)
@@ -223,10 +233,14 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, hover: 
                         if (gesture == Gesture.Draw) input.up()
                         gesture = Gesture.None
                     }
+                    cursor.touching = gesture == Gesture.Draw
+                    if (cursor.touching) cursor.pressure = input.cursorPressure
+                    if (gesture == Gesture.Pan || gesture == Gesture.Tap) cursor.position = Offset.Unspecified
                     change.consume()
                 }
             }
         } finally {
+            cursor.clear()
             if (gesture == Gesture.Draw) input.cancel()
         }
     }

@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.home
 
 import android.hardware.input.InputManager
+import com.reverie.paint.studio.home.CursorPreferences
+import com.reverie.paint.studio.home.CursorSettings
 import com.reverie.paint.studio.home.GlobalPressureCurveSettings
 import com.reverie.paint.studio.home.PressureResponseSettings
 import com.reverie.paint.ui.theme.Theme
@@ -17,11 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Adjust
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Brush
-import androidx.compose.material.icons.rounded.ControlCamera
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -136,22 +134,6 @@ internal fun StylusSettingsSubPage(
         tabletManager.refreshSnapshot()
     }
 
-    val cursorModeOptions = listOf(
-        stringResource(R.string.stylus_cursor_mode_none),
-        stringResource(R.string.stylus_cursor_mode_drawing),
-        stringResource(R.string.stylus_cursor_mode_hover),
-        stringResource(R.string.stylus_cursor_mode_both),
-    )
-    val cursorStyleOptions = listOf(
-        stringResource(R.string.stylus_cursor_shape_circle),
-        stringResource(R.string.stylus_cursor_shape_crosshair),
-        stringResource(R.string.stylus_cursor_shape_dot),
-        stringResource(R.string.stylus_cursor_shape_none),
-        stringResource(R.string.stylus_cursor_shape_system),
-        stringResource(R.string.stylus_cursor_shape_circle_crosshair),
-        stringResource(R.string.stylus_cursor_shape_brush_outline),
-    )
-
     PaintSettingsPage(
         title = R.string.settings_stylus,
         subtitle = R.string.stylus_settings_desc,
@@ -229,57 +211,17 @@ internal fun StylusSettingsSubPage(
         }
 
         // 2. 光标与准星指示
-        SettingCategoryTitle(stringResource(R.string.stylus_category_cursor))
-        val brush = stringResource(R.string.stylus_brush_cursor)
-        val eraser = stringResource(R.string.stylus_eraser_cursor)
-        val style = stringResource(R.string.stylus_cursor_style)
-        val outline = stringResource(R.string.stylus_cursor_outline_actual_size)
         // 笔尖落点校准: 磁吸壳 / 磁化笔造成的固定偏差补偿 (非零时把当前修正量直接挂在徽章上)
         val tipOffsetNow = vm.stylusTipOffsetForDisplay(displayRotation)
         val calibrate = stringResource(R.string.stylus_tip_offset_row_title)
-        RevoSettingGroup {
-            searchItem(brush) { title ->
-                RevoSettingDropdown(
-                    icon = { SettingIcon(Icons.Rounded.Brush, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.stylus_brush_cursor_desc),
-                    selectedIndex = vm.brushCursorMode,
-                    placeholder = cursorModeOptions.first(),
-                    options = cursorModeOptions,
-                    onSelect = { vm.updateBrushCursorMode(it) },
-                )
-            }
-            searchItem(eraser) { title ->
-                RevoSettingDropdown(
-                    icon = { SettingIcon(Icons.Rounded.AutoFixHigh, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.stylus_eraser_cursor_desc),
-                    selectedIndex = vm.eraserCursorMode,
-                    placeholder = cursorModeOptions.last(),
-                    options = cursorModeOptions,
-                    onSelect = { vm.updateEraserCursorMode(it) },
-                )
-            }
-            searchItem(style) { title ->
-                RevoSettingDropdown(
-                    icon = { SettingIcon(Icons.Rounded.ControlCamera, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.stylus_cursor_style_desc),
-                    selectedIndex = vm.cursorStyleMode,
-                    placeholder = cursorStyleOptions.first(),
-                    options = cursorStyleOptions,
-                    onSelect = { vm.updateCursorStyleMode(it) },
-                )
-            }
-            searchItem(outline) { title ->
-                RevoSettingSwitch(
-                    icon = { SettingIcon(Icons.Rounded.RadioButtonUnchecked, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.stylus_cursor_outline_actual_size_desc),
-                    checked = vm.cursorOutlineReflectsActualSize,
-                    onCheckedChange = { vm.updateCursorOutlineReflectsActualSize(it) },
-                )
-            }
+        CursorSettings(
+            CursorPreferences(
+                vm.brushCursorMode, vm.eraserCursorMode, vm.cursorStyleMode, vm.cursorOutlineReflectsActualSize,
+            ),
+            vm::updateBrushCursorMode, vm::updateEraserCursorMode,
+            vm::updateCursorStyleMode, vm::updateCursorOutlineReflectsActualSize,
+            supportsOutline = true,
+        ) {
             searchItem(calibrate) { title ->
                 RevoSettingNavigation(
                     icon = { SettingIcon(Icons.Rounded.Adjust, tint = LocalContentColor.current) },

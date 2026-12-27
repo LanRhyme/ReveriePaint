@@ -1,0 +1,22 @@
+<resources>
+    <string name="stylus_brush_cursor">Brush Cursor</string>
+    <string name="stylus_brush_cursor_desc">Cursor display policy when hovering or painting</string>
+    <string name="stylus_category_cursor">Cursor &amp; Crosshair</string>
+    <string name="stylus_cursor_mode_both">Painting &amp; Hovering</string>
+    <string name="stylus_cursor_mode_drawing">While Painting</string>
+    <string name="stylus_cursor_mode_hover">While Hovering</string>
+    <string name="stylus_cursor_mode_none">Hidden</string>
+    <string name="stylus_cursor_outline_actual_size">Outline reflects actual size</string>
+    <string name="stylus_cursor_outline_actual_size_desc">Circle and brush outlines follow pressure live; turn off to keep the maximum brush size so the ring stops resizing mid-stroke</string>
+    <string name="stylus_cursor_shape_brush_outline">Brush Outline</string>
+    <string name="stylus_cursor_shape_circle">Circle</string>
+    <string name="stylus_cursor_shape_circle_crosshair">Circle + Crosshair</string>
+    <string name="stylus_cursor_shape_crosshair">Crosshair</string>
+    <string name="stylus_cursor_shape_dot">Dot</string>
+    <string name="stylus_cursor_shape_none">None</string>
+    <string name="stylus_cursor_shape_system">System</string>
+    <string name="stylus_cursor_style">Cursor Style</string>
+    <string name="stylus_cursor_style_desc">Crosshair, circle ring, or system pointer</string>
+    <string name="stylus_eraser_cursor">Eraser Cursor</string>
+    <string name="stylus_eraser_cursor_desc">Cursor display policy when erasing or hovering</string>
+</resources>

@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.SelectionStripe
 import com.reverie.paint.studio.StudioState
 import top.reverienook.revo.ui.*
 
@@ -56,6 +57,10 @@ class StudioAppearance {
     var speed by mutableStateOf(UiAnimationSpeed.NORMAL)
     var customAccent by mutableStateOf(false)
     var canvasDisplay by mutableStateOf(CanvasDisplay())
+    var cursor by mutableStateOf(CursorPreferences())
+    var selectionMaskOpacity by mutableFloatStateOf(SelectionStripe.DEFAULT_OPACITY)
+    var panels by mutableStateOf(PaintingPanelDisplay())
+    var layerHeight by mutableIntStateOf(52)
     var canvasBackground by mutableStateOf<Color?>(null)
     var cornerScale by mutableFloatStateOf(1f)
     var uiScale by mutableFloatStateOf(1f)

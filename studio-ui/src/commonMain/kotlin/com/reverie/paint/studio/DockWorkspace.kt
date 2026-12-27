@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.focusRequester
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.model.workspace.*
+import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTextButton
@@ -46,6 +48,7 @@ fun DockWorkspace(
     toolCount: Int = 6,
     cursors: DockCursors = DockCursors(),
     canvasOnly: Boolean = false,
+    panels: PaintingPanelDisplay = PaintingPanelDisplay(),
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) {
     val latestChange by rememberUpdatedState(onWorkspaceChange)
@@ -56,9 +59,10 @@ fun DockWorkspace(
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
         val layout = if (canvasOnly) remember { Workspace(DockItem.CANVAS.single(), locked = true) } else workspace
-        val geometry = remember(layout, maxWidth, maxHeight, toolCount) {
+        val geometry = remember(layout, maxWidth, maxHeight, toolCount, panels.sliderHeight) {
             DockGeometry(
-                layout, maxWidth.value, maxHeight.value, rails = RailMetrics(toolCount, wrapTools = true),
+                layout, maxWidth.value, maxHeight.value,
+                rails = RailMetrics(toolCount, panels.sliderHeight, wrapTools = true),
             )
         }
         val input = remember(geometry, scale, focused, cursors) {
@@ -70,7 +74,7 @@ fun DockWorkspace(
                 .onPreviewKeyEvent(input::onKey).focusRequester(input.focus).focusable(),
             contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
-            DockSurface(input, label, canvasOnly, content)
+            DockSurface(input, label, canvasOnly, panels, content)
             DockOverlay(input, label)
         }
     }
@@ -95,6 +99,7 @@ private fun DockSurface(
     input: DockInteraction,
     label: (DockItem) -> String,
     canvasOnly: Boolean,
+    panels: PaintingPanelDisplay,
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) = with(input) {
     val colors = RevoTheme.colors
@@ -102,7 +107,8 @@ private fun DockSurface(
         key("window", node.items) {
             val z = geometry.level(window)
             Box(
-                Modifier.dockAt(box, z - .1f).shadow(7.dp).background(colors.panel).panel(window),
+                Modifier.dockAt(box, z - .1f).shadow(7.dp)
+                    .background(colors.panel.copy(alpha = panels.floatingOpacity)).panel(window),
             )
             if (node is Split) DockWindowHeader(input, node, box, window, label)
             if (!workspace.locked) {
@@ -146,14 +152,19 @@ private fun DockSurface(
                 val item = node.items.single()
                 val flow = if (node is Rail) geometry.rails.flow(node, box) else RailFlow(box.h > box.w, 1)
                 key("rail", item) {
-                    DockRail(input, cell, flow, label) { content(item, flow) }
+                    val background = if (window == null) colors.panel.copy(alpha = panels.mainOpacity)
+                    else Color.Transparent
+                    DockRail(input, cell, flow, label, background) { content(item, flow) }
                 }
             }
             node is Tabs -> {
                 key("tabs", node.items) { DockTabs(input, cell, node, label) }
                 if (node.active != DockItem.CANVAS) key("panel", node.active) {
+                    // Floating cells already have a single translucent window surface behind them.
+                    val background = if (window == null) colors.panel.copy(alpha = panels.mainOpacity)
+                    else Color.Transparent
                     Box(
-                        Modifier.dockAt(cell.tabBody, z).clipToBounds().background(colors.panel).panel(window),
+                        Modifier.dockAt(cell.tabBody, z).clipToBounds().background(background).panel(window),
                     ) {
                         DockPanelDensity(node.active, cell.tabBody) { content(node.active, panelFlow) }
                     }

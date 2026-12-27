@@ -205,6 +205,7 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
                             collapsed = if (id in collapsed) collapsed - id else collapsed + id
                         },
                         visible = doc.ancestors(index).all { doc.layers[it].visible },
+                        rowHeight = state.appearance.layerHeight,
                         dragging = drag?.contains(index) == true,
                         marked = index in batch,
                         onClick = {
@@ -333,7 +334,7 @@ private fun StudioLayerRow(
     layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
     row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
     visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit,
-    marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit,
+    marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit, rowHeight: Int,
 ) {
     val colors = RevoTheme.colors
     val inside = target?.placement == LayerDropPlacement.INSIDE && target.anchorIndex == index
@@ -347,7 +348,7 @@ private fun StudioLayerRow(
         else -> Color.Transparent
     }
     Box(
-        Modifier.fillMaxWidth().height(52.dp).alpha(if (dragging) .35f else 1f)
+        Modifier.fillMaxWidth().height(rowHeight.dp).alpha(if (dragging) .35f else 1f)
             .then(if (inside) Modifier.border(2.dp, colors.accent) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),
     ) {

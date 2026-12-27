@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
@@ -83,11 +84,12 @@ internal fun DockRail(
     cell: Placement,
     flow: RailFlow,
     label: (DockItem) -> String,
+    background: Color,
     body: @Composable () -> Unit,
 ) = with(input) {
     val (node, bounds, window) = cell
     val base = Modifier.dockAt(bounds, geometry.level(window)).clipToBounds()
-        .background(RevoTheme.colors.panel).panel(window)
+        .background(background).panel(window)
     PaintingRailContainer(
         base, flow,
         grip = { modifier ->

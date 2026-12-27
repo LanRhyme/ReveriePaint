@@ -33,12 +33,16 @@ internal fun PaintingRails(
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) {
     val style = state.style
+    val display = state.appearance.panels
     val floating = style.mode == WorkspaceMode.FLOATING
     val colors = RevoTheme.colors
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val bars = remember(style, maxWidth, maxHeight) {
-            paintingBars(style.mode, style.floating, style.leftHand, maxWidth.value, maxHeight.value)
+        val bars = remember(style, maxWidth, maxHeight, display.sliderHeight) {
+            paintingBars(
+                style.mode, style.floating, style.leftHand, maxWidth.value, maxHeight.value,
+                sliderLength = display.sliderHeight,
+            )
         }
         for ((item, rect) in bars) key(item) {
             val vertical = rect.h > rect.w
@@ -56,7 +60,7 @@ internal fun PaintingRails(
             val scale = (minOf(rect.w, rect.h) / 36f).coerceAtLeast(.1f)
             Box(
                 Modifier.dockAt(rect, 1f).shadow(if (floating) 5.dp else 0.dp, shape)
-                    .clip(shape).background(colors.panel).blockPainting(),
+                    .clip(shape).background(colors.panel.copy(alpha = display.mainOpacity)).blockPainting(),
             ) {
                 CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
                     content(item, RailFlow(vertical, 1))
@@ -76,7 +80,8 @@ internal fun PaintingRails(
                 val size = if (wide) Modifier.fillMaxWidth().height(260.dp) else Modifier.width(324.dp).height(520.dp)
                 Column(
                     Modifier.align(anchor).zIndex(2f).padding(56.dp).then(size)
-                        .shadow(8.dp, shape).clip(shape).background(colors.panel).blockPainting(),
+                        .shadow(8.dp, shape).clip(shape)
+                        .background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting(),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().background(colors.panelHi).padding(start = 12.dp),

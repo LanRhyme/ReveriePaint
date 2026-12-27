@@ -18,6 +18,43 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class HomeSettingsSceneTest {
+    private fun contains(node: SemanticsNode, text: String): Boolean =
+        node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true ||
+            node.children.any { contains(it, text) }
+
+    @Test fun paintingSettingsIncludeDisplayAndCursorOptionsInBothLayouts() {
+        val pages = mapOf(
+            SettingsSubPage.LAYOUT to listOf(
+                Res.string.theme_opacity_main_panel, Res.string.layout_quick_slider_style_title,
+                Res.string.settings_layer_row_height, Res.string.theme_selection_mask_opacity_title,
+            ),
+            SettingsSubPage.STYLUS to listOf(
+                Res.string.stylus_brush_cursor, Res.string.stylus_eraser_cursor,
+                Res.string.stylus_cursor_style, Res.string.stylus_cursor_outline_actual_size,
+            ),
+        )
+        for (width in listOf(480, 1440)) for ((page, labels) in pages) {
+            val state = StudioState()
+            val scene = ImageComposeScene(width, 960) {
+                StudioTheme(state) {
+                    HomeSettings(state, {}, {}, {}, initialPage = page)
+                }
+            }
+            try {
+                repeat(8) {
+                    Snapshot.sendApplyNotifications()
+                    scene.render(it * 16_000_000L).close()
+                }
+                for (key in labels) {
+                    val label = runBlocking { getString(key) }
+                    assertTrue(scene.semanticsOwners.any { contains(it.rootSemanticsNode, label) }, "$label ($width)")
+                }
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
     @Test fun autoSaveIntervalsShowRealMinutesInTheGeneralPage() {
         val state = StudioState()
         val scene = ImageComposeScene(1440, 960) {
@@ -30,9 +67,6 @@ class HomeSettingsSceneTest {
                 Snapshot.sendApplyNotifications()
                 scene.render(it * 16_000_000L).close()
             }
-            fun contains(node: SemanticsNode, text: String): Boolean =
-                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true ||
-                    node.children.any { contains(it, text) }
             assertEquals(SnapshotLimits.DEFAULT, state.autoSaveMaxSnapshots)
             assertTrue(state.autoSaveToastEnabled)
             val toast = runBlocking { getString(Res.string.settings_auto_save_toast) }

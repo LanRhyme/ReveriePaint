@@ -13,7 +13,7 @@ package com.reverie.paint.model
  */
 internal object CursorOutlineGeometry {
     /** 光标环最小屏幕半径 (px)：再小的笔刷也要留一圈看得见的环。 */
-    const val MIN_RADIUS_PX = 2f
+    const val MIN_RADIUS_PX = BrushCursorGeometry.MIN_RADIUS_PX
 
     /**
      * 光标环 / 笔刷轮廓的屏幕半径 (px)。
@@ -30,14 +30,5 @@ internal object CursorOutlineGeometry {
         viewScale: Float,
         sizeFraction: Float,
         reflectsActualSize: Boolean,
-    ): Float {
-        if (!brushSizePx.isFinite() || brushSizePx <= 0f) return MIN_RADIUS_PX
-        val scale = if (viewScale.isFinite() && viewScale > 0f) viewScale else 0.001f
-        val fraction = when {
-            !reflectsActualSize -> 1f
-            !sizeFraction.isFinite() -> 1f
-            else -> sizeFraction.coerceIn(0f, 1f)
-        }
-        return (brushSizePx * scale * 0.5f * fraction).coerceAtLeast(MIN_RADIUS_PX)
-    }
+    ): Float = BrushCursorGeometry.outlineRadius(brushSizePx, viewScale, sizeFraction, reflectsActualSize)
 }

@@ -1,0 +1,22 @@
+<resources>
+    <string name="stylus_brush_cursor">画笔光标</string>
+    <string name="stylus_brush_cursor_desc">画笔悬浮或绘制时的光标显示策略</string>
+    <string name="stylus_category_cursor">光标与准星指示</string>
+    <string name="stylus_cursor_mode_both">绘画和悬空显示</string>
+    <string name="stylus_cursor_mode_drawing">绘画时显示</string>
+    <string name="stylus_cursor_mode_hover">悬空显示</string>
+    <string name="stylus_cursor_mode_none">不显示</string>
+    <string name="stylus_cursor_outline_actual_size">轮廓反映实际大小</string>
+    <string name="stylus_cursor_outline_actual_size_desc">圆形与笔刷轮廓随压感实时缩放，关闭后固定在满号笔刷大小，运笔时不再忽大忽小</string>
+    <string name="stylus_cursor_shape_brush_outline">笔刷轮廓</string>
+    <string name="stylus_cursor_shape_circle">圆形</string>
+    <string name="stylus_cursor_shape_circle_crosshair">圆+十字准星</string>
+    <string name="stylus_cursor_shape_crosshair">十字准星</string>
+    <string name="stylus_cursor_shape_dot">点</string>
+    <string name="stylus_cursor_shape_none">无</string>
+    <string name="stylus_cursor_shape_system">系统指针</string>
+    <string name="stylus_cursor_style">光标样式</string>
+    <string name="stylus_cursor_style_desc">准星形态、单点圆环或系统光标</string>
+    <string name="stylus_eraser_cursor">橡皮光标</string>
+    <string name="stylus_eraser_cursor_desc">橡皮擦悬浮或擦除时的光标显示策略</string>
+</resources>

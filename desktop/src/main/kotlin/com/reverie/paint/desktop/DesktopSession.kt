@@ -54,6 +54,7 @@ internal class DesktopSession(
     private val display = DesktopTiles(state.flipbook.display)
     private val layers = DesktopLayers()
     private val samples = StrokeSamples()
+    override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
     private val stats = DesktopProjectStats(creationStats)

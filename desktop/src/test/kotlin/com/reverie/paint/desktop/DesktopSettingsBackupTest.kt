@@ -3,6 +3,9 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.QuickSliderStyle
+import com.reverie.paint.studio.home.CursorPreferences
+import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.model.backup.BackupCategory.*
 import com.reverie.paint.model.backup.SettingsBackup
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -40,6 +43,11 @@ class DesktopSettingsBackupTest {
     @Test fun settingsAssetsAndCustomBindingsRestoreSelectivelyAndSurviveRestart() {
         val original = StudioState().apply {
             autoSaveMaxSnapshots = 16
+            appearance.panels = PaintingPanelDisplay(.75f, .8f, 1.2f, 224, QuickSliderStyle.PILL_FILL)
+            appearance.cursor = CursorPreferences(1, 2, 0, false)
+            appearance.layerHeight = 64
+            appearance.selectionMaskOpacity = .25f
+            layerHeaderInheritAlpha = true
             appearance.canvasDisplay = appearance.canvasDisplay.copy(grid = false, sizeDp = 36)
             applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true))
             shortcuts = shortcuts.assign(Command.Save, 1, "Ctrl+F8")
@@ -79,10 +87,29 @@ class DesktopSettingsBackupTest {
         val restored = StudioState()
         val reopened = DesktopPreferences(root)
         reopened.restore(restored)
+        assertEquals(original.appearance.panels, restored.appearance.panels)
+        assertEquals(original.appearance.cursor, restored.appearance.cursor)
+        assertEquals(64, restored.appearance.layerHeight)
+        assertEquals(.25f, restored.appearance.selectionMaskOpacity)
+        assertTrue(restored.layerHeaderInheritAlpha)
         assertEquals(paper.copy(isCustom = true), reopened.canvasPresets.single())
         assertEquals(original.pressureCurve.points, restored.pressureCurve.points)
         assertEquals(Command.Save, restored.shortcuts.owner("Ctrl+F8"))
         assertEquals(state.palettes.users, restored.palettes.users)
+    }
+
+    @Test fun unsupportedAndroidOutlineAndInvalidSettingsLeaveWorkingValuesIntact() {
+        val state = StudioState()
+        state.appearance.cursor = CursorPreferences(style = 1)
+        val backup = SettingsBackup(settings = mapOf(
+            "cursorStyleMode" to 6, "brushCursorMode" to 12, "layerRowHeightDp" to 0,
+            "quick_slider_style" to "unknown", "paintingUiScale" to Float.POSITIVE_INFINITY,
+            "quickSliderHeightDp" to 420, "uiOpacity" to Float.NaN,
+        ))
+        PreparedSettingsBackup(backup).apply(setOf(SETTINGS_LAYOUT), state, DesktopPreferences(root))
+        assertEquals(CursorPreferences(style = 1), state.appearance.cursor)
+        assertEquals(52, state.appearance.layerHeight)
+        assertEquals(PaintingPanelDisplay(sliderHeight = 260), state.appearance.panels)
     }
 
     @Test fun distinctPalettesWithTheSameLocalIdSurviveRepeatedImports() {

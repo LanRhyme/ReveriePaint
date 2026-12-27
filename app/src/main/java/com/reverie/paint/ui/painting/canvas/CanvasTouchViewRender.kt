@@ -787,12 +787,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     val isEraser = effTool() == Tool.ERASER
     val cursorMode = if (isEraser) v.eraserCursorMode else v.brushCursorMode
     // 0: 不显示, 1: 绘画时显示, 2: 悬空显示, 3: 绘画和悬空显示
-    val shouldShow = when (cursorMode) {
-        1 -> localIsTouching
-        2 -> localIsHovering
-        3 -> localIsTouching || localIsHovering
-        else -> false
-    }
+    val shouldShow = BrushCursorGeometry.visible(cursorMode, localIsTouching, localIsHovering)
     val isDrawTool = effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY
     // Phase 2: 记录本帧光标环的屏幕位置与半径 —— 下一帧做局部失效时要把环的"旧位置"也覆盖掉
     lqRingValid = false

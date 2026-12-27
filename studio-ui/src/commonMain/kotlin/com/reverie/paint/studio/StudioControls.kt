@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.workspace.*
+import com.reverie.paint.studio.home.revo
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -115,6 +116,7 @@ fun StudioTools(state: StudioState, flow: RailFlow) {
 
 @Composable
 fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = false) {
+    val sliders = state.appearance.panels
     val orientation = if (flow.vertical) Orientation.Vertical else Orientation.Horizontal
     val liquify = state.tool == StudioTool.Liquify
     val scale = remember { BrushSizeScale(1.0, 512.0) }
@@ -127,7 +129,7 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
             },
             stringResource(Res.string.brush_size),
             if (liquify) state.liquify.sizeText else state.diameterText, modifier, orientation,
-            tapered = true,
+            style = sliders.sliderStyle.revo(), tapered = true,
         )
     }
     val opacity: @Composable (Modifier) -> Unit = { modifier ->
@@ -138,11 +140,11 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
                 else state.opacity = it.coerceAtLeast(.01f)
             },
             stringResource(if (liquify) Res.string.liquify_strength else Res.string.opacity),
-            "${(value * 100).roundToInt()}%", modifier, orientation,
+            "${(value * 100).roundToInt()}%", modifier, orientation, style = sliders.sliderStyle.revo(),
         )
     }
     if (includeColor) {
-        val length = RailMetrics().sliderLength.dp
+        val length = sliders.sliderHeight.dp
         PaintingSliderRail(
             Modifier.fillMaxSize().railBorder(state.studio), !flow.vertical, flow.lanes,
             color = {

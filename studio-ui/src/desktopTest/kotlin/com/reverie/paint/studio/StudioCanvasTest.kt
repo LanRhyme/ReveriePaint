@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.home.CursorPreferences
 import kotlin.test.*
 
 class StudioCanvasTest {
@@ -41,6 +43,59 @@ class StudioCanvasTest {
         val paint = Paint().apply { color = Color.White }
         Canvas(bitmap).drawRect(0f, 0f, 513f, 640f, paint)
         DisplayTile(bitmap, IntOffset(i * 511, 0), Rect(i * 512f, 0f, (i + 1) * 512f, 640f))
+    }
+
+    @Test fun hoverDotRespondsToBrushAndEraserModesWithoutMovingThePointer() {
+        state.tool = StudioTool.Brush
+        state.appearance.cursor = CursorPreferences(brushMode = 2, eraserMode = 0, style = 2)
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            scene.render(0L).close()
+            scene.sendPointerEvent(PointerEventType.Move, Offset(450f, 350f), type = PointerType.Mouse)
+            fun dotShown(time: Long): Boolean {
+                Snapshot.sendApplyNotifications()
+                return scene.render(time).use { frame ->
+                    val pixels = frame.toComposeImageBitmap().toPixelMap()
+                    (446..454).any { x -> (346..354).any { y -> pixels[x, y] != Color.White } }
+                }
+            }
+            assertTrue(dotShown(16_000_000L))
+            state.tool = StudioTool.Eraser
+            assertFalse(dotShown(32_000_000L))
+            state.appearance.cursor = state.appearance.cursor.copy(eraserMode = 3)
+            assertTrue(dotShown(48_000_000L))
+            state.appearance.cursor = state.appearance.cursor.copy(style = 4)
+            assertFalse(dotShown(64_000_000L))
+        }
+    }
+
+    @Test fun selectionStripesStayOutsideSelectionAndFollowOpacityOnlyDuringSelection() {
+        state.tool = StudioTool.Select
+        state.appearance.speed = UiAnimationSpeed.OFF
+        state.selectionPreview = CanvasArea(464, 288, 96, 64)
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            scene.render(0L).close()
+            fun outside(time: Long): Float {
+                Snapshot.sendApplyNotifications()
+                return scene.render(time).use { frame ->
+                    val pixels = frame.toComposeImageBitmap().toPixelMap()
+                    assertEquals(Color.White, pixels[450, 350])
+                    pixels[300, 350].red
+                }
+            }
+            val shaded = outside(16_000_000L)
+            assertTrue(shaded < 1f)
+            state.appearance.selectionMaskOpacity = .1f
+            assertTrue(outside(32_000_000L) > shaded)
+            state.viewport.mirror()
+            state.viewport.rotate(clockwise = true)
+            assertTrue(outside(48_000_000L) < 1f)
+            state.tool = StudioTool.Brush
+            assertEquals(1f, outside(64_000_000L))
+        }
     }
 
     @Test fun fractionalScaleAndRotationHaveNoCheckerSeams() {

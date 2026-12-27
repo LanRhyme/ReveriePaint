@@ -35,6 +35,7 @@ data class DockCursors(
     val horizontal: PointerIcon = PointerIcon.Hand,
     val vertical: PointerIcon = PointerIcon.Hand,
     val resize: PointerIcon = PointerIcon.Hand,
+    val hidden: PointerIcon = PointerIcon.Default,
 )
 
 internal data class DockHighlight(

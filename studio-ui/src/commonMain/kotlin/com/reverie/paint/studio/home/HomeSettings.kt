@@ -140,7 +140,6 @@ fun HomeSettings(
                             diagnostics = environment?.diagnostics,
                         )
                     }
-                    else -> Unit // The host only publishes availablePages in its directory and search index.
                 }
             }
         }
@@ -159,7 +158,6 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
     STATISTICS -> Res.string.stats_title to Res.string.stats_subtitle
     SYNC -> Res.string.settings_sync to Res.string.backup_portable_summary
     ABOUT -> Res.string.settings_about to Res.string.settings_license_summary
-    else -> error("Unsupported settings destination: $page")
 }
 
 @Composable
@@ -203,26 +201,45 @@ private fun desktopSearchRows(
     add(LAYOUT, Res.string.theme_canvas_grid_title, Res.string.theme_canvas_grid_desc, canvas)
     add(LAYOUT, Res.string.theme_canvas_grid_opacity, Res.string.theme_canvas_grid_opacity_desc, canvas)
     add(LAYOUT, Res.string.theme_canvas_grid_size, Res.string.theme_canvas_grid_size_desc, canvas)
-    add(LAYOUT, Res.string.layout_app_ui_scale_title, Res.string.layout_app_ui_scale_desc)
-    add(LAYOUT, Res.string.layout_app_font_scale_title, Res.string.layout_app_font_scale_desc)
-    add(LAYOUT, Res.string.theme_corner_scale_title, Res.string.theme_corner_scale_desc)
+    val panels = Res.string.theme_category_panels_scale
+    add(LAYOUT, Res.string.layout_app_ui_scale_title, Res.string.layout_app_ui_scale_desc, panels)
+    add(LAYOUT, Res.string.layout_app_font_scale_title, Res.string.layout_app_font_scale_desc, panels)
+    add(LAYOUT, Res.string.theme_opacity_main_panel, Res.string.theme_opacity_main_panel_desc, panels)
+    add(LAYOUT, Res.string.theme_opacity_floating_panel, Res.string.theme_opacity_floating_panel_desc, panels)
+    add(LAYOUT, Res.string.theme_ui_scale_title, Res.string.theme_ui_scale_desc, panels)
+    add(LAYOUT, Res.string.theme_quick_slider_height_title, Res.string.theme_quick_slider_height_desc, panels)
+    add(LAYOUT, Res.string.layout_quick_slider_style_title, Res.string.layout_quick_slider_style_desc, panels)
+    add(LAYOUT, Res.string.theme_corner_scale_title, Res.string.theme_corner_scale_desc, panels)
+    val workspace = Res.string.theme_category_workspace_layout
+    add(LAYOUT, Res.string.settings_layer_row_height, section = workspace)
+    add(LAYOUT, Res.string.theme_selection_mask_opacity_title, Res.string.theme_selection_mask_opacity_desc, workspace)
     if (state.style.mode == WorkspaceMode.FLOATING) {
-        add(LAYOUT, Res.string.panel_dock_dialog_title, Res.string.style_floating_hint)
-        add(LAYOUT, Res.string.panel_dock_scale_title, Res.string.panel_dock_scale_desc)
-        add(LAYOUT, Res.string.panel_dock_reset)
+        add(LAYOUT, Res.string.panel_dock_dialog_title, Res.string.style_floating_hint, workspace)
+        add(LAYOUT, Res.string.panel_dock_scale_title, Res.string.panel_dock_scale_desc, workspace)
+        add(LAYOUT, Res.string.panel_dock_reset, section = workspace)
     }
-    add(LAYOUT, Res.string.theme_layout_docked, Res.string.theme_layout_docked_desc)
-    add(LAYOUT, Res.string.theme_layout_floating, Res.string.theme_layout_floating_desc)
-    add(LAYOUT, Res.string.theme_layout_studio, Res.string.theme_layout_studio_desc)
-    add(LAYOUT, Res.string.layout_presets)
-    add(LAYOUT, Res.string.shortcuts)
-    add(LAYOUT, Res.string.style_status)
-    add(LAYOUT, Res.string.settings_layer_header_inherit_alpha_title, Res.string.settings_layer_header_inherit_alpha_desc)
-    if (state.style.mode == WorkspaceMode.ATTACHED) add(LAYOUT, Res.string.theme_left_hand_mode_title)
+    add(LAYOUT, Res.string.theme_layout_docked, Res.string.theme_layout_docked_desc, workspace)
+    add(LAYOUT, Res.string.theme_layout_floating, Res.string.theme_layout_floating_desc, workspace)
+    add(LAYOUT, Res.string.theme_layout_studio, Res.string.theme_layout_studio_desc, workspace)
+    add(LAYOUT, Res.string.layout_presets, section = workspace)
+    add(LAYOUT, Res.string.shortcuts, section = workspace)
+    add(LAYOUT, Res.string.style_status, section = workspace)
+    add(
+        LAYOUT, Res.string.settings_layer_header_inherit_alpha_title,
+        Res.string.settings_layer_header_inherit_alpha_desc, workspace,
+    )
+    if (state.style.mode == WorkspaceMode.ATTACHED) {
+        add(LAYOUT, Res.string.theme_left_hand_mode_title, Res.string.theme_left_hand_mode_desc, workspace)
+    }
     add(STYLUS, Res.string.setting_speed_simulated_pressure_title, Res.string.setting_speed_simulated_pressure_desc)
     if (state.speedPressure) {
         add(STYLUS, Res.string.setting_speed_pressure_influence_title, Res.string.setting_speed_pressure_influence_desc)
     }
+    val cursor = Res.string.stylus_category_cursor
+    add(STYLUS, Res.string.stylus_brush_cursor, Res.string.stylus_brush_cursor_desc, cursor)
+    add(STYLUS, Res.string.stylus_eraser_cursor, Res.string.stylus_eraser_cursor_desc, cursor)
+    add(STYLUS, Res.string.stylus_cursor_style, Res.string.stylus_cursor_style_desc, cursor)
+    add(STYLUS, Res.string.stylus_cursor_outline_actual_size, Res.string.stylus_cursor_outline_actual_size_desc, cursor)
     add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc)
     add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc)
     add(AUTHOR, Res.string.author_switch_title, Res.string.author_switch_summary, Res.string.author_category_enable)
@@ -348,13 +365,13 @@ private fun LayoutPreferences(
     val shortcuts = stringResource(Res.string.shortcuts)
     val status = stringResource(Res.string.style_status)
     val layerHeader = stringResource(Res.string.settings_layer_header_inherit_alpha_title)
-    val left = stringResource(Res.string.theme_left_hand_mode_title)
     val options = state.appearance
     CanvasGridSettings(state.appearance)
     Spacer(Modifier.height(8.dp))
-    InterfaceScaleSettings(
+    PaintingScaleSettings(
         options.uiScale, options.fontScale, options.cornerScale,
         { options.uiScale = it }, { options.fontScale = it }, { options.cornerScale = it },
+        options.panels, { options.panels = it },
     )
     Spacer(Modifier.height(8.dp))
     WorkspacePreferences(
@@ -366,7 +383,12 @@ private fun LayoutPreferences(
         onReset = state::resetLayout,
     )
     Spacer(Modifier.height(8.dp))
-    RevoSettingGroup {
+    PaintingPreferenceGroup(
+        options.layerHeight, { options.layerHeight = it },
+        state.style.leftHand, { state.applyStyle(state.style.copy(leftHand = it)) },
+        options.selectionMaskOpacity, { options.selectionMaskOpacity = it },
+        showHandedness = state.style.mode == WorkspaceMode.ATTACHED,
+    ) {
         settingsRow(presets, selection.highlightTitle == presets) {
             RevoSettingNavigation(title = it, icon = { Icon(Icons.Rounded.Dashboard, null) }, onClick = onLayouts)
         }
@@ -375,13 +397,6 @@ private fun LayoutPreferences(
                 title = it, icon = { Icon(Icons.Rounded.SpaceBar, null) }, checked = state.style.status,
                 onCheckedChange = { value -> state.applyStyle(state.style.copy(status = value)) },
             )
-        }
-        if (state.style.mode == WorkspaceMode.ATTACHED) {
-            settingsRow(left, selection.highlightTitle == left) {
-                HandednessSetting(it, state.style.leftHand) { value ->
-                    state.applyStyle(state.style.copy(leftHand = value))
-                }
-            }
         }
         settingsRow(layerHeader, selection.highlightTitle == layerHeader) {
             RevoSettingSwitch(
@@ -406,5 +421,14 @@ private fun InputPreferences(state: StudioState) {
     PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it }) {
         val curve = state.pressureCurve
         GlobalPressureCurveSettings(curve.points, curve.preset, curve::select, curve::edit)
+    }
+    with(state.appearance) {
+        CursorSettings(
+            cursor,
+            onBrushMode = { cursor = cursor.copy(brushMode = it) },
+            onEraserMode = { cursor = cursor.copy(eraserMode = it) },
+            onStyle = { cursor = cursor.copy(style = it) },
+            onReflectSize = { cursor = cursor.copy(reflectSize = it) },
+        )
     }
 }

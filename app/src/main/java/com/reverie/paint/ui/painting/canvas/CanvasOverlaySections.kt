@@ -33,6 +33,7 @@ import com.reverie.paint.core.ShapeState
 import com.reverie.paint.core.TypographyEngine
 import com.reverie.paint.core.brushOpacity
 import com.reverie.paint.core.isLayerEffectivelyHidden
+import com.reverie.paint.studio.SelectionStripe
 import com.reverie.paint.model.CanvasDecorGeometry
 import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.GradientRepeat
@@ -78,8 +79,8 @@ internal class SelectionOverlayCache {
         val size = 24
         val b = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
         val pixels = IntArray(size * size)
-        val colDark = 0x2E141416u.toInt()
-        val colLight = 0x14141416u.toInt()
+        val colDark = SelectionStripe.DARK
+        val colLight = SelectionStripe.LIGHT
         for (y in 0 until size) {
             for (x in 0 until size) {
                 val d = ((x - y) % size + size) % size
@@ -871,15 +872,14 @@ private fun DrawScope.drawSelectionZebraMask(
     val selBmp = if (vm.hasSelection) vm.selectionOverlayBitmap else null
 
     cache.zebraShaderMatrix.reset()
-    val stripeTileScreenPx = 18.dp.toPx()
+    val stripeTileScreenPx = SelectionStripe.PERIOD_DP.dp.toPx()
     val stripeScale = (stripeTileScreenPx / 24f) / currentScale
     cache.zebraShaderMatrix.setScale(stripeScale, stripeScale)
     cache.zebraShaderMatrix.postRotate(-rotationDeg)
     cache.zebraShaderMatrix.postTranslate((animFraction * stripeTileScreenPx) / currentScale, 0f)
     cache.zebraShader.setLocalMatrix(cache.zebraShaderMatrix)
 
-    val opacityScale = (vm.selectionMaskOpacity / 0.47f).coerceIn(0.2f, 2.0f)
-    val zebraAlpha = (opacityScale * 255).toInt().coerceIn(20, 255)
+    val zebraAlpha = SelectionStripe.alpha(vm.selectionMaskOpacity)
     cache.zebraPaint.alpha = zebraAlpha
 
     if (!isSelecting && vm.isInfiniteCanvas) {

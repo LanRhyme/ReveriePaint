@@ -66,7 +66,7 @@ fun InterfaceScaleSettings(
 }
 
 @Composable
-private fun ScaleSlider(
+internal fun ScaleSlider(
     title: String,
     icon: ImageVector,
     summary: String,
@@ -77,7 +77,7 @@ private fun ScaleSlider(
 ) {
     RevoSettingSlider(
         title = title, icon = { Icon(icon, null) }, summary = summary,
-        value = value, valueText = "${(value * 100).roundToInt()}%",
+        value = value, valueText = stringResource(Res.string.theme_value_percent, (value * 100).roundToInt()),
         valueRange = range, onValueChange = change, onValueChangeFinished = finish,
     )
 }

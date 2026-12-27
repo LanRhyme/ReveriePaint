@@ -1,0 +1,22 @@
+<resources>
+    <string name="stylus_brush_cursor">畫筆游標</string>
+    <string name="stylus_brush_cursor_desc">畫筆懸浮或繪製時的游標顯示策略</string>
+    <string name="stylus_category_cursor">游標與準星指示</string>
+    <string name="stylus_cursor_mode_both">繪畫和懸空顯示</string>
+    <string name="stylus_cursor_mode_drawing">繪畫時顯示</string>
+    <string name="stylus_cursor_mode_hover">懸空顯示</string>
+    <string name="stylus_cursor_mode_none">不顯示</string>
+    <string name="stylus_cursor_outline_actual_size">輪廓反映實際大小</string>
+    <string name="stylus_cursor_outline_actual_size_desc">圓形與筆刷輪廓隨壓感即時縮放，關閉後固定在滿號筆刷大小，運筆時不再忽大忽小</string>
+    <string name="stylus_cursor_shape_brush_outline">筆刷輪廓</string>
+    <string name="stylus_cursor_shape_circle">圓形</string>
+    <string name="stylus_cursor_shape_circle_crosshair">圓+十字準星</string>
+    <string name="stylus_cursor_shape_crosshair">十字準星</string>
+    <string name="stylus_cursor_shape_dot">點</string>
+    <string name="stylus_cursor_shape_none">無</string>
+    <string name="stylus_cursor_shape_system">系統指標</string>
+    <string name="stylus_cursor_style">游標樣式</string>
+    <string name="stylus_cursor_style_desc">準星形態、單點圓環或系統游標</string>
+    <string name="stylus_eraser_cursor">橡皮游標</string>
+    <string name="stylus_eraser_cursor_desc">橡皮擦懸浮或擦除時的游標顯示策略</string>
+</resources>

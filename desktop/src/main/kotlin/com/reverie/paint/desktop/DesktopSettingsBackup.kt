@@ -55,6 +55,20 @@ internal fun StudioState.captureSettingsBackup(
         "canvasBgColor" to (appearance.canvasBackground?.hex() ?: "DEFAULT"),
         "app_ui_scale" to appearance.uiScale,
         "app_font_scale" to appearance.fontScale,
+        "uiCornerScale" to appearance.cornerScale,
+        "selection_mask_opacity" to appearance.selectionMaskOpacity,
+        "uiOpacity" to appearance.panels.mainOpacity,
+        "popupPanelOpacity" to appearance.panels.floatingOpacity,
+        "paintingUiScale" to appearance.panels.scale,
+        "quickSliderHeightDp" to appearance.panels.sliderHeight,
+        "quick_slider_style" to appearance.panels.sliderStyle.id,
+        "layerRowHeightDp" to appearance.layerHeight,
+        "layerHeaderInheritAlpha" to layerHeaderInheritAlpha,
+        // Android stores these under settings/layout (BackupPreferenceKeys).
+        "brushCursorMode" to appearance.cursor.brushMode,
+        "eraserCursorMode" to appearance.cursor.eraserMode,
+        "cursorStyleMode" to appearance.cursor.style,
+        "cursorOutlineReflectsActualSize" to appearance.cursor.reflectSize,
         "uiAnimationSpeed" to appearance.speed.id,
         "fit_canvas_to_edges" to canvas.fitToEdges,
         "canvas_grid_enabled" to canvas.grid,
@@ -90,6 +104,29 @@ internal fun StudioState.captureSettingsBackup(
             .put("height", item.height).put("ppi", item.defaultPpi).put("desc", item.description)
     })
     return SettingsBackup(settings, input, colors.toString(), palettes.recent.joinToString(","), sizes.toString())
+}
+
+private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
+    fun number(key: String) = (values[key] as? Float)?.takeIf { it.isFinite() }
+    val panels = appearance.panels
+    appearance.panels = panels.copy(
+        mainOpacity = number("uiOpacity")?.coerceIn(.2f, 1f) ?: panels.mainOpacity,
+        floatingOpacity = number("popupPanelOpacity")?.coerceIn(.2f, 1f) ?: panels.floatingOpacity,
+        scale = number("paintingUiScale")?.coerceIn(.75f, 1.35f) ?: panels.scale,
+        sliderHeight = (values["quickSliderHeightDp"] as? Int)?.coerceIn(100, 260) ?: panels.sliderHeight,
+        sliderStyle = QuickSliderStyle.entries.find { it.id == values["quick_slider_style"] } ?: panels.sliderStyle,
+    )
+    val cursor = appearance.cursor
+    appearance.cursor = cursor.copy(
+        brushMode = (values["brushCursorMode"] as? Int)?.takeIf { it in 0..3 } ?: cursor.brushMode,
+        eraserMode = (values["eraserCursorMode"] as? Int)?.takeIf { it in 0..3 } ?: cursor.eraserMode,
+        style = (values["cursorStyleMode"] as? Int)?.takeIf { it in 0..5 } ?: cursor.style,
+        reflectSize = values["cursorOutlineReflectsActualSize"] as? Boolean ?: cursor.reflectSize,
+    )
+    number("selection_mask_opacity")?.let { appearance.selectionMaskOpacity = it.coerceIn(0.1f, 0.9f) }
+    number("uiCornerScale")?.let { appearance.cornerScale = it.coerceIn(MIN_CORNER_SCALE, MAX_CORNER_SCALE) }
+    (values["layerRowHeightDp"] as? Int)?.takeIf { it in listOf(44, 52, 64) }?.let { appearance.layerHeight = it }
+    (values["layerHeaderInheritAlpha"] as? Boolean)?.let { layerHeaderInheritAlpha = it }
 }
 
 private typealias ApplySetting = (StudioState, DesktopPreferences) -> Unit
@@ -133,6 +170,9 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "home_card_layout", "home_palette_mode",
             "leftHandMode", "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
             "autoSaveMaxSnapshots", "autoSaveToastEnabled",
+            "uiCornerScale", "uiOpacity", "popupPanelOpacity", "paintingUiScale", "quickSliderHeightDp",
+            "quick_slider_style", "layerRowHeightDp", "layerHeaderInheritAlpha", "selection_mask_opacity",
+            "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
         if (values.keys.none { it in supported } && sizes.isEmpty()) return
         val styles = setOf(
@@ -140,6 +180,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         )
         changes[SETTINGS_LAYOUT] = { state, prefs ->
             val options = state.appearance
+            state.restorePaintingDisplay(values)
             if (mode in setOf("DARK", "LIGHT", "SYSTEM")) {
                 options.followSystem = mode == "SYSTEM"
                 if (!options.followSystem) state.dark = mode == "DARK"

@@ -9,6 +9,20 @@ import com.reverie.paint.model.workspace.DockItem.*
 import kotlin.test.*
 
 class PaintingBarsTest {
+    @Test fun customSliderSpanIncludesBothControlsAndStaysBounded() {
+        for (mode in listOf(WorkspaceMode.ATTACHED, WorkspaceMode.FLOATING)) {
+            fun length(value: Int): Float {
+                val bars = paintingBars(mode, FloatingUiConfig(), false, 2000f, 1500f, sliderLength = value)
+                val rect = bars.getValue(SLIDERS)
+                return maxOf(rect.w, rect.h)
+            }
+            assertEquals(length(100), length(-1))
+            assertEquals(length(260), length(Int.MAX_VALUE))
+            assertTrue(length(100) < length(175))
+            assertTrue(length(175) < length(260))
+        }
+    }
+
     @Test fun invalidBoundsAndStudioHaveNoExtraBars() {
         for (size in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
             for (mode in WorkspaceMode.entries) {

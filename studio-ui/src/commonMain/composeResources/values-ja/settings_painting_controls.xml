@@ -1,0 +1,22 @@
+<resources>
+    <string name="layout_quick_slider_style_classic">クラシック</string>
+    <string name="layout_quick_slider_style_desc">キャンバス横のブラシサイズ・不透明度・流量スライダーの見た目を切り替えます</string>
+    <string name="layout_quick_slider_style_pill">ノブ</string>
+    <string name="layout_quick_slider_style_pill_fill">フィル</string>
+    <string name="layout_quick_slider_style_title">サイドスライダーのスタイル</string>
+    <string name="settings_layer_height_compact">会社:</string>
+    <string name="settings_layer_height_spacious">広め</string>
+    <string name="settings_layer_height_standard">標準</string>
+    <string name="settings_layer_row_height">レイヤー行の高さ</string>
+    <string name="theme_opacity_floating_panel">フローティングパネル</string>
+    <string name="theme_opacity_floating_panel_desc">レイヤー、ブラシ、カラーなどのポップアップパネルの不透明度</string>
+    <string name="theme_opacity_main_panel">メインパネル</string>
+    <string name="theme_opacity_main_panel_desc">ツールバーとトップバーの不透明度</string>
+    <string name="theme_quick_slider_height_desc">ペイント画面左下のブラシサイズ・不透明度スライダーの長さを調整</string>
+    <string name="theme_quick_slider_height_title">サイドスライダーの長さ</string>
+    <string name="theme_selection_mask_opacity_desc">選択マスクオーバーレイの不透明度を調整します</string>
+    <string name="theme_selection_mask_opacity_title">選択マスクの不透明度</string>
+    <string name="theme_ui_scale_desc">キャンバス周囲のツールバー、トップバー、各フローティングパネルを拡大・縮小</string>
+    <string name="theme_ui_scale_title">ペイント画面全体のサイズ</string>
+    <string name="layout_quick_slider_style_capy">Capy</string>
+</resources>

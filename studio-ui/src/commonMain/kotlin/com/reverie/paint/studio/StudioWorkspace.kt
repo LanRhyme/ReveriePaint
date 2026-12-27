@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.workspace.DockItem
@@ -40,6 +42,9 @@ fun StudioWorkspace(
     cursors: DockCursors = DockCursors(),
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
+    val panels = state.appearance.panels
+    val base = LocalDensity.current
+    val scaled = remember(base, panels.scale) { Density(base.density * panels.scale, base.fontScale) }
     val labels = studioPanelLabels()
     val status = state.style.status || state.studio && !state.workspace.visible(DockItem.TOP)
     val layout: (Workspace) -> Unit = { state.workspace = it }
@@ -60,28 +65,33 @@ fun StudioWorkspace(
             DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit, onFrameDisplay)
             DockItem.MIXING -> StudioMixing(state)
             DockItem.CANVAS -> Box(Modifier.fillMaxSize()) {
-                StudioCanvas(state, input, tiles)
+                CompositionLocalProvider(LocalDensity provides base) {
+                    StudioCanvas(state, input, tiles, hiddenPointer = cursors.hidden)
+                }
                 if (!status) CanvasOptions(state, onFrameDisplay)
             }
             else -> Unit
         }
     }
-    Column(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-        Box(Modifier.weight(1f)) {
-            DockWorkspace(
-                state.workspace, layout, { labels[it].orEmpty() }, toolCount = compactTools.size + 1,
-                cursors = cursors, canvasOnly = !state.studio, content = panel,
-            )
-            if (!state.studio) PaintingRails(state, labels, panel)
-            val notices = remember { RevoSnackbarHostState() }
-            val saved = stringResource(Res.string.recovery_saved)
-            LaunchedEffect(state, saved) {
-                state.autoSaveNotices.collect { notices.showSnackbar(saved, durationMillis = 1800) }
+    // Scale the workspace in dp. The canvas retains its original input density and document coordinates.
+    CompositionLocalProvider(LocalDensity provides scaled) {
+        Column(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
+            Box(Modifier.weight(1f)) {
+                DockWorkspace(
+                    state.workspace, layout, { labels[it].orEmpty() }, toolCount = compactTools.size + 1,
+                    cursors = cursors, canvasOnly = !state.studio, panels = panels, content = panel,
+                )
+                if (!state.studio) PaintingRails(state, labels, panel)
+                val notices = remember { RevoSnackbarHostState() }
+                val saved = stringResource(Res.string.recovery_saved)
+                LaunchedEffect(state, saved) {
+                    state.autoSaveNotices.collect { notices.showSnackbar(saved, durationMillis = 1800) }
+                }
+                RevoSnackbarHost(notices, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
             }
-            RevoSnackbarHost(notices, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
-        }
-        if (status) {
-            StudioStatus(state, onCommand, title, logo, onFrameDisplay)
+            if (status) {
+                StudioStatus(state, onCommand, title, logo, onFrameDisplay)
+            }
         }
     }
 }

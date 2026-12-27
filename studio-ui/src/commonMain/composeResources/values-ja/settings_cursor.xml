@@ -1,0 +1,22 @@
+<resources>
+    <string name="stylus_brush_cursor">ブラシカーソル</string>
+    <string name="stylus_brush_cursor_desc">ブラシのホバー時または描画時のカーソル表示設定</string>
+    <string name="stylus_category_cursor">カーソルと照準表示</string>
+    <string name="stylus_cursor_mode_both">描画時とホバー時に表示</string>
+    <string name="stylus_cursor_mode_drawing">描画時に表示</string>
+    <string name="stylus_cursor_mode_hover">ホバー時に表示</string>
+    <string name="stylus_cursor_mode_none">非表示</string>
+    <string name="stylus_cursor_outline_actual_size">輪郭を実寸で表示</string>
+    <string name="stylus_cursor_outline_actual_size_desc">円形とブラシ輪郭が筆圧に合わせてリアルタイムに拡縮します。オフにすると最大ブラシサイズで固定され、描画中に大きさが変わりません</string>
+    <string name="stylus_cursor_shape_brush_outline">ブラシ輪郭</string>
+    <string name="stylus_cursor_shape_circle">円</string>
+    <string name="stylus_cursor_shape_circle_crosshair">円＋クロスヘア</string>
+    <string name="stylus_cursor_shape_crosshair">十字形</string>
+    <string name="stylus_cursor_shape_dot">スポット測光</string>
+    <string name="stylus_cursor_shape_none">なし(N)</string>
+    <string name="stylus_cursor_shape_system">システムポインター</string>
+    <string name="stylus_cursor_style">カーソル形状</string>
+    <string name="stylus_cursor_style_desc">照準（クロスヘア）、サークル、またはシステムカーソル</string>
+    <string name="stylus_eraser_cursor">消しゴムカーソル</string>
+    <string name="stylus_eraser_cursor_desc">消しゴムのホバー時または消去時のカーソル表示設定</string>
+</resources>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="layout_quick_slider_style_classic">經典線條</string>
+    <string name="layout_quick_slider_style_desc">切換畫布側邊筆刷大小、不透明度與流量滑塊的視覺樣式</string>
+    <string name="layout_quick_slider_style_pill">膠囊圓鈕</string>
+    <string name="layout_quick_slider_style_pill_fill">填充膠囊</string>
+    <string name="layout_quick_slider_style_title">側邊滑塊外觀</string>
+    <string name="settings_layer_height_compact">緊湊</string>
+    <string name="settings_layer_height_spacious">寬鬆</string>
+    <string name="settings_layer_height_standard">標準</string>
+    <string name="settings_layer_row_height">圖層項高度</string>
+    <string name="theme_opacity_floating_panel">浮動面板</string>
+    <string name="theme_opacity_floating_panel_desc">圖層、筆刷、顏色等彈窗不透明度</string>
+    <string name="theme_opacity_main_panel">主介面面板</string>
+    <string name="theme_opacity_main_panel_desc">工具欄與頂部欄不透明度</string>
+    <string name="theme_quick_slider_height_desc">調整繪畫介面左下角筆刷大小與不透明度滑塊的長度</string>
+    <string name="theme_quick_slider_height_title">側邊滑塊面板長度</string>
+    <string name="theme_selection_mask_opacity_desc">調整活動選區遮罩層的透明度深度</string>
+    <string name="theme_selection_mask_opacity_title">選區蒙版不透明度</string>
+    <string name="theme_ui_scale_desc">縮放畫布四周的工具欄、頂欄及各浮動面板</string>
+    <string name="theme_ui_scale_title">繪畫介面整體大小</string>
+    <string name="layout_quick_slider_style_capy">Capy</string>
+</resources>
