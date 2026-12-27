@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerDragTarget
 import com.reverie.paint.document.LayerDropPlacement
@@ -38,7 +39,9 @@ private fun StudioDocument.toggleAlpha(index: Int, mode: LayerAlpha): LayerEdit.
     return LayerEdit.Node(index, NodeAction.SetAlpha, next.code)
 }
 
-private enum class LayerPage { List, Details, Blend }
+private enum class LayerPage { List, Details, Blend, Filters }
+
+private val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
 
 private val desktopModes = LayerMode.entries.associateBy { if (it == LayerMode.Difference) "difference" else it.id }
 
@@ -114,6 +117,24 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
         )
         return
     }
+    val filter = LocalLayerFilter.current
+    if (page == LayerPage.Filters && filter != null) {
+        PaintingFilterLibrary(
+            available = desktopFilters.keys,
+            onBack = { page = LayerPage.List },
+            onSelectFilter = { id, _ ->
+                val action = if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment
+                if (canInsert) filter(active, action, desktopFilters.getValue(id))
+            },
+            inputGuard = {
+                DisposableEffect(state) {
+                    state.editingText = true
+                    onDispose { state.editingText = false }
+                }
+            },
+        )
+        return
+    }
     if (page == LayerPage.Details) {
         StudioLayerDetails(
             state, current, active, onEdit, execute, { page = LayerPage.List },
@@ -141,6 +162,7 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             more = {
                 LayerOptions(
                     state, active, above, canInsert, { renameId = current.id }, { remove = true }, onEdit, execute,
+                    openFilters = if (filter == null) null else ({ page = LayerPage.Filters }),
                 )
             },
             properties = {
@@ -207,103 +229,102 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
 private fun LayerOptions(
     state: StudioState, index: Int, above: Boolean, canInsert: Boolean,
     rename: () -> Unit, remove: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
+    openFilters: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
-    val filter = LocalLayerFilter.current
     Box {
         PaintingLayerButton(
             painterResource(Res.drawable.ic_layers), stringResource(Res.string.layer_more_types), !state.busy, open,
         ) { open = true }
-        RevoDropdownMenu(open, { open = false }) {
-            RevoDropdownMenuItem(
-                stringResource(Command.Duplicate.title), enabled = state.available(Command.Duplicate),
-                leadingIcon = { Icon(painterResource(Res.drawable.ic_copy), null, Modifier.size(18.dp)) },
-                onClick = { open = false; execute(Command.Duplicate) },
-            )
-            RevoDropdownMenuItem(
-                stringResource(Command.ImportLayer.title), enabled = state.available(Command.ImportLayer),
-                leadingIcon = { Icon(painterResource(Res.drawable.ic_image), null, Modifier.size(18.dp)) },
-                onClick = { open = false; execute(Command.ImportLayer) },
-            )
-            RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
-            val doc = state.document
-            val layer = doc.layers[index]
-            RevoDropdownMenuItem(
-                stringResource(Res.string.delete_layer), enabled = !state.busy && doc.canDelete(index),
-                leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
-                onClick = { open = false; remove() },
-            )
-            val fill = stringResource(Res.string.layer_default_fill)
-            val number = remember(doc.layers, fill) {
-                nextLayerNumber(doc.layers.map { it.name }, fill, DefaultLayerName.Fill)
-            }
-            val name = if (number == 0) fill else stringResource(Res.string.layer_default_fill_indexed, number)
-            val addFill = if (above) NodeAction.AddFillAbove else NodeAction.AddFill
-            val clone = stringResource(Res.string.layer_clone)
-            val ink = state.color.toArgb()
-            val unlocked = doc.unlocked(index)
-            fun apply(change: LayerEdit) {
-                open = false
-                edit(change)
-            }
-            val up = doc.sibling(index, true)
-            val down = doc.sibling(index, false)
-            RevoDropdownMenuItem(
-                stringResource(Res.string.layer_up), enabled = unlocked && up != null,
-                onClick = { up?.let { apply(LayerEdit.Move(index, it)) } },
-            )
-            RevoDropdownMenuItem(
-                stringResource(Res.string.layer_down), enabled = unlocked && down != null,
-                onClick = { down?.let { apply(LayerEdit.Move(index, it)) } },
-            )
-            if (layer.node.group) {
-                RevoDropdownMenuItem(
-                    stringResource(Res.string.layer_ungroup), enabled = unlocked && doc.layers.size > 1,
-                    onClick = { apply(LayerEdit.Node(index, NodeAction.Ungroup)) },
-                )
-            }
-            if (layer.node.depth > 0) {
-                RevoDropdownMenuItem(
-                    stringResource(Res.string.layer_op_move_out_group), enabled = unlocked,
-                    onClick = { apply(LayerEdit.Node(index, NodeAction.MoveOut)) },
-                )
-            }
-            for (target in doc.groupTargets(index)) {
-                val move = stringResource(Res.string.layer_op_move_into_group)
-                RevoDropdownMenuItem(
-                    "$move · ${doc.layers[target].name}", enabled = unlocked,
-                    onClick = { apply(LayerEdit.Node(index, NodeAction.MoveInto, target)) },
-                )
-            }
-            RevoDropdownMenuItem(
-                fill, enabled = canInsert,
-                onClick = { apply(LayerEdit.Node(index, addFill, ink, name)) },
-            )
-            if (filter != null) {
-                PaintingAddFilterLayer(enabled = canInsert) {
-                    open = false
-                    filter(index, if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment)
-                }
-            }
-            if (layer.node.paint) {
-                RevoDropdownMenuItem(
-                    clone, enabled = doc.unlocked(doc.parent(index)),
-                    onClick = { apply(LayerEdit.Node(index, NodeAction.Clone, name = clone)) },
-                )
-            }
-            if (layer.node.kind == LayerKind.Fill) {
-                RevoDropdownMenuItem(
-                    stringResource(Res.string.layer_set_fill_ink), enabled = unlocked,
-                    onClick = { apply(LayerEdit.Node(index, NodeAction.SetFill, ink)) },
-                )
-            }
-            if (layer.node.rasterizable) {
-                RevoDropdownMenuItem(
-                    stringResource(Res.string.layer_op_rasterize), enabled = unlocked,
-                    onClick = { apply(LayerEdit.Node(index, NodeAction.Rasterize)) },
-                )
-            }
+        val doc = state.document
+        val layer = doc.layers[index]
+        val fill = stringResource(Res.string.layer_default_fill)
+        val number = remember(doc.layers, fill) {
+            nextLayerNumber(doc.layers.map { it.name }, fill, DefaultLayerName.Fill)
         }
+        val name = if (number == 0) fill else stringResource(Res.string.layer_default_fill_indexed, number)
+        val addFill = if (above) NodeAction.AddFillAbove else NodeAction.AddFill
+        val stamp = if (above) NodeAction.StampVisibleAbove else NodeAction.StampVisible
+        val stampName = stringResource(Res.string.layer_default_stamp)
+        val clone = stringResource(Res.string.layer_clone)
+        val ink = state.color.toArgb()
+        val unlocked = doc.unlocked(index)
+        fun apply(change: LayerEdit) {
+            open = false
+            edit(change)
+        }
+        val up = doc.sibling(index, true)
+        val down = doc.sibling(index, false)
+        PaintingLayerMenu(
+            expanded = open,
+            dismiss = { open = false },
+            canInsert = canInsert,
+            canImport = state.available(Command.ImportLayer),
+            addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
+            addFilter = openFilters,
+            stampVisible = { edit(LayerEdit.Node(index, stamp, name = stampName)) },
+            importImage = { execute(Command.ImportLayer) },
+            extraTypes = {
+                if (layer.node.paint) {
+                    RevoDropdownMenuItem(
+                        clone, enabled = doc.unlocked(doc.parent(index)),
+                        onClick = { apply(LayerEdit.Node(index, NodeAction.Clone, name = clone)) },
+                    )
+                }
+            },
+            extraActions = {
+                RevoDropdownMenuItem(
+                    stringResource(Command.Duplicate.title), enabled = state.available(Command.Duplicate),
+                    leadingIcon = { Icon(painterResource(Res.drawable.ic_copy), null, Modifier.size(18.dp)) },
+                    onClick = { open = false; execute(Command.Duplicate) },
+                )
+                RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.delete_layer), enabled = !state.busy && doc.canDelete(index),
+                    leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
+                    onClick = { open = false; remove() },
+                )
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.layer_up), enabled = unlocked && up != null,
+                    onClick = { up?.let { apply(LayerEdit.Move(index, it)) } },
+                )
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.layer_down), enabled = unlocked && down != null,
+                    onClick = { down?.let { apply(LayerEdit.Move(index, it)) } },
+                )
+                if (layer.node.group) {
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_ungroup), enabled = unlocked && doc.layers.size > 1,
+                        onClick = { apply(LayerEdit.Node(index, NodeAction.Ungroup)) },
+                    )
+                }
+                if (layer.node.depth > 0) {
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_op_move_out_group), enabled = unlocked,
+                        onClick = { apply(LayerEdit.Node(index, NodeAction.MoveOut)) },
+                    )
+                }
+                for (target in doc.groupTargets(index)) {
+                    val move = stringResource(Res.string.layer_op_move_into_group)
+                    RevoDropdownMenuItem(
+                        "$move · ${doc.layers[target].name}", enabled = unlocked,
+                        onClick = { apply(LayerEdit.Node(index, NodeAction.MoveInto, target)) },
+                    )
+                }
+                if (layer.node.kind == LayerKind.Fill) {
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_set_fill_ink), enabled = unlocked,
+                        onClick = { apply(LayerEdit.Node(index, NodeAction.SetFill, ink)) },
+                    )
+                }
+                if (layer.node.rasterizable) {
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_op_rasterize), enabled = unlocked,
+                        onClick = { apply(LayerEdit.Node(index, NodeAction.Rasterize)) },
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -472,7 +493,7 @@ private fun StudioLayerDetails(
         StudioInnerDivider()
         val filter = LocalLayerFilter.current
         if (layer.node.adjustment && filter != null) {
-            PaintingAdjustFilterLayer(enabled = unlocked) { filter(index, NodeAction.SetAdjustment) }
+            PaintingAdjustFilterLayer(enabled = unlocked) { filter(index, NodeAction.SetAdjustment, null) }
         }
         val hierarchy: @Composable () -> Unit = {
             PaintingLayerHierarchy(

@@ -2,44 +2,47 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAdjustment.*
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoSelect
-import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoCircularProgressIndicator
+import top.reverienook.revo.ui.RevoSmoothCornerShape
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.glassBorder
 import kotlin.math.roundToInt
 
 /** A layer panel can live in a dock, popup or quick window. All open the same host-owned modal. */
-val LocalLayerFilter = staticCompositionLocalOf<((Int, NodeAction) -> Unit)?> { null }
+val LocalLayerFilter = staticCompositionLocalOf<((Int, NodeAction, LayerAdjustment?) -> Unit)?> { null }
 
 data class LayerFilterPreview(val node: LayerEdit.Node, val original: Boolean)
 
-private val LayerAdjustment.title get() = when (this) {
-    Invert -> Res.string.filter_name_invert
-    Desaturate -> Res.string.filter_name_desaturate
-    Balance -> Res.string.filter_name_color_balance
-    Temperature -> Res.string.filter_name_temp_tint
-    Threshold -> Res.string.filter_name_threshold
-    Posterize -> Res.string.filter_name_posterize
-    Levels -> Res.string.filter_name_levels
-    Exposure -> Res.string.filter_name_exposure
-    Shadows -> Res.string.filter_name_shadow_highlight
-    Vibrance -> Res.string.filter_name_vibrance
-    Scanlines -> Res.string.filter_name_scanline
-}
+private val LayerAdjustment.title get() = filterItems.getValue(id).nameRes
 
 private val LayerAdjustment.fields get() = when (this) {
+    LayerAdjustment.Hsv, LayerAdjustment.Hsl -> listOf(
+        Res.string.filter_param_hue, Res.string.filter_param_sat,
+        Res.string.filter_param_bright, Res.string.filter_param_contrast,
+    )
+    Lineart -> listOf(Res.string.filter_param_lineart_thresh)
+    Luminosity -> emptyList()
+    Noise -> listOf(Res.string.filter_param_noise_amt)
     Invert -> listOf(Res.string.filter_param_invert_amt)
     Desaturate -> listOf(Res.string.filter_param_desaturate_amt)
     Balance -> listOf(Res.string.filter_param_cr, Res.string.filter_param_mg, Res.string.filter_param_yb)
@@ -56,14 +59,16 @@ private val LayerAdjustment.fields get() = when (this) {
 
 private fun LayerAdjustment.number(index: Int, value: Int): String = when (stepsPerUnit(index)) {
     1 -> value.toString()
+    50 -> "${value / 50}.${((value % 50) * 2).toString().padStart(2, '0')}"
     else -> (value.toDouble() / stepsPerUnit(index)).toString()
 }
 
 private fun LayerAdjustment.label(index: Int, value: Int): String {
     val sign = if (ranges[index].first < 0 && value >= 0) "+" else ""
     val unit = when (this) {
-        Invert, Desaturate, Shadows, Vibrance -> "%"
-        Scanlines -> if (index == 0) " px" else "%"
+        Invert, Desaturate, Shadows, Vibrance, Noise -> "%"
+        LayerAdjustment.Hsv, LayerAdjustment.Hsl -> if (index == 0) "°" else ""
+        Scanlines -> if (index == 0) "px" else "%"
         Exposure -> if (index == 0) " EV" else ""
         else -> ""
     }
@@ -74,33 +79,109 @@ private fun LayerAdjustment.label(index: Int, value: Int): String {
 fun StudioLayerFilterDialog(
     state: StudioState, index: Int, action: NodeAction, preview: ImageBitmap?,
     request: (LayerFilterPreview) -> Unit, apply: (LayerEdit.Node) -> Unit, dismiss: () -> Unit,
+    selectedFilter: LayerAdjustment? = null,
 ) {
     val node = state.document.layers.getOrNull(index)?.node ?: return
     val editing = action == NodeAction.SetAdjustment
-    val initial = remember(node, action) {
-        if (editing) checkNotNull(LayerAdjustment.decode(node.argument)) else Invert
+    val filter = remember(node, action, selectedFilter) {
+        if (editing) checkNotNull(LayerAdjustment.decode(node.argument)) else selectedFilter ?: Invert
     }
-    val drafts = remember(node, action) {
-        LayerAdjustment.entries.map { if (editing && it == initial) it.values(node.argument) else it.defaults }
-            .toMutableStateList()
+    var values by remember(node, filter) {
+        mutableStateOf(if (editing) filter.values(node.argument) else filter.defaults)
     }
-    var filter by remember(node, action) { mutableStateOf(initial) }
     var original by remember { mutableStateOf(false) }
     var selected by remember(filter) { mutableIntStateOf(0) }
     var input by remember(filter) { mutableStateOf(false) }
-    val values = drafts[filter.ordinal]
-    val names = LayerAdjustment.entries.map { stringResource(it.title) }
-    val edit = LayerEdit.Node(index, action, filter.encode(values), if (editing) "" else names[filter.ordinal])
+    val title = stringResource(filter.title)
+    val name = if (editing) "" else stringResource(Res.string.layer_tag_filter_prefix) + title
+    val edit = LayerEdit.Node(index, action, filter.encode(values), name)
     val send by rememberUpdatedState(request)
     LaunchedEffect(edit, original) { send(LayerFilterPreview(edit, original)) }
 
     val labels = filter.fields.map { stringResource(it) }
     val range = filter.ranges[selected]
     fun update(value: Int) {
-        drafts[filter.ordinal] = filter.change(values, selected, value)
+        values = filter.change(values, selected, value)
         original = false
     }
-    if (input) {
+    val colors = RevoTheme.colors
+    val span = range.last - range.first
+    val label = labels.getOrNull(selected)
+    val display = label?.let { filter.label(selected, values[selected]) }
+    val single = labels.size == 1 && filter != Lineart
+    val dock = RevoSmoothCornerShape(RevoTheme.corners.panel)
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(colors.panel).padding(horizontal = 12.dp, vertical = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.fillMaxSize().padding(vertical = 54.dp).pointerInput(filter, selected) {
+                    // Accumulate fractional movement. Rounding every pointer event loses slow adjustments.
+                    var start = 0
+                    var offset = 0f
+                    if (label == null) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { start = values[selected]; offset = 0f },
+                        onHorizontalDrag = { change, distance ->
+                            change.consume()
+                            offset += distance
+                            update((start + span * offset / size.width.coerceAtLeast(1)).roundToInt())
+                        },
+                    )
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (preview != null && preview.width > 0 && preview.height > 0) {
+                    Image(
+                        preview, stringResource(Res.string.tones_preview),
+                        Modifier.aspectRatio(preview.width.toFloat() / preview.height).background(rememberChecker()),
+                        contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium,
+                    )
+                } else {
+                    RevoCircularProgressIndicator(modifier = Modifier.size(24.dp))
+                }
+            }
+            Box(
+                Modifier.align(Alignment.TopCenter).clip(CircleShape).background(colors.panelHi)
+                    .glassBorder(CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                PaintingFilterTopBar(
+                    if (label == null) title else "$title · $label", display,
+                    (values[selected] - range.first).toFloat() / span, original, { original = it },
+                    onSlide = { update(range.first + (it * span).roundToInt()) },
+                    onEdit = { input = true },
+                )
+            }
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(top = 48.dp)
+                    .clip(dock).background(colors.panelHi).glassBorder(dock).padding(10.dp),
+            ) {
+                PaintingFilterDock(
+                    filter.id, label?.let { "$it · $display" },
+                    onReset = { values = filter.defaults; original = false },
+                    onCancel = dismiss,
+                    onApply = { if (!state.busy) apply(edit) },
+                    editSingle = if (single) ({ input = true }) else null,
+                    controls = if (single) null else ({
+                        for (i in labels.indices) {
+                            PaintingFilterParameter(
+                                labels[i], filter.label(i, values[i]), i == selected, onSelect = { selected = i },
+                                onEditValue = { selected = i; input = true },
+                            )
+                        }
+                        if (filter == Luminosity || filter == Lineart) {
+                            PaintingFilterAlphaOption(filter.id, values.last() == 1) { checked ->
+                                values = filter.change(values, values.lastIndex, if (checked) 1 else 0)
+                                original = false
+                            }
+                        }
+                    }),
+                )
+            }
+        }
+    }
+    if (input && label != null) {
         val low = filter.number(selected, range.first)
         val high = filter.number(selected, range.last)
         val scale = filter.stepsPerUnit(selected)
@@ -115,34 +196,5 @@ fun StudioLayerFilterDialog(
             update(checkNotNull(parse(it)))
             input = false
         }
-    }
-    ToneEditorDialog(
-        state, stringResource(Res.string.layer_type_filter), preview, original,
-        { original = it }, { apply(edit) }, dismiss,
-    ) {
-        Row(
-            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RevoSelect(
-                names, filter.ordinal, { filter = LayerAdjustment.entries[it]; original = false }, Modifier.weight(1f),
-            )
-            ActionIcon(Icons.Rounded.Restore, stringResource(Res.string.tones_reset)) {
-                drafts[filter.ordinal] = filter.defaults
-                original = false
-            }
-        }
-        for (i in labels.indices) {
-            val display = filter.label(i, values[i])
-            PaintingFilterParameter(
-                labels[i], display, i == selected, onSelect = { selected = i },
-                onEditValue = { selected = i; input = true },
-            )
-        }
-        RevoSlider(
-            values[selected].toFloat(), { update(it.roundToInt()) },
-            Modifier.semantics { contentDescription = labels[selected] },
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-        )
     }
 }

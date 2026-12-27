@@ -474,7 +474,7 @@ void DesktopRaster::refresh(const FrameView &view)
                     ? Raster::Side : rect.w;
                 for (int x = rect.x; x < right; x += stride) {
                     const int end = std::min(x + stride, right);
-                    compositeStack<Raster::Side>(m_current, out + (x - rect.x), end - x, y,
+                    compositeStack<Raster::Side>(m_current, out + (x - rect.x), end - x, y, x, nullptr,
                                                 [&](int index, Pixel *target) {
                         compositeLayer(index, x, end, y, target);
                     });

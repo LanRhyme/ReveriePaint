@@ -23,6 +23,48 @@ class DesktopLayerTreeTest {
     fun close() = Core.closeDocument()
 
     @Test
+    fun `stamp copies the visible filtered projection and leaves its sources editable`() {
+        assertTrue(Core.newDocument(129, 1, 0))
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "Group"))
+        assertTrue(Core.editNode(1, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode()))
+        assertTrue(Core.importLayer("Hidden", IntArray(129) { red }, 129, 1, 0, 0))
+        assertTrue(Core.setLayerVisible(2, false))
+        assertEquals(0xffffff00.toInt(), Core.pick(64, 0))
+        assertTrue(Core.editNode(3, NodeAction.StampVisibleAbove, name = "Stamp"))
+        val stamp = Core.info()
+        assertEquals(4, stamp.active)
+        assertEquals(LayerNode(), stamp.layers.last().node)
+        val expected = IntArray(129).also { assertTrue(Core.readLayer(4, it)) }
+        assertContentEquals(IntArray(129) { 0xffffff00.toInt() }, expected)
+        assertTrue(Core.undo())
+        assertEquals(4, Core.info().layers.size)
+        assertTrue(Core.redo())
+        assertTrue(Core.setLayerVisible(0, false))
+        assertContentEquals(expected, IntArray(129).also { assertTrue(Core.readLayer(4, it)) })
+        assertTrue(Core.editNode(3, NodeAction.StampVisible))
+        assertEquals(LayerNode(depth = 1), Core.info().layers[3].node)
+        assertTrue(Core.setLayerLocked(4, true))
+        assertFalse(Core.editNode(4, NodeAction.StampVisible))
+        assertTrue(Core.editNode(4, NodeAction.StampVisibleAbove))
+    }
+
+    @Test
+    fun `stamp inserted under a clipped sibling keeps the clipping chain together`() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.importLayer("Shape", intArrayOf(red, 0), 2, 1, 0, 0))
+        assertTrue(Core.editNode(1, NodeAction.AddFill, -1))
+        assertTrue(Core.editNode(2, NodeAction.SetAlpha, LayerAlpha.Clip.code))
+        assertTrue(Core.editNode(1, NodeAction.StampVisible))
+        val layers = Core.info().layers
+        assertEquals(LayerAlpha.Clip, layers[2].node.alpha)
+        assertEquals(LayerAlpha.Clip, layers[3].node.alpha)
+        assertEquals(-1, Core.pick(0, 0))
+        assertEquals(blue, Core.pick(1, 0))
+    }
+
+    @Test
     fun `flatten keeps isolated adjustment and clipping effects and applies group opacity once`() {
         assertTrue(Core.newDocument(129, 1, 0))
         assertTrue(Core.fill(0, 0, blue))

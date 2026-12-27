@@ -377,13 +377,11 @@ JNIEXPORT jbyteArray BRIDGE(renderAdjustmentPreview)(JNIEnv *env, jobject, jint 
                                                      jint index, jint action, jint value, jboolean original)
 {
     Document preview;
-    if (!original && !edit([&] { return g_core.prepareAdjustment(preview, index, NodeAction(action), value); })) {
+    if (!edit([&] { return g_core.prepareAdjustment(preview, index, NodeAction(action), value, original); })) {
         return nullptr;
     }
-    const auto &doc = original ? g_core.document() : preview;
-    if (doc.layers.empty() || g_core.painting()) return nullptr;
     return renderPreview(env, width, height, [&](int y, uint8_t *row) {
-        return g_core.renderAdjustmentRow(doc, width, height, y, row);
+        return g_core.renderAdjustmentRow(preview, width, height, y, row);
     });
 }
 

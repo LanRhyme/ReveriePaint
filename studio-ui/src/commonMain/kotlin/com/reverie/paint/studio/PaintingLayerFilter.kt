@@ -19,18 +19,8 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
-
-@Composable
-fun PaintingAddFilterLayer(enabled: Boolean = true, add: () -> Unit) {
-    RevoDropdownMenuItem(
-        text = stringResource(Res.string.layer_type_filter), enabled = enabled,
-        leadingIcon = { Icon(painterResource(Res.drawable.ic_image_adjust), null, Modifier.size(18.dp)) },
-        onClick = add,
-    )
-}
 
 @Composable
 fun PaintingFilterIcon(thumbnail: Boolean, accent: Color = RevoTheme.colors.accent) {
@@ -93,6 +83,32 @@ fun PaintingFilterParameter(
                 .clickable(onClick = onEditValue).padding(horizontal = 10.dp, vertical = 3.dp),
             color = if (selected) colors.accentHi else colors.subText,
             fontSize = 12.sp, fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** Android filter 7 extracts ink, filter 20 maps luminance into the alpha channel. */
+@Composable
+fun PaintingFilterAlphaOption(filterId: Int, checked: Boolean, update: (Boolean) -> Unit) {
+    val colors = RevoTheme.colors
+    val label = if (filterId == 7) {
+        Res.string.filter_invert_lineart_label
+    } else Res.string.filter_lum_opacity_invert_label
+    val value = if (filterId == 7) {
+        if (checked) Res.string.color_white else Res.string.color_black
+    } else {
+        if (checked) Res.string.filter_lum_opacity_inverted else Res.string.filter_lum_opacity_default
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), Modifier.weight(1f), color = colors.text, fontSize = 12.sp)
+        Text(
+            stringResource(value), color = if (checked) colors.onAccent else colors.subText, fontSize = 11.sp,
+            modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                .background(if (checked) colors.accent else colors.panelHi)
+                .clickable { update(!checked) }.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }

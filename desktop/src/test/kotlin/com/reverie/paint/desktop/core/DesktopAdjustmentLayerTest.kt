@@ -40,6 +40,9 @@ class DesktopAdjustmentLayerTest {
         val before = Core.info()
         val adjusted = Core.renderAdjustmentPreview(1, 1, 1, SetAdjustment.code, Threshold.encode(), false)
         assertContentEquals(byteArrayOf(0, 0, 0, -1), adjusted)
+        val comparison = Core.renderAdjustmentPreview(1, 1, 1, SetAdjustment.code, Threshold.encode(), true)
+        assertContentEquals(byteArrayOf(0, 0, -1, -1), comparison)
+        assertEquals(cyan, Core.pick(0, 0))
         assertEquals(before, Core.info())
         assertTrue(Core.redo())
         assertTrue(Core.removeLayer(1))
@@ -144,11 +147,68 @@ class DesktopAdjustmentLayerTest {
     }
 
     @Test
+    fun hueModesUseDifferentLightnessMathAndTheSameHueRotation() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.importLayer("Colors", intArrayOf(red, 0xff000000.toInt()), 2, 1, 0, 0))
+        assertTrue(Core.editNode(1, AddAdjustment, Hsv.encode(listOf(120, 50, 50, 50))))
+        assertEquals(0xff00ff00.toInt(), Core.pick(0, 0))
+        assertTrue(Core.editNode(2, SetAdjustment, Hsv.encode(listOf(-120, 50, 100, 50))))
+        assertEquals(blue, Core.pick(0, 0))
+        assertEquals(0xff000000.toInt(), Core.pick(1, 0))
+        val hsl = Hsl.encode(listOf(0, 50, 75, 50))
+        val preview = Core.renderAdjustmentPreview(2, 1, 2, SetAdjustment.code, hsl, false)
+        assertContentEquals(byteArrayOf(-1, -1, -1, -1, -128, -128, -128, -1), preview)
+        assertTrue(Core.editNode(2, SetAdjustment, hsl))
+        assertEquals(0xff808080.toInt(), Core.pick(1, 0))
+        assertTrue(Core.undo())
+        assertEquals(blue, Core.pick(0, 0))
+    }
+
+    @Test
+    fun channelMappingsPreserveTransparencyAndFadeBackToTheOriginal() {
+        assertTrue(Core.newDocument(3, 1, 0))
+        val src = intArrayOf(-1, 0xff000000.toInt(), 0x80808080.toInt())
+        assertTrue(Core.importLayer("Colors", src, 3, 1, 0, 0))
+        assertTrue(Core.editNode(1, AddAdjustment, Luminosity.encode()))
+        assertEquals(-1, Core.pick(0, 0))
+        assertEquals(0, Core.pick(1, 0))
+        assertEquals(0x40808080, Core.pick(2, 0))
+        assertTrue(Core.editNode(2, SetAdjustment, Luminosity.encode(listOf(1))))
+        assertEquals(0, Core.pick(0, 0))
+        assertEquals(src[1], Core.pick(1, 0))
+        assertTrue(Core.editNode(2, SetAdjustment, Lineart.encode(listOf(255, 1))))
+        assertEquals(0, Core.pick(0, 0))
+        assertEquals(-1, Core.pick(1, 0))
+        assertEquals(0x3fffffff, Core.pick(2, 0))
+        assertTrue(Core.setLayerOpacity(2, 128))
+        assertEquals(0x7fffffff, Core.pick(0, 0))
+        assertEquals(0xff808080.toInt(), Core.pick(1, 0))
+        assertTrue(Core.undo())
+        assertEquals(0, Core.pick(0, 0))
+    }
+
+    @Test
+    fun noiseUsesDocumentCoordinatesInBothClippedTilesAndScaledPreviews() {
+        assertTrue(Core.newDocument(256, 2, 0))
+        assertTrue(Core.fill(0, 0, 0xff808080.toInt()))
+        val preview = assertNotNull(Core.renderAdjustmentPreview(2, 1, 0, AddAdjustment.code, Noise.encode(), false))
+        assertTrue(Core.editNode(0, AddAdjustment, Noise.encode()))
+        val samples = (0..255).map { Core.pick(it, 1) }
+        assertTrue(samples.toSet().size > 20)
+        assertEquals(samples[64].toByte(), preview[0])
+        assertEquals(samples[192].toByte(), preview[4])
+        assertTrue(Core.undo())
+        assertTrue(Core.redo())
+        assertEquals(samples, (0..255).map { Core.pick(it, 1) })
+    }
+
+    @Test
     fun invalidCodesAndPlacementAreRejectedAtomically() {
         assertTrue(Core.newDocument(2, 2, 0))
         val original = Core.info()
         for (invalid in listOf(
             -1, 0, 0x0100ffff, 0x06010001, 0x10000000, 0x11210000,
+            0x07000200, 0x0a650000, 0x14020000, 0x23000000, 0x5fffffff, 0x7fffffff,
             0x0e101032, 0x18000000, 0x1b64fa00, 0x1cfe0000, 0x22000000,
         )) {
             assertFalse(Core.editNode(0, AddAdjustment, invalid))

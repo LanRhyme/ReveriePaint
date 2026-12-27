@@ -19,7 +19,7 @@ bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out,
     int cols[MaxThumbnailSide];
     Pixel pixels[MaxThumbnailSide]{};
     for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
-    compositeStack<MaxThumbnailSide>(doc, pixels, width, row, [&](int i, Pixel *target) {
+    compositeStack<MaxThumbnailSide>(doc, pixels, width, row, 0, cols, [&](int i, Pixel *target) {
         const auto &layer = doc.layers[i];
         if (!layer.visible || !layer.opacity) return;
         const bool active = !preview && (i == doc.active || layer.sourceId == doc.layers[doc.active].id);

@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import android.widget.Toast
+import com.reverie.paint.model.LayerMaskType
 import com.reverie.paint.document.LayerDragTarget
 import com.reverie.paint.document.LayerDropPlacement
 import com.reverie.paint.document.resolveLayerDropTarget
@@ -11,7 +13,7 @@ import com.reverie.paint.document.resolveDisplayDropSlot
 import com.reverie.paint.studio.PaintingLayerInsertion
 import com.reverie.paint.studio.PaintingLayerToolbar
 import com.reverie.paint.studio.PaintingLayerPropertyButtons
-import com.reverie.paint.studio.PaintingAddFilterLayer
+import com.reverie.paint.studio.PaintingLayerMenu
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -28,8 +30,6 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import com.reverie.paint.ui.painting.PaintingMenuIcon
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -46,7 +46,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
@@ -61,7 +60,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,15 +99,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.layersHiddenByHiddenGroup
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
@@ -633,181 +627,66 @@ internal fun LayerListView(
                         active = showNewLayerMenu,
                         onClick = { showNewLayerMenu = true },
                     )
-                    RevoDropdownMenu(
-                        expanded = showNewLayerMenu,
-                        onDismissRequest = { showNewLayerMenu = false },
-                        modifier = Modifier.width(190.dp),
-                    ) {
-                        if (!vm.collab.isActive) {
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.layer_comps),
-                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_layerstack) },
-                                onClick = {
-                                    showNewLayerMenu = false
-                                    onOpenComps()
-                                },
-                            )
+                    val canAddSpecial = !vm.collab.isActive
+                    val curIdx = vm.currentLayerIndex
+                    val curLayer = vm.layers.getOrNull(curIdx)
+                    val canMask = curIdx > 0 && curLayer != null && !curLayer.isBackground && curLayer.nodeType != 3
+                    fun once(action: () -> Unit) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastLayerOpTime > 350L) {
+                            lastLayerOpTime = now
+                            action()
                         }
-                        // --- 1. 特殊图层类型板块 ---
-                        Text(
-                            text = stringResource(R.string.layer_menu_section_layers),
-                            color = Morandi.subText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.5.sp,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
-                        )
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.layer_type_fill),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_fill) },
-                            onClick = {
-                                showNewLayerMenu = false
-                                val now = System.currentTimeMillis()
-                                if (now - lastLayerOpTime > 350L) {
-                                    lastLayerOpTime = now
-                                    vm.clearLayerSelection()
-                                    vm.addFillLayer()
-                                }
-                            },
-                        )
-                        if (!vm.collab.isActive) {
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.layer_type_vector),
-                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_shape_bezier) },
-                                onClick = {
-                                    showNewLayerMenu = false
-                                    vm.addVectorLayer()
-                                },
-                            )
-                            PaintingAddFilterLayer {
-                                showNewLayerMenu = false
-                                vm.clearLayerSelection()
-                                onOpenCreateFilter()
-                            }
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.layer_type_stroke),
-                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_shape_stroke) },
-                                onClick = {
-                                    showNewLayerMenu = false
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastLayerOpTime > 350L) {
-                                        lastLayerOpTime = now
-                                        vm.clearLayerSelection()
-                                        vm.addStrokeLayer()
-                                    }
-                                },
-                            )
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.layer_new_3d_reference),
-                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_cube) },
-                                onClick = {
-                                    showNewLayerMenu = false
-                                    vm.clearLayerSelection()
-                                    vm.show3DModelPicker = true
-                                },
-                            )
-                        }
-
-                        // 柔和分割线
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                                .fillMaxWidth()
-                                .height(0.5.dp)
-                                .background(Morandi.hairline)
-                        )
-
-                        // --- 2. 蒙版板块 ---
-                        Text(
-                            text = stringResource(R.string.layer_menu_section_masks),
-                            color = Morandi.subText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.5.sp,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp),
-                        )
-                        val curIdx = vm.currentLayerIndex
-                        val curLayer = vm.layers.getOrNull(curIdx)
-                        val isBg = curLayer?.isBackground == true
-                        val isFilter = curLayer?.nodeType == 3
-
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.layer_op_add_mask),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_mask_add) },
-                            onClick = {
-                                showNewLayerMenu = false
-                                val now = System.currentTimeMillis()
-                                if (now - lastLayerOpTime > 350L) {
-                                    lastLayerOpTime = now
-                                    if (curIdx > 0 && curIdx < vm.layers.size && !isBg && !isFilter) {
-                                        vm.addMaskToLayer(curIdx, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
-                                    }
-                                }
-                            },
-                        )
-                        if (!vm.collab.isActive) {
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.layer_op_add_selection_mask),
-                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_select) },
-                                onClick = {
-                                    showNewLayerMenu = false
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastLayerOpTime > 350L) {
-                                        lastLayerOpTime = now
-                                        if (!vm.hasSelection) {
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                R.string.layer_mask_toast_no_selection,
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
-                                        } else if (curIdx > 0 && curIdx < vm.layers.size && !isBg && !isFilter) {
-                                            vm.addMaskToLayer(curIdx, com.reverie.paint.model.LayerMaskType.SELECTION)
-                                        }
-                                    }
-                                },
-                            )
-                        }
-
-                        // 柔和分割线
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                                .fillMaxWidth()
-                                .height(0.5.dp)
-                                .background(Morandi.hairline)
-                        )
-
-                        // --- 3. 快捷生成板块 ---
-                        Text(
-                            text = stringResource(R.string.layer_menu_section_actions),
-                            color = Morandi.subText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.5.sp,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp),
-                        )
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.layer_stamp_visible),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_stamp_visible) },
-                            onClick = {
-                                showNewLayerMenu = false
-                                val now = System.currentTimeMillis()
-                                if (now - lastLayerOpTime > 350L) {
-                                    lastLayerOpTime = now
-                                    vm.clearLayerSelection()
-                                    vm.stampVisibleLayers()
-                                }
-                            },
-                        )
-                        RevoDropdownMenuItem(
-                            text = stringResource(R.string.canvas_action_import_image),
-                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_image) },
-                            onClick = {
-                                showNewLayerMenu = false
-                                importImageLauncher.launch("image/*")
-                            },
-                        )
                     }
+                    PaintingLayerMenu(
+                        expanded = showNewLayerMenu,
+                        dismiss = { showNewLayerMenu = false },
+                        compositions = if (canAddSpecial) onOpenComps else null,
+                        addFill = {
+                            once {
+                                vm.clearLayerSelection()
+                                vm.addFillLayer()
+                            }
+                        },
+                        addVector = if (!canAddSpecial) null else ({ vm.addVectorLayer() }),
+                        addFilter = if (!canAddSpecial) null else ({
+                            vm.clearLayerSelection()
+                            onOpenCreateFilter()
+                        }),
+                        addStroke = if (!canAddSpecial) null else ({
+                            once {
+                                vm.clearLayerSelection()
+                                vm.addStrokeLayer()
+                            }
+                        }),
+                        addReference = if (!canAddSpecial) null else ({
+                            vm.clearLayerSelection()
+                            vm.show3DModelPicker = true
+                        }),
+                        addMask = {
+                            once {
+                                if (canMask) vm.addMaskToLayer(curIdx, LayerMaskType.TRANSPARENCY)
+                            }
+                        },
+                        addSelectionMask = if (!canAddSpecial) null else ({
+                            once {
+                                if (!vm.hasSelection) {
+                                    Toast.makeText(
+                                        context, R.string.layer_mask_toast_no_selection, Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else if (canMask) {
+                                    vm.addMaskToLayer(curIdx, LayerMaskType.SELECTION)
+                                }
+                            }
+                        }),
+                        stampVisible = {
+                            once {
+                                vm.clearLayerSelection()
+                                vm.stampVisibleLayers()
+                            }
+                        },
+                        importImage = { importImageLauncher.launch("image/*") },
+                    )
                 }
             },
             properties = {

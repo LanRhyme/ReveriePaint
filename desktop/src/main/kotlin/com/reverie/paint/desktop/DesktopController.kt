@@ -15,6 +15,7 @@ import com.reverie.paint.desktop.files.readReference
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.GradientColorStop
@@ -50,6 +51,7 @@ internal sealed interface Modal {
     }
     class FilterLayer(
         override val preview: DesktopEditPreview<LayerFilterPreview>, val index: Int, val action: NodeAction,
+        val selectedFilter: LayerAdjustment?,
     ) : Adjustment
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
     class Transform(override val preview: DesktopEditPreview<StudioTransform>) : Adjustment
@@ -241,12 +243,12 @@ internal class DesktopController(
         }
     }
 
-    fun openLayerFilter(index: Int, action: NodeAction) {
+    fun openLayerFilter(index: Int, action: NodeAction, selectedFilter: LayerAdjustment? = null) {
         if (blocked || state.busy) return
         val target = state.document.layers.getOrNull(index) ?: return
         session.settled {
             if (!blocked && state.document.layers.getOrNull(index) == target) {
-                modal = Modal.FilterLayer(session.filterPreview(::previewFailure), index, action)
+                modal = Modal.FilterLayer(session.filterPreview(::previewFailure), index, action, selectedFilter)
             }
         }
     }

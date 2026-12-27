@@ -5,19 +5,37 @@
 #include <cmath>
 
 namespace reverie::desktop {
-// Same filter IDs and RGB8 channel math as ReverieCoreFilterKernels. Adjustments
-// never touch alpha. Signed controls are offset by the range minimum in LayerAdjustment.kt.
+// Same filter IDs and RGB8 channel math as ReverieCoreFilterKernels.
+// See LayerAdjustment.kt for the wire format used by both backends and ORA.
 struct Adjustment {
-    int type, a, b, c;
+    int type, a, b, c, d = 0;
 
     explicit Adjustment(Pixel value)
-        : type(value >> 24), a((value >> 16) & 255), b((value >> 8) & 255), c(value & 255) {}
+        : type(value >> 24), a((value >> 16) & 255), b((value >> 8) & 255), c(value & 255)
+    {
+        // Four controls: two tagged formats, then a 29-bit mixed-radix payload.
+        if ((value >> 30) == 1) {
+            type = (value & 0x20000000u) ? 35 : 0;
+            int n = value & 0x1fffffffu;
+            d = n % 101;
+            c = (n / 101) % 101;
+            b = (n / (101 * 101)) % 101;
+            a = n / (101 * 101 * 101) - 180;
+        } else if (type == 0 || type == 35) {
+            type = -1;
+        }
+    }
 
     bool valid() const
     {
         switch (type) {
+        case 0:
+        case 35: return a <= 180;
+        case 7: return b <= 1 && !c;
+        case 20: return a <= 1 && !b && !c;
         case 1: return a <= 200 && b <= 200 && c <= 200;
         case 6:
+        case 10:
         case 12: return a >= 1 && a <= 100 && !b && !c;
         case 14: return a < b && c >= 5 && c <= 150;
         case 15: return a <= 200 && b <= 200 && !c;
@@ -45,7 +63,35 @@ struct Adjustment {
         layer.adjustmentLut = std::move(table);
     }
 
-    Pixel apply(Pixel src, const Layer &layer, int y) const
+    Pixel adjustHue(Pixel src, int red, int green, int blue) const
+    {
+        if (!a && b == 50 && c == 50 && d == 50) return src;
+        const int hi = std::max({red, green, blue}), lo = std::min({red, green, blue});
+        const double delta = hi - lo;
+        double h = 0;
+        if (delta > 0) {
+            if (hi == red) h = (green - blue) / delta;
+            else if (hi == green) h = 2.0 + (blue - red) / delta;
+            else h = 4.0 + (red - green) / delta;
+        }
+        h = std::fmod(h + a / 60.0 + 6.0, 6.0);
+        const bool hsl = type == 35;
+        const double scale = hsl ? 255 - std::abs(hi + lo - 255) : hi;
+        const double sat = scale > 0 ? std::min(1.0, delta / scale * b / 50.0) : 0.0;
+        // HSV multiplies value, while HSL moves lightness by an additive offset.
+        const double value = std::clamp(hsl ? (hi + lo) / 510.0 + (c - 50) / 50.0 : hi * c / 12750.0, 0.0, 1.0);
+        const double chroma = sat * (hsl ? 1.0 - std::abs(2.0 * value - 1.0) : value);
+        const double base = value - chroma * (hsl ? 0.5 : 1.0);
+        const auto channel = [&](double offset) {
+            const double k = std::fmod(h + offset, 6.0);
+            const double t = std::clamp(std::abs(k - 3.0) - 1.0, 0.0, 1.0);
+            const int v = int(std::round((base + t * chroma) * 255));
+            return std::clamp(int((v - 128) * (d / 50.0) + 128), 0, 255);
+        };
+        return (src & 0xff000000u) | (channel(0) << 16) | (channel(4) << 8) | channel(2);
+    }
+
+    Pixel apply(Pixel src, const Layer &layer, int x, int y) const
     {
         const int r = (src >> 16) & 255, g = (src >> 8) & 255, blue = src & 255;
         const auto rgb = [src](int red, int green, int blue) {
@@ -53,6 +99,29 @@ struct Adjustment {
                    (std::clamp(green, 0, 255) << 8) | std::clamp(blue, 0, 255);
         };
         switch (type) {
+        case 0:
+        case 35:
+            return adjustHue(src, r, g, blue);
+        case 7:
+        case 20: {
+            const int lum = (r * 299 + g * 587 + blue * 114) / 1000;
+            const int threshold = a ? a : 255;
+            const int mask = type == 7 ? std::max(0, threshold - lum) * 255 / threshold : (a ? 255 - lum : lum);
+            const Pixel alpha = (src >> 24) * mask / 255;
+            if (!alpha) return 0;
+            return (alpha << 24) | (type == 7 ? (b ? 0xffffffu : 0u) : src & 0xffffffu);
+        }
+        case 10: {
+            // Stable document-space grain on partial redraws, previews and reopening an ORA.
+            unsigned seed = unsigned(x) * 0x9e3779b1u + unsigned(y) * 0x85ebca6bu + 1;
+            seed ^= seed >> 16;
+            seed *= 0x7feb352du;
+            seed ^= seed >> 15;
+            seed *= 0x846ca68bu;
+            seed ^= seed >> 16;
+            const int amount = int(seed % (a * 2 + 1)) - a;
+            return rgb(r + amount, g + amount, blue + amount);
+        }
         case 1:
             return rgb(r + int((a - 100) * 1.28), g + int((b - 100) * 1.28), blue + int((c - 100) * 1.28));
         case 6:

@@ -503,7 +503,8 @@ internal class DesktopSession(
             if (current.getOrNull(change.index)?.id != id) return@edit true
             if (targetIndex != null && current.getOrNull(targetIndex)?.id != targetId) return@edit true
             val subtree = change is LayerEdit.Branches ||
-                (change is LayerEdit.Node && change.action == NodeAction.FlattenGroup)
+                (change is LayerEdit.Node && (change.action == NodeAction.FlattenGroup ||
+                    change.action == NodeAction.StampVisible || change.action == NodeAction.StampVisibleAbove))
             if (subtree && current != snapshot) return@edit true
             applyLayerEdit(change)
         }

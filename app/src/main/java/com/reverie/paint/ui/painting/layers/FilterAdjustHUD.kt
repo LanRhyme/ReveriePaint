@@ -5,42 +5,12 @@
 package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.model.AdjustmentConfigCodec
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,20 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.annotation.StringRes
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.studio.PaintingFilterDock
+import com.reverie.paint.studio.PaintingFilterTopBar
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.NumericValueInputDialog
@@ -317,144 +280,18 @@ internal fun FilterTopPillHUD(
             .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.animateContentSize(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // 滤镜名称与当前激活参数
-            Text(
-                text = if (activeParamName != null) "$filterName · $activeParamName" else filterName,
-                color = Morandi.text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-            )
-
-            // 可交互滑动的进度条 (非曲线/渐变映射/纯开关时显示)
-            if (isSlidable) {
-                val range = activeParamDef!!.range
-                val span = maxOf(0.001f, range.endInclusive - range.start)
-                var trackWidthPx by remember { mutableFloatStateOf(0f) }
-                val trackWidthDp = 72.dp
-                val trackHeightDp = 4.dp
-                val touchHeightDp = 24.dp
-
-                Box(
-                    modifier = Modifier
-                        .width(trackWidthDp)
-                        .height(touchHeightDp)
-                        .onSizeChanged { trackWidthPx = it.width.toFloat() }
-                        .pointerInput(activeParamIndex, filterId, trackWidthPx) {
-                            detectTapGestures { pos ->
-                                if (trackWidthPx > 0f && onParamValueChange != null) {
-                                    val frac = (pos.x / trackWidthPx).coerceIn(0f, 1f)
-                                    val nextVal = range.start + frac * span
-                                    onParamValueChange(nextVal)
-                                }
-                            }
-                        }
-                        .pointerInput(activeParamIndex, filterId, trackWidthPx) {
-                            detectDragGestures(
-                                onDragStart = { pos ->
-                                    if (trackWidthPx > 0f && onParamValueChange != null) {
-                                        val frac = (pos.x / trackWidthPx).coerceIn(0f, 1f)
-                                        val nextVal = range.start + frac * span
-                                        onParamValueChange(nextVal)
-                                    }
-                                },
-                                onDrag = { change, _ ->
-                                    change.consume()
-                                    if (trackWidthPx > 0f && onParamValueChange != null) {
-                                        val frac = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
-                                        val nextVal = range.start + frac * span
-                                        onParamValueChange(nextVal)
-                                    }
-                                }
-                            )
-                        },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    // 轨道槽背景与填充
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(trackHeightDp)
-                            .clip(CircleShape)
-                            .background(Morandi.hairline)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .height(trackHeightDp)
-                                .clip(CircleShape)
-                                .background(Morandi.accent)
-                        )
-                    }
-                }
-
-                // 主参数数值 (支持点击直接输入精确数值)
-                Text(
-                    text = valText,
-                    color = Morandi.accentHi,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(4.dp))
-                        .clickable(enabled = onParamValueChange != null) { showNumericInput = true }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .widthIn(min = 36.dp),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(14.dp)
-                    .background(Morandi.hairline)
-            )
-
-            // 按住对比原图按钮 (无底色极简设计)
-            Row(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(6.dp))
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            onHoldingCompareChange(true)
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                if (change == null || change.changedToUpIgnoreConsumed()) {
-                                    onHoldingCompareChange(false)
-                                    break
-                                }
-                            }
-                        }
-                    }
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    painter = painterResource(if (isHoldingCompare) R.drawable.ic_eye else R.drawable.ic_eye_off),
-                    contentDescription = stringResource(R.string.filter_hold_compare_tip),
-                    tint = if (isHoldingCompare) Morandi.accentHi else Morandi.text,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = if (isHoldingCompare) stringResource(R.string.filter_compare_original) else stringResource(R.string.filter_compare_diff),
-                    color = if (isHoldingCompare) Morandi.accentHi else Morandi.text,
-                    fontSize = 11.sp,
-                    fontWeight = if (isHoldingCompare) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
+        PaintingFilterTopBar(
+            title = if (activeParamName != null) "$filterName · $activeParamName" else filterName,
+            value = if (isSlidable) valText else null,
+            progress = progress,
+            comparing = isHoldingCompare,
+            onCompare = onHoldingCompareChange,
+            onSlide = if (onParamValueChange == null || activeParamDef == null) null else ({ fraction ->
+                val range = activeParamDef.range
+                onParamValueChange(range.start + fraction * (range.endInclusive - range.start))
+            }),
+            onEdit = { showNumericInput = true },
+        )
     }
 }
 
@@ -505,7 +342,6 @@ internal fun FilterBottomDock(
     val defs = remember(filterId) { filterParamDefinitions(filterId) }
     val hasMore = hasExpandableControls(filterId)
     val isSingle = defs.size == 1 && !hasMore
-    var isExpanded by remember(filterId) { mutableStateOf(false) }
     var editingParamIndex by remember { mutableIntStateOf(-1) }
     val dockShape = Theme.cornerShape(20.dp)
 
@@ -539,107 +375,28 @@ internal fun FilterBottomDock(
             .padding(10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // 展开的高级参数与网格抽屉
-            AnimatedVisibility(
-                visible = isExpanded && hasMore,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                val boxWidth = when (filterId) {
-                    13 -> 240.dp
-                    30 -> 280.dp
-                    else -> 260.dp
-                }
-                Column(
-                    modifier = Modifier
-                        .width(boxWidth)
-                        .heightIn(max = if (filterId == 13) 300.dp else 260.dp)
-                        .then(
-                            if (filterId == 13) Modifier else Modifier.verticalScroll(rememberScrollState())
-                        )
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterAdjustControls(
-                        st = st,
-                        filterId = filterId,
-                        activeParamIndex = activeParamIndex,
-                        onSelectParam = onSelectParam,
-                        onEditParamValue = { editingParamIndex = it },
-                        sendPreview = sendPreview,
-                        sendCurvesPreview = sendCurvesPreview,
-                        sendGradientMapPreview = sendGradientMapPreview,
-                        sendDiscretePreview = sendDiscretePreview,
-                        vm = vm,
-                    )
-                }
-            }
-
-            // 核心水平动作条
-            Row(
-                modifier = Modifier.animateContentSize(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // 重置按钮
-                DockIconPill(
-                    iconRes = R.drawable.ic_undo,
-                    label = stringResource(R.string.reset),
-                    onClick = onReset,
-                )
-
-                // 区分单参数直显 vs 多参数/复杂滤镜
-                if (isSingle) {
-                    val p = defs[0]
-                    val pName = if (p.nameRes != 0) stringResource(p.nameRes) else p.name
-                    DockIconPill(
-                        iconRes = R.drawable.ic_sliders,
-                        label = "$pName · ${p.format(p.getter(st))}",
-                        modifier = Modifier.widthIn(min = 84.dp),
-                        onClick = { editingParamIndex = 0 },
-                    )
-                } else if (hasMore) {
-                    val curParam = defs.getOrNull(activeParamIndex)
-                    val curParamName = curParam?.let { if (it.nameRes != 0) stringResource(it.nameRes) else it.name }
-                    val label = when {
-                        isExpanded -> stringResource(R.string.collapse)
-                        filterId == 13 -> stringResource(R.string.filter_name_curves_short)
-                        filterId == 30 -> stringResource(R.string.filter_name_gradient_mini)
-                        curParamName != null -> "$curParamName · ${curParam.format(curParam.getter(st))}"
-                        else -> stringResource(R.string.filter_params)
-                    }
-                    DockIconPill(
-                        iconRes = R.drawable.ic_sliders,
-                        label = label,
-                        selected = isExpanded,
-                        modifier = Modifier.widthIn(min = if (isExpanded) 68.dp else 84.dp),
-                        onClick = { isExpanded = !isExpanded },
-                    )
-                }
-
-                Spacer(Modifier.width(4.dp))
-
-                // 放弃 (✕)
-                DockIconPill(
-                    iconRes = R.drawable.ic_x,
-                    label = stringResource(R.string.common_discard),
-                    danger = true,
-                    onClick = onCancel,
-                )
-
-                // 应用 (✔)
-                DockIconPill(
-                    iconRes = R.drawable.ic_check,
-                    label = stringResource(R.string.common_apply),
-                    primary = true,
-                    onClick = onApply,
-                )
-            }
+        val parameter = defs.getOrNull(activeParamIndex)?.let {
+            val name = if (it.nameRes != 0) stringResource(it.nameRes) else it.name
+            "$name · ${it.format(it.getter(st))}"
         }
+        PaintingFilterDock(
+            filterId, parameter, onReset, onCancel, onApply,
+            editSingle = if (isSingle) ({ editingParamIndex = 0 }) else null,
+            controls = if (!hasMore) null else ({
+                FilterAdjustControls(
+                    st = st,
+                    filterId = filterId,
+                    activeParamIndex = activeParamIndex,
+                    onSelectParam = onSelectParam,
+                    onEditParamValue = { editingParamIndex = it },
+                    sendPreview = sendPreview,
+                    sendCurvesPreview = sendCurvesPreview,
+                    sendGradientMapPreview = sendGradientMapPreview,
+                    sendDiscretePreview = sendDiscretePreview,
+                    vm = vm,
+                )
+            }),
+        )
     }
 }
 
@@ -668,55 +425,6 @@ internal fun FilterBottomDock(
         vm = controller.vm,
         sendDiscretePreview = { controller.sendPreview(force = true) },
     )
-}
-
-@Composable
-private fun DockIconPill(
-    iconRes: Int,
-    label: String,
-    primary: Boolean = false,
-    danger: Boolean = false,
-    selected: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val bg = when {
-        primary -> Morandi.accent
-        danger -> Color(0xFF9E4747).copy(alpha = 0.2f)
-        selected -> Morandi.accent.copy(alpha = 0.25f)
-        else -> Morandi.panel.copy(alpha = 0.7f)
-    }
-    val contentColor = when {
-        primary -> Morandi.onAccent
-        danger -> Color(0xFFE57373)
-        selected -> Morandi.accentHi
-        else -> Morandi.text
-    }
-
-    Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            color = contentColor,
-            fontSize = 12.sp,
-            fontWeight = if (primary || selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
 }
 
 /** Stores editor parameters only, never the original layer indices or image data. */

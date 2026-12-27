@@ -7,7 +7,7 @@ namespace reverie::desktop {
 // Children are emitted before their group in bottom-first order. Isolate each group's
 // projection and each clipping chain so a hidden base cannot leak the layers above it.
 template<int Capacity, class Draw>
-void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, int y, Draw draw) const
+void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols, Draw draw) const
 {
     const auto &layers = doc.layers;
     if (!doc.hasGroups && !doc.hasClips && !doc.hasAdjustments) {
@@ -17,12 +17,23 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
 
     Pixel rows[MaxDepth][Capacity];
     Pixel clips[MaxDepth + 1][Capacity];
+    // Adjustments replace the projection instead of painting another source over it.
+    // Mix the premultiplied contributions if a channel mapping also changes opacity.
+    const auto mix = [&](Pixel input, Pixel output, const Layer &layer) {
+        if (layer.opacity == 255 && layer.blendMode == BlendMode::Normal) return output;
+        const Pixel before = input >> 24, after = output >> 24;
+        if (before == after) return layerPixel(input, output | 0xff000000u, layer);
+        const Pixel alpha = (before * (255 - layer.opacity) + after * layer.opacity + 127) / 255;
+        if (!alpha) return 0u;
+        const Pixel coverage = std::min(255u, (after * 255 + alpha / 2) / alpha);
+        const Pixel source = (output & 0xffffffu) | (coverage << 24);
+        return (alpha << 24) | (layerPixel(input, source, layer) & 0xffffffu);
+    };
     const auto apply = [&](const Layer &layer, Pixel *target, const Pixel *source) {
         if (!layer.visible || !layer.opacity) return;
         for (int x = 0; x < count; ++x) {
-            if (!(source[x] >> 24)) continue;
-            const Pixel color = layer.kind == LayerKind::Adjustment ? source[x] | 0xff000000u : source[x];
-            target[x] = layerPixel(target[x], color, layer);
+            if (layer.kind == LayerKind::Adjustment) target[x] = mix(target[x], source[x], layer);
+            else if (source[x] >> 24) target[x] = layerPixel(target[x], source[x], layer);
         }
     };
     int depth = 0;
@@ -40,12 +51,11 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
             // operates on the isolated chain. A base defers its opacity until the chain closes.
             if (layer.visible && layer.opacity) {
                 const Adjustment filter(layer.argument);
-                const bool replace = base || (layer.opacity == 255 && layer.blendMode == BlendMode::Normal);
                 for (int x = 0; x < count; ++x) {
                     const Pixel input = base ? stack[x] : target[x];
                     if (!(input >> 24)) continue;
-                    const Pixel output = filter.apply(input, layer, y);
-                    target[x] = replace ? output : layerPixel(input, output | 0xff000000u, layer);
+                    const Pixel output = filter.apply(input, layer, cols ? cols[x] : left + x, y);
+                    target[x] = base ? output : mix(input, output, layer);
                 }
             }
         } else if (layer.kind != LayerKind::Group) {

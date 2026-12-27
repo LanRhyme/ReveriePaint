@@ -3,12 +3,25 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import kotlin.test.*
 
 class StudioLayerTreeTest {
+    @Test
+    fun filterLibraryKeepsEngineIdsAndOrderWhenSomeEffectsAreUnavailable() {
+        val all = supportedFilterCategories(null).flatMap { it.filters }.map { it.id }
+        assertEquals((0..35).toList(), all.sorted())
+        val ids = LayerAdjustment.entries.map { it.id }.toSet()
+        val supported = supportedFilterCategories(ids)
+        assertEquals(all.filter { it in ids }, supported.flatMap { it.filters }.map { it.id })
+        assertTrue(supported.all { it.filters.isNotEmpty() })
+        assertTrue(ids.all { it in filterItems })
+        assertTrue(supportedFilterCategories(emptySet()).isEmpty())
+    }
+
     private fun item(id: Long, depth: Int, kind: LayerKind = LayerKind.Paint, source: Int = 0) =
         StudioLayer(id, id.toString(), true, false, 255, node = LayerNode(kind, depth, source))
 

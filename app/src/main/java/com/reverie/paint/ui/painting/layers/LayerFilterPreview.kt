@@ -7,6 +7,7 @@ package com.reverie.paint.ui.painting.layers
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.model.AdjustmentConfigCodec
+import com.reverie.paint.studio.PaintingFilterAlphaOption
 import com.reverie.paint.studio.PaintingFilterParameter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -522,30 +523,9 @@ internal fun FilterAdjustControls(
 
                 // 针对含有离散选项的滤镜补充控制项
                 when (filterId) {
-                    7 -> { // Lineart Extraction
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.filter_invert_lineart_label), color = Morandi.text, fontSize = 12.sp)
-                            Box(
-                                modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(if (st.lineartWhiteLine) Morandi.accent else Morandi.panelHi)
-                                    .clickable {
-                                        st.lineartWhiteLine = !st.lineartWhiteLine
-                                        sendDiscretePreview()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    if (st.lineartWhiteLine) stringResource(R.string.color_white) else stringResource(R.string.color_black),
-                                    color = if (st.lineartWhiteLine) Morandi.onAccent else Morandi.subText,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
+                    7 -> PaintingFilterAlphaOption(filterId, st.lineartWhiteLine) {
+                        st.lineartWhiteLine = it
+                        sendDiscretePreview()
                     }
                     8 -> { // Sobel
                         Row(
@@ -602,30 +582,9 @@ internal fun FilterAdjustControls(
                             }
                         }
                     }
-                    20 -> { // Luminance to Opacity
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.filter_lum_opacity_invert_label), color = Morandi.text, fontSize = 12.sp)
-                            Box(
-                                modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(if (st.lumOpacityInvert) Morandi.accent else Morandi.panelHi)
-                                    .clickable {
-                                        st.lumOpacityInvert = !st.lumOpacityInvert
-                                        sendDiscretePreview()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    if (st.lumOpacityInvert) stringResource(R.string.filter_lum_opacity_inverted) else stringResource(R.string.filter_lum_opacity_default),
-                                    color = if (st.lumOpacityInvert) Morandi.onAccent else Morandi.subText,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
+                    20 -> PaintingFilterAlphaOption(filterId, st.lumOpacityInvert) {
+                        st.lumOpacityInvert = it
+                        sendDiscretePreview()
                     }
                     25 -> { // Edge Glow
                         Row(

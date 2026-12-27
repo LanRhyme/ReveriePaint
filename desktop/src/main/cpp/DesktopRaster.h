@@ -84,7 +84,7 @@ enum class LayerAlpha { Normal, Clip, Inherit };
 enum class NodeAction {
     Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
-    AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup
+    AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove
 };
 
 struct Layer {
@@ -168,7 +168,7 @@ public:
     bool moveLayer(int from, int to);
     bool editBranches(int anchor, const int *indices, int count, NodeAction action,
                       bool aboveGroup, std::u16string name);
-    bool prepareAdjustment(Document &next, int index, NodeAction action, int value) const;
+    bool prepareAdjustment(Document &next, int index, NodeAction action, int value, bool original = false) const;
     bool renderAdjustmentRow(const Document &preview, int width, int height, int y, uint8_t *out) const;
     bool changeNode(int index, NodeAction action, int value, std::u16string name);
     bool selectLayer(int index);
@@ -322,7 +322,7 @@ private:
     void refresh(const FrameView &view = {});
     void compositeLayer(int index, int left, int right, int y, Pixel *out);
     template<int Capacity, class Draw>
-    void compositeStack(const Document &doc, Pixel *dst, int count, int y, Draw draw) const;
+    void compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols, Draw draw) const;
     void compositeGhost(int index, Pixel tint, int strength, int left, int right, int y);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);

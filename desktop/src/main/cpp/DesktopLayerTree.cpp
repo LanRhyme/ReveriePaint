@@ -265,7 +265,7 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
 
 // Build a detached stack for both the modal preview and commit. All source devices
 // are shared read-only. Discarding a preview never changes active layer, history or damage.
-bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction action, int value) const
+bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction action, int value, bool original) const
 {
     if (painting() || !hasLayer(index) || !Adjustment(Pixel(value)).valid()) return false;
     const auto &selected = m_current.layers[index];
@@ -273,6 +273,11 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
         if (selected.kind != LayerKind::Adjustment || !m_current.unlocked(index)) return false;
         next = m_current;
         next.active = index;
+        if (original) {
+            // Match the Android compare gesture. Hide only this effect in the detached stack.
+            next.layers[index].visible = false;
+            return true;
+        }
     } else {
         if (action != NodeAction::AddAdjustment && action != NodeAction::AddAdjustmentAbove) return false;
         const bool group = selected.kind == LayerKind::Group;
@@ -282,6 +287,7 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
             (child && selected.depth >= MaxDepth) ||
             !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
         next = m_current;
+        if (original) return true;
         next.active = index + int(!child);
         Layer layer;
         layer.id = m_nextId;
@@ -337,7 +343,7 @@ bool DesktopRaster::flattenGroup(int index)
         std::fill_n(row, children.width, 0u);
         for (int x = 0; x < children.width; x += Raster::Side) {
             const int end = std::min(x + Raster::Side, children.width);
-            compositeStack<Raster::Side>(children, row + x, end - x, y, [&](int i, Pixel *target) {
+            compositeStack<Raster::Side>(children, row + x, end - x, y, x, nullptr, [&](int i, Pixel *target) {
                 compositeLayer(first + i, x, end, y, target);
             });
         }
@@ -374,12 +380,14 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     const auto &selected = m_current.layers[index];
     const int first = m_current.firstInBranch(index);
     const bool group = selected.kind == LayerKind::Group;
-    const bool above = action == NodeAction::AddPaintAbove || action == NodeAction::AddFillAbove;
+    const bool stamp = action == NodeAction::StampVisible || action == NodeAction::StampVisibleAbove;
+    const bool above = action == NodeAction::AddPaintAbove || action == NodeAction::AddFillAbove ||
+                       action == NodeAction::StampVisibleAbove;
     if (above && !group) return false;
-    const bool adding = above || action == NodeAction::AddFill || action == NodeAction::Clone;
+    const bool adding = above || stamp || action == NodeAction::AddFill || action == NodeAction::Clone;
     if (adding && !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
     const int parent = m_current.parentOf(index);
-    const bool sibling = above || action == NodeAction::Clone || (action == NodeAction::AddFill && !group);
+    const bool sibling = above || action == NodeAction::Clone || ((stamp || action == NodeAction::AddFill) && !group);
     if (!m_current.unlocked(sibling ? parent : index)) return false;
     auto next = m_current;
     auto &layers = next.layers;
@@ -397,12 +405,27 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     case NodeAction::AddFill:
     case NodeAction::AddFillAbove:
     case NodeAction::AddPaintAbove:
+    case NodeAction::StampVisible:
+    case NodeAction::StampVisibleAbove:
     case NodeAction::Clone: {
         Layer node;
         node.name = std::move(name);
         node.id = m_nextId;
         node.depth = selected.depth;
-        if (action == NodeAction::AddPaintAbove) {
+        if (stamp) {
+            if (!above && group && ++node.depth > MaxDepth) return false;
+            // Take one detached copy of the visible document. No selection, mirror, onion skin
+            // or temporary tool overlay belongs in the pixels of a new layer.
+            const Pixel *projection = render();
+            if (!projection) return false;
+            auto image = std::make_shared<Raster>(next.width, next.height);
+            for (int y = 0; y < next.height; ++y) image->putRow(y, projection + y * next.width);
+            node.image = std::move(image);
+            if (node.depth == selected.depth) {
+                const int base = selected.clipBase >= 0 ? selected.clipBase : index;
+                if (layers[base].clipEnd > index) node.alpha = LayerAlpha::Clip;
+            }
+        } else if (action == NodeAction::AddPaintAbove) {
             node.image = std::make_shared<Raster>(next.width, next.height);
         } else if (action == NodeAction::AddFill || action == NodeAction::AddFillAbove) {
             node.kind = LayerKind::Fill;

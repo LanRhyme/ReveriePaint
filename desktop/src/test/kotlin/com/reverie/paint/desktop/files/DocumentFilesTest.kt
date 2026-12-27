@@ -207,6 +207,29 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `ORA retains hue, channel and grain filters with the same projection`() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.fill(0, 0, 0xffff4040.toInt()))
+        val codes = listOf(
+            LayerAdjustment.Hsv.encode(listOf(-100, 18, 32, 50)),
+            LayerAdjustment.Hsl.encode(listOf(40, 76, 82, 53)),
+            LayerAdjustment.Noise.encode(listOf(21)),
+            LayerAdjustment.Luminosity.encode(),
+            LayerAdjustment.Lineart.encode(listOf(255, 1)),
+        )
+        for ((i, code) in codes.withIndex()) {
+            assertTrue(Core.editNode(i, NodeAction.AddAdjustment, code, "Filter #$i"))
+        }
+        val pixels = (0..1).map { Core.pick(it, 0) }
+        val ora = File(directory, "hud.ora")
+        DocumentFiles.save(ora)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(ora))
+        assertEquals(codes, Core.info().layers.drop(1).map { it.node.argument })
+        assertEquals(pixels, (0..1).map { Core.pick(it, 0) })
+    }
+
+    @Test
     fun `ORA restores editable adjustment parameters and refuses conflicting data or lossy exports`() {
         val filter = LayerAdjustment.Temperature.encode(listOf(10, -20))
         assertTrue(Core.newDocument(2, 2, 0))

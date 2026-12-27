@@ -254,7 +254,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
                     dismiss()
                     session.applyFilterLayer(preview.original, it)
                 },
-                dismiss = dismiss,
+                dismiss = dismiss, selectedFilter = dialog.selectedFilter,
             )
         }
         is Modal.Tone -> {

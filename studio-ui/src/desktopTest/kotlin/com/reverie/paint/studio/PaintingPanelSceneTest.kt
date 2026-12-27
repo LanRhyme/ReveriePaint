@@ -286,6 +286,72 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun filterMenuOpensTheCatalogAndSearchRespectsHostCapabilitiesAndFocus() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false,
+            )
+        }
+        val requests = mutableListOf<LayerAdjustment?>()
+        Panel(360, 460) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                CompositionLocalProvider(LocalLayerFilter provides { index, action, filter ->
+                    assertEquals(0, index)
+                    assertEquals(NodeAction.AddAdjustment, action)
+                    requests.add(filter)
+                }) { StudioLayers(state, {}, {}) }
+            }
+        }.use { panel ->
+            panel.click(Res.string.layer_more_types)
+            panel.settleBrushTab()
+            panel.click(Res.string.layer_type_filter)
+            panel.settleBrushTab()
+            assertTrue(requests.isEmpty())
+            panel.click(Res.string.filter_cat_adjust_color)
+            panel.click(Res.string.filter_name_hsv)
+            assertEquals(LayerAdjustment.Hsv, requests.single())
+            panel.click(Res.string.common_back)
+            panel.click(Res.string.common_search)
+            panel.type(runBlocking { getString(Res.string.filter_name_gradient_map) })
+            assertTrue(state.editingText)
+            panel.text(runBlocking { getString(Res.string.filter_search_empty) })
+            panel.type(runBlocking { getString(Res.string.filter_desc_noise) })
+            panel.settleBrushTab()
+            panel.click(Res.string.filter_name_noise)
+            assertEquals(LayerAdjustment.Noise, requests.last())
+            panel.click(Res.string.common_cancel)
+            assertFalse(state.editingText)
+            panel.click(Res.string.common_back)
+            panel.text("Ink")
+        }
+    }
+
+    @Test fun portraitFilterEditorOpensTheSharedControlDrawerAndDiscardsTheDraft() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false,
+            )
+        }
+        val previews = mutableListOf<LayerFilterPreview>()
+        var cancelled = false
+        Panel(340, 650) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioLayerFilterDialog(
+                    state, 0, NodeAction.AddAdjustment, null, previews::add,
+                    apply = { fail("Discard should leave the layer stack unchanged") },
+                    dismiss = { cancelled = true }, selectedFilter = LayerAdjustment.Luminosity,
+                )
+            }
+        }.use { panel ->
+            assertEquals(LayerAdjustment.Luminosity.encode(), previews.last().node.value)
+            panel.click(Res.string.filter_params)
+            panel.click(Res.string.filter_lum_opacity_default)
+            assertEquals(LayerAdjustment.Luminosity.encode(listOf(1)), previews.last().node.value)
+            panel.click(Res.string.common_discard)
+            assertTrue(cancelled)
+        }
+    }
+
     @Test fun adjustmentDialogPreviewsExistingValuesAndAppliesOnlyWhenRequested() {
         val orig = LayerAdjustment.Temperature.encode(listOf(-20, 31))
         val filter = LayerNode(LayerKind.Adjustment, argument = orig)
@@ -308,16 +374,15 @@ class PaintingPanelSceneTest {
         }.use { panel ->
             panel.settleBrushTab()
             assertEquals(orig, previews.last().node.value)
-            panel.click(Res.string.tones_original)
+            val hold = panel.text(runBlocking { getString(Res.string.filter_compare_diff) }).boundsInRoot.center
+            panel.pointer(PointerEventType.Press, hold)
             assertTrue(previews.last().original)
-            panel.click(Res.string.tones_reset)
+            panel.pointer(PointerEventType.Release, hold)
             assertFalse(previews.last().original)
+            panel.click(Res.string.reset)
             assertEquals(LayerAdjustment.Temperature.encode(), previews.last().node.value)
             assertTrue(applied.isEmpty())
-            panel.settleBrushTab()
-            val at = panel.text(runBlocking { getString(Res.string.tones_apply) }).boundsInRoot.center
-            panel.hover(at)
-            panel.click(at.x, at.y)
+            panel.click(Res.string.common_apply)
             assertEquals(previews.last().node, applied.single())
         }
     }
@@ -337,7 +402,7 @@ class PaintingPanelSceneTest {
         }
         val actions = mutableListOf<Pair<Int, NodeAction>>()
         Panel(380, 840) {
-            CompositionLocalProvider(LocalLayerFilter provides { index, action -> actions.add(index to action) }) {
+            CompositionLocalProvider(LocalLayerFilter provides { index, action, _ -> actions.add(index to action) }) {
                 StudioLayers(state, {}, {})
             }
         }.use { panel ->
