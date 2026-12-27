@@ -39,4 +39,11 @@
     <string name="shortcut_clipboard_unavailable">クリップボードにアクセスできません</string>
     <string name="shortcut_reset_row">デフォルトに戻す</string>
     <string name="shortcut_conflict_title">ショートカットの競合</string>
+    <string name="shortcut_hold_temporary">ツールキー長押しで一時切り替え</string>
+    <string name="shortcut_hold_temporary_desc">押している間のみそのツールに切り替え、離すと元のツールに戻ります</string>
+    <string name="shortcut_auto_repeat">キー長押しで連続実行</string>
+    <string name="shortcut_auto_repeat_desc">オフにすると、キーを長押ししても1回だけ実行されます</string>
+    <string name="shortcut_space_hint">初期設定では、スペースキーを押しながらドラッグするとキャンバスが移動します。</string>
+    <string name="shortcut_mod_tab">修飾キー</string>
+    <string name="shortcut_threshold">長押しの判定時間 · %1$d ミリ秒</string>
 </resources>

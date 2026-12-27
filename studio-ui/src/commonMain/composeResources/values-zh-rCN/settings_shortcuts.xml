@@ -39,4 +39,11 @@
     <string name="shortcut_clipboard_unavailable">无法访问剪贴板</string>
     <string name="shortcut_reset_row">恢复默认</string>
     <string name="shortcut_conflict_title">快捷键冲突</string>
+    <string name="shortcut_hold_temporary">长按工具键临时使用</string>
+    <string name="shortcut_hold_temporary_desc">按住期间切到该工具，松开回到原来的工具</string>
+    <string name="shortcut_auto_repeat">长按按键连续触发</string>
+    <string name="shortcut_auto_repeat_desc">关闭后按住按键只触发一次</string>
+    <string name="shortcut_space_hint">默认按住空格并拖动可平移画布。</string>
+    <string name="shortcut_mod_tab">修饰键</string>
+    <string name="shortcut_threshold">长按阈值 · %1$d 毫秒</string>
 </resources>

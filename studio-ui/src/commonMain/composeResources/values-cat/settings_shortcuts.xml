@@ -39,4 +39,11 @@
     <string name="shortcut_clipboard_unavailable">无法访问剪贴板喵</string>
     <string name="shortcut_reset_row">变回默认</string>
     <string name="shortcut_conflict_title">按键打架啦喵！</string>
+    <string name="shortcut_hold_temporary">按住工具键临时用一爪</string>
+    <string name="shortcut_hold_temporary_desc">爪爪按住的时候切过去，松爪自动切回之前的工具喵~</string>
+    <string name="shortcut_auto_repeat">长按按键连续触发</string>
+    <string name="shortcut_auto_repeat_desc">关掉的话，按住不放也只挠一次喵</string>
+    <string name="shortcut_space_hint">默认按住空格拖动就能挪动画布喵。</string>
+    <string name="shortcut_mod_tab">修饰键</string>
+    <string name="shortcut_threshold">长按阈值 · %1$d 毫秒</string>
 </resources>

@@ -94,7 +94,10 @@ internal class DesktopController(
         get() = activeModal
         set(value) {
             if (activeModal !== value) (activeModal as? Modal.Adjustment)?.preview?.close()
-            if (value != null) state.history.dismiss()
+            if (value != null) {
+                state.cancelShortcutInput()
+                state.history.dismiss()
+            }
             activeModal = value
         }
     var choosing by mutableStateOf(false)
@@ -123,7 +126,7 @@ internal class DesktopController(
 
     fun openBrushStudio() {
         if (!painting || state.busy || blocked || session.drawing || settingsOverCanvas) return
-        state.handHeld = false
+        state.cancelShortcutInput()
         state.history.dismiss()
         brushStudio = true
     }
@@ -212,6 +215,7 @@ internal class DesktopController(
             Command.Export -> save(export = true)
             Command.Home -> guard(autoSave = !state.promptSaveOnExit) { session.returnHome() }
             Command.Settings -> if (painting) {
+                state.cancelShortcutInput()
                 state.history.dismiss()
                 settingsOverCanvas = true
             } else tab = 2
@@ -340,7 +344,7 @@ internal class DesktopController(
         if (choosing) return
         // Run after Compose has dismissed the menu or save prompt that opened this dialog.
         choosing = true
-        state.handHeld = false
+        state.cancelShortcutInput()
         EventQueue.invokeLater {
             val file = try {
                 dialog()

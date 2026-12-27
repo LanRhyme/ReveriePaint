@@ -84,7 +84,7 @@ fun StudioCanvas(
     }
     LaunchedEffect(focused) {
         if (!focused) {
-            state.handHeld = false
+            state.keyboard.cancel()
             brushCursor.clear()
             input.cancel()
         }
@@ -189,6 +189,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     val point = change.position
                     if (!point.isFinite) {
                         if (gesture == Gesture.Draw) input.cancel()
+                        if (gesture != Gesture.None) state.keyboard.cancel()
                         gesture = Gesture.None
                         cursor.clear()
                         continue
@@ -196,6 +197,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     if (change.isConsumed || state.busy) {
                         cursor.clear()
                         if (gesture == Gesture.Draw) input.cancel()
+                        if (gesture != Gesture.None) state.keyboard.cancel()
                         gesture = Gesture.None
                         continue
                     }
@@ -221,6 +223,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             change.type == PointerType.Eraser -> StudioTool.Eraser
                             else -> state.tool
                         }
+                        state.keyboard.down(tool)
                         gesture = if (tool == StudioTool.Hand) Gesture.Pan else {
                             viewport.screenToDoc(point.x, point.y, doc)
                             input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density)
@@ -237,6 +240,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     }
                     if (change.changedToUp()) {
                         if (gesture == Gesture.Draw) input.up()
+                        state.keyboard.up()
                         gesture = Gesture.None
                     }
                     cursor.touching = gesture == Gesture.Draw
@@ -248,5 +252,6 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         } finally {
             cursor.clear()
             if (gesture == Gesture.Draw) input.cancel()
+            state.keyboard.cancel()
         }
     }

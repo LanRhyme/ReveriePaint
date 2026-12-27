@@ -39,4 +39,11 @@
     <string name="shortcut_clipboard_unavailable">無法存取剪貼簿</string>
     <string name="shortcut_reset_row">恢復預設</string>
     <string name="shortcut_conflict_title">快捷鍵衝突</string>
+    <string name="shortcut_hold_temporary">長按工具鍵臨時使用</string>
+    <string name="shortcut_hold_temporary_desc">按住期間切到該工具，鬆開回到原來的工具</string>
+    <string name="shortcut_auto_repeat">長按按鍵連續觸發</string>
+    <string name="shortcut_auto_repeat_desc">關閉後按住按鍵只觸發一次</string>
+    <string name="shortcut_space_hint">預設按住空格並拖曳即可平移畫布。</string>
+    <string name="shortcut_mod_tab">修飾鍵</string>
+    <string name="shortcut_threshold">長按閾值 · %1$d 毫秒</string>
 </resources>

@@ -3,6 +3,9 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.input.key.*
 
+/** A dialog may receive key-up instead of the canvas that handled key-down. */
+fun StudioState.cancelShortcutInput() = keyboard.cancel()
+
 /** Call only from the studio window. Text input, dialogs and active strokes own their keystrokes. */
 fun studioKey(
     state: StudioState,
@@ -15,6 +18,7 @@ fun studioKey(
         state.handHeld = false
         return true
     }
+    if (event.type == KeyEventType.KeyUp) return state.keyboard.release(event.key)
     if (state.editingText || event.type != KeyEventType.KeyDown || event.isAltPressed || event.isMetaPressed) {
         return false
     }
@@ -22,14 +26,15 @@ fun studioKey(
         state.handHeld = true
         return true
     }
-    if (event.key == Key.Escape && drawing) {
-        cancel()
+    if (event.key == Key.Escape && (drawing || state.keyboard.holding)) {
+        if (drawing) cancel()
+        state.keyboard.cancel()
         return true
     }
     if (drawing || state.busy) return false
     val key = event.studioChord() ?: return false
     val action = state.shortcuts.owner(key) ?: return false
-    state.activate(action, execute)
+    if (state.keyboard.accept(event.key, action)) state.activate(action, execute)
     return true
 }
 

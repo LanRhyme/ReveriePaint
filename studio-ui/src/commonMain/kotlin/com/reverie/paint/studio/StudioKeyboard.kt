@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.ui.input.key.Key
+import com.reverie.paint.model.ShortcutRepeat
+import com.reverie.paint.model.releaseTemporaryTool
+import kotlin.time.TimeSource
+
+/** Per-window input captures. Match releases by physical key even if a modifier was released first. */
+internal class StudioKeyboard(private val state: StudioState) {
+    private val clock = TimeSource.Monotonic.markNow()
+    private val now get() = clock.elapsedNow().inWholeMilliseconds
+    private var last: Key? = null
+    private var lastAction: StudioAction? = null
+    private var lastTime = 0L
+    private var hold: Hold? = null
+    private var contact = false
+    val holding get() = hold != null
+
+    private class Hold(val key: Key, val base: StudioTool, val tool: StudioTool, val start: Long) {
+        var used = false
+        var released = false
+    }
+
+    fun accept(key: Key, action: StudioAction, time: Long = now): Boolean {
+        if (key == last) {
+            if (action != lastAction) return false
+            val repeat = when (action) {
+                Command.Undo, Command.Redo -> ShortcutRepeat.SLOW
+                Command.ZoomIn, Command.ZoomOut, Command.PreviousFrame, Command.NextFrame,
+                InkAction.Larger, InkAction.Smaller -> ShortcutRepeat.FAST
+                else -> ShortcutRepeat.NONE
+            }
+            if (!state.shortcutBehavior.autoRepeat || repeat == ShortcutRepeat.NONE ||
+                time - lastTime < repeat.intervalMs
+            ) return false
+        } else if (action is StudioTool) {
+            if (contact) return false
+            hold = if (state.shortcutBehavior.holdTemporary && state.tool != action &&
+                action != StudioTool.Move && action != StudioTool.Liquify
+            ) Hold(key, state.tool, action, time) else null
+        }
+        last = key
+        lastAction = action
+        lastTime = time
+        return true
+    }
+
+    fun release(key: Key, time: Long = now): Boolean {
+        if (last == key) last = null
+        val current = hold ?: return false
+        if (current.key != key) return false
+        if (contact) current.released = true else finish(time)
+        return true
+    }
+
+    fun down(tool: StudioTool) {
+        contact = true
+        val current = hold ?: return
+        if (current.tool == tool) current.used = true
+    }
+
+    fun up() {
+        contact = false
+        if (hold?.released == true) finish(now)
+    }
+
+    /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
+    fun cancel() {
+        last = null
+        contact = false
+        state.handHeld = false
+        if (hold != null) finish(now, force = true)
+    }
+
+    private fun finish(time: Long, force: Boolean = false) {
+        val current = hold ?: return
+        hold = null
+        if (state.tool != current.tool) return
+        val elapsed = time - current.start
+        if (releaseTemporaryTool(elapsed, state.shortcutBehavior.threshold, current.used, force)) {
+            state.tool = current.base
+        }
+    }
+}

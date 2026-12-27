@@ -2,6 +2,7 @@
 package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.studio.ShortcutFilterBar
+import com.reverie.paint.studio.ShortcutGlobalOptions
 import com.reverie.paint.studio.ShortcutLookupDialog
 import com.reverie.paint.studio.ShortcutStatus
 import com.reverie.paint.ui.components.SliderReadout
@@ -24,7 +25,6 @@ import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoSegmentedBar
-import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -126,19 +126,21 @@ internal fun ShortcutModifierPage(vm: PaintViewModel) {
             if (overridden) Text(stringResource(R.string.shortcut_drag_conflict, key.key),
                 color = colors.error, fontSize = 11.sp)
         }
-        ShortcutGlobalOptions(vm.shortcutAutoRepeatEnabled, { vm.updateShortcutAutoRepeat(it) },
-            vm.shortcutHoldTemporaryTools, { vm.updateShortcutHoldTemporaryTools(it) })
-        if (vm.shortcutHoldTemporaryTools) {
-            SliderReadout(
-                stringResource(R.string.shortcut_threshold, input.threshold),
-                input.threshold.toFloat(), 120f..600f, "ms", 0,
-            ) {
+        val behavior = ShortcutBehavior(vm.shortcutAutoRepeatEnabled, vm.shortcutHoldTemporaryTools, input.threshold)
+        ShortcutGlobalOptions(
+            behavior,
+            onChange = { next ->
+                if (next.autoRepeat != behavior.autoRepeat) vm.updateShortcutAutoRepeat(next.autoRepeat)
+                if (next.holdTemporary != behavior.holdTemporary) vm.updateShortcutHoldTemporaryTools(next.holdTemporary)
+                if (next.threshold != behavior.threshold) input.threshold = next.threshold
+            },
+            onFinishThreshold = { vm.saveShortcutInput() },
+        ) { title ->
+            val range = ShortcutBehavior.holdRange
+            SliderReadout(title, input.threshold.toFloat(), range.first.toFloat()..range.last.toFloat(), "ms", 0) {
                 input.threshold = it.toInt()
                 vm.saveShortcutInput()
             }
-            RevoSlider(value = input.threshold.toFloat(), onValueChange = { input.threshold = it.toInt() },
-                modifier = Modifier.height(20.dp), valueRange = 120f..600f,
-                onValueChangeFinished = { vm.saveShortcutInput() })
         }
         RevoTextButton(onClick = {
             input.overrides = input.overrides.filterKeys { !it.startsWith("$scope:") }

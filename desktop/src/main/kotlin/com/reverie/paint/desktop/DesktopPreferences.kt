@@ -37,6 +37,7 @@ import com.reverie.paint.studio.OnionSettings
 import com.reverie.paint.studio.LiquifyOptions
 import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioColorTab
+import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.studio.StudioShortcuts
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
@@ -194,6 +195,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.stamps.select(read("stamp_id"))
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
+        val behavior = ShortcutBehavior()
+        state.shortcutBehavior = ShortcutBehavior(
+            autoRepeat = read("shortcut_auto_repeat")?.toBooleanStrictOrNull() ?: behavior.autoRepeat,
+            holdTemporary = read("shortcut_hold_temporary")?.toBooleanStrictOrNull() ?: behavior.holdTemporary,
+            threshold = read("shortcut_hold_ms")?.toIntOrNull()?.coerceIn(ShortcutBehavior.holdRange)
+                ?: behavior.threshold,
+        )
         state.palettes.restore(
             state.palettes.users, read("palette_id"),
             read("recent_colors").orEmpty().split(',').take(16),
@@ -342,6 +350,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             gallery.forEachIndexed { i, entry -> setProperty("gallery_$i", entry.path) }
             setProperty("tool", state.tool.name)
             setProperty("shortcuts", state.shortcuts.encode())
+            setProperty("shortcut_auto_repeat", state.shortcutBehavior.autoRepeat.toString())
+            setProperty("shortcut_hold_temporary", state.shortcutBehavior.holdTemporary.toString())
+            setProperty("shortcut_hold_ms", state.shortcutBehavior.threshold.toString())
             setProperty("recent_defaults", state.palettes.showDefaultRecent.toString())
             setProperty("recent_colors", state.palettes.recent.joinToString(","))
             setProperty("gradient_fade", state.fadeToTransparent.toString())

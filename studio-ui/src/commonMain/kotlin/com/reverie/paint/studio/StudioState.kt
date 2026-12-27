@@ -247,6 +247,8 @@ class StudioState {
     var accent by mutableStateOf(paletteColor(DEFAULT_ACCENT_HEX))
     val appearance = StudioAppearance()
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
+    var shortcutBehavior by mutableStateOf(com.reverie.paint.model.ShortcutBehavior())
+    internal val keyboard = StudioKeyboard(this)
     var resourcePacks by mutableStateOf<List<ResourcePack>>(emptyList())
     var gradient by mutableStateOf(StudioGradient())
     var editingGradient by mutableStateOf(false)

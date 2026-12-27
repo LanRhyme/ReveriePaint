@@ -28,7 +28,8 @@ internal class ShortcutInput {
 
 internal fun PaintViewModel.loadShortcutInput() {
     val settings = prefs()
-    shortcutInput.threshold = settings.getInt("shortcut_hold_ms", 280).coerceIn(120, 600)
+    shortcutInput.threshold = settings.getInt("shortcut_hold_ms", TEMPORARY_TOOL_HOLD_MS.toInt())
+        .coerceIn(ShortcutBehavior.holdRange)
     shortcutInput.overrides = buildMap {
         settings.getStringSet("shortcut_drag_actions", emptySet()).orEmpty().forEach { item ->
             val action = DragAction.entries.find { it.name == item.substringAfterLast(':') } ?: return@forEach

@@ -39,4 +39,11 @@
     <string name="shortcut_clipboard_unavailable">The clipboard is unavailable</string>
     <string name="shortcut_reset_row">Restore default</string>
     <string name="shortcut_conflict_title">Shortcut Conflict</string>
+    <string name="shortcut_hold_temporary">Hold tool key for temporary use</string>
+    <string name="shortcut_hold_temporary_desc">Switch to the tool while held, revert on release</string>
+    <string name="shortcut_auto_repeat">Repeat while key held</string>
+    <string name="shortcut_auto_repeat_desc">When off, holding a key triggers once</string>
+    <string name="shortcut_space_hint">By default, hold Space and drag to pan the canvas.</string>
+    <string name="shortcut_mod_tab">Modifiers</string>
+    <string name="shortcut_threshold">Hold delay · %1$d ms</string>
 </resources>

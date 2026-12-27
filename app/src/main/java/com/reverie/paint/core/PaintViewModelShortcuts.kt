@@ -24,6 +24,7 @@ import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.model.ShortcutRepeat
+import com.reverie.paint.model.releaseTemporaryTool
 import com.reverie.paint.model.applyShortcutPresetPreservingPlugins
 import com.reverie.paint.model.decodeShortcutBindings
 import com.reverie.paint.model.encodeShortcutBindings
@@ -554,7 +555,7 @@ internal fun PaintViewModel.endTemporaryToolHold(force: Boolean = false): Boolea
     val baseToolId = holdTemporaryBaseToolId
     val basePluginKey = holdTemporaryBasePluginToolKey
     val heldMs = android.os.SystemClock.uptimeMillis() - holdTemporaryStartMs
-    val restore = force || shortcutInput.usedTool || heldMs >= shortcutInput.threshold
+    val restore = releaseTemporaryTool(heldMs, shortcutInput.threshold, shortcutInput.usedTool, force)
     clearTemporaryToolHoldState()
     if (!restore || pendingToolIdAfterStroke != null) return true
     if (toolId != null && toolId.startsWith("tool:")) {

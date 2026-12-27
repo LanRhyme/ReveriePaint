@@ -1158,11 +1158,14 @@ class DesktopSessionTest {
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test
     fun historyBarRequiresRepeatedKeyCommandsAndCanBeDisabledWithoutDisablingUndo() {
-        val undo = KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)
+        fun tapUndo() = edit {
+            assertTrue(controller.key(KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)))
+            controller.key(KeyEvent(Key.Z, KeyEventType.KeyUp, isCtrlPressed = true))
+        }
         edit { repeat(4) { command(Command.AddLayer) } }
-        edit { assertTrue(controller.key(undo)) }
+        tapUndo()
         assertFalse(state.history.session.visible)
-        edit { assertTrue(controller.key(undo)) }
+        tapUndo()
         assertTrue(state.history.session.visible)
         edit {
             state.history.barEnabled = false

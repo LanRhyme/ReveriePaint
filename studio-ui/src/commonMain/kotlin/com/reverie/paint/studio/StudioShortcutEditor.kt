@@ -18,6 +18,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.shortcutKeysOverlap
 import com.reverie.paint.model.shortcutMatchesQuery
 import com.reverie.paint.studio.resources.*
@@ -29,7 +30,7 @@ private data class Target(val action: StudioAction, val slot: Int)
 @Composable
 fun ShortcutsDialog(state: StudioState, dismiss: () -> Unit) {
     RevoDialogSurface(dismiss, maxWidth = 570.dp) {
-        ShortcutEditor(state.shortcuts, dismiss) {
+        ShortcutEditor(state.shortcuts, dismiss, state.shortcutBehavior, { state.shortcutBehavior = it }) {
             state.shortcuts = it
             dismiss()
         }
@@ -38,8 +39,13 @@ fun ShortcutsDialog(state: StudioState, dismiss: () -> Unit) {
 
 @Composable
 internal fun ColumnScope.ShortcutEditor(
-    initial: StudioShortcuts, dismiss: () -> Unit, apply: (StudioShortcuts) -> Unit,
+    initial: StudioShortcuts,
+    dismiss: () -> Unit,
+    behavior: ShortcutBehavior = ShortcutBehavior(),
+    onBehavior: (ShortcutBehavior) -> Unit = {},
+    apply: (StudioShortcuts) -> Unit,
 ) {
+    var options by remember(behavior) { mutableStateOf(behavior) }
     var draft by remember(initial) { mutableStateOf(initial) }
     var undo by remember(initial) { mutableStateOf<StudioShortcuts?>(null) }
     var preview by remember { mutableStateOf<StudioShortcuts?>(null) }
@@ -52,7 +58,6 @@ internal fun ColumnScope.ShortcutEditor(
     var presets by remember { mutableStateOf(false) }
     var exchange by remember { mutableStateOf(false) }
     val colors = RevoTheme.colors
-    val list = rememberLazyListState()
 
     fun search(value: String, strict: Boolean = false) {
         query = value
@@ -80,13 +85,13 @@ internal fun ColumnScope.ShortcutEditor(
     Spacer(Modifier.height(6.dp))
     RevoSegmentedBar(
         listOf(
-            Res.string.shortcut_all_actions, Res.string.panel_tools, Res.string.keys_actions, Res.string.keys_gestures,
+            Res.string.shortcut_all_actions, Res.string.panel_tools, Res.string.keys_actions, Res.string.shortcut_mod_tab,
         ).map { stringResource(it) },
         section, { selected -> search(""); section = selected },
     )
     Spacer(Modifier.height(8.dp))
     if (section == 3) {
-        Gestures()
+        Gestures(options) { options = it }
     } else {
         val all = StudioShortcuts.actions
         val labels = all.map { stringResource(it.title) }
@@ -99,7 +104,7 @@ internal fun ColumnScope.ShortcutEditor(
                     else shortcutMatchesQuery(action.bindingId, labels[i], keys, query)
             }
         }
-        LaunchedEffect(query, section, exact, status) { list.scrollToItem(0) }
+        val list = key(query, section, exact, status) { rememberLazyListState() }
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp),
             state = list, verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -113,7 +118,9 @@ internal fun ColumnScope.ShortcutEditor(
                 ) {
                     Text(
                         stringResource(Res.string.shortcut_total_count, actions.size) + " · " +
-                            stringResource(Res.string.shortcut_custom_count, draft.changedFrom(StudioShortcuts.Default)),
+                            stringResource(
+                                Res.string.shortcut_custom_count, draft.changedFrom(StudioShortcuts.Default),
+                            ),
                         fontSize = 11.sp, color = colors.subText,
                     )
                 }
@@ -134,7 +141,7 @@ internal fun ColumnScope.ShortcutEditor(
         RevoTextButton({ preview = StudioShortcuts.Default }) { Text(stringResource(Res.string.keys_restore)) }
         Spacer(Modifier.weight(1f))
         RevoTextButton(dismiss) { Text(stringResource(Res.string.cancel)) }
-        RevoButton({ apply(draft) }) { Text(stringResource(Res.string.keys_apply)) }
+        RevoButton({ onBehavior(options); apply(draft) }) { Text(stringResource(Res.string.keys_apply)) }
     }
     if (lookup) {
         ShortcutLookupDialog({ lookup = false }, { key -> search(key, true); lookup = false }) { event ->
@@ -231,7 +238,7 @@ private fun RecordBinding(
 }
 
 @Composable
-private fun Gestures() {
+private fun ColumnScope.Gestures(behavior: ShortcutBehavior, onChange: (ShortcutBehavior) -> Unit) {
     val colors = RevoTheme.colors
     val drag = stringResource(Res.string.drag)
     val rows = listOf(
@@ -240,7 +247,11 @@ private fun Gestures() {
         Res.string.free_drag to "Shift + $drag",
         Res.string.use_scroll to stringResource(Res.string.wheel),
     )
-    Column(Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState())) {
+    Column(
+        Modifier.weight(1f, fill = false).heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ShortcutGlobalOptions(behavior, onChange)
         for ((label, shortcut) in rows) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(label), color = colors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))

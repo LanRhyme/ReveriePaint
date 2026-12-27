@@ -99,8 +99,6 @@ import com.reverie.paint.ui.theme.paintShape
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoSettingCard
-import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -464,36 +462,6 @@ private fun ShortcutChip(
                     .background(colors.error),
             )
         }
-    }
-}
-
-@Composable
-internal fun ShortcutGlobalOptions(
-    autoRepeat: Boolean,
-    onAutoRepeatChange: (Boolean) -> Unit,
-    holdTemporary: Boolean,
-    onHoldTemporaryChange: (Boolean) -> Unit,
-) {
-    val colors = RevoTheme.colors
-    RevoSettingCard {
-        RevoSettingSwitch(
-            title = stringResource(R.string.shortcut_hold_temporary),
-            summary = stringResource(R.string.shortcut_hold_temporary_desc),
-            checked = holdTemporary,
-            onCheckedChange = onHoldTemporaryChange,
-        )
-        RevoSettingSwitch(
-            title = stringResource(R.string.shortcut_auto_repeat),
-            summary = stringResource(R.string.shortcut_auto_repeat_desc),
-            checked = autoRepeat,
-            onCheckedChange = onAutoRepeatChange,
-        )
-        Text(
-            stringResource(R.string.shortcut_space_hint),
-            color = colors.subText,
-            fontSize = 10.sp,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-        )
     }
 }
 
