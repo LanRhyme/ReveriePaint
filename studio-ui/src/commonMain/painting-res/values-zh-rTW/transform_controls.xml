@@ -1,0 +1,8 @@
+<resources>
+    <string name="transform_move_up">上移</string>
+    <string name="transform_move_left">左移</string>
+    <string name="transform_move_right">右移</string>
+    <string name="transform_move_down">下移</string>
+    <string name="transform_rotate_180">旋轉 180°</string>
+    <string name="transform_nudge">微調</string>
+</resources>

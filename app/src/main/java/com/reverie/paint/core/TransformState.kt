@@ -297,19 +297,6 @@ internal fun tfHandles(tfState: TransformState): List<Offset> {
     return corners.map { tfTransform(tfState, it) }
 }
 
-internal fun distanceToSegment(p: Offset, a: Offset, b: Offset): Float {
-    val abx = b.x - a.x
-    val aby = b.y - a.y
-    val lenSq = abx * abx + aby * aby
-    if (lenSq <= 1e-6f) {
-        return kotlin.math.hypot(p.x - a.x, p.y - a.y)
-    }
-    val t = (((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq).coerceIn(0f, 1f)
-    val projX = a.x + t * abx
-    val projY = a.y + t * aby
-    return kotlin.math.hypot(p.x - projX, p.y - projY)
-}
-
 /**
  * Moving Least Squares (MLS) 2D Rigid Deformation.
  * Replicates the exact algorithm in Krita's KisWarpTransformWorker::rigidTransformMath in C++.

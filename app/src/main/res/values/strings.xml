@@ -1871,10 +1871,6 @@
     <string name="layer_stroke_rasterize_confirm">Bake stroke effect into normal pixels?</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_move_up">Up</string>
-    <string name="transform_move_left">Left</string>
-    <string name="transform_move_right">Right</string>
-    <string name="transform_move_down">Down</string>
     <string name="transform_mode_standard">Standard</string>
     <string name="transform_mode_free">Free</string>
     <string name="transform_mode_perspective">Perspective</string>
@@ -1894,9 +1890,7 @@
     <string name="transform_flip">Flip</string>
     <string name="transform_rotate_cw">90° CW</string>
     <string name="transform_rotate_ccw">90° CCW</string>
-    <string name="transform_rotate_180">180°</string>
     <string name="transform_rotate">Rotate</string>
-    <string name="transform_nudge">Nudge</string>
     <string name="transform_snap">Snap</string>
     <string name="crop_apply">Apply Crop</string>
     <string name="liquify_push">Push</string>

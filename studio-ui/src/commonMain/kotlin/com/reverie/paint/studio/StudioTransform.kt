@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.model.DrawingGuideConfig
+import com.reverie.paint.model.TransformGestureHistory
 import com.reverie.paint.model.TransformSnap
 import kotlin.math.*
 
@@ -65,6 +66,7 @@ internal class TransformFrame(
     private val value: StudioTransform,
     size: IntSize,
     private val dp: Float,
+    activeHandle: Int = -1,
 ) {
     private val margin = min(32f * dp, min(size.width, size.height) * .22f)
     val fit = min((size.width - 2 * margin) / width, (size.height - 2 * margin) / height)
@@ -79,23 +81,18 @@ internal class TransformFrame(
     private val x = u * (half.x * value.scaleX)
     private val y = v * (half.y * value.scaleY)
     val corners = listOf(center - x - y, center + x - y, center + x + y, center - x + y)
-    val top = center - v * abs(half.y * value.scaleY)
-    val knob = top - v * min(21f * dp, (margin - 8f * dp).coerceAtLeast(0f))
-    val showCorners = (corners[0] - center).getDistance() >= 15f * dp
-    val showKnob = margin >= 15f * dp && (knob - center).getDistance() >= 15f * dp
+    // The compact dialog leaves 32 dp around the document. Keep a 12 dp margin for the knob itself.
+    val controls = PaintingTransformFrame(
+        corners, dp, size.width.toFloat(), size.height.toFloat(), activeHandle, knobDistance = 20f * dp,
+    )
+    val knob get() = controls.rotationCenter
 
-    // Source corners stay in this order even when the image is mirrored.
-    enum class Handle { TopLeft, TopRight, BottomRight, BottomLeft, Move, Rotate }
+    // Ordinals match PaintingTransformFrame. Rotations keep their attachment slot until release.
+    enum class Handle { TopLeft, TopRight, BottomRight, BottomLeft, Top, Right, Bottom, Left, Move, Rotate }
 
     fun hit(at: Offset): Handle {
-        val radius = 11f * dp
-        if (showKnob && (at - knob).getDistance() <= radius) return Handle.Rotate
-        if (showCorners) {
-            val corner = corners.indices.minBy { (corners[it] - at).getDistanceSquared() }
-            if ((corners[corner] - at).getDistance() <= radius) return Handle.entries[corner]
-        }
-        // Empty preview space stays draggable, even after moving the source out of view.
-        return Handle.Move
+        val id = controls.hit(at)
+        return if (id in PaintingTransformFrame.rotationHandles) Handle.Rotate else Handle.entries[id]
     }
 
     fun drag(
@@ -107,7 +104,7 @@ internal class TransformFrame(
             Handle.Move -> {
                 val d = delta / fit
                 val result = if (!snap) null else TransformSnap.snapTranslation(
-                    value.tx, value.ty, d.x, d.y, pivot.x, pivot.y, width, height, 6f * dp / fit, grid,
+                    value.tx, value.ty, d.x, d.y, pivot.x, pivot.y, width, height, 10f * dp / fit, grid,
                 )
                 value.copy(
                     tx = (result?.tx ?: (value.tx + d.x)).coerceIn(-32768f, 32768f),
@@ -122,29 +119,21 @@ internal class TransformFrame(
                 val raw = wrappedRotation(value.rotation + turn)
                 value.copy(rotation = if (snap) TransformSnap.snapRotationDeg(raw) else raw)
             }
-            else -> scale(handle, delta, locked)
+            else -> scale(handle, start, at, locked)
         }
     }
 
-    private fun scale(handle: Handle, delta: Offset, locked: Boolean): StudioTransform {
+    private fun scale(handle: Handle, start: Offset, at: Offset, locked: Boolean): StudioTransform {
         fun bounded(next: Float, previous: Float): Float {
             val sign = if (next == 0f) previous.sign else next.sign
             return sign * abs(next).coerceIn(.01f, 16f)
         }
-        val index = handle.ordinal
-        if (locked) {
-            val radius = corners[index] - center
-            val factor = 1f + delta.dot(radius) / radius.getDistanceSquared()
-            return value.copy(
-                scaleX = bounded(value.scaleX * factor, value.scaleX),
-                scaleY = bounded(value.scaleY * factor, value.scaleY),
-            )
-        }
-        val sx = if (index == 0 || index == 3) -1 else 1
-        val sy = if (index < 2) -1 else 1
+        val factors = transformScaleFactors(
+            (start - center) / fit, (at - center) / fit, value.rotation, handle.ordinal, locked,
+        )
         return value.copy(
-            scaleX = bounded(value.scaleX + sx * delta.dot(u) / half.x, value.scaleX),
-            scaleY = bounded(value.scaleY + sy * delta.dot(v) / half.y, value.scaleY),
+            scaleX = bounded(value.scaleX * factors.x, value.scaleX),
+            scaleY = bounded(value.scaleY * factors.y, value.scaleY),
         )
     }
 
@@ -163,6 +152,49 @@ internal class TransformDraft {
         private set
     var snap by mutableStateOf(false)
     val valid get() = text.all { (field, raw) -> parse(field, raw) != null }
+
+    private data class Snapshot(val transform: StudioTransform, val locked: Boolean)
+    private val history = TransformGestureHistory<Snapshot>()
+    private var gesture: Snapshot? by mutableStateOf(null)
+    private var hasHistory by mutableStateOf(false)
+    val canUndo get() = hasHistory && gesture == null
+
+    fun beginGesture() {
+        if (gesture == null) gesture = Snapshot(value, locked)
+    }
+
+    fun endGesture(cancelled: Boolean = false) {
+        val before = gesture ?: return
+        gesture = null
+        if (cancelled) {
+            restore(before)
+        } else if (before.transform != value || before.locked != locked) {
+            // Android edges stretch one axis, even in standard mode. Reflect this in the linked inputs.
+            if (abs(value.scaleX) != abs(value.scaleY)) locked = false
+            history.push(before)
+            hasHistory = true
+        }
+    }
+
+    private fun restore(snapshot: Snapshot) {
+        text.clear()
+        value = snapshot.transform
+        locked = snapshot.locked
+    }
+
+    fun undo() {
+        if (!canUndo) return
+        restore(history.pop() ?: return)
+        hasHistory = history.canUndo
+    }
+
+    fun nudge(dx: Float, dy: Float) {
+        if (!valid) return
+        update(value.copy(
+            tx = (value.tx + dx).coerceIn(-32768f, 32768f),
+            ty = (value.ty + dy).coerceIn(-32768f, 32768f),
+        ))
+    }
 
     private fun parse(field: TransformField, raw: String): Float? {
         val input = raw.trim().replace(',', '.')
@@ -196,7 +228,7 @@ internal class TransformDraft {
         text[field] = raw
         val n = parse(field, raw) ?: return
         val t = value
-        value = when (field) {
+        val next = when (field) {
             TransformField.X -> t.copy(tx = n)
             TransformField.Y -> t.copy(ty = n)
             TransformField.Rotation -> t.copy(rotation = n)
@@ -209,9 +241,19 @@ internal class TransformDraft {
                 t.copy(scaleX = t.scaleX.sign * abs(n), scaleY = n)
             }
         }
+        recordChange(next)
+        value = next
+    }
+
+    private fun recordChange(next: StudioTransform) {
+        if (gesture == null && value != next) {
+            history.push(Snapshot(value, locked))
+            hasHistory = true
+        }
     }
 
     fun update(next: StudioTransform) {
+        recordChange(next)
         if (next.tx != value.tx) text.remove(TransformField.X)
         if (next.ty != value.ty) text.remove(TransformField.Y)
         if (next.scaleX != value.scaleX) text.remove(TransformField.ScaleX)
@@ -221,14 +263,16 @@ internal class TransformDraft {
     }
 
     fun constrain(enabled: Boolean) {
-        locked = enabled
         if (enabled) update(value.copy(scaleY = value.scaleY.sign * abs(value.scaleX)))
+        locked = enabled
     }
 
     fun reset() {
         text.clear()
         value = StudioTransform()
         locked = true
-        snap = false
+        gesture = null
+        hasHistory = false
+        history.clear()
     }
 }

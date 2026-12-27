@@ -12,11 +12,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -594,63 +591,4 @@ internal fun DrawScope.drawTransformHandles(
                         }
                     }
                 }
-}
-
-/** Screen-space controls keep the same size and hit position at every zoom level. */
-internal fun DrawScope.drawTransformControls(
-    frame: TransformFrame,
-    active: Int,
-    frameContrast: TransformFrameContrast?,
-) {
-    val accent = Morandi.accent
-    val shadow = Color(0x55181B22)
-    val light = Color(0xDCE8ECF2)
-    val thin = 1.dp.toPx()
-    val thick = 2.dp.toPx()
-    val corners = frame.corners
-    frameContrast?.drawQuad(this, corners, active)
-
-    val pivot = minOf(4.5.dp.toPx(), frame.cornerRadius)
-    for (i in 0..1) {
-        val axis = if (i == 0) Offset(pivot, 0f) else Offset(0f, pivot)
-        drawLine(shadow, frame.center - axis, frame.center + axis, thick)
-        drawLine(accent, frame.center - axis, frame.center + axis, thin)
-    }
-
-    val radius = frame.cornerRadius
-    for (i in 0..3) {
-        val h = corners[i]
-        drawCircle(if (active == i) accent else Color(0x55C8CFD8), radius, h)
-        drawCircle(shadow, radius, h, style = Stroke(thick))
-        drawCircle(light, radius, h, style = Stroke(thin))
-        if (radius < 5.dp.toPx()) continue
-        val diagonal = frame.center - h
-        val arrow = diagonal * (radius * 0.68f / diagonal.getDistance())
-        val cross = Offset(-arrow.y, arrow.x) * 0.4f
-        drawLine(shadow, h - arrow, h + arrow, thick)
-        drawLine(light, h - arrow, h + arrow, thin)
-        for (sign in -1..1 step 2) {
-            val tip = h + arrow * sign.toFloat()
-            val base = h + arrow * (0.6f * sign)
-            drawLine(light, tip, base + cross, thin)
-            drawLine(light, tip, base - cross, thin)
-        }
-    }
-
-    val knob = frame.rotationCenter
-    val r = 11.dp.toPx()
-    drawLine(shadow, frame.rotationAnchor, knob, thick)
-    drawLine(light, frame.rotationAnchor, knob, thin)
-    drawCircle(shadow, r + thin, knob)
-    drawCircle(if (active == frame.rotationHandle) accent else light, r, knob)
-    val ink = if (active == frame.rotationHandle) light else Morandi.accent
-    val arc = r * 0.52f
-    drawArc(
-        ink, 0f, 270f, false, knob - Offset(arc, arc), Size(arc * 2, arc * 2),
-        style = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round),
-    )
-    val tip = knob + Offset(0f, -arc)
-    val wing = arc * 0.47f
-    drawLine(ink, tip, tip + Offset(-wing, -wing), thick, StrokeCap.Round)
-    drawLine(ink, tip, tip + Offset(-wing, wing), thick, StrokeCap.Round)
 }

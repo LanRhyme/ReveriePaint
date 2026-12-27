@@ -16,11 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -37,6 +34,7 @@ import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -71,6 +69,10 @@ fun StudioTransformDialog(
                 stringResource(Res.string.transform_title), Modifier.weight(1f).padding(start = 4.dp),
                 fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = colors.text,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            PaintingRailIcon(
+                painterResource(Res.drawable.ic_undo), stringResource(Res.string.undo), draft::undo,
+                enabled = draft.canUndo,
             )
             ActionIcon(Icons.Rounded.Restore, stringResource(Res.string.transform_reset), onClick = draft::reset)
             Spacer(Modifier.width(4.dp))
@@ -116,6 +118,7 @@ fun StudioTransformDialog(
 @Composable
 private fun TransformControls(document: StudioDocument, draft: TransformDraft, grid: Boolean) {
     val colors = RevoTheme.colors
+    var showNudge by remember(draft) { mutableStateOf(false) }
     val selection = document.selection != null
     val target = if (selection) Res.string.transform_selection else Res.string.transform_layer
     val source = document.transformSource
@@ -135,9 +138,16 @@ private fun TransformControls(document: StudioDocument, draft: TransformDraft, g
             stringResource(target, source.width, source.height), fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold, color = colors.text,
         )
-        Row(horizontalArrangement = space) {
+        Row(horizontalArrangement = space, verticalAlignment = Alignment.CenterVertically) {
             Input(TransformField.X, Res.string.transform_x)
             Input(TransformField.Y, Res.string.transform_y)
+            PaintingTransformNudgeToggle(showNudge, compact = true) { showNudge = !showNudge }
+        }
+        if (showNudge) {
+            PaintingTransformNudge(
+                onPressStart = draft::beginGesture, onNudge = draft::nudge,
+                onPressEnd = { draft.endGesture() }, modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
         Row(horizontalArrangement = space) {
             Input(TransformField.ScaleX, Res.string.transform_scale_x)
@@ -161,6 +171,13 @@ private fun TransformControls(document: StudioDocument, draft: TransformDraft, g
             }
             ActionIcon(Icons.Rounded.Rotate90DegreesCw, stringResource(Res.string.transform_cw)) {
                 draft.update(value.copy(rotation = wrappedRotation(value.rotation + 90f)))
+            }
+            val halfTurn = stringResource(Res.string.transform_rotate_180)
+            RevoTooltip(halfTurn, placement = RevoTooltipPlacement.Above) {
+                PaintingRailIcon(
+                    painterResource(Res.drawable.ic_refresh), halfTurn,
+                    { draft.update(value.copy(rotation = wrappedRotation(value.rotation + 180f))) },
+                )
             }
         }
         TransformToggle(if (grid) Res.string.transform_grid else Res.string.transform_snap, draft.snap) {
@@ -209,6 +226,7 @@ internal fun TransformPreview(
     val label = stringResource(Res.string.transform_preview)
     val colors = RevoTheme.colors
     val checker = rememberChecker()
+    var active by remember(draft) { mutableIntStateOf(-1) }
     Box(
         modifier.clip(RevoTheme.current.smoothCardShape).background(colors.panelHi)
             .semantics { contentDescription = label }
@@ -228,6 +246,10 @@ internal fun TransformPreview(
                         val frame = TransformFrame(width, height, source, initial, area, density)
                         val handle = frame.hit(start)
                         down.consume()
+                        active = if (handle == TransformFrame.Handle.Rotate) {
+                            frame.controls.rotationHandle
+                        } else handle.ordinal
+                        draft.beginGesture()
                         var last = initial
                         var released = false
                         try {
@@ -236,7 +258,8 @@ internal fun TransformPreview(
                                 val p = next.changes.firstOrNull { it.id == down.id } ?: break
                                 if (p.isConsumed || !p.position.isFinite || area != size || last != draft.value) break
                                 p.consume()
-                                last = frame.drag(handle, start, p.position, draft.locked, draft.snap, grid)
+                                val snap = draft.snap || next.keyboardModifiers.isShiftPressed
+                                last = frame.drag(handle, start, p.position, draft.locked, snap, grid)
                                 draft.update(last)
                                 if (!p.pressed) {
                                     released = true
@@ -244,7 +267,8 @@ internal fun TransformPreview(
                                 }
                             }
                         } finally {
-                            if (!released && last == draft.value) draft.update(initial)
+                            active = -1
+                            draft.endGesture(cancelled = !released && last == draft.value)
                         }
                     }
                 }
@@ -254,7 +278,7 @@ internal fun TransformPreview(
         if (width <= 0 || height <= 0) return@Box
         Canvas(Modifier.matchParentSize()) {
             if (size.minDimension <= 0f) return@Canvas
-            val frame = TransformFrame(width, height, source, draft.value, size.toIntSize(), density)
+            val frame = TransformFrame(width, height, source, draft.value, size.toIntSize(), density, active)
             val rect = frame.canvas
             drawRect(checker, rect.topLeft, rect.size)
             if (preview != null && preview.width > 0 && preview.height > 0) {
@@ -266,33 +290,17 @@ internal fun TransformPreview(
                     drawImage(preview, filterQuality = quality)
                 }
             }
-            drawFrame(frame, colors.accent)
+            // Android can invert its display lists. The composited desktop preview needs a two-tone outline.
+            val points = frame.corners
+            for (i in points.indices) {
+                val a = points[i]
+                val b = points[(i + 1) % 4]
+                val selected = active == i + 4
+                drawLine(Color.Black.copy(.7f), a, b, if (selected) 4.dp.toPx() else 3.dp.toPx())
+                drawLine(Color.White, a, b, if (selected) 2.dp.toPx() else 1.3.dp.toPx())
+            }
+            drawPaintingTransformControls(frame.controls, active, colors.accent)
         }
         if (preview == null) RevoCircularProgressIndicator(modifier = Modifier.size(24.dp))
-    }
-}
-
-private fun DrawScope.drawFrame(frame: TransformFrame, accent: Color) {
-    val shadow = Color.Black.copy(.7f)
-    fun line(a: Offset, b: Offset) {
-        drawLine(shadow, a, b, 3.dp.toPx())
-        drawLine(Color.White, a, b, 1.3.dp.toPx())
-    }
-    val points = frame.corners
-    for (i in points.indices) line(points[i], points[(i + 1) % 4])
-    if (frame.showCorners) {
-        val radius = 4.dp.toPx()
-        val side = Size(radius * 2, radius * 2)
-        for (p in points) {
-            val start = p - Offset(radius, radius)
-            drawRect(accent, start, side)
-            drawRect(Color.White, start, side, style = Stroke(1.5.dp.toPx()))
-        }
-    }
-    if (frame.showKnob) {
-        line(frame.top, frame.knob)
-        drawCircle(shadow, 7.dp.toPx(), frame.knob)
-        drawCircle(Color.White, 6.dp.toPx(), frame.knob)
-        drawCircle(accent, 4.dp.toPx(), frame.knob)
     }
 }

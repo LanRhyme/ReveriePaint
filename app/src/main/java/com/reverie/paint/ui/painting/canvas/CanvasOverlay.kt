@@ -34,7 +34,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
+import com.reverie.paint.studio.PaintingTransformFrame
 import com.reverie.paint.studio.drawColorLoupe
+import com.reverie.paint.studio.drawPaintingTransformControls
 import com.reverie.paint.studio.rememberLoupeLabel
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -363,8 +365,9 @@ internal fun CanvasOverlay(
                     zoom.value, fitScale, rotationDeg, bmpW, bmpH, vm.docWidth, vm.docHeight, flipX, flipY,
                 )
             }
-            val frame = TransformFrame(corners, this.density, size.width, size.height, tfState.handle)
-            drawTransformControls(frame, tfState.handle, frameContrast)
+            val frame = PaintingTransformFrame(corners, this.density, size.width, size.height, tfState.handle)
+            frameContrast?.drawQuad(this, corners, tfState.handle)
+            drawPaintingTransformControls(frame, tfState.handle, Morandi.accent)
         }
 
         if (pickerAnimProgress > 0.001f) {

@@ -12,8 +12,6 @@ enum class TransformMode {
     PUPPET,      // 操控变形: 轮廓三角网格 + ARAP 人偶图钉
 }
 
-private const val GESTURE_UNDO_LIMIT = 50
-
 /**
  * 单次变形手势抬笔前的参数快照。
  *
@@ -36,16 +34,4 @@ internal class TransformGestureSnapshot<P>(
     val puppetPins = puppetPins.toList()
 }
 
-/** 仅保存当前变换会话的手势。P 为不可变坐标，模型层不依赖 UI 的坐标类型。 */
-internal class TransformHistory<P> {
-    private val entries = ArrayDeque<TransformGestureSnapshot<P>>()
-
-    fun push(snapshot: TransformGestureSnapshot<P>) {
-        if (entries.size >= GESTURE_UNDO_LIMIT) entries.removeFirst()
-        entries.addLast(snapshot)
-    }
-
-    fun pop(): TransformGestureSnapshot<P>? = entries.removeLastOrNull()
-
-    fun clear() = entries.clear()
-}
+internal typealias TransformHistory<P> = TransformGestureHistory<TransformGestureSnapshot<P>>

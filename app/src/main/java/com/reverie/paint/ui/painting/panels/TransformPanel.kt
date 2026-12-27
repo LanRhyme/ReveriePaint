@@ -4,65 +4,30 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.LayerNodeType
-import com.reverie.paint.model.NudgeAcceleration
 import com.reverie.paint.model.PuppetWarpGeometry
-import com.reverie.paint.ui.theme.Morandi
-import dev.chrisbanes.haze.HazeState
 import com.reverie.paint.model.TransformMode
-import com.reverie.paint.core.TransformState
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import top.reverienook.revo.ui.liquidHighlight
-import top.reverienook.revo.ui.liquidLean
-import top.reverienook.revo.ui.pressScale
+import com.reverie.paint.studio.PaintingTransformNudge
+import com.reverie.paint.studio.PaintingTransformNudgeToggle
+import dev.chrisbanes.haze.HazeState
 
 /**
  * Professional Transform Tool Panel matching Krita & Huashijie Pro.
@@ -84,66 +49,15 @@ fun TransformPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Floating D-Pad for Pixel-Perfect Micro Adjustments (No background, No center dot)
         AnimatedVisibility(visible = showDpad) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                // UP (Chevron points up: rotate 270)
-                TransformNudgeButton(
-                    iconRes = R.drawable.ic_chevron,
-                    label = stringResource(R.string.transform_move_up),
-                    rotation = 270f,
-                    onPressStart = { tfState.beginNudgeGesture() },
-                    onNudgeStep = { step ->
-                        tfState.nudgeBy(0f, -step)
-                        if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
-                    },
-                    onPressEnd = { tfState.endNudgeGesture() },
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // LEFT (Chevron points left: rotate 180)
-                    TransformNudgeButton(
-                        iconRes = R.drawable.ic_chevron,
-                        label = stringResource(R.string.transform_move_left),
-                        rotation = 180f,
-                        onPressStart = { tfState.beginNudgeGesture() },
-                        onNudgeStep = { step ->
-                            tfState.nudgeBy(-step, 0f)
-                            if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
-                        },
-                        onPressEnd = { tfState.endNudgeGesture() },
-                    )
-                    // RIGHT (Chevron points right: rotate 0)
-                    TransformNudgeButton(
-                        iconRes = R.drawable.ic_chevron,
-                        label = stringResource(R.string.transform_move_right),
-                        rotation = 0f,
-                        onPressStart = { tfState.beginNudgeGesture() },
-                        onNudgeStep = { step ->
-                            tfState.nudgeBy(step, 0f)
-                            if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
-                        },
-                        onPressEnd = { tfState.endNudgeGesture() },
-                    )
-                }
-                // DOWN (Chevron points down: rotate 90)
-                TransformNudgeButton(
-                    iconRes = R.drawable.ic_chevron,
-                    label = stringResource(R.string.transform_move_down),
-                    rotation = 90f,
-                    onPressStart = { tfState.beginNudgeGesture() },
-                    onNudgeStep = { step ->
-                        tfState.nudgeBy(0f, step)
-                        if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
-                    },
-                    onPressEnd = { tfState.endNudgeGesture() },
-                )
-            }
+            PaintingTransformNudge(
+                onPressStart = tfState::beginNudgeGesture,
+                onNudge = { dx, dy ->
+                    tfState.nudgeBy(dx, dy)
+                    if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
+                },
+                onPressEnd = tfState::endNudgeGesture,
+            )
         }
 
         // Main Bottom Floating Panel
@@ -335,12 +249,7 @@ fun TransformPanel(
                 )
 
                 // 4. 微调手柄开关
-                ToolActionButton(
-                    iconRes = R.drawable.ic_move,
-                    label = stringResource(R.string.transform_nudge),
-                    active = showDpad,
-                    onClick = { showDpad = !showDpad },
-                )
+                PaintingTransformNudgeToggle(showDpad) { showDpad = !showDpad }
 
                 // 5. 磁力 / 网格吸附开关
                 ToolActionButton(
@@ -379,76 +288,5 @@ fun TransformPanel(
                 )
             }
         }
-    }
-}
-
-
-
-@Composable
-private fun TransformNudgeButton(
-    iconRes: Int,
-    label: String,
-    size: androidx.compose.ui.unit.Dp = 34.dp,
-    rotation: Float = 0f,
-    onPressStart: () -> Unit = {},
-    onNudgeStep: (Float) -> Unit,
-    onPressEnd: () -> Unit = {},
-) {
-    val iconSource = remember { MutableInteractionSource() }
-    val scope = rememberCoroutineScope()
-    val currentOnPressStart by rememberUpdatedState(onPressStart)
-    val currentOnNudgeStep by rememberUpdatedState(onNudgeStep)
-    val currentOnPressEnd by rememberUpdatedState(onPressEnd)
-
-    DisposableEffect(Unit) {
-        onDispose { currentOnPressEnd() }
-    }
-
-    Box(
-        modifier = Modifier
-            .size(size)
-            .pressScale(iconSource, pressedScale = 0.86f)
-            .liquidLean(iconSource, maxOffset = 3.dp)
-            .clip(CircleShape)
-            .background(Morandi.panelHi)
-            .liquidHighlight(iconSource, Color.Unspecified, radius = 20.dp)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val downTimeMs = SystemClock.uptimeMillis()
-                    val press = PressInteraction.Press(down.position)
-                    iconSource.tryEmit(press)
-                    currentOnPressStart()
-                    currentOnNudgeStep(1f)
-                    val repeatJob = scope.launch {
-                        delay(NudgeAcceleration.INITIAL_REPEAT_DELAY_MS)
-                        while (true) {
-                            val heldMs = SystemClock.uptimeMillis() - downTimeMs
-                            currentOnNudgeStep(NudgeAcceleration.stepPxForHoldMs(heldMs))
-                            delay(NudgeAcceleration.REPEAT_INTERVAL_MS)
-                        }
-                    }
-                    val up = try {
-                        waitForUpOrCancellation()
-                    } finally {
-                        repeatJob.cancel()
-                        currentOnPressEnd()
-                    }
-                    iconSource.tryEmit(
-                        if (up != null) PressInteraction.Release(press)
-                        else PressInteraction.Cancel(press),
-                    )
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(id = iconRes),
-            contentDescription = label,
-            tint = Color.White,
-            modifier = Modifier
-                .size(18.dp)
-                .rotate(rotation),
-        )
     }
 }

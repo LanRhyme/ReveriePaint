@@ -1234,10 +1234,6 @@
     <string name="layer_stroke_rasterize_confirm">現在のレイヤーの境界線効果を通常のピクセルに焼き込みますか？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_move_up">上へ</string>
-    <string name="transform_move_left">左</string>
-    <string name="transform_move_right">右</string>
-    <string name="transform_move_down">下へ</string>
     <string name="transform_mode_standard">標準</string>
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">パースグリッド</string>
@@ -1247,9 +1243,7 @@
     <string name="transform_flip">反転</string>
     <string name="transform_rotate_cw">時計回りに 90°</string>
     <string name="transform_rotate_ccw">反時計回りに 90°</string>
-    <string name="transform_rotate_180">180°</string>
     <string name="transform_rotate">回転</string>
-    <string name="transform_nudge">微調整</string>
     <string name="crop_apply">切り抜きを適用</string>
     <string name="liquify_push">押し出し</string>
     <string name="liquify_bloat">膨張</string>

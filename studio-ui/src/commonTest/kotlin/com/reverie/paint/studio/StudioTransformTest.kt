@@ -89,7 +89,7 @@ class StudioTransformTest {
 
     @Test fun shortWindowsLeaveRoomToGrabTheRotationHandle() {
         val frame = TransformFrame(400, 300, doc.transformSource, StudioTransform(), IntSize(354, 126), 1.5f)
-        assertTrue(frame.showKnob)
+        assertTrue(frame.knob.x in 0f..354f && frame.knob.y in 0f..126f)
         assertTrue(frame.knob.y > 7 * 1.5f)
         assertEquals(Handle.Rotate, frame.hit(frame.knob))
     }
@@ -135,5 +135,88 @@ class StudioTransformTest {
         assertTrue(draft.valid)
         assertEquals(StudioTransform(), draft.value)
         assertEquals("0", draft.display(X))
+    }
+
+    @Test fun allFourEdgesStretchOnlyTheirAxisEvenWhenRotatedOrMirrored() {
+        for (angle in listOf(0f, 37f, 90f, -121f)) {
+            val frame = frame(StudioTransform(scaleX = -1.5f, rotation = angle))
+            for (i in 0..3) {
+                val midpoint = (frame.corners[i] + frame.corners[(i + 1) % 4]) / 2f
+                val handle = frame.hit(midpoint)
+                assertEquals(Handle.entries[4 + i], handle)
+                val end = frame.center + (midpoint - frame.center) * 1.25f
+                val result = frame.drag(handle, midpoint, end, true, false, null)
+                assertEquals(if (i % 2 == 0) -1.5f else -1.875f, result.scaleX, .001f)
+                assertEquals(if (i % 2 == 0) 1.25f else 1f, result.scaleY, .001f)
+                assertEquals(angle, result.rotation)
+            }
+        }
+    }
+
+    @Test fun standardCornerFollowsTheLargerRelativeChangeAndFreeCornerUsesBoth() {
+        val frame = frame()
+        val start = frame.corners[2]
+        val end = start + Offset(20f, -16f)
+        assertEquals(
+            StudioTransform(scaleX = .6f, scaleY = .6f),
+            frame.drag(Handle.BottomRight, start, end, true, false, null),
+        )
+        assertEquals(
+            StudioTransform(scaleX = 1.2f, scaleY = .6f),
+            frame.drag(Handle.BottomRight, start, end, false, false, null),
+        )
+    }
+
+    @Test fun rotationMovesToAVisibleEdgeAndKeepsThatSlotDuringTheGesture() {
+        val clipped = frame(StudioTransform(ty = -36f))
+        val slot = clipped.controls.rotationHandle
+        assertTrue(clipped.knob.y > clipped.center.y)
+        assertEquals(Handle.Rotate, clipped.hit(clipped.knob))
+        val locked = TransformFrame(400, 300, source, StudioTransform(), IntSize(864, 664), 1f, slot)
+        assertEquals(slot, locked.controls.rotationHandle)
+        assertTrue(locked.knob.y > locked.center.y)
+        assertTrue(frame().knob.y < frame().center.y)
+    }
+
+    @Test fun nudgeHoldAndCancelledDragDoNotCreateIntermediateUndoSteps() {
+        val draft = TransformDraft()
+        draft.snap = true
+        draft.beginGesture()
+        repeat(4) { draft.nudge(0f, -1f) }
+        draft.nudge(0f, -10f)
+        draft.endGesture()
+        assertEquals(-14f, draft.value.ty)
+        draft.beginGesture()
+        draft.update(draft.value.copy(scaleX = 4f, tx = 123f))
+        draft.endGesture(cancelled = true)
+        assertEquals(StudioTransform(ty = -14f), draft.value)
+        assertTrue(draft.locked)
+        draft.undo()
+        assertEquals(StudioTransform(), draft.value)
+        assertFalse(draft.canUndo)
+        draft.beginGesture()
+        draft.endGesture()
+        assertFalse(draft.canUndo)
+        draft.edit(X, "32768")
+        draft.beginGesture()
+        draft.nudge(1f, 0f)
+        draft.endGesture()
+        assertEquals(32768f, draft.value.tx)
+        draft.undo()
+        assertEquals(StudioTransform(), draft.value)
+        draft.reset()
+        assertTrue(draft.snap)
+    }
+
+    @Test fun previewHistoryIsBoundedAndResetDropsIt() {
+        val draft = TransformDraft()
+        repeat(55) { draft.nudge(1f, 0f) }
+        repeat(50) { draft.undo() }
+        assertFalse(draft.canUndo)
+        assertEquals(5f, draft.value.tx)
+        draft.update(draft.value.copy(rotation = 180f))
+        draft.reset()
+        assertFalse(draft.canUndo)
+        assertEquals(StudioTransform(), draft.value)
     }
 }

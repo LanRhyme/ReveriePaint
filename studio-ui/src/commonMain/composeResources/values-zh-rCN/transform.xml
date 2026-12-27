@@ -5,7 +5,7 @@
     <string name="transform_layer">图层 · %1$d × %2$d 像素</string>
     <string name="transform_selection">选区 · %1$d × %2$d 像素</string>
     <string name="transform_preview">变换预览</string>
-    <string name="transform_hint">拖动预览可平移，拖动角点可缩放，拖动圆点可旋转</string>
+    <string name="transform_hint">拖动预览可平移，拖动角点可缩放，拖动边框可单轴拉伸，拖动旋转手柄可旋转。按住 Shift 可临时吸附</string>
     <string name="transform_x">平移 X (px)</string>
     <string name="transform_y">平移 Y (px)</string>
     <string name="transform_scale_x">缩放 X (%)</string>

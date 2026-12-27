@@ -1843,10 +1843,6 @@
     <string name="layer_stroke_rasterize_confirm">确定将当前图层的描边效果固化为普通像素吗？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_move_up">上移</string>
-    <string name="transform_move_left">左移</string>
-    <string name="transform_move_right">右移</string>
-    <string name="transform_move_down">下移</string>
     <string name="transform_mode_standard">标准</string>
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">透视</string>
@@ -1866,9 +1862,7 @@
     <string name="transform_flip">翻转</string>
     <string name="transform_rotate_cw">顺时针 90°</string>
     <string name="transform_rotate_ccw">逆时针 90°</string>
-    <string name="transform_rotate_180">旋转 180°</string>
     <string name="transform_rotate">旋转</string>
-    <string name="transform_nudge">微调</string>
     <string name="transform_snap">吸附</string>
     <string name="crop_apply">应用裁剪</string>
     <string name="liquify_push">推拉</string>

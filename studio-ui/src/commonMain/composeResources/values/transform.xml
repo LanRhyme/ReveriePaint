@@ -5,7 +5,7 @@
     <string name="transform_layer">Layer · %1$d × %2$d px</string>
     <string name="transform_selection">Selection · %1$d × %2$d px</string>
     <string name="transform_preview">Transform preview</string>
-    <string name="transform_hint">Drag to move, corners to scale, circle to rotate.</string>
+    <string name="transform_hint">Drag to move, corners to scale, edges to stretch one axis, or the round handle to rotate. Hold Shift to snap.</string>
     <string name="transform_x">Move X (px)</string>
     <string name="transform_y">Move Y (px)</string>
     <string name="transform_scale_x">Scale X (%)</string>

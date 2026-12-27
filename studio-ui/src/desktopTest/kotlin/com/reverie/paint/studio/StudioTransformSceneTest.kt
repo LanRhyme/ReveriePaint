@@ -114,10 +114,11 @@ class StudioTransformSceneTest {
             render(56)
         }
 
-        fun pointer(event: PointerEventType, local: Offset) {
+        fun pointer(event: PointerEventType, local: Offset, shift: Boolean = false) {
             scene.sendPointerEvent(
                 event, area.topLeft + local, type = PointerType.Mouse, timeMillis = time,
                 buttons = PointerButtons(isPrimaryPressed = event != Release),
+                keyboardModifiers = PointerKeyboardModifiers(isShiftPressed = shift),
                 button = if (event == Move) null else PointerButton.Primary,
             )
             render()
@@ -237,6 +238,7 @@ class StudioTransformSceneTest {
             ui.render()
             ui.pointer(Release, frame.center + Offset(60f, 0f))
             assertEquals(StudioTransform(), draft.value)
+            assertFalse(draft.canUndo)
         }
     }
 
@@ -252,6 +254,48 @@ class StudioTransformSceneTest {
                 ui.click(Res.string.transform_apply)
                 assertTrue(ui.applied!!.nearest)
             }
+        }
+    }
+
+    @Test fun edgeStretchAndShiftSnapAreIndependentPreviewUndoSteps() {
+        Editor().use { ui ->
+            val frame = ui.frame
+            val right = (frame.corners[1] + frame.corners[2]) * .5f
+            val end = frame.center + (right - frame.center) * .5f
+            ui.pointer(Press, right)
+            ui.pointer(Move, (right + end) * .5f)
+            ui.pointer(Release, end)
+            val stretched = ui.last
+            assertEquals(.5f, stretched.scaleX, .001f)
+            assertEquals(1f, stretched.scaleY)
+            ui.pointer(Press, frame.center)
+            ui.pointer(Release, frame.center + Offset(35f, 2f) * frame.fit, shift = true)
+            assertEquals(35f, ui.last.tx, .001f)
+            assertEquals(0f, ui.last.ty, .001f)
+            ui.click(Res.string.undo)
+            assertEquals(stretched, ui.last)
+            ui.click(Res.string.undo)
+            assertEquals(StudioTransform(), ui.last)
+            ui.pointer(Press, frame.center)
+            ui.pointer(Release, frame.center + Offset(35f, 2f) * frame.fit)
+            assertEquals(2f, ui.last.ty, .001f)
+            assertNull(ui.applied)
+        }
+    }
+
+    @Test fun nudgeAndHalfTurnReachApplyWithoutCommittingIntermediateSteps() {
+        Editor().use { ui ->
+            ui.click(Res.string.transform_nudge)
+            ui.click(Res.string.transform_move_left)
+            ui.click(Res.string.transform_move_up)
+            assertEquals(StudioTransform(-1f, -1f), ui.last)
+            ui.click(Res.string.undo)
+            assertEquals(StudioTransform(tx = -1f), ui.last)
+            ui.click(Res.string.transform_nudge)
+            ui.click(Res.string.transform_rotate_180)
+            assertNull(ui.applied)
+            ui.click(Res.string.transform_apply)
+            assertEquals(StudioTransform(tx = -1f, rotation = 180f), ui.applied)
         }
     }
 }

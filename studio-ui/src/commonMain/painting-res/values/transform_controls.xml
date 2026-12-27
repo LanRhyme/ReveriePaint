@@ -1,0 +1,8 @@
+<resources>
+    <string name="transform_move_up">Up</string>
+    <string name="transform_move_left">Left</string>
+    <string name="transform_move_right">Right</string>
+    <string name="transform_move_down">Down</string>
+    <string name="transform_rotate_180">180°</string>
+    <string name="transform_nudge">Nudge</string>
+</resources>
