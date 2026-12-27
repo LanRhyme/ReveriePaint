@@ -30,7 +30,11 @@ class DisplayTile(
     val bitmap: ImageBitmap,
     val origin: IntOffset,
     val bounds: Rect,
-)
+) {
+    internal var linearPaint: Paint? = null
+}
+
+internal expect fun DisplayTile.linearSamplingPaint(): Paint?
 
 // Smooth clips at internal edges leave translucent seams. Use the platform's hard clip.
 internal expect fun androidx.compose.ui.graphics.Canvas.clipDisplayTile(bounds: Rect)
@@ -164,13 +168,25 @@ fun StudioCanvas(
 }
 
 fun DrawScope.drawDisplayTiles(frame: List<DisplayTile>, sampling: FilterQuality) {
+    val linear = sampling == FilterQuality.Low && frame.size > 1
+    var right = 0f
+    var bottom = 0f
+    if (linear) for (i in frame.indices) {
+        val bounds = frame[i].bounds
+        right = maxOf(right, bounds.right)
+        bottom = maxOf(bottom, bounds.bottom)
+    }
     for (i in frame.indices) {
         val tile = frame[i]
         val canvas = drawContext.canvas
         canvas.save()
         try {
             canvas.clipDisplayTile(tile.bounds)
-            drawImage(tile.bitmap, dstOffset = tile.origin, filterQuality = sampling)
+            val paint = if (linear) tile.linearSamplingPaint() else null
+            // The one-pixel sampling border can shrink below half a screen pixel. Anti-alias only the
+            // document perimeter. The hard clip assigns each interior pixel to exactly one tile.
+            if (paint != null) canvas.drawRect(0f, 0f, right, bottom, paint)
+            else drawImage(tile.bitmap, dstOffset = tile.origin, filterQuality = sampling)
         } finally {
             canvas.restore()
         }

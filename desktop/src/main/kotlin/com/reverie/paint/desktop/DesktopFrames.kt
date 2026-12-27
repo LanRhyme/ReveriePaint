@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.reverie.paint.studio.DisplayTile
 import com.reverie.paint.studio.drawDisplayTiles
+import com.reverie.paint.studio.releaseSamplingPaint
 import java.util.BitSet
 
 /**
@@ -38,6 +39,7 @@ internal class DesktopFrames {
         for (index in current.indices) {
             val previous = current[index]
             if (next.getOrNull(index) === previous) continue
+            previous.releaseSamplingPaint()
             if (retained[index]) retained.clear(index) else previous.bitmap.asSkiaBitmap().close()
         }
         current = next

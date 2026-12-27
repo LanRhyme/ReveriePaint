@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import com.reverie.paint.studio.DisplayTile
+import com.reverie.paint.studio.drawDisplayTiles
+import com.reverie.paint.studio.releaseSamplingPaint
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.PictureRecorder
@@ -61,8 +63,21 @@ class DesktopFramesTest {
         frames.present(listOf(tile(0, red), tile(8, blue)))
         val snapshot = frames.snapshot()
         val replacement = tile(0, blue)
-        frames.present(listOf(replacement))
-        frames.present(emptyList())
+        Bitmap().use { result ->
+            assertTrue(result.allocN32Pixels(16, 8))
+            Canvas(result).use { canvas ->
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas.asComposeCanvas(), Size(16f, 8f)) {
+                    frames.draw(this, FilterQuality.Low)
+                    frames.present(listOf(replacement))
+                    frames.present(emptyList())
+                    result.erase(0)
+                    drawDisplayTiles(snapshot, FilterQuality.Low)
+                    assertEquals(red, result.getColor(1, 1))
+                    assertEquals(blue, result.getColor(14, 1))
+                }
+            }
+        }
+        snapshot.forEach { it.releaseSamplingPaint() }
         assertTrue(replacement.bitmap.asSkiaBitmap().isClosed)
         assertEquals(red, snapshot[0].bitmap.asSkiaBitmap().getColor(0, 0))
         assertEquals(blue, snapshot[1].bitmap.asSkiaBitmap().getColor(0, 0))
