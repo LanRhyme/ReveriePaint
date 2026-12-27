@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.model.backup.BackupCategory
+import com.reverie.paint.model.backup.BackupCategory.PALETTES
+import com.reverie.paint.model.backup.BackupCategory.SETTINGS_LAYOUT
+import com.reverie.paint.model.backup.BackupCategory.SHORTCUTS_STYLUS
+import com.reverie.paint.model.backup.SettingsBackup
+import com.reverie.paint.desktop.files.FileError
+import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.desktop.files.fail
+import com.reverie.paint.model.*
+import com.reverie.paint.model.workspace.WorkspaceCodec
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.StudioPalette
+import com.reverie.paint.studio.StudioPalettes
+import com.reverie.paint.studio.StudioShortcuts
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.create.CanvasPresetItem
+import com.reverie.paint.studio.home.CanvasDisplay
+import com.reverie.paint.studio.home.PressureCurveSettings
+import com.reverie.paint.studio.home.SettingsBackupActions
+import com.reverie.paint.studio.home.SettingsBackupPreview
+import com.reverie.paint.studio.home.autoSaveMinutes
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.backup_restore_failed_toast
+import org.json.JSONArray
+import org.json.JSONObject
+
+private fun Color.hex() = "#" + (toArgb() and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
+
+private fun String.rgb(): Color {
+    require(matches(Regex("#[0-9a-fA-F]{6}")))
+    return Color(removePrefix("#").toInt(16) or 0xff000000.toInt())
+}
+
+/** Only portable preferences. Never include local paths, gallery history, author contacts or secrets. */
+internal fun StudioState.captureSettingsBackup(presets: List<CanvasPresetItem>): SettingsBackup {
+    val canvas = appearance.canvasDisplay
+    val settings = mapOf(
+        "themeMode" to if (appearance.followSystem) "SYSTEM" else if (dark) "DARK" else "LIGHT",
+        "themeStyle" to appearance.palette,
+        "themeContrast" to appearance.contrast,
+        "accentColor" to accent.hex(),
+        "custom_accent" to appearance.customAccent,
+        "canvasBgColor" to (appearance.canvasBackground?.hex() ?: "DEFAULT"),
+        "app_ui_scale" to appearance.uiScale,
+        "app_font_scale" to appearance.fontScale,
+        "uiAnimationSpeed" to appearance.speed.id,
+        "fit_canvas_to_edges" to canvas.fitToEdges,
+        "canvas_grid_enabled" to canvas.grid,
+        "canvas_grid_opacity" to canvas.opacity,
+        "canvas_grid_size_dp" to canvas.sizeDp,
+        "workspace_layout_mode" to style.mode.name,
+        "studio_workspace_layout" to WorkspaceCodec.encode(workspace.forDesktop()),
+        "leftHandMode" to style.leftHand,
+        "studio_home_visible" to (homeEntry != 2),
+        "home_default_tab" to homeEntry.coerceAtMost(1),
+        "autoSaveEnabled" to autoSaveEnabled,
+        "autoSaveIntervalMinutes" to autoSaveIntervalMinutes,
+        "autoSaveMaxSnapshots" to autoSaveMaxSnapshots,
+        "autoSaveToastEnabled" to autoSaveToastEnabled,
+    )
+    val input = mapOf(
+        "shortcut_bindings" to shortcuts.encode(),
+        "speedSimulatedPressureEnabled" to speedPressure,
+        "speedPressureInfluence" to speedPressureInfluence,
+        "pressureSmoothing" to pressureSmoothing,
+        "pressureCurvePreset" to pressureCurve.preset,
+        "pressureControlPoints" to JSONArray(pressureCurve.points.map { point ->
+            JSONObject().put("x", point.x.toDouble()).put("y", point.y.toDouble())
+        }).toString(),
+    )
+    val colors = JSONArray(palettes.users.map { item ->
+        JSONObject().put("id", item.id).put("name", item.name).put("colors", JSONArray(item.colors))
+    })
+    val sizes = JSONArray(presets.map { item ->
+        JSONObject().put("id", item.id).put("name", item.name).put("width", item.width)
+            .put("height", item.height).put("ppi", item.defaultPpi).put("desc", item.description)
+    })
+    return SettingsBackup(settings, input, colors.toString(), palettes.recent.joinToString(","), sizes.toString())
+}
+
+private typealias ApplySetting = (StudioState, DesktopPreferences) -> Unit
+
+/** Stage the entire restore before showing the category picker. Applying a choice must not re-read the file. */
+internal class PreparedSettingsBackup(backup: SettingsBackup) {
+    private val changes = linkedMapOf<BackupCategory, ApplySetting>()
+    val categories: Set<BackupCategory> get() = changes.keys
+
+    init {
+        prepareAppearance(backup)
+        prepareInput(backup.shortcuts)
+        preparePalettes(backup)
+        require(categories.isNotEmpty())
+    }
+
+    fun apply(selected: Set<BackupCategory>, state: StudioState, prefs: DesktopPreferences) {
+        require(selected.isNotEmpty() && categories.containsAll(selected))
+        Snapshot.withMutableSnapshot {
+            for (category in selected) changes.getValue(category)(state, prefs)
+        }
+    }
+
+    private fun prepareAppearance(backup: SettingsBackup) {
+        val values = backup.settings
+        val mode = values["themeMode"] as? String
+        val palette = values["themeStyle"] as? String
+        val contrast = values["themeContrast"] as? String
+        val accent = (values["accentColor"] as? String)?.rgb()
+        val background = values["canvasBgColor"] as? String
+        val canvas = background?.takeUnless { it == "DEFAULT" }?.rgb()
+        val layout = (values["workspace_layout_mode"] as? String)?.let { WorkspaceMode.valueOf(it) }
+        val workspace = (values["studio_workspace_layout"] as? String)?.let {
+            requireNotNull(WorkspaceCodec.decode(it)).forDesktop()
+        }
+        val sizes = backup.presets?.let { decodeCanvasPresets(it) }.orEmpty()
+        val supported = setOf(
+            "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
+            "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
+            "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
+            "leftHandMode", "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
+            "autoSaveMaxSnapshots", "autoSaveToastEnabled",
+        )
+        if (values.keys.none { it in supported } && sizes.isEmpty()) return
+        val styles = setOf(
+            ThemeStyle.MORANDI_TINTED, ThemeStyle.NEUTRAL_STUDIO, ThemeStyle.WARM_EARTHY, ThemeStyle.VIBRANT_GLOW,
+        )
+        changes[SETTINGS_LAYOUT] = { state, prefs ->
+            val options = state.appearance
+            if (mode in setOf("DARK", "LIGHT", "SYSTEM")) {
+                options.followSystem = mode == "SYSTEM"
+                if (!options.followSystem) state.dark = mode == "DARK"
+            }
+            if (palette != null && palette in styles) options.palette = palette
+            if (contrast != null && contrast in setOf("STANDARD", "HIGH", "SOFT")) options.contrast = contrast
+            if (accent != null) state.accent = accent
+            if (background != null) options.canvasBackground = canvas
+            (values["custom_accent"] as? Boolean)?.let { options.customAccent = it }
+            (values["app_ui_scale"] as? Float)?.let { options.uiScale = AppScaleConfig.sanitizeUiScale(it) }
+            (values["app_font_scale"] as? Float)?.let { options.fontScale = AppScaleConfig.sanitizeFontScale(it) }
+            (values["uiAnimationSpeed"] as? String)?.let { options.speed = UiAnimationSpeed.fromId(it) }
+            val display = options.canvasDisplay
+            options.canvasDisplay = display.copy(
+                grid = values["canvas_grid_enabled"] as? Boolean ?: display.grid,
+                fitToEdges = values["fit_canvas_to_edges"] as? Boolean ?: display.fitToEdges,
+                opacity = (values["canvas_grid_opacity"] as? Float)?.coerceIn(CanvasDisplay.opacityRange)
+                    ?: display.opacity,
+                sizeDp = (values["canvas_grid_size_dp"] as? Int)?.coerceIn(CanvasDisplay.cellRange) ?: display.sizeDp,
+            )
+            if (workspace != null) state.workspace = workspace
+            state.applyStyle(state.style.copy(
+                mode = layout ?: state.style.mode,
+                leftHand = values["leftHandMode"] as? Boolean ?: state.style.leftHand,
+            ))
+            val tab = (values["home_default_tab"] as? Int)?.takeIf { it in 0..1 }
+            if (values["studio_home_visible"] == false) state.homeEntry = 2
+            else if (tab != null) state.homeEntry = tab
+            (values["autoSaveEnabled"] as? Boolean)?.let { state.autoSaveEnabled = it }
+            (values["autoSaveToastEnabled"] as? Boolean)?.let { state.autoSaveToastEnabled = it }
+            (values["autoSaveIntervalMinutes"] as? Int)?.takeIf { it in autoSaveMinutes }
+                ?.let { state.autoSaveIntervalMinutes = it }
+            (values["autoSaveMaxSnapshots"] as? Int)?.takeIf { it in SnapshotLimits.choices }
+                ?.let { state.autoSaveMaxSnapshots = it }
+            val merged = (prefs.canvasPresets + sizes).distinctBy { it.id }.distinctBy {
+                listOf(it.name, it.width, it.height, it.defaultPpi)
+            }
+            require(merged.size <= MAX_CANVAS_PRESETS)
+            prefs.canvasPresets = merged
+        }
+    }
+
+    private fun prepareInput(values: Map<String, Any>) {
+        val raw = values["shortcut_bindings"] as? String
+        val mappings = raw?.let { source ->
+            require(source.length <= 32768)
+            val decoded = StudioShortcuts.decode(source)
+            // Ignore a scheme with only mobile actions rather than resetting the desktop controls.
+            decoded.takeIf { source.isBlank() || it.encode().isNotBlank() }
+        }
+        val pressure = (values["pressureCurvePreset"] as? Int)?.let { preset ->
+            require(preset in 0..PressureCurveMath.CUSTOM)
+            val curve = PressureCurveSettings()
+            if (preset == PressureCurveMath.CUSTOM) {
+                val array = SettingsBackup.array(values.getValue("pressureControlPoints") as String)
+                require(array.length() in 2..6)
+                curve.edit(List(array.length()) { index ->
+                    val point = array.getJSONObject(index)
+                    Offset(point.getDouble("x").toFloat(), point.getDouble("y").toFloat())
+                })
+                require(curve.preset == preset)
+            } else curve.select(preset)
+            curve.encode()
+        }
+        val smoothing = values["pressureSmoothing"] as? Float
+        val speed = values["speedSimulatedPressureEnabled"] as? Boolean
+        val influence = values["speedPressureInfluence"] as? Float
+        if (mappings == null && pressure == null && smoothing == null && speed == null && influence == null) return
+        changes[SHORTCUTS_STYLUS] = { state, _ ->
+            if (mappings != null) state.shortcuts = mappings
+            if (pressure != null) state.pressureCurve.restore(pressure)
+            if (smoothing != null) state.pressureSmoothing = smoothing.coerceIn(0f, 1f)
+            if (speed != null) state.speedPressure = speed
+            if (influence != null) state.speedPressureInfluence = influence.coerceIn(.05f, 1f)
+        }
+    }
+
+    private fun preparePalettes(backup: SettingsBackup) {
+        val entries = SettingsBackup.array(backup.palettes ?: return)
+        require(entries.length() <= StudioPalettes.MAX_PALETTES)
+        val users = List(entries.length()) { index ->
+            val item = entries.getJSONObject(index)
+            val colors = item.getJSONArray("colors")
+            require(colors.length() <= StudioPalettes.MAX_COLORS)
+            StudioPalette(item.getString("id"), item.getString("name"), List(colors.length()) { colors.getString(it) })
+        }
+        val checked = StudioPalettes()
+        checked.restore(users, null, backup.recent.orEmpty().split(','))
+        require(checked.users.size == users.size)
+        changes[PALETTES] = { state, _ ->
+            val palettes = state.palettes
+            // Desktop IDs are local counters. Different machines may both have a distinct palette_1.
+            val merged = StudioPalettes()
+            merged.restore((palettes.users + checked.users).distinctBy { it.id }, null, emptyList())
+            for (item in checked.users) {
+                if (merged.users.none { it.name == item.name && it.colors == item.colors }) {
+                    require(merged.create(item.name, item.colors))
+                }
+            }
+            palettes.restore(merged.users, palettes.selectedId, checked.recent + palettes.recent)
+        }
+    }
+
+    private fun decodeCanvasPresets(text: String): List<CanvasPresetItem> {
+        val entries = SettingsBackup.array(text)
+        require(entries.length() <= MAX_CANVAS_PRESETS)
+        return (0 until entries.length()).mapNotNull { i ->
+            val item = entries.getJSONObject(i)
+            if (item.optBoolean("infinite_canvas", false)) return@mapNotNull null
+            requireNotNull(customCanvasPreset(
+                item.optString("id"), item.getString("name"), item.getInt("width"), item.getInt("height"),
+                item.optInt("ppi", 300), item.optString("desc"),
+            ))
+        }
+    }
+}
+
+internal fun DesktopController.backupActions() = SettingsBackupActions(
+    export = { title, selected, done ->
+        val data = state.captureSettingsBackup(prefs.canvasPresets)
+        assetFile(title, listOf("revpbak"), save = true, transfer = { file ->
+            atomicWrite(file) { data.write(it, selected) }
+        }) { done() }
+    },
+    inspect = { title, ready ->
+        assetFile(title, listOf("revpbak"), save = false, transfer = { file ->
+            try {
+                PreparedSettingsBackup(SettingsBackup.read(file))
+            } catch (e: Exception) {
+                fail(FileError.DAMAGED, e)
+            }
+        }, unsupported = Res.string.backup_restore_failed_toast) { plan ->
+            ready(SettingsBackupPreview(plan.categories) { selected ->
+                try {
+                    plan.apply(selected, state, prefs)
+                    true
+                } catch (_: IllegalArgumentException) {
+                    false
+                }
+            })
+        }
+    },
+)

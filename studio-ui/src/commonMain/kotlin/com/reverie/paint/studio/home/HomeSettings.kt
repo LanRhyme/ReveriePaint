@@ -34,10 +34,17 @@ fun HomeSettings(
     registerBack: (((() -> Unit)?) -> Unit)? = null,
     initialPage: SettingsSubPage = MAIN,
     statistics: (@Composable () -> Unit)? = null,
+    backups: SettingsBackupActions? = null,
+    environment: SettingsEnvironment? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
-        val pages = if (statistics != null) availablePages + STATISTICS else availablePages
+        val pages = buildSet {
+            addAll(availablePages)
+            if (statistics != null) add(STATISTICS)
+            if (backups != null) add(SYNC)
+            if (environment != null) add(PRIVACY)
+        }
         var current by remember {
             val start = initialPage.takeIf { it in pages }
             mutableStateOf(start ?: if (wide || state.reopenGeneralSettings) GENERAL else MAIN)
@@ -48,8 +55,18 @@ fun HomeSettings(
         val scope = rememberCoroutineScope()
         val smallScreen = maxWidth < 600.dp
         val page = if (wide && current == MAIN) GENERAL else current
+        var developer by remember { mutableStateOf(false) }
+        val developerItems = setOf(
+            stringResource(Res.string.settings_diagnostics_export),
+            stringResource(Res.string.settings_env_device),
+            stringResource(Res.string.settings_env_engine),
+        )
         SettingsShell(
-            page = page, onNavigate = { current = it }, selection = selection,
+            page = page, selection = selection,
+            onNavigate = {
+                developer = it == PRIVACY && selection.pending?.title in developerItems
+                current = it
+            },
             twoPane = wide, onExit = onExit, showExit = showExit,
             summaryFor = {
                 when (it) {
@@ -58,16 +75,27 @@ fun HomeSettings(
                     else -> desktopPage(it).second
                 }
             },
-            searchRows = { desktopSearchRows(state, onRecovery != null, statistics != null) },
+            searchRows = { desktopSearchRows(state, onRecovery != null, pages) },
             pages = pages,
             hostBackHandler = { back ->
-                val currentBack by rememberUpdatedState(back)
+                val handler: () -> Unit = if (developer) ({ developer = false }) else back
+                val currentBack by rememberUpdatedState(handler)
                 DisposableEffect(registerBack) {
                     registerBack?.invoke { currentBack() }
                     onDispose { registerBack?.invoke(null) }
                 }
             },
         ) { target, back, goBack ->
+            if (target == PRIVACY && environment != null && developer) {
+                SettingsDetailPage(
+                    title = stringResource(Res.string.settings_developer_options),
+                    subtitle = stringResource(Res.string.privacy_developer_summary),
+                    showBackButton = true, compact = false, onBack = { developer = false },
+                ) {
+                    DeveloperPreferences(environment, stringResource(Res.string.privacy_diagnostics_summary))
+                }
+                return@SettingsShell
+            }
             val (title, summary) = desktopPage(target)
             SettingsDetailPage(stringResource(title), stringResource(summary), back, false, goBack) {
                 when (target) {
@@ -75,22 +103,36 @@ fun HomeSettings(
                     THEME -> AppearancePreferences(state, selection)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
                     STYLUS -> InputPreferences(state)
+                    PRIVACY -> {
+                        val image = state.reference.image
+                        val bytes = if (image == null) 0L else image.width.toLong() * image.height * 4
+                        ReferenceCachePreferences(
+                            size = if (bytes == 0L) "0 B" else "${(bytes + 1023) / 1024} KiB",
+                            clearing = false, enabled = image != null && !state.reference.loading,
+                            confirmation = stringResource(Res.string.privacy_reference_confirm),
+                            clear = { state.reference.install("", null) },
+                        )
+                        DeveloperNavigation(stringResource(Res.string.privacy_developer_summary)) { developer = true }
+                    }
                     AUTHOR -> AuthorSettingsContent(
                         state.authorProfiles, { state.authorProfiles = it },
                         notify = { scope.launch { messages.showSnackbar(it, durationMillis = 1800) } },
                     )
                     STATISTICS -> statistics?.invoke()
+                    SYNC -> if (backups != null) {
+                        PortableBackupPreferences(backups) { scope.launch { messages.showSnackbar(it) } }
+                    }
                     ABOUT -> {
+                        val hasKrita = state.kritaAvailable || environment?.bundledKrita == true
                         SettingsAbout(
                             subtitle = stringResource(
-                                if (state.kritaAvailable) Res.string.settings_about_sub
+                                if (hasKrita) Res.string.settings_about_sub
                                 else Res.string.settings_license_summary,
                             ),
                         )
-                        SettingsSection(stringResource(Res.string.settings_group_app_info))
-                        RevoSettingInfoCard(
-                            title = stringResource(Res.string.settings_about),
-                            text = stringResource(Res.string.about_oss_self),
+                        AppSystemPreferences(
+                            platform = if (hasKrita) SettingsPlatform.KritaDesktop else SettingsPlatform.Desktop,
+                            diagnostics = environment?.diagnostics,
                         )
                     }
                     else -> Unit // The host only publishes availablePages in its directory and search index.
@@ -107,14 +149,16 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
     LAYOUT -> Res.string.settings_layout to Res.string.settings_layout_summary
     STYLUS -> Res.string.settings_stylus to Res.string.settings_input_summary
     AUTHOR -> Res.string.author_settings_title to Res.string.author_settings_subtitle
+    PRIVACY -> Res.string.settings_privacy_advanced to Res.string.privacy_desktop_summary
     STATISTICS -> Res.string.stats_title to Res.string.stats_subtitle
+    SYNC -> Res.string.settings_sync to Res.string.backup_portable_summary
     ABOUT -> Res.string.settings_about to Res.string.settings_license_summary
     else -> error("Unsupported settings destination: $page")
 }
 
 @Composable
 private fun desktopSearchRows(
-    state: StudioState, recovery: Boolean, statistics: Boolean,
+    state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>,
 ): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
@@ -188,7 +232,20 @@ private fun desktopSearchRows(
     add(AUTHOR, Res.string.author_field_website, section = contact)
     add(AUTHOR, copyright, section = copyright)
     add(AUTHOR, Res.string.author_field_copyright, section = copyright)
-    if (statistics) {
+    if (PRIVACY in pages) {
+        val runtime = Res.string.settings_category_environment
+        add(PRIVACY, Res.string.reference_cache_clear, section = Res.string.reference_cache_title)
+        add(PRIVACY, Res.string.settings_developer_options, Res.string.privacy_developer_summary)
+        add(PRIVACY, Res.string.settings_diagnostics_export, Res.string.privacy_diagnostics_summary)
+        add(PRIVACY, Res.string.settings_env_device, section = runtime)
+        add(PRIVACY, Res.string.settings_env_engine, section = runtime)
+    }
+    if (SYNC in pages) {
+        val backup = Res.string.sync_category_local_backup
+        add(SYNC, Res.string.backup_export_title, Res.string.backup_export_summary, backup)
+        add(SYNC, Res.string.backup_restore_title, Res.string.backup_portable_summary, backup)
+    }
+    if (STATISTICS in pages) {
         val overview = Res.string.stats_category_overview
         val calendar = Res.string.stats_heatmap_title
         val favorites = Res.string.stats_category_preferences
@@ -201,7 +258,11 @@ private fun desktopSearchRows(
         add(STATISTICS, Res.string.stats_reset_title, Res.string.stats_reset_summary)
     }
     add(ABOUT, Res.string.settings_website, Res.string.settings_website_sub)
-    add(ABOUT, Res.string.settings_about, Res.string.about_oss_self)
+    val system = Res.string.settings_group_app_system
+    add(ABOUT, Res.string.settings_licenses, Res.string.settings_licenses_sub, system)
+    add(ABOUT, Res.string.settings_disclaimer, Res.string.settings_disclaimer_sub, system)
+    if (PRIVACY in pages) add(ABOUT, Res.string.settings_export_log, Res.string.privacy_diagnostics_summary, system)
+    add(ABOUT, Res.string.settings_intro_title, Res.string.about_desktop_description)
     return rows
 }
 

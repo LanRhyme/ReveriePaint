@@ -1,0 +1,27 @@
+<resources>
+    <string name="backup_action_restore_confirm">復元を開始</string>
+    <string name="backup_cat_palettes">カラーセット・カラーパレット</string>
+    <string name="backup_cat_palettes_desc">ユーザーのカラーパレットと最近使用した色</string>
+    <string name="backup_cat_settings">環境設定とUIレイアウト</string>
+    <string name="backup_cat_shortcuts">ショートカットとスタイラスペン設定</string>
+    <string name="backup_deselect_all">すべて選択解除</string>
+    <string name="backup_export_btn">バックアップファイルをエクスポート</string>
+    <string name="backup_export_dialog_desc">エクスポートする項目を選択してください。1つの .revpbak アーカイブファイルにまとめて出力されます</string>
+    <string name="backup_export_dialog_title">ローカルバックアップを作成</string>
+    <string name="backup_export_success_toast">ローカルバックアップを正常にエクスポートしました</string>
+    <string name="backup_export_summary">選択したデータを .revpbak アーカイブとしてエクスポートします</string>
+    <string name="backup_export_title">ローカルバックアップを作成</string>
+    <string name="backup_restore_dialog_desc">バックアップを解析しました。復元する項目を選択してください</string>
+    <string name="backup_restore_dialog_title">ローカルバックアップから復元</string>
+    <string name="backup_restore_failed_toast">データの復元に失敗しました</string>
+    <string name="backup_restore_success_toast">データが正常に復元され、適用されました</string>
+    <string name="backup_restore_summary">.revpbak ファイルから作品、ブラシ、設定を復元します</string>
+    <string name="backup_restore_title">ローカルバックアップから復元</string>
+    <string name="backup_select_all">すべて選択(S)</string>
+    <string name="sync_category_local_backup">ローカルバックアップと復元</string>
+    <string name="backup_portable_summary">.revpbak で設定、キャンバスのプリセット、ショートカット、ペンの設定、パレットを移行します</string>
+    <string name="backup_portable_info">Android や他の PC と設定を共有できます。作品、ブラシ、アカウント情報、作者プロフィールは対象外です</string>
+    <string name="backup_portable_settings">外観、ワークスペース、自動保存、グリッド、対応するキャンバスのプリセット</string>
+    <string name="backup_portable_input">対応するキー割り当て、筆圧カーブ、補正、擬似筆圧</string>
+    <string name="backup_portable_confirm">選択した設定とキー割り当ては置き換えられます。パレットとキャンバスのプリセットは既存のリストに統合されます</string>
+</resources>

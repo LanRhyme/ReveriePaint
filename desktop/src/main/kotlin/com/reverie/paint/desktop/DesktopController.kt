@@ -387,7 +387,7 @@ internal class DesktopController(
         }
     }
 
-    private fun <T> assetFile(
+    internal fun <T> assetFile(
         title: String, formats: List<String>, save: Boolean, transfer: (File) -> T,
         unsupported: StringResource? = null, complete: (T) -> Unit,
     ) {

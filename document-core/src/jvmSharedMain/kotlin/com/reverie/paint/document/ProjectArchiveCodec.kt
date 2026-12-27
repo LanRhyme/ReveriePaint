@@ -17,24 +17,7 @@ const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXml) {
     private val maxEntries = limits.maxLayers + 16
 
-    /** ZipFile loads the whole central directory before it exposes size(). Bound that allocation first. */
-    fun open(file: File): ZipFile {
-        val endSize = 22 // End of central directory, excluding its variable-length comment.
-        val tail = ByteArray(minOf(file.length(), endSize + 65535L).toInt())
-        RandomAccessFile(file, "r").use {
-            it.seek(it.length() - tail.size)
-            it.readFully(tail)
-        }
-        val record = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
-        val start = (tail.size - endSize downTo 0).firstOrNull { record.getInt(it) == 0x06054b50 }
-            ?: fail(ProjectIssue.DAMAGED)
-        val count = record.getShort(start + 10).toInt() and 0xffff
-        val size = record.getInt(start + 12)
-        val comment = record.getShort(start + 20).toInt() and 0xffff
-        valid(start + endSize + comment == tail.size)
-        if (count > maxEntries || size !in 0..MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
-        return ZipFile(file)
-    }
+    fun open(file: File): ZipFile = openBoundedZip(file, maxEntries)
 
     fun readManifest(zip: ZipFile, format: RasterFormat): RasterProject {
         if (zip.size() > maxEntries) fail(ProjectIssue.LIMIT)
@@ -95,6 +78,25 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }
+}
+
+/** ZipFile loads the whole central directory before it exposes size(). Bound that allocation first. */
+internal fun openBoundedZip(file: File, maxEntries: Int): ZipFile {
+    val endSize = 22 // End of central directory, excluding its variable-length comment.
+    val tail = ByteArray(minOf(file.length(), endSize + 65535L).toInt())
+    RandomAccessFile(file, "r").use {
+        it.seek(it.length() - tail.size)
+        it.readFully(tail)
+    }
+    val record = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+    val start = (tail.size - endSize downTo 0).firstOrNull { record.getInt(it) == 0x06054b50 }
+        ?: fail(ProjectIssue.DAMAGED)
+    val count = record.getShort(start + 10).toInt() and 0xffff
+    val size = record.getInt(start + 12)
+    val comment = record.getShort(start + 20).toInt() and 0xffff
+    valid(start + endSize + comment == tail.size)
+    if (count > maxEntries || size !in 0..MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
+    return ZipFile(file)
 }
 
 /** ZipFile does not verify CRC while reading. Reject longer streams than their declared size as well. */

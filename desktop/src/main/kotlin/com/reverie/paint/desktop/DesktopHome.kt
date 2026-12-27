@@ -43,6 +43,9 @@ internal fun DesktopSettings(
     initialPage: SettingsSubPage = SettingsSubPage.MAIN,
     exit: () -> Unit,
 ) {
+    var showDiagnostics by remember { mutableStateOf(false) }
+    val environment = desktopEnvironment(controller.state) { showDiagnostics = true }
+    if (showDiagnostics) DesktopDiagnostics(controller, environment) { showDiagnostics = false }
     HomeSettings(
         controller.state, exit, { controller.execute(Command.Layouts) }, { controller.execute(Command.Shortcuts) },
         modifier = Modifier.fillMaxSize().background(homePalette().bg),
@@ -51,6 +54,8 @@ internal fun DesktopSettings(
         registerBack = { controller.settingsBack = it },
         initialPage = initialPage,
         statistics = { DesktopStatistics(controller.prefs, artworks) },
+        backups = remember(controller) { controller.backupActions() },
+        environment = environment,
     )
 }
 

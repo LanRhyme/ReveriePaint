@@ -1,0 +1,33 @@
+<resources>
+    <string name="diagnostics_copy_btn">变个分身日志</string>
+    <string name="diagnostics_dialog_desc">包含设备和内存信息、系统留着的最近退出记录、操作轨迹和 Logcat，密码和令牌都遮好啦喵</string>
+    <string name="diagnostics_dialog_generating">正在抓取系统诊断日志喵…</string>
+    <string name="diagnostics_dialog_title">系统体检与日志</string>
+    <string name="diagnostics_expand_full">全部摊开</string>
+    <string name="diagnostics_line_count">共 %1$d 行诊断记录</string>
+    <string name="diagnostics_omitted_lines">... (中间省略了 %1$d 行，点右上角全部摊开) ...</string>
+    <string name="diagnostics_save_downloads_btn">藏到下载目录</string>
+    <string name="diagnostics_share_btn">拿去看日志</string>
+    <string name="diagnostics_summary_only">只看摘要喵</string>
+    <string name="reference_cache_clear">扫干净参考图缓存</string>
+    <string name="reference_cache_clearing">正在扫干净参考图缓存…</string>
+    <string name="reference_cache_confirm">会把本机所有作品的参考图副本、显示状态和旧版缓存都扫干净，当前作品也算在内；之后要重新添加参考图；作品文件、相册原图和窗口位置设置不会被拍飞喵~</string>
+    <string name="reference_cache_size">本机参考图占用 %1$s，不随作品文件传输</string>
+    <string name="reference_cache_title">参考图缓存</string>
+    <string name="settings_category_advanced">进阶</string>
+    <string name="settings_category_diagnostics_tools">诊断与日志</string>
+    <string name="settings_category_environment">环境与运行时</string>
+    <string name="settings_developer_options">开发者选项</string>
+    <string name="settings_developer_options_sub">性能标尺、渲染实验和系统诊断，都在这儿喵</string>
+    <string name="settings_diagnostics_export">系统运行诊断与日志</string>
+    <string name="settings_diagnostics_export_sub">抓取软硬件环境、内存指标和脱敏后的运行日志喵</string>
+    <string name="settings_env_device">设备与系统</string>
+    <string name="settings_env_engine">核心架构</string>
+    <string name="settings_export_log">叼出去日志</string>
+    <string name="settings_export_log_sub">把应用运行日志叼出去方便排查喵</string>
+    <string name="settings_export_log_toast">日志已经拷进剪贴板啦喵 (=^･ω･^=)</string>
+    <string name="privacy_desktop_summary">参考图缓存、运行诊断与开发者选项喵</string>
+    <string name="privacy_reference_confirm">从内存清除当前参考图和显示状态吗？原图与画作文件会保留喵</string>
+    <string name="privacy_developer_summary">系统诊断、设备与渲染引擎信息喵</string>
+    <string name="privacy_diagnostics_summary">预览、复制或保存系统、运行环境、内存与画布尺寸报告，不含文件名、路径或作者资料喵</string>
+</resources>

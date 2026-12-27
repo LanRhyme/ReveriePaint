@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.home
 
+import com.reverie.paint.studio.home.LocalBackupPreferences
 import com.reverie.paint.studio.home.settingsAnchor
 import android.net.Uri
 import android.widget.Toast
@@ -345,29 +346,11 @@ internal fun SyncSettingsSubPage(
         }
 
         Spacer(Modifier.height(16.dp))
-        SettingCategoryTitle(stringResource(R.string.sync_category_local_backup))
-        LocalBackupPlanSettings(vm)
-        Spacer(Modifier.height(8.dp))
-        val export = stringResource(R.string.backup_export_title)
-        val restore = stringResource(R.string.backup_restore_title)
-        RevoSettingGroup {
-            searchItem(export) { title ->
-                RevoSettingNavigation(
-                    icon = { SettingIcon(R.drawable.ic_save_as, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.backup_export_summary),
-                    onClick = { vm.openExportBackupDialog() },
-                )
-            }
-            searchItem(restore) { title ->
-                RevoSettingNavigation(
-                    icon = { SettingIcon(R.drawable.ic_import, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.backup_restore_summary),
-                    onClick = { restoreBackupLauncher.launch(arrayOf("*/*")) },
-                )
-            }
-        }
+        LocalBackupPreferences(
+            onExport = vm::openExportBackupDialog,
+            onRestore = { restoreBackupLauncher.launch(arrayOf("*/*")) },
+            schedule = { LocalBackupPlanSettings(vm) },
+        )
 
         Spacer(Modifier.height(16.dp))
         RevoSettingInfoCard(

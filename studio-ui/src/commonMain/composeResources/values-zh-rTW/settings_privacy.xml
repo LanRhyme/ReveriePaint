@@ -1,0 +1,33 @@
+<resources>
+    <string name="diagnostics_copy_btn">複製日誌</string>
+    <string name="diagnostics_dialog_desc">包含裝置與記憶體資訊、系統可提供的近期結束記錄、操作軌跡與 Logcat，密碼與權杖已遮蔽</string>
+    <string name="diagnostics_dialog_generating">正在抓取並生成系統診斷日誌...</string>
+    <string name="diagnostics_dialog_title">系統執行診斷與日誌</string>
+    <string name="diagnostics_expand_full">展開完整</string>
+    <string name="diagnostics_line_count">共 %1$d 行診斷記錄</string>
+    <string name="diagnostics_omitted_lines">... (中間已省略 %1$d 行，點擊右上角展開完整查看) ...</string>
+    <string name="diagnostics_save_downloads_btn">儲存到下載</string>
+    <string name="diagnostics_share_btn">分享日誌</string>
+    <string name="diagnostics_summary_only">僅看摘要</string>
+    <string name="reference_cache_clear">清除參考圖快取</string>
+    <string name="reference_cache_clearing">正在清除參考圖快取…</string>
+    <string name="reference_cache_confirm">清除本機所有作品的參考圖副本、顯示狀態及舊版參考圖快取，包括當前作品。之後需要重新新增參考圖。作品檔案、相簿原圖和視窗位置設定不會被刪除</string>
+    <string name="reference_cache_size">本機參考圖佔用 %1$s，不隨作品檔案傳輸</string>
+    <string name="reference_cache_title">參考圖快取</string>
+    <string name="settings_category_advanced">高階</string>
+    <string name="settings_category_diagnostics_tools">診斷與日誌</string>
+    <string name="settings_category_environment">環境與執行時</string>
+    <string name="settings_developer_options">開發者選項</string>
+    <string name="settings_developer_options_sub">效能標尺、渲染實驗與系統診斷</string>
+    <string name="settings_diagnostics_export">系統執行診斷與日誌</string>
+    <string name="settings_diagnostics_export_sub">抓取軟硬體環境、記憶體指標與脫敏執行日誌</string>
+    <string name="settings_env_device">裝置與系統</string>
+    <string name="settings_env_engine">核心架構</string>
+    <string name="settings_export_log">匯出日誌</string>
+    <string name="settings_export_log_sub">匯出應用執行日誌以供除錯</string>
+    <string name="settings_export_log_toast">日誌已複製到剪貼簿</string>
+    <string name="privacy_desktop_summary">參考圖快取、執行診斷及開發者選項</string>
+    <string name="privacy_reference_confirm">要清除記憶體中的參考圖與顯示狀態嗎？原圖與作品會保留</string>
+    <string name="privacy_developer_summary">系統診斷、設備及繪圖引擎資訊</string>
+    <string name="privacy_diagnostics_summary">預覽、複製或儲存系統、執行環境、記憶體與畫布尺寸報告，不含檔名、路徑或作者資料</string>
+</resources>

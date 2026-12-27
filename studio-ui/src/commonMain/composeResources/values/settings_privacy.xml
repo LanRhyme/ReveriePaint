@@ -1,0 +1,33 @@
+<resources>
+    <string name="diagnostics_copy_btn">Copy Log</string>
+    <string name="diagnostics_dialog_desc">Includes device and memory info, recent app exits when available, actions and Logcat. Passwords and tokens are masked.</string>
+    <string name="diagnostics_dialog_generating">Capturing and generating diagnostics log...</string>
+    <string name="diagnostics_dialog_title">System Diagnostics &amp; Logs</string>
+    <string name="diagnostics_expand_full">Show full log</string>
+    <string name="diagnostics_line_count">%1$d diagnostic lines</string>
+    <string name="diagnostics_omitted_lines">... (%1$d lines omitted, tap Show full log to expand) ...</string>
+    <string name="diagnostics_save_downloads_btn">Save to Downloads</string>
+    <string name="diagnostics_share_btn">Share Log</string>
+    <string name="diagnostics_summary_only">Summary only</string>
+    <string name="reference_cache_clear">Clear reference cache</string>
+    <string name="reference_cache_clearing">Clearing reference cache…</string>
+    <string name="reference_cache_confirm">Remove local reference copies, display state and legacy reference cache for all artworks, including the current one. References will need to be added again. Artwork files, gallery originals and window position settings will be kept</string>
+    <string name="reference_cache_size">Local references use %1$s and are not included in project files</string>
+    <string name="reference_cache_title">Reference cache</string>
+    <string name="settings_category_advanced">Advanced</string>
+    <string name="settings_category_diagnostics_tools">Diagnostics &amp; Logs</string>
+    <string name="settings_category_environment">Environment &amp; Runtime</string>
+    <string name="settings_developer_options">Developer Options</string>
+    <string name="settings_developer_options_sub">Performance HUD, render flags, and diagnostics</string>
+    <string name="settings_diagnostics_export">System Diagnostics &amp; Logs</string>
+    <string name="settings_diagnostics_export_sub">Capture hardware info, memory metrics, and sanitized logs</string>
+    <string name="settings_env_device">Device &amp; OS</string>
+    <string name="settings_env_engine">Core Architecture</string>
+    <string name="settings_export_log">Export Logs</string>
+    <string name="settings_export_log_sub">Export app runtime logs for debugging</string>
+    <string name="settings_export_log_toast">Log copied to clipboard</string>
+    <string name="privacy_desktop_summary">Reference cache, diagnostics and developer options</string>
+    <string name="privacy_reference_confirm">Remove the current reference and its view settings from memory? Your original image and artwork will be kept.</string>
+    <string name="privacy_developer_summary">System diagnostics, device and rendering engine</string>
+    <string name="privacy_diagnostics_summary">Preview, copy or save a report of the operating system, runtime, memory and canvas dimensions. Filenames, paths and author details are excluded.</string>
+</resources>

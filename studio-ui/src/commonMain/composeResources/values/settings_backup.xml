@@ -1,0 +1,27 @@
+<resources>
+    <string name="backup_action_restore_confirm">Start Restore</string>
+    <string name="backup_cat_palettes">Palettes &amp; Colors</string>
+    <string name="backup_cat_palettes_desc">User color palettes and recent colors</string>
+    <string name="backup_cat_settings">Preferences &amp; Personalization</string>
+    <string name="backup_cat_shortcuts">Shortcuts &amp; Stylus Mapping</string>
+    <string name="backup_deselect_all">Deselect All</string>
+    <string name="backup_export_btn">Export Backup File</string>
+    <string name="backup_export_dialog_desc">Select data modules to package into a single .revpbak backup file</string>
+    <string name="backup_export_dialog_title">Create Local Backup</string>
+    <string name="backup_export_success_toast">Backup exported successfully</string>
+    <string name="backup_export_summary">Export selected data into a standalone .revpbak archive</string>
+    <string name="backup_export_title">Create Local Backup</string>
+    <string name="backup_restore_dialog_desc">Backup analyzed. Select modules to restore</string>
+    <string name="backup_restore_dialog_title">Restore from Local Backup</string>
+    <string name="backup_restore_failed_toast">Failed to restore data</string>
+    <string name="backup_restore_success_toast">Data restored successfully</string>
+    <string name="backup_restore_summary">Load a .revpbak file to restore artworks, brushes, and preferences</string>
+    <string name="backup_restore_title">Restore from Local Backup</string>
+    <string name="backup_select_all">Select All</string>
+    <string name="sync_category_local_backup">Local Backup &amp; Restore</string>
+    <string name="backup_portable_summary">Move preferences, canvas presets, shortcuts, stylus settings and palettes with a .revpbak file</string>
+    <string name="backup_portable_info">Exchange these settings with Android or another desktop. Artwork, brushes, account details and author profiles are excluded.</string>
+    <string name="backup_portable_settings">Appearance, workspace, auto-save, canvas grid and compatible canvas presets</string>
+    <string name="backup_portable_input">Compatible key bindings, pressure curve, smoothing and simulated pressure</string>
+    <string name="backup_portable_confirm">Restored preferences and key bindings replace current values. Palettes and canvas presets are merged with your collection.</string>
+</resources>

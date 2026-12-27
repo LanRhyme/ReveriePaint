@@ -1,0 +1,33 @@
+<resources>
+    <string name="diagnostics_copy_btn">ログをコピー</string>
+    <string name="diagnostics_dialog_desc">端末とメモリの情報、取得できた最近のアプリ終了履歴、操作履歴、Logcat を含みます。パスワードとトークンはマスクされます</string>
+    <string name="diagnostics_dialog_generating">システム診断ログを収集・生成中...</string>
+    <string name="diagnostics_dialog_title">システム診断とログ</string>
+    <string name="diagnostics_expand_full">全文を表示</string>
+    <string name="diagnostics_line_count">診断ログ %1$d 行</string>
+    <string name="diagnostics_omitted_lines">... (%1$d 行を省略しました。右上隅の「全文を表示」で展開できます) ...</string>
+    <string name="diagnostics_save_downloads_btn">ダウンロードに保存</string>
+    <string name="diagnostics_share_btn">ログを共有</string>
+    <string name="diagnostics_summary_only">概要のみ</string>
+    <string name="reference_cache_clear">参照画像キャッシュを消去</string>
+    <string name="reference_cache_clearing">参照画像キャッシュを消去中…</string>
+    <string name="reference_cache_confirm">現在の作品を含む、端末内のすべての作品の参照画像コピー、表示状態、旧バージョンの参照キャッシュを消去します。消去後は再度参照画像を追加する必要があります。作品ファイル、アルバムの元画像、ウィンドウ位置の設定は保持されます。</string>
+    <string name="reference_cache_size">端末内の参照画像は %1$s を使用しています。作品ファイルには含まれません</string>
+    <string name="reference_cache_title">参照画像キャッシュ</string>
+    <string name="settings_category_advanced">高度な設定</string>
+    <string name="settings_category_diagnostics_tools">診断とログ</string>
+    <string name="settings_category_environment">環境とランタイム</string>
+    <string name="settings_developer_options">開発者向けオプション</string>
+    <string name="settings_developer_options_sub">パフォーマンスHUD、レンダリング実験、システム診断</string>
+    <string name="settings_diagnostics_export">システム診断とログ</string>
+    <string name="settings_diagnostics_export_sub">ハードウェア情報、メモリ指標、サニタイズされたログを取得</string>
+    <string name="settings_env_device">デバイスとOS</string>
+    <string name="settings_env_engine">コアアーキテクチャ</string>
+    <string name="settings_export_log">ログを書き出し</string>
+    <string name="settings_export_log_sub">デバッグ用にアプリの動作ログを書き出します</string>
+    <string name="settings_export_log_toast">ログをクリップボードにコピーしました</string>
+    <string name="privacy_desktop_summary">参照画像のキャッシュ、診断、開発者向けオプション</string>
+    <string name="privacy_reference_confirm">メモリから現在の参照画像と表示状態を消去しますか？元画像や作品は保持されます</string>
+    <string name="privacy_developer_summary">システム診断、端末と描画エンジンの情報</string>
+    <string name="privacy_diagnostics_summary">OS、ランタイム、メモリ、キャンバスのサイズを表示、コピー、保存します。ファイル名、パス、作成者情報は含みません</string>
+</resources>

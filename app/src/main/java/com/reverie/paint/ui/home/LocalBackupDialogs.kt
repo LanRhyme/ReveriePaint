@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,8 @@ import java.util.Locale
 import top.reverienook.revo.ui.RevoCircularProgressIndicator
 import top.reverienook.revo.ui.RevoLinearProgressIndicator
 import top.reverienook.revo.ui.RevoRadioRow
-import top.reverienook.revo.ui.RevoSettingCheckbox
+import com.reverie.paint.studio.home.BackupCategoryRow
+import com.reverie.paint.studio.home.BackupSelectionHeader
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.revoDialogSurface
@@ -86,43 +86,10 @@ internal fun LocalBackupExportDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.backup_export_dialog_title),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.text,
-                    )
-                    val allSelected = state.selectedExportCategories.size == BackupCategory.values().size
-                    Text(
-                        text = stringResource(if (allSelected) R.string.backup_deselect_all else R.string.backup_select_all),
-                        fontSize = 13.sp,
-                        color = colors.accent,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clickable {
-                                state.selectedExportCategories = if (allSelected) {
-                                    emptySet()
-                                } else {
-                                    BackupCategory.values().toSet()
-                                }
-                            }
-                            .padding(4.dp),
-                    )
+                val allSelected = state.selectedExportCategories.size == BackupCategory.entries.size
+                BackupSelectionHeader(restoring = false, allSelected = allSelected) {
+                    state.selectedExportCategories = if (allSelected) emptySet() else BackupCategory.entries.toSet()
                 }
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.backup_export_dialog_desc),
-                    fontSize = 13.sp,
-                    color = colors.subText,
-                    lineHeight = 18.sp,
-                )
-
                 Spacer(Modifier.height(16.dp))
 
                 for (cat in BackupCategory.values()) {
@@ -247,20 +214,7 @@ internal fun LocalBackupRestoreDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Text(
-                    text = stringResource(R.string.backup_restore_dialog_title),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text,
-                )
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.backup_restore_dialog_desc),
-                    fontSize = 13.sp,
-                    color = colors.subText,
-                )
-
+                BackupSelectionHeader(restoring = true)
                 Spacer(Modifier.height(12.dp))
 
                 // 备份文件信息卡片
@@ -716,13 +670,7 @@ private fun BackupCategoryItemRow(
 ) {
     val title = stringResource(backupCategoryTitleRes(category))
     val summary = stringResource(backupCategoryDescRes(category))
-    RevoSettingCheckbox(
-        title = if (estimateText.isBlank()) title else "$title · $estimateText",
-        summary = summary,
-        checked = isChecked,
-        onCheckedChange = { onClick() },
-        modifier = Modifier.clip(PaintCornerShape(RevoTheme.corners.md)).background(RevoTheme.colors.panelHi),
-    )
+    BackupCategoryRow(title, summary, isChecked, estimateText, onClick)
 }
 
 internal fun backupCategoryTitleRes(category: BackupCategory): Int = when (category) {

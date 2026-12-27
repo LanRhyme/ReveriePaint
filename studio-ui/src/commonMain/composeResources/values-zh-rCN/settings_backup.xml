@@ -1,0 +1,27 @@
+<resources>
+    <string name="backup_action_restore_confirm">开始恢复</string>
+    <string name="backup_cat_palettes">自定义色板与用色</string>
+    <string name="backup_cat_palettes_desc">用户色卡库与常用最近颜色</string>
+    <string name="backup_cat_settings">偏好设置与个性化</string>
+    <string name="backup_cat_shortcuts">快捷键与手写笔映射</string>
+    <string name="backup_deselect_all">取消全选</string>
+    <string name="backup_export_btn">导出备份文件</string>
+    <string name="backup_export_dialog_desc">请勾选需要导出的数据模块，将打包生成单个 .revpbak 独立归档文件</string>
+    <string name="backup_export_dialog_title">创建本地备份</string>
+    <string name="backup_export_success_toast">本地备份已成功导出</string>
+    <string name="backup_export_summary">自选数据打包导出为 .revpbak 归档文件</string>
+    <string name="backup_export_title">创建本地备份</string>
+    <string name="backup_restore_dialog_desc">解析完成，请勾选需要恢复的数据模块</string>
+    <string name="backup_restore_dialog_title">从本地备份恢复</string>
+    <string name="backup_restore_failed_toast">数据还原失败</string>
+    <string name="backup_restore_success_toast">数据已成功还原并生效</string>
+    <string name="backup_restore_summary">读取 .revpbak 文件还原工程、笔刷与配置</string>
+    <string name="backup_restore_title">从本地备份恢复</string>
+    <string name="backup_select_all">全选</string>
+    <string name="sync_category_local_backup">本地备份与恢复</string>
+    <string name="backup_portable_summary">通过 .revpbak 迁移设置、画布预设、快捷键、手写笔和色板</string>
+    <string name="backup_portable_info">可与安卓端或另一台电脑互换这些设置，桌面端仅处理下列配置，不含作品、笔刷、账户信息或作者档案</string>
+    <string name="backup_portable_settings">外观、工作区、自动保存、画布网格和兼容的画布预设</string>
+    <string name="backup_portable_input">兼容的按键绑定、压感曲线、平滑和模拟压感</string>
+    <string name="backup_portable_confirm">恢复时会替换选中的设置和快捷键，色板和画布预设会合并到现有列表</string>
+</resources>

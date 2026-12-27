@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.geometry.Offset
+import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.backup.BackupCategory.*
+import com.reverie.paint.model.backup.SettingsBackup
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.Command
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.create.CanvasPresetItem
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import kotlin.test.*
+
+class DesktopSettingsBackupTest {
+    private val root = Files.createTempDirectory("settings-backup").toFile()
+    private val file = root.resolve("backup.revpbak")
+
+    @AfterTest fun clean() {
+        root.deleteRecursively()
+    }
+
+    @Test fun diagnosticPreviewNeverIncludesAuthorOrReferencePaths() {
+        val state = StudioState().apply {
+            authorProfiles = authorProfiles.update(AuthorProfile(name = "PrivateIdentity"))
+            reference.install(root.resolve("private.png").absolutePath, null)
+        }
+        val environment = desktopEnvironment(state) {}
+        val report = diagnosticReport(state, environment)
+        assertTrue(environment.device in report)
+        assertTrue(environment.engine in report)
+        assertFalse("PrivateIdentity" in report)
+        assertFalse("private.png" in report)
+        assertFalse(root.absolutePath in report)
+    }
+
+    @Test fun settingsAssetsAndCustomBindingsRestoreSelectivelyAndSurviveRestart() {
+        val original = StudioState().apply {
+            autoSaveMaxSnapshots = 16
+            appearance.canvasDisplay = appearance.canvasDisplay.copy(grid = false, sizeDp = 36)
+            applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true))
+            shortcuts = shortcuts.assign(Command.Save, 1, "Ctrl+F8")
+            pressureCurve.edit(listOf(Offset.Zero, Offset(.4f, .7f), Offset(1f, 1f)))
+            assertTrue(palettes.create("夏🌻", listOf("#414243")))
+            authorProfiles = authorProfiles.update(AuthorProfile(name = "PrivateIdentity"))
+        }
+        val paper = CanvasPresetItem(name = "A4", width = 800, height = 1200, description = "Print")
+        file.outputStream().use { original.captureSettingsBackup(listOf(paper)).write(it, SettingsBackup.supported) }
+        ZipFile(file).use { zip ->
+            for (entry in zip.entries()) {
+                val json = zip.getInputStream(entry).use { it.readBytes().decodeToString() }
+                assertFalse("PrivateIdentity" in json)
+                assertFalse(root.absolutePath in json)
+            }
+        }
+        val plan = PreparedSettingsBackup(SettingsBackup.read(file))
+        assertEquals(SettingsBackup.supported, plan.categories)
+        file.delete()
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        plan.apply(setOf(SETTINGS_LAYOUT), state, prefs)
+        assertEquals(WorkspaceMode.FLOATING, state.style.mode)
+        assertTrue(state.style.leftHand)
+        assertFalse(state.appearance.canvasDisplay.grid)
+        assertEquals(16, state.autoSaveMaxSnapshots)
+        assertEquals(0, state.pressureCurve.preset)
+        assertTrue(state.palettes.users.isEmpty())
+        assertEquals("A4", prefs.canvasPresets.single().name)
+
+        repeat(2) { plan.apply(plan.categories, state, prefs) }
+        assertEquals(1, prefs.canvasPresets.size)
+        assertEquals(original.pressureCurve.points, state.pressureCurve.points)
+        assertEquals(Command.Save, state.shortcuts.owner("Ctrl+F8"))
+        assertEquals("夏🌻", state.palettes.users.single().name)
+        prefs.save(state)
+        val restored = StudioState()
+        val reopened = DesktopPreferences(root)
+        reopened.restore(restored)
+        assertEquals(paper.copy(isCustom = true), reopened.canvasPresets.single())
+        assertEquals(original.pressureCurve.points, restored.pressureCurve.points)
+        assertEquals(Command.Save, restored.shortcuts.owner("Ctrl+F8"))
+        assertEquals(state.palettes.users, restored.palettes.users)
+    }
+
+    @Test fun distinctPalettesWithTheSameLocalIdSurviveRepeatedImports() {
+        val original = StudioState()
+        val local = StudioState()
+        val prefs = DesktopPreferences(root)
+        assertTrue(original.palettes.create("Remote", listOf("#FF00FF")))
+        assertTrue(local.palettes.create("Local", listOf("#00FFFF")))
+        val plan = PreparedSettingsBackup(original.captureSettingsBackup(emptyList()))
+        repeat(2) { plan.apply(setOf(PALETTES), local, prefs) }
+        assertEquals(listOf("Local", "Remote"), local.palettes.users.map { it.name })
+        assertEquals(2, local.palettes.users.distinctBy { it.id }.size)
+    }
+
+    @Test fun invalidWorkspacesAndOversizedCollectionsCannotPartiallyApplyPreferences() {
+        assertFailsWith<IllegalArgumentException> {
+            PreparedSettingsBackup(SettingsBackup(settings = mapOf("studio_workspace_layout" to "broken")))
+        }
+        val prefs = DesktopPreferences(root)
+        prefs.canvasPresets = List(MAX_CANVAS_PRESETS) {
+            CanvasPresetItem(name = "Local-$it", width = 800, height = 600)
+        }
+        val plan = PreparedSettingsBackup(SettingsBackup(
+            settings = mapOf("autoSaveEnabled" to false),
+            presets = """[{"name":"Another","width":128,"height":256}]""",
+        ))
+        val state = StudioState()
+        assertFailsWith<IllegalArgumentException> { plan.apply(plan.categories, state, prefs) }
+        assertTrue(state.autoSaveEnabled)
+        assertEquals(MAX_CANVAS_PRESETS, prefs.canvasPresets.size)
+    }
+
+    @Test fun unsupportedAndDeeplyNestedArchivesFailWithoutExtractingPaths() {
+        fun archive(manifest: String) {
+            ZipOutputStream(file.outputStream()).use { out ->
+                out.putNextEntry(ZipEntry("manifest.json"))
+                out.write(manifest.toByteArray())
+                out.closeEntry()
+                out.putNextEntry(ZipEntry("../unrelated"))
+                out.write(10)
+                out.closeEntry()
+            }
+        }
+        archive("""{"version":2,"categories":["settings_layout"]}""")
+        assertFailsWith<IllegalArgumentException> { SettingsBackup.read(file) }
+        archive("""{"categories":["projects"]}""")
+        assertFailsWith<IllegalArgumentException> { SettingsBackup.read(file) }
+        archive("[".repeat(6000) + "]".repeat(6000))
+        assertFailsWith<IllegalArgumentException> { SettingsBackup.read(file) }
+        assertFalse(root.resolve("unrelated").exists())
+    }
+}
