@@ -51,7 +51,7 @@ fun StudioWorkspace(
     val panel: @Composable (DockItem, RailFlow) -> Unit = { item, flow ->
         when (item) {
             DockItem.TOP -> PaintingToolbar(state, flow.vertical, title, logo, onCommand, onLayerEdit)
-            DockItem.TOOLS -> StudioTools(state, flow)
+            DockItem.TOOLS -> StudioTools(state, flow, onCommand, scaled)
             DockItem.SLIDERS -> StudioSliders(state, flow, includeColor = true)
             DockItem.COLOR -> StudioColorPanel(state, popup = !state.studio)
             DockItem.BRUSH -> StudioBrushPanel(state)
@@ -79,7 +79,7 @@ fun StudioWorkspace(
         Column(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
             Box(Modifier.weight(1f)) {
                 DockWorkspace(
-                    state.workspace, layout, { labels[it].orEmpty() }, toolCount = compactTools.size + 1,
+                    state.workspace, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
                     cursors = cursors, canvasOnly = !state.studio, panels = panels, content = panel,
                 )
                 if (!state.studio) PaintingRails(state, labels, panel)

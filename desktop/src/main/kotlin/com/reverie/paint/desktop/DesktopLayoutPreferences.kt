@@ -7,6 +7,7 @@ import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.StudioLayoutStyle
+import com.reverie.paint.studio.restoreToolPins
 import java.util.Properties
 
 internal fun Properties.restoreLayoutStyle(): StudioLayoutStyle {
@@ -21,6 +22,7 @@ internal fun Properties.restoreLayoutStyle(): StudioLayoutStyle {
         mode = WorkspaceMode.entries.find { it.name == getProperty("workspace_layout_mode") } ?: WorkspaceMode.STUDIO,
         leftHand = getProperty("left_hand_mode") == "true",
         status = getProperty("show_status_bar") == "true",
+        pinnedTools = restoreToolPins(getProperty("pinned_tools")),
         floating = defaults.copy(
             topBarPosition = position("floating_top_bar", defaults.topBarPosition),
             toolRailPosition = position("floating_tool_rail", defaults.toolRailPosition),
@@ -38,6 +40,7 @@ internal fun Properties.storeLayoutStyle(style: StudioLayoutStyle) {
     setProperty("workspace_layout_mode", style.mode.name)
     setProperty("left_hand_mode", style.leftHand.toString())
     setProperty("show_status_bar", style.status.toString())
+    setProperty("pinned_tools", style.pinnedTools.joinToString(","))
     with(style.floating) {
         storePosition("floating_top_bar", topBarPosition)
         storePosition("floating_tool_rail", toolRailPosition)

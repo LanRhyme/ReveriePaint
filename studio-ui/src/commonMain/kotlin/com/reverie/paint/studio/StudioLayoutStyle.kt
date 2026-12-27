@@ -10,4 +10,5 @@ data class StudioLayoutStyle(
     val leftHand: Boolean = false,
     val floating: FloatingUiConfig = FloatingUiConfig(),
     val status: Boolean = false,
+    val pinnedTools: List<String> = defaultToolPins,
 )

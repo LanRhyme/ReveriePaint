@@ -2,14 +2,9 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,16 +31,16 @@ internal val StudioTool.icon: ImageVector
         StudioTool.Brush -> vectorResource(Res.drawable.ic_brush)
         StudioTool.Eraser -> vectorResource(Res.drawable.ic_eraser)
         StudioTool.Fill -> vectorResource(Res.drawable.ic_fill)
-        StudioTool.LinearGradient -> Icons.Rounded.Gradient
+        StudioTool.LinearGradient -> vectorResource(Res.drawable.ic_gradient)
         StudioTool.RadialGradient -> Icons.Rounded.BlurCircular
-        StudioTool.Picker -> vectorResource(Res.drawable.ic_droplet)
-        StudioTool.Line -> Icons.AutoMirrored.Rounded.ShowChart
-        StudioTool.Rectangle -> Icons.Rounded.CropSquare
-        StudioTool.Ellipse -> Icons.Rounded.RadioButtonUnchecked
-        StudioTool.Select -> vectorResource(Res.drawable.ic_lasso)
+        StudioTool.Picker -> vectorResource(Res.drawable.ic_picker)
+        StudioTool.Line -> vectorResource(Res.drawable.ic_line)
+        StudioTool.Rectangle -> vectorResource(Res.drawable.ic_rect)
+        StudioTool.Ellipse -> vectorResource(Res.drawable.ic_ellipse)
+        StudioTool.Select -> vectorResource(Res.drawable.ic_select_rect)
         StudioTool.Move -> Icons.Rounded.OpenWith
-        StudioTool.Hand -> Icons.Rounded.PanTool
-        StudioTool.Liquify -> Icons.Rounded.Waves
+        StudioTool.Hand -> vectorResource(Res.drawable.ic_hand)
+        StudioTool.Liquify -> vectorResource(Res.drawable.ic_liquify)
     }
 
 @Composable
@@ -61,56 +56,6 @@ internal fun ActionIcon(
         PaintingRailIcon(
             rememberVectorPainter(icon), title, onClick, enabled = enabled, selected = selected,
         )
-    }
-}
-
-internal val compactTools = listOf(
-    StudioTool.Brush, StudioTool.Eraser, StudioTool.Picker, StudioTool.Fill, StudioTool.Select,
-)
-
-@Composable
-fun StudioTools(state: StudioState, flow: RailFlow) {
-    val tools = compactTools + null
-    val button: @Composable (StudioTool?) -> Unit = { tool ->
-        if (tool == null) {
-            var open by remember { mutableStateOf(false) }
-            Box {
-                ActionIcon(
-                    if (state.tool in compactTools) vectorResource(Res.drawable.ic_menu) else state.tool.icon,
-                    stringResource(Res.string.style_tools), selected = state.tool !in compactTools,
-                ) { open = true }
-                RevoDropdownMenu(open, { open = false }) {
-                    StudioTool.entries.forEach { entry ->
-                        RevoDropdownMenuItem(
-                            stringResource(entry.title), selected = state.tool == entry,
-                            leadingIcon = { Icon(entry.icon, null, Modifier.size(18.dp)) },
-                            trailingIcon = { Text(state.shortcuts.primary(entry), fontSize = 11.sp) },
-                            onClick = { open = false; state.tool = entry },
-                        )
-                    }
-                }
-            }
-        } else {
-            val label = stringResource(tool.title)
-            val hotkey = state.shortcuts.primary(tool)
-            val title = if (hotkey.isEmpty()) label else "$label  ($hotkey)"
-            if (tool == StudioTool.Brush && state.tool == tool) {
-                QuickEditor(state, DockItem.BRUSH, tool.icon, title, selected = true) { StudioBrushPanel(state) }
-            } else {
-                ActionIcon(
-                    tool.icon, title, selected = state.tool == tool,
-                    placement = if (flow.vertical) RevoTooltipPlacement.End else RevoTooltipPlacement.Below,
-                ) { state.tool = tool }
-            }
-        }
-    }
-    val strip = if (flow.vertical) {
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).verticalScroll(rememberScrollState())
-    } else {
-        Modifier.fillMaxHeight().padding(horizontal = 4.dp).horizontalScroll(rememberScrollState())
-    }
-    Box(Modifier.fillMaxSize().railBorder(state.studio)) {
-        ToolButtonStrip(strip, !flow.vertical, flow.lanes) { tools.forEach { button(it) } }
     }
 }
 

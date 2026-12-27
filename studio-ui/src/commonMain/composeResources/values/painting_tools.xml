@@ -1,0 +1,27 @@
+<resources>
+    <string name="tool_group_brush">Brushes</string>
+    <string name="tool_group_fill">Fill</string>
+    <string name="tool_group_shapes">Shapes</string>
+    <string name="tool_group_selection">Selection</string>
+    <string name="tool_group_transform">Transform</string>
+    <string name="tool_group_view">View</string>
+    <string name="tool_group_other">Other</string>
+    <string name="tool_transform">Transform</string>
+    <string name="tool_crop">Crop</string>
+    <string name="tool_mixing_palette">Mixing Palette</string>
+    <string name="tool_reference">Reference</string>
+    <string name="tool_quick_action">Quick Actions</string>
+    <string name="tool_quick_brush">Quick Brushes</string>
+    <string name="tool_quick_color">Quick Color</string>
+    <string name="tool_quick_oklch">OKLCH Color</string>
+    <string name="tool_quick_layer">Quick Layers</string>
+    <string name="tool_all_tools_title">All Tools</string>
+    <string name="tool_customize_bar">Customize Toolbar</string>
+    <string name="tool_customize_title">Customize Toolbar</string>
+    <string name="tool_customize_reset_default">Reset</string>
+    <string name="tool_customize_enable_all">Enable All</string>
+    <string name="tool_customize_disable_all">Disable All</string>
+    <string name="tool_customize_drag_reorder">Drag to reorder</string>
+    <string name="tool_customize_reset_icons">Reset Icons</string>
+    <string name="tool_customize_edit_icon">Edit icon</string>
+</resources>

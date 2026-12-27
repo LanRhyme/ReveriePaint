@@ -35,7 +35,7 @@ enum class StudioLayoutPreset(val title: StringResource, val hint: StringResourc
     LeftHanded(Res.string.layout_left, Res.string.layout_left_hint),
     Floating(Res.string.layout_floating, Res.string.layout_floating_hint);
 
-    fun create(widthDp: Float, heightDp: Float): Workspace {
+    fun create(widthDp: Float, heightDp: Float, toolCount: Int = compactTools.size + 1): Workspace {
         val width = widthDp.usableOr(1200f)
         val height = heightDp.usableOr(800f)
         return when (this) {
@@ -47,7 +47,7 @@ enum class StudioLayoutPreset(val title: StringResource, val hint: StringResourc
             }
             CanvasFirst -> Workspace.default().hide(BRUSH).hide(LAYERS).hide(COLOR)
             LeftHanded -> Workspace(Adaptive.create(width, height).main.mirrorColumns())
-            Floating -> floatingLayout(width, height)
+            Floating -> floatingLayout(width, height, toolCount)
         }
     }
 }
@@ -61,14 +61,15 @@ private fun DockNode.mirrorColumns(): DockNode = when {
     else -> copy(first = first.mirrorColumns(), second = second.mirrorColumns())
 }
 
-private fun floatingLayout(width: Float, height: Float): Workspace {
+private fun floatingLayout(width: Float, height: Float, toolCount: Int): Workspace {
     // Keep the menu docked. Windows are fitted in dp once, then refitted at display time on resize.
     val area = DockRect(0f, 0f, width, height)
     val gap = 12f
     val top = BAR_SIZE + gap
     val available = (height - top - 48f).coerceAtLeast(0f)
     val tools = Rail(TOOLS, vertical = true, lanes = if (available >= 520f) 1 else 2)
-    val toolsHeight = minOf(available * .45f, 37f + 32f * ((compactTools.size + 1 + tools.lanes - 1) / tools.lanes))
+    val rows = (toolCount.coerceIn(1, studioToolbar.size + 1) + tools.lanes - 1) / tools.lanes
+    val toolsHeight = minOf(available * .45f, 37f + 32f * rows)
     val editors = if (available < 560f) Tabs(listOf(LAYERS, BRUSH, COLOR))
     else Split(false, COLOR.single(), Tabs(listOf(LAYERS, BRUSH)))
     val panelWidth = (width * .25f).coerceIn(260f, 350f)
@@ -102,11 +103,12 @@ fun StudioLayouts(
     val studio = draft.mode == WorkspaceMode.STUDIO
     val container = LocalWindowInfo.current.containerSize
     val scale = LocalDensity.current.density
-    val layouts = remember(container, scale) {
+    val toolCount = style.pinnedTools.size + 1
+    val layouts = remember(container, scale, toolCount) {
         val width = (container.width / scale).usableOr(1200f)
         val height = (container.height / scale).usableOr(800f)
         StudioLayoutPreset.entries.associateWith { preset ->
-            DockGeometry(preset.create(width, height), width, height, rails = RailMetrics(compactTools.size + 1))
+            DockGeometry(preset.create(width, height, toolCount), width, height, rails = RailMetrics(toolCount))
         }
     }
     val locked = workspace.locked

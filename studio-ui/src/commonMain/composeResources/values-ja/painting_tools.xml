@@ -1,0 +1,27 @@
+<resources>
+    <string name="tool_group_brush">ブラシ</string>
+    <string name="tool_group_fill">塗りつぶし</string>
+    <string name="tool_group_shapes">形状</string>
+    <string name="tool_group_selection">選択</string>
+    <string name="tool_group_transform">変形</string>
+    <string name="tool_group_view">表示</string>
+    <string name="tool_group_other">その他</string>
+    <string name="tool_transform">変形</string>
+    <string name="tool_crop">切り取り(C)</string>
+    <string name="tool_mixing_palette">混色パレット</string>
+    <string name="tool_reference">参照</string>
+    <string name="tool_quick_action">クイックアクション</string>
+    <string name="tool_quick_brush">クイックブラシ</string>
+    <string name="tool_quick_color">クイックカラー</string>
+    <string name="tool_quick_oklch">OKLCHカラー</string>
+    <string name="tool_quick_layer">クイックレイヤー</string>
+    <string name="tool_all_tools_title">すべてのツール</string>
+    <string name="tool_customize_bar">ツールバーのカスタマイズ</string>
+    <string name="tool_customize_title">ツールバーのカスタマイズ</string>
+    <string name="tool_customize_reset_default">リセット(R)</string>
+    <string name="tool_customize_enable_all">すべて有効</string>
+    <string name="tool_customize_disable_all">すべて無効</string>
+    <string name="tool_customize_drag_reorder">ドラッグして並び替え</string>
+    <string name="tool_customize_reset_icons">アイコンをリセット</string>
+    <string name="tool_customize_edit_icon">アイコンを編集</string>
+</resources>

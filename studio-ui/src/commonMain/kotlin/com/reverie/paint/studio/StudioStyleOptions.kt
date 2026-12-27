@@ -31,7 +31,7 @@ internal fun StudioStyleOptions(style: StudioLayoutStyle, update: (StudioLayoutS
             stringResource(name) to stringResource(hint)
         },
     ) { mode, modifier ->
-        StudioModePreview(mode, style.floating, style.leftHand, modifier)
+        StudioModePreview(mode, style.floating, style.leftHand, modifier, style.tools)
     }
     @Composable
     fun toggle(title: String, value: Boolean, change: (Boolean) -> Unit) {
@@ -54,8 +54,9 @@ internal fun StudioModePreview(
     config: FloatingUiConfig,
     leftHand: Boolean,
     modifier: Modifier,
+    pinned: List<StudioToolbarEntry> = StudioLayoutStyle().tools,
 ) {
-    val tools = compactTools.map { rememberVectorPainter(it.icon) } +
+    val tools = pinned.map { rememberVectorPainter(it.icon) } +
         rememberVectorPainter(vectorResource(Res.drawable.ic_menu))
     val top = listOf(vectorResource(Res.drawable.ic_undo), vectorResource(Res.drawable.ic_redo))
     val end = listOf(Res.drawable.ic_layers, Res.drawable.ic_settings, Res.drawable.ic_x).map { vectorResource(it) }

@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.model.workspace.RailFlow
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.home.StudioTheme
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import kotlin.test.*
+
+class StudioAllToolsSceneTest {
+    private class Rail(mode: WorkspaceMode) : AutoCloseable {
+        val state = StudioState().apply {
+            appearance.speed = UiAnimationSpeed.OFF
+            document = StudioDocument(32, 16, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false)
+            applyStyle(StudioLayoutStyle(mode, leftHand = mode == WorkspaceMode.ATTACHED))
+        }
+        val commands = mutableListOf<Command>()
+        private var time = 0L
+        private val scene = ImageComposeScene(920, 830, coroutineContext = Dispatchers.Unconfined) {
+            StudioTheme(state, painting = true) {
+                Box(Modifier.size(36.dp, 200.dp)) {
+                    StudioTools(state, RailFlow(vertical = true, lanes = 1), commands::add, LocalDensity.current)
+                }
+            }
+        }
+        init { render() }
+
+        private fun render() {
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                scene.render(time++ * 32_000_000L).close()
+            }
+        }
+
+        fun find(id: StringResource, unmerged: Boolean = false): SemanticsNode? {
+            val label = runBlocking { getString(id) }
+            fun visit(node: SemanticsNode): SemanticsNode? {
+                val config = node.config
+                if (config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
+                    config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                ) return node
+                return node.children.firstNotNullOfOrNull(::visit)
+            }
+            return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull {
+                visit(if (unmerged) it.unmergedRootSemanticsNode else it.rootSemanticsNode)
+            }
+        }
+
+        fun click(id: StringResource) {
+            val node = assertNotNull(find(id), id.toString())
+            val action = generateSequence(node) { it.parent }
+                .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
+            assertTrue(assertNotNull(action, id.toString())())
+            render()
+        }
+
+        private fun pointer(type: PointerEventType, at: Offset) {
+            scene.sendPointerEvent(
+                type, at, timeMillis = time * 32, type = PointerType.Mouse,
+                buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
+                button = if (type == PointerEventType.Move) null else PointerButton.Primary,
+            )
+            render()
+        }
+
+        fun tap(at: Offset) {
+            pointer(PointerEventType.Press, at)
+            pointer(PointerEventType.Release, at)
+        }
+
+        fun dragFirstPin() {
+            val start = assertNotNull(find(Res.string.tool_customize_drag_reorder, unmerged = true)).boundsInRoot.center
+            pointer(PointerEventType.Press, start)
+            pointer(PointerEventType.Move, start + Offset(0f, 12f))
+            pointer(PointerEventType.Move, start + Offset(0f, 54f))
+            pointer(PointerEventType.Release, start + Offset(0f, 54f))
+        }
+
+        fun outside() = tap(Offset(460f, 420f))
+
+        fun escape() {
+            scene.sendKeyEvent(KeyEvent(Key.Escape, KeyEventType.KeyDown))
+            scene.sendKeyEvent(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+            render()
+        }
+
+        override fun close() = scene.close()
+    }
+
+    @Test fun allLayoutsShowPairsAndCloseOnSelectionAndOutsideClicks() {
+        for (mode in WorkspaceMode.entries) Rail(mode).use { rail ->
+            rail.click(Res.string.style_tools)
+            val first = assertNotNull(rail.find(Res.string.tool_linear_gradient)).boundsInRoot
+            val second = assertNotNull(rail.find(Res.string.tool_radial_gradient)).boundsInRoot
+            assertEquals(first.top, second.top)
+            assertTrue(first.right < second.left)
+            if (mode == WorkspaceMode.ATTACHED) assertTrue(first.left > 600f)
+            rail.tap(second.center)
+            assertEquals(StudioTool.RadialGradient, rail.state.tool)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_crop)
+            assertEquals(listOf(Command.Crop), rail.commands)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+            rail.click(Res.string.style_tools)
+            rail.outside()
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+            rail.click(Res.string.style_tools)
+            rail.escape()
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+        }
+    }
+
+    @Test fun draggingReordersTheRailOnlyAfterDone() = Rail(WorkspaceMode.ATTACHED).use { rail ->
+        rail.click(Res.string.style_tools)
+        rail.click(Res.string.tool_customize_bar)
+        rail.dragFirstPin()
+        assertEquals(defaultToolPins, rail.state.style.pinnedTools)
+        rail.click(Res.string.common_done)
+        assertEquals(listOf("eraser", "brush"), rail.state.style.pinnedTools.take(2))
+    }
+
+    @Test fun disablingEveryToolAndFillingTheRailBothKeepMoreReachable() = Rail(WorkspaceMode.STUDIO).use { rail ->
+        rail.click(Res.string.style_tools)
+        rail.click(Res.string.tool_customize_bar)
+        rail.click(Res.string.tool_customize_disable_all)
+        rail.click(Res.string.common_done)
+        assertTrue(rail.state.style.tools.isEmpty())
+        rail.click(Res.string.tool_eraser)
+        assertEquals(StudioTool.Eraser, rail.state.tool)
+        rail.click(Res.string.style_tools)
+        rail.click(Res.string.tool_customize_bar)
+        rail.click(Res.string.tool_customize_enable_all)
+        rail.click(Res.string.common_done)
+        assertEquals(studioToolbar.size, rail.state.style.tools.size)
+        rail.outside()
+        val launcher = assertNotNull(rail.find(Res.string.style_tools))
+        assertTrue(launcher.boundsInRoot.height > 0f && launcher.boundsInRoot.bottom <= 200f)
+        rail.click(Res.string.style_tools)
+        rail.click(Res.string.tool_customize_bar)
+        rail.click(Res.string.tool_customize_reset_default)
+        rail.click(Res.string.common_done)
+        assertEquals(defaultToolPins, rail.state.style.pinnedTools)
+    }
+}

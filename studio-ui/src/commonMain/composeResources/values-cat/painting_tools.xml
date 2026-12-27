@@ -1,0 +1,27 @@
+<resources>
+    <string name="tool_group_brush">笔刷</string>
+    <string name="tool_group_fill">填充</string>
+    <string name="tool_group_shapes">形状</string>
+    <string name="tool_group_selection">选择</string>
+    <string name="tool_group_transform">变换</string>
+    <string name="tool_group_view">视图</string>
+    <string name="tool_group_other">其他</string>
+    <string name="tool_transform">变换</string>
+    <string name="tool_crop">裁剪</string>
+    <string name="tool_mixing_palette">调色盘喵</string>
+    <string name="tool_reference">参考</string>
+    <string name="tool_quick_action">快捷操作</string>
+    <string name="tool_quick_brush">快捷笔刷</string>
+    <string name="tool_quick_color">快捷颜色</string>
+    <string name="tool_quick_oklch">OKLCH 调色</string>
+    <string name="tool_quick_layer">快捷图层</string>
+    <string name="tool_all_tools_title">全部工具</string>
+    <string name="tool_customize_bar">自定义工具栏</string>
+    <string name="tool_customize_title">自定义工具栏快捷键</string>
+    <string name="tool_customize_reset_default">恢复默认</string>
+    <string name="tool_customize_enable_all">全部启用</string>
+    <string name="tool_customize_disable_all">全部禁用</string>
+    <string name="tool_customize_drag_reorder">拖动排序</string>
+    <string name="tool_customize_reset_icons">重置图标</string>
+    <string name="tool_customize_edit_icon">换个图样</string>
+</resources>

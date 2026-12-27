@@ -42,7 +42,7 @@ fun StudioWorkspaceSetup(
                 onComplete(enabled, ui, font, initial.copy(mode = mode, floating = config))
             },
             onConfigureFloating = { editing = true },
-            preview = { mode, size -> StudioModePreview(mode, floating, initial.leftHand, size) },
+            preview = { mode, size -> StudioModePreview(mode, floating, initial.leftHand, size, initial.tools) },
             homeDescription = stringResource(Res.string.workspace_setup_home_desc_local),
         )
     }

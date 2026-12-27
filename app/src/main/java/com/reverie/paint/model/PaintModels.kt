@@ -10,16 +10,6 @@ package com.reverie.paint.model
  * groups them. Brush-family tools (BRUSH / ERASER / SMUDGE) reuse the brush
  * panel; the rest carry their own tool-option panel.
  */
-enum class ToolGroup {
-    BRUSH,
-    FILL,
-    SHAPES,
-    SELECTION,
-    TRANSFORM,
-    VIEW,
-    OTHER,
-}
-
 enum class Tool(
     val id: String,
     val group: ToolGroup,
