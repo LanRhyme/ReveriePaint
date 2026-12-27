@@ -104,6 +104,21 @@ class StudioLayoutsSceneTest {
         }
     }
 
+    @Test fun panelPinningIsOptInAndOnlyAppliesToCanvasLayouts() {
+        for (mode in listOf(WorkspaceMode.ATTACHED, WorkspaceMode.FLOATING)) {
+            Host(locked = false).use { host ->
+                with(host) {
+                    click(controls(Role.RadioButton)[mode.ordinal])
+                    click(controls(Role.Switch)[1])
+                    assertFalse(style.panelPinning)
+                    click(controls(Role.Button).last())
+                    assertTrue(style.panelPinning)
+                    assertEquals(mode, style.mode)
+                }
+            }
+        }
+    }
+
     @Test fun cancellingFloatingModeKeepsCurrentStyleAndWorkspace() = Host(locked = false).use {
         with(it) {
             click(controls(Role.RadioButton)[WorkspaceMode.FLOATING.ordinal])

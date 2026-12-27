@@ -37,6 +37,11 @@ internal fun StudioStyleOptions(style: StudioLayoutStyle, update: (StudioLayoutS
         }
     }
     toggle(stringResource(Res.string.style_status), style.status) { update(style.copy(status = it)) }
+    if (style.mode != WorkspaceMode.STUDIO) {
+        toggle(stringResource(Res.string.layout_panel_pinning), style.panelPinning) {
+            update(style.copy(panelPinning = it))
+        }
+    }
     if (style.mode == WorkspaceMode.ATTACHED) {
         toggle(stringResource(Res.string.layout_left), style.leftHand) { update(style.copy(leftHand = it)) }
     }

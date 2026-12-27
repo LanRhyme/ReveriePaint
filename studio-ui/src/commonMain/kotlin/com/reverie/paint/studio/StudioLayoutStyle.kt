@@ -11,6 +11,7 @@ data class StudioLayoutStyle(
     val floating: FloatingUiConfig = FloatingUiConfig(),
     val status: Boolean = false,
     val pinnedTools: List<String> = defaultToolPins,
+    val panelPinning: Boolean = false,
 ) {
     fun selectMode(next: WorkspaceMode) = copy(
         mode = next,

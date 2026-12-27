@@ -61,7 +61,7 @@ internal fun PaintingRails(
             }
             val scale = (minOf(rect.w, rect.h) / 36f).coerceAtLeast(.1f)
             Box(
-                Modifier.dockAt(rect, 1f).shadow(if (floating) 5.dp else 0.dp, shape)
+                Modifier.dockAt(rect, 0f).shadow(if (floating) 5.dp else 0.dp, shape)
                     .clip(shape).background(colors.panel.copy(alpha = display.mainOpacity)).blockPainting(),
             ) {
                 CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
@@ -69,14 +69,10 @@ internal fun PaintingRails(
                 }
             }
         }
-        state.overlay?.let { panel ->
+        val panels = state.overlay?.let { state.pinnedPanels + it } ?: state.pinnedPanels
+        for (panel in panels) {
             key(panel) {
-                val popup = when (panel) {
-                    DockItem.COLOR -> PaintingPopup.Color
-                    DockItem.LAYERS -> PaintingPopup.Layers
-                    DockItem.BRUSH -> PaintingPopup.Brush
-                    else -> null
-                }
+                val popup = panel.paintingPopup
                 if (popup != null) {
                     val (anchor, padding) = popup.placement(style.floating.takeIf { floating }, style.leftHand)
                     val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
@@ -86,16 +82,31 @@ internal fun PaintingRails(
                         PaintingPopup.Color -> Modifier.heightIn(max = 480.dp)
                     }
                     // Outside input dismisses the popup without leaving a stroke on the underlying canvas.
-                    Box(
-                        Modifier.fillMaxSize().zIndex(1f).clickable(
-                            interactionSource = remember { MutableInteractionSource() }, indication = null,
-                        ) { state.showPanel(panel, false) },
-                    )
-                    Box(
-                        Modifier.align(anchor).zIndex(2f).then(padding).width(popup.width).then(size)
-                            .clip(shape).background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting(),
-                    ) {
-                        content(panel, RailFlow(vertical = false, lanes = 1))
+                    val pinned = panel in state.pinnedPanels
+                    if (!pinned) {
+                        Box(
+                            Modifier.fillMaxSize().zIndex(1f).clickable(
+                                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                            ) { state.showPanel(panel, false) },
+                        )
+                    }
+                    val surface = Modifier.clip(shape)
+                        .background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting()
+                    if (style.panelPinning) {
+                        // At very small sizes keep the grip and both actions reachable ahead of rail insets.
+                        val insets = if (maxWidth < 360.dp || maxHeight < 288.dp) Modifier else padding
+                        MovablePaintingPanel(
+                            state, panel, pinned, anchor,
+                            insets.width(popup.width).then(size), surface,
+                        ) {
+                            content(panel, RailFlow(vertical = false, lanes = 1))
+                        }
+                    } else {
+                        Box(
+                            Modifier.align(anchor).zIndex(2f).then(padding).width(popup.width).then(size).then(surface),
+                        ) {
+                            content(panel, RailFlow(vertical = false, lanes = 1))
+                        }
                     }
                 } else {
                     val wide = panel == DockItem.TIMELINE
@@ -130,6 +141,6 @@ internal fun PaintingRails(
 }
 
 // Join hit testing even on panel padding, without consuming child gestures.
-private fun Modifier.blockPainting() = pointerInput(Unit) {
+internal fun Modifier.blockPainting() = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent() }
 }

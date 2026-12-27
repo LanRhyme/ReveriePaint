@@ -61,7 +61,7 @@ class DesktopSettingsBackupTest {
             appearance.homeHeroKey = "PrivateIdentity"
             layerHeaderInheritAlpha = true
             appearance.canvasDisplay = appearance.canvasDisplay.copy(grid = false, sizeDp = 36)
-            applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true))
+            applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true, panelPinning = true))
             shortcuts = shortcuts.assign(Command.Save, 1, "Ctrl+F8")
             speedPressure = true
             speedPressureInfluence = .85f
@@ -89,6 +89,7 @@ class DesktopSettingsBackupTest {
         plan.apply(setOf(SETTINGS_LAYOUT), state, prefs)
         assertEquals(WorkspaceMode.FLOATING, state.style.mode)
         assertTrue(state.style.leftHand)
+        assertTrue(state.style.panelPinning)
         assertFalse(state.appearance.canvasDisplay.grid)
         assertTrue(state.appearance.magnificationInterpolation)
         assertFalse(state.appearance.pixelGridEnabled)
@@ -111,6 +112,8 @@ class DesktopSettingsBackupTest {
         val reopened = DesktopPreferences(root)
         reopened.restore(restored)
         assertEquals(original.renderScheduleMode, restored.renderScheduleMode)
+        assertTrue(restored.style.panelPinning)
+        assertNull(restored.overlay)
         assertEquals(original.appearance.panels, restored.appearance.panels)
         assertEquals(original.appearance.cursor, restored.appearance.cursor)
         assertEquals(64, restored.appearance.layerHeight)

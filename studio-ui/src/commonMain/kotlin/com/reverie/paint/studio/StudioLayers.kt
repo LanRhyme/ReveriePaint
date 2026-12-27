@@ -181,7 +181,7 @@ internal fun StudioLayerPanel(
         collapsed = expanded
         if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
     }
-    val popup = !state.studio && state.overlay == DockItem.LAYERS
+    val popup = !state.studio && state.panelVisible(DockItem.LAYERS)
     Column(if (popup) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
         PaintingLayerToolbar(
             addEnabled = canInsert,

@@ -231,7 +231,7 @@ internal class DesktopSession(
             history.reset()
             frames.present(emptyList())
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
-            state.overlay?.let { state.showPanel(it, false) }
+            state.clearOverlayPanels()
             state.reference.install("", null)
             state.selectionPreview = null
             state.savedSelections.publish(emptyList(), reset = true)
@@ -382,6 +382,7 @@ internal class DesktopSession(
         publish {
             if (reset) {
                 history.reset()
+                state.clearOverlayPanels()
                 state.lasso.clear()
                 state.viewport.reset()
                 state.flipbook.display = view

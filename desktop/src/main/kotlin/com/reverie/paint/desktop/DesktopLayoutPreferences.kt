@@ -22,6 +22,7 @@ internal fun Properties.restoreLayoutStyle(): StudioLayoutStyle {
     return StudioLayoutStyle(
         mode = WorkspaceMode.entries.find { it.name == getProperty("workspace_layout_mode") } ?: WorkspaceMode.STUDIO,
         leftHand = getProperty("left_hand_mode") == "true",
+        panelPinning = getProperty("panelPinningEnabled") == "true",
         status = getProperty("show_status_bar") == "true",
         pinnedTools = restoreToolPins(getProperty("pinned_tools")),
         floating = defaults.copy(
@@ -45,6 +46,7 @@ internal fun Properties.storeLayoutStyle(style: StudioLayoutStyle) {
     }
     setProperty("workspace_layout_mode", style.mode.name)
     setProperty("left_hand_mode", style.leftHand.toString())
+    setProperty("panelPinningEnabled", style.panelPinning.toString())
     setProperty("show_status_bar", style.status.toString())
     setProperty("pinned_tools", style.pinnedTools.joinToString(","))
     with(style.floating) {

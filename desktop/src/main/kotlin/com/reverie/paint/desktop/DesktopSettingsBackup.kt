@@ -85,6 +85,7 @@ internal fun StudioState.captureSettingsBackup(
         "workspace_layout_mode" to style.mode.name,
         "studio_workspace_layout" to WorkspaceCodec.encode(workspace.forDesktop()),
         "leftHandMode" to style.leftHand,
+        "panelPinningEnabled" to style.panelPinning,
         "studio_home_visible" to (homeEntry != 2),
         "home_default_tab" to homeEntry.coerceAtMost(1),
         "home_card_layout" to homeLayout.toJson(),
@@ -189,7 +190,8 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "mag_interpolation", "pixel_grid", "colorWheelCompareEnabled",
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
             "home_card_layout", "home_palette_mode", "canvasOpenWaveEnabled",
-            "leftHandMode", "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
+            "panelPinningEnabled", "leftHandMode",
+            "studio_home_visible", "home_default_tab", "autoSaveEnabled", "autoSaveIntervalMinutes",
             "autoSaveMaxSnapshots", "autoSaveToastEnabled", "renderScheduleMode",
             "uiCornerScale", "uiOpacity", "popupPanelOpacity", "paintingUiScale", "quickSliderHeightDp",
             "quick_slider_style", "layerRowHeightDp", "layerHeaderInheritAlpha", "selection_mask_opacity",
@@ -226,6 +228,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             state.applyStyle(state.style.copy(
                 mode = layout ?: state.style.mode,
                 leftHand = values["leftHandMode"] as? Boolean ?: state.style.leftHand,
+                panelPinning = values["panelPinningEnabled"] as? Boolean ?: state.style.panelPinning,
             ))
             (values["home_card_layout"] as? String)?.let { prefs.homeLayout = HomeCardLayoutConfig.fromJson(it) }
             (values["home_palette_mode"] as? Int)?.let { prefs.homePaletteMode = it.coerceIn(0, 1) }

@@ -80,6 +80,45 @@ class PaintingToolsTest {
         assertEquals(listOf(Command.Transform), commands)
     }
 
+    @Test fun pinnedPanelsSurviveTemporaryEditorsAndCloseInReverseOrder() {
+        for (mode in listOf(WorkspaceMode.ATTACHED, WorkspaceMode.FLOATING)) {
+            val state = StudioState()
+            val original = state.workspace
+            val panels = listOf(DockItem.COLOR, DockItem.BRUSH, DockItem.LAYERS)
+            state.applyStyle(StudioLayoutStyle(mode))
+            state.showPanel(DockItem.COLOR)
+            state.togglePanelPin(DockItem.COLOR)
+            assertTrue(state.pinnedPanels.isEmpty())
+            state.applyStyle(state.style.copy(panelPinning = true))
+            for (item in panels) {
+                state.showPanel(item)
+                state.togglePanelPin(item)
+                assertTrue(state.panelVisible(item))
+                assertNull(state.overlay)
+            }
+            state.showPanel(DockItem.MIXING)
+            state.togglePanelPin(DockItem.MIXING)
+            assertEquals(panels, state.pinnedPanels)
+            assertTrue(state.dismissOverlayPanel())
+            assertNull(state.overlay)
+            for (item in panels.reversed()) {
+                assertTrue(state.panelVisible(item))
+                assertTrue(state.dismissOverlayPanel())
+                assertFalse(state.panelVisible(item))
+            }
+            assertFalse(state.dismissOverlayPanel())
+            state.showPanel(DockItem.LAYERS)
+            state.togglePanelPin(DockItem.LAYERS)
+            state.applyStyle(state.style.selectMode(WorkspaceMode.STUDIO))
+            assertTrue(state.pinnedPanels.isEmpty())
+            assertEquals(original, state.workspace)
+            assertFalse(state.dismissOverlayPanel())
+            state.applyStyle(state.style.selectMode(mode))
+            assertTrue(state.style.panelPinning)
+            assertFalse(state.panelVisible(DockItem.LAYERS))
+        }
+    }
+
     @Test fun popupIncludesBarsSharingItsSlotAndUsesToolSpecificInset() {
         for (edge in PanelEdge.entries) for (alignment in PanelAlignment.entries) {
             val position = PanelPosition(edge, alignment)

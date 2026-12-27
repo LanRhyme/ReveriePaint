@@ -233,25 +233,64 @@ class StudioState {
     val studio get() = style.mode == WorkspaceMode.STUDIO
     var overlay by mutableStateOf<DockItem?>(null)
         private set
+    internal var pinnedPanels by mutableStateOf(emptyList<DockItem>())
+        private set
+    internal var cancelPanelDrag: (() -> Unit)? = null
     internal val brushColors = StudioColorSelection()
     var colorTab by brushColors::colorTab
 
     fun applyStyle(next: StudioLayoutStyle) {
-        if (next.mode != style.mode) overlay = null
+        if (next.mode != style.mode || next.panelPinning != style.panelPinning) clearOverlayPanels()
         style = next
     }
 
-    fun panelVisible(item: DockItem) = if (studio) workspace.visible(item) else overlay == item
+    fun panelVisible(item: DockItem) =
+        if (studio) workspace.visible(item) else overlay == item || item in pinnedPanels
 
-    fun openEditor(item: DockItem) = showPanel(item, studio || overlay != item)
+    fun openEditor(item: DockItem) = showPanel(item, studio || !panelVisible(item))
 
     fun showPanel(item: DockItem, open: Boolean = true) {
         if (studio) workspace = if (open) workspace.focus(item) else workspace.hide(item)
-        else if (open && !item.toolbar && item != DockItem.CANVAS && item in studioPanels) overlay = item
-        else if (overlay == item) overlay = null
+        else if (!open) {
+            if (overlay == item) overlay = null
+            if (item in pinnedPanels) pinnedPanels = pinnedPanels - item
+        } else if (item in pinnedPanels) {
+            pinnedPanels = (pinnedPanels - item) + item
+        } else if (!item.toolbar && item != DockItem.CANVAS && item in studioPanels) overlay = item
+    }
+
+    internal fun togglePanelPin(item: DockItem) {
+        if (studio || !style.panelPinning || item.paintingPopup == null) return
+        if (item in pinnedPanels) {
+            pinnedPanels = pinnedPanels - item
+            overlay = item
+        } else if (overlay == item) {
+            overlay = null
+            pinnedPanels = pinnedPanels + item
+        }
+    }
+
+    fun cancelOverlayDrag(): Boolean {
+        val cancel = cancelPanelDrag ?: return false
+        cancel()
+        return true
+    }
+
+    fun dismissOverlayPanel(): Boolean {
+        if (cancelOverlayDrag()) return true
+        showPanel(overlay ?: pinnedPanels.lastOrNull() ?: return false, false)
+        return true
+    }
+
+    fun clearOverlayPanels() {
+        cancelPanelDrag?.invoke()
+        cancelPanelDrag = null
+        overlay = null
+        pinnedPanels = emptyList()
     }
 
     fun resetLayout() {
+        if (!studio) clearOverlayPanels()
         when (style.mode) {
             WorkspaceMode.STUDIO -> if (!workspace.locked) workspace = Workspace.default()
             WorkspaceMode.FLOATING -> applyStyle(style.resetFloating())

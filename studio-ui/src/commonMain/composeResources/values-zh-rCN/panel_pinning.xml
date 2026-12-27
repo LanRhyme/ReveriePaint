@@ -1,0 +1,6 @@
+<resources>
+    <string name="layout_panel_pinning">面板固定与自由平移</string>
+    <string name="layout_pin_panel">固定面板</string>
+    <string name="layout_unpin_panel">取消固定面板</string>
+    <string name="layout_move_panel">移动面板</string>
+</resources>

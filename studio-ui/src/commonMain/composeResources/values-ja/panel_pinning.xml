@@ -1,0 +1,6 @@
+<resources>
+    <string name="layout_panel_pinning">パネルの固定と移動を許可</string>
+    <string name="layout_pin_panel">パネルを固定</string>
+    <string name="layout_unpin_panel">パネルの固定を解除</string>
+    <string name="layout_move_panel">パネルを移動</string>
+</resources>
