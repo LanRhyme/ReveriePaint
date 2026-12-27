@@ -6,7 +6,10 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <KoJsonTrader.h>
+#include <KisResourceLoaderRegistry.h>
 #include <dlfcn.h>
+#include <filter/kis_filter_registry.h>
+#include <generator/kis_generator_registry.h>
 #include <kis_circle_mask_generator.h>
 #include <kis_gauss_circle_mask_generator.h>
 #include <kis_rect_mask_generator.h>
@@ -47,6 +50,13 @@ void ensureKritaApplication()
     KoJsonTrader::instance();
     if (previous.isNull()) qunsetenv("KRITA_PLUGIN_PATH");
     else qputenv("KRITA_PLUGIN_PATH", previous);
+
+    // Like Android, attach Krita's qApp-owned registries on the thread that created qApp.
+    // A later session may run on another worker. Qt would refuse cross-thread parenting,
+    // making each lookup see an empty registry instead of the MyPaint loader or brush filters.
+    KisResourceLoaderRegistry::instance();
+    KisFilterRegistry::instance();
+    KisGeneratorRegistry::instance();
 }
 
 namespace {
