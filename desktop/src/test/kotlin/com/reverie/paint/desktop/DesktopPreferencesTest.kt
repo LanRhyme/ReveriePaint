@@ -36,6 +36,24 @@ class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
 
+    @Test fun historyControlsDefaultToEnabledAndPersistIndependently() {
+        val prefs = DesktopPreferences(root)
+        val initial = StudioState().also(prefs::restore)
+        assertTrue(initial.history.barEnabled)
+        assertTrue(initial.history.toastEnabled)
+        initial.history.barEnabled = false
+        prefs.save(initial)
+        val next = StudioState().also(DesktopPreferences(root)::restore)
+        assertFalse(next.history.barEnabled)
+        assertTrue(next.history.toastEnabled)
+        next.history.barEnabled = true
+        next.history.toastEnabled = false
+        prefs.save(next)
+        val restored = StudioState().also(DesktopPreferences(root)::restore)
+        assertTrue(restored.history.barEnabled)
+        assertFalse(restored.history.toastEnabled)
+    }
+
     @Test fun layerHeaderAlphaShortcutDefaultsToClippingAndRestoresTheUserChoice() {
         val prefs = DesktopPreferences(root)
         val initial = StudioState()

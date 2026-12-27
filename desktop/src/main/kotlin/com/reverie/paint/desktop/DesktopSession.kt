@@ -55,6 +55,10 @@ internal class DesktopSession(
     }.apply { removeOnCancelPolicy = true }
     private val display = DesktopTiles(state.flipbook.display)
     private val layers = DesktopLayers()
+    private val history: DesktopHistory = DesktopHistory(
+        state.history, available = { !disposed && !state.busy && !drawing && error == null },
+        dispatch = ::runHistoryStep,
+    )
     private val samples = StrokeSamples()
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
@@ -107,6 +111,8 @@ internal class DesktopSession(
 
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
+        state.history.scrubTo = history::scrubTo
+        state.history.activity = history::activity
         state.presets.select = ::choosePreset
         state.presets.thumbnail = { presetThumbnail(state.presets.catalog.source(it)) }
         val previews = DesktopBrushPreviews(engine) { inStroke }
@@ -190,6 +196,7 @@ internal class DesktopSession(
         templateSource = null
         libraryReady = false
         publish {
+            history.reset()
             frames.present(emptyList())
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.overlay?.let { state.showPanel(it, false) }
@@ -302,7 +309,7 @@ internal class DesktopSession(
         }
     }
 
-    private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: () -> Unit = {}) {
+    private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: (DocumentInfo) -> Unit = {}) {
         if (reset) {
             checkpointMinutes = 0
             prepareLibrary()
@@ -317,13 +324,14 @@ internal class DesktopSession(
         val tiles = display.update(doc, view, reset)
         publish {
             if (reset) {
+                history.reset()
                 state.viewport.reset()
                 state.flipbook.display = view
             }
             if (tiles != null) frames.present(tiles)
             state.document = doc
             state.hasCheckpoint = checkpointIsCurrent
-            done()
+            done(info)
         }
     }
 
@@ -335,6 +343,7 @@ internal class DesktopSession(
         }
         publish {
             if (exclusive) state.busy = false
+            history.reset()
             error = message
         }
     }
@@ -352,8 +361,9 @@ internal class DesktopSession(
         }
     }
 
-    private fun submit(exclusive: Boolean = false, block: () -> Unit) {
+    private fun submit(exclusive: Boolean = false, historyStep: Boolean = false, block: () -> Unit) {
         if (disposed || state.busy || drawing) return
+        if (!historyStep) state.history.dismiss()
         if (exclusive) state.busy = true
         engine.execute {
             try {
@@ -618,7 +628,22 @@ internal class DesktopSession(
         return "$base $number"
     }
 
-    fun command(command: Command) = edit(command in expensive) {
+    private fun runHistoryStep(step: DesktopHistory.Step): Unit = submit(historyStep = true) {
+        // A queued pen-up may have changed availability since the UI issued this command.
+        val doc = checkNotNull(workerDocument)
+        val changed = if (step.redo) doc.canRedo else doc.canUndo
+        if (changed) check(if (step.redo) Core.redo() else Core.undo())
+        refresh { info -> history.complete(step, changed, info) }
+    }
+
+    fun command(command: Command, fromPanel: Boolean = true) {
+        when (command) {
+            Command.Undo, Command.Redo -> history.request(command == Command.Redo, fromPanel)
+            else -> editCommand(command)
+        }
+    }
+
+    private fun editCommand(command: Command) = edit(command in expensive) {
         when (command) {
             Command.PreviousFrame, Command.NextFrame -> {
                 val doc = checkNotNull(workerDocument)
@@ -627,9 +652,6 @@ internal class DesktopSession(
             }
             Command.SelectAll -> Core.info().run { Core.setSelection(0, 0, width, height) }
             Command.Deselect -> Core.deselect()
-            // Availability on the EDT may predate the last pen-up or undo in this queue.
-            Command.Undo -> workerDocument?.canUndo != true || Core.undo()
-            Command.Redo -> workerDocument?.canRedo != true || Core.redo()
             Command.AddLayer -> Core.addLayer(nextPaintName())
             Command.Clear -> Core.clearLayer()
             Command.Duplicate -> {
@@ -652,6 +674,7 @@ internal class DesktopSession(
         if (disposed || state.busy || drawing || error != null) return
         val doc = state.document
         if (x < 0 || y < 0 || x >= doc.width || y >= doc.height || !x.isFinite() || !y.isFinite()) return
+        state.history.dismiss()
         if (tool == StudioTool.Picker) {
             submit {
                 val picked = display.pick(x.toInt(), y.toInt())
@@ -978,6 +1001,9 @@ internal class DesktopSession(
         state.presets.patternThumbnail = { null }
         state.presets.stroke = { _, _ -> null }
         state.mixing.dispatch = null
+        state.history.scrubTo = null
+        state.history.activity = {}
+        history.reset()
         engine.execute {
             runCatching { recovery.close() }
             closeDocument()

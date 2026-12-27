@@ -227,7 +227,7 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
 {
     const auto &doc = g_core.document();
     jlong values[10 + MaxLayers * 3] = {
-        doc.width, doc.height, doc.active, doc.revision, g_core.canUndo(), g_core.canRedo(),
+        doc.width, doc.height, doc.active, doc.revision, g_core.undoCount(), g_core.redoCount(),
         doc.selection.x, doc.selection.y, doc.selection.w, doc.selection.h
     };
     int count = 10;

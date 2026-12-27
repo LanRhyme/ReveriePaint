@@ -1,0 +1,16 @@
+<resources>
+    <string name="toast_undo">撤销</string>
+    <string name="toast_redo">恢复</string>
+    <string name="undo_bar_a11y">撤销历史滑杆</string>
+    <string name="undo_bar_position_a11y">历史位置 %1$d，共 %2$d 步</string>
+    <string name="undo_bar_bubble_current">当前</string>
+    <string name="settings_undo_toast">撤销操作提醒</string>
+    <string name="settings_undo_scrub_bar_title">滑动撤销条</string>
+    <string name="settings_undo_scrub_bar_desc">连续撤销或重做时在底部唤出滑块，支持左右滑动快速穿梭历史步数</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="other">-%1$d 步</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="other">+%1$d 步</item>
+    </plurals>
+</resources>

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.history.HistorySessionState
 import android.os.SystemClock
 
 /** 替换会话后，旧文档的渲染回调持有旧引用，无法重新显示滑杆或发出下一步。 */

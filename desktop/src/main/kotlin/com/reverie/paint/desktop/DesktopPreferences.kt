@@ -167,6 +167,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         )
         state.viewport.locked = read("is_view_transform_locked")?.toBooleanStrictOrNull() ?: false
         state.applyStyle(values.restoreLayoutStyle())
+        state.history.barEnabled = read("undo_bar")?.toBooleanStrictOrNull() ?: true
+        state.history.toastEnabled = read("undo_toast")?.toBooleanStrictOrNull() ?: true
         state.layerHeaderInheritAlpha = read("layer_header_inherit_alpha")?.toBooleanStrictOrNull() ?: false
         state.wheelShape = read("wheel_shape")?.takeIf { it in setOf("SQUARE", "TRIANGLE", "CIRCLE") } ?: "SQUARE"
         state.colorModel = read("color_model")?.takeIf {
@@ -302,6 +304,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeGradient(state.gradient)
             setProperty("is_view_transform_locked", state.viewport.locked.toString())
             storeLayoutStyle(state.style)
+            setProperty("undo_bar", state.history.barEnabled.toString())
+            setProperty("undo_toast", state.history.toastEnabled.toString())
             setProperty("layer_header_inherit_alpha", state.layerHeaderInheritAlpha.toString())
             setProperty("color_panel_tab", state.colorTab.name)
             setProperty("wheel_shape", state.wheelShape)

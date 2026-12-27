@@ -223,6 +223,8 @@ private fun desktopSearchRows(
     add(LAYOUT, Res.string.theme_layout_studio, Res.string.theme_layout_studio_desc, workspace)
     add(LAYOUT, Res.string.layout_presets, section = workspace)
     add(LAYOUT, Res.string.shortcuts, section = workspace)
+    add(LAYOUT, Res.string.settings_undo_toast, section = workspace)
+    add(LAYOUT, Res.string.settings_undo_scrub_bar_title, Res.string.settings_undo_scrub_bar_desc, workspace)
     add(LAYOUT, Res.string.style_status, section = workspace)
     add(
         LAYOUT, Res.string.settings_layer_header_inherit_alpha_title,
@@ -365,6 +367,8 @@ private fun LayoutPreferences(
     val shortcuts = stringResource(Res.string.shortcuts)
     val status = stringResource(Res.string.style_status)
     val layerHeader = stringResource(Res.string.settings_layer_header_inherit_alpha_title)
+    val historyToast = stringResource(Res.string.settings_undo_toast)
+    val historyBar = stringResource(Res.string.settings_undo_scrub_bar_title)
     val options = state.appearance
     CanvasGridSettings(state.appearance)
     Spacer(Modifier.height(8.dp))
@@ -404,6 +408,24 @@ private fun LayoutPreferences(
                 summary = stringResource(Res.string.settings_layer_header_inherit_alpha_desc),
                 checked = state.layerHeaderInheritAlpha,
                 onCheckedChange = { enabled -> state.layerHeaderInheritAlpha = enabled },
+            )
+        }
+        settingsRow(historyToast, selection.highlightTitle == historyToast) {
+            RevoSettingSwitch(
+                title = it, icon = { Icon(Icons.Rounded.Notifications, null) },
+                checked = state.history.toastEnabled,
+                onCheckedChange = { enabled -> state.history.toastEnabled = enabled },
+            )
+        }
+        settingsRow(historyBar, selection.highlightTitle == historyBar) {
+            RevoSettingSwitch(
+                title = it, icon = { Icon(Icons.Rounded.History, null) },
+                summary = stringResource(Res.string.settings_undo_scrub_bar_desc),
+                checked = state.history.barEnabled,
+                onCheckedChange = { enabled ->
+                    state.history.barEnabled = enabled
+                    if (!enabled) state.history.session.hide()
+                },
             )
         }
         settingsRow(shortcuts, selection.highlightTitle == shortcuts) {

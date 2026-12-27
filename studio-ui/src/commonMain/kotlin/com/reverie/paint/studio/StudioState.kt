@@ -197,6 +197,7 @@ sealed interface LayerEdit {
 @Stable
 class StudioState {
     var document by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
+    val history = StudioHistory()
     var workspace by mutableStateOf(Workspace.default())
     var layerHeaderInheritAlpha by mutableStateOf(false)
     var style by mutableStateOf(StudioLayoutStyle())

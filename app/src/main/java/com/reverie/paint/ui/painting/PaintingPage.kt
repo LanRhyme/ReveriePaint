@@ -13,22 +13,17 @@ import com.reverie.paint.model.workspace.LayerPanelRoute
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.model.workspace.needsBrushPopup
 import com.reverie.paint.ui.painting.workspace.*
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -145,6 +140,7 @@ import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.ui.painting.plugin.PluginCanvasOverlay
 import com.reverie.paint.ui.painting.canvas.CanvasAdjustOverlay
+import com.reverie.paint.studio.PaintingActionToast
 import com.reverie.paint.ui.painting.canvas.UndoScrubBar
 import com.reverie.paint.ui.painting.panels.CanvasAdjustPanel
 import com.reverie.paint.ui.painting.panels.EncloseFillPanel
@@ -297,14 +293,6 @@ fun PaintingPage(
             }
             awaitOnboardingToolRail(vm.panelOcclusion)
             onboardingReady = true
-        }
-    }
-
-    // Auto-hide action toast 1.0s after trigger
-    LaunchedEffect(vm.actionToastRevision) {
-        if (vm.actionToastRevision > 0L && vm.actionToastMessage != null) {
-            kotlinx.coroutines.delay(1000)
-            vm.clearActionToast()
         }
     }
 
@@ -2693,83 +2681,17 @@ fun PaintingPage(
         }
         com.reverie.paint.ui.painting.animation.TimelineDeleteDialog(vm)
         com.reverie.paint.ui.painting.animation.TimelineCycleDialog(vm)
-        // ---- Action Toast (Undo/Redo, top-center, animated pill) ----
-        androidx.compose.animation.AnimatedVisibility(
-            visible = (vm.undoToastEnabled || (vm.actionToastIcon != R.drawable.ic_undo && vm.actionToastIcon != R.drawable.ic_redo)) && vm.actionToastMessage != null && chromeEntered,
-            enter =
-                androidx.compose.animation.fadeIn(
-                    Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                ) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                    ) {
-                        -it
-                    },
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(200)) +
-                    androidx.compose.animation.slideOutVertically(Motion.exitTween(200)) { -it },
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = topDockPadding)
-                    .zIndex(25f),
-        ) {
-            val msg = vm.actionToastMessage ?: ""
-            val iconRes = vm.actionToastIcon
-            Box(
-                modifier =
-                    Modifier
-                        .reportUiSlot(vm, UiPanelSlot.TOP_HUD_TOAST)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi.copy(alpha = 0.94f))
-                        .glassBorder(Theme.cornerShape(10.dp))
-                        .animateContentSize(
-                            animationSpec = Motion.springSpec(
-                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                stiffness = androidx.compose.animation.core.Spring.StiffnessHigh,
-                            ),
-                        )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AnimatedContent(
-                    targetState = Pair(msg, iconRes),
-                    transitionSpec = {
-                        if (initialState.second == targetState.second) {
-                            androidx.compose.animation.EnterTransition.None.togetherWith(
-                                androidx.compose.animation.ExitTransition.None
-                            )
-                        } else {
-                            (fadeIn(Motion.enterSpring()) + scaleIn(initialScale = 0.92f, animationSpec = Motion.enterSpring()))
-                                .togetherWith(
-                                    fadeOut(Motion.exitTween(110)) + scaleOut(targetScale = 1.06f, animationSpec = Motion.exitTween(110))
-                                )
-                        }
-                    },
-                    label = "actionToastContent",
-                ) { (currentMsg, currentIcon) ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (currentIcon != null) {
-                            Icon(
-                                painter = painterResource(currentIcon),
-                                contentDescription = currentMsg,
-                                tint = Morandi.text,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
-                        Text(
-                            currentMsg,
-                            color = Morandi.text,
-                            fontSize = 11.5.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        }
+        PaintingActionToast(
+            message = vm.actionToastMessage,
+            icon = vm.actionToastIcon,
+            revision = vm.actionToastRevision,
+            onTimeout = vm::clearActionToast,
+            painter = { painterResource(it) },
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = topDockPadding).zIndex(25f),
+            slot = Modifier.reportUiSlot(vm, UiPanelSlot.TOP_HUD_TOAST),
+            enabled = chromeEntered && (vm.undoToastEnabled ||
+                (vm.actionToastIcon != R.drawable.ic_undo && vm.actionToastIcon != R.drawable.ic_redo)),
+        )
 
         // ---- Transform indicator (top-center, animated pill) ----
         TransformIndicatorHud(

@@ -1,0 +1,16 @@
+<resources>
+    <string name="toast_undo">元に戻す</string>
+    <string name="toast_redo">やり直す</string>
+    <string name="undo_bar_a11y">取り消し履歴スライダー</string>
+    <string name="undo_bar_position_a11y">履歴位置 %1$d / 全 %2$d ステップ</string>
+    <string name="undo_bar_bubble_current">現在</string>
+    <string name="settings_undo_toast">取り消し操作の通知</string>
+    <string name="settings_undo_scrub_bar_title">履歴スクラブバー</string>
+    <string name="settings_undo_scrub_bar_desc">連続して元に戻す / やり直すを実行した際、下部にスライダーを表示して履歴を素早く移動できるようにします</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="other">-%1$d ステップ</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="other">+%1$d ステップ</item>
+    </plurals>
+</resources>

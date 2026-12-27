@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core
+package com.reverie.paint.history
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 import com.reverie.paint.model.UndoScrubPacer
 
 /** 主线程持有，生命周期与当前文档一致。按钮、快捷键和滑杆共用一个在途标记。 */
-internal class HistorySessionState {
+class HistorySessionState {
     private val pacer = UndoScrubPacer()
     private var lastActionMs = -1L
     private var showRequested = false
@@ -67,6 +67,9 @@ internal class HistorySessionState {
         // 在途时则必须保留目标，允许反向拖回当前刻度。
         if (!busy && pacer.nextStep() == 0) pacer.disarmTarget()
     }
+
+    /** A new explicit button or key press supersedes a pending slider target. */
+    fun cancelTarget() = pacer.disarmTarget()
 
     fun nextStep(): Int = if (visible && !busy) pacer.nextStep() else 0
 

@@ -69,6 +69,7 @@ fun StudioWorkspace(
                     StudioCanvas(state, input, tiles, hiddenPointer = cursors.hidden)
                 }
                 if (!status) CanvasOptions(state, onFrameDisplay)
+                StudioHistoryHud(state)
             }
             else -> Unit
         }

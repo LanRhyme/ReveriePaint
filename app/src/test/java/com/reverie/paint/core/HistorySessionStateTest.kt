@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.history.HistorySessionState
 import org.junit.Assert.*
 import org.junit.Test
 

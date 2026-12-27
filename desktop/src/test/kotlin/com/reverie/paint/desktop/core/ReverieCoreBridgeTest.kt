@@ -29,6 +29,32 @@ class ReverieCoreBridgeTest {
     }
 
     @Test
+    fun historyDepthTracksEvictionRedoBranchesAndStrokeGuards() {
+        assertTrue(Core.newDocument(8, 8, 0))
+        fun depths(undo: Int, redo: Int) = with(Core.info()) {
+            assertEquals(undo, undoCount)
+            assertEquals(redo, redoCount)
+            assertEquals(undo > 0, canUndo)
+            assertEquals(redo > 0, canRedo)
+        }
+        depths(0, 0)
+        repeat(140) { assertTrue(Core.renameLayer(0, "Layer $it")) }
+        depths(128, 0)
+        repeat(3) { assertTrue(Core.undo()) }
+        depths(125, 3)
+        assertTrue(Core.beginStroke(1f, 1f, 1f, red, 2f, Core.ROUND))
+        depths(0, 0)
+        Core.cancelStroke()
+        depths(125, 3)
+        assertTrue(Core.redo())
+        depths(126, 2)
+        assertTrue(Core.renameLayer(0, "New branch"))
+        depths(127, 0)
+        assertTrue(Core.newDocument(2, 2, 0))
+        depths(0, 0)
+    }
+
+    @Test
     fun importPreservesTransparentRgbUtf16AndLayerAttributes() {
         val info = listOf(
             LayerInfo(88, "", visible = true, opacity = 255),
@@ -1076,7 +1102,7 @@ class ReverieCoreBridgeTest {
         assertContentEquals(IntArray(mapping.size) { base[mapping[it]] }, layer(0))
         assertContentEquals(IntArray(mapping.size) { hidden[mapping[it]] }, layer(1))
         assertTrue(Core.undo())
-        assertEquals(initial.copy(canRedo = true), Core.info())
+        assertEquals(initial.copy(redoCount = 1), Core.info())
         assertContentEquals(base, layer(0))
         assertContentEquals(hidden, layer(1))
         assertTrue(Core.redo())
@@ -1131,9 +1157,9 @@ class ReverieCoreBridgeTest {
         assertNull(Core.info().selection)
         assertEquals(4, layer(0)[3])
         assertTrue(Core.undo())
-        assertEquals(resized.copy(canRedo = true), Core.info())
+        assertEquals(resized.copy(redoCount = 1), Core.info())
         assertTrue(Core.undo())
-        assertEquals(initial.copy(canRedo = true), Core.info())
+        assertEquals(initial.copy(redoCount = 2), Core.info())
         assertContentEquals(base, layer(0))
         assertContentEquals(hidden, layer(1))
         assertTrue(Core.redo())
@@ -1205,7 +1231,7 @@ class ReverieCoreBridgeTest {
         assertTrue(Core.undo())
         assertEquals(512, Core.info().width)
         assertTrue(Core.undo())
-        assertEquals(original.copy(canRedo = true), Core.info())
+        assertEquals(original.copy(redoCount = 2), Core.info())
     }
 
     @Test
@@ -1308,7 +1334,7 @@ class ReverieCoreBridgeTest {
         assertContentEquals(clipped, layer(1))
         assertContentEquals(original, layer(0))
         assertTrue(Core.undo())
-        assertEquals(before.copy(canRedo = true), Core.info())
+        assertEquals(before.copy(redoCount = 1), Core.info())
         assertTrue(Core.redo())
         assertEquals(after, Core.info())
         assertContentEquals(clipped, layer(1))

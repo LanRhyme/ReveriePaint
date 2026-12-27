@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -1024,6 +1029,93 @@ class DesktopSessionTest {
         assertTrue(exited)
         assertFalse(state.document.modified)
         assertTrue(project.length() > 0)
+    }
+
+    private fun waitForHistoryPosition(target: Int) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            var settled = false
+            event {
+                val history = state.history.session
+                settled = !history.busy && history.nextStep() == 0 && history.position == target
+            }
+            if (settled) return
+            Thread.sleep(5)
+        }
+        fail("History did not settle at $target, error = ${session.error}")
+    }
+
+    @Test
+    fun historySliderScrubsBothWaysAndStopsAtTheLatestTarget() {
+        edit { repeat(4) { command(Command.AddLayer) } }
+        assertFalse(state.history.session.visible)
+        edit { controller.execute(Command.Undo) }
+        val mirror = state.history.session
+        assertTrue(mirror.visible)
+        assertEquals(3, mirror.position)
+        assertEquals(4, mirror.max)
+        event {
+            val scrub = assertNotNull(state.history.scrubTo)
+            scrub(0)
+            assertTrue(mirror.busy)
+            scrub(4)
+        }
+        waitForHistoryPosition(4)
+        assertEquals(5, state.document.layers.size)
+        assertFalse(state.document.canRedo)
+        event { state.history.scrubTo?.invoke(-1) }
+        waitForHistoryPosition(0)
+        assertEquals(1, state.document.layers.size)
+        assertFalse(state.document.modified)
+        assertFalse(state.document.canUndo)
+        event { state.history.scrubTo?.invoke(2) }
+        waitForHistoryPosition(2)
+        assertEquals(3, state.document.layers.size)
+        edit { layer(LayerEdit.Rename(state.document.active, "Branch")) }
+        assertFalse(mirror.visible)
+        assertFalse(state.document.canRedo)
+        edit { command(Command.Undo) }
+        assertEquals(3, mirror.max)
+        assertEquals(2, mirror.position)
+        assertEquals(3, state.document.layers.size)
+    }
+
+    @Test
+    fun historyDismissalStopsFurtherStepsAndANewCanvasStartsFresh() {
+        edit { repeat(4) { command(Command.AddLayer) } }
+        edit { command(Command.Undo) }
+        val previous = state.history.session
+        event {
+            state.history.scrubTo?.invoke(0)
+            state.history.dismiss()
+        }
+        waitForHistoryPosition(2)
+        assertFalse(previous.visible)
+        assertEquals(3, state.document.layers.size)
+        event { session.create(16, 16, transparent = true) }
+        waitForIo()
+        assertNotSame(previous, state.history.session)
+        assertFalse(state.history.session.visible)
+        assertEquals(0, state.history.session.max)
+        assertFalse(state.document.canUndo)
+        assertFalse(state.document.canRedo)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun historyBarRequiresRepeatedKeyCommandsAndCanBeDisabledWithoutDisablingUndo() {
+        val undo = KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)
+        edit { repeat(4) { command(Command.AddLayer) } }
+        edit { assertTrue(controller.key(undo)) }
+        assertFalse(state.history.session.visible)
+        edit { assertTrue(controller.key(undo)) }
+        assertTrue(state.history.session.visible)
+        edit {
+            state.history.barEnabled = false
+            controller.execute(Command.Redo)
+        }
+        assertFalse(state.history.session.visible)
+        assertEquals(4, state.document.layers.size)
     }
 
     @Test

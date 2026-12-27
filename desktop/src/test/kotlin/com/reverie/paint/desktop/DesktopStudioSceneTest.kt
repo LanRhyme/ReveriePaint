@@ -73,12 +73,16 @@ class DesktopStudioSceneTest {
         val logo = BitmapPainter(Image.makeFromEncoded(bytes).use { it.toComposeImageBitmap() })
         val screenWidth = (width * scale).toInt()
         val screenHeight = (height * scale).toInt()
+        var historyLabel = ""
+        var scrubbed = -1
+        state.history.scrubTo = { scrubbed = it }
         var keys = ""
         var mirror = ""
         val window = object : WindowInfo {
             override val isWindowFocused = true
         }
         val scene = ImageComposeScene(screenWidth, screenHeight, Density(scale)) {
+            historyLabel = stringResource(Res.string.undo_bar_a11y)
             keys = stringResource(Res.string.shortcuts)
             mirror = stringResource(Res.string.mirror)
             RevoTheme(RevoStyle(dark = state.dark, accent = Color(0xff94ade2), radius = 14.dp)) {
@@ -152,6 +156,18 @@ class DesktopStudioSceneTest {
                 assertEquals(320f, down.x, 2f)
                 assertEquals(210f, down.y, 2f)
                 assertEquals(original, state.workspace)
+                state.history.session.recordAction(time, fromPanel = true)
+                state.history.session.align(2, 2, time)
+                render()
+                val history = action(historyLabel)
+                assertTrue(history.y > center.y * scale, "History bar at $history in $mode")
+                finished = false
+                scrubbed = -1
+                click(history + Offset(80f * scale, 0f))
+                assertTrue(scrubbed in 3..4, "Expected redo from the right of the bar in $mode, got $scrubbed")
+                assertFalse(finished, "A slider click reached the canvas in $mode")
+                state.history.dismiss()
+                render()
             }
             state.applyStyle(state.style.copy(status = true))
             render()

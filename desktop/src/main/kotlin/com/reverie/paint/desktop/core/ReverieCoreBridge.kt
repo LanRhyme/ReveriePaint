@@ -26,10 +26,13 @@ data class DocumentInfo(
     val layers: List<LayerInfo>,
     val active: Int,
     val revision: Long,
-    val canUndo: Boolean,
-    val canRedo: Boolean,
+    val undoCount: Int,
+    val redoCount: Int,
     val selection: SelectionRect? = null,
-)
+) {
+    val canUndo get() = undoCount > 0
+    val canRedo get() = redoCount > 0
+}
 
 /**
  * Desktop raster backend. All calls, including snapshots, run on the same engine thread.
@@ -170,7 +173,7 @@ object ReverieCoreBridge {
         }
         return DocumentInfo(
             data[0].toInt(), data[1].toInt(), layers, data[2].toInt(), data[3],
-            data[4] != 0L, data[5] != 0L, selection,
+            data[4].toInt(), data[5].toInt(), selection,
         )
     }
 

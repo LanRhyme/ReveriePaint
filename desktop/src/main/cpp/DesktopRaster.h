@@ -202,8 +202,10 @@ public:
     bool deselect();
     bool moveSelection(int dx, int dy);
     bool pasteSelection(int x, int y, const Raster &source);
-    bool canUndo() const { return !m_undo.empty() && !painting(); }
-    bool canRedo() const { return !m_redo.empty() && !painting(); }
+    int undoCount() const { return painting() ? 0 : int(m_undo.size()); }
+    int redoCount() const { return painting() ? 0 : int(m_redo.size()); }
+    bool canUndo() const { return undoCount() > 0; }
+    bool canRedo() const { return redoCount() > 0; }
     bool undo();
     bool redo();
 

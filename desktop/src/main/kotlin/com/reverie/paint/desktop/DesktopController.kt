@@ -95,6 +95,7 @@ internal class DesktopController(
         get() = activeModal
         set(value) {
             if (activeModal !== value) (activeModal as? Modal.Adjustment)?.preview?.close()
+            if (value != null) state.history.dismiss()
             activeModal = value
         }
     var choosing by mutableStateOf(false)
@@ -124,6 +125,7 @@ internal class DesktopController(
     fun openBrushStudio() {
         if (!painting || state.busy || blocked || session.drawing || settingsOverCanvas) return
         state.handHeld = false
+        state.history.dismiss()
         brushStudio = true
     }
 
@@ -173,10 +175,12 @@ internal class DesktopController(
             windowState.placement = previousPlacement
             return true
         }
-        return studioKey(state, event, session.drawing, session::cancel, ::execute)
+        return studioKey(state, event, session.drawing, session::cancel) { execute(it, fromPanel = false) }
     }
 
-    fun execute(command: Command) {
+    fun execute(command: Command) = execute(command, fromPanel = true)
+
+    private fun execute(command: Command, fromPanel: Boolean) {
         if (command == Command.Close && modal == Modal.New && !state.busy && !choosing) modal = null
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
@@ -208,7 +212,10 @@ internal class DesktopController(
             Command.SaveTemplate -> session.properties { modal = Modal.SaveTemplate(it.dpi ?: 300) }
             Command.Export -> save(export = true)
             Command.Home -> guard(autoSave = !state.promptSaveOnExit) { session.returnHome() }
-            Command.Settings -> if (painting) settingsOverCanvas = true else tab = 2
+            Command.Settings -> if (painting) {
+                state.history.dismiss()
+                settingsOverCanvas = true
+            } else tab = 2
             Command.Close -> guard(proceed = ::close)
             Command.ZoomIn -> view.zoom(true)
             Command.ZoomOut -> view.zoom(false)
@@ -239,7 +246,7 @@ internal class DesktopController(
             Command.Layouts -> modal = Modal.Layouts
             Command.ResetLayout -> state.resetLayout()
             Command.Shortcuts -> modal = Modal.Shortcuts
-            else -> session.command(command)
+            else -> session.command(command, fromPanel)
         }
     }
 

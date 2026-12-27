@@ -1,0 +1,16 @@
+<resources>
+    <string name="toast_undo">倒退了一爪喵</string>
+    <string name="toast_redo">又抓回一爪喵</string>
+    <string name="undo_bar_a11y">撤销历史滑杆</string>
+    <string name="undo_bar_position_a11y">历史位置 %1$d，共 %2$d 步</string>
+    <string name="undo_bar_bubble_current">就这儿</string>
+    <string name="settings_undo_toast">撤销提示</string>
+    <string name="settings_undo_scrub_bar_title">滑动撤销条</string>
+    <string name="settings_undo_scrub_bar_desc">连续倒退或重抓时在底部冒出滑块，左右滑一滑就能快速穿越历史爪印喵</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="other">倒退 %1$d 爪</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="other">抓回 %1$d 爪</item>
+    </plurals>
+</resources>
