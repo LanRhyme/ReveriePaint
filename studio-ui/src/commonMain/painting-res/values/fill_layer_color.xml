@@ -1,0 +1,5 @@
+<resources>
+    <string name="layer_fill_color">Fill Layer Color</string>
+    <string name="layer_fill_change">Tap to change fill color</string>
+    <string name="layer_fill_select_title">Select Fill Color</string>
+</resources>

@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
@@ -536,6 +537,26 @@ private fun StudioLayerDetails(
                 selection = selection,
             )
             return@Column
+        }
+        if (layer.node.kind == LayerKind.Fill) {
+            val color = Color(layer.node.argument)
+            var picking by remember(layer.id, color, unlocked) { mutableStateOf(false) }
+            PaintingLayerFillColor(color, unlocked) { picking = true }
+            if (picking) {
+                StudioColorPicker(
+                    state, stringResource(Res.string.layer_fill_select_title), color,
+                    onConfirm = { chosen ->
+                        val argb = chosen.toArgb()
+                        val current = state.document
+                        if (!state.busy && current.active == index && current.current == layer &&
+                            current.unlocked(index) && argb != layer.node.argument
+                        ) {
+                            edit(LayerEdit.Node(index, NodeAction.SetFill, argb))
+                        }
+                    },
+                    onDismiss = { picking = false },
+                )
+            }
         }
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,

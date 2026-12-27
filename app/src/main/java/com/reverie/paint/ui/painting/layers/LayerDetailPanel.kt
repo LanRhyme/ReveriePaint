@@ -8,6 +8,7 @@ import com.reverie.paint.studio.PaintingAdjustFilterLayer
 import com.reverie.paint.studio.PaintingBlendModes
 import com.reverie.paint.studio.PaintingLayerCopyAndRename
 import com.reverie.paint.studio.PaintingLayerDivider
+import com.reverie.paint.studio.PaintingLayerFillColor
 import com.reverie.paint.studio.PaintingLayerLabels
 import com.reverie.paint.studio.PaintingLayerOpacityReadout
 import com.reverie.paint.studio.PaintingLayerSelectionAction
@@ -384,51 +385,11 @@ internal fun LayerDetailPage(
                 onSelect = { vm.setFillLayerPattern(index, it) },
                 onDismiss = { showPatterns = false },
             )
-            var showFillColorPicker by remember { mutableStateOf(false) }
-            val currentFillColor = remember(layer?.fillColor) {
-                Color(layer?.fillColor ?: 0xFFFFFFFF.toInt())
+            val currentFillColor = Color(layer?.fillColor ?: 0xFFFFFFFF.toInt())
+            var showFillColorPicker by remember(layer?.id, currentFillColor) { mutableStateOf(false) }
+            PaintingLayerFillColor(currentFillColor) {
+                if (vm.ensureCollabLayerEditable(index)) showFillColorPicker = true
             }
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
-                        .noRippleClickable {
-                            if (vm.ensureCollabLayerEditable(index)) {
-                                showFillColorPicker = true
-                            }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(24.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(currentFillColor)
-                                .border(0.75.dp, Morandi.hairline, Theme.cornerShape(6.dp)),
-                    )
-                    Column {
-                        Text(stringResource(R.string.layer_fill_color), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(stringResource(R.string.layer_fill_change), color = Morandi.subText, fontSize = 11.sp)
-                    }
-                }
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    tint = Morandi.icon,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-
             if (showFillColorPicker) {
                 CompactColorPickerPopup(
                     title = stringResource(R.string.layer_fill_select_title),

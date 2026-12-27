@@ -230,7 +230,8 @@ class StudioState {
     val studio get() = style.mode == WorkspaceMode.STUDIO
     var overlay by mutableStateOf<DockItem?>(null)
         private set
-    var colorTab by mutableStateOf(StudioColorTab.Wheel)
+    internal val brushColors = StudioColorSelection()
+    var colorTab by brushColors::colorTab
 
     fun applyStyle(next: StudioLayoutStyle) {
         if (next.mode != style.mode) overlay = null
@@ -300,9 +301,9 @@ class StudioState {
     var wheelShape by mutableStateOf("SQUARE")
     var colorModel by mutableStateOf("hsv")
     var harmonyMode by mutableStateOf(com.reverie.paint.model.ColorHarmonyMode.COMPLEMENTARY)
-    var shadingSphere by mutableStateOf(false)
-    var sphereBase by mutableStateOf<Color?>(null)
-    var harmonyHue by mutableFloatStateOf(-1f)
+    var shadingSphere by brushColors::shadingSphere
+    var sphereBase by brushColors::sphereBase
+    var harmonyHue by brushColors::harmonyHue
     var tip by mutableStateOf(BrushTip.Round)
     var layerBlendModes by mutableStateOf(LayerMode.portable)
     var kritaAvailable by mutableStateOf(false)
@@ -325,8 +326,8 @@ class StudioState {
             brushDiameter = value.coerceIn(limits.minimum.toFloat(), limits.effectiveMaximum.toFloat())
         }
     var opacity by mutableFloatStateOf(1f)
-    var color by mutableStateOf(Color.Black)
-    var previousColor by mutableStateOf(Color.White)
+    var color by brushColors::color
+    var previousColor by brushColors::previousColor
     var fadeToTransparent by mutableStateOf(false)
     var gradientStart by mutableStateOf(Offset.Unspecified)
     var gradientEnd by mutableStateOf(Offset.Unspecified)
@@ -390,12 +391,7 @@ class StudioState {
         } else diameter *= factor
     }
 
-    fun selectColor(next: Color) {
-        if (next != color) {
-            previousColor = color
-            color = next.copy(alpha = 1f)
-        }
-    }
+    fun selectColor(next: Color) = brushColors.selectColor(next)
 
     fun available(command: Command): Boolean = !busy && when (command) {
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,

@@ -18,7 +18,8 @@ class PaletteHost(val extract: () -> Unit, val copy: (String) -> Unit)
 val LocalPaletteHost = staticCompositionLocalOf<PaletteHost?> { null }
 
 @Composable
-internal fun StudioPalettePage(state: StudioState) {
+internal fun StudioPalettePage(state: StudioState, selection: StudioColorSelection) {
+    val primary = selection === state.brushColors
     val library = state.palettes
     val host = LocalPaletteHost.current
     val defaultName = stringResource(Res.string.palettes_default)
@@ -43,10 +44,10 @@ internal fun StudioPalettePage(state: StudioState) {
     }
 
     PaintingPalettePage(
-        cards, library.selectedId.orEmpty(), state.color.paletteHex(), true, ::paletteColor,
+        cards, library.selectedId.orEmpty(), selection.color.paletteHex(), true, ::paletteColor,
         actions = PaletteActions(
-            select = { if (!state.busy) state.selectColor(paletteColor(it)) },
-            add = { library.add(state.color, it.id) },
+            select = { if (!state.busy) selection.selectColor(paletteColor(it)) },
+            add = { library.add(selection.color, it.id) },
             remove = { item, index -> library.remove(index, item.id) },
             setDefault = { library.select(it.id) },
             copyCodes = host?.let { platform -> { platform.copy(it.colors.joinToString(", ")) } },
@@ -57,11 +58,11 @@ internal fun StudioPalettePage(state: StudioState) {
             },
             delete = { deleting = it.id },
             saveName = { target, title ->
-                if (target == null) library.create(title, listOf(state.color.paletteHex()), select = false)
+                if (target == null) library.create(title, listOf(selection.color.paletteHex()), select = false)
                 else library.rename(title, target.id)
             },
-            extract = host?.extract,
-            manage = { library.managing = true },
+            extract = if (primary) host?.extract else null,
+            manage = if (primary) ({ library.managing = true }) else null,
             editable = { it.id.isNotEmpty() },
             acceptColor = { it.colors.size < StudioPalettes.MAX_COLORS },
             acceptName = { StudioPalettes.validName(it) },

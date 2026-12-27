@@ -43,42 +43,22 @@ internal val palette = listOf(
 
 @Composable
 fun StudioColorPanel(state: StudioState, popup: Boolean = false) {
-    var hsv by remember(state.colorModel) { mutableStateOf(Hsv.from(state.color, 0f, state.colorModel)) }
-    LaunchedEffect(state.color) {
-        if (state.color.toArgb() != hsv.color.toArgb()) hsv = Hsv.from(state.color, hsv.hue, state.colorModel)
-    }
-    fun select(next: Hsv) {
-        hsv = next
-        state.color = next.color
-    }
-    val hex = state.color.paletteHex()
-    var edit by remember { mutableStateOf(false) }
-    if (edit) {
-        val label = stringResource(Res.string.color_hex)
-        NameDialog(state, label, hex, { edit = false }, { it.removePrefix("#").matches(Regex("[a-fA-F0-9]{6}")) }) {
-            state.selectColor(paletteColor(it))
-            edit = false
+    StudioColorEditor(state, state.brushColors) { _, page ->
+        // In the rail popup the wheel and square use the same intrinsic height as on Android.
+        // Short viewports still need a weighted, scrollable picker to keep the tabs reachable.
+        if (popup) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
+                val field = state.colorTab == StudioColorTab.Wheel || state.colorTab == StudioColorTab.Square
+                ColorPanelContent(state, !field || maxHeight < 420.dp, page)
+            }
+        } else {
+            ColorPanelContent(state, embedded = true, page)
         }
-    }
-    val start = { state.previousColor = state.color }
-    // In the rail popup the wheel and square use the same intrinsic height as on Android.
-    // A short viewport still needs a weighted, scrollable picker so the bottom tabs remain reachable.
-    if (popup) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
-            val field = state.colorTab == StudioColorTab.Wheel || state.colorTab == StudioColorTab.Square
-            ColorPanelContent(state, hsv, ::select, start, hex, { edit = true }, !field || maxHeight < 420.dp)
-        }
-    } else {
-        ColorPanelContent(state, hsv, ::select, start, hex, { edit = true }, embedded = true)
     }
 }
 
 @Composable
-private fun ColorPanelContent(
-    state: StudioState, hsv: Hsv, select: (Hsv) -> Unit, start: () -> Unit,
-    hex: String, editHex: () -> Unit, embedded: Boolean,
-) {
-    val tabs = StudioColorTab.entries
+private fun ColorPanelContent(state: StudioState, embedded: Boolean, page: @Composable (Int, Boolean) -> Unit) {
     PaintingColorPanel(
         modifier = Modifier,
         embedded = embedded,
@@ -91,13 +71,40 @@ private fun ColorPanelContent(
             )
         },
         tabs = {
-            PaintingColorTabs(state.colorTab.ordinal, { state.colorTab = tabs[it] })
+            PaintingColorTabs(state.colorTab.ordinal, { state.colorTab = StudioColorTab.entries[it] })
         },
-    ) { index ->
-        val tab = tabs[index]
+    ) { page(it, embedded) }
+}
+
+/** Keep the same HSV cursor across page changes, including the hue of an achromatic selection. */
+@Composable
+internal fun StudioColorEditor(
+    state: StudioState,
+    selection: StudioColorSelection,
+    content: @Composable (editHex: () -> Unit, page: @Composable (Int, Boolean) -> Unit) -> Unit,
+) {
+    var hsv by remember(selection, state.colorModel) {
+        mutableStateOf(Hsv.from(selection.color, 0f, state.colorModel))
+    }
+    LaunchedEffect(selection.color) {
+        if (selection.color.toArgb() != hsv.color.toArgb()) {
+            hsv = Hsv.from(selection.color, hsv.hue, state.colorModel)
+        }
+    }
+    fun select(next: Hsv) {
+        hsv = next
+        selection.color = next.color
+    }
+    val hex = selection.color.paletteHex()
+    var edit by remember(selection) { mutableStateOf(false) }
+    val editHex = { edit = true }
+    val start = { selection.previousColor = selection.color }
+    val gradient = selection === state.brushColors && state.tool.gradient
+    content(editHex) { index, embedded ->
+        val tab = StudioColorTab.entries[index]
         if (tab == StudioColorTab.Wheel || tab == StudioColorTab.Square) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.tool.gradient) GradientMode(state)
+                if (gradient) GradientMode(state)
                 val square = tab == StudioColorTab.Square
                 val onHue = { hue: Float -> select(hsv.copy(hue = hue)) }
                 val onSatVal = { s: Float, v: Float -> select(hsv.copy(saturation = s, value = v)) }
@@ -105,7 +112,7 @@ private fun ColorPanelContent(
                     embedded, square, hsv.hue, hsv.saturation, hsv.value, state.colorModel,
                     onHue, { select(hsv.copy(saturation = it)) }, { select(hsv.copy(value = it)) }, start, {},
                     numberInput = { label, value, max, suffix, commit, dismiss ->
-                        ChannelInput(state, label, value, max, suffix, commit, dismiss)
+                        ChannelInput(state, selection, label, value, max, suffix, commit, dismiss)
                     },
                     picker = {
                         if (square) {
@@ -128,18 +135,18 @@ private fun ColorPanelContent(
                             )
                         }
                     },
-                    swatches = { StudioQuickSwatches(state, hex) },
+                    swatches = { StudioQuickSwatches(state, selection) },
                 )
             }
         } else if (tab == StudioColorTab.Palette) {
             Column(Modifier.fillMaxSize()) {
-                if (state.tool.gradient) GradientMode(state)
-                StudioPalettePage(state)
+                if (gradient) GradientMode(state)
+                StudioPalettePage(state, selection)
             }
         } else BoxWithConstraints(Modifier.fillMaxSize()) {
-            val space = maxHeight - if (state.tool.gradient) 46.dp else 0.dp
+            val space = maxHeight - if (gradient) 46.dp else 0.dp
             val harmony = tab == StudioColorTab.Harmony
-            val sphere = harmony && state.shadingSphere
+            val sphere = harmony && selection.shadingSphere
             val swatches = harmony && space >= 342.dp
             val reserved = if (swatches) 166.dp else 76.dp
             val fieldHeight = (space - reserved).coerceIn(100.dp, 270.dp)
@@ -147,21 +154,24 @@ private fun ColorPanelContent(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (state.tool.gradient) GradientMode(state)
+                if (gradient) GradientMode(state)
                 when (tab) {
                     StudioColorTab.Harmony -> {
                         PaintingHarmonyTabs(
                             stringResource(Res.string.color_harmony_subtab_wheel),
                             stringResource(Res.string.color_harmony_subtab_sphere), sphere,
                         ) {
-                            if (it && !sphere) state.sphereBase = state.color
-                            state.shadingSphere = it
+                            if (it && !sphere) selection.sphereBase = selection.color
+                            selection.shadingSphere = it
                         }
                         if (sphere) {
-                            StudioShadingSphere(state, Modifier.height((fieldHeight - 52.dp).coerceIn(100.dp, 200.dp)))
+                            StudioShadingSphere(
+                                state, selection, Modifier.height((fieldHeight - 52.dp).coerceIn(100.dp, 200.dp)),
+                            )
                         } else {
                             StudioHarmony(
-                                state, hsv, hex, Modifier.height((fieldHeight - 88.dp).coerceAtLeast(96.dp)), start,
+                                state, selection, hsv, hex,
+                                Modifier.height((fieldHeight - 88.dp).coerceAtLeast(96.dp)), start,
                             ) { select(hsv.copy(hue = it)) }
                         }
                     }
@@ -176,21 +186,29 @@ private fun ColorPanelContent(
                         onStart = start, onEnd = {}, showHue = !harmony,
                         resolve = { s, v -> Color(hsvModelToRgb(hsv.hue, s, v, state.colorModel)) },
                     ) { label, value, max, suffix, commit, dismiss ->
-                        ChannelInput(state, label, value, max, suffix, commit, dismiss)
+                        ChannelInput(state, selection, label, value, max, suffix, commit, dismiss)
                     }
                     if (tab == StudioColorTab.Sliders) {
                         PaintingColorChannels(
-                            state.color.toArgb(), { select(Hsv.from(Color(it), hsv.hue, state.colorModel)) }, start, {},
+                            selection.color.toArgb(),
+                            { select(Hsv.from(Color(it), hsv.hue, state.colorModel)) }, start, {},
                             numberInput = { name, value, max, suffix, change, dismiss ->
-                                ChannelInput(state, name, value, max, suffix, change, dismiss)
+                                ChannelInput(state, selection, name, value, max, suffix, change, dismiss)
                             },
                         ) {
                             RevoTextButton(editHex, Modifier.height(30.dp)) { Text(hex) }
                         }
                     }
                 }
-                if (swatches) StudioQuickSwatches(state, hex)
+                if (swatches) StudioQuickSwatches(state, selection)
             }
+        }
+    }
+    if (edit) {
+        val label = stringResource(Res.string.color_hex)
+        NameDialog(state, label, hex, { edit = false }, { it.removePrefix("#").matches(Regex("[a-fA-F0-9]{6}")) }) {
+            selection.selectColor(paletteColor(it))
+            edit = false
         }
     }
 }
@@ -217,7 +235,7 @@ private fun GradientMode(state: StudioState) {
 }
 
 @Composable
-private fun StudioQuickSwatches(state: StudioState, hex: String) {
+private fun StudioQuickSwatches(state: StudioState, selection: StudioColorSelection) {
     val library = state.palettes
     val canAdd = library.current != null && library.colors.size < StudioPalettes.MAX_COLORS
     PaintingQuickSwatches(
@@ -226,15 +244,17 @@ private fun StudioQuickSwatches(state: StudioState, hex: String) {
         clearLabel = stringResource(Res.string.style_clear),
         saveLabel = stringResource(Res.string.style_add_color),
         recent = remember(library.recent, library.showDefaultRecent) { library.quickRecent },
-        colors = library.current?.colors ?: PaintingColorDefaults.basic, selected = hex, resolve = ::paletteColor,
-        onSelect = { state.selectColor(paletteColor(it)) }, onClear = library::clearRecent,
-        onAdd = if (canAdd) ({ library.add(state.color) }) else null,
+        colors = library.current?.colors ?: PaintingColorDefaults.basic,
+        selected = selection.color.paletteHex(), resolve = ::paletteColor,
+        onSelect = { selection.selectColor(paletteColor(it)) }, onClear = library::clearRecent,
+        onAdd = if (canAdd) ({ library.add(selection.color) }) else null,
     )
 }
 
 @Composable
 private fun ChannelInput(
-    state: StudioState, label: String, value: Float, max: Float, suffix: String,
+    state: StudioState, selection: StudioColorSelection,
+    label: String, value: Float, max: Float, suffix: String,
     commit: (Float) -> Unit, dismiss: () -> Unit,
 ) {
     val title = when (label) {
@@ -247,7 +267,7 @@ private fun ChannelInput(
         state, "$title (0–${max.toInt()}$suffix)", value.roundToInt().toString(), dismiss,
         valid = { it.toFloatOrNull()?.let { v -> v in 0f..max } == true },
     ) {
-        state.previousColor = state.color
+        selection.previousColor = selection.color
         commit(it.toFloat())
         dismiss()
     }
@@ -255,12 +275,13 @@ private fun ChannelInput(
 
 @Composable
 private fun StudioHarmony(
-    state: StudioState, hsv: Hsv, hex: String, wheel: Modifier, start: () -> Unit, changeHue: (Float) -> Unit,
+    state: StudioState, selection: StudioColorSelection, hsv: Hsv, hex: String,
+    wheel: Modifier, start: () -> Unit, changeHue: (Float) -> Unit,
 ) {
     LaunchedEffect(Unit) {
-        if (state.harmonyHue < 0f) state.harmonyHue = hsv.hue
+        if (selection.harmonyHue < 0f) selection.harmonyHue = hsv.hue
     }
-    val base = state.harmonyHue.takeIf { it >= 0f } ?: hsv.hue
+    val base = selection.harmonyHue.takeIf { it >= 0f } ?: hsv.hue
     val hues = state.harmonyMode.getHarmoniousHues(base)
     val chord = hues.map { hsv.copy(hue = it).color.paletteHex() }
     PaintingHarmonyWheel(
@@ -276,8 +297,8 @@ private fun StudioHarmony(
                 },
             )
         },
-        onMode = { state.harmonyMode = it }, onHue = { state.harmonyHue = it; changeHue(it) },
-        onSelect = { state.selectColor(paletteColor(it)) },
+        onMode = { state.harmonyMode = it }, onHue = { selection.harmonyHue = it; changeHue(it) },
+        onSelect = { selection.selectColor(paletteColor(it)) },
         onStart = start, onEnd = {},
     ) {
         SaveStudioColors(state, chord)
@@ -300,14 +321,14 @@ private fun SaveStudioColors(state: StudioState, colors: List<String>, sphere: B
 }
 
 @Composable
-private fun StudioShadingSphere(state: StudioState, sphere: Modifier) {
-    val base = state.sphereBase ?: state.color
+private fun StudioShadingSphere(state: StudioState, selection: StudioColorSelection, sphere: Modifier) {
+    val base = selection.sphereBase ?: selection.color
     PaintingShadingSphere(
-        baseHex = base.paletteHex(), updateBase = { state.sphereBase = state.color },
-        onColorSelected = { state.color = paletteColor(it) },
+        baseHex = base.paletteHex(), updateBase = { selection.sphereBase = selection.color },
+        onColorSelected = { selection.color = paletteColor(it) },
         onInteractionStart = {
-            if (state.sphereBase == null) state.sphereBase = base
-            state.previousColor = state.color
+            if (selection.sphereBase == null) selection.sphereBase = base
+            selection.previousColor = selection.color
         },
         onInteractionEnd = {}, sphere = sphere,
         label = {

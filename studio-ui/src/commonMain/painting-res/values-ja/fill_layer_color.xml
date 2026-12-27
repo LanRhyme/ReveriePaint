@@ -1,0 +1,5 @@
+<resources>
+    <string name="layer_fill_color">塗りつぶしレイヤーの色</string>
+    <string name="layer_fill_change">タップして塗りつぶし色を変更</string>
+    <string name="layer_fill_select_title">塗りつぶしレイヤーの色の選択</string>
+</resources>

@@ -1130,9 +1130,6 @@
     <string name="layer_bg_pick_color">タップしてスポイト</string>
     <string name="layer_bg_set_dialog_title">背景色の設定</string>
     <string name="layer_settings_title">レイヤー設定</string>
-    <string name="layer_fill_color">塗りつぶしレイヤーの色</string>
-    <string name="layer_fill_change">タップして塗りつぶし色を変更</string>
-    <string name="layer_fill_select_title">塗りつぶしレイヤーの色の選択</string>
     <string name="layer_filter_adjust_title">フィルタパラメーターの調整</string>
     <string name="layer_filter_adjust_desc">このレイヤーに適用されているフィルタ効果の設定または切り替え</string>
     <string name="layer_filters_and_color">フィルタと色調補正</string>

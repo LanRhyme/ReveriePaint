@@ -1,0 +1,5 @@
+<resources>
+    <string name="layer_fill_color">填充图层颜色</string>
+    <string name="layer_fill_change">点击更换填充色</string>
+    <string name="layer_fill_select_title">选择填充图层颜色</string>
+</resources>

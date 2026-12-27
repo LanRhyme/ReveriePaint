@@ -988,6 +988,61 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun fillLayerPickerPreservesTheBrushAndOnlyConfirmsChangedRgb() {
+        val fill = LayerNode(LayerKind.Fill, argument = 0x60123456)
+        val layer = StudioLayer(1, "Fill", true, false, 255, node = fill)
+        val state = StudioState().apply {
+            document = StudioDocument(64, 64, listOf(layer), 0, false, false, false)
+            color = Color.Blue
+            previousColor = Color.Yellow
+            colorTab = StudioColorTab.Palette
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(390, 640) {
+            StudioTheme(state, painting = true) { StudioLayerPanel(state, {}, edits::add, closeQuickDetails = {}) }
+        }.use { panel ->
+            fun open() {
+                panel.click(Res.string.layer_fill_color)
+                panel.settleDialog()
+                panel.text("#123456")
+            }
+            open()
+            val swatch = panel.control { config ->
+                config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("#152031") } == true
+            }.boundsInRoot.center
+            panel.click(swatch.x, swatch.y)
+            panel.text("#152031")
+            panel.click(Res.string.common_cancel)
+            panel.settleDialog()
+            open()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertTrue(edits.isEmpty())
+            open()
+            val hex = panel.text("#123456").boundsInRoot.center
+            panel.click(hex.x, hex.y)
+            panel.settleDialog()
+            panel.type("#AA44EE")
+            panel.click(Res.string.confirm)
+            panel.settleDialog()
+            panel.text("#AA44EE")
+            assertTrue(edits.isEmpty())
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(LayerEdit.Node(0, NodeAction.SetFill, 0x60AA44EE), edits.single())
+            assertEquals(Color.Blue, state.color)
+            assertEquals(Color.Yellow, state.previousColor)
+            assertFalse(state.editingText)
+            state.document = state.document.copy(layers = listOf(layer.copy(locked = true)))
+            panel.settleDialog()
+            panel.click(Res.string.layer_fill_color)
+            panel.settleDialog()
+            assertNull(panel.findControl { cfg ->
+                cfg.getOrNull(SemanticsProperties.Text)?.any { it.text == "#123456" } == true
+            })
+        }
+    }
+
     @Test fun layerDetailsOpacityKeypadOnlyCommitsOnConfirm() {
         val state = StudioState().apply {
             document = StudioDocument(
