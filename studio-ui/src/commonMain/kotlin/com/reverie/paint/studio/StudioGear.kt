@@ -187,5 +187,8 @@ private fun StudioCanvasPage(
             )
             action(Res.drawable.ic_image_adjust, Res.string.canvas_action_filters, Command.Filters)
         }
+        Row(Modifier.fillMaxWidth()) {
+            action(Res.drawable.ic_clock, Res.string.settings_auto_save_history, Command.Recovery)
+        }
     }
 }

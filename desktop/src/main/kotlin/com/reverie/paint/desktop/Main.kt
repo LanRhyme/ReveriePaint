@@ -228,6 +228,16 @@ internal fun DesktopDialogs(controller: DesktopController) {
             RevoTextButton(dismiss, Modifier.align(Alignment.End)) { Text(stringResource(Res.string.confirm)) }
         }
         is Modal.Recovery -> RecoveryDialog(controller, dialog)
+        is Modal.SnapshotSaved -> RevoConfirmDialog(
+            stringResource(Res.string.snapshot_saved), dialog.file.absolutePath,
+            stringResource(Res.string.snapshot_open), stringResource(Res.string.common_close),
+            onConfirm = {
+                dismiss()
+                controller.settingsOverCanvas = false
+                controller.open(dialog.file)
+            },
+            onDismissRequest = dismiss,
+        )
         is Modal.DiscardRecovery -> RevoConfirmDialog(
             stringResource(Res.string.recovery_discard), recoveryDate(dialog.file),
             stringResource(Res.string.discard), stringResource(Res.string.cancel),

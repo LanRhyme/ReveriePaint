@@ -21,6 +21,7 @@ internal class FileVersion private constructor(
     private data class Stamp(val key: Any?, val size: Long, val modified: FileTime)
 
     val exists: Boolean get() = stamp != null
+    val modifiedMillis: Long? get() = stamp?.modified?.toMillis()
     val hasData: Boolean get() = stamp != null && stamp.size > 0L
 
     fun checkCurrent() {

@@ -87,8 +87,29 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
         }
     }
 
-    fun abandoned(): List<File> = fileIO(FileError.RECOVERY) {
+    /** Version handles expire when the worker replaces, trims or clears the checkpoint. */
+    fun snapshots(): List<FileVersion> = current?.published?.values?.reversed().orEmpty()
+
+    /** A history copy is independent of both the live document and the recovery store. */
+    fun copySnapshot(snapshot: FileVersion, destination: FileVersion): Unit = fileIO(FileError.RECOVERY) {
+        val lease = current ?: fail(FileError.RECOVERY)
+        if (!lease.ownsSession() || lease.published[snapshot.path] !== snapshot) fail(FileError.CHANGED)
+        val output = destination.path
+        if (!output.toFile().extension.equals("ora", true)) fail(FileError.EXTENSION)
+        if (destination.exists || output.parent.toRealPath().startsWith(root())) fail(FileError.CHANGED)
+        snapshot.checkCurrent()
+        atomicWrite(output.toFile(), destination) { stream ->
+            Files.newInputStream(snapshot.path, NOFOLLOW_LINKS).use { it.copyTo(stream) }
+            snapshot.checkCurrent()
+        }
+    }
+
+    fun abandoned(restored: File? = null): List<File> = fileIO(FileError.RECOVERY) {
+        // Reopening history must not authorize deletion of a replacement for the copy we restored.
+        val pinned = restored?.toPath()?.toAbsolutePath()?.normalize()
+        val original = pinned?.let { offered[it] }
         offered.clear()
+        if (pinned != null && original != null) offered[pinned] = original
         Files.newDirectoryStream(root(), "session-*").use { sessions ->
             for (session in sessions) {
                 try {
@@ -101,7 +122,9 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                         Files.newDirectoryStream(session, "work*.ora").use { files ->
                             for (path in files) {
                                 if (path != lease.work && !SNAPSHOT.matches(path.fileName.toString())) continue
-                                if (Files.isRegularFile(path, NOFOLLOW_LINKS)) offered[path] = stamp(path)
+                                if (path != pinned && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
+                                    offered[path] = stamp(path)
+                                }
                             }
                         }
                     }
@@ -110,10 +133,16 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                 }
             }
         }
-        offered.entries.sortedWith(
+        offered.entries.filterNot { it.key == pinned }.sortedWith(
             compareByDescending<Map.Entry<Path, Stamp>> { it.value.modified }
                 .thenByDescending { it.key.fileName.toString() },
         ).map { it.key.toFile() }
+    }
+
+    fun requireOffered(file: File): Unit = fileIO(FileError.RECOVERY) {
+        val path = file.toPath().toAbsolutePath().normalize()
+        val previous = offered[path] ?: fail(FileError.RECOVERY)
+        if (!Files.isDirectory(path.parent, NOFOLLOW_LINKS) || stamp(path) != previous) fail(FileError.CHANGED)
     }
 
     /** Only delete a copy returned by this store's scan, provided it is still that same file. */

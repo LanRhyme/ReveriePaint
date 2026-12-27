@@ -2384,7 +2384,7 @@ class DesktopSessionTest {
         File(file, "session.lock").writeBytes(byteArrayOf(1))
         saved.copyTo(recovery)
         var offered = emptyList<File>()
-        event { session.recoveryCopies { offered = it } }
+        event { session.recoveryCopies { files, _ -> offered = files } }
         waitForIo()
         assertEquals(listOf(recovery), offered)
         event { session.open(recovery, restore = true) }
@@ -2393,7 +2393,7 @@ class DesktopSessionTest {
         assertNull(session.source)
         assertNull(session.target)
         assertEquals(state.ink, pixel(80, 65))
-        event { session.recoveryCopies { offered = it } }
+        event { session.recoveryCopies { files, _ -> offered = files } }
         waitForIo()
         assertTrue(offered.isEmpty())
         event { session.save(recovery) }

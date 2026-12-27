@@ -25,6 +25,79 @@ class RecoveryStoreTest {
     }
 
     @Test
+    fun onlyTheOwnerCanSaveALiveCheckpointWithoutChangingTheCurrentDocument() {
+        val root = directory.resolve("store")
+        val output = directory.resolve("Past.ora")
+        assertTrue(Core.newDocument(18, 20))
+        RecoveryStore(root).use { store ->
+            store.checkpoint(RasterMetadata(dpi = 254), maxSnapshots = 2)
+            val earlier = store.snapshots().single()
+            assertTrue(Core.newDocument(40, 33))
+            store.checkpoint(RasterMetadata(dpi = 650), maxSnapshots = 2)
+            val (later, original) = store.snapshots()
+            assertEquals(earlier, original)
+            val target = FileVersion.observe(output)
+            RecoveryStore(root).use { other ->
+                assertTrue(other.snapshots().isEmpty())
+                assertTrue(other.abandoned().isEmpty())
+                assertFailsWith<IOException> { other.copySnapshot(earlier, target) }
+            }
+            val before = Core.info()
+            store.copySnapshot(earlier, target)
+            assertEquals(before, Core.info())
+            assertContentEquals(earlier.path.toFile().readBytes(), output.readBytes())
+            assertEquals(listOf(later, earlier), store.snapshots())
+            assertFailsWith<IOException> { store.copySnapshot(later, target) }
+            assertFailsWith<IOException> { store.copySnapshot(later, FileVersion.observe(output)) }
+            store.clear()
+            assertTrue(store.snapshots().isEmpty())
+            val removed = FileVersion.observe(directory.resolve("a.ora"))
+            assertFailsWith<IOException> { store.copySnapshot(earlier, removed) }
+        }
+        assertEquals(254, DocumentFiles.load(output).metadata.dpi)
+        assertEquals(18, Core.info().width)
+    }
+
+    @Test
+    fun liveCopyRejectsRotatedSlotsAndForeignReplacements() {
+        val root = directory.resolve("store")
+        assertTrue(Core.newDocument(18, 20))
+        RecoveryStore(root).use { store ->
+            store.checkpoint()
+            val first = store.snapshots().single()
+            val output = directory.resolve("old.ora")
+            val target = FileVersion.observe(output)
+            store.checkpoint()
+            val replacement = store.snapshots().single()
+            assertEquals(first.path, replacement.path)
+            assertFailsWith<IOException> { store.copySnapshot(first, target) }
+            assertFailsWith<IOException> { store.copySnapshot(replacement, FileVersion.observe(root.resolve("a.ora"))) }
+            val extra = directory.resolve("other.revp")
+            assertFailsWith<IOException> { store.copySnapshot(replacement, FileVersion.observe(extra)) }
+            replacement.path.toFile().writeText("external change")
+            assertFailsWith<IOException> { store.copySnapshot(replacement, target) }
+            assertFalse(output.exists())
+            assertFalse(extra.exists())
+            assertEquals("external change", replacement.path.toFile().readText())
+        }
+    }
+
+    @Test
+    fun rescanningDuringRecoveryNeverAuthorizesDeletionOfAReplacement() {
+        assertTrue(Core.newDocument(7, 3))
+        RecoveryStore(directory).use { it.checkpoint() }
+        RecoveryStore(directory).use { reader ->
+            val file = reader.abandoned().single()
+            reader.requireOffered(file)
+            file.writeText("replaced")
+            assertFailsWith<IOException> { reader.requireOffered(file) }
+            assertTrue(reader.abandoned(restored = file).isEmpty())
+            assertFailsWith<IOException> { reader.discard(file) }
+            assertEquals("replaced", file.readText())
+        }
+    }
+
+    @Test
     fun recoveryDoesNotInheritMetadataFromThePreviousCheckpoint() {
         val expected = RasterMetadata(254, 10000L, 75, 256L)
         assertTrue(Core.newDocument(7, 3))

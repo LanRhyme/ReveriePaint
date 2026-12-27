@@ -1,0 +1,7 @@
+<resources>
+    <string name="snapshot_copy_hint">将当前作品的快照另存到画廊喵，画布上的修改会保留。</string>
+    <string name="snapshot_copy">另存副本…</string>
+    <string name="snapshot_new_file">请选一个新 ORA 文件名，避免覆盖已有作品喵</string>
+    <string name="snapshot_saved">快照副本已保存到画廊喵</string>
+    <string name="snapshot_open">打开副本</string>
+</resources>

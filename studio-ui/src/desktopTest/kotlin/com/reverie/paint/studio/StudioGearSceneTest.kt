@@ -142,6 +142,10 @@ class StudioGearSceneTest {
                 click(Res.string.canvas_action_filters)
                 assertEquals(Command.Filters, commands.single())
                 commands.clear()
+                click(Res.string.layout_menu)
+                click(Res.string.settings_auto_save_history)
+                assertEquals(Command.Recovery, commands.single())
+                commands.clear()
                 for (format in listOf("JPEG", "WEBP", "TIFF")) {
                     click(Res.string.layout_menu)
                     click(Res.string.panel_tab_export)

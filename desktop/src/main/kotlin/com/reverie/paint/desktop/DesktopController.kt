@@ -59,7 +59,8 @@ internal sealed interface Modal {
     data class Preview(val book: Flipbook) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
-    data class Recovery(val files: List<File>) : Modal
+    data class Recovery(val files: List<File>, val snapshots: List<FileVersion>) : Modal
+    data class SnapshotSaved(val file: File) : Modal
     data class DiscardRecovery(val file: File, val previous: Recovery) : Modal
     data class Unsaved(val proceed: () -> Unit) : Modal
     data class Replace(val file: File, val write: () -> Unit) : Modal
@@ -319,14 +320,25 @@ internal class DesktopController(
     }
 
     fun recoveryCopies(startup: Boolean = false) {
-        session.recoveryCopies { copies ->
-            if (copies.isNotEmpty() || !startup) modal = Modal.Recovery(copies)
+        session.recoveryCopies { copies, snapshots ->
+            if (copies.isNotEmpty() || !startup) modal = Modal.Recovery(copies, snapshots)
+        }
+    }
+
+    fun copySnapshot(snapshot: FileVersion) {
+        chooseDestination(Command.Recovery) { destination ->
+            modal = null
+            if (destination.exists) {
+                session.error = SessionError(Res.string.file_error, description = Res.string.snapshot_new_file)
+            } else {
+                session.copySnapshot(snapshot, destination) { file -> modal = Modal.SnapshotSaved(file) }
+            }
         }
     }
 
     fun restore(file: File) {
         modal = null
-        guard { session.open(file, restore = true) }
+        guard { session.open(file, restore = true) { settingsOverCanvas = false } }
     }
 
     fun open(file: File) {
@@ -585,6 +597,7 @@ internal class DesktopController(
         val open = command == Command.Open || reference || layer
         val export = command == Command.Export
         val extensions = when {
+            command == Command.Recovery -> listOf("ora")
             command == Command.Animation -> listOf("gif", "zip")
             reference || layer -> DocumentFiles.imageExtensions
             open -> DocumentFiles.openExtensions
@@ -615,7 +628,9 @@ internal class DesktopController(
             ) else {
                 extensions.forEach { addChoosableFileFilter(FileNameExtensionFilter("*.$it", it)) }
                 fileFilter = choosableFileFilters.first()
-                selectedFile = File(currentDirectory, session.source?.nameWithoutExtension ?: labels.untitled)
+                val name = session.source?.nameWithoutExtension ?: labels.untitled
+                val suffix = if (command == Command.Recovery) " - ${labels.recovered}" else ""
+                selectedFile = File(currentDirectory, name + suffix)
             }
         }
         val result = if (open) chooser.showOpenDialog(owner) else chooser.showSaveDialog(owner)

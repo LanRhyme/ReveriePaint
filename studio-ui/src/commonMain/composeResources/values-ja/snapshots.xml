@@ -1,0 +1,7 @@
+<resources>
+    <string name="snapshot_copy_hint">現在の作品のスナップショットをギャラリーに保存します。編集中のキャンバスは変わりません。</string>
+    <string name="snapshot_copy">コピーを保存…</string>
+    <string name="snapshot_new_file">既存の作品を上書きしないように新しい ORA ファイル名を指定してください</string>
+    <string name="snapshot_saved">コピーをギャラリーに保存しました</string>
+    <string name="snapshot_open">コピーを開く</string>
+</resources>

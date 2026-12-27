@@ -205,11 +205,22 @@ internal class DesktopSession(
         }
     }
 
-    fun recoveryCopies(done: (List<File>) -> Unit) = submit(true) {
-        val copies = recovery.abandoned().filter { it != recoveredFile }
+    fun recoveryCopies(done: (List<File>, List<FileVersion>) -> Unit) = submit(true) {
+        val copies = recovery.abandoned(recoveredFile)
+        val snapshots = recovery.snapshots()
         publish {
             state.busy = false
-            done(copies)
+            done(copies, snapshots)
+        }
+    }
+
+    fun copySnapshot(snapshot: FileVersion, destination: FileVersion, done: (File) -> Unit) = submit(true) {
+        recovery.copySnapshot(snapshot, destination)
+        val file = destination.path.toFile()
+        publish {
+            state.busy = false
+            rememberFile(file)
+            done(file)
         }
     }
 
@@ -488,6 +499,7 @@ internal class DesktopSession(
     ) = submit(true) {
         require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file)
+        if (restore) recovery.requireOffered(file)
         val (writable, metadata) = DocumentFiles.load(file)
         val independent = restore || asTemplate
         savedFile = beforeOpen.takeIf { writable && !independent }
