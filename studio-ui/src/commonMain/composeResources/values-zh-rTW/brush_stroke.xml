@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_dynamics_spacing_scatter">間距與散佈</string>
+    <string name="brush_studio_dynamics_spacing">間距 (Spacing)</string>
+    <string name="brush_studio_dynamics_scatter">散佈抖動 (Scatter)</string>
+    <string name="brush_studio_dynamics_airbrush_mode">噴槍流速模式 (Airbrush)</string>
+    <string name="brush_studio_dynamics_airbrush_enable">啟用噴槍時間流速持續噴塗</string>
+    <string name="brush_studio_dynamics_airbrush_rate">噴塗流速 (Rate)</string>
+    <string name="brush_studio_unit_dabs_per_sec">點/秒</string>
+    <string name="brush_studio_press_speed">速度感應響應 (Speed)</string>
+    <string name="brush_studio_spacing_section">間距與步進</string>
+    <string name="brush_studio_use_auto_spacing">自動間距</string>
+    <string name="brush_studio_auto_spacing_coeff">自動間距係數</string>
+    <string name="brush_studio_isotropic_spacing">等向間距 (忽略圓度壓縮)</string>
+    <string name="brush_studio_jitter_size">大小隨機抖動</string>
+</resources>

@@ -15,10 +15,12 @@ internal enum class PresetField(
     SmudgeMode(integral = true), SmearAlpha(integral = true), SmudgeOverlay(integral = true),
     SmudgeNew(integral = true), SmudgeLength, ColorRate, SmudgeRadius(0f, 3f), PaintThickness,
     ThicknessMode(1f, 2f, true),
+    ColorSource, SecondaryMix, PressureMix(integral = true), ColorDarken, HueJitter, SatJitter, ValJitter,
     Precision(1f, 5f, true), AutoPrecision(integral = true),
     Tip, TipShape(integral = true), TipFade, TipFlipX(integral = true), TipFlipY(integral = true),
     TipMask(0f, 2f, true), TipSpikes(2f, 20f, true), TipSoftness(.1f, 1f), TipDensity, TipRandomness,
     TipAntiAlias(integral = true), TipApplication(0f, 3f, true), TipLightness, TipRatio(.05f, 1f),
+    StrokeAuto(integral = true), StrokeIsotropic(integral = true), StrokeAxisX(integral = true), SizeJitter,
     TipRotation(0f, 360f), TipJitter, TipScatter, TipSharpness, TipSharpnessSoftness(0f, 100f, true),
     MaskMode, MaskRatio(.1f, 3f), MaskSpacing(.02f, 1.5f), MaskAngle(0f, 360f), MaskScatter,
     MaskTip, MaskShape(integral = true), MaskFade, MaskAxisX(integral = true),
@@ -31,10 +33,12 @@ internal enum class PresetField(
             TextureInvert, TextureSoft, TextureBrightness, TextureContrast -> StudioTab.TEXTURE
             SmudgeMode, SmearAlpha, SmudgeOverlay, SmudgeNew, SmudgeLength, ColorRate,
             SmudgeRadius, PaintThickness, ThicknessMode -> StudioTab.COLOR
+            ColorSource, SecondaryMix, PressureMix, ColorDarken, HueJitter, SatJitter, ValJitter -> StudioTab.COLOR
             Engine, Precision, AutoPrecision -> StudioTab.PRESET
             Tip, TipShape, TipFade, TipFlipX, TipFlipY, TipMask, TipSpikes, TipSoftness, TipDensity, TipRandomness,
             TipAntiAlias, TipApplication, TipLightness, TipRatio, TipRotation, TipJitter,
-            TipScatter, TipSharpness, TipSharpnessSoftness -> StudioTab.TIP
+            TipSharpness, TipSharpnessSoftness -> StudioTab.TIP
+            StrokeAuto, StrokeIsotropic, StrokeAxisX, TipScatter, SizeJitter -> StudioTab.STROKE
             MaskMode, MaskRatio, MaskSpacing, MaskAngle, MaskScatter,
             MaskTip, MaskShape, MaskFade, MaskAxisX, MaskFlipX, MaskFlipY -> StudioTab.MASKING
         }
@@ -42,6 +46,7 @@ internal enum class PresetField(
     fun accepts(value: String): Boolean = when (this) {
         Composite -> findBrushBlendEntry(value)?.let { !it.isBrushUnsupported && it.id == value } == true
         Engine -> value in presetEngines
+        ColorSource -> brushColorSources.any { it.first == value }
         MaskMode -> value in maskBlendIds
         Tip, MaskTip -> value == "auto" || isBrushTipAsset(value)
         Pattern -> value.length in 1..255 && value.none { it.isISOControl() || it == '/' || it == '\\' } &&
@@ -59,6 +64,13 @@ internal val presetEngines = setOf(PaintOpIds.PAINTBRUSH, PaintOpIds.COLOR_SMUDG
 internal val maskBlendIds = listOf(
     "multiply", "darken", "overlay", "dodge", "burn", "linear_dodge", "linear_burn",
     "hard_mix_photoshop", "hard_mix_softer_photoshop", "subtract",
+)
+
+internal val colorStrengthFields = mapOf(
+    "Darken" to PresetField.ColorDarken,
+    "h" to PresetField.HueJitter,
+    "s" to PresetField.SatJitter,
+    "v" to PresetField.ValJitter,
 )
 
 internal val smudgeDynamicsKeys = setOf("SmudgeRate", "ColorRate", "SmudgeRadius", "PaintThickness")

@@ -5,18 +5,14 @@
 package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
@@ -44,109 +40,27 @@ internal fun ColorTabContent(
     textMain: Color,
     textSub: Color,
 ) {
-    var showColorSourcePicker by remember { mutableStateOf(false) }
-
-    val colorSourceOptions = listOf(
-        "plain" to R.string.brush_studio_color_src_plain,
-        "gradient" to R.string.brush_studio_color_src_gradient,
-        "uniform_random" to R.string.brush_studio_color_src_uniform,
-        "total_random" to R.string.brush_studio_color_src_total,
-        "pattern" to R.string.brush_studio_color_src_pattern,
-        "pattern_locked" to R.string.brush_studio_color_src_locked,
-    )
-    val curColorSourceRes = colorSourceOptions.firstOrNull {
-        it.first.equals(vm.brushColorSourceType, ignoreCase = true)
-    }?.second ?: R.string.brush_studio_color_src_plain
-
-    // 1. 色彩来源、混色与抖动
     PaintingColorDynamics(
         header = {
-            StudioSelectorRow(
-                label = stringResource(R.string.brush_studio_color_source),
-                valueText = stringResource(curColorSourceRes),
-                textMain = textMain,
-                textSub = textSub,
-                onClick = { showColorSourcePicker = true },
+            val primary = runCatching { Color(android.graphics.Color.parseColor(vm.brushColor)) }
+            val secondary = runCatching { Color(android.graphics.Color.parseColor(vm.brushSecondaryColor)) }
+            PaintingBrushColorSource(
+                BrushValue(vm.brushColorSourceType, vm::updateBrushColorSourceType),
+                primary.getOrDefault(Color.Black), secondary.getOrDefault(Color.White),
+                BrushValue(vm.brushSecondaryMix, vm::updateBrushSecondaryMix),
+                BrushValue(vm.brushPressureColorMix, vm::updateBrushPressureColorMix),
+                androidValueSlider, textMain, textSub,
             )
-
-            StudioInnerDivider()
-
-            val primaryCol = runCatching { Color(android.graphics.Color.parseColor(vm.brushColor)) }.getOrDefault(Color.Black)
-            val secCol = runCatching { Color(android.graphics.Color.parseColor(vm.brushSecondaryColor)) }.getOrDefault(Color.White)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(R.string.brush_studio_color_secondary_mix), color = textMain, fontSize = 13.sp)
-                Box(
-                    modifier = Modifier
-                        .clip(PaintCornerShape(RevoTheme.corners.md))
-                        .background(RevoTheme.colors.panelHi)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                        Box(Modifier.size(18.dp).clip(CircleShape).background(primaryCol))
-                        Box(Modifier.size(18.dp).clip(CircleShape).background(secCol))
-                    }
-                }
-            }
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_color_secondary_mix),
-                value = vm.brushSecondaryMix,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushSecondaryMix(it) }
-            StudioSwitchItem(
-                label = stringResource(R.string.brush_studio_color_pressure_mix),
-                checked = vm.brushPressureColorMix,
-                textMain = textMain,
-            ) { vm.updateBrushPressureColorMix(it) }
-
-            StudioInnerDivider()
         },
     ) { key, title ->
-        when (key) {
-            "Darken" -> StudioSliderItem(
-                label = stringResource(R.string.brush_studio_color_darken),
-                value = vm.brushDarken,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushDarken(it) }
-            "h" -> StudioSliderItem(
-                label = stringResource(R.string.brush_studio_color_hue_jitter),
-                value = vm.brushHueJitter,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushHueJitter(it) }
-            "s" -> StudioSliderItem(
-                label = stringResource(R.string.brush_studio_color_sat_jitter),
-                value = vm.brushSatJitter,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushSatJitter(it) }
-            "v" -> StudioSliderItem(
-                label = stringResource(R.string.brush_studio_color_val_jitter),
-                value = vm.brushValJitter,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushValJitter(it) }
+        val value = when (key) {
+            "Darken" -> BrushValue(vm.brushDarken, vm::updateBrushDarken)
+            "h" -> BrushValue(vm.brushHueJitter, vm::updateBrushHueJitter)
+            "s" -> BrushValue(vm.brushSatJitter, vm::updateBrushSatJitter)
+            "v" -> BrushValue(vm.brushValJitter, vm::updateBrushValJitter)
+            else -> null
         }
+        if (value != null) PaintingBrushColorStrength(key, value, androidValueSlider)
         BrushDynamicCurveEditor(
             config = vm.getBrushDynamicOption(key),
             onConfigChange = { vm.updateBrushDynamicOption(it) },
@@ -182,19 +96,6 @@ internal fun ColorTabContent(
                 )
             }
         }
-    }
-
-    if (showColorSourcePicker) {
-        val opts = colorSourceOptions.map { (id, res) ->
-            StudioPickerOption(id = id, label = stringResource(res), subtitle = id)
-        }
-        StudioOptionPickerDialog(
-            title = stringResource(R.string.brush_studio_color_source),
-            options = opts,
-            selectedId = vm.brushColorSourceType,
-            onSelect = { vm.updateBrushColorSourceType(it) },
-            onDismiss = { showColorSourcePicker = false },
-        )
     }
 }
 

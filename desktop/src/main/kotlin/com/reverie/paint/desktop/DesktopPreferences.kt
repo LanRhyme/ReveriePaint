@@ -254,7 +254,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.presets.active = read("preset_name")?.takeIf(::isPreset)?.let {
             StudioPreset(
                 it, number("preset_flow", 0f..1f, 1f), number("preset_angle", -180f..180f, 0f),
-                number("preset_spacing", 0f..2f, 0f),
+                number("preset_spacing", 0f..3f, 0f),
                 dynamics = PresetDynamics.restore(read("preset_dynamics")),
                 streamline = number("preset_streamline", 0f..1f, 0f),
                 taper = number("preset_taper", 0f..1f, 0f),

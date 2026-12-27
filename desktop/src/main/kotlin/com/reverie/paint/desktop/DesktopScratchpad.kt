@@ -115,7 +115,7 @@ internal class DesktopScratchpad(
     private val state: StudioState,
     private val engine: ScheduledExecutorService,
     private val publish: (() -> Unit) -> Unit,
-    private val preparePreset: (StudioPreset) -> Boolean,
+    private val preparePreset: (StudioPreset, Int) -> Boolean,
     private val report: (Throwable) -> Unit,
 ) {
     private class Batch {
@@ -126,6 +126,7 @@ internal class DesktopScratchpad(
         var tip = KritaTip()
         var brush = Core.ROUND
         var ink = 0
+        var secondary = 0
         var diameter = 1f
 
         fun add(x: Float, y: Float, pressure: Float) {
@@ -185,6 +186,7 @@ internal class DesktopScratchpad(
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset
+        start.secondary = state.previousColor.toArgb()
         start.tip = state.autoTip
         start.ink = ink.copy(alpha = state.opacity).toArgb()
         start.diameter = diameter
@@ -283,7 +285,7 @@ internal class DesktopScratchpad(
 
     private fun render(b: Batch): Pair<ImageBitmap?, Boolean> {
         val preset = b.preset
-        if (preset != null) check(preparePreset(preset))
+        if (preset != null) check(preparePreset(preset, b.secondary))
         if (transfer.isEmpty() && b.op != Core.SCRATCH_CLEAR) transfer = ByteArray(width * height * 4)
         val flags = Core.processScratchpad(
             b.op, width, height, b.points, b.count, b.brush, b.ink, b.diameter,

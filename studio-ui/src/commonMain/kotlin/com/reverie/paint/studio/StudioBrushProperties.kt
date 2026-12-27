@@ -94,7 +94,7 @@ internal fun StudioBrushProperties(
                 },
                 number(PresetField.TipRotation), number(PresetField.TipSharpness), number(PresetField.TipScatter),
                 if (preset.dynamics[PresetField.Tip] == "auto") number(PresetField.TipFade) else null,
-                spacingRange = .05..2.0,
+                spacingRange = preset.dynamics.spacingRange,
             ) { title, binding, min, max, unit ->
                 BrushParameter(
                     state, title, binding.value.toFloat(), min.toFloat()..max.toFloat(), unit, property = true,

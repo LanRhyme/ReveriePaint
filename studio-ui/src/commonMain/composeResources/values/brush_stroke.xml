@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_spacing_section">Spacing</string>
+    <string name="brush_studio_use_auto_spacing">Auto Spacing</string>
+    <string name="brush_studio_auto_spacing_coeff">Auto Spacing Factor</string>
+    <string name="brush_studio_isotropic_spacing">Isotropic Spacing</string>
+    <string name="brush_studio_jitter_size">Size Jitter</string>
+    <string name="brush_studio_dynamics_spacing_scatter">Spacing &amp; Scatter</string>
+    <string name="brush_studio_dynamics_spacing">Spacing</string>
+    <string name="brush_studio_dynamics_scatter">Scatter Jitter</string>
+    <string name="brush_studio_dynamics_airbrush_mode">Airbrush Mode</string>
+    <string name="brush_studio_dynamics_airbrush_enable">Enable Continuous Airbrush Flow</string>
+    <string name="brush_studio_dynamics_airbrush_rate">Flow Rate</string>
+    <string name="brush_studio_unit_dabs_per_sec">dabs/s</string>
+    <string name="brush_studio_press_speed">Speed Dynamics</string>
+</resources>

@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
@@ -259,8 +260,8 @@ internal class DesktopSession(
     private var appliedDynamics: String? = null
 
     // Called on the engine thread by both the document stroke and the isolated preview.
-    private fun applyDynamics(preset: StudioPreset): Boolean {
-        val options = preset.dynamics.encoded
+    private fun applyDynamics(preset: StudioPreset, secondary: Int): Boolean {
+        val options = preset.dynamics.encodedForStroke(secondary)
         if (appliedDynamics == options) return true
         if (!Core.setPresetDynamics(options)) return false
         appliedDynamics = options
@@ -823,6 +824,7 @@ internal class DesktopSession(
 
     /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
     private inner class Stroke(val tool: StudioTool, val lock: LinearGuideStroke? = null) : Runnable {
+        private val secondary = state.previousColor.toArgb()
         private var lastPressure = 0f
         private var lastTime = 0L
         val direct = tool.gradient || tool == StudioTool.Liquify
@@ -859,7 +861,7 @@ internal class DesktopSession(
         fun preset(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, preset: StudioPreset, copies: FloatArray,
         ) = guarded {
-            if (!applyDynamics(preset)) {
+            if (!applyDynamics(preset, secondary)) {
                 opened(false)
                 return@guarded
             }

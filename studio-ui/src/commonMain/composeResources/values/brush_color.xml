@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_color_source">Color Source</string>
+    <string name="brush_studio_color_src_plain">Plain Color</string>
+    <string name="brush_studio_color_src_gradient">Gradient</string>
+    <string name="brush_studio_color_src_uniform">Uniform Random</string>
+    <string name="brush_studio_color_src_total">Total Random</string>
+    <string name="brush_studio_color_src_pattern">Pattern</string>
+    <string name="brush_studio_color_src_locked">Locked Pattern</string>
+    <string name="brush_studio_color_darken">Darken</string>
+    <string name="brush_studio_color_hue_jitter">Hue Jitter</string>
+    <string name="brush_studio_color_sat_jitter">Saturation Jitter</string>
+    <string name="brush_studio_color_val_jitter">Brightness Jitter</string>
+    <string name="brush_studio_color_secondary_mix">Secondary Color Mix</string>
+    <string name="brush_studio_color_pressure_mix">Pressure-driven Color Mix</string>
+</resources>

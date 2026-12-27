@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_color_hue_jitter">色相ジッター (Hue Jitter)</string>
+    <string name="brush_studio_color_sat_jitter">彩度ジッター (Saturation)</string>
+    <string name="brush_studio_color_val_jitter">明度ジッター (Brightness)</string>
+    <string name="brush_studio_color_secondary_mix">サブカラー混合比</string>
+    <string name="brush_studio_color_pressure_mix">筆圧による混色調整</string>
+    <string name="brush_studio_color_source">カラーソース種別</string>
+    <string name="brush_studio_color_src_plain">前景色</string>
+    <string name="brush_studio_color_src_gradient">グラデーション</string>
+    <string name="brush_studio_color_src_uniform">一様ランダム</string>
+    <string name="brush_studio_color_src_total">完全ランダム</string>
+    <string name="brush_studio_color_src_pattern">パターンテクスチャ</string>
+    <string name="brush_studio_color_src_locked">固定パターン</string>
+    <string name="brush_studio_color_darken">暗化係数 (Darken)</string>
+</resources>

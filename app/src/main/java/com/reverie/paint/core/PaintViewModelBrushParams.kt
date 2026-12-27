@@ -15,6 +15,8 @@ import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.EffectivePresetBuilder
 import com.reverie.paint.core.brushstore.KppSensors
 import com.reverie.paint.core.brushstore.PaintOpIds
+import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.withColorJitter
 import kotlinx.coroutines.Job
 
     internal fun PaintViewModel.updateBrushFlow(v: Double, commit: Boolean = true) {
@@ -143,48 +145,27 @@ import kotlinx.coroutines.Job
         BrushStoreVm.stage(this, ControlId.TEXTURE_PATTERN, v)
     }
 
+    private fun PaintViewModel.syncColorJitter(key: String, value: Double) {
+        val current = brushDynamicOptions[key] ?: DynamicOptionConfig.defaultFor(key)
+        val next = current.withColorJitter(value)
+        if (next != current) brushDynamicOptions[key] = next
+    }
+
     internal fun PaintViewModel.updateBrushHueJitter(v: Double) {
         brushParams = brushParams.copy(hueJitter = v)
-        val opt = brushDynamicOptions["h"]
-        if (v > 1e-4) {
-            if (opt?.enabled != true) {
-                val base = opt ?: com.reverie.paint.model.DynamicOptionConfig.defaultFor("h")
-                val strength = if (base.strength > 0.001f) base.strength else 1.0f
-                brushDynamicOptions["h"] = base.copy(enabled = true, sensorId = "fuzzy", strength = strength)
-            }
-        } else if (opt?.enabled == true && opt.sensorId == "fuzzy") {
-            brushDynamicOptions["h"] = opt.copy(enabled = false)
-        }
+        syncColorJitter("h", v)
         BrushStoreVm.stage(this, ControlId.HUE_JITTER, v)
     }
 
     internal fun PaintViewModel.updateBrushSatJitter(v: Double) {
         brushParams = brushParams.copy(satJitter = v)
-        val opt = brushDynamicOptions["s"]
-        if (v > 1e-4) {
-            if (opt?.enabled != true) {
-                val base = opt ?: com.reverie.paint.model.DynamicOptionConfig.defaultFor("s")
-                val strength = if (base.strength > 0.001f) base.strength else 1.0f
-                brushDynamicOptions["s"] = base.copy(enabled = true, sensorId = "fuzzy", strength = strength)
-            }
-        } else if (opt?.enabled == true && opt.sensorId == "fuzzy") {
-            brushDynamicOptions["s"] = opt.copy(enabled = false)
-        }
+        syncColorJitter("s", v)
         BrushStoreVm.stage(this, ControlId.SAT_JITTER, v)
     }
 
     internal fun PaintViewModel.updateBrushValJitter(v: Double) {
         brushParams = brushParams.copy(valJitter = v)
-        val opt = brushDynamicOptions["v"]
-        if (v > 1e-4) {
-            if (opt?.enabled != true) {
-                val base = opt ?: com.reverie.paint.model.DynamicOptionConfig.defaultFor("v")
-                val strength = if (base.strength > 0.001f) base.strength else 1.0f
-                brushDynamicOptions["v"] = base.copy(enabled = true, sensorId = "fuzzy", strength = strength)
-            }
-        } else if (opt?.enabled == true && opt.sensorId == "fuzzy") {
-            brushDynamicOptions["v"] = opt.copy(enabled = false)
-        }
+        syncColorJitter("v", v)
         BrushStoreVm.stage(this, ControlId.VAL_JITTER, v)
     }
 

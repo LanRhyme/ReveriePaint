@@ -836,6 +836,38 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun workbenchUsesTheSharedSpacingAndColorControlsAndRestoresTheOriginalStep() {
+        val state = StudioState().apply {
+            kritaAvailable = true
+            val options = PresetDynamics.load(
+                "mask=-1\n@StrokeAuto=0\n@StrokeIsotropic=0\n@StrokeAxisX=1\n@SizeJitter=0\n@TipScatter=0" +
+                    "\n@ColorSource=plain\n@PressureMix=0\n@SecondaryMix=0\n@HueJitter=0",
+            )
+            val basic = StudioPreset("Basic_circle.kpp", .8f, 0f, .02f, options)
+            presets.active = basic
+            presets.defaults = StudioPresetSettings(basic, 20f, 1f)
+        }
+        Panel(850, 960) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_use_auto_spacing)
+            assertEquals(.05f, state.activePreset?.spacing)
+            panel.click(Res.string.brush_studio_isotropic_spacing)
+            panel.click(Res.string.brush_studio_scatter_normal)
+            assertEquals("1", state.activePreset?.dynamics?.get(PresetField.StrokeAuto))
+            assertEquals("1", state.activePreset?.dynamics?.get(PresetField.StrokeIsotropic))
+            assertEquals("0", state.activePreset?.dynamics?.get(PresetField.StrokeAxisX))
+            panel.click(Res.string.common_reset)
+            assertEquals(state.presets.defaults?.preset, state.activePreset)
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_color_pressure_mix)
+            assertEquals("1", state.activePreset?.dynamics?.get(PresetField.PressureMix))
+        }
+    }
+
     @Test fun workbenchGeneralEditsEraserAndCanReturnToGlobalStabilization() {
         val state = StudioState().apply {
             kritaAvailable = true

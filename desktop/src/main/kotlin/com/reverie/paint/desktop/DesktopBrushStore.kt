@@ -136,7 +136,7 @@ internal object DesktopBrushRecord {
         if (streamline !in 0f..1f || taper !in 0f..1f) return null
         val smoothing = if (parts.size == 8) decodeBrushSmoothing(parts[7]) ?: return null else null
         if (size !in 1f..512f || opacity !in .01f..1f || flow !in 0f..1f || angle !in -180f..180f) return null
-        if (spacing != 0f && spacing !in .05f..2f) return null
+        if (spacing != 0f && spacing !in .02f..3f) return null
         val encoded = record.substringAfter('\n', "")
         val dynamics = PresetDynamics.restore(encoded)
         if (dynamics.encoded != encoded) return null

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.PresetReadback
 import com.reverie.paint.core.brushstore.toCurveXml
 import com.reverie.paint.model.*
@@ -91,36 +92,20 @@ internal fun PaintViewModel.updateBrushDynamicOption(
         )
         "scatter" -> brushParams.copy(scatterSensor = finalConfig.sensorId)
         "rotation" -> brushParams.copy(rotationSensor = finalConfig.sensorId)
-        "h" -> {
-            if (finalConfig.enabled && brushParams.hueJitter <= 0.001) {
-                val j = finalConfig.strength.toDouble().coerceIn(0.05, 1.0)
-                brushParams = brushParams.copy(hueJitter = j)
-                BrushStoreVm.stage(this, com.reverie.paint.core.brushstore.ControlId.HUE_JITTER, j)
-            } else if (!finalConfig.enabled && brushParams.hueJitter > 0.001) {
-                brushParams = brushParams.copy(hueJitter = 0.0)
-                BrushStoreVm.stage(this, com.reverie.paint.core.brushstore.ControlId.HUE_JITTER, 0.0)
+        "h", "s", "v" -> {
+            val (id, current) = when (canonicalKey.lowercase()) {
+                "h" -> ControlId.HUE_JITTER to brushParams.hueJitter
+                "s" -> ControlId.SAT_JITTER to brushParams.satJitter
+                else -> ControlId.VAL_JITTER to brushParams.valJitter
             }
-            brushParams
-        }
-        "s" -> {
-            if (finalConfig.enabled && brushParams.satJitter <= 0.001) {
-                val j = finalConfig.strength.toDouble().coerceIn(0.05, 1.0)
-                brushParams = brushParams.copy(satJitter = j)
-                BrushStoreVm.stage(this, com.reverie.paint.core.brushstore.ControlId.SAT_JITTER, j)
-            } else if (!finalConfig.enabled && brushParams.satJitter > 0.001) {
-                brushParams = brushParams.copy(satJitter = 0.0)
-                BrushStoreVm.stage(this, com.reverie.paint.core.brushstore.ControlId.SAT_JITTER, 0.0)
-            }
-            brushParams
-        }
-        "v" -> {
-            if (finalConfig.enabled && brushParams.valJitter <= 0.001) {
-                val j = finalConfig.strength.toDouble().coerceIn(0.05, 1.0)
-                brushParams = brushParams.copy(valJitter = j)
-                BrushStoreVm.stage(this, com.reverie.paint.core.brushstore.ControlId.VAL_JITTER, j)
-            } else if (!finalConfig.enabled && brushParams.valJitter > 0.001) {
-                brushParams = brushParams.copy(valJitter = 0.0)
-                BrushStoreVm.stage(this, com.reverie.paint.core.brushstore.ControlId.VAL_JITTER, 0.0)
+            val amount = finalConfig.colorJitterAmount(current)
+            if (amount != current) {
+                brushParams = when (id) {
+                    ControlId.HUE_JITTER -> brushParams.copy(hueJitter = amount)
+                    ControlId.SAT_JITTER -> brushParams.copy(satJitter = amount)
+                    else -> brushParams.copy(valJitter = amount)
+                }
+                BrushStoreVm.stage(this, id, amount)
             }
             brushParams
         }

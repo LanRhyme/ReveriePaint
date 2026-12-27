@@ -35,23 +35,28 @@ internal fun loadDesktopPreset(
     val settings = Core.loadKritaPreset(source) ?: return null
     if (settings.size < 5 || settings.any { !it.isFinite() }) return null
     val angle = ((settings[3] % 360f + 540f) % 360f) - 180f
-    val spacing = if (settings[4] > 0f) settings[4].coerceIn(.05f, 2f) else 0f
     val previous = saved?.takeIf { it.filename == filename }
     val native = Core.presetDynamics()
+    val dynamics = PresetDynamics.load(native)
+    val spacing = if (settings[4] > 0f) settings[4].toDouble().coerceIn(dynamics.spacingRange).toFloat() else 0f
     val preset = StudioPreset(
-        filename, settings[2].coerceIn(0f, 1f), angle, spacing, PresetDynamics.load(native),
+        filename, settings[2].coerceIn(0f, 1f), angle, spacing, dynamics,
         streamline = base?.streamline ?: 0f, taper = base?.taper ?: 0f, smoothing = base?.smoothing,
     )
     val minimum = base?.minSizeLimit?.toFloat() ?: 1f
     val maximum = base?.maxSizeLimit?.toFloat()?.coerceAtMost(512f) ?: 512f
     val defaults = StudioPresetSettings(preset, settings[0].coerceIn(minimum, maximum), settings[1].coerceIn(.01f, 1f))
-    val restored = previous?.copy(
-        spacing = if (spacing > 0f && previous.spacing > 0f) previous.spacing else spacing,
-        dynamics = PresetDynamics.load(
+    val restored = previous?.let {
+        val edits = PresetDynamics.load(
             native, previous.dynamics,
             DesktopNativeLibrary.patterns + customPatterns, DesktopNativeLibrary.maskTips + customTips,
-        ),
-    )
+        )
+        val step = previous.spacing.takeIf { spacing > 0f && it > 0f } ?: spacing
+        previous.copy(
+            spacing = if (step > 0f) step.toDouble().coerceIn(edits.spacingRange).toFloat() else 0f,
+            dynamics = edits,
+        )
+    }
     return LoadedPreset(restored ?: preset, defaults)
 }
 

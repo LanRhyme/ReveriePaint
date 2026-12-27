@@ -48,6 +48,27 @@ class DesktopBrushStoreTest {
         assertEquals(setOf(another.filename), reset.presets.edits.keys.toSet())
     }
 
+    @Test fun strokeAndColorChangesPersistWithBothSpacingLimitsAndLegacyRecords() {
+        val config = "mask=-1\n@StrokeAuto=1\n@SizeJitter=0.4\n@ColorSource=pattern_locked\n@ValJitter=0.25"
+        val preset = defaults.preset.copy(spacing = 3f, dynamics = PresetDynamics.restore(config))
+        val brush = defaults.copy(preset = preset)
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        prefs.restore(state)
+        state.presets.defaults = defaults
+        brush.applyTo(state)
+        val other = another.copy(preset = another.preset.copy(spacing = .02f))
+        state.presets.edits[other.filename] = other
+        prefs.save(state)
+        val restored = StudioState()
+        DesktopPreferences(root).restore(restored)
+        assertEquals(preset, restored.activePreset)
+        assertEquals(brush, restored.presets.edits[brush.filename])
+        assertEquals(other, restored.presets.edits[other.filename])
+        assertNull(DesktopBrushRecord.decode("basic.kpp", "25,1,1,0,3.01"))
+        assertNull(DesktopBrushRecord.decode("basic.kpp", "25,1,1,0,0.019"))
+    }
+
     @Test fun fullStrokeProfilesAndInputOverridesSurvivePresetAndPreferenceRestore() {
         val state = StudioState()
         val prefs = DesktopPreferences(root)

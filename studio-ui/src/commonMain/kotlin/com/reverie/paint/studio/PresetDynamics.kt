@@ -5,6 +5,8 @@ import com.reverie.paint.model.PaintOpIds
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.colorJitterAmount
+import com.reverie.paint.model.withColorJitter
 
 internal const val TIP_LIGHTNESS_OPTION = "LightnessStrength"
 
@@ -36,6 +38,7 @@ data class PresetDynamics private constructor(
     val paintingMode get() = fields[PresetField.PaintingMode]?.toIntOrNull()
     internal val smudgeActive get() = engine?.let { it == PaintOpIds.COLOR_SMUDGE }
         ?: (PresetField.SmudgeMode in fields)
+    val spacingRange get() = fields[PresetField.StrokeAuto]?.let { brushSpacingRange(it == "1") } ?: (.05..2.0)
     val composite get() = fields[PresetField.Composite]
     val eraser get() = fields[PresetField.Eraser]?.let { it == "1" }
 
@@ -60,7 +63,7 @@ data class PresetDynamics private constructor(
         val mask = maskEdit ?: masking?.takeIf { !it && overrides.keys.any { key -> key.tab == StudioTab.MASKING } }
         append("mask=").append(when (mask) { true -> 1; false -> 0; null -> -1 })
         if (engine == PaintOpIds.PAINTBRUSH && PresetField.Engine !in overrides &&
-            overrides.keys.any { it.tab == StudioTab.COLOR }
+            overrides.keys.any { it in PresetField.SmudgeMode..PresetField.ThicknessMode }
         ) {
             // Keep dormant smudge controls after switching back to the factory pixel engine.
             append("\n@Engine=").append(engine)
@@ -71,6 +74,33 @@ data class PresetDynamics private constructor(
             append('|').append(config.sensorId).append('|').append(config.strength).append('|')
             config.points.forEach { append(it.x).append(',').append(it.y).append(';') }
         }
+    }
+
+    /** The secondary color belongs to the canvas. Only include it in the live stroke, never in saved edits. */
+    fun encodedForStroke(secondaryArgb: Int): String {
+        val rgb = secondaryArgb and 0xffffff
+        if (rgb == 0xffffff || smudgeActive || PresetField.ColorSource !in fields) return encoded
+        if (fields[PresetField.PressureMix] != "1" && fields[PresetField.ColorSource] != "gradient" &&
+            (fields[PresetField.SecondaryMix]?.toFloatOrNull() ?: 0f) <= 0f
+        ) return encoded
+        return encoded.ifEmpty { "mask=-1" } + "\n@MixColor=$rgb"
+    }
+
+    internal fun editColorStrength(key: String, amount: Double): PresetDynamics {
+        val field = colorStrengthFields[key] ?: return this
+        if (field !in fields || amount !in 0.0..1.0) return this
+        val updated = withField(field, amount.toFloat().toString())
+        val option = options[key]?.takeUnless { key == "Darken" } ?: return updated
+        return updated.withOption(option.withColorJitter(amount))
+    }
+
+    internal fun editCurve(option: DynamicOptionConfig): PresetDynamics {
+        val updated = withOption(option)
+        if (updated === this || option.optionKey == "Darken") return updated
+        val field = colorStrengthFields[option.optionKey] ?: return updated
+        val previous = fields[field]?.toDoubleOrNull() ?: return updated
+        val amount = option.colorJitterAmount(previous)
+        return if (amount == previous) updated else updated.withField(field, amount.toFloat().toString())
     }
 
     fun withOption(config: DynamicOptionConfig): PresetDynamics {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_color_source">色彩源类型</string>
+    <string name="brush_studio_color_src_plain">纯前景色</string>
+    <string name="brush_studio_color_src_gradient">渐变色</string>
+    <string name="brush_studio_color_src_uniform">均匀随机</string>
+    <string name="brush_studio_color_src_total">完全随机</string>
+    <string name="brush_studio_color_src_pattern">图案纹理</string>
+    <string name="brush_studio_color_src_locked">锁定图案</string>
+    <string name="brush_studio_color_darken">变暗系数 (Darken)</string>
+    <string name="brush_studio_color_hue_jitter">色相抖动 (Hue Jitter)</string>
+    <string name="brush_studio_color_sat_jitter">饱和度抖动 (Saturation)</string>
+    <string name="brush_studio_color_val_jitter">明度抖动 (Brightness)</string>
+    <string name="brush_studio_color_secondary_mix">次要颜色混合比</string>
+    <string name="brush_studio_color_pressure_mix">压感驱动色彩混合</string>
+</resources>

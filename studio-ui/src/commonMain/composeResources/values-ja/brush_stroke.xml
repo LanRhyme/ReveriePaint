@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_dynamics_spacing_scatter">間隔と散布</string>
+    <string name="brush_studio_dynamics_spacing">描点間隔</string>
+    <string name="brush_studio_dynamics_scatter">散布ジッター (Scatter)</string>
+    <string name="brush_studio_dynamics_airbrush_mode">エアブラシモード (Airbrush)</string>
+    <string name="brush_studio_dynamics_airbrush_enable">エアブラシ連続噴霧を有効化</string>
+    <string name="brush_studio_dynamics_airbrush_rate">噴霧レート (Rate)</string>
+    <string name="brush_studio_unit_dabs_per_sec">点/秒</string>
+    <string name="brush_studio_press_speed">速度ダイナミクス (Speed)</string>
+    <string name="brush_studio_spacing_section">間隔とステップ</string>
+    <string name="brush_studio_use_auto_spacing">自動間隔</string>
+    <string name="brush_studio_auto_spacing_coeff">自動間隔係数</string>
+    <string name="brush_studio_isotropic_spacing">等方性間隔 (真円率補正を無視)</string>
+    <string name="brush_studio_jitter_size">サイズランダムジッター</string>
+</resources>

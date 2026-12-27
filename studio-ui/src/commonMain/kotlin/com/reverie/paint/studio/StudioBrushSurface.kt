@@ -63,7 +63,7 @@ internal fun StudioBrushSurface(
                 number(PresetField.TipRotation), number(PresetField.TipJitter),
                 flag(PresetField.TipFlipX), flag(PresetField.TipFlipY), slider,
             ) {
-                if (preset.spacing > 0f) {
+                if (preset.spacing > 0f && config[PresetField.StrokeAuto] == null) {
                     BrushParameter(
                         state, stringResource(Res.string.tip_spacing_editor), preset.spacing, StudioStamps.SPACING, "%",
                     ) { value -> editPreset { it.copy(spacing = value) } }
@@ -79,8 +79,68 @@ internal fun StudioBrushSurface(
                 }, dismiss = { open = false })
             }
         }
+        StudioTab.STROKE -> {
+            val preset = state.activePreset ?: return
+            fun editSpacing(value: Double, automatic: Boolean? = null) {
+                val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
+                val dynamics = if (automatic == null) current.dynamics
+                    else current.dynamics.withField(PresetField.StrokeAuto, if (automatic) "1" else "0")
+                state.presets.active = current.copy(
+                    spacing = value.coerceIn(dynamics.spacingRange).toFloat(), dynamics = dynamics,
+                )
+            }
+            PaintingBrushStroke(
+                BrushValue(config[PresetField.StrokeAuto] == "1") { editSpacing(preset.spacing.toDouble(), it) },
+                BrushValue(preset.spacing.toDouble()) { editSpacing(it) },
+                flag(PresetField.StrokeIsotropic), number(PresetField.TipScatter),
+                flag(PresetField.StrokeAxisX), number(PresetField.SizeJitter), slider,
+            )
+        }
         StudioTab.COLOR -> {
-            PaintingColorDynamics(supported = config.options::containsKey, render = curve)
+            val source = config[PresetField.ColorSource]?.takeUnless { config.smudgeActive }
+            val mixes = source == "plain" || source == "gradient"
+            val transforms = source == null || mixes || source == "uniform_random"
+            val header: @Composable () -> Unit = {
+                if (source != null) {
+                    PaintingBrushColorSource(
+                        BrushValue(source) { change(PresetField.ColorSource, it) },
+                        state.color, state.previousColor,
+                        number(PresetField.SecondaryMix), flag(PresetField.PressureMix), slider,
+                        showMix = mixes,
+                    )
+                    if (source == "pattern" || source == "pattern_locked") {
+                        val pattern = config[PresetField.Pattern].orEmpty()
+                        var open by remember { mutableStateOf(false) }
+                        StudioSelectorRow(
+                            stringResource(Res.string.brush_studio_pattern_title),
+                            state.presets.patternItem(pattern).name,
+                        ) { open = true }
+                        if (open) StudioPatternPicker(state.presets, pattern, onSelect = {
+                            change(PresetField.Pattern, it)
+                            open = false
+                        }, dismiss = { open = false })
+                    }
+                }
+            }
+            if (!transforms) {
+                // Pattern and total-random sources ignore per-dab color transformations.
+                StudioGroupCard(stringResource(Res.string.brush_studio_color_jitter_title)) { header() }
+            } else {
+                fun strength(key: String) = colorStrengthFields[key]?.let { config[it]?.toDoubleOrNull() }
+                PaintingColorDynamics(
+                    supported = { key ->
+                        val supported = key != "Darken" || mixes || config[PresetField.ColorSource] == null
+                        supported && (key in config.options || strength(key) != null)
+                    },
+                    header = header,
+                ) { key, label ->
+                    strength(key)?.let { amount ->
+                        val binding = BrushValue(amount) { value -> update { it.editColorStrength(key, value) } }
+                        PaintingBrushColorStrength(key, binding, slider)
+                    }
+                    if (key in config.options) curve(key, label)
+                }
+            }
             if (config.smudgeActive) {
                 StudioGroupCard(stringResource(Res.string.brush_studio_color_smudge_title)) {
                     PaintingSmudgeControls(
@@ -97,8 +157,9 @@ internal fun StudioBrushSurface(
             var open by remember { mutableStateOf(false) }
             PaintingBrushTexture(
                 flag(PresetField.Texture), code(PresetField.TextureMode), number(PresetField.TextureScale),
-                number(PresetField.TextureStrength), number(PresetField.TextureMinimum), flag(PresetField.TextureInvert),
-                flag(PresetField.TextureSoft), number(PresetField.TextureBrightness), number(PresetField.TextureContrast),
+                number(PresetField.TextureStrength), number(PresetField.TextureMinimum),
+                flag(PresetField.TextureInvert), flag(PresetField.TextureSoft),
+                number(PresetField.TextureBrightness), number(PresetField.TextureContrast),
                 patternName = state.presets.patternItem(pattern).name.takeIf { it.isNotEmpty() },
                 customPattern = pattern in state.presets.customPatterns,
                 thumbnail = { StudioPatternThumb(state.presets, pattern) },

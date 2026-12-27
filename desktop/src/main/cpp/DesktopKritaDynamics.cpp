@@ -23,6 +23,11 @@ bool supports(const KisPaintOpSettings &settings, const QString &key)
     if (key == "LightnessStrength") {
         return settings.getString("paintop") == "paintbrush" && !settings.getString("brush_definition").isEmpty();
     }
+    // Pixel and smudge paintops both instantiate HSV options even when their sensors are omitted.
+    if (key == "h" || key == "s" || key == "v") {
+        const auto engine = settings.getString("paintop");
+        if (engine == "paintbrush" || engine == "colorsmudge") return true;
+    }
     return settings.hasProperty(key + "Sensor") || settings.hasProperty(key + "UseCurve") ||
            settings.hasProperty("Pressure" + key);
 }
@@ -110,7 +115,7 @@ std::u16string readPresetDynamics(const KisPaintOpPresetSP &preset)
     QString result = !supportsPresetMask(preset) ? "mask=-1" : settings->hasMaskingSettings() ? "mask=1" : "mask=0";
     appendBrushOptions(result, preset);
     for (const auto &key : options) {
-        if (!supports(*settings, key)) continue;
+        if (!supports(*settings, key) || (key == "Darken" && !supportsDabDarkening())) continue;
         auto data = option(key);
         if (!data.read(settings.data())) continue;
         const auto *sensor = primarySensor(data);
@@ -130,7 +135,7 @@ KisPaintOpPresetSP withPresetDynamics(const KisPaintOpPresetSP &source, const st
     if (config.empty() || config == u"mask=-1") return source;
     if (config.size() > 32768) return {};
     const auto rows = QString::fromStdU16String(config).split('\n');
-    if (rows.size() > options.size() + 64) return {};
+    if (rows.size() > options.size() + 96) return {};
     auto preset = qSharedPointerDynamicCast<KisPaintOpPreset>(source->clone());
     if (!preset || !preset->settings()) return {};
     auto settings = preset->settings();

@@ -25,7 +25,10 @@ internal fun StudioPreset?.editorTabs() = buildList {
     add(StudioTab.STROKE)
     val config = this@editorTabs?.dynamics ?: return@buildList
     if (dynamicsKeys.any { it in config.options }) add(StudioTab.DYNAMICS)
-    if (config.smudgeActive || colorDynamicsKeys.any { it in config.options }) add(StudioTab.COLOR)
+    val hasColor = config.smudgeActive || config[PresetField.ColorSource] != null
+    if (hasColor || colorDynamicsKeys.any { it in config.options }) {
+        add(StudioTab.COLOR)
+    }
     if (config[PresetField.Texture] != null) add(StudioTab.TEXTURE)
     if (config.masking != null) add(StudioTab.MASKING)
     add(StudioTab.PRESET)
@@ -143,8 +146,14 @@ private fun StudioBrushEditor(
                         }
                         BrushChoices(state, showKrita = state.stamps.current != null || preset != null)
                     }
-                    StudioTab.STROKE -> StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
-                        StudioSmoothing(state)
+                    StudioTab.STROKE -> {
+                        if (preset != null && preset.spacing > 0f && preset.dynamics[PresetField.StrokeAuto] != null) {
+                            PresetDynamicsEditor(state, preset, tab)
+                        } else {
+                            StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
+                                StudioSmoothing(state)
+                            }
+                        }
                     }
                     else -> if (preset != null) {
                         PresetDynamicsEditor(state, preset, tab)
@@ -162,7 +171,7 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
         val active = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
         state.presets.active = active.copy(dynamics = change(active.dynamics))
     }
-    fun updateOption(option: DynamicOptionConfig) = update { it.withOption(option) }
+    fun updateOption(option: DynamicOptionConfig) = update { it.editCurve(option) }
 
     val curve: @Composable (String, String) -> Unit = { key, label ->
         val option = config.options.getValue(key)
@@ -200,12 +209,20 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
             },
             render = curve,
         )
-        StudioTab.TIP, StudioTab.COLOR, StudioTab.MASKING, StudioTab.TEXTURE, StudioTab.PRESET ->
+        StudioTab.TIP, StudioTab.STROKE, StudioTab.COLOR, StudioTab.MASKING, StudioTab.TEXTURE, StudioTab.PRESET ->
             StudioBrushSurface(state, config, tab, ::update, curve)
         else -> return
     }
-    if (config.hasEdits(tab)) {
-        RevoTextButton({ update { it.resetTab(tab) } }, modifier = Modifier.fillMaxWidth()) {
+    val defaults = state.presets.defaults?.preset?.takeIf { it.filename == preset.filename }
+    val spacing = defaults?.spacing?.takeIf { tab == StudioTab.STROKE && it > 0f && it != preset.spacing }
+    if (config.hasEdits(tab) || spacing != null) {
+        RevoTextButton({
+            val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return@RevoTextButton
+            state.presets.active = current.copy(
+                dynamics = current.dynamics.resetTab(tab),
+                spacing = spacing ?: current.spacing,
+            )
+        }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.common_reset))
         }
     }

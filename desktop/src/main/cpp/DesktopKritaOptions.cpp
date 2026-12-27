@@ -9,6 +9,7 @@
 #include <KisResourcesInterface.h>
 #include <KoColorSpace.h>
 #include <KoColorSpaceRegistry.h>
+#include <KoColorTransformation.h>
 #include <kis_brush.h>
 #include <kis_brush_based_paintop_settings.h>
 #include <kis_paintop_preset.h>
@@ -64,6 +65,21 @@ const Scalar smudge[] = {
 const Scalar precision[] = {
     {"Precision", "KisPrecisionOption/precisionLevel", 5, Scalar::Integer, 1, 5},
     {"AutoPrecision", "KisPrecisionOption/AutoPrecisionEnabled", 0, Scalar::Flag},
+};
+const QStringList colorSources = {
+    "plain", "gradient", "uniform_random", "total_random", "pattern", "pattern_locked"
+};
+const Scalar colors[] = {
+    {"ColorDarken", "DarkenValue"},
+    {"HueJitter", "hValue"},
+    {"SatJitter", "sValue"},
+    {"ValJitter", "vValue"},
+};
+const Scalar stroke[] = {
+    {"StrokeAuto", nullptr, 0, Scalar::Integer},
+    {"StrokeIsotropic", "Spacing/Isotropic", 0, Scalar::Flag},
+    {"StrokeAxisX", "Scattering/AxisX", 1, Scalar::Flag},
+    {"SizeJitter", nullptr},
 };
 const Scalar primaryTip[] = {
     {"TipMask", nullptr, 0, Scalar::Integer, 0, 2},
@@ -145,6 +161,8 @@ void forEachField(const KisPaintOpPresetSP &preset, Action action)
     const auto id = preset->paintOp().id();
     if (textured(id)) {
         for (const auto &item : texture) action(item);
+        for (const auto &item : colors) action(item);
+        if (hasPrimaryTip(*preset->settings())) for (const auto &item : stroke) action(item);
         for (const auto &item : precision) action(item);
     }
     if (id == "colorsmudge") for (const auto &item : smudge) action(item);
@@ -194,21 +212,102 @@ bool setAngleJitter(Settings &s, double value)
     return true;
 }
 
+// A size jitter of J multiplies size by a random factor in [1-J, 1].
+// Keep pressure and other authored sensor curves independent, including shared curves.
+double sizeJitter(const Settings &s)
+{
+    KisCurveOptionData size{KoID("Size")};
+    if (!size.read(&s) || !size.isChecked || !size.useCurve) return 0.;
+    for (const auto *sensor : size.sensors()) {
+        if (!sensor->isActive || sensor->id.id() != "fuzzy") continue;
+        const auto curve = size.useSameCurve ? size.commonCurve : sensor->curve;
+        bool ok;
+        const double minimum = curve.section(';', 0, 0).section(',', 1, 1).toDouble(&ok);
+        return ok ? qBound(0., 1. - minimum, 1.) : 1.;
+    }
+    return 0.;
+}
+
+bool setSizeJitter(Settings &s, double value)
+{
+    KisCurveOptionData size{KoID("Size")};
+    if (!size.read(&s)) return false;
+    KisSensorData *fuzzy = nullptr;
+    bool others = false;
+    for (auto *sensor : size.sensors()) {
+        if (sensor->id.id() == "fuzzy") {
+            fuzzy = sensor;
+        } else if (sensor->isActive) {
+            if (size.isChecked && size.useCurve) {
+                others = true;
+                if (size.useSameCurve) sensor->curve = size.commonCurve;
+            } else sensor->isActive = false;
+        }
+    }
+    if (!fuzzy) return false;
+    if (value > 0.) {
+        if (!size.isChecked) size.strengthValue = 1.;
+        size.isChecked = size.useCurve = fuzzy->isActive = true;
+        size.useSameCurve = false;
+        fuzzy->curve = "0," + QString::number(1. - value) + ";1,1;";
+    } else if (size.isChecked && size.useCurve && fuzzy->isActive) {
+        if (others) fuzzy->isActive = false;
+        else size.isChecked = false;
+    } else return true;
+    size.write(&s);
+    return true;
+}
+
+bool colorOption(const QString &name)
+{
+    return name == "ColorDarken" || name == "HueJitter" || name == "SatJitter" || name == "ValJitter";
+}
+
+bool setColorStrength(Settings &s, const QString &key, double value)
+{
+    KisCurveOptionData data{KoID(key)};
+    if (!data.read(&s)) return false;
+    if (key == "Darken" && !supportsDabDarkening()) data.useCurve = false;
+    if (value > 0. && (!data.isChecked || !data.useCurve)) {
+        if (key == "Darken") {
+            data.useCurve = false;
+        } else {
+            // A new jitter uses Krita's per-dab random sensor. Existing active curves win.
+            data.useCurve = true;
+            data.useSameCurve = false;
+            for (auto *sensor : data.sensors()) {
+                sensor->isActive = sensor->id.id() == "fuzzy";
+                if (sensor->isActive) sensor->curve = "0,0;1,1;";
+            }
+        }
+    }
+    data.isChecked = value > 0.;
+    data.strengthValue = value;
+    data.write(&s);
+    return true;
+}
+
 double readField(const Settings &s, const Scalar &field)
 {
     const QString name(field.name);
     if (field.type == Scalar::Flag) return s.getBool(field.property, field.initial != 0);
     if (name == "TipJitter") return angleJitter(s);
+    if (name == "SizeJitter") return sizeJitter(s);
+    if (colorOption(name) && !s.getBool("Pressure" + QString(field.property).chopped(5))) return 0.;
     if (name == "TipScatter" && !s.getBool("PressureScatter")) return 0;
     if (name == "TipSharpness" && !s.getBool("PressureSharpness")) return 0;
     if (name == "TipSoftness" && !s.getBool("PressureSoftness")) return 1;
     if (name == "TipLightness" && !s.getBool("PressureLightnessStrength")) return 1;
     if (!field.property) {
         QDomDocument doc;
-        const auto &key = name.startsWith("Tip") ? mainDefinition : definition;
+        const auto &key = name.startsWith("Mask") ? definition : mainDefinition;
         if (!doc.setContent(s.getString(key))) return field.initial;
         const auto root = doc.documentElement();
         const auto generator = root.firstChildElement("MaskGenerator");
+        if (name == "StrokeAuto") {
+            const auto enabled = root.attribute("useAutoSpacing");
+            return enabled == "1" || enabled == "true";
+        }
         if (name.endsWith("Shape")) return generator.attribute("type", "circle") == "circle" ? 0 : 1;
         if (name.endsWith("Fade")) return qBound(0., generator.attribute("hfade", "1").toDouble(), 1.);
         if (name == "TipMask") {
@@ -244,16 +343,19 @@ bool writeField(Settings &s, const Scalar &field, const QString &text)
     if (!ok || !std::isfinite(value) || value < field.min || value > field.max) return false;
     if (field.type != Scalar::Real && QString::number(int(value)) != text) return false;
     if (name == "TipJitter") return setAngleJitter(s, value);
+    if (name == "SizeJitter") return setSizeJitter(s, value);
+    if (colorOption(name)) return setColorStrength(s, QString(field.property).chopped(5), value);
     if (field.type == Scalar::Flag) s.setProperty(field.property, value == 1);
     else if (field.property && field.type == Scalar::Integer) s.setProperty(field.property, int(value));
     else if (field.property) s.setProperty(field.property, value);
     else {
         QDomDocument doc;
-        const auto &key = name.startsWith("Tip") ? mainDefinition : definition;
+        const auto &key = name.startsWith("Mask") ? definition : mainDefinition;
         if (!doc.setContent(s.getString(key))) return false;
         auto root = doc.documentElement();
         const bool automatic = root.attribute("type") == "auto_brush";
-        if (name == "MaskAngle") root.setAttribute("angle", value * M_PI / 180.);
+        if (name == "StrokeAuto") root.setAttribute("useAutoSpacing", int(value));
+        else if (name == "MaskAngle") root.setAttribute("angle", value * M_PI / 180.);
         else if (name == "MaskSpacing") {
             root.setAttribute("spacing", value);
             root.setAttribute("useAutoSpacing", 0);
@@ -287,6 +389,7 @@ bool writeField(Settings &s, const Scalar &field, const QString &text)
         s.setProperty(key, doc.toString(-1));
     }
     if (name == "TipScatter") s.setProperty("PressureScatter", value > 0 || s.getBool("ScatterUseCurve"));
+    if (name == "StrokeAxisX") s.setProperty("Scattering/AxisY", true);
     if (name == "TipSoftness") s.setProperty("PressureSoftness", true);
     if (name == "TipLightness") s.setProperty("PressureLightnessStrength", true);
     if (name == "TipSharpness") {
@@ -425,6 +528,76 @@ bool applyTip(Settings &s, QMap<QString, QString> &edits, bool secondary)
     return true;
 }
 
+double secondaryMix(const Settings &s)
+{
+    if (!s.getBool("PressureMix") || s.getBool("MixUseCurve", true)) return 0.;
+    return qBound(0., 1. - s.getDouble("MixValue", 1.), 1.);
+}
+
+bool pressureMix(const Settings &s)
+{
+    KisCurveOptionData data{KoID("Mix")};
+    if (!data.read(&s) || !data.isChecked || !data.useCurve) return false;
+    for (const auto *sensor : data.sensors()) {
+        if (sensor->isActive && sensor->id.id() == "pressure") return true;
+    }
+    return false;
+}
+
+bool applyColorSource(Settings &s, QMap<QString, QString> &pending)
+{
+    if (pending.contains("ColorSource")) {
+        auto source = pending.take("ColorSource");
+        if (!colorSources.contains(source)) return false;
+        if (source == "pattern_locked") source = "lockedpattern";
+        s.setProperty("ColorSource/Type", source);
+    }
+    if (pending.contains("MixColor")) {
+        const auto text = pending.take("MixColor");
+        bool ok;
+        const int rgb = text.toInt(&ok);
+        if (!ok || rgb < 0 || rgb > 0xffffff || text != QString::number(rgb)) return false;
+        s.setProperty("ReverieBackground", rgb);
+    }
+    if (!pending.contains("SecondaryMix") && !pending.contains("PressureMix")) return true;
+    double amount = secondaryMix(s);
+    if (pending.contains("SecondaryMix")) {
+        bool ok;
+        amount = pending.take("SecondaryMix").toDouble(&ok);
+        if (!ok || !std::isfinite(amount) || amount < 0. || amount > 1.) return false;
+    }
+    bool pressure = pressureMix(s);
+    if (pending.contains("PressureMix")) {
+        const auto text = pending.take("PressureMix");
+        if (text != "0" && text != "1") return false;
+        pressure = text == "1";
+    }
+    KisCurveOptionData data{KoID("Mix")};
+    if (!data.read(&s)) return false;
+    if (pressure) {
+        if (pressureMix(s)) return true;
+        for (auto *sensor : data.sensors()) {
+            if (sensor->id.id() == "pressure") {
+                sensor->isActive = true;
+                sensor->curve = "0,0;1,1;";
+            } else if (sensor->isActive) {
+                if (!data.isChecked || !data.useCurve) sensor->isActive = false;
+                else if (data.useSameCurve) sensor->curve = data.commonCurve;
+            }
+        }
+        data.useCurve = data.isChecked = true;
+        data.useSameCurve = false;
+        data.strengthValue = 1.;
+    } else {
+        // The user edits the secondary share. Krita stores the foreground weight.
+        data.useCurve = false;
+        data.isChecked = amount > 0.;
+        if (data.isChecked) data.strengthValue = 1. - amount;
+    }
+    data.write(&s);
+    return true;
+}
+
 bool setPattern(Settings &settings, const QString &name)
 {
     if (name.isEmpty() || name.size() > 255 || name.contains('/') || name.contains('\\') ||
@@ -461,6 +634,18 @@ bool setTexturePressure(Settings &s, const QString &text)
     return true;
 }
 } // namespace
+
+// Minimal RGB spaces (including the headless runtime) may have no Lab darkening transform.
+bool supportsDabDarkening()
+{
+    static const bool supported = [] {
+        const auto *space = KoColorSpaceRegistry::instance()->rgb8();
+        if (!space) return false;
+        std::unique_ptr<KoColorTransformation> transform(space->createDarkenAdjustment(128, false, 0.));
+        return bool(transform);
+    }();
+    return supported;
+}
 
 bool supportsPresetMask(const KisPaintOpPresetSP &preset)
 {
@@ -515,6 +700,11 @@ void appendBrushOptions(QString &result, const KisPaintOpPresetSP &preset)
     if (textured(preset->paintOp().id())) {
         const auto name = QFileInfo(s.getString("Texture/Pattern/PatternFileName")).fileName();
         append("Pattern", name.isEmpty() ? defaultPattern : name);
+        auto source = s.getString("ColorSource/Type", "plain");
+        if (source == "lockedpattern") source = "pattern_locked";
+        append("ColorSource", colorSources.contains(source) ? source : colorSources.first());
+        append("SecondaryMix", QString::number(secondaryMix(s)));
+        append("PressureMix", pressureMix(s) ? "1" : "0");
         KisCurveOptionData data{KoID(textureStrength)};
         double min = -1;
         if (data.read(&s) && data.isChecked && data.useCurve) {
@@ -587,6 +777,7 @@ bool applyBrushOptions(const KisPaintOpPresetSP &preset, const QMap<QString, QSt
     });
     if (!valid) return false;
     if (textured(preset->paintOp().id())) {
+        if (!applyColorSource(s, pending)) return false;
         if (pending.contains("Pattern")) {
             if (!setPattern(s, pending.take("Pattern"))) return false;
         } else if (edits.value("Texture") == "1" && s.getString("Texture/Pattern/PatternFileName").isEmpty()) {

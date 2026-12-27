@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopKritaInternal.h"
 #include "DesktopKritaDynamics.h"
+#include "DesktopKritaOptions.h"
 #include "ReverieBrushResourcePool.h"
 #include <KisFakeRunnableStrokeJobsExecutor.h>
 #include <KisMaskingBrushRenderer.h>
@@ -12,6 +13,8 @@
 #include <KoColor.h>
 #include <KoLocalStrokeCanvasResources.h>
 #include <resources/KoStopGradient.h>
+#include <resources/KoPattern.h>
+#include <QFileInfo>
 #include <QFile>
 #include <QPainter>
 #include <algorithm>
@@ -304,13 +307,35 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     }
     // Gradient textures and tips sample canvas resources even when no Qt canvas is present.
     // Keep the resources on this stroke's clone so previews cannot change the live brush.
-    if (gradientTip || (s->getBool("Texture/Pattern/Enabled") && s->getInt("Texture/Pattern/TexturingMode") == 3)) {
+    const auto source = s->getString("ColorSource/Type", "plain");
+    QColor primaryColor = QColor::fromRgb(color);
+    QColor secondaryColor = QColor::fromRgb(s->getInt("ReverieBackground", 0xffffff));
+    if (preset->paintOp().id() == "paintbrush" && s->getBool("PressureDarken") &&
+        !s->getBool("DarkenUseCurve", true) && !supportsDabDarkening()) {
+        // Without a Lab transform, apply constant shading to both endpoints before mixing.
+        const auto shade = 1. - qBound(0., s->getDouble("DarkenValue"), 1.);
+        for (auto *ink : {&primaryColor, &secondaryColor}) {
+            ink->setRgb(qRound(ink->red() * shade), qRound(ink->green() * shade), qRound(ink->blue() * shade));
+        }
+        s->setProperty("PressureDarken", false);
+    }
+    KoPatternSP pattern;
+    if (source == "pattern" || source == "lockedpattern") {
+        const auto name = QFileInfo(s->getString("Texture/Pattern/PatternFileName")).fileName();
+        auto patterns = m_library->pool->source<KoPattern>(ResourceType::Patterns);
+        if (!name.isEmpty()) pattern = patterns.bestMatch({}, name, {});
+        if (!pattern) pattern = patterns.bestMatch({}, "01_canvas.png", {});
+        if (!pattern || pattern->width() <= 0 || pattern->height() <= 0) return false;
+    }
+    KoAbstractGradientSP base;
+    if (source == "gradient" || gradientTip ||
+        (s->getBool("Texture/Pattern/Enabled") && s->getInt("Texture/Pattern/TexturingMode") == 3)) {
         KoLocalStrokeCanvasResourcesSP resources(new KoLocalStrokeCanvasResources());
-        const KoColor foreground(QColor::fromRgb(color), target->colorSpace());
-        const KoColor background(Qt::white, target->colorSpace());
+        const KoColor foreground(primaryColor, target->colorSpace());
+        const KoColor background(secondaryColor, target->colorSpace());
         auto gradient = QSharedPointer<KoStopGradient>::create();
         gradient->setStops({KoGradientStop(0, foreground), KoGradientStop(1, background)});
-        KoAbstractGradientSP base = gradient;
+        base = gradient;
         resources->storeResource(KoCanvasResource::CurrentGradient, QVariant::fromValue(base));
         resources->storeResource(KoCanvasResource::CurrentEffectiveCompositeOp, finalOp);
         resources->storeResource(KoCanvasResource::ForegroundColor, QVariant::fromValue(foreground));
@@ -356,8 +381,10 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         }
         p.setRunnableStrokeJobsInterface(&stroke->executor);
         const auto *space = p.device()->colorSpace();
-        p.setPaintColor(KoColor(secondary ? QColor(Qt::white) : QColor::fromRgb(color), space));
-        p.setBackgroundColor(KoColor(secondary ? Qt::black : Qt::white, space));
+        p.setPaintColor(KoColor(secondary ? QColor(Qt::white) : primaryColor, space));
+        p.setBackgroundColor(KoColor(secondary ? QColor(Qt::black) : secondaryColor, space));
+        if (!secondary && base) p.setGradient(base);
+        if (!secondary && pattern) p.setPattern(pattern);
         p.setOpacityToUnit();
         p.setPaintOpPreset(secondary ? mask : preset, node, m_graph->image);
         if (!p.paintOp()) return false;

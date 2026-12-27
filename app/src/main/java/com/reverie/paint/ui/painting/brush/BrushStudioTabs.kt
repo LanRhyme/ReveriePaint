@@ -4,7 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import com.reverie.paint.studio.StudioSegmentedRow
+import com.reverie.paint.studio.PaintingBrushStroke
 import com.reverie.paint.studio.StudioSwitchItem
 import com.reverie.paint.studio.PaintingBrushDynamics
 import com.reverie.paint.studio.BRUSH_BLEND_IDS
@@ -19,7 +19,6 @@ import com.reverie.paint.studio.PaintingBrushTip
 import com.reverie.paint.studio.PaintingBrushTipGeometry
 import com.reverie.paint.studio.PaintingBrushSharpness
 import com.reverie.paint.studio.StudioGroupCard
-import com.reverie.paint.studio.StudioInnerDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -169,109 +168,19 @@ internal fun StrokeTabContent(
     textMain: Color,
     textSub: Color,
 ) {
-    // 1. 间距与步进
-    StudioGroupCard(stringResource(R.string.brush_studio_spacing_section)) {
-        StudioGated(studioGateReason(vm, ControlId.SPACING), textSub) {
-            Column {
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_use_auto_spacing),
-                    checked = vm.brushUseAutoSpacing,
-                    textMain = textMain,
-                ) { vm.updateBrushUseAutoSpacing(it) }
-
-                val spacingMax = if (vm.brushUseAutoSpacing) 3.0 else 2.5
-                val spacingMin = if (vm.brushUseAutoSpacing) 0.05 else 0.02
-                StudioSliderItem(
-                    label = stringResource(
-                        if (vm.brushUseAutoSpacing) {
-                            R.string.brush_studio_auto_spacing_coeff
-                        } else {
-                            R.string.brush_studio_dynamics_spacing
-                        },
-                    ),
-                    value = vm.brushSpacing.coerceIn(spacingMin, spacingMax),
-                    min = spacingMin,
-                    max = spacingMax,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushSpacing(it) }
-
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_isotropic_spacing),
-                    checked = vm.brushIsotropicSpacing,
-                    textMain = textMain,
-                ) { vm.updateBrushIsotropicSpacing(it) }
-            }
-        }
-    }
-
-    // 2. 散布与随机抖动
-    StudioGroupCard(stringResource(R.string.brush_studio_dynamics_spacing_scatter)) {
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_dynamics_scatter),
-            value = vm.brushScatter,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushScatter(it) }
-
-        StudioSegmentedRow(
-            label = stringResource(R.string.brush_studio_scatter_axes),
-            options = listOf(
-                1 to stringResource(R.string.brush_studio_scatter_both),
-                0 to stringResource(R.string.brush_studio_scatter_normal),
-            ),
-            selected = if (vm.brushScatterBothAxes) 1 else 0,
-            textMain = textMain,
-            textSub = textSub,
-            onSelect = { vm.updateBrushScatterBothAxes(it == 1) },
-        )
-
-        StudioInnerDivider()
-
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_jitter_size),
-            value = vm.brushJitterSize,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushJitterSize(it) }
-
-        StudioSliderItem(
-            label = stringResource(R.string.brush_studio_press_speed),
-            value = vm.brushSpeedSize,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushSpeedSize(it) }
-    }
-
-    // 3. 喷枪模式
-    StudioGroupCard(stringResource(R.string.brush_studio_dynamics_airbrush_mode)) {
-        StudioSwitchItem(
-            label = stringResource(R.string.brush_studio_dynamics_airbrush_enable),
-            checked = vm.brushAirbrush,
-            textMain = textMain,
-        ) { vm.updateBrushAirbrush(it) }
-        if (vm.brushAirbrush) {
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_dynamics_airbrush_rate),
-                value = vm.brushAirbrushRate,
-                min = 10.0,
-                max = 120.0,
-                unit = stringResource(R.string.brush_studio_unit_dabs_per_sec),
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushAirbrushRate(it) }
-        }
-    }
+    PaintingBrushStroke(
+        BrushValue(vm.brushUseAutoSpacing, vm::updateBrushUseAutoSpacing),
+        BrushValue(vm.brushSpacing, vm::updateBrushSpacing),
+        BrushValue(vm.brushIsotropicSpacing, vm::updateBrushIsotropicSpacing),
+        BrushValue(vm.brushScatter, vm::updateBrushScatter),
+        BrushValue(vm.brushScatterBothAxes, vm::updateBrushScatterBothAxes),
+        BrushValue(vm.brushJitterSize, vm::updateBrushJitterSize),
+        androidValueSlider,
+        BrushValue(vm.brushSpeedSize, vm::updateBrushSpeedSize),
+        BrushValue(vm.brushAirbrush, vm::updateBrushAirbrush),
+        BrushValue(vm.brushAirbrushRate, vm::updateBrushAirbrushRate),
+        studioGateReason(vm, ControlId.SPACING), textMain, textSub,
+    )
 }
 
 // ==========================================

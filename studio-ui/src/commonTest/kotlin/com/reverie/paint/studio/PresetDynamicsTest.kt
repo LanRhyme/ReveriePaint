@@ -13,6 +13,54 @@ class PresetDynamicsTest {
     private val base = "mask=0\nSize|1|pressure|1|0,0;1,1;\nh|0|fuzzy|0.5|0,1;1,0;"
 
     @Test
+    fun strokeAndColorEditsRoundTripAndResetIndependentlyFromCurvesAndTheCanvasColor() {
+        val native = "$base\n@Engine=paintbrush\n@StrokeAuto=0\n@StrokeAxisX=1\n@SizeJitter=0\n@TipScatter=0" +
+            "\n@ColorSource=plain\n@SecondaryMix=0\n@PressureMix=0\n@HueJitter=0"
+        val original = PresetDynamics.load(native)
+        assertEquals(.02..2.5, original.spacingRange)
+        val stroke = original.withField(PresetField.StrokeAuto, "1").withField(PresetField.StrokeAxisX, "0")
+            .withField(PresetField.SizeJitter, "0.3").withField(PresetField.TipScatter, "0.4")
+        assertEquals(.05..3.0, stroke.spacingRange)
+        assertEquals(original.options, stroke.options)
+        assertEquals(stroke, stroke.withField(PresetField.StrokeAxisX, "2").withField(PresetField.SizeJitter, "NaN"))
+        val color = stroke.withField(PresetField.ColorSource, "gradient").withField(PresetField.SecondaryMix, "0.5")
+            .withField(PresetField.PressureMix, "1").withField(PresetField.HueJitter, "0.75")
+        assertTrue(color.hasEdits(StudioTab.STROKE))
+        assertTrue(color.hasEdits(StudioTab.COLOR))
+        assertFalse(color.hasEdits(StudioTab.TIP))
+        assertFalse("@Engine=" in color.encoded)
+        assertTrue(color.encodedForStroke(0xff0000ff.toInt()).endsWith("\n@MixColor=255"))
+        assertFalse("@MixColor=" in color.encoded)
+        assertEquals(color, PresetDynamics.load(native, PresetDynamics.restore(color.encoded)))
+        assertEquals(color, color.withField(PresetField.ColorSource, "invalid"))
+        assertEquals(stroke, color.resetTab(StudioTab.COLOR))
+        assertEquals(original, stroke.resetTab(StudioTab.STROKE))
+        assertEquals("", original.encodedForStroke(255))
+        assertEquals("", PresetDynamics.restore("mask=-1\n@MixColor=255").encoded)
+    }
+
+    @Test
+    fun editingJitterKeepsTheActiveCurveAndScalarConsistentAndPreservesAuthoredSensors() {
+        val native = "mask=-1\n@HueJitter=0\n@SatJitter=0.4\nh|0|pressure|0|0,0;1,1;\ns|1|pressure|1|0,0.2;1,1;"
+        val original = PresetDynamics.load(native)
+        val edited = original.editColorStrength("h", .6).editColorStrength("s", .3)
+        val random = edited.options.getValue("h")
+        assertTrue(random.enabled)
+        assertEquals(1f, random.strength)
+        assertEquals("fuzzy", random.sensorId)
+        assertEquals(original.options["s"], edited.options["s"])
+        assertEquals("0.3", edited[PresetField.SatJitter])
+        assertEquals(edited, edited.editColorStrength("h", Double.NaN))
+        val disabled = edited.editCurve(random.copy(enabled = false))
+        assertEquals("0", disabled[PresetField.HueJitter])
+        assertFalse(edited.editColorStrength("h", 0.0).options.getValue("h").enabled)
+        val pressure = disabled.editCurve(random.copy(sensorId = "pressure", strength = .75f))
+        assertEquals("0.75", pressure[PresetField.HueJitter])
+        assertEquals(pressure, PresetDynamics.load(native, PresetDynamics.restore(pressure.encoded)))
+        assertEquals(original, pressure.resetTab(StudioTab.COLOR))
+    }
+
+    @Test
     fun switchedEngineAndItsDormantFieldsSurviveSavingAndIndependentResets() {
         val factory = "mask=0\n@Engine=paintbrush\n@PaintingMode=2\n@SmudgeMode=0\n@MaskRatio=1"
         val original = PresetDynamics.load(factory)
