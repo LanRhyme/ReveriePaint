@@ -79,7 +79,7 @@ class StudioPalettes {
     }
 
     /** Import is atomic. Reject oversized or malformed input without changing selection. */
-    fun create(name: String, colors: List<String> = emptyList()): Boolean {
+    fun create(name: String, colors: List<String> = emptyList(), select: Boolean = true): Boolean {
         val title = name.trim()
         if (users.size >= MAX_PALETTES || !validName(title)) return false
         val entries = normalize(colors) ?: return false
@@ -88,22 +88,22 @@ class StudioPalettes {
             id = "palette_${++serial}"
         } while (users.any { it.id == id })
         users = users + StudioPalette(id, title, entries)
-        selectedId = id
+        if (select || users.size == 1) selectedId = id
         return true
     }
 
     fun duplicate(name: String): Boolean = create(name, colors)
 
-    fun rename(name: String): Boolean {
+    fun rename(name: String, id: String? = selectedId): Boolean {
         val title = name.trim()
         if (!validName(title)) return false
-        return update { it.copy(name = title) }
+        return update(id) { it.copy(name = title) }
     }
 
-    fun delete(): Boolean {
-        val id = selectedId ?: return false
+    fun delete(id: String? = selectedId): Boolean {
+        if (id == null || users.none { it.id == id }) return false
         users = users.filterNot { it.id == id }
-        selectedId = null
+        if (id == selectedId) selectedId = null
         return true
     }
 
@@ -113,19 +113,21 @@ class StudioPalettes {
         return update { it.copy(colors = it.colors + chord) }
     }
 
-    fun add(color: Color): Boolean {
-        if (!color.isSpecified || colors.size >= MAX_COLORS) return false
-        return update { it.copy(colors = it.colors + color.paletteHex()) }
+    fun add(color: Color, id: String? = selectedId): Boolean {
+        val target = users.firstOrNull { it.id == id } ?: return false
+        if (!color.isSpecified || target.colors.size >= MAX_COLORS) return false
+        return update(id) { it.copy(colors = it.colors + color.paletteHex()) }
     }
 
     /** Identical swatches are allowed. Remove exactly the selected position, including the final one. */
-    fun remove(index: Int): Boolean {
-        if (index !in colors.indices) return false
-        return update { it.copy(colors = it.colors.filterIndexed { i, _ -> i != index }) }
+    fun remove(index: Int, id: String? = selectedId): Boolean {
+        val target = users.firstOrNull { it.id == id } ?: return false
+        if (index !in target.colors.indices) return false
+        return update(id) { it.copy(colors = it.colors.filterIndexed { i, _ -> i != index }) }
     }
 
-    private inline fun update(change: (StudioPalette) -> StudioPalette): Boolean {
-        val id = selectedId ?: return false
+    private inline fun update(id: String? = selectedId, change: (StudioPalette) -> StudioPalette): Boolean {
+        if (id == null || users.none { it.id == id }) return false
         users = users.map { if (it.id == id) change(it) else it }
         return true
     }

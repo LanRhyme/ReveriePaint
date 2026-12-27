@@ -1,0 +1,19 @@
+<resources>
+    <string name="color_pal_add_title">現在のカラーをパレットに追加</string>
+    <string name="color_pal_create_btn">作成(C)</string>
+    <string name="color_pal_create_title">新しいパレット</string>
+    <string name="color_pal_default_tag">Default</string>
+    <string name="color_pal_delete">パレットを削除</string>
+    <string name="color_pal_duplicate">パレットを複製</string>
+    <string name="color_pal_empty_hint">パレットがありません。右上の「+」をタップして作成してください</string>
+    <string name="color_pal_export_code">カラーコードを書き出し</string>
+    <string name="color_pal_from_camera">カメラからパレットを抽出</string>
+    <string name="color_pal_from_image">画像からパレットを抽出</string>
+    <string name="color_pal_name_hint">パレット名を入力</string>
+    <string name="color_pal_rename">名前変更</string>
+    <string name="color_pal_rename_title">パレット名を変更</string>
+    <string name="color_pal_set_default">デフォルトのパレットに設定</string>
+    <string name="color_palette_add_color">パレットに色を追加</string>
+    <string name="color_palette_builtin_basic">基本色</string>
+    <string name="color_palette_builtin_morandi">モランディ</string>
+</resources>

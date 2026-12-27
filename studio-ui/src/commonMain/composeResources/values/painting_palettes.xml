@@ -1,0 +1,19 @@
+<resources>
+    <string name="color_pal_add_title">Add Current Color to Palette</string>
+    <string name="color_pal_create_btn">Create</string>
+    <string name="color_pal_create_title">New Palette</string>
+    <string name="color_pal_default_tag">Default</string>
+    <string name="color_pal_delete">Delete Palette</string>
+    <string name="color_pal_duplicate">Duplicate Palette</string>
+    <string name="color_pal_empty_hint">No palettes yet, tap + above to create</string>
+    <string name="color_pal_export_code">Export Color Codes</string>
+    <string name="color_pal_from_camera">Extract from Camera</string>
+    <string name="color_pal_from_image">Extract from Image</string>
+    <string name="color_pal_name_hint">Enter palette name</string>
+    <string name="color_pal_rename">Rename</string>
+    <string name="color_pal_rename_title">Rename Palette</string>
+    <string name="color_pal_set_default">Set as Default Palette</string>
+    <string name="color_palette_add_color">Add Color to Palette</string>
+    <string name="color_palette_builtin_basic">Basic Colors</string>
+    <string name="color_palette_builtin_morandi">Morandi</string>
+</resources>

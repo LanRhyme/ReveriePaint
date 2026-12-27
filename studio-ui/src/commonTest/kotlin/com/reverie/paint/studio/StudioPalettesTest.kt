@@ -125,4 +125,23 @@ class StudioPalettesTest {
         library.clearRecent()
         assertTrue(library.recent.isEmpty())
     }
+
+    @Test fun inlineEditsTargetTheDisplayedCardWithoutSwitchingTheDefault() {
+        assertTrue(library.create("Main", listOf("#000000")))
+        val main = library.current
+        assertTrue(library.create("Other", select = false))
+        val id = library.users.last().id
+        assertTrue(library.add(Color.Blue, id))
+        assertTrue(library.add(Color.Red, id))
+        assertTrue(library.rename("Ink", id))
+        assertTrue(library.remove(0, id))
+        assertEquals(StudioPalette(id, "Ink", listOf("#FF0000")), library.users.last())
+        assertEquals(main, library.current)
+        assertTrue(library.delete(id))
+        assertFalse(library.delete(id))
+        assertFalse(library.rename("Missing", id))
+        assertFalse(library.add(Color.White, id))
+        assertFalse(library.remove(0, id))
+        assertEquals(main, library.current)
+    }
 }

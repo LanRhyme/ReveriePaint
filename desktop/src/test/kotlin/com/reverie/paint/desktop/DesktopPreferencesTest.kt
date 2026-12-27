@@ -391,6 +391,24 @@ class DesktopPreferencesTest {
         }
     }
 
+    @Test fun firstLaunchUsesAndroidSwatchesAndNeverRestoresAnExplicitlyDeletedLibrary() {
+        val preferences = DesktopPreferences(root)
+        val state = StudioState()
+        preferences.restore(state)
+        preferences.paletteStore.seedIfAbsent(state.palettes, "Basic", "Morandi")
+        assertEquals("builtin_basic", state.palettes.selectedId)
+        assertEquals(com.reverie.paint.model.PaintingColorDefaults.basic, state.palettes.colors)
+        assertEquals(com.reverie.paint.model.PaintingColorDefaults.morandi, state.palettes.users.last().colors)
+        assertTrue(state.palettes.delete("builtin_morandi"))
+        assertTrue(state.palettes.delete("builtin_basic"))
+        preferences.save(state)
+        val again = DesktopPreferences(root)
+        val restored = StudioState()
+        again.restore(restored)
+        again.paletteStore.seedIfAbsent(restored.palettes, "Basic", "Morandi")
+        assertTrue(restored.palettes.users.isEmpty())
+    }
+
     @Test fun userPalettesSurviveRestartIncludingEmptySetsAndLibrariesLargerThanSettings() {
         val state = StudioState()
         val colors = List(256) { "#" + it.toString(16).padStart(6, '0') }

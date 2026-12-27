@@ -114,6 +114,11 @@ fun StudioColorPanel(state: StudioState) {
                     swatches = { StudioQuickSwatches(state, hex) },
                 )
             }
+        } else if (tab == StudioColorTab.Palette) {
+            Column(Modifier.fillMaxSize()) {
+                if (state.tool.gradient) GradientMode(state)
+                StudioPalettePage(state)
+            }
         } else BoxWithConstraints(Modifier.fillMaxSize()) {
             val space = maxHeight - if (state.tool.gradient) 46.dp else 0.dp
             val harmony = tab == StudioColorTab.Harmony
@@ -143,7 +148,6 @@ fun StudioColorPanel(state: StudioState) {
                             ) { select(hsv.copy(hue = it)) }
                         }
                     }
-                    StudioColorTab.Palette -> StudioPaletteSwatches(state)
                     else -> Unit
                 }
                 if ((harmony && !sphere) || tab == StudioColorTab.Sliders) {

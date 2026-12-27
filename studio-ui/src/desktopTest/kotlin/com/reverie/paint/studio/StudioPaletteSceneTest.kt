@@ -202,4 +202,28 @@ class StudioPaletteSceneTest {
         }
         assertEquals(listOf("import", "Azure#0077DD", "image"), events)
     }
+
+    @Test fun theSharedPaletteTabCanAddTheCurrentColorToAnotherCardAndCopyCodes() {
+        val state = StudioState().apply {
+            colorTab = StudioColorTab.Palette
+            palettes.create("Basic", listOf("#123456"))
+            palettes.create("Other", listOf("#8899AA"), select = false)
+        }
+        var codes = ""
+        val host = PaletteHost({ fail() }, { codes = it })
+        Panel(525, 810) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPaletteHost provides host) {
+                StudioColorPanel(state)
+            }
+        }.use { panel ->
+            panel.click(panel.control("#123456"))
+            panel.click(Res.string.color_palette_add_color)
+            panel.click(panel.control("Other"))
+            assertEquals(listOf("#8899AA", "#123456"), state.palettes.users.last().colors)
+            assertEquals("Basic", state.palettes.current?.name)
+            panel.click(Res.string.common_more)
+            panel.click(Res.string.color_pal_export_code)
+            assertEquals("#123456", codes)
+        }
+    }
 }

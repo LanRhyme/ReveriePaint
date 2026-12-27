@@ -330,6 +330,17 @@ internal class DesktopController(
         tasks.cancel()
     }
 
+    fun copyPaletteCodes(codes: String) {
+        try {
+            val content = java.awt.datatransfer.StringSelection(codes)
+            java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(content, null)
+        } catch (_: IllegalStateException) {
+            session.error = SessionError(Res.string.clipboard_error)
+        } catch (_: SecurityException) {
+            session.error = SessionError(Res.string.clipboard_error)
+        }
+    }
+
     fun paletteFile(title: String, extract: Boolean = false, palette: ExportPalette? = null) {
         val formats = if (extract) DocumentFiles.imageExtensions else listOf("gpl")
         assetFile(title, formats, palette != null, { transferPalette(it, palette) }) { result ->

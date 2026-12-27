@@ -39,6 +39,9 @@ fun main(args: Array<String>) {
             val bytes = checkNotNull(DesktopSession::class.java.getResourceAsStream("/icon.png")).use { it.readBytes() }
             BitmapPainter(Image.makeFromEncoded(bytes).use { it.toComposeImageBitmap() })
         }
+        val basic = stringResource(Res.string.color_palette_builtin_basic)
+        val morandi = stringResource(Res.string.color_palette_builtin_morandi)
+        LaunchedEffect(preferences) { preferences.paletteStore.seedIfAbsent(state.palettes, basic, morandi) }
         val area = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
         val windowState = rememberWindowState(
             placement = if (preferences.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
@@ -102,11 +105,20 @@ fun main(args: Array<String>) {
                     controller.settingsOverCanvas -> DesktopSettings(controller) { controller.settingsOverCanvas = false }
                     !controller.painting -> DesktopHome(controller)
                     controller.brushStudio -> DesktopBrushWorkbench(session) { controller.brushStudio = false }
-                    else -> CompositionLocalProvider(LocalBrushWorkbench provides controller::openBrushStudio) {
-                        StudioWorkspace(
-                            state, controller.title, logo, session, session.drawTiles, controller::execute,
-                            session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
-                        )
+                    else -> {
+                        val extract = stringResource(Res.string.palettes_extract)
+                        val palettes = remember(controller, extract) {
+                            PaletteHost({ controller.paletteFile(extract, extract = true) }, controller::copyPaletteCodes)
+                        }
+                        CompositionLocalProvider(
+                            LocalBrushWorkbench provides controller::openBrushStudio,
+                            LocalPaletteHost provides palettes,
+                        ) {
+                            StudioWorkspace(
+                                state, controller.title, logo, session, session.drawTiles, controller::execute,
+                                session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
+                            )
+                        }
                     }
                 }
                 DesktopDialogs(controller)

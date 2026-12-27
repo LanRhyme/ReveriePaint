@@ -1,0 +1,19 @@
+<resources>
+    <string name="color_pal_add_title">添加当前颜色至色卡</string>
+    <string name="color_pal_create_btn">创建</string>
+    <string name="color_pal_create_title">新建色卡</string>
+    <string name="color_pal_default_tag">默认</string>
+    <string name="color_pal_delete">删除色卡</string>
+    <string name="color_pal_duplicate">复制色卡</string>
+    <string name="color_pal_empty_hint">暂无色卡，点击右上角 + 创建</string>
+    <string name="color_pal_export_code">导出色卡代码</string>
+    <string name="color_pal_from_camera">从相机拍摄色卡</string>
+    <string name="color_pal_from_image">从图片提取色卡</string>
+    <string name="color_pal_name_hint">请输入色卡名称</string>
+    <string name="color_pal_rename">重命名</string>
+    <string name="color_pal_rename_title">重命名色卡</string>
+    <string name="color_pal_set_default">设为默认色卡</string>
+    <string name="color_palette_add_color">添加颜色至色卡</string>
+    <string name="color_palette_builtin_basic">基本色</string>
+    <string name="color_palette_builtin_morandi">莫兰迪</string>
+</resources>

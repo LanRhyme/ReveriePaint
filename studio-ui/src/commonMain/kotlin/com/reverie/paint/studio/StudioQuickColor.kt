@@ -80,7 +80,7 @@ fun StudioQuickColor(state: StudioState) {
                 Text(state.color.hex(), color = RevoTheme.colors.text, fontSize = 12.sp)
             }
             swatches(stringResource(Res.string.quick_shades), variants)
-            StudioPaletteSwatches(state, columns, compact = true)
+            StudioPaletteSwatches(state, columns)
         }
     }
 }

@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.model.PaintingColorDefaults
 import com.reverie.paint.studio.StudioPalette
 import com.reverie.paint.studio.StudioPalettes
 import java.io.ByteArrayOutputStream
@@ -18,6 +19,19 @@ internal class DesktopPaletteStore(directory: File) {
     private val guard = directory.resolve("palettes.lock")
     private var loaded: List<StudioPalette> = emptyList()
 
+    private var initial = emptyList<StudioPalette>()
+
+    /** Missing and explicitly empty libraries are different. A deletion must survive restart. */
+    fun seedIfAbsent(target: StudioPalettes, basic: String, morandi: String) {
+        if (target.users.isNotEmpty() || !Files.notExists(file.toPath(), NOFOLLOW_LINKS)) return
+        initial = listOf(
+            StudioPalette("builtin_basic", basic, PaintingColorDefaults.basic),
+            StudioPalette("builtin_morandi", morandi, PaintingColorDefaults.morandi),
+        )
+        loaded = initial
+        target.restore(initial, initial.first().id, target.recent)
+    }
+
     fun restore(target: StudioPalettes) {
         try {
             loaded = read()
@@ -33,7 +47,7 @@ internal class DesktopPaletteStore(directory: File) {
         val bytes = try {
             Files.newInputStream(file.toPath(), NOFOLLOW_LINKS).use { it.readNBytes(SIZE_LIMIT + 1) }
         } catch (_: NoSuchFileException) {
-            return emptyList()
+            return initial
         }
         try {
             require(bytes.size <= SIZE_LIMIT)

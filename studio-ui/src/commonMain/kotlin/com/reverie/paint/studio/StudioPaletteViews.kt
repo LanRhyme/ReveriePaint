@@ -24,7 +24,7 @@ import top.reverienook.revo.ui.*
 
 /** Both color panels share the selection and history. The manager is hosted once above the dock. */
 @Composable
-fun StudioPaletteSwatches(state: StudioState, columns: Int = 8, compact: Boolean = false) {
+internal fun StudioPaletteSwatches(state: StudioState, columns: Int) {
     val palettes = state.palettes
     val count = columns.coerceIn(1, 16)
     val actions = @Composable {
@@ -33,31 +33,12 @@ fun StudioPaletteSwatches(state: StudioState, columns: Int = 8, compact: Boolean
             palettes.managing = true
         }
     }
-    if (!compact && count == 8) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { PaletteChooser(state) }
-            ActionIcon(Icons.Rounded.Settings, stringResource(Res.string.palettes_title), !state.busy) {
-                palettes.managing = true
-            }
-        }
-        val canAdd = palettes.current != null && palettes.colors.size < StudioPalettes.MAX_COLORS
-        val select = { hex: String -> if (!state.busy) state.selectColor(paletteColor(hex)) }
-        PaintingSwatchGrid(
-            palettes.colors, state.color.paletteHex(), ::paletteColor, select,
-            onEmptySlotClick = if (canAdd && !state.busy) ({ palettes.add(state.color) }) else null,
-        )
-        if (palettes.recent.isNotEmpty()) {
-            Text(stringResource(Res.string.palettes_recent), color = RevoTheme.colors.subText, fontSize = 12.sp)
-            PaintingSwatchGrid(palettes.recent, state.color.paletteHex(), ::paletteColor, select)
-        }
-        return
-    }
     // Leave the original palette in view. Below the minimum grid width the controls follow it.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val beside = maxWidth >= (count * 19 + 42).dp
         Column(
             Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Swatches(state, palettes.colors, count) }

@@ -1,0 +1,19 @@
+<resources>
+    <string name="color_pal_add_title">把当前颜色加进色卡</string>
+    <string name="color_pal_create_btn">揉一个</string>
+    <string name="color_pal_create_title">新建色卡</string>
+    <string name="color_pal_default_tag">默认</string>
+    <string name="color_pal_delete">拍飞色卡</string>
+    <string name="color_pal_duplicate">变个分身色卡</string>
+    <string name="color_pal_empty_hint">还没有色卡，点右上角 + 揉一个喵 (ฅ^ω^*ฅ)</string>
+    <string name="color_pal_export_code">叼出色卡代码</string>
+    <string name="color_pal_from_camera">从相机拍摄色卡</string>
+    <string name="color_pal_from_image">从图片提取色卡</string>
+    <string name="color_pal_name_hint">给色卡起个名喵~</string>
+    <string name="color_pal_rename">改个名</string>
+    <string name="color_pal_rename_title">给色卡改个名</string>
+    <string name="color_pal_set_default">设为默认色卡</string>
+    <string name="color_palette_add_color">加进色卡</string>
+    <string name="color_palette_builtin_basic">基本色喵</string>
+    <string name="color_palette_builtin_morandi">莫蘭迪喵</string>
+</resources>

@@ -356,7 +356,7 @@ fun BottomQuickSwatchesSection(
     )
 }
 
-private fun swatchColor(hex: String): Color = try {
+internal fun swatchColor(hex: String): Color = try {
     Color(AColor.parseColor(hex))
 } catch (_: IllegalArgumentException) {
     Color.Transparent
