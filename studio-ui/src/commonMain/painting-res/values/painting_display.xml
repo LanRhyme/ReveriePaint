@@ -1,4 +1,6 @@
 <resources>
     <string name="settings_magnification_interpolation">Interpolate Zoom</string>
     <string name="settings_pixel_grid">Pixel Grid When Zoomed</string>
+    <string name="auto_hide_panels_on_stroke_title">Translucent panel evasion while drawing</string>
+    <string name="auto_hide_panels_on_stroke_desc">Fade panel content to 50% while keeping borders when the brush approaches, and restore immediately on exit</string>
 </resources>

@@ -3,6 +3,7 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,10 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -153,9 +158,18 @@ class PaintingPopupSceneTest {
             try {
                 render()
                 val rest = control(move).boundsInRoot.center
+                assertTrue(state.panelEvasion.panels.isEmpty())
                 tap(control(pin).boundsInRoot.center)
+                val visible = state.panelEvasion.panels.single()
+                assertEquals(rest.y - 14f, visible.bounds.top, 1f)
+                assertEquals(assertNotNull(panel.paintingPopup).width.value, visible.bounds.width, 1f)
                 assertTrue(state.panelVisible(panel))
                 assertNull(state.overlay)
+                state.viewport.resize(900, 740, 900, 740, fitToEdges = true)
+                state.panelEvasion.begin(rest.x, rest.y, 1f, 1f, 12f, null, state.guides.config)
+                tap(control(close).boundsInRoot.center)
+                assertTrue(state.panelVisible(panel))
+                state.panelEvasion.cancel()
                 tap(Offset(470f, 390f))
                 assertEquals(1, paints)
                 val target = Offset(460f, 320f)
@@ -178,6 +192,7 @@ class PaintingPopupSceneTest {
                 send(PointerEventType.Move, target)
                 send(PointerEventType.Release, target)
                 assertNotEquals(rest, control(move).boundsInRoot.center)
+                assertEquals(control(move).boundsInRoot.center.y - 14f, visible.bounds.top, 1f)
                 narrow = true
                 render()
                 for (action in listOf(unpin, close, move)) {
@@ -186,6 +201,7 @@ class PaintingPopupSceneTest {
                     assertTrue(bounds.left >= 0 && bounds.right <= 220 && bounds.top >= 0 && bounds.bottom <= 174)
                 }
                 tap(control(unpin).boundsInRoot.center)
+                assertTrue(state.panelEvasion.panels.isEmpty())
                 assertEquals(panel, state.overlay)
                 narrow = false
                 render()
@@ -197,6 +213,67 @@ class PaintingPopupSceneTest {
             } finally {
                 scene.close()
             }
+        }
+    }
+
+    @Test fun onlyVisibleOverlaySurfacesFadeAndRestoreAtTheBrushEnvelope() {
+        val state = StudioState()
+        state.applyStyle(StudioLayoutStyle(WorkspaceMode.ATTACHED))
+        state.viewport.resize(750, 690, 750, 690, fitToEdges = true)
+        val tracker = state.panelEvasion
+        tracker.origin = Offset(75f, 25f)
+        val scene = ImageComposeScene(900, 740) {
+            StudioTheme(state, painting = true) {
+                Box(Modifier.fillMaxSize().background(Color.White)) {
+                    PaintingRails(state, emptyMap()) { item, _ ->
+                        if (item == DockItem.MIXING) Box(Modifier.fillMaxSize().background(Color.Red))
+                    }
+                }
+            }
+        }
+        var time = 0L
+        fun sample(): Color {
+            repeat(10) {
+                Snapshot.sendApplyNotifications()
+                scene.render(time++ * 16_000_000L).close()
+            }
+            return scene.render(time++ * 16_000_000L).use { it.toComposeImageBitmap().toPixelMap()[680, 370] }
+        }
+        // Panel starts at x=520 in root. Local x=445, radius=10, enter at 403 and leave below 395.
+        fun begin(x: Float) = tracker.begin(x, 345f, 1f, 1f, 20f, null, state.guides.config)
+        fun move(x: Float) = tracker.move(x, 345f, 1f, x, 345f)
+        try {
+            state.showPanel(DockItem.TIMELINE)
+            sample()
+            assertTrue(tracker.panels.isEmpty())
+            state.showPanel(DockItem.MIXING)
+            assertEquals(Color.Red, sample())
+            val active = tracker.panels.single()
+            assertEquals(Rect(520f, 110f, 844f, 630f), active.bounds)
+            begin(402f)
+            assertEquals(PanelFade.Reset, active.fade)
+            move(403f)
+            assertEquals(PanelFade.Near, active.fade)
+            assertEquals(.5f, sample().green, .02f)
+            move(395f)
+            move(394f)
+            assertEquals(PanelFade.Near, active.fade)
+            move(393f)
+            assertEquals(PanelFade.Away, active.fade)
+            assertEquals(Color.Red, sample())
+            move(410f)
+            tracker.up()
+            assertEquals(PanelFade.Near, active.fade)
+            begin(398f)
+            assertEquals(PanelFade.Near, active.fade)
+            tracker.cancel()
+            assertEquals(PanelFade.Reset, active.fade)
+            begin(410f)
+            state.appearance.autoHidePanelsOnStroke = false
+            assertEquals(Color.Red, sample())
+            assertTrue(tracker.panels.isEmpty())
+        } finally {
+            scene.close()
         }
     }
 

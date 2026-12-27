@@ -55,6 +55,7 @@ class DesktopSettingsBackupTest {
             appearance.canvasOpenWaveEnabled = false
             appearance.magnificationInterpolation = true
             appearance.pixelGridEnabled = false
+            appearance.autoHidePanelsOnStroke = false
             appearance.gestures = CanvasGestureOptions(150, false, 13f)
             appearance.colorWheelCompareEnabled = false
             appearance.homeShaderPreset = HomeShaderPreset.SILK_VEIL
@@ -96,6 +97,7 @@ class DesktopSettingsBackupTest {
         assertFalse(state.appearance.canvasDisplay.grid)
         assertTrue(state.appearance.magnificationInterpolation)
         assertFalse(state.appearance.pixelGridEnabled)
+        assertFalse(state.appearance.autoHidePanelsOnStroke)
         assertTrue(state.layerFlash.enabled)
         assertEquals(original.appearance.gestures, state.appearance.gestures)
         assertFalse(state.appearance.colorWheelCompareEnabled)
@@ -126,6 +128,7 @@ class DesktopSettingsBackupTest {
         assertFalse(restored.appearance.canvasOpenWaveEnabled)
         assertTrue(restored.appearance.magnificationInterpolation)
         assertFalse(restored.appearance.pixelGridEnabled)
+        assertFalse(restored.appearance.autoHidePanelsOnStroke)
         assertEquals(original.appearance.gestures, restored.appearance.gestures)
         assertFalse(restored.appearance.colorWheelCompareEnabled)
         assertEquals(HomeShaderPreset.SILK_VEIL, restored.appearance.homeShaderPreset)

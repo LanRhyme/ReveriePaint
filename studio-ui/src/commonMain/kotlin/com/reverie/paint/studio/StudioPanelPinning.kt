@@ -82,7 +82,8 @@ internal fun MovablePaintingPanel(
     }
     Column(
         // Unpinned panels sit above the outside-click shield. Pinned panels leave the canvas interactive.
-        Modifier.zIndex(if (pinned) .5f else 2f).then(placement).then(size).blockPainting(),
+        Modifier.zIndex(if (pinned) .5f else 2f).then(placement).then(size)
+            .fadeDuringStroke(state, pinned).blockPainting(if (pinned) state.panelEvasion else null),
     ) {
         val colors = RevoTheme.colors
         val move = stringResource(Res.string.layout_move_panel)

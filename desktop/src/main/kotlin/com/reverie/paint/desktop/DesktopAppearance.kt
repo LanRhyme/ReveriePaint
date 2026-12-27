@@ -58,6 +58,7 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
     val defaults = CanvasDisplay()
     target.magnificationInterpolation = getProperty("mag_interpolation")?.toBooleanStrictOrNull() ?: false
     target.pixelGridEnabled = getProperty("pixel_grid")?.toBooleanStrictOrNull() ?: true
+    target.autoHidePanelsOnStroke = getProperty("auto_hide_panels_on_stroke")?.toBooleanStrictOrNull() ?: true
     target.colorWheelCompareEnabled = getProperty("color_wheel_compare")?.toBooleanStrictOrNull() ?: true
     val gestures = CanvasGestureOptions()
     target.gestures = CanvasGestureOptions(
@@ -122,6 +123,7 @@ internal fun Properties.storeAppearance(source: StudioAppearance) {
     setProperty("custom_accent", source.customAccent.toString())
     setProperty("mag_interpolation", source.magnificationInterpolation.toString())
     setProperty("pixel_grid", source.pixelGridEnabled.toString())
+    setProperty("auto_hide_panels_on_stroke", source.autoHidePanelsOnStroke.toString())
     setProperty("color_wheel_compare", source.colorWheelCompareEnabled.toString())
     with(source.gestures) {
         setProperty("wheel_zoom_percent", wheelPercent.toString())

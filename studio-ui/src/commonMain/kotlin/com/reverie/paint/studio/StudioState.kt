@@ -228,6 +228,7 @@ class StudioState {
     var document by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
     val history = StudioHistory()
     val layerFlash = StudioLayerFlash()
+    val panelEvasion = StudioPanelEvasion(this)
     var workspace by mutableStateOf(Workspace.default())
     var layerHeaderInheritAlpha by mutableStateOf(false)
     var style by mutableStateOf(StudioLayoutStyle())
@@ -285,6 +286,7 @@ class StudioState {
     }
 
     fun clearOverlayPanels() {
+        panelEvasion.cancel()
         cancelPanelDrag?.invoke()
         cancelPanelDrag = null
         overlay = null
@@ -541,6 +543,7 @@ class StudioViewport {
     }
 
     fun screenToDoc(x: Float, y: Float, out: FloatArray) = transform.screenToDoc(x, y, out)
+    internal fun docToScreen(x: Float, y: Float, out: FloatArray) = transform.docToScreen(x, y, out)
 
     fun pan(dx: Float, dy: Float) {
         if (locked || !dx.isFinite() || !dy.isFinite()) return

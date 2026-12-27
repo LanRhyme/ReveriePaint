@@ -2697,8 +2697,6 @@
     <string name="stylus_tip_offset_right">Move landing point right</string>
     <string name="stylus_tip_offset_row_title">Tip Position Calibration</string>
     <string name="stylus_tip_offset_row_summary">Compensate a fixed nib offset caused by a magnetic case or a magnetized pen</string>
-    <string name="auto_hide_panels_on_stroke_title">Translucent panel evasion while drawing</string>
-    <string name="auto_hide_panels_on_stroke_desc">Fade panel content to 50% while keeping borders when the brush approaches, and restore immediately on exit</string>
     <string name="stylus_brush_cursor">Brush Cursor</string>
     <string name="stylus_brush_cursor_desc">Cursor display policy when hovering or painting</string>
     <string name="stylus_eraser_cursor">Eraser Cursor</string>

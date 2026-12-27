@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -39,6 +40,15 @@ internal fun PaintingRails(
     val floating = style.mode == WorkspaceMode.FLOATING
     val colors = RevoTheme.colors
     val density = LocalDensity.current
+    val tracker = state.panelEvasion
+    val scope = rememberCoroutineScope()
+    DisposableEffect(tracker, style.mode, state.tool, state.appearance.autoHidePanelsOnStroke) {
+        tracker.scope = scope
+        onDispose {
+            tracker.cancel()
+            tracker.scope = null
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bars = remember(style, maxWidth, maxHeight, display.sliderHeight) {
             paintingBars(
@@ -120,8 +130,9 @@ internal fun PaintingRails(
                     val size = if (wide) Modifier.fillMaxWidth().height(260.dp) else Modifier.width(324.dp).height(520.dp)
                     Column(
                         Modifier.align(anchor).zIndex(2f).padding(56.dp).then(size)
-                            .shadow(8.dp, shape).clip(shape)
-                            .background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting(),
+                            .shadow(8.dp, shape).fadeDuringStroke(state, eligible = !wide).clip(shape)
+                            .background(colors.panel.copy(alpha = display.floatingOpacity))
+                            .blockPainting(if (wide) null else tracker),
                     ) {
                         Row(
                             Modifier.fillMaxWidth().background(colors.panelHi).padding(start = 12.dp),
@@ -140,7 +151,16 @@ internal fun PaintingRails(
     }
 }
 
-// Join hit testing even on panel padding, without consuming child gestures.
-internal fun Modifier.blockPainting() = pointerInput(Unit) {
-    awaitPointerEventScope { while (true) awaitPointerEvent() }
+// Keep the panel in hit testing. Ignore a second contact there only while the canvas owns a stroke.
+internal fun Modifier.blockPainting() = blockPainting(null)
+
+internal fun Modifier.blockPainting(tracker: StudioPanelEvasion?) = pointerInput(tracker) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (tracker?.active == true) {
+                for (i in event.changes.indices) event.changes[i].consume()
+            }
+        }
+    }
 }

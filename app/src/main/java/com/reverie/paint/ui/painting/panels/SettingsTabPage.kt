@@ -53,6 +53,7 @@ import com.reverie.paint.studio.PaintingSettingNavRow
 import com.reverie.paint.studio.PaintingSpeedPressure
 import com.reverie.paint.studio.PaintingLayerFlashSwitch
 import com.reverie.paint.studio.PaintingLayerHeaderSwitch
+import com.reverie.paint.studio.PaintingPanelEvasionSwitch
 import com.reverie.paint.studio.PaintingSubPageHeader
 import com.reverie.paint.studio.PaintingUndoBarSwitch
 import com.reverie.paint.studio.PaintingRotationSettings
@@ -223,31 +224,7 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        // 运笔靠近面板时半透明避让（50% 内容/背景 + 100% 边框/阴影）
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(R.string.auto_hide_panels_on_stroke_title),
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.auto_hide_panels_on_stroke_desc),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.autoHidePanelsOnStroke,
-                                onCheckedChange = { vm.updateAutoHidePanelsOnStroke(it) },
-                            )
-                        }
+                        PaintingPanelEvasionSwitch(vm.autoHidePanelsOnStroke, vm::updateAutoHidePanelsOnStroke)
 
                         SettingsInnerDivider()
 

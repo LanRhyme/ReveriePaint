@@ -436,6 +436,7 @@ internal class DesktopSession(
         publish {
             if (exclusive) state.busy = false
             history.reset()
+            state.panelEvasion.cancel()
             error = message
         }
     }
@@ -1036,6 +1037,7 @@ internal class DesktopSession(
         }
         val next = Stroke(tool, lock, clock)
         stroke = next
+        if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
         engine.execute {
             val copies = guide.symmetryTransforms(doc.width, doc.height)
             if (shape != null) {
@@ -1065,11 +1067,15 @@ internal class DesktopSession(
         if (current.direct) {
             if (current.tool.gradient) state.gradientEnd = Offset(x, y)
             current.append(x, y, pressure)
-        } else current.sample(x, y, pressure, time)
+        } else {
+            current.sample(x, y, pressure, time)
+            state.panelEvasion.move(x, y, samples.p, samples.x, samples.y)
+        }
     }
 
     override fun up() = finish(false)
     override fun cancel() {
+        state.panelEvasion.cancel()
         state.cancelSelectionTolerance()
         state.finishSelectionMove()
         finish(true)
@@ -1168,6 +1174,7 @@ internal class DesktopSession(
         }
         val last = stroke ?: return
         stroke = null
+        if (!cancel) state.panelEvasion.up()
         if (last.tool.gradient) {
             state.gradientStart = Offset.Unspecified
             state.gradientEnd = Offset.Unspecified

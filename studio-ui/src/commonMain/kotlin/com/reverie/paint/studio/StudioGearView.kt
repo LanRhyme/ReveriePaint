@@ -46,6 +46,8 @@ internal fun StudioGearView(state: StudioState, back: () -> Unit, layout: () -> 
                 appearance.panels = appearance.panels.copy(sliderStyle = it)
             }
             SettingsInnerDivider()
+            PaintingPanelEvasionSwitch(appearance.autoHidePanelsOnStroke) { appearance.autoHidePanelsOnStroke = it }
+            SettingsInnerDivider()
             PaintingLayerHeaderSwitch(state.layerHeaderInheritAlpha) { state.layerHeaderInheritAlpha = it }
             SettingsInnerDivider()
             StudioSwitchItem(stringResource(Res.string.settings_undo_toast), state.history.toastEnabled) {

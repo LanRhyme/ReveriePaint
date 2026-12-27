@@ -29,6 +29,7 @@ class DesktopAppearanceTest {
                     canvasOpenWaveEnabled = false
                     magnificationInterpolation = true
                     pixelGridEnabled = false
+                    autoHidePanelsOnStroke = false
                     colorWheelCompareEnabled = false
                     gestures = CanvasGestureOptions(45, false, 19f)
                     followSystem = true
@@ -50,6 +51,7 @@ class DesktopAppearanceTest {
             assertEquals(original.appearance.gestures, options.gestures)
             assertTrue(options.magnificationInterpolation)
             assertFalse(options.pixelGridEnabled)
+            assertFalse(options.autoHidePanelsOnStroke)
             assertFalse(options.colorWheelCompareEnabled)
             assertTrue(options.customAccent)
             assertFalse(options.canvasOpenWaveEnabled)
@@ -89,6 +91,7 @@ class DesktopAppearanceTest {
             setProperty("animation_speed", "unknown")
             setProperty("mag_interpolation", "unknown")
             setProperty("pixel_grid", "unknown")
+            setProperty("auto_hide_panels_on_stroke", "unknown")
             setProperty("canvas_rotation_snap", "NaN")
             setProperty("canvas_rotation", "unknown")
             setProperty("wheel_zoom_percent", "unknown")
@@ -107,6 +110,7 @@ class DesktopAppearanceTest {
         assertEquals(CanvasGestureOptions(), options.gestures)
         assertFalse(options.magnificationInterpolation)
         assertTrue(options.pixelGridEnabled)
+        assertTrue(options.autoHidePanelsOnStroke)
         assertTrue(options.colorWheelCompareEnabled)
     }
 }

@@ -2661,8 +2661,6 @@
     <string name="stylus_tip_offset_right">落点右移</string>
     <string name="stylus_tip_offset_row_title">笔尖落点校准</string>
     <string name="stylus_tip_offset_row_summary">补偿磁吸保护壳或磁化笔造成的固定落点偏差</string>
-    <string name="auto_hide_panels_on_stroke_title">运笔靠近面板时半透明避让</string>
-    <string name="auto_hide_panels_on_stroke_desc">笔尖进入面板外围时内容变为 50% 半透明并保留边框，离开后立即恢复</string>
     <string name="stylus_brush_cursor">画笔光标</string>
     <string name="stylus_brush_cursor_desc">画笔悬浮或绘制时的光标显示策略</string>
     <string name="stylus_eraser_cursor">橡皮光标</string>

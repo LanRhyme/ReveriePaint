@@ -83,6 +83,7 @@ internal fun StudioState.captureSettingsBackup(
         "canvas_rotation_snap" to appearance.gestures.snapDegrees,
         "mag_interpolation" to appearance.magnificationInterpolation,
         "pixel_grid" to appearance.pixelGridEnabled,
+        "autoHidePanelsOnStroke" to appearance.autoHidePanelsOnStroke,
         "colorWheelCompareEnabled" to appearance.colorWheelCompareEnabled,
         "canvas_grid_enabled" to canvas.grid,
         "canvas_grid_opacity" to canvas.opacity,
@@ -142,6 +143,7 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     (values["mag_interpolation"] as? Boolean)?.let { appearance.magnificationInterpolation = it }
     (values["colorWheelCompareEnabled"] as? Boolean)?.let { appearance.colorWheelCompareEnabled = it }
     (values["pixel_grid"] as? Boolean)?.let { appearance.pixelGridEnabled = it }
+    (values["autoHidePanelsOnStroke"] as? Boolean)?.let { appearance.autoHidePanelsOnStroke = it }
     (values["canvasOpenWaveEnabled"] as? Boolean)?.let { appearance.canvasOpenWaveEnabled = it }
     (values["home_shader_enabled"] as? Boolean)?.let {
         appearance.homeShaderEnabled = it
@@ -201,7 +203,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
             "wheel_zoom_percent", "canvas_rotation", "canvas_rotation_snap",
-            "mag_interpolation", "pixel_grid", "colorWheelCompareEnabled",
+            "mag_interpolation", "pixel_grid", "colorWheelCompareEnabled", "autoHidePanelsOnStroke",
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
             "home_card_layout", "home_palette_mode", "canvasOpenWaveEnabled",
             "panelPinningEnabled", "leftHandMode",

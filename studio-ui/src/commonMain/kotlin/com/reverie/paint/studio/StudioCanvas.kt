@@ -11,7 +11,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -117,6 +119,7 @@ fun StudioCanvas(
     Canvas(
         modifier.fillMaxSize().clipToBounds()
             .studioCanvasBackdrop(state)
+            .onGloballyPositioned { state.panelEvasion.origin = it.positionInRoot() }
             .onSizeChanged {
                 area = it
                 viewport.resize(it.width, it.height, state.document.width, state.document.height, display.fitToEdges)

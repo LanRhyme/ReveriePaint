@@ -1846,8 +1846,6 @@
     <string name="stylus_prediction_algo_software_desc">アプリ独自のストローク予測アルゴリズム。SDK 不要で、描線がペン先により正確に追従します</string>
     <string name="stylus_front_buffer_prediction_title">フロントバッファ予測</string>
     <string name="stylus_front_buffer_prediction_desc">ペン先のプレビューを直接画面に出力し、描線をペン先により密着させます</string>
-    <string name="auto_hide_panels_on_stroke_title">運筆接近時のパネル半透明化</string>
-    <string name="auto_hide_panels_on_stroke_desc">ペン先がパネル周辺に入ると枠線を残してコンテンツを 50% 半透明化し、離れると即座に復元します</string>
     <string name="stylus_brush_cursor">ブラシカーソル</string>
     <string name="stylus_brush_cursor_desc">ブラシのホバー時または描画時のカーソル表示設定</string>
     <string name="stylus_eraser_cursor">消しゴムカーソル</string>

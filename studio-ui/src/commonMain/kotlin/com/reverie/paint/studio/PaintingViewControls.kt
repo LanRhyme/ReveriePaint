@@ -54,6 +54,14 @@ fun PaintingViewSampling(
 }
 
 @Composable
+fun PaintingPanelEvasionSwitch(enabled: Boolean, change: (Boolean) -> Unit) {
+    StudioSwitchItem(
+        stringResource(Res.string.auto_hide_panels_on_stroke_title), enabled,
+        subtitle = stringResource(Res.string.auto_hide_panels_on_stroke_desc), onCheckedChange = change,
+    )
+}
+
+@Composable
 fun PaintingLayerHeaderSwitch(enabled: Boolean, change: (Boolean) -> Unit) {
     StudioSwitchItem(
         stringResource(Res.string.settings_layer_header_inherit_alpha_title), enabled,
