@@ -57,6 +57,7 @@ class StudioAppearance {
     var palette by mutableStateOf(ThemeStyle.MORANDI_TINTED)
     var speed by mutableStateOf(UiAnimationSpeed.NORMAL)
     var customAccent by mutableStateOf(false)
+    var wallpaper by mutableStateOf(WallpaperDisplay())
     var canvasDisplay by mutableStateOf(CanvasDisplay())
     var cursor by mutableStateOf(CursorPreferences())
     var selectionMaskOpacity by mutableFloatStateOf(SelectionStripe.DEFAULT_OPACITY)

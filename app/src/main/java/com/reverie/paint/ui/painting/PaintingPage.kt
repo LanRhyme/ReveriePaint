@@ -24,14 +24,13 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import android.graphics.BitmapFactory
+import com.reverie.paint.studio.home.HomeWallpaper
+import com.reverie.paint.ui.home.rememberHomeWallpaper
+import com.reverie.paint.ui.home.wallpaperDisplay
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.layout.ContentScale
 import com.reverie.paint.ui.theme.Theme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusable
@@ -87,7 +86,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -3064,12 +3062,7 @@ fun PaintingPage(
             modifier = Modifier.zIndex(500f),
         ) {
             val colors = Theme.current
-            val homeBgFile = remember(vm.homeCustomBgVersion) { vm.getHomeCustomBgFile() }
-            val homeBgBitmap = remember(vm.homeCustomBgVersion, vm.homeCustomBgEnabled, homeBgFile?.lastModified()) {
-                if (vm.homeCustomBgEnabled) {
-                    homeBgFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
-                } else null
-            }
+            val homeBgBitmap = rememberHomeWallpaper(vm)
             val showShader = homeBgBitmap == null && vm.homeShaderEnabled
             Box(
                 modifier =
@@ -3081,24 +3074,7 @@ fun PaintingPage(
                     com.reverie.paint.ui.home.HomeShaderBackdrop(vm, inSettings = true)
                 }
                 if (homeBgBitmap != null && vm.homeCustomBgEnabled) {
-                    val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
-                    val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
-                    Image(
-                        bitmap = homeBgBitmap,
-                        contentDescription = null,
-                        contentScale = scale,
-                        alpha = vm.homeCustomBgOpacity,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(blurModifier),
-                    )
-                    if (vm.homeCustomBgMaskAlpha > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)),
-                        )
-                    }
+                    HomeWallpaper(homeBgBitmap, vm.wallpaperDisplay())
                 }
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Top bar with back button (no bottom navigation bar here)

@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package com.reverie.paint.studio.home
+
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import kotlin.test.*
+
+class SettingsNavigationSceneTest {
+    @Test fun searchFindsCollapsedControlsAndOpensWallpaperAndShortcutSettings() {
+        for (width in listOf(480, 1360)) {
+            var picture by mutableStateOf<ImageBitmap?>(null)
+            var shortcuts = false
+            var back: (() -> Unit)? = null
+            val state = StudioState().apply {
+                appearance.speed = UiAnimationSpeed.OFF
+                autoSaveEnabled = false
+            }
+            val scene = ImageComposeScene(width, 740) {
+                StudioTheme(state) {
+                    HomeSettings(
+                        state, {}, {}, { shortcuts = true }, onRecovery = {}, registerBack = { back = it },
+                        wallpaper = WallpaperActions(picture, { picture = ImageBitmap(16, 16) }, { picture = null }),
+                    )
+                }
+            }
+            var frame = 0L
+            fun render() {
+                repeat(12) {
+                    Snapshot.sendApplyNotifications()
+                    scene.render(frame++ * 32_000_000L).close()
+                }
+            }
+            fun find(test: (SemanticsNode) -> Boolean): SemanticsNode? {
+                fun visit(node: SemanticsNode): SemanticsNode? =
+                    if (test(node)) node else node.children.firstNotNullOfOrNull(::visit)
+                return scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
+            }
+            fun label(id: StringResource) = runBlocking { getString(id) }
+            fun click(id: StringResource) {
+                val text = label(id)
+                val node = find { it.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true }
+                val click = generateSequence(assertNotNull(node, text)) { it.parent }
+                    .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
+                assertTrue(assertNotNull(click, text)(), text)
+                render()
+            }
+            fun search(id: StringResource) {
+                val input = assertNotNull(find { SemanticsActions.SetText in it.config })
+                assertTrue(input.config[SemanticsActions.SetText].action!!(AnnotatedString(label(id))))
+                render()
+                click(id)
+            }
+            try {
+                render()
+                search(Res.string.settings_auto_save_max_snapshots)
+                if (width == 480) { back!!(); render() }
+                search(Res.string.theme_home_bg_blur)
+                click(Res.string.theme_home_bg_import)
+                assertNotNull(picture)
+                click(Res.string.theme_home_bg_scale_fit)
+                assertEquals("FIT", state.appearance.wallpaper.scaleMode)
+                click(Res.string.theme_home_bg_clear)
+                assertNull(picture)
+                if (width == 480) { back!!(); render() }
+                search(Res.string.shortcuts)
+                click(Res.string.shortcuts)
+                assertTrue(shortcuts)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+}

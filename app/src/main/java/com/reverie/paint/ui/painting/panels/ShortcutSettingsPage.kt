@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,7 +53,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -72,9 +70,7 @@ import com.reverie.paint.core.keyEventToString
 import com.reverie.paint.core.pluginShortcutsRevision
 import com.reverie.paint.core.resetShortcuts
 import com.reverie.paint.core.setShortcutKeys
-import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.DragKey
-import com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION
 import com.reverie.paint.model.ShortcutCategory
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
@@ -92,20 +88,20 @@ import com.reverie.paint.model.resolveShortcutKeys
 import com.reverie.paint.model.shortcutKeysOverlap
 import com.reverie.paint.model.shortcutMatchesQuery
 import com.reverie.paint.model.shortcutPresetOverrides
+import com.reverie.paint.studio.ShortcutRow
+import com.reverie.paint.studio.ShortcutSearch
+import com.reverie.paint.studio.ShortcutPresetDialog
+import com.reverie.paint.studio.ShortcutSchemeRow
+import com.reverie.paint.studio.ShortcutSchemeDialog
+import com.reverie.paint.studio.ShortcutStatus
 import com.reverie.paint.ui.home.settingsInputGuard
-import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.paintShape
-import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoRadioRow
-import top.reverienook.revo.ui.RevoSearchBar
-import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSettingCard
 import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTextButton
-import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
 
 /** 待确认的冲突：动作、期望按键、被占用的其他动作。 */
@@ -114,8 +110,6 @@ private data class ShortcutConflictRequest(
     val keys: List<String>,
     val conflicts: List<ShortcutDefinition>,
 )
-
-private enum class CapsuleState { BOUND, EMPTY, CONFLICT }
 
 /**
  * Bindings and modifier gestures share the same conflict and lookup rules.
@@ -164,7 +158,7 @@ internal fun ShortcutSettingsPage(
             val keys = resolveShortcutKeys(bindings, def)
             (activeCategory == null || def.category == activeCategory) &&
                 (activeCategory != ShortcutCategory.FILTERS || group.accepts(def)) &&
-                status.accepts(def, keys, conflictIds, bindings) &&
+                status.accepts(keys, isShortcutCustomized(bindings, def), def.added, def.id in conflictIds) &&
                 if (exact) keys.any { shortcutKeysOverlap(query, it) }
                 else shortcutMatchesQuery(def, def.dynamicLabel ?: vm.getString(def.nameRes), keys, query) ||
                     vm.getString(def.category.titleRes).contains(query, ignoreCase = true)
@@ -193,18 +187,9 @@ internal fun ShortcutSettingsPage(
         if (modifiers) {
             ShortcutModifierPage(vm)
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f)) {
-                    RevoSearchBar(
-                        query = query,
-                        onQueryChange = { search(it) },
-                        placeholder = stringResource(R.string.shortcut_search_hint),
-                        clearDescription = stringResource(R.string.common_clear),
-                        modifier = Modifier.settingsInputGuard(vm),
-                    )
-                }
-                RevoChip(stringResource(R.string.shortcut_reverse_key), { lookup = true }, selected = exact)
-            }
+            ShortcutSearch(
+                query, exact, { search(it) }, { lookup = true }, Modifier.settingsInputGuard(vm),
+            )
             ShortcutCategoryBar(
                 activeCategory = activeCategory,
                 conflictCategories = conflictCategories,
@@ -220,8 +205,7 @@ internal fun ShortcutSettingsPage(
             ) {
                 item {
                     ShortcutSchemeRow(
-                        presetLabel = activePreset?.let { stringResource(it.labelRes) }
-                            ?: stringResource(R.string.shortcut_preset_custom),
+                        preset = activePreset,
                         onOpenPresets = { showPresetPicker = true },
                         onOpenScheme = { showSchemeDialog = true },
                     )
@@ -339,9 +323,12 @@ internal fun ShortcutSettingsPage(
     // ---- 导入导出 ----
     if (showSchemeDialog) {
         ShortcutSchemeDialog(
-            vm = vm,
             exported = remember { vm.exportShortcutScheme() },
-            onImport = { preview = it },
+            onImport = { text ->
+                val imported = decodeShortcutBindings(text)
+                if (imported.isNotEmpty()) preview = mergeShortcutScheme(vm.shortcutBindings, imported)
+                imported.isNotEmpty()
+            },
             onDismiss = { showSchemeDialog = false },
         )
     }
@@ -477,171 +464,6 @@ private fun ShortcutChip(
                     .background(colors.error),
             )
         }
-    }
-}
-
-@Composable
-private fun ShortcutSchemeRow(
-    presetLabel: String,
-    onOpenPresets: () -> Unit,
-    onOpenScheme: () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(PaintCornerShape(RevoTheme.corners.sm))
-                .background(colors.panelHi.copy(alpha = 0.5f))
-                .clickable { onOpenPresets() }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.shortcut_preset_label),
-                color = colors.subText,
-                fontSize = 11.sp,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                presetLabel,
-                color = colors.text,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                tint = colors.subText.copy(alpha = 0.5f),
-                modifier = Modifier.size(13.dp),
-            )
-        }
-        Row(
-            modifier = Modifier
-                .clip(PaintCornerShape(RevoTheme.corners.sm))
-                .background(colors.panelHi.copy(alpha = 0.5f))
-                .clickable { onOpenScheme() }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_copy),
-                contentDescription = null,
-                tint = colors.icon,
-                modifier = Modifier.size(13.dp),
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                stringResource(R.string.shortcut_scheme_title),
-                color = colors.text,
-                fontSize = 11.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShortcutRow(
-    title: String,
-    keys: List<String>,
-    customized: Boolean,
-    hasConflict: Boolean,
-    onRecord: () -> Unit,
-    onReset: () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RevoTheme.corners.paintShape(8.dp))
-            .background(if (hasConflict) colors.error.copy(alpha = 0.09f) else Color.Transparent)
-            .clickable { onRecord() }
-            .padding(start = 8.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (hasConflict) {
-            Icon(
-                painter = painterResource(R.drawable.ic_alert_triangle),
-                contentDescription = stringResource(R.string.shortcut_conflict_title),
-                tint = colors.error,
-                modifier = Modifier.size(13.dp),
-            )
-            Spacer(Modifier.width(5.dp))
-        }
-        Text(
-            title,
-            color = if (hasConflict) colors.error else colors.text,
-            fontSize = 12.sp,
-            fontWeight = if (hasConflict) FontWeight.Medium else FontWeight.Normal,
-            modifier = Modifier.weight(1f),
-        )
-        if (customized) {
-            Icon(
-                painter = painterResource(R.drawable.ic_refresh),
-                contentDescription = stringResource(R.string.shortcut_reset_row),
-                tint = colors.accent.copy(alpha = 0.75f),
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(RevoTheme.corners.paintShape(9.dp))
-                    .clickable { onReset() }
-                    .padding(3.dp),
-            )
-            Spacer(Modifier.width(2.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (keys.isEmpty()) {
-                ShortcutKeyCapsule(text = "—", state = CapsuleState.EMPTY)
-            } else {
-                keys.take(MAX_SHORTCUT_KEYS_PER_ACTION).forEach { key ->
-                    ShortcutKeyCapsule(
-                        text = key,
-                        state = if (hasConflict) CapsuleState.CONFLICT else CapsuleState.BOUND,
-                    )
-                }
-                if (keys.size > MAX_SHORTCUT_KEYS_PER_ACTION) {
-                    ShortcutKeyCapsule(
-                        text = "+${keys.size - MAX_SHORTCUT_KEYS_PER_ACTION}",
-                        state = CapsuleState.EMPTY,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShortcutKeyCapsule(
-    text: String,
-    state: CapsuleState,
-) {
-    val colors = RevoTheme.colors
-    val background = when (state) {
-        CapsuleState.BOUND -> colors.accent.copy(alpha = 0.14f)
-        CapsuleState.EMPTY -> colors.panelHi.copy(alpha = 0.35f)
-        CapsuleState.CONFLICT -> colors.error.copy(alpha = 0.16f)
-    }
-    val content = when (state) {
-        CapsuleState.BOUND -> colors.accent
-        CapsuleState.EMPTY -> colors.subText.copy(alpha = 0.55f)
-        CapsuleState.CONFLICT -> colors.error
-    }
-    Box(
-        modifier = Modifier
-            .clip(RevoTheme.corners.paintShape(6.dp))
-            .background(background)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-    ) {
-        Text(
-            text,
-            color = content,
-            fontSize = 10.sp,
-            fontWeight = if (state == CapsuleState.BOUND) FontWeight.Medium else FontWeight.Normal,
-        )
     }
 }
 
@@ -947,154 +769,5 @@ private fun ShortcutConflictDialog(
                 RevoTextButton(onClick = onReplace, primary = true) { Text(stringResource(R.string.shortcut_transfer)) }
             }
         }
-    }
-}
-
-@Composable
-private fun ShortcutPresetDialog(
-    activePreset: ShortcutPreset?,
-    onDismiss: () -> Unit,
-    onPick: (ShortcutPreset) -> Unit,
-) {
-    val colors = RevoTheme.colors
-    RevoDialogSurface(onDismissRequest = onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.shortcut_preset_dialog_title), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.shortcut_preset_hint), color = colors.subText, fontSize = 11.sp)
-            ShortcutPreset.entries.forEach { preset ->
-                RevoRadioRow(
-                    title = stringResource(preset.labelRes),
-                    selected = preset == activePreset,
-                    onClick = { onPick(preset) },
-                )
-            }
-            RevoTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.common_close))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShortcutSchemeDialog(
-    vm: PaintViewModel,
-    exported: String,
-    onImport: (Map<String, List<String>>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    val context = LocalContext.current
-    var mode by remember { mutableIntStateOf(0) } // 0 = 导出, 1 = 导入
-    var importText by remember { mutableStateOf("") }
-
-    fun clipboard(): android.content.ClipboardManager? =
-        context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-
-    RevoDialogSurface(onDismissRequest = onDismiss, maxWidth = 360.dp) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.shortcut_scheme_title), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            RevoSegmentedBar(
-                labels = listOf(
-                    stringResource(R.string.shortcut_scheme_export),
-                    stringResource(R.string.shortcut_scheme_import),
-                ),
-                selectedIndex = mode,
-                onSelect = { mode = it },
-            )
-            Text(
-                stringResource(
-                    if (mode == 0) R.string.shortcut_scheme_export_hint else R.string.shortcut_scheme_import_hint
-                ),
-                color = colors.subText.copy(alpha = 0.85f),
-                fontSize = 10.sp,
-            )
-
-            if (mode == 0) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 160.dp)
-                        .clip(RevoTheme.corners.paintShape(10.dp))
-                        .background(colors.panelHi.copy(alpha = 0.32f))
-                        .verticalScroll(rememberScrollState())
-                        .padding(10.dp),
-                ) {
-                    Text(
-                        exported.ifBlank { stringResource(R.string.shortcut_none) },
-                        color = colors.text,
-                        fontSize = 10.sp,
-                    )
-                }
-            } else {
-                RevoTextInput(
-                    value = importText,
-                    onValueChange = { importText = it },
-                    placeholder = stringResource(R.string.shortcut_scheme_import_hint),
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth().height(120.dp),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (mode == 0) {
-                    SchemeActionButton(
-                        label = stringResource(R.string.shortcut_scheme_copy),
-                        primary = false,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        clipboard()?.setPrimaryClip(
-                            android.content.ClipData.newPlainText("ReveriePaint Shortcuts", exported)
-                        )
-                        vm.showActionToast(R.string.shortcut_scheme_copied, R.drawable.ic_copy)
-                    }
-                } else {
-                    SchemeActionButton(
-                        label = stringResource(R.string.shortcut_scheme_paste),
-                        primary = false,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        val text = clipboard()?.primaryClip?.takeIf { it.itemCount > 0 }
-                            ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                        if (text.isBlank()) {
-                            vm.showActionToast(R.string.shortcut_scheme_clipboard_empty, R.drawable.ic_copy)
-                        } else {
-                            importText = text
-                        }
-                    }
-                    SchemeActionButton(
-                        label = stringResource(R.string.common_confirm),
-                        primary = true,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        val imported = decodeShortcutBindings(importText)
-                        if (imported.isEmpty()) {
-                            vm.showActionToast(R.string.shortcut_import_invalid, R.drawable.ic_alert_triangle)
-                        } else {
-                            onImport(mergeShortcutScheme(vm.shortcutBindings, imported))
-                            onDismiss()
-                        }
-                    }
-                }
-            }
-
-            RevoTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.common_close))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SchemeActionButton(
-    label: String,
-    primary: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    RevoTextButton(onClick = onClick, modifier = modifier, primary = primary) {
-        Text(label, fontSize = 12.sp)
     }
 }

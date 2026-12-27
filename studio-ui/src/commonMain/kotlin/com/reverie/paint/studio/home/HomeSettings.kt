@@ -37,6 +37,7 @@ fun HomeSettings(
     backups: SettingsBackupActions? = null,
     environment: SettingsEnvironment? = null,
     plugins: ResourcePackActions? = null,
+    wallpaper: WallpaperActions? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
@@ -77,7 +78,7 @@ fun HomeSettings(
                     else -> desktopPage(it).second
                 }
             },
-            searchRows = { desktopSearchRows(state, onRecovery != null, pages, backups) },
+            searchRows = { desktopSearchRows(state, onRecovery != null, pages, backups, wallpaper != null) },
             pages = pages,
             hostBackHandler = { back ->
                 val handler: () -> Unit = if (developer) ({ developer = false }) else back
@@ -102,7 +103,7 @@ fun HomeSettings(
             SettingsDetailPage(stringResource(title), stringResource(summary), back, false, goBack) {
                 when (target) {
                     GENERAL, MAIN -> GeneralPreferences(state, onRecovery)
-                    THEME -> AppearancePreferences(state, selection)
+                    THEME -> AppearancePreferences(state, selection, wallpaper)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
                     STYLUS -> InputPreferences(state)
                     PLUGINS -> if (plugins != null) {
@@ -163,6 +164,7 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
 @Composable
 private fun desktopSearchRows(
     state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>, backups: SettingsBackupActions?,
+    wallpaper: Boolean,
 ): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
@@ -178,24 +180,35 @@ private fun desktopSearchRows(
         )
     }
 
-    if (state.changeLanguage != null) add(GENERAL, Res.string.settings_language, Res.string.settings_language_sub)
-    add(GENERAL, Res.string.layout_home_default_tab_title, Res.string.layout_home_default_tab_desc)
-    add(GENERAL, Res.string.settings_prompt_save_exit, Res.string.settings_prompt_save_desktop_sub)
-    if (recovery) {
-        add(GENERAL, Res.string.settings_auto_save_enable, Res.string.settings_auto_save_enable_sub)
-        if (state.autoSaveEnabled) {
-            add(GENERAL, Res.string.settings_auto_save_interval, Res.string.settings_auto_save_interval_sub)
-            add(GENERAL, Res.string.settings_auto_save_max_snapshots, Res.string.settings_auto_save_max_snapshots_sub)
-            add(GENERAL, Res.string.settings_auto_save_toast, Res.string.settings_auto_save_toast_sub)
-        }
-        add(GENERAL, Res.string.settings_auto_save_history, Res.string.settings_auto_save_history_sub)
+    val basic = Res.string.settings_category_basic
+    if (state.changeLanguage != null) {
+        add(GENERAL, Res.string.settings_language, Res.string.settings_language_sub, basic)
     }
-    add(THEME, Res.string.theme_color_mode_title, Res.string.theme_color_mode_summary)
-    add(THEME, Res.string.theme_contrast_title, Res.string.theme_contrast_summary)
-    add(THEME, Res.string.theme_style_title)
-    add(THEME, Res.string.theme_accent_palette, Res.string.theme_accent_desc)
-    add(THEME, Res.string.theme_canvas_bg_title, Res.string.theme_canvas_bg_desc)
-    add(THEME, Res.string.settings_anim_speed_title, Res.string.settings_anim_speed_desc)
+    add(GENERAL, Res.string.layout_home_default_tab_title, Res.string.layout_home_default_tab_desc, basic)
+    add(GENERAL, Res.string.settings_prompt_save_exit, Res.string.settings_prompt_save_desktop_sub, basic)
+    if (recovery) {
+        val auto = Res.string.settings_auto_save
+        add(GENERAL, Res.string.settings_auto_save_enable, Res.string.settings_auto_save_enable_sub, auto)
+        add(GENERAL, Res.string.settings_auto_save_interval, Res.string.settings_auto_save_interval_sub, auto)
+        add(GENERAL, Res.string.settings_auto_save_max_snapshots, Res.string.settings_auto_save_max_snapshots_sub, auto)
+        add(GENERAL, Res.string.settings_auto_save_toast, Res.string.settings_auto_save_toast_sub, auto)
+        add(GENERAL, Res.string.settings_auto_save_history, Res.string.settings_auto_save_history_sub, auto)
+    }
+    val appearance = Res.string.theme_category_color_appearance
+    add(THEME, Res.string.theme_color_mode_title, Res.string.theme_color_mode_summary, appearance)
+    add(THEME, Res.string.theme_contrast_title, Res.string.theme_contrast_summary, appearance)
+    add(THEME, Res.string.theme_style_title, section = appearance)
+    add(THEME, Res.string.theme_accent_palette, Res.string.theme_accent_desc, appearance)
+    add(THEME, Res.string.theme_canvas_bg_title, Res.string.theme_canvas_bg_desc, appearance)
+    if (wallpaper) {
+        val background = Res.string.theme_home_bg_category
+        add(THEME, Res.string.theme_home_bg_title, Res.string.theme_home_bg_desc, background)
+        add(THEME, Res.string.theme_home_bg_opacity, Res.string.theme_home_bg_opacity_desc, background)
+        add(THEME, Res.string.theme_home_bg_blur, Res.string.theme_home_bg_blur_desc, background)
+        add(THEME, Res.string.theme_home_bg_scale_mode, section = background)
+        add(THEME, Res.string.theme_home_bg_mask, Res.string.theme_home_bg_mask_desc, background)
+    }
+    add(THEME, Res.string.settings_anim_speed_title, Res.string.settings_anim_speed_desc, Res.string.theme_category_effects)
     val canvas = Res.string.layout_category_canvas
     add(LAYOUT, Res.string.settings_fit_canvas_to_edges, Res.string.settings_fit_canvas_to_edges_desc, canvas)
     add(LAYOUT, Res.string.theme_canvas_grid_title, Res.string.theme_canvas_grid_desc, canvas)
@@ -233,17 +246,20 @@ private fun desktopSearchRows(
     if (state.style.mode == WorkspaceMode.ATTACHED) {
         add(LAYOUT, Res.string.theme_left_hand_mode_title, Res.string.theme_left_hand_mode_desc, workspace)
     }
-    add(STYLUS, Res.string.setting_speed_simulated_pressure_title, Res.string.setting_speed_simulated_pressure_desc)
-    if (state.speedPressure) {
-        add(STYLUS, Res.string.setting_speed_pressure_influence_title, Res.string.setting_speed_pressure_influence_desc)
-    }
+    val simulation = Res.string.setting_speed_simulated_pressure_title
+    add(STYLUS, simulation, Res.string.setting_speed_simulated_pressure_desc, simulation)
+    add(
+        STYLUS, Res.string.setting_speed_pressure_influence_title,
+        Res.string.setting_speed_pressure_influence_desc, simulation,
+    )
     val cursor = Res.string.stylus_category_cursor
     add(STYLUS, Res.string.stylus_brush_cursor, Res.string.stylus_brush_cursor_desc, cursor)
     add(STYLUS, Res.string.stylus_eraser_cursor, Res.string.stylus_eraser_cursor_desc, cursor)
     add(STYLUS, Res.string.stylus_cursor_style, Res.string.stylus_cursor_style_desc, cursor)
     add(STYLUS, Res.string.stylus_cursor_outline_actual_size, Res.string.stylus_cursor_outline_actual_size_desc, cursor)
-    add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc)
-    add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc)
+    val response = Res.string.stylus_curve_title
+    add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc, response)
+    add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc, response)
     add(AUTHOR, Res.string.author_switch_title, Res.string.author_switch_summary, Res.string.author_category_enable)
     val info = Res.string.author_category_info
     val contact = Res.string.author_category_contact
@@ -333,7 +349,9 @@ private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?) {
 }
 
 @Composable
-private fun AppearancePreferences(state: StudioState, selection: SettingsSelection) {
+private fun AppearancePreferences(
+    state: StudioState, selection: SettingsSelection, wallpaper: WallpaperActions?,
+) {
     val options = state.appearance
     ThemePreferences(
         mode = if (options.followSystem) "SYSTEM" else if (state.dark) "DARK" else "LIGHT",
@@ -354,6 +372,11 @@ private fun AppearancePreferences(state: StudioState, selection: SettingsSelecti
         },
         onCanvas = { options.canvasBackground = it?.let(::paletteColor) },
     )
+    if (wallpaper != null) {
+        WallpaperSettings(
+            wallpaper.image, options.wallpaper, { options.wallpaper = it }, wallpaper.choose, wallpaper.clear,
+        )
+    }
     Spacer(Modifier.height(8.dp))
     SettingsSection(stringResource(Res.string.theme_category_effects))
     val speed = stringResource(Res.string.settings_anim_speed_title)

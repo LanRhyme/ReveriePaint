@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.studio.ShortcutFilterBar
+import com.reverie.paint.studio.ShortcutLookupDialog
+import com.reverie.paint.studio.ShortcutStatus
 import com.reverie.paint.ui.components.SliderReadout
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,8 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,33 +21,12 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.*
 import com.reverie.paint.ui.components.*
 import top.reverienook.revo.ui.RevoChip
-import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-
-internal enum class ShortcutStatus(val label: Int) {
-    ALL(R.string.shortcut_all_states),
-    BOUND(R.string.shortcut_bound),
-    EMPTY(R.string.shortcut_unbound_only),
-    MODIFIED(R.string.shortcut_modified_only),
-    NEW(R.string.shortcut_new_items),
-    CONFLICT(R.string.shortcut_key_conflicts);
-
-    fun accepts(
-        def: ShortcutDefinition, keys: List<String>, conflicts: Set<String>, bindings: Map<String, List<String>>,
-    ) = when (this) {
-        ALL -> true
-        BOUND -> keys.isNotEmpty()
-        EMPTY -> keys.isEmpty()
-        MODIFIED -> isShortcutCustomized(bindings, def)
-        NEW -> def.added
-        CONFLICT -> def.id in conflicts
-    }
-}
 
 internal enum class FilterGroup(val label: Int) {
     ALL(R.string.shortcut_all_actions),
@@ -87,24 +65,13 @@ internal fun ShortcutFilters(
     vm: PaintViewModel, status: ShortcutStatus, setStatus: (ShortcutStatus) -> Unit,
     group: FilterGroup, setGroup: (FilterGroup) -> Unit, filters: Boolean,
 ) {
-    var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        vm.shortcutInput.undo?.let { old ->
-            RevoChip(stringResource(R.string.shortcut_undo_changes), {
-                vm.commitBindings(old)
-                vm.shortcutInput.undo = null
-            })
+    val undo = vm.shortcutInput.undo?.let { old ->
+        {
+            vm.commitBindings(old)
+            vm.shortcutInput.undo = null
         }
-        Box {
-            RevoChip(stringResource(status.label) + " ▾", { open = true }, selected = status != ShortcutStatus.ALL)
-            RevoDropdownMenu(open, { open = false }) {
-                ShortcutStatus.entries.forEach { item ->
-                    RevoDropdownMenuItem(stringResource(item.label), { setStatus(item); open = false },
-                        selected = status == item)
-                }
-            }
-        }
+    }
+    ShortcutFilterBar(status, setStatus, ShortcutStatus.entries, undo) {
         if (filters) FilterGroup.entries.forEach { item ->
             RevoChip(stringResource(item.label), { setGroup(item) }, selected = item == group)
         }
@@ -198,28 +165,16 @@ internal fun ShortcutSource(vm: PaintViewModel, query: String, onModifiers: () -
 
 @Composable
 internal fun ShortcutLookup(vm: PaintViewModel, dismiss: () -> Unit, lookup: (String) -> Unit) {
-    val colors = RevoTheme.colors
-    val focus = remember { FocusRequester() }
     DisposableEffect(vm) {
         vm.isShortcutRecordingActive = true
         onDispose { vm.isShortcutRecordingActive = false }
     }
-    RevoDialogSurface(onDismissRequest = dismiss) {
-        LaunchedEffect(Unit) { focus.requestFocus() }
-        Column(Modifier.onPreviewKeyEvent { event ->
-            val e = event.nativeKeyEvent
-            if (event.key == Key.Escape) dismiss()
-            else if (event.type == KeyEventType.KeyDown) {
-                keyEventToString(event).takeIf { it.isNotBlank() }?.let(lookup)
-            } else if (event.key == Key.AltLeft || event.key == Key.AltRight) {
-                lookup(if (e.isCtrlPressed) "Ctrl + Alt" else "Alt")
-            }
-            true
-        }.focusRequester(focus).focusable()) {
-            Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.shortcut_reverse_help), color = colors.text, fontSize = 14.sp)
-                RevoTextButton(onClick = dismiss) { Text(stringResource(R.string.common_cancel)) }
-            }
+    ShortcutLookupDialog(dismiss, lookup) { event ->
+        when {
+            event.type == KeyEventType.KeyDown -> keyEventToString(event).takeIf { it.isNotBlank() }
+            event.key == Key.AltLeft || event.key == Key.AltRight ->
+                if (event.nativeKeyEvent.isCtrlPressed) "Ctrl + Alt" else "Alt"
+            else -> null
         }
     }
 }

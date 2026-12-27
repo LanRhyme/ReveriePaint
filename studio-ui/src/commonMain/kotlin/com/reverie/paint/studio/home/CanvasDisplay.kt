@@ -130,7 +130,7 @@ fun CanvasGridSettings(
 }
 
 @Composable
-private fun DisplayCard(
+internal fun DisplayCard(
     label: StringResource,
     first: Boolean = false,
     last: Boolean = false,

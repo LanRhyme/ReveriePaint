@@ -16,10 +16,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION
+import com.reverie.paint.model.shortcutKeysOverlap
+import com.reverie.paint.model.shortcutMatchesQuery
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -41,62 +41,131 @@ internal fun ColumnScope.ShortcutEditor(
     initial: StudioShortcuts, dismiss: () -> Unit, apply: (StudioShortcuts) -> Unit,
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
+    var undo by remember(initial) { mutableStateOf<StudioShortcuts?>(null) }
+    var preview by remember { mutableStateOf<StudioShortcuts?>(null) }
     var target by remember { mutableStateOf<Target?>(null) }
     var section by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var exact by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(ShortcutStatus.ALL) }
+    var lookup by remember { mutableStateOf(false) }
+    var presets by remember { mutableStateOf(false) }
+    var exchange by remember { mutableStateOf(false) }
     val colors = RevoTheme.colors
-    val current = target
-    val toolsList = rememberLazyListState()
-    val commandsList = rememberLazyListState()
-    val actions = remember(section) {
-        if (section == 0) StudioTool.entries + InkAction.entries else Command.entries
+    val list = rememberLazyListState()
+
+    fun search(value: String, strict: Boolean = false) {
+        query = value
+        exact = strict
+        section = 0
+        status = ShortcutStatus.ALL
     }
+    fun update(next: StudioShortcuts) {
+        if (next.changedFrom(draft) != 0) {
+            undo = draft
+            draft = next
+        }
+    }
+
     Text(stringResource(Res.string.shortcuts), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(12.dp))
-    if (current != null) {
-        RecordBinding(current, draft, { target = null }) {
-            draft = it
+    Spacer(Modifier.height(10.dp))
+    target?.let { selected ->
+        RecordBinding(selected, draft, { target = null }) {
+            update(it)
             target = null
         }
         return
     }
+    ShortcutSearch(query, exact, { search(it) }, { lookup = true })
+    Spacer(Modifier.height(6.dp))
     RevoSegmentedBar(
-        listOf(Res.string.panel_tools, Res.string.keys_actions, Res.string.keys_gestures).map { stringResource(it) },
-        section, { section = it },
+        listOf(
+            Res.string.shortcut_all_actions, Res.string.panel_tools, Res.string.keys_actions, Res.string.keys_gestures,
+        ).map { stringResource(it) },
+        section, { selected -> search(""); section = selected },
     )
-    Spacer(Modifier.height(10.dp))
-    if (section == 2) {
+    Spacer(Modifier.height(8.dp))
+    if (section == 3) {
         Gestures()
     } else {
-        Text(stringResource(Res.string.keys_hint), color = colors.subText, fontSize = 12.sp)
+        val all = StudioShortcuts.actions
+        val labels = all.map { stringResource(it.title) }
+        val actions = remember(section, query, exact, status, draft, labels) {
+            all.filterIndexed { i, action ->
+                val keys = draft.keys(action)
+                (section == 0 || (section == 2) == (action is Command)) &&
+                    status.accepts(keys, keys != action.defaults) &&
+                    if (exact) keys.any { shortcutKeysOverlap(query, it) }
+                    else shortcutMatchesQuery(action.bindingId, labels[i], keys, query)
+            }
+        }
+        LaunchedEffect(query, section, exact, status) { list.scrollToItem(0) }
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 340.dp).padding(vertical = 6.dp),
-            state = if (section == 0) toolsList else commandsList,
+            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp),
+            state = list, verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(actions, key = { it.bindingId }) { action ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            item {
+                ShortcutSchemeRow(draft.preset, { presets = true }, { exchange = true })
+                ShortcutFilterBar(
+                    status, { status = it },
+                    listOf(ShortcutStatus.ALL, ShortcutStatus.BOUND, ShortcutStatus.EMPTY, ShortcutStatus.MODIFIED),
+                    undo?.let { previous -> { draft = previous; undo = null } },
+                ) {
                     Text(
-                        stringResource(action.title), color = colors.text, fontSize = 13.sp,
-                        modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        stringResource(Res.string.shortcut_total_count, actions.size) + " · " +
+                            stringResource(Res.string.shortcut_custom_count, draft.changedFrom(StudioShortcuts.Default)),
+                        fontSize = 11.sp, color = colors.subText,
                     )
-                    repeat(MAX_SHORTCUT_KEYS_PER_ACTION) { slot ->
-                        val key = draft.keys(action).getOrNull(slot)
-                        val empty = if (slot == 0) Res.string.keys_empty else Res.string.keys_alternate
-                        RevoTextButton(
-                            { target = Target(action, slot) },
-                            modifier = Modifier.width(116.dp), primary = key != null,
-                        ) {
-                            Text(key ?: stringResource(empty), fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
                 }
+                val message = if (actions.isEmpty()) Res.string.shortcut_search_empty else Res.string.keys_hint
+                Text(stringResource(message), color = colors.subText, fontSize = 12.sp)
+            }
+            items(actions, key = { it.bindingId }) { action ->
+                val keys = draft.keys(action)
+                ShortcutRow(
+                    stringResource(action.title), keys, keys != action.defaults, hasConflict = false,
+                    onRecord = { target = Target(action, 0) }, onReset = { preview = draft.reset(action) },
+                    onSlot = { target = Target(action, it) },
+                )
             }
         }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RevoTextButton({ draft = StudioShortcuts.Default }) { Text(stringResource(Res.string.keys_restore)) }
+        RevoTextButton({ preview = StudioShortcuts.Default }) { Text(stringResource(Res.string.keys_restore)) }
         Spacer(Modifier.weight(1f))
         RevoTextButton(dismiss) { Text(stringResource(Res.string.cancel)) }
         RevoButton({ apply(draft) }) { Text(stringResource(Res.string.keys_apply)) }
+    }
+    if (lookup) {
+        ShortcutLookupDialog({ lookup = false }, { key -> search(key, true); lookup = false }) { event ->
+            if (event.type == KeyEventType.KeyDown) event.studioChord() else null
+        }
+    }
+    if (presets) {
+        ShortcutPresetDialog(draft.preset, { presets = false }) { selected ->
+            preview = StudioShortcuts.preset(selected)
+            presets = false
+        }
+    }
+    if (exchange) {
+        ShortcutSchemeDialog(
+            draft.encode(),
+            onImport = { text ->
+                preview = draft.merge(text)
+                preview != null
+            },
+            onDismiss = { exchange = false },
+        )
+    }
+    preview?.let { next ->
+        RevoConfirmDialog(
+            title = stringResource(Res.string.shortcut_scheme_title),
+            message = stringResource(Res.string.shortcut_changed_count, next.changedFrom(draft)),
+            onConfirm = { update(next); preview = null },
+            onDismissRequest = { preview = null },
+            confirmText = stringResource(Res.string.common_confirm),
+            cancelText = stringResource(Res.string.common_cancel),
+        )
     }
 }
 

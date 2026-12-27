@@ -5,71 +5,40 @@
 package com.reverie.paint.ui.home
 
 import com.reverie.paint.studio.home.ThemePreferences
+import com.reverie.paint.studio.home.WallpaperDisplay
+import com.reverie.paint.studio.home.WallpaperSettings
 import com.reverie.paint.studio.home.AnimationSpeedSetting
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
-import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.monetPrimary
 import com.reverie.paint.ui.theme.parseColor
-import java.io.File
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.reverienook.revo.ui.RevoButton
-import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoSettingItem
-import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTheme
 
@@ -107,8 +76,6 @@ internal fun ThemeSettingsSubPage(
                 CompactColorPickerPopup(title, hex, anchor, change, dismiss, vm = vm)
             },
         )
-        Spacer(Modifier.height(8.dp))
-        SettingCategoryTitle(stringResource(R.string.theme_home_bg_category))
         HomeBackgroundSettings(vm)
         Spacer(Modifier.height(8.dp))
         SettingCategoryTitle(stringResource(R.string.theme_category_effects))
@@ -116,66 +83,23 @@ internal fun ThemeSettingsSubPage(
     }
 }
 
+internal fun PaintViewModel.wallpaperDisplay() = WallpaperDisplay(
+    homeCustomBgOpacity, homeCustomBgBlurDp, homeCustomBgScaleMode, homeCustomBgMaskAlpha,
+)
+
+@Composable
+internal fun rememberHomeWallpaper(vm: PaintViewModel, maxEdge: Int = 2560): ImageBitmap? {
+    if (!vm.homeCustomBgEnabled) return null
+    val bitmap by produceState<ImageBitmap?>(null, vm, vm.homeCustomBgVersion, maxEdge) {
+        value = withContext(Dispatchers.IO) {
+            vm.getHomeCustomBgFile()?.let { ImageImportHelper.decodeFileSafely(it, maxEdge)?.asImageBitmap() }
+        }
+    }
+    return bitmap
+}
+
 @Composable
 private fun HomeBackgroundSettings(vm: PaintViewModel) {
-    val enabled = vm.homeCustomBgEnabled
-    val file = remember(vm, enabled, vm.homeCustomBgVersion) { if (enabled) vm.getHomeCustomBgFile() else null }
-    val motion = RevoTheme.motion
-    SettingGroup {
-        PaintSettingCard(R.string.theme_home_bg_title, first = true, last = file == null) { title ->
-            RevoSettingItem(
-                title = title,
-                summary = stringResource(R.string.theme_home_bg_desc),
-                icon = { Icon(Icons.Rounded.Wallpaper, null) },
-                below = {
-                    BackgroundPreview(vm, file)
-                    Spacer(Modifier.height(12.dp))
-                    BackgroundActions(vm, hasImage = file != null)
-                },
-            )
-        }
-        AnimatedVisibility(visible = file != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            BackgroundAdjustments(vm)
-        }
-    }
-}
-
-@Composable
-private fun BackgroundPreview(vm: PaintViewModel, file: File?) {
-    // 更换背景时路径相同，只有版本变化才需要重新解码，拖动滑块时复用预览
-    val bitmap by produceState<ImageBitmap?>(null, file, vm.homeCustomBgVersion) {
-        value = file?.let {
-            withContext(Dispatchers.IO) { ImageImportHelper.decodeFileSafely(it, maxDimension = 1280)?.asImageBitmap() }
-        }
-    }
-    val colors = RevoTheme.colors
-    Box(
-        Modifier.fillMaxWidth().height(130.dp)
-            .clip(PaintCornerShape(RevoTheme.corners.md))
-            .background(colors.panelHi),
-        contentAlignment = Alignment.Center,
-    ) {
-        val image = bitmap
-        if (file == null || image == null) {
-            Text(stringResource(R.string.theme_home_bg_empty), color = colors.subText, fontSize = 12.sp)
-        } else {
-            val blur = vm.homeCustomBgBlurDp
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                contentScale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop,
-                alpha = vm.homeCustomBgOpacity,
-                modifier = Modifier.fillMaxSize().then(if (blur > 0f) Modifier.blur(blur.dp) else Modifier),
-            )
-            if (vm.homeCustomBgMaskAlpha > 0f) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BackgroundActions(vm: PaintViewModel, hasImage: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -187,83 +111,21 @@ private fun BackgroundActions(vm: PaintViewModel, hasImage: Boolean) {
             }
         }
     }
-    val motion = RevoTheme.motion
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RevoButton(onClick = { picker.launch("image/*") }, modifier = Modifier.weight(1f)) {
-            Text(stringResource(if (hasImage) R.string.theme_home_bg_change else R.string.theme_home_bg_import))
-        }
-        AnimatedVisibility(
-            visible = hasImage,
-            enter = if (motion == RevoMotion.Off) EnterTransition.None else {
-                fadeIn(motion.exitTween(180)) + expandHorizontally(motion.enterSpring())
-            },
-            exit = if (motion == RevoMotion.Off) ExitTransition.None else {
-                fadeOut(motion.exitTween(140)) + shrinkHorizontally(motion.exitTween(160))
-            },
-        ) {
-            RevoButton(
-                onClick = {
-                    vm.clearHomeBackground()
-                    Toast.makeText(context, R.string.theme_home_bg_cleared, Toast.LENGTH_SHORT).show()
-                },
-                primary = false,
-            ) { Text(stringResource(R.string.theme_home_bg_clear)) }
-        }
-    }
-}
-
-@Composable
-private fun BackgroundAdjustments(vm: PaintViewModel) {
-    SettingGroup {
-        PaintSettingCard(R.string.theme_home_bg_opacity) { title ->
-            val opacity = vm.homeCustomBgOpacity
-            RevoSettingSlider(
-                title = title,
-                icon = { Icon(Icons.Rounded.Opacity, null) },
-                summary = stringResource(R.string.theme_home_bg_opacity_desc),
-                value = opacity,
-                valueText = stringResource(R.string.theme_value_percent, (opacity * 100).roundToInt()),
-                valueRange = 0.1f..1f,
-                onValueChange = vm::updateHomeBgOpacity,
-            )
-        }
-        PaintSettingCard(R.string.theme_home_bg_blur) { title ->
-            val blur = vm.homeCustomBgBlurDp
-            RevoSettingSlider(
-                title = title,
-                icon = { Icon(Icons.Rounded.BlurOn, null) },
-                summary = stringResource(R.string.theme_home_bg_blur_desc),
-                value = blur,
-                valueText = stringResource(R.string.theme_value_dp, blur.roundToInt()),
-                valueRange = 0f..30f,
-                onValueChange = vm::updateHomeBgBlurDp,
-            )
-        }
-        PaintSettingCard(R.string.theme_home_bg_scale_mode) { title ->
-            PaintSettingSegment(
-                title = title,
-                icon = Icons.Rounded.AspectRatio,
-                options = listOf(
-                    "CROP" to stringResource(R.string.theme_home_bg_scale_crop),
-                    "FIT" to stringResource(R.string.theme_home_bg_scale_fit),
-                ),
-                selected = vm.homeCustomBgScaleMode,
-                onSelect = vm::updateHomeBgScaleMode,
-            )
-        }
-        PaintSettingCard(R.string.theme_home_bg_mask, last = true) { title ->
-            val mask = vm.homeCustomBgMaskAlpha
-            RevoSettingSlider(
-                title = title,
-                icon = { Icon(Icons.Rounded.Brightness4, null) },
-                summary = stringResource(R.string.theme_home_bg_mask_desc),
-                value = mask,
-                valueText = stringResource(R.string.theme_value_percent, (mask * 100).roundToInt()),
-                valueRange = 0f..0.8f,
-                onValueChange = vm::updateHomeBgMaskAlpha,
-            )
-        }
-    }
+    val display = vm.wallpaperDisplay()
+    WallpaperSettings(
+        image = rememberHomeWallpaper(vm, 1280), display = display, hasImage = vm.homeCustomBgEnabled,
+        onDisplay = { next ->
+            if (next.opacity != display.opacity) vm.updateHomeBgOpacity(next.opacity)
+            if (next.blurDp != display.blurDp) vm.updateHomeBgBlurDp(next.blurDp)
+            if (next.scaleMode != display.scaleMode) vm.updateHomeBgScaleMode(next.scaleMode)
+            if (next.maskAlpha != display.maskAlpha) vm.updateHomeBgMaskAlpha(next.maskAlpha)
+        },
+        onChoose = { picker.launch("image/*") },
+        onClear = {
+            vm.clearHomeBackground()
+            Toast.makeText(context, R.string.theme_home_bg_cleared, Toast.LENGTH_SHORT).show()
+        },
+    )
 }
 
 @Composable

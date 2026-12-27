@@ -22,6 +22,7 @@ import com.reverie.paint.model.readFrom
 import com.reverie.paint.model.writeTo
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
+import com.reverie.paint.model.labelRes
 import com.reverie.paint.model.ShortcutRepeat
 import com.reverie.paint.model.applyShortcutPresetPreservingPlugins
 import com.reverie.paint.model.decodeShortcutBindings

@@ -60,18 +60,22 @@ internal fun DesktopSettings(
     var showDiagnostics by remember { mutableStateOf(false) }
     val environment = desktopEnvironment(controller.state) { showDiagnostics = true }
     if (showDiagnostics) DesktopDiagnostics(controller, environment) { showDiagnostics = false }
-    HomeSettings(
-        controller.state, exit, { controller.execute(Command.Layouts) }, { controller.execute(Command.Shortcuts) },
-        modifier = Modifier.fillMaxSize().background(homePalette().bg),
-        onRecovery = { controller.recoveryCopies() },
-        showExit = controller.settingsOverCanvas,
-        registerBack = { controller.settingsBack = it },
-        initialPage = initialPage,
-        statistics = { DesktopStatistics(controller.prefs, artworks) },
-        backups = remember(controller) { controller.backupActions() },
-        plugins = remember(controller) { controller.resourcePackActions() },
-        environment = environment,
-    )
+    val backdrop = if (controller.settingsOverCanvas) Modifier.background(homePalette().bg) else Modifier
+    Box(Modifier.fillMaxSize().then(backdrop)) {
+        if (controller.settingsOverCanvas) DesktopWallpaperLayer(controller)
+        HomeSettings(
+            controller.state, exit, { controller.execute(Command.Layouts) }, { controller.execute(Command.Shortcuts) },
+            wallpaper = controller.wallpaperActions(),
+            onRecovery = { controller.recoveryCopies() },
+            showExit = controller.settingsOverCanvas,
+            registerBack = { controller.settingsBack = it },
+            initialPage = initialPage,
+            statistics = { DesktopStatistics(controller.prefs, artworks) },
+            backups = remember(controller) { controller.backupActions() },
+            plugins = remember(controller) { controller.resourcePackActions() },
+            environment = environment,
+        )
+    }
 }
 
 @Composable
@@ -145,6 +149,7 @@ internal fun DesktopHome(controller: DesktopController) {
         if (selection != 2) initialPage = SettingsSubPage.MAIN
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg)) {
+        DesktopWallpaperLayer(controller)
         HomeTabs(selection) { tab ->
             when (tab) {
                 0 -> HomeDashboard(

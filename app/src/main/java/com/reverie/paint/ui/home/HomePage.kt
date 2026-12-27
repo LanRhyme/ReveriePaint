@@ -4,7 +4,7 @@
 
 package com.reverie.paint.ui.home
 
-import android.graphics.BitmapFactory
+import com.reverie.paint.studio.home.HomeWallpaper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -29,18 +28,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -505,12 +501,7 @@ fun HomePage(vm: PaintViewModel) {
         }
     }
 
-    val homeBgFile = remember(vm.homeCustomBgVersion) { vm.getHomeCustomBgFile() }
-    val homeBgBitmap = remember(vm.homeCustomBgVersion, vm.homeCustomBgEnabled, homeBgFile?.lastModified()) {
-        if (vm.homeCustomBgEnabled) {
-            homeBgFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
-        } else null
-    }
+    val homeBgBitmap = rememberHomeWallpaper(vm)
     val hasCustomBg = homeBgBitmap != null && vm.homeCustomBgEnabled
     val activeGridState = if (currentFolder == null) rootGridState else folderGridState
     val isGalleryScrolled by remember(activeGridState) {
@@ -555,24 +546,7 @@ fun HomePage(vm: PaintViewModel) {
                             .fillMaxSize()
                             .then(if (vm.blurBackground) Modifier.hazeSource(backdropHazeState) else Modifier),
                 ) {
-                    val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
-                    val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
-                    Image(
-                        bitmap = homeBgBitmap,
-                        contentDescription = null,
-                        contentScale = scale,
-                        alpha = vm.homeCustomBgOpacity,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(blurModifier),
-                    )
-                    if (vm.homeCustomBgMaskAlpha > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)),
-                        )
-                    }
+                    HomeWallpaper(homeBgBitmap, vm.wallpaperDisplay())
                 }
             }
 

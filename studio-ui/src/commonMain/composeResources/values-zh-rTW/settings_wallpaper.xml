@@ -1,0 +1,21 @@
+<resources>
+    <string name="theme_home_bg_category">主頁背景圖</string>
+    <string name="theme_home_bg_title">主頁自定義桌布</string>
+    <string name="theme_home_bg_desc">匯入個人桌布作為主頁背景，並調節虛化與透明度</string>
+    <string name="theme_home_bg_import">匯入背景圖片</string>
+    <string name="theme_home_bg_change">更換背景圖片</string>
+    <string name="theme_home_bg_clear">移除背景</string>
+    <string name="theme_home_bg_empty">未設定自定義背景，使用預設主題純色底</string>
+    <string name="theme_home_bg_opacity">背景不透明度</string>
+    <string name="theme_home_bg_opacity_desc">控制桌布顯色深淺，避免干擾畫廊卡片</string>
+    <string name="theme_home_bg_blur">高斯模糊強度</string>
+    <string name="theme_home_bg_blur_desc">虛化桌布以突出前景文字與工程</string>
+    <string name="theme_home_bg_scale_mode">填充裁剪模式</string>
+    <string name="theme_home_bg_scale_crop">居中填滿</string>
+    <string name="theme_home_bg_scale_fit">完整顯示</string>
+    <string name="theme_home_bg_mask">蒙版暗度遮罩</string>
+    <string name="theme_home_bg_mask_desc">疊加暗色保護層以保障對比度與文本可讀性</string>
+    <string name="theme_home_bg_import_success">已成功匯入主頁背景圖</string>
+    <string name="theme_home_bg_import_failed">匯入背景圖失敗，請重試</string>
+    <string name="theme_home_bg_cleared">已恢復預設背景</string>
+</resources>

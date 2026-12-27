@@ -14,11 +14,21 @@ import com.reverie.paint.studio.home.CanvasDisplay
 import com.reverie.paint.studio.home.CursorPreferences
 import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.studio.home.StudioAppearance
+import com.reverie.paint.studio.home.WallpaperDisplay
 import java.util.Properties
 
 internal fun Properties.restoreAppearance(target: StudioAppearance) {
     fun scale(key: String) = getProperty(key)?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 1f
     fun opacity(key: String, default: Float) = getProperty(key)?.toFloatOrNull()?.takeIf { it in .2f..1f } ?: default
+    fun bounded(key: String, range: ClosedFloatingPointRange<Float>, default: Float) =
+        getProperty(key)?.toFloatOrNull()?.takeIf { it in range } ?: default
+    val wallpaper = WallpaperDisplay()
+    target.wallpaper = WallpaperDisplay(
+        opacity = bounded("home_custom_bg_opacity", WallpaperDisplay.opacityRange, wallpaper.opacity),
+        blurDp = bounded("home_custom_bg_blur", WallpaperDisplay.blurRange, wallpaper.blurDp),
+        scaleMode = if (getProperty("home_custom_bg_scale") == "FIT") "FIT" else "CROP",
+        maskAlpha = bounded("home_custom_bg_mask", WallpaperDisplay.maskRange, wallpaper.maskAlpha),
+    )
     target.selectionMaskOpacity = getProperty("selection_mask_opacity")?.toFloatOrNull()
         ?.takeIf { it in 0.1f..0.9f } ?: SelectionStripe.DEFAULT_OPACITY
     target.cursor = CursorPreferences(
@@ -62,6 +72,12 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
 }
 
 internal fun Properties.storeAppearance(source: StudioAppearance) {
+    with(source.wallpaper) {
+        setProperty("home_custom_bg_opacity", opacity.toString())
+        setProperty("home_custom_bg_blur", blurDp.toString())
+        setProperty("home_custom_bg_scale", scaleMode)
+        setProperty("home_custom_bg_mask", maskAlpha.toString())
+    }
     setProperty("selection_mask_opacity", source.selectionMaskOpacity.toString())
     with(source.cursor) {
         setProperty("brush_cursor_mode", brushMode.toString())

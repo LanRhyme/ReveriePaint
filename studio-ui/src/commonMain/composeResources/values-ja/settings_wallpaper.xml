@@ -1,0 +1,21 @@
+<resources>
+    <string name="theme_home_bg_category">ホーム背景画像</string>
+    <string name="theme_home_bg_title">ホームのカスタム壁紙</string>
+    <string name="theme_home_bg_desc">好みの画像をホーム画面の背景に設定し、ぼかしや不透明度を調整</string>
+    <string name="theme_home_bg_import">背景画像を読み込み</string>
+    <string name="theme_home_bg_change">背景画像を変更</string>
+    <string name="theme_home_bg_clear">背景画像を削除</string>
+    <string name="theme_home_bg_empty">カスタム背景は未設定です。デフォルトのテーマカラーを使用します</string>
+    <string name="theme_home_bg_opacity">背景の不透明度</string>
+    <string name="theme_home_bg_opacity_desc">壁紙の濃淡を調整し、作品カードの視認性を保ちます</string>
+    <string name="theme_home_bg_blur">ガウスぼかしの半径</string>
+    <string name="theme_home_bg_blur_desc">壁紙をぼかして前面の文字や作品を目立たせます</string>
+    <string name="theme_home_bg_scale_mode">表示・トリミングモード</string>
+    <string name="theme_home_bg_scale_crop">中央で全体に拡大 (トリミング)</string>
+    <string name="theme_home_bg_scale_fit">全体を表示</string>
+    <string name="theme_home_bg_mask">減光マスクオーバーレイ</string>
+    <string name="theme_home_bg_mask_desc">コントラストを高めテキストを読みやすくするため暗めの保護層を重ねます</string>
+    <string name="theme_home_bg_import_success">ホーム背景画像を読み込みました</string>
+    <string name="theme_home_bg_import_failed">背景画像の読み込みに失敗しました。もう一度お試しください</string>
+    <string name="theme_home_bg_cleared">デフォルトの背景に戻しました</string>
+</resources>

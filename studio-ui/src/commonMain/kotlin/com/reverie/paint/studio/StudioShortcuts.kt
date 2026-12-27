@@ -3,6 +3,9 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.input.key.*
 import com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION
+import com.reverie.paint.model.ShortcutPreset
+import com.reverie.paint.model.bindings
+import com.reverie.paint.model.mergeShortcutScheme
 import com.reverie.paint.model.decodeShortcutScheme
 import com.reverie.paint.model.encodeShortcutBindings
 import com.reverie.paint.model.normalizeShortcut
@@ -94,6 +97,25 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
     fun owner(key: String): StudioAction? = owners[key]
     fun encode(): String = encodeShortcutBindings(overrides)
 
+    internal val preset get() = presets.entries.firstOrNull { it.value.overrides == overrides }?.key
+
+    internal fun changedFrom(other: StudioShortcuts) = actions.count { keys(it) != other.keys(it) }
+
+    /** Stage a partial import. Unknown mobile actions stay out of the desktop registry. */
+    internal fun merge(text: String): StudioShortcuts? {
+        val input = supported(decodeShortcutScheme(text, catalog::containsKey))
+        if (input.isEmpty()) return null
+        return validated(mergeShortcutScheme(overrides, input))
+    }
+
+    /** May also free default keys from other actions. Show the preview before committing this. */
+    internal fun reset(action: StudioAction): StudioShortcuts {
+        var next = this
+        while (next.keys(action).isNotEmpty()) next = next.assign(action, 0, null)
+        action.defaults.forEachIndexed { slot, key -> next = next.assign(action, slot, key, transfer = true) }
+        return next
+    }
+
     /** A transfer is explicit in the editor. Preserve all other keys, including the alternate. */
     fun assign(action: StudioAction, slot: Int, key: String?, transfer: Boolean = false): StudioShortcuts {
         require(slot in 0 until MAX_SHORTCUT_KEYS_PER_ACTION)
@@ -125,24 +147,40 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
         private val catalog = actions.associateBy { it.bindingId }
         val Default = StudioShortcuts(emptyMap())
 
+        private val presets by lazy {
+            val defaults = actions.associate { it.bindingId to it.defaults }
+            ShortcutPreset.entries.associateWith { preset ->
+                val selected = supported(preset.bindings(defaults)).filter { (id, keys) -> keys != defaults[id] }
+                checkNotNull(validated(selected))
+            }
+        }
+
+        internal fun preset(preset: ShortcutPreset) = presets.getValue(preset)
+
+        private fun supported(raw: Map<String, List<String>>) = buildMap {
+            for ((id, keys) in raw) {
+                if (id !in catalog) continue
+                val valid = keys.mapNotNull { supportedChords[normalizeShortcut(it)] }.distinct()
+                if (keys.isEmpty() || valid.isNotEmpty()) put(id, valid)
+            }
+        }
+
+        private fun validated(overrides: Map<String, List<String>>): StudioShortcuts? {
+            val result = StudioShortcuts(overrides.filter { (id, keys) -> keys != catalog.getValue(id).defaults })
+            return result.takeIf { actions.sumOf { result.keys(it).size } == result.owners.size }
+        }
+
         fun decode(text: String?): StudioShortcuts {
             if (text.isNullOrBlank()) return Default
-            val raw = decodeShortcutScheme(text, catalog::containsKey)
-            val overrides = buildMap<String, List<String>> {
-                for ((id, keys) in raw) {
-                    val valid = keys.mapNotNull { supportedChords[normalizeShortcut(it)] }.distinct()
-                    if (keys.isEmpty() || valid.isNotEmpty()) put(id, valid)
-                }
-                // Older schemes could freely use comma and period. Preserve those assignments.
-                for (action in listOf(Command.PreviousFrame, Command.NextFrame)) {
-                    if (action.bindingId !in this && values.any { action.defaults.single() in it }) {
-                        put(action.bindingId, emptyList())
-                    }
+            val overrides = supported(decodeShortcutScheme(text, catalog::containsKey)).toMutableMap()
+            // Older schemes could freely use comma and period. Preserve those assignments.
+            for (action in listOf(Command.PreviousFrame, Command.NextFrame)) {
+                if (action.bindingId !in overrides && overrides.values.any { action.defaults.single() in it }) {
+                    overrides[action.bindingId] = emptyList()
                 }
             }
-            val result = StudioShortcuts(overrides)
             // A damaged settings file must never route a key to an ambiguous action.
-            return if (actions.sumOf { result.keys(it).size } == result.owners.size) result else Default
+            return validated(overrides) ?: Default
         }
     }
 }

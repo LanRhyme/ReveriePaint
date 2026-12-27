@@ -1,0 +1,21 @@
+<resources>
+    <string name="theme_home_bg_category">主页背景图</string>
+    <string name="theme_home_bg_title">主页自定义壁纸</string>
+    <string name="theme_home_bg_desc">把心仪壁纸叼进来当主页背景，还能调虚化与透明度喵</string>
+    <string name="theme_home_bg_import">叼进来背景图</string>
+    <string name="theme_home_bg_change">更换背景图</string>
+    <string name="theme_home_bg_clear">一爪扫掉背景</string>
+    <string name="theme_home_bg_empty">还没挑自定义背景，先用默认的纯色底喵 (=^･ω･^=)</string>
+    <string name="theme_home_bg_opacity">背景不透明度</string>
+    <string name="theme_home_bg_opacity_desc">控制壁纸显色深浅，别把画作卡片挡住了喵</string>
+    <string name="theme_home_bg_blur">高斯模糊强度</string>
+    <string name="theme_home_bg_blur_desc">虚化壁纸以突出前景文字与工程喵</string>
+    <string name="theme_home_bg_scale_mode">填充裁剪模式</string>
+    <string name="theme_home_bg_scale_crop">居中填满</string>
+    <string name="theme_home_bg_scale_fit">完整显示</string>
+    <string name="theme_home_bg_mask">蒙版暗度遮罩</string>
+    <string name="theme_home_bg_mask_desc">盖上一层暗色保护垫，让字看得更舒服清晰喵</string>
+    <string name="theme_home_bg_import_success">主页背景图已经叼进来啦喵！ (＾ω＾)</string>
+    <string name="theme_home_bg_import_failed">背景图没叼进来，爪滑了再试一次喵</string>
+    <string name="theme_home_bg_cleared">已经变回默认背景啦喵</string>
+</resources>
