@@ -293,8 +293,8 @@ public:
     static constexpr int ScratchSide = 1024;
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
-                int shape, float ratio, float hardness, const uint8_t *&pixels);
-    bool moveStroke(const float *samples, int count);
+                int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times = nullptr);
+    bool moveStroke(const float *samples, int count, const int *times = nullptr);
     bool endStroke();
     void cancelStroke();
     bool fill(int x, int y, Pixel color);
@@ -434,7 +434,7 @@ private:
     std::shared_ptr<Raster> m_preview;
     void syncGraph();
     void project(DirtyRect rect);
-    void movePreset(const float *samples, int count);
+    void movePreset(const float *samples, int count, const int *times = nullptr);
 #endif
     std::unique_ptr<DesktopRaster> m_scratch;
     Document m_current;

@@ -208,6 +208,23 @@ class CurveStrengthBakeTest {
     }
 
     @Test
+    fun speedSize_fullRangeRoundTripsWithoutTakingOverPressureOrFuzzy() {
+        val pressure = KppSensors.single("pressure", KppSensors.LINEAR)
+        val xml = PresetPropertyMap.writeJitterSize(preset("SizeSensor" to pressure), 0.3)
+        for (value in listOf(0.45, 0.7, 1.0)) {
+            val enabled = PresetPropertyMap.writeSpeedSize(xml, value)
+            assertEquals(value, PresetPropertyMap.readSpeedSize(enabled), 1e-9)
+            val disabled = PresetPropertyMap.writeSpeedSize(enabled, 0.0)
+            assertEquals(0.0, PresetPropertyMap.readSpeedSize(disabled), 1e-9)
+            assertEquals(0.3, PresetPropertyMap.readJitterSize(disabled), 1e-9)
+            assertEquals(
+                KppSensors.sensorIds(KppSensors.sensorXml(xml, "Size")),
+                KppSensors.sensorIds(KppSensors.sensorXml(disabled, "Size")),
+            )
+        }
+    }
+
+    @Test
     fun speedSize_activatesSizeOption_andGatesOnInactive() {
         // Size 选项未激活：读 0；写入后激活勾选 + UseCurve（与 writeJitterSize 一致）
         val xml = preset("SizeSensor" to KppSensors.single("pressure", KppSensors.LINEAR))

@@ -12,7 +12,7 @@ internal const val TIP_LIGHTNESS_OPTION = "LightnessStrength"
 
 internal val presetSensors = listOf(
     BrushSensor.PRESSURE, BrushSensor.DRAWING_ANGLE, BrushSensor.FADE, BrushSensor.DISTANCE,
-    BrushSensor.FUZZY, BrushSensor.FUZZY_STROKE,
+    BrushSensor.SPEED, BrushSensor.TIME, BrushSensor.FUZZY, BrushSensor.FUZZY_STROKE,
 )
 
 /**
@@ -39,6 +39,11 @@ data class PresetDynamics private constructor(
     internal val smudgeActive get() = engine?.let { it == PaintOpIds.COLOR_SMUDGE }
         ?: (PresetField.SmudgeMode in fields)
     val spacingRange get() = fields[PresetField.StrokeAuto]?.let { brushSpacingRange(it == "1") } ?: (.05..2.0)
+    /** Zero disarms stationary dabs. Freeze this interval at pointer down. */
+    val airbrushIntervalMs: Int
+        get() = if (fields[PresetField.Airbrush] == "1") {
+            (1000.0 / (fields[PresetField.AirbrushRate]?.toDoubleOrNull() ?: 30.0)).toInt().coerceIn(8, 100)
+        } else 0
     val composite get() = fields[PresetField.Composite]
     val eraser get() = fields[PresetField.Eraser]?.let { it == "1" }
 

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.brushParameterValue
 import com.reverie.paint.studio.PaintingBrushParameter
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberField
@@ -237,12 +238,7 @@ fun ModernParamSlider(
     onChange: (Double) -> Unit,
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    val formattedValue = when (unit) {
-        ParamUnit.PERCENT -> "${(value * 100.0).roundToInt()}%"
-        ParamUnit.PIXEL -> "${value.roundToInt()} px"
-        ParamUnit.DEGREE -> "${value.roundToInt()}°"
-        ParamUnit.RAW -> String.format(java.util.Locale.US, "%.2f", value)
-    }
+    val formattedValue = brushParameterValue(value, unit.suffix)
 
     PaintingBrushParameter(
         label, value, min, max, formattedValue, { showDialog = true }, onChange,

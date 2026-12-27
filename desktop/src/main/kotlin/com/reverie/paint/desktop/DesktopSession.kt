@@ -782,7 +782,10 @@ internal class DesktopSession(
         ) LinearGuideStroke(
             guide, Point2D(initialX, initialY), doc.width, doc.height, state.viewport.scale / density,
         ) else null
-        val next = Stroke(tool, lock)
+        val clock = preset?.let {
+            DesktopStrokeClock(time, it.dynamics.airbrushIntervalMs, initialX, initialY, initialPressure)
+        }
+        val next = Stroke(tool, lock, clock)
         stroke = next
         engine.execute {
             val copies = guide.symmetryTransforms(doc.width, doc.height)
@@ -850,22 +853,28 @@ internal class DesktopSession(
     }
 
     /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
-    private inner class Stroke(val tool: StudioTool, val lock: LinearGuideStroke? = null) : Runnable {
+    private inner class Stroke(
+        val tool: StudioTool,
+        val lock: LinearGuideStroke? = null,
+        private val clock: DesktopStrokeClock? = null,
+    ) : Runnable {
         private val secondary = state.previousColor.toArgb()
         private var lastPressure = 0f
         private var lastTime = 0L
         val direct = tool.gradient || tool == StudioTool.Liquify
         private var pending = FloatArray(Core.MAX_BATCH * 3)
         private var working = FloatArray(Core.MAX_BATCH * 3)
+        private var pendingTimes = clock?.let { IntArray(Core.MAX_BATCH) }
+        private var workingTimes = clock?.let { IntArray(Core.MAX_BATCH) }
         private var count = 0
         private var valid = false // worker only
         private var needsPreview = false
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
         fun sample(x: Float, y: Float, pressure: Float, time: Long) {
+            lastTime = time
             if (lock != null) {
                 lastPressure = pressure
-                lastTime = time
                 if (!lock.sample(x, y)) return
             }
             if (samples.sample(lock?.x ?: x, lock?.y ?: y, pressure, time)) append(samples.x, samples.y, samples.p)
@@ -962,18 +971,29 @@ internal class DesktopSession(
             pending[offset] = x
             pending[offset + 1] = y
             pending[offset + 2] = pressure
+            if (clock != null) pendingTimes!![offset / 3] = clock.sample(x, y, pressure, lastTime)
             if (count < Core.MAX_BATCH) count++
         }
 
-        private fun drain(): Boolean {
+        private fun drain(allowTick: Boolean = false): Boolean {
             val samples = synchronized(this) {
-                if (count == 0) return false
+                if (count == 0) {
+                    if (!allowTick || clock == null || !clock.tick()) return false
+                    pending[0] = clock.x
+                    pending[1] = clock.y
+                    pending[2] = clock.pressure
+                    pendingTimes!![0] = clock.elapsedMs
+                    count = 1
+                }
+                val oldTimes = workingTimes
+                workingTimes = pendingTimes
+                pendingTimes = oldTimes
                 val old = working
                 working = pending
                 pending = old
                 count.also { count = 0 }
             }
-            check(Core.moveStroke(working, samples))
+            check(Core.moveStroke(working, samples, workingTimes))
             return true
         }
 
@@ -991,7 +1011,7 @@ internal class DesktopSession(
 
         override fun run() = guarded {
             if (valid) {
-                if (drain()) needsPreview = true
+                if (drain(allowTick = true)) needsPreview = true
                 preview()
             }
         }

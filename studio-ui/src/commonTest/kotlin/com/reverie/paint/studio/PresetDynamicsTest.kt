@@ -148,11 +148,30 @@ class PresetDynamicsTest {
     }
 
     @Test
+    fun speedAirbrushAndTimedCurvesRemainIndependentAcrossReloadAndReset() {
+        val native = "$base\n@Airbrush=0\n@AirbrushRate=30\n@SpeedSize=0\nOpacity|1|pressure|1|0,0;1,1;"
+        val original = PresetDynamics.load(native)
+        val timed = original.withOption(original.options.getValue("Opacity").copy(sensorId = "time"))
+        val moving = timed.withOption(original.options.getValue("Size").copy(sensorId = "speed"))
+        val brush = moving.withField(PresetField.Airbrush, "1").withField(PresetField.AirbrushRate, "120")
+            .withField(PresetField.SpeedSize, "0.75")
+        assertEquals(0, original.airbrushIntervalMs)
+        assertEquals(8, brush.airbrushIntervalMs)
+        assertEquals(100, brush.withField(PresetField.AirbrushRate, "10").airbrushIntervalMs)
+        assertEquals(brush, PresetDynamics.load(native, PresetDynamics.restore(brush.encoded)))
+        assertEquals(moving, brush.resetTab(StudioTab.STROKE))
+        assertEquals(original, moving.resetTab(StudioTab.DYNAMICS))
+        assertEquals(brush, brush.withField(PresetField.AirbrushRate, "9"))
+        assertEquals(brush, brush.withField(PresetField.SpeedSize, "NaN"))
+    }
+
+    @Test
     fun untrustedFieldsAndUnsupportedBrushOptionsAreDiscarded() {
         val invalid = listOf(
             "@TextureScale=NaN", "@Pattern=../x.png", "@Pattern=tip.kpp", "@TextureMode=16",
             "@MaskRatio=0", "@TextureMinimum=-0.1", "@MaskMode=normal", "@Eraser=2",
             "@SmudgeNew=true", "@Composite=copy", "@Precision=1.2",
+            "@Airbrush=2", "@AirbrushRate=120.01", "@SpeedSize=Infinity",
         )
         assertEquals("", PresetDynamics.restore(invalid.joinToString("\n", "mask=-1\n")).encoded)
         val preset = PresetDynamics.load(base)
@@ -166,7 +185,7 @@ class PresetDynamicsTest {
         assertEquals("", PresetDynamics.restore("mask=2\nSize|1|pressure|1|0,0;1,1;").encoded)
         val malformed = listOf(
             "Size|1|pressure|NaN|0,0;1,1;",
-            "Flow|0|speed|1|0,0;1,1;",
+            "Flow|0|unknown|1|0,0;1,1;",
             "Rotation|0|pressure|1|0,0;0,1;",
             "Ratio|1|fuzzy|1|1,1;0,0;",
             "Spacing|1|fade|1|NaN,1;1,0;",

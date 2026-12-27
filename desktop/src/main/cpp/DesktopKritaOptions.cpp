@@ -80,6 +80,9 @@ const Scalar stroke[] = {
     {"StrokeIsotropic", "Spacing/Isotropic", 0, Scalar::Flag},
     {"StrokeAxisX", "Scattering/AxisX", 1, Scalar::Flag},
     {"SizeJitter", nullptr},
+    {"SpeedSize", nullptr},
+    {"Airbrush", "PaintOpSettings/isAirbrushing", 0, Scalar::Flag},
+    {"AirbrushRate", "PaintOpSettings/rate", 30, Scalar::Real, 10, 120},
 };
 const Scalar primaryTip[] = {
     {"TipMask", nullptr, 0, Scalar::Integer, 0, 2},
@@ -107,6 +110,7 @@ const Scalar mask[] = {
     {"MaskAxisX", "MaskingBrush/Preset/Scattering/AxisX", 1, Scalar::Flag},
     {"MaskShape", nullptr, 0, Scalar::Integer},
     {"MaskFade", nullptr, 1},
+    {"MaskSoftness", "MaskingBrush/Preset/SoftnessValue"},
 };
 
 bool textured(const QString &id)
@@ -212,15 +216,37 @@ bool setAngleJitter(Settings &s, double value)
     return true;
 }
 
-// A size jitter of J multiplies size by a random factor in [1-J, 1].
-// Keep pressure and other authored sensor curves independent, including shared curves.
-double sizeJitter(const Settings &s)
+// Android's PresetPropertyMap encodes speed as a linear multiplier from 1 to 1 - 0.7 * amount.
+// Do not claim arbitrary authored speed curves when reading the slider or clearing it.
+double speedAmount(const QString &curve)
+{
+    const auto points = curve.split(';', Qt::SkipEmptyParts);
+    if (points.size() != 2) return 0.;
+    constexpr double tolerance = 1e-5;
+    double coords[4];
+    for (int i = 0; i < 2; ++i) {
+        const auto pair = points[i].split(',');
+        if (pair.size() != 2) return 0.;
+        for (int j = 0; j < 2; ++j) {
+            bool ok;
+            const double value = pair[j].toDouble(&ok);
+            if (!ok || !std::isfinite(value)) return 0.;
+            coords[2 * i + j] = value;
+        }
+    }
+    if (std::abs(coords[0]) > tolerance || std::abs(coords[1] - 1) > tolerance ||
+        std::abs(coords[2] - 1) > tolerance || coords[3] < .3 - tolerance) return 0.;
+    return qBound(0., (1. - coords[3]) / .7, 1.);
+}
+
+double sizeModifier(const Settings &s, bool speed)
 {
     KisCurveOptionData size{KoID("Size")};
     if (!size.read(&s) || !size.isChecked || !size.useCurve) return 0.;
     for (const auto *sensor : size.sensors()) {
-        if (!sensor->isActive || sensor->id.id() != "fuzzy") continue;
+        if (!sensor->isActive || sensor->id.id() != (speed ? "speed" : "fuzzy")) continue;
         const auto curve = size.useSameCurve ? size.commonCurve : sensor->curve;
+        if (speed) return speedAmount(curve);
         bool ok;
         const double minimum = curve.section(';', 0, 0).section(',', 1, 1).toDouble(&ok);
         return ok ? qBound(0., 1. - minimum, 1.) : 1.;
@@ -228,15 +254,16 @@ double sizeJitter(const Settings &s)
     return 0.;
 }
 
-bool setSizeJitter(Settings &s, double value)
+// Preserve pressure, speed and jitter independently even if they originally shared a curve.
+bool setSizeModifier(Settings &s, double value, bool speed)
 {
     KisCurveOptionData size{KoID("Size")};
     if (!size.read(&s)) return false;
-    KisSensorData *fuzzy = nullptr;
+    KisSensorData *target = nullptr;
     bool others = false;
     for (auto *sensor : size.sensors()) {
-        if (sensor->id.id() == "fuzzy") {
-            fuzzy = sensor;
+        if (sensor->id.id() == (speed ? "speed" : "fuzzy")) {
+            target = sensor;
         } else if (sensor->isActive) {
             if (size.isChecked && size.useCurve) {
                 others = true;
@@ -244,14 +271,16 @@ bool setSizeJitter(Settings &s, double value)
             } else sensor->isActive = false;
         }
     }
-    if (!fuzzy) return false;
-    if (value > 0.) {
-        if (!size.isChecked) size.strengthValue = 1.;
-        size.isChecked = size.useCurve = fuzzy->isActive = true;
+    if (!target) return false;
+    if (value > (speed ? .001 : 0.)) {
+        if (!size.isChecked || !size.useCurve) size.strengthValue = 1.;
+        size.isChecked = size.useCurve = target->isActive = true;
         size.useSameCurve = false;
-        fuzzy->curve = "0," + QString::number(1. - value) + ";1,1;";
-    } else if (size.isChecked && size.useCurve && fuzzy->isActive) {
-        if (others) fuzzy->isActive = false;
+        target->curve = speed ? "0,1;1," + QString::number(1. - .7 * value) + ";"
+                              : "0," + QString::number(1. - value) + ";1,1;";
+    } else if (size.isChecked && size.useCurve && target->isActive) {
+        if (speed && !speedAmount(size.useSameCurve ? size.commonCurve : target->curve)) return true;
+        if (others) target->isActive = false;
         else size.isChecked = false;
     } else return true;
     size.write(&s);
@@ -290,9 +319,16 @@ bool setColorStrength(Settings &s, const QString &key, double value)
 double readField(const Settings &s, const Scalar &field)
 {
     const QString name(field.name);
+    if (name == "Airbrush") {
+        return s.getBool(field.property, s.getBool("AirbrushOption/isAirbrushing", s.getBool("Airbrush/isChecked")));
+    }
+    if (name == "AirbrushRate") {
+        const double rate = s.getDouble(field.property, s.getDouble("AirbrushOption/rate", field.initial));
+        return std::isfinite(rate) ? qBound(field.min, rate, field.max) : field.initial;
+    }
     if (field.type == Scalar::Flag) return s.getBool(field.property, field.initial != 0);
     if (name == "TipJitter") return angleJitter(s);
-    if (name == "SizeJitter") return sizeJitter(s);
+    if (name == "SizeJitter" || name == "SpeedSize") return sizeModifier(s, name == "SpeedSize");
     if (colorOption(name) && !s.getBool("Pressure" + QString(field.property).chopped(5))) return 0.;
     if (name == "TipScatter" && !s.getBool("PressureScatter")) return 0;
     if (name == "TipSharpness" && !s.getBool("PressureSharpness")) return 0;
@@ -343,7 +379,7 @@ bool writeField(Settings &s, const Scalar &field, const QString &text)
     if (!ok || !std::isfinite(value) || value < field.min || value > field.max) return false;
     if (field.type != Scalar::Real && QString::number(int(value)) != text) return false;
     if (name == "TipJitter") return setAngleJitter(s, value);
-    if (name == "SizeJitter") return setSizeJitter(s, value);
+    if (name == "SizeJitter" || name == "SpeedSize") return setSizeModifier(s, value, name == "SpeedSize");
     if (colorOption(name)) return setColorStrength(s, QString(field.property).chopped(5), value);
     if (field.type == Scalar::Flag) s.setProperty(field.property, value == 1);
     else if (field.property && field.type == Scalar::Integer) s.setProperty(field.property, int(value));
@@ -395,6 +431,10 @@ bool writeField(Settings &s, const Scalar &field, const QString &text)
     if (name == "TipSharpness") {
         s.setProperty("PressureSharpness", value > 0 || s.getBool("SharpnessUseCurve"));
         s.setProperty("Sharpness/alignoutline", value > 0);
+    }
+    if (name == "MaskSoftness") {
+        s.setProperty("MaskingBrush/Preset/PressureSoftness", true);
+        s.setProperty("MaskingBrush/Preset/SoftnessUseCurve", false);
     }
     if (name == "MaskRatio") s.setProperty("MaskingBrush/UseMasterSize", true);
     if (name == "MaskScatter") {

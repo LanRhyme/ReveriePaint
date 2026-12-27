@@ -24,6 +24,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
@@ -52,6 +53,14 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
     }
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) { if (!focused) pad.finish(cancel = true) }
+    LaunchedEffect(pad.clock) {
+        val clock = pad.clock ?: return@LaunchedEffect
+        if (clock.intervalMs == 0) return@LaunchedEffect
+        while (pad.drawing && clock === pad.clock) {
+            delay(clock.intervalMs.toLong())
+            if (clock === pad.clock) pad.tick()
+        }
+    }
     val preview: @Composable (Boolean, Modifier) -> Unit = preview@{ wide, modifier ->
         if (!wide && !visible) {
             PaintingCollapsedScratchpad { visible = true }
@@ -120,6 +129,7 @@ internal class DesktopScratchpad(
 ) {
     private class Batch {
         val points = FloatArray(Core.MAX_BATCH * 3)
+        val times = IntArray(Core.MAX_BATCH)
         var count = 0
         var op = Core.SCRATCH_CLEAR
         var preset: StudioPreset? = null
@@ -129,7 +139,8 @@ internal class DesktopScratchpad(
         var secondary = 0
         var diameter = 1f
 
-        fun add(x: Float, y: Float, pressure: Float) {
+        fun add(x: Float, y: Float, pressure: Float, elapsedMs: Int = 0) {
+            times[count] = elapsedMs
             val at = count++ * 3
             points[at] = x
             points[at + 1] = y
@@ -145,6 +156,8 @@ internal class DesktopScratchpad(
     private var width = 0
     private var height = 0
     private var transfer = ByteArray(0)
+    var clock by mutableStateOf<DesktopStrokeClock?>(null)
+        private set
     var drawing by mutableStateOf(false)
         private set
     var image by mutableStateOf<ImageBitmap?>(null)
@@ -196,6 +209,9 @@ internal class DesktopScratchpad(
             else -> state.tip.nativeBrush()
         }
         start.add(samples.x, samples.y, samples.p)
+        clock = preset?.let {
+            DesktopStrokeClock(point.uptimeMillis, it.dynamics.airbrushIntervalMs, samples.x, samples.y, samples.p)
+        }
         drawing = true
         flush()
         return true
@@ -207,7 +223,17 @@ internal class DesktopScratchpad(
         val accepted = samples.sample(
             pos.x * width / size.width, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
         )
-        if (accepted) append(samples.x, samples.y, samples.p)
+        if (accepted) {
+            clock?.sample(samples.x, samples.y, samples.p, point.uptimeMillis)
+            append(samples.x, samples.y, samples.p)
+        }
+        flush()
+    }
+
+    fun tick() {
+        val active = clock ?: return
+        if (!drawing || busy || !active.tick()) return
+        append(active.x, active.y, active.pressure)
         flush()
     }
 
@@ -217,13 +243,14 @@ internal class DesktopScratchpad(
             if (pending.size >= 12 && tail?.op == Core.SCRATCH_MOVE) tail.count--
             else tail = batch(Core.SCRATCH_MOVE)
         }
-        tail.add(x, y, p)
+        tail.add(x, y, p, clock?.elapsedMs ?: 0)
     }
 
     fun finish(cancel: Boolean) {
         if (!drawing) return
         drawing = false
         if (!cancel) samples.finish(::append)
+        clock = null
         val last = pending.lastOrNull()
         if (!cancel && last?.op == Core.SCRATCH_MOVE) last.op = Core.SCRATCH_END
         else batch(if (cancel) Core.SCRATCH_CANCEL else Core.SCRATCH_END)
@@ -290,7 +317,7 @@ internal class DesktopScratchpad(
         val flags = Core.processScratchpad(
             b.op, width, height, b.points, b.count, b.brush, b.ink, b.diameter,
             preset?.flow ?: 1f, preset?.angle ?: b.tip.angle, preset?.spacing ?: b.tip.spacing,
-            b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer,
+            b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer, b.times,
         )
         check(flags >= 0) { "Brush preview failed" }
         if (flags == 0) return null to false
@@ -308,6 +335,7 @@ internal class DesktopScratchpad(
     fun dispose() {
         if (closed) return
         closed = true
+        clock = null
         drawing = false
         pending.clear()
         if (width == 0 || engine.isShutdown) return

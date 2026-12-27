@@ -297,17 +297,18 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
     return true;
 }
 
-bool DesktopRaster::moveStroke(const float *samples, int count)
+bool DesktopRaster::moveStroke(const float *samples, int count, const int *times)
 {
     if (!painting() || !samples || count <= 0 || count > MaxBatch) return false;
     // Reject invalid batches atomically.
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         if (!validPoint(p[0], p[1], p[2])) return false;
+        if (times && (times[i] < 0 || (i && times[i] < times[i - 1]))) return false;
     }
 #ifdef REVERIE_KRITA
     if (m_preset) {
-        movePreset(samples, count);
+        movePreset(samples, count, times);
         return true;
     }
 #endif
@@ -352,7 +353,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
 // surface, so autosaving and reading the original document remain safe between input batches.
 int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
                            int brush, Pixel ink, float size, float flow, float angle, float spacing,
-                           int shape, float ratio, float hardness, const uint8_t *&pixels)
+                           int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times)
 {
     pixels = nullptr;
     if (action == ScratchOp::Clear) {
@@ -389,12 +390,12 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                        brush == Spray || brush == Pigment) {
                 accepted = pad.beginStroke(x, y, pressure, ink, size, brush);
             }
-            return accepted && (count == 1 || pad.moveStroke(points + 3, count - 1));
+            return accepted && (count == 1 || pad.moveStroke(points + 3, count - 1, times ? times + 1 : nullptr));
         }
         case ScratchOp::Move:
-            return pad.painting() && count > 0 && pad.moveStroke(points, count);
+            return pad.painting() && count > 0 && pad.moveStroke(points, count, times);
         case ScratchOp::End:
-            if (!pad.painting() || (count && !pad.moveStroke(points, count)) || !pad.endStroke()) return false;
+            if (!pad.painting() || (count && !pad.moveStroke(points, count, times)) || !pad.endStroke()) return false;
             while (pad.m_undo.size() > 16) {
                 pad.m_undoBytes -= pad.m_undo.front().bytes;
                 pad.m_undo.pop_front();

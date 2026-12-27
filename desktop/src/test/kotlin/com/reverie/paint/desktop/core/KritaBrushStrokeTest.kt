@@ -31,6 +31,59 @@ class KritaBrushStrokeTest {
         return result
     }
 
+    private fun timedInk(options: String, dt: Int, stationary: Boolean = false): Long {
+        assertTrue(Core.setPresetDynamics("mask=-1\n@PaintingMode=1\n$options"))
+        val flow = if (stationary) .1f else 1f
+        assertTrue(Core.beginPresetStroke(16f, 32f, 1f, -1, 16f, flow, 0f, .1f, false, floatArrayOf()))
+        val points = FloatArray(12) { i ->
+            when (i % 3) {
+                0 -> if (stationary) 16f else 16f + 24f * (1 + i / 3)
+                1 -> 32f
+                else -> 1f
+            }
+        }
+        assertFalse(Core.moveStroke(points, 4, intArrayOf(10, 20)))
+        assertFalse(Core.moveStroke(points, 4, intArrayOf(4, 6, 5, 9)))
+        assertTrue(Core.moveStroke(points, 4, IntArray(4) { (it + 1) * dt }))
+        assertTrue(Core.endStroke())
+        val pixels = IntArray(128 * 64)
+        assertTrue(Core.readLayer(0, pixels))
+        assertTrue(Core.undo())
+        return pixels.sumOf { (it ushr 24).toLong() }
+    }
+
+    @Test fun pointerTimeControlsSizeSpeedAndTimeSensorsAcrossTheSamePath() {
+        if (!Core.hasKritaBrushes()) return
+        val original = prepare()
+        assertTrue("@SpeedSize=0" in original)
+        assertEquals(timedInk("@SpeedSize=0", 1), timedInk("@SpeedSize=0", 60))
+        val speed = "@SpeedSize=1\nSize|1|pressure|1|0,0;1,1;"
+        assertTrue(timedInk(speed, 1) < timedInk(speed, 60))
+        val fade = "Opacity|1|time|1|0,1;1,0.1;"
+        val velocity = "Opacity|1|speed|1|0,1;1,0.1;"
+        assertTrue(timedInk(fade, 1) > timedInk(fade, 60))
+        assertTrue(timedInk(velocity, 1) < timedInk(velocity, 60))
+        assertFalse(Core.setPresetDynamics("mask=-1\n@SpeedSize=1.1"))
+        assertEquals(original, Core.presetDynamics())
+    }
+
+    @Test fun stationaryAirbrushBuildsInkAtTheRequestedRateWithoutChangingTheFactoryPreset() {
+        if (!Core.hasKritaBrushes()) return
+        val original = prepare()
+        assertTrue("@Airbrush=0" in original)
+        val off = timedInk("@Airbrush=0", 50, true)
+        val slow = "@Airbrush=1\n@AirbrushRate=10"
+        val fast = "@Airbrush=1\n@AirbrushRate=120"
+        assertEquals(off, timedInk(slow, 10, true))
+        val ink = timedInk(slow, 50, true)
+        assertTrue(ink > off)
+        assertTrue(timedInk(fast, 50, true) > ink)
+        for (bad in listOf("@Airbrush=2", "@AirbrushRate=0", "@AirbrushRate=121", "@AirbrushRate=NaN")) {
+            assertFalse(Core.setPresetDynamics("mask=-1\n$bad"))
+        }
+        assertEquals(original, Core.presetDynamics())
+    }
+
     @Test fun editedSpacingScatterAndSizeJitterAffectTheStrokeWithoutMutatingTheFactoryTip() {
         if (!Core.hasKritaBrushes()) return
         val original = prepare()

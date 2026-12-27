@@ -539,7 +539,7 @@ object PresetPropertyMap {
         if ("speed" !in KppSensors.sensorIds(s0)) return false
         val pts = CurveValue.points(KppSensors.sensorCurve(s0, "speed") ?: return false)
         return pts.size == 2 && pts[0].first <= CurveValue.TOL && abs(pts[0].second - 1.0) <= CurveValue.TOL &&
-            pts[1].first >= 1.0 - CurveValue.TOL && pts[1].second >= 0.7 - CurveValue.TOL &&
+            pts[1].first >= 1.0 - CurveValue.TOL && pts[1].second >= 0.3 - CurveValue.TOL &&
             pts[1].second <= 1.0 + CurveValue.TOL
     }
 

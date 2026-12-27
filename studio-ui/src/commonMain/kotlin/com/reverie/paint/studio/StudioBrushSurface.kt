@@ -22,9 +22,10 @@ internal fun StudioBrushSurface(
     fun flag(key: PresetField) = BrushValue(config[key] == "1") { change(key, if (it) "1" else "0") }
 
     val slider: BrushValueSlider = { title, binding, min, max, unit ->
+        val raw = unit != "%" && unit != "°" && unit != "px"
         BrushParameter(
             state, title, binding.value.coerceIn(min, max).toFloat(), min.toFloat()..max.toFloat(),
-            if (unit == "x") "×" else unit,
+            if (raw) "" else unit, decimal = raw,
         ) { binding.change(it.toDouble()) }
     }
     when (tab) {
@@ -92,6 +93,9 @@ internal fun StudioBrushSurface(
                 BrushValue(preset.spacing.toDouble()) { editSpacing(it) },
                 flag(PresetField.StrokeIsotropic), number(PresetField.TipScatter),
                 flag(PresetField.StrokeAxisX), number(PresetField.SizeJitter), slider,
+                speedSize = config[PresetField.SpeedSize]?.let { number(PresetField.SpeedSize) },
+                airbrush = config[PresetField.Airbrush]?.let { flag(PresetField.Airbrush) },
+                airbrushRate = config[PresetField.AirbrushRate]?.let { number(PresetField.AirbrushRate) },
             )
         }
         StudioTab.COLOR -> {
@@ -190,7 +194,8 @@ internal fun StudioBrushSurface(
                     }
                     PaintingMaskParameters(
                         asset.isBlank(), number(PresetField.MaskRatio), number(PresetField.MaskSpacing),
-                        number(PresetField.MaskAngle), number(PresetField.MaskScatter), number(PresetField.MaskFade),
+                        number(PresetField.MaskAngle), number(PresetField.MaskScatter),
+                        number(if (asset.isBlank()) PresetField.MaskFade else PresetField.MaskSoftness),
                         flag(PresetField.MaskAxisX), flag(PresetField.MaskFlipX), flag(PresetField.MaskFlipY), slider,
                     )
                     if (open) {

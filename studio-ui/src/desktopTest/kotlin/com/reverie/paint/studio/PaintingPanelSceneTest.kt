@@ -949,6 +949,34 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun strokeControlsAndBitmapMaskUseTheSameDisplayedValuesAsAndroid() {
+        val state = StudioState().apply {
+            val options = PresetDynamics.load(
+                "mask=1\n@StrokeAuto=0\n@SpeedSize=0.75\n@Airbrush=0\n@AirbrushRate=30" +
+                    "\n@MaskTip=Ink.png\n@MaskMode=multiply\n@MaskRatio=1\n@MaskFade=1\n@MaskSoftness=0",
+            )
+            presets.active = StudioPreset("Basic_circle.kpp", 1f, 0f, .1f, options)
+        }
+        Panel(860, 1200) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            panel.text(runBlocking { getString(Res.string.brush_studio_press_speed) })
+            panel.text("75%")
+            panel.click(Res.string.brush_studio_dynamics_airbrush_enable)
+            panel.settleBrushTab()
+            assertEquals(33, state.activePreset?.dynamics?.airbrushIntervalMs)
+            panel.text("30.00")
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.text("1.00")
+            panel.text(runBlocking { getString(Res.string.brush_studio_masking_softness) })
+            panel.text("0%")
+            assertEquals("1", state.activePreset?.dynamics?.get(PresetField.MaskFade))
+        }
+    }
+
     @Test fun workbenchUsesTheSharedSpacingAndColorControlsAndRestoresTheOriginalStep() {
         val state = StudioState().apply {
             kritaAvailable = true

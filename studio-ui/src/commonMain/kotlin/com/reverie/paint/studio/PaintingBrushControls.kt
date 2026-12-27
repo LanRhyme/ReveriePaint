@@ -227,6 +227,19 @@ fun StudioAngleDial(
     }
 }
 
+/** The Android workbench uses two decimals for unitless parameters, including size ratios. */
+fun brushParameterValue(value: Double, unit: String): String = when (unit) {
+    "%" -> "${(value * 100.0).roundToInt()}%"
+    "px", " px" -> "${value.roundToInt()} px"
+    "°" -> "${value.roundToInt()}°"
+    "" -> {
+        val cents = (kotlin.math.abs(value) * 100.0).roundToInt()
+        val sign = if (value < 0 && cents != 0) "-" else ""
+        "$sign${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
+    }
+    else -> "${value.roundToInt()}$unit"
+}
+
 @Composable
 fun PaintingBrushParameter(
     label: String,

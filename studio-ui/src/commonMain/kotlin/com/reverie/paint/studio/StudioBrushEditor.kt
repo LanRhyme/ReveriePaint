@@ -231,20 +231,21 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
 @Composable
 internal fun BrushParameter(
     state: StudioState, title: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    suffix: String, property: Boolean = false, change: (Float) -> Unit,
+    suffix: String, property: Boolean = false, decimal: Boolean = false, change: (Float) -> Unit,
 ) {
     var input by remember { mutableStateOf(false) }
     val scale = if (suffix == "%") 100f else 1f
-    val number = if (suffix == "×") value.toString() else (value * scale).roundToInt().toString()
+    val number = if (decimal) value.toString() else (value * scale).roundToInt().toString()
+    val display = if (decimal) brushParameterValue(value.toDouble(), "") else number + suffix
     PaintingBrushParameter(
-        title, value.toDouble(), range.start.toDouble(), range.endInclusive.toDouble(), number + suffix,
+        title, value.toDouble(), range.start.toDouble(), range.endInclusive.toDouble(), display,
         { input = true }, { change(it.toFloat()) },
         valuePillBg = if (property) RevoTheme.colors.panel else RevoTheme.colors.panelHi,
         labelFontSize = if (property) 12.sp else 13.sp,
     )
     if (input) {
-        val low = if (suffix == "×") range.start else (range.start * scale).roundToInt()
-        val high = (range.endInclusive * scale).roundToInt()
+        val low = if (decimal) range.start else (range.start * scale).roundToInt()
+        val high = if (decimal) range.endInclusive else (range.endInclusive * scale).roundToInt()
         NameDialog(
             state, "$title ($low–$high$suffix)", number, { input = false },
             { text -> text.toFloatOrNull()?.let { it / scale in range } == true },

@@ -68,6 +68,24 @@ class DesktopScratchpadTest {
         assertFalse(Core.info().canUndo)
     }
 
+    @Test fun timedScratchDabsStayIsolatedFromDocumentHistory() {
+        if (!Core.hasKritaBrushes()) return
+        assertTrue(Core.newDocument(40, 30, 0))
+        assertNotNull(Core.loadKritaPreset("Basic_circle.kpp"))
+        val before = Core.info()
+        assertTrue(Core.setPresetDynamics("mask=-1\n@Airbrush=1\n@AirbrushRate=50\n@PaintingMode=1"))
+        fun hold(op: Int, elapsed: Int) = Core.processScratchpad(
+            op, 40, 30, points, 1, Core.SCRATCH_PRESET, -1, 15f,
+            .1f, 0f, .1f, 0, 1f, .7f, pixels, intArrayOf(elapsed),
+        )
+        assertEquals(2, hold(Core.SCRATCH_BEGIN, 0))
+        val first = pixels.copyOf()
+        assertEquals(2, hold(Core.SCRATCH_MOVE, 100))
+        assertFalse(first.contentEquals(pixels))
+        assertEquals(0, run(Core.SCRATCH_CANCEL))
+        assertEquals(before, Core.info())
+    }
+
     @Test fun realKritaPresetStrokesCanBeRepeatedAndClearedWithoutChangingTheActiveBrush() {
         if (!Core.hasKritaBrushes()) return
         assertTrue(Core.newDocument(40, 30, 0))

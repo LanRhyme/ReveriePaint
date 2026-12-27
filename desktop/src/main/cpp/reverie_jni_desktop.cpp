@@ -771,7 +771,7 @@ JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *, jobject, jfloat x, jfloat y, j
 JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint width, jint height,
                                         jfloatArray input, jint count, jint brush, jint ink, jfloat size, jfloat flow,
                                         jfloat angle, jfloat spacing, jint shape, jfloat ratio, jfloat hardness,
-                                        jbyteArray output)
+                                        jbyteArray output, jintArray elapsedMs)
 {
     if (width < 1 || height < 1 || width > DesktopRaster::ScratchSide || height > DesktopRaster::ScratchSide ||
         count < 0 || count > MaxBatch || (count && !validBuffer(env, input, 3 * count))) return -1;
@@ -781,10 +781,16 @@ JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint
     jfloat points[MaxBatch * 3];
     if (count) env->GetFloatArrayRegion(input, 0, count * 3, points);
     if (env->ExceptionCheck()) return -1;
+    jint times[MaxBatch];
+    if (elapsedMs && count) {
+        if (!validBuffer(env, elapsedMs, count)) return -1;
+        env->GetIntArrayRegion(elapsedMs, 0, count, times);
+        if (env->ExceptionCheck()) return -1;
+    }
     try {
         const uint8_t *frame = nullptr;
         const int flags = g_core.scratch(op, width, height, points, count, brush, Pixel(ink), size, flow, angle,
-                                         spacing, shape, ratio, hardness, frame);
+                                         spacing, shape, ratio, hardness, frame, elapsedMs ? times : nullptr);
         if (frame) env->SetByteArrayRegion(output, 0, bytes, reinterpret_cast<const jbyte *>(frame));
         return env->ExceptionCheck() ? -1 : flags;
     } catch (...) {
@@ -792,12 +798,19 @@ JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint
     }
 }
 
-JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, jint count)
+JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, jint count, jintArray elapsedMs)
 {
     if (count <= 0 || count > MaxBatch || !validBuffer(env, input, count * 3)) return JNI_FALSE;
     jfloat samples[MaxBatch * 3];
     env->GetFloatArrayRegion(input, 0, count * 3, samples);
-    return !env->ExceptionCheck() && edit([&] { return g_core.moveStroke(samples, count); });
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    jint times[MaxBatch];
+    if (elapsedMs) {
+        if (!validBuffer(env, elapsedMs, count)) return JNI_FALSE;
+        env->GetIntArrayRegion(elapsedMs, 0, count, times);
+        if (env->ExceptionCheck()) return JNI_FALSE;
+    }
+    return edit([&] { return g_core.moveStroke(samples, count, elapsedMs ? times : nullptr); });
 }
 
 JNIEXPORT jboolean BRIDGE(endStroke)(JNIEnv *, jobject)

@@ -385,7 +385,8 @@ object ReverieCoreBridge {
     ): Boolean
 
     /** The first count triples in the reused buffer are x, y, pressure. */
-    external fun moveStroke(points: FloatArray, count: Int): Boolean
+    /** Optional elapsed milliseconds since pointer down. One entry per x/y/pressure triple. */
+    external fun moveStroke(points: FloatArray, count: Int, elapsedMs: IntArray? = null): Boolean
     external fun endStroke(): Boolean
     external fun cancelStroke()
     external fun fill(x: Int, y: Int, color: Int): Boolean
@@ -444,7 +445,7 @@ object ReverieCoreBridge {
     external fun processScratchpad(
         action: Int, width: Int, height: Int, input: FloatArray, count: Int,
         brush: Int, ink: Int, size: Float, flow: Float, angle: Float, spacing: Float,
-        shape: Int, ratio: Float, hardness: Float, output: ByteArray,
+        shape: Int, ratio: Float, hardness: Float, output: ByteArray, elapsedMs: IntArray? = null,
     ): Int
 
     /**

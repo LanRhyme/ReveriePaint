@@ -21,9 +21,10 @@ internal enum class PresetField(
     TipMask(0f, 2f, true), TipSpikes(2f, 20f, true), TipSoftness(.1f, 1f), TipDensity, TipRandomness,
     TipAntiAlias(integral = true), TipApplication(0f, 3f, true), TipLightness, TipRatio(.05f, 1f),
     StrokeAuto(integral = true), StrokeIsotropic(integral = true), StrokeAxisX(integral = true), SizeJitter,
+    SpeedSize, Airbrush(integral = true), AirbrushRate(10f, 120f),
     TipRotation(0f, 360f), TipJitter, TipScatter, TipSharpness, TipSharpnessSoftness(0f, 100f, true),
     MaskMode, MaskRatio(.1f, 3f), MaskSpacing(.02f, 1.5f), MaskAngle(0f, 360f), MaskScatter,
-    MaskTip, MaskShape(integral = true), MaskFade, MaskAxisX(integral = true),
+    MaskTip, MaskShape(integral = true), MaskFade, MaskSoftness, MaskAxisX(integral = true),
     MaskFlipX(integral = true), MaskFlipY(integral = true);
 
     val tab: StudioTab
@@ -38,9 +39,10 @@ internal enum class PresetField(
             Tip, TipShape, TipFade, TipFlipX, TipFlipY, TipMask, TipSpikes, TipSoftness, TipDensity, TipRandomness,
             TipAntiAlias, TipApplication, TipLightness, TipRatio, TipRotation, TipJitter,
             TipSharpness, TipSharpnessSoftness -> StudioTab.TIP
-            StrokeAuto, StrokeIsotropic, StrokeAxisX, TipScatter, SizeJitter -> StudioTab.STROKE
+            StrokeAuto, StrokeIsotropic, StrokeAxisX, TipScatter, SizeJitter,
+            SpeedSize, Airbrush, AirbrushRate -> StudioTab.STROKE
             MaskMode, MaskRatio, MaskSpacing, MaskAngle, MaskScatter,
-            MaskTip, MaskShape, MaskFade, MaskAxisX, MaskFlipX, MaskFlipY -> StudioTab.MASKING
+            MaskTip, MaskShape, MaskFade, MaskSoftness, MaskAxisX, MaskFlipX, MaskFlipY -> StudioTab.MASKING
         }
 
     fun accepts(value: String): Boolean = when (this) {

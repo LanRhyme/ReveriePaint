@@ -3,6 +3,8 @@
 #include "DesktopKritaDynamics.h"
 #include "DesktopKritaOptions.h"
 #include "ReverieBrushResourcePool.h"
+#include "AirbrushTickGate.h"
+#include "StrokePaintInfo.h"
 #include <KisFakeRunnableStrokeJobsExecutor.h>
 #include <KisMaskingBrushRenderer.h>
 #include <KisRunnableStrokeJobData.h>
@@ -161,7 +163,9 @@ bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const Pr
     const Pixel ink = (Pixel(std::lround(opacity * 255.f)) << 24) | 0xffffff;
     const int count = myPaint ? 180 : 48;
     float points[180 * 3];
+    int times[180];
     for (int i = 0; i < count; ++i) {
+        times[i] = i * 8;
         const float t = float(i) / (count - 1);
         const float peak = myPaint ? .98f : .95f, end = myPaint ? .90f : .85f;
         points[i * 3] = w * (.08f + .84f * t);
@@ -173,7 +177,7 @@ bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const Pr
     auto draw = [&](float flow) {
         if (!strip.beginPresetStroke(points[0], points[1], points[2], ink, size, flow, config[3],
                                      config[4], eraser, nullptr, 0) ||
-            !strip.moveStroke(points + 3, count - 1) || !strip.endStroke()) return false;
+            !strip.moveStroke(points + 3, count - 1, times + 1) || !strip.endStroke()) return false;
         strip.renderFrame();
         return true;
     };
@@ -201,9 +205,47 @@ struct DesktopRaster::PresetStroke {
         KisDistanceInformation distance;
         KisPaintInformation last;
         std::unique_ptr<Branch> mask;
-        explicit Branch(Point p) : distance(QPointF(p.x, p.y), 0), last(QPointF(p.x, p.y), p.pressure) {}
+        reverie::StrokeSpeedSmoother speed;
+        reverie::AirbrushTickGate gate;
+        explicit Branch(Point p) : distance(QPointF(p.x, p.y), 0), last(QPointF(p.x, p.y), p.pressure)
+        {
+            speed.reset(last.pos(), 0., true);
+            last.setRandomSource(new KisRandomSource());
+            last.setPerStrokeRandomSource(new KisPerStrokeRandomSource());
+        }
         ~Branch() { painter.end(); }
+
+        void paint(KisPaintInformation next, bool dab)
+        {
+            if (dab) painter.paintAt(next, &distance);
+            else painter.paintLine(last, next, &distance);
+            last = next;
+        }
+
+        void advance(const QPointF &pos, double pressure, double timeMs, bool airbrush)
+        {
+            // Keep the engine timeline monotonic and bound the number of catch-up dabs after a stall.
+            const auto ms = std::clamp(timeMs, last.currentTime(), last.currentTime() + 100.);
+            const bool stationary = pos == last.pos();
+            if (airbrush && stationary) {
+                double start;
+                if (!gate.poll(ms, start)) return;
+            } else if (!stationary) {
+                gate.onMotion(ms);
+            }
+            const double velocity = stationary ? 0. : speed.next(pos, ms / 1000.);
+            if (stationary) speed.advanceLastTime(ms / 1000.);
+            const reverie::StrokePaintSample sample{pos, pressure, 0., 0., 0., ms / 1000.};
+            // Masked airbrush ticks stamp both tips, matching ReverieCore::strokeAirbrushTick.
+            const bool dab = airbrush && stationary && mask;
+            paint(reverie::makePaintInfo(sample, velocity, last.randomSource(), last.perStrokeRandomSource()), dab);
+            if (mask) {
+                mask->paint(reverie::makePaintInfo(sample, velocity, mask->last.randomSource(),
+                                                  mask->last.perStrokeRandomSource()), dab);
+            }
+        }
     };
+    bool airbrush = false;
     KisFakeRunnableStrokeJobsExecutor executor;
     KisPaintDeviceSP temporary;
     std::unique_ptr<KisMaskingBrushRenderer> renderer;
@@ -273,6 +315,13 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     s->setPaintOpSize(size);
     s->setPaintOpOpacity(double(color >> 24) / 255.);
     s->setPaintOpFlow(flow);
+    const bool airbrush = s->getBool(AIRBRUSH_ENABLED,
+        s->getBool("AirbrushOption/isAirbrushing", s->getBool("Airbrush/isChecked")));
+    if (airbrush) {
+        const double rate = s->getDouble(AIRBRUSH_RATE, s->getDouble("AirbrushOption/rate", 30.));
+        s->setProperty(AIRBRUSH_ENABLED, true);
+        s->setProperty(AIRBRUSH_RATE, std::isfinite(rate) ? qBound(10., rate, 120.) : 30.);
+    }
     // The tool is a temporary override. A brush can independently erase with its own tip and dynamics.
     if (erase) s->setEraserMode(true);
     // Eraser presets can request COMPOSITE_ERASE even with the regular brush tool.
@@ -415,6 +464,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         stroke->branches.push_back(std::move(branch));
     }
     m_preview = std::move(preview);
+    stroke->airbrush = airbrush;
     m_preset = std::move(stroke);
     m_brush = PresetBrush;
     m_copyCount = used;
@@ -423,7 +473,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     return true;
 }
 
-void DesktopRaster::movePreset(const float *samples, int count)
+void DesktopRaster::movePreset(const float *samples, int count, const int *times)
 {
     m_preview->device(); // release any read cursor used by the last preview
     const auto bounds = editBounds();
@@ -439,14 +489,7 @@ void DesktopRaster::movePreset(const float *samples, int count)
             const auto margin = 2 * m_radius + 2;
             const QPointF pos(std::clamp(p.x, -margin, m_current.width + margin),
                               std::clamp(p.y, -margin, m_current.height + margin));
-            KisPaintInformation next(pos, p.pressure);
-            b.painter.paintLine(b.last, next, &b.distance);
-            b.last = next;
-            if (b.mask) {
-                KisPaintInformation maskNext(pos, p.pressure);
-                b.mask->painter.paintLine(b.mask->last, maskNext, &b.mask->distance);
-                b.mask->last = maskNext;
-            }
+            b.advance(pos, p.pressure, times ? times[j] : b.last.currentTime() + 8., m_preset->airbrush);
         }
         m_preset->flush(b.painter);
         auto regions = b.painter.takeDirtyRegion();
