@@ -14,6 +14,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -84,6 +85,7 @@ fun StudioCanvas(
     val pixelGrid = remember { StudioPixelGrid() }
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
     val hand = state.handHeld || state.tool == StudioTool.Hand
+    val measureText = if (state.tool == StudioTool.Measure) rememberTextMeasurer(cacheSize = 2) else null
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
     val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
     val selectionMask = if (enclosure == null) rememberSelectionMask(state) else null
@@ -168,6 +170,13 @@ fun StudioCanvas(
                 drawLassoBoundary(outline, scale, enclosurePhase?.value ?: 0f, multiPart = false)
             }
             state.lasso.draw(this, draftPath, state, selectionMask, accent)
+        }
+        if (measureText != null && state.measure.start.isSpecified) {
+            val measure = state.measure
+            val a = viewport.docToScreen(measure.start)
+            val b = viewport.docToScreen(measure.end)
+            drawMeasureSegment(a, b, measure.width, 1f)
+            drawMeasureBadge(measure, b, measureText)
         }
         val sampler = state.sampling
         val picked = sampler.picked

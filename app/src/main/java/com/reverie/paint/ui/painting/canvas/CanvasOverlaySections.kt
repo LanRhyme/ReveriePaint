@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.canvas
 
+import com.reverie.paint.studio.drawMeasureSegment
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.State
@@ -141,18 +142,7 @@ internal fun DrawScope.drawMeasureOverlay(
     val p1 = Offset(start.x * scX - bmpW / 2f, start.y * scY - bmpH / 2f)
     val p2 = Offset(end.x * scX - bmpW / 2f, end.y * scY - bmpH / 2f)
 
-    // 恒定屏幕物理像素: 除以当前缩放比例 scale，消除随画布放大变粗/过大问题
-    val userStrokePx = vm.measureStrokeWidth.dp.toPx()
-    val strokeW = userStrokePx / currentScale
-    val circleR = maxOf(userStrokePx * 1.6f, 4.5.dp.toPx()) / currentScale
-    val innerCircleR = maxOf(1f / currentScale, circleR * 0.45f)
-
-    // 底部颜色反相渲染 (BlendMode.Difference + 白色 = 底部像素绝对反相)
-    drawLine(Color.White, start = p1, end = p2, strokeWidth = strokeW, blendMode = BlendMode.Difference)
-    drawCircle(Color.White, radius = circleR, center = p1, blendMode = BlendMode.Difference)
-    drawCircle(Color.White, radius = circleR, center = p2, blendMode = BlendMode.Difference)
-    drawCircle(Color.White, radius = innerCircleR, center = p1, blendMode = BlendMode.Difference)
-    drawCircle(Color.White, radius = innerCircleR, center = p2, blendMode = BlendMode.Difference)
+    drawMeasureSegment(p1, p2, vm.measureStrokeWidth, currentScale)
 
     val dist = hypot(end.x - start.x, end.y - start.y)
     val ang = Math.toDegrees(atan2((end.y - start.y).toDouble(), (end.x - start.x).toDouble())).toFloat()

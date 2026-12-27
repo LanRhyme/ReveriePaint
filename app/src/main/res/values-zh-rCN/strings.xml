@@ -636,9 +636,6 @@
     <string name="tool_picker">拾色</string>
     <string name="tool_text">文本</string>
     <string name="tool_liquify">液化</string>
-    <string name="tool_measure">测量</string>
-    <string name="measure_clear">清除</string>
-    <string name="measure_stroke_width">粗细</string>
     <string name="tool_mixing_palette">调色板</string>
     <string name="mixing_palette_normal">普通混色</string>
     <string name="mixing_palette_area">上色、混合或拾取颜色</string>

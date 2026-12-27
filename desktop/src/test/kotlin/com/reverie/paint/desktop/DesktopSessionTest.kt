@@ -187,6 +187,41 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun measuringDoesNotPaintAndCannotLeakIntoTheNextDocument() {
+        val before = state.document
+        event {
+            state.tool = StudioTool.Measure
+            state.viewport.resize(800, 540, 1050, 580)
+            session.down(200f, 180f, 1f, state.tool)
+            assertTrue(session.drawing)
+            session.move(500f, 580f, 1f)
+            session.up()
+            assertFalse(session.drawing)
+            assertEquals(Offset(200f, 180f), state.measure.start)
+            assertEquals(Offset(500f, 580f), state.measure.end)
+            session.down(202f, 181f, 1f, state.tool)
+            session.move(350f, 300f, 1f)
+            session.cancel()
+            assertEquals(Offset(200f, 180f), state.measure.start)
+        }
+        waitForIo()
+        assertSame(before, state.document)
+        assertNull(session.error)
+        assertEquals(0, pixel(200, 180))
+        event {
+            preferences.save(state)
+            val restored = StudioState()
+            preferences.restore(restored)
+            assertEquals(StudioTool.Measure, restored.tool)
+            assertEquals(Offset.Unspecified, restored.measure.start)
+            session.create(1050, 580, transparent = true)
+        }
+        waitForIo()
+        assertEquals(Offset.Unspecified, state.measure.start)
+        assertEquals(Offset.Unspecified, state.measure.end)
+    }
+
+    @Test
     fun enclosureCapturesInkAndOptionsAndNeverReplacesTheSelection() {
         event { session.create(64, 64, transparent = true) }
         waitForIo()

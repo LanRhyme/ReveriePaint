@@ -37,7 +37,7 @@ private val StudioTool.group get() = when (this) {
     StudioTool.RegularPolygon, StudioTool.Star -> ToolGroup.SHAPES
     StudioTool.Select, StudioTool.SelectEllipse, StudioTool.SelectPolygon, StudioTool.Lasso,
     StudioTool.MagicWand, StudioTool.SelectSimilar, StudioTool.Move -> ToolGroup.SELECTION
-    StudioTool.Hand -> ToolGroup.VIEW
+    StudioTool.Hand, StudioTool.Measure -> ToolGroup.VIEW
     StudioTool.Picker, StudioTool.Liquify -> ToolGroup.OTHER
 }
 

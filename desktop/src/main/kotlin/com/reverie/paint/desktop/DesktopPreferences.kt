@@ -249,6 +249,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         values.restoreAppearance(state.appearance)
         fun unit(key: String, default: Double) = read(key)?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: default
         val distance = read("smoothing_distance")?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 } ?: 30.0
+        state.measure.width = read("measure_stroke_w")?.toFloatOrNull()?.takeIf { it in 1f..8f } ?: 2.5f
         val mode = read("liquify_mode")?.toIntOrNull()
         val warpSize = read("liquify_size")?.toFloatOrNull()
         state.liquify = LiquifyOptions(
@@ -501,6 +502,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("krita_spacing", spacing.toString())
                 setProperty("krita_angle", angle.toString())
             }
+            setProperty("measure_stroke_w", state.measure.width.toString())
             with(state.liquify) {
                 setProperty("liquify_mode", mode.id.toString())
                 setProperty("liquify_size", size.toString())

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.canvas
 
+import com.reverie.paint.studio.measureHandle
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -726,31 +727,11 @@ internal fun CanvasTouchView.handleToolDown(
         Tool.MEASURE -> {
             val s = measureStart?.value
             val e = measureEnd?.value
-            val currentScale = (canvasZoom * canvasFitScale).coerceAtLeast(0.001f)
-            val hitThresholdDoc = (28f * density) / currentScale
-            if (s != null && e != null) {
-                val dStart = hypot(docPos.x - s.x, docPos.y - s.y)
-                val dEnd = hypot(docPos.x - e.x, docPos.y - e.y)
-                when {
-                    dStart <= hitThresholdDoc && dStart <= dEnd -> {
-                        activeMeasureHandle = 0
-                        measureStart?.value = docPos
-                    }
-                    dEnd <= hitThresholdDoc -> {
-                        activeMeasureHandle = 1
-                        measureEnd?.value = docPos
-                    }
-                    else -> {
-                        activeMeasureHandle = -1
-                        measureStart?.value = docPos
-                        measureEnd?.value = docPos
-                    }
-                }
-            } else {
-                activeMeasureHandle = -1
-                measureStart?.value = docPos
-                measureEnd?.value = docPos
-            }
+            activeMeasureHandle = if (s != null && e != null) {
+                measureHandle(s, e, docPos, density, canvasZoom * canvasFitScale)
+            } else -1
+            if (activeMeasureHandle != 1) measureStart?.value = docPos
+            if (activeMeasureHandle != 0) measureEnd?.value = docPos
         }
         Tool.TRANSFORM -> {
             val state = tfState

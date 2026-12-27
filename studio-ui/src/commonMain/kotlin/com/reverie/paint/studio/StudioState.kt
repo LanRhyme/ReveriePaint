@@ -44,6 +44,7 @@ enum class StudioTool(
     Move("tool_move", Res.string.tool_move),
     Liquify("tool_liquify", Res.string.tool_liquify),
     Hand("tool_pan", Res.string.tool_hand),
+    Measure("tool_measure", Res.string.tool_measure),
     ;
 
     override val defaults = if (keys.isEmpty()) desktopToolKeys(bindingId) else keys.toList()
@@ -414,6 +415,7 @@ class StudioState {
     }
 
     val lasso = LassoDraft()
+    val measure = StudioMeasure()
     val savedSelections = StudioSavedSelections()
     var selectionMode by mutableIntStateOf(0)
     var selectionPropsOpen by mutableStateOf(false)
@@ -531,6 +533,11 @@ class StudioViewport {
             width, height, view.panX, view.panY, view.zoom, fit, view.rotation,
             docWidth, docHeight, docWidth, docHeight, flipX = mirrored, flipY = flippedY,
         )
+    }
+
+    internal fun docToScreen(point: Offset): Offset {
+        transform.docToScreen(point.x, point.y, scratch)
+        return Offset(scratch[0], scratch[1])
     }
 
     fun screenToDoc(x: Float, y: Float, out: FloatArray) = transform.screenToDoc(x, y, out)

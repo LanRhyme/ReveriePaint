@@ -93,6 +93,7 @@ fun StudioWorkspace(
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)
                     state.tool == StudioTool.EncloseFill -> StudioEncloseFillPanel(state)
                     state.tool == StudioTool.Picker -> StudioPickerPanel(state)
+                    state.tool == StudioTool.Measure -> StudioMeasurePanel(state)
                     state.tool.shapeType != null -> StudioShapePanel(state)
                     !status -> CanvasOptions(state, onFrameDisplay)
                 }

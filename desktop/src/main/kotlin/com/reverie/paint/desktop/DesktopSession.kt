@@ -115,7 +115,7 @@ internal class DesktopSession(
         private set
 
     val drawing get() = stroke != null || selection != null || colorSelection != null ||
-        fill != null || enclosure != null || picker != null
+        fill != null || enclosure != null || picker != null || state.measure.dragging
 
     // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
     // can skip disposal altogether. In both cases drain the same engine queue
@@ -250,6 +250,7 @@ internal class DesktopSession(
             state.savedSelections.publish(emptyList(), reset = true)
             state.sampling.syncReference(null, reset = true)
             state.lasso.clear()
+            state.measure.clear()
             state.finishSelectionMove()
             state.editingText = false
             recovered = false
@@ -410,6 +411,7 @@ internal class DesktopSession(
                 history.reset()
                 state.clearOverlayPanels()
                 state.lasso.clear()
+                state.measure.clear()
                 state.viewport.reset()
                 state.flipbook.display = view
             }
@@ -887,6 +889,10 @@ internal class DesktopSession(
         // An offset picker can start just outside the page and cross the edge during a drag.
         if (tool != StudioTool.Picker && (x < 0 || y < 0 || x >= doc.width || y >= doc.height)) return
         state.history.dismiss()
+        if (tool == StudioTool.Measure) {
+            state.measure.begin(x, y, density, state.viewport.scale)
+            return
+        }
         if (tool == StudioTool.Picker) {
             val origin = state.tool
             val target = state.sampling.afterPick(origin != StudioTool.Picker, origin)
@@ -1049,6 +1055,7 @@ internal class DesktopSession(
 
     override fun move(x: Float, y: Float, pressure: Float, time: Long) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
+        if (state.measure.dragging) return state.measure.move(x, y)
         picker?.move(x, y)
         fill?.update(state.sampling.fill.tolerance)
         colorSelection?.update(state.selectionOptions.tolerance)
@@ -1069,6 +1076,7 @@ internal class DesktopSession(
     }
 
     private fun finish(cancel: Boolean) {
+        if (state.measure.dragging) return state.measure.finish(cancel)
         picker?.let { gesture ->
             picker = null
             state.sampling.picked = null

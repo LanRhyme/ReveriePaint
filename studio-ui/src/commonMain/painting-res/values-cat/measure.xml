@@ -1,0 +1,5 @@
+<resources>
+    <string name="tool_measure">测量</string>
+    <string name="measure_clear">扫干净</string>
+    <string name="measure_stroke_width">粗细</string>
+</resources>

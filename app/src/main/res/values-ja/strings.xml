@@ -431,9 +431,6 @@
     <string name="tool_picker">スポイト</string>
     <string name="tool_text">テキスト</string>
     <string name="tool_liquify">ゆがみ</string>
-    <string name="tool_measure">ものさし</string>
-    <string name="measure_clear">クリア</string>
-    <string name="measure_stroke_width">幅</string>
     <string name="tool_mixing_palette">混色パレット</string>
     <string name="mixing_palette_normal">通常の混色</string>
     <string name="mixing_palette_area">色を塗る、混ぜる、拾う</string>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="tool_measure">Measure</string>
+    <string name="measure_clear">Clear</string>
+    <string name="measure_stroke_width">Width</string>
+</resources>
