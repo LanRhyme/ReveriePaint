@@ -13,10 +13,14 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.BrushCompositeIds
-import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.studio.BRUSH_BLEND_IDS
+import com.reverie.paint.studio.BrushBlendModePickerDialog
+import com.reverie.paint.studio.BrushBlendModeSelectorRow
 import com.reverie.paint.studio.BrushSectionCard
 import com.reverie.paint.studio.PaintingBrushBasicParameters
 import com.reverie.paint.studio.PaintingBrushProperties
+import com.reverie.paint.ui.painting.TextInputGuard
+import com.reverie.paint.ui.theme.Morandi
 
 @Composable
 fun BrushPropertyPage(
@@ -152,7 +156,7 @@ fun BrushPropertyPage(
             currentId = vm.brushCompositeOp,
             onSelect = { vm.updateBrushCompositeOp(it) },
             onDismiss = { showBlendPicker = false },
-            vm = vm,
+            inputGuard = { TextInputGuard(vm) },
         )
     }
 }

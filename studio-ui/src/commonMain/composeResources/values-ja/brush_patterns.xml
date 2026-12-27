@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_tip_filter_all">すべて</string>
+    <string name="brush_studio_tip_filter_builtin">内蔵</string>
+    <string name="brush_studio_tip_filter_custom">カスタム</string>
+    <string name="brush_studio_pattern_title">テクスチャパターン</string>
+    <string name="brush_studio_pattern_import">パターンをインポート</string>
+</resources>

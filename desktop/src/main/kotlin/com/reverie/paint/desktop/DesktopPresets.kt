@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.StudioPreset
@@ -27,7 +28,7 @@ internal fun loadDesktopPreset(filename: String, saved: StudioPreset? = null): L
     val defaults = StudioPresetSettings(preset, settings[0].coerceIn(1f, 512f), settings[1].coerceIn(.01f, 1f))
     val restored = previous?.copy(
         spacing = if (spacing > 0f && previous.spacing > 0f) previous.spacing else spacing,
-        dynamics = PresetDynamics.load(native, previous.dynamics),
+        dynamics = PresetDynamics.load(native, previous.dynamics, DesktopNativeLibrary.patterns),
     )
     return LoadedPreset(restored ?: preset, defaults)
 }

@@ -4,9 +4,14 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.StudioSegmentedRow
 import com.reverie.paint.studio.StudioSwitchItem
 import com.reverie.paint.studio.PaintingBrushDynamics
+import com.reverie.paint.studio.BRUSH_BLEND_IDS
 import com.reverie.paint.studio.PaintingBrushBasics
+import com.reverie.paint.studio.PaintingBrushBlendSettings
+import com.reverie.paint.studio.PaintingBrushStrokeAssistance
+import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.studio.PaintingBrushGeometry
 import com.reverie.paint.studio.StudioGroupCard
 import com.reverie.paint.studio.StudioInnerDivider
@@ -57,7 +62,6 @@ internal fun GeneralTabContent(
     textSub: Color,
 ) {
     val colors = RevoTheme.colors
-    var showBlendPicker by remember { mutableStateOf(false) }
 
     // 1. 核心笔刷参数 (Size / Opacity / Flow)
     PaintingBrushBasics(
@@ -72,40 +76,18 @@ internal fun GeneralTabContent(
     }
 
     // 2. 混合模式、独立橡皮与绘制模式 (Wash / Build-up)
-    StudioGroupCard(stringResource(R.string.brush_studio_blend_and_mode)) {
-        val canonicalOp = BrushCompositeIds.canonical(vm.brushCompositeOp)
-        val hasSharedEntry = remember(canonicalOp) {
-            BRUSH_BLEND_IDS.any { it.first == canonicalOp }
-        }
-        BrushBlendModeSelectorRow(
-            label = stringResource(R.string.brush_studio_composite_op),
-            currentId = if (hasSharedEntry) canonicalOp else vm.brushCompositeOp,
-            eraserModeActive = vm.brushEraserMode || vm.currentToolId == "eraser",
-            onClick = { showBlendPicker = true },
-            textMain = textMain,
-            textSub = textSub,
-            pillBg = colors.panelHi,
-            labelFontSize = 13.sp,
-        )
-
-        StudioInnerDivider()
-
-        StudioSwitchItem(
-            label = stringResource(R.string.brush_studio_eraser_mode),
-            checked = vm.brushEraserMode,
-            textMain = textMain,
-            subtitle = stringResource(
-                if (vm.currentToolId == "eraser") {
-                    R.string.brush_studio_eraser_tool_active_hint
-                } else {
-                    R.string.brush_studio_eraser_mode_desc
-                },
-            ),
-            onCheckedChange = { vm.updateBrushEraserMode(it) },
-        )
-
-        StudioInnerDivider()
-
+    val canonicalOp = BrushCompositeIds.canonical(vm.brushCompositeOp)
+    val hasSharedEntry = remember(canonicalOp) { BRUSH_BLEND_IDS.any { it.first == canonicalOp } }
+    PaintingBrushBlendSettings(
+        composite = if (hasSharedEntry) canonicalOp else vm.brushCompositeOp,
+        eraser = vm.brushEraserMode,
+        eraserTool = vm.currentToolId == "eraser",
+        changeComposite = { vm.updateBrushCompositeOp(it) },
+        changeEraser = { vm.updateBrushEraserMode(it) },
+        textMain = textMain,
+        textSub = textSub,
+        inputGuard = { TextInputGuard(vm) },
+    ) {
         val paintingModeGate = studioGateReason(vm, ControlId.PAINTING_MODE)
         StudioGated(paintingModeGate, textSub) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -138,37 +120,17 @@ internal fun GeneralTabContent(
     }
 
     // 3. 笔触辅助 (防抖平滑 / 收尖)
-    StudioGroupCard(stringResource(R.string.brush_studio_stroke_assist)) {
-        val id = vm.inputBrushId
-        if (id != null) BrushSmoothingSettings(vm, id)
-        if (id == null || vm.brushInputProfiles[id]?.smoothing == null) {
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_dynamics_streamline),
-                value = vm.brushStreamline,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushStreamline(it) }
-        }
+    val id = vm.inputBrushId
+    val useGlobal = id == null || vm.brushInputProfiles[id]?.smoothing == null
+    PaintingBrushStrokeAssistance(
+        streamline = if (useGlobal) vm.brushStreamline else null,
+        taper = vm.brushTaper,
+        changeStreamline = { vm.updateBrushStreamline(it) },
+        changeTaper = { vm.updateBrushTaper(it) },
+        smoothing = { if (id != null) BrushSmoothingSettings(vm, id) },
+    ) { name, value, change ->
         StudioSliderItem(
-            label = stringResource(R.string.brush_studio_dynamics_taper),
-            value = vm.brushTaper,
-            min = 0.0,
-            max = 1.0,
-            isPercent = true,
-            textMain = textMain,
-            textSub = textSub,
-        ) { vm.updateBrushTaper(it) }
-    }
-
-    if (showBlendPicker) {
-        BrushBlendModePickerDialog(
-            currentId = vm.brushCompositeOp,
-            onSelect = { vm.updateBrushCompositeOp(it) },
-            onDismiss = { showBlendPicker = false },
-            vm = vm,
+            name, value, 0.0, 1.0, isPercent = true, textMain = textMain, textSub = textSub, onChange = change,
         )
     }
 }

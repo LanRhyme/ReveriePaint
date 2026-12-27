@@ -260,7 +260,7 @@ class StudioState {
     var autoTip by mutableStateOf(KritaTip())
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())
-    var smoothing by mutableStateOf(BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5))
+    var smoothing by mutableStateOf(BrushSmoothing())
     val pressureCurve = com.reverie.paint.studio.home.PressureCurveSettings()
     var pressureSmoothing by mutableFloatStateOf(0f)
     var speedPressure by mutableStateOf(false)

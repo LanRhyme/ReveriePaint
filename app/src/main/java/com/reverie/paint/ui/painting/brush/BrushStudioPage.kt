@@ -368,8 +368,6 @@ fun BrushStudioPage(
                             vm = vm,
                             allPatterns = allPatternItems,
                             onOpenPatternPicker = { showPatternPickerModal = true },
-                            textMain = textMain,
-                            textSub = textSub,
                         )
                         StudioTab.MASKING -> MaskingTabContent(
                             vm = vm,
@@ -457,8 +455,6 @@ fun BrushStudioPage(
                     importPatternLauncher.launch(arrayOf("*/*"))
                 },
                 onDismiss = { showPatternPickerModal = false },
-                cardBg = cardBg,
-                borderCol = borderCol,
                 textMain = textMain,
                 textSub = textSub,
             )

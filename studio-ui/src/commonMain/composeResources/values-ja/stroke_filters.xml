@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="settings_stroke_stabilizer">スタビライザー</string>
+    <string name="settings_stroke_smoothing_advanced">詳細</string>
+    <string name="settings_smoothing_mode_off">オフ</string>
+    <string name="settings_smoothing_mode_basic">基本</string>
+    <string name="settings_smoothing_mode_weighted">加重平均 (Krita)</string>
+    <string name="settings_smoothing_mode_dynamic">ダイナミックブラシ (Krita)</string>
+    <string name="settings_smoothing_mode_stabilizer">手ブレ補正 (Krita)</string>
+    <string name="settings_smoothing_mode_pixel">ピクセルパーフェクト</string>
+    <string name="settings_smoothing_strength">補正の強さ</string>
+    <string name="settings_smoothing_mass">質量</string>
+    <string name="settings_smoothing_drag">抵抗</string>
+    <string name="settings_smoothing_dynamic_hint">質量を大きくすると線に慣性がつきます。抵抗を上げると曲がるときの行き過ぎを抑えられます</string>
+    <string name="settings_smoothing_samples">サンプル点数</string>
+    <string name="settings_smoothing_delay">遅延半径</string>
+    <string name="settings_smoothing_finish">ペンを離したときに曲線を補完</string>
+    <string name="settings_smoothing_sensors">筆圧、傾き、ペンの回転を滑らかにする</string>
+    <string name="settings_smoothing_delay_hint">ペン先が遅延半径の外に出ると線が追従します。0 にするとすぐに反応します</string>
+    <string name="settings_smoothing_pixel_hint">線をピクセルの中心に合わせ、角の余分なピクセルを減らします。1 px のドットブラシにおすすめです</string>
+    <string name="settings_smoothing_speed">最小距離に達する速度</string>
+    <string name="settings_smoothing_speed_hint">速く描くときは最小距離、ゆっくり描くときは最大距離を使います</string>
+    <string name="settings_smoothing_speed_value">%1$s ピクセル/ミリ秒</string>
+    <string name="settings_smoothing_distance">距離</string>
+    <string name="settings_smoothing_distance_min">最小距離</string>
+    <string name="settings_smoothing_distance_max">最大距離</string>
+    <string name="settings_smoothing_lock_distance">最小・最大距離を同期</string>
+    <string name="settings_smoothing_scalable">ズーム連動</string>
+    <string name="settings_smoothing_scalable_desc">平滑化距離をキャンバスのズーム倍率に合わせてピクセル換算します</string>
+    <string name="settings_smoothing_pressure">筆圧の変化を滑らかにする</string>
+    <string name="settings_smoothing_pressure_desc">筆圧にガウス平滑化フィルタを適用します</string>
+    <string name="settings_smoothing_tail_aggressiveness">筆尾の感度</string>
+    <string name="settings_smoothing_tail_aggressiveness_desc">ペン先が画面から離れた際の収束を早め、ストローク終端の遅延を解消します</string>
+</resources>

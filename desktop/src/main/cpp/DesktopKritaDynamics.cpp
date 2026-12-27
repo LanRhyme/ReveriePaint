@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopKritaDynamics.h"
+#include "DesktopKritaOptions.h"
 
 #include <KisCurveOptionData.h>
 #include <kis_paintop_preset.h>
@@ -11,7 +12,8 @@ namespace reverie::desktop {
 namespace {
 const QStringList options = {
     "Size", "Opacity", "Flow", "Rotation", "Spacing", "Scatter", "Ratio",
-    "Softness", "Sharpness", "Darken", "h", "s", "v"
+    "Softness", "Sharpness", "Darken", "h", "s", "v",
+    "SmudgeRate", "ColorRate", "SmudgeRadius", "PaintThickness"
 };
 const QStringList sensors = {"pressure", "drawingangle", "fade", "distance", "fuzzy", "fuzzystroke"};
 
@@ -107,6 +109,7 @@ std::u16string readPresetDynamics(const KisPaintOpPresetSP &preset)
 {
     auto settings = preset->settings();
     QString result = !supportsMask(*settings) ? "mask=-1" : settings->hasMaskingSettings() ? "mask=1" : "mask=0";
+    appendBrushOptions(result, preset);
     for (const auto &key : options) {
         if (!supports(*settings, key)) continue;
         auto data = option(key);
@@ -128,7 +131,7 @@ KisPaintOpPresetSP withPresetDynamics(const KisPaintOpPresetSP &source, const st
     if (config.empty() || config == u"mask=-1") return source;
     if (config.size() > 32768) return {};
     const auto rows = QString::fromStdU16String(config).split('\n');
-    if (rows.size() > options.size() + 1) return {};
+    if (rows.size() > options.size() + 33) return {};
     auto preset = qSharedPointerDynamicCast<KisPaintOpPreset>(source->clone());
     if (!preset || !preset->settings()) return {};
     auto settings = preset->settings();
@@ -137,11 +140,21 @@ KisPaintOpPresetSP withPresetDynamics(const KisPaintOpPresetSP &source, const st
         settings->setProperty("MaskingBrush/Enabled", rows[0] == "mask=1");
     }
     QSet<QString> seen;
+    QMap<QString, QString> edits;
     for (qsizetype i = 1; i < rows.size(); ++i) {
+        if (rows[i].startsWith('@')) {
+            const auto split = rows[i].indexOf('=');
+            if (split < 2) return {};
+            const auto name = rows[i].mid(1, split - 1);
+            if (edits.contains(name)) return {};
+            edits.insert(name, rows[i].mid(split + 1));
+            continue;
+        }
         const auto fields = rows[i].split('|');
         if (fields.size() != 5 || seen.contains(fields[0]) || !applyOption(*settings, fields)) return {};
         seen.insert(fields[0]);
     }
+    if (!edits.isEmpty() && !applyBrushOptions(preset, edits)) return {};
     return preset;
 }
 } // namespace reverie::desktop

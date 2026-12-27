@@ -11,12 +11,7 @@ package com.reverie.paint.core.brushstore
  * 映射兼容过来（旧写入器 KppHelper:953-965 / 原生 RCB:1735-1742 的同一张表），并记日志。
  */
 object TextureModes {
-    val NAMES: List<String> = listOf(
-        "multiply", "subtract", "lightness", "gradient", "darken", "overlay",
-        "color_dodge", "color_burn", "linear_dodge", "linear_burn",
-        "hard_mix_photoshop", "hard_mix_softer_photoshop",
-        "height", "linear_height", "height_photoshop", "linear_height_photoshop",
-    )
+    val NAMES: List<String> = com.reverie.paint.model.brushTextureModes
 
     /** 旧名 → 旧写入器实际写下的整数（保持已存数据的效果不变） */
     private val LEGACY_ALIASES = mapOf(

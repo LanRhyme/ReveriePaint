@@ -25,8 +25,10 @@ internal fun StudioPreset?.editorTabs() = buildList {
     add(StudioTab.STROKE)
     val config = this@editorTabs?.dynamics ?: return@buildList
     if (dynamicsKeys.any { it in config.options }) add(StudioTab.DYNAMICS)
-    if (colorDynamicsKeys.any { it in config.options }) add(StudioTab.COLOR)
+    if (config[PresetField.SmudgeMode] != null || colorDynamicsKeys.any { it in config.options }) add(StudioTab.COLOR)
+    if (config[PresetField.Texture] != null) add(StudioTab.TEXTURE)
     if (config.masking != null) add(StudioTab.MASKING)
+    if (config[PresetField.Precision] != null) add(StudioTab.PRESET)
 }
 
 /** Hosts can present the same editor as a page while embedded consumers retain back navigation. */
@@ -97,7 +99,7 @@ private fun StudioBrushEditor(
     state: StudioState, scratchpad: (@Composable (Boolean, Modifier) -> Unit)? = null,
 ) {
     val preset = state.activePreset
-    val tabs = remember(preset?.dynamics?.options?.keys, preset?.dynamics?.masking != null) { preset.editorTabs() }
+    val tabs = remember(preset?.filename, preset?.dynamics?.options?.keys) { preset.editorTabs() }
     var current by remember(preset?.filename, tabs) { mutableStateOf(StudioTab.GENERAL) }
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
         key(preset?.filename) {
@@ -119,7 +121,7 @@ private fun StudioBrushEditor(
                                 if (percent) "%" else " px",
                             ) { change(it.toDouble()) }
                         }
-                        BrushChoices(state)
+                        if (preset != null) StudioPresetGeneral(state, preset)
                     }
                     StudioTab.TIP -> {
                         if (preset != null && preset.spacing > 0f) {
@@ -192,15 +194,13 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
             },
             render = curve,
         )
-        StudioTab.COLOR -> PaintingColorDynamics(supported = config.options::containsKey, render = curve)
-        StudioTab.MASKING -> config.masking?.let { enabled ->
-            PaintingMaskSwitch(enabled, { value -> update { it.withMask(value) } })
-        }
+        StudioTab.COLOR, StudioTab.MASKING, StudioTab.TEXTURE, StudioTab.PRESET ->
+            StudioBrushSurface(state, config, tab, ::update, curve)
         else -> return
     }
-    if (config.encoded.isNotEmpty()) {
-        RevoTextButton({ update { it.reset() } }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(Res.string.brush_dynamics_reset))
+    if (config.hasEdits(tab)) {
+        RevoTextButton({ update { it.resetTab(tab) } }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.common_reset))
         }
     }
 }
@@ -212,7 +212,7 @@ internal fun BrushParameter(
 ) {
     var input by remember { mutableStateOf(false) }
     val scale = if (suffix == "%") 100f else 1f
-    val number = (value * scale).roundToInt().toString()
+    val number = if (suffix == "×") value.toString() else (value * scale).roundToInt().toString()
     PaintingBrushParameter(
         title, value.toDouble(), range.start.toDouble(), range.endInclusive.toDouble(), number + suffix,
         { input = true }, { change(it.toFloat()) },
@@ -220,7 +220,7 @@ internal fun BrushParameter(
         labelFontSize = if (property) 12.sp else 13.sp,
     )
     if (input) {
-        val low = (range.start * scale).roundToInt()
+        val low = if (suffix == "×") range.start else (range.start * scale).roundToInt()
         val high = (range.endInclusive * scale).roundToInt()
         NameDialog(
             state, "$title ($low–$high$suffix)", number, { input = false },

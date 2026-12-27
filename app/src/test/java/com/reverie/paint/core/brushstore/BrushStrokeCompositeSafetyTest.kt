@@ -4,12 +4,12 @@
 
 package com.reverie.paint.core.brushstore
 
+import com.reverie.paint.studio.BRUSH_BLEND_ALL
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import com.reverie.paint.ui.painting.brush.BRUSH_BLEND_ALL
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #260: 画笔层不能直接使用 Porter-Duff 类混合模式。

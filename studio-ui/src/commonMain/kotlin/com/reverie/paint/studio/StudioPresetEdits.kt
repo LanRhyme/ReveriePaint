@@ -40,12 +40,17 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val diameter = state.diameter
     private val opacity = state.opacity
     private val smoothing = state.smoothing
+    private val pressureSmoothing = state.pressureSmoothing
+    private val speedPressure = state.speedPressure
+    private val speedPressureInfluence = state.speedPressureInfluence
     private val tip = state.autoTip
     private val stamp = state.stamps.current
 
     fun changed(state: StudioState): Boolean =
         preset != state.activePreset || diameter != state.diameter || opacity != state.opacity ||
             smoothing != state.smoothing || tip != state.autoTip ||
+            pressureSmoothing != state.pressureSmoothing || speedPressure != state.speedPressure ||
+            speedPressureInfluence != state.speedPressureInfluence ||
             stamp?.angle != state.stamps.current?.angle || stamp?.spacing != state.stamps.current?.spacing
 
     fun revert(state: StudioState) {
@@ -54,6 +59,9 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         state.diameter = diameter
         state.opacity = opacity
         state.smoothing = smoothing
+        state.pressureSmoothing = pressureSmoothing
+        state.speedPressure = speedPressure
+        state.speedPressureInfluence = speedPressureInfluence
         state.autoTip = tip
         if (stamp != null) {
             state.stamps.setSpacing(stamp.spacing)

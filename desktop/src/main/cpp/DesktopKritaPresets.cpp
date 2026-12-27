@@ -8,7 +8,10 @@
 #include <KisResourceLoaderRegistry.h>
 #include <KisResourceTypes.h>
 #include <kis_paintop_registry.h>
+#include <KoCanvasResourcesIds.h>
 #include <KoColor.h>
+#include <KoLocalStrokeCanvasResources.h>
+#include <resources/KoStopGradient.h>
 #include <QFile>
 #include <QPainter>
 #include <algorithm>
@@ -121,9 +124,7 @@ bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const Pr
     auto s = preset->settings();
     const auto op = preset->paintOp().id();
     const bool myPaint = op == QStringLiteral("mypaintbrush");
-    const bool eraser = s->effectivePaintOpCompositeOp() == QStringLiteral("erase") ||
-                        s->getBool(QStringLiteral("EraserMode"), false) ||
-                        QString::fromStdU16String(filename).contains(QStringLiteral("eraser"), Qt::CaseInsensitive);
+    const bool eraser = s->effectivePaintOpCompositeOp() == QStringLiteral("erase");
     const bool samplesLayer = op == QStringLiteral("colorsmudge") || op == QStringLiteral("deformbrush") ||
                               op == QStringLiteral("filter") || s->getBool(QStringLiteral("HairyInk/soak"), false) ||
                               s->getBool(QStringLiteral("ColorOption/sampleInputColor"), false);
@@ -237,7 +238,8 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     s->setPaintOpSize(size);
     s->setPaintOpOpacity(double(color >> 24) / 255.);
     s->setPaintOpFlow(flow);
-    s->setEraserMode(erase);
+    // The tool is a temporary override. A brush can independently erase with its own tip and dynamics.
+    if (erase) s->setEraserMode(true);
     // Eraser presets can request COMPOSITE_ERASE even with the regular brush tool.
     const auto op = s->effectivePaintOpCompositeOp();
     if (alphaLocked() && op == QStringLiteral("erase")) return false;
@@ -259,6 +261,21 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     selection->pixelSelection()->select(QRect(bounds.x, bounds.y, bounds.w, bounds.h));
     selection->updateProjection();
     const auto finalOp = op.isEmpty() ? QStringLiteral("normal") : op;
+    // Gradient textures sample canvas resources even when no Qt canvas is present.
+    // Keep the resources on this stroke's clone so previews cannot change the live brush.
+    if (s->getBool("Texture/Pattern/Enabled") && s->getInt("Texture/Pattern/TexturingMode") == 3) {
+        KoLocalStrokeCanvasResourcesSP resources(new KoLocalStrokeCanvasResources());
+        const KoColor foreground(QColor::fromRgb(color), target->colorSpace());
+        const KoColor background(Qt::white, target->colorSpace());
+        auto gradient = QSharedPointer<KoStopGradient>::create();
+        gradient->setStops({KoGradientStop(0, foreground), KoGradientStop(1, background)});
+        KoAbstractGradientSP base = gradient;
+        resources->storeResource(KoCanvasResource::CurrentGradient, QVariant::fromValue(base));
+        resources->storeResource(KoCanvasResource::CurrentEffectiveCompositeOp, finalOp);
+        resources->storeResource(KoCanvasResource::ForegroundColor, QVariant::fromValue(foreground));
+        resources->storeResource(KoCanvasResource::BackgroundColor, QVariant::fromValue(background));
+        preset->setCanvasResourcesInterface(resources);
+    }
     KisPaintOpPresetSP mask;
     if (s->hasMaskingSettings()) {
         mask = adaptMaskingPresetForAlpha8Mask(

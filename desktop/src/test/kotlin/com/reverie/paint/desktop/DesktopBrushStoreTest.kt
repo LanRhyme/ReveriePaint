@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.model.BrushPanelViewMode
+import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.studio.*
 import java.io.IOException
 import java.nio.file.Files
@@ -44,6 +46,65 @@ class DesktopBrushStoreTest {
         val reset = StudioState()
         DesktopPreferences(root).restore(reset)
         assertEquals(setOf(another.filename), reset.presets.edits.keys.toSet())
+    }
+
+    @Test fun fullStrokeProfilesAndInputOverridesSurvivePresetAndPreferenceRestore() {
+        val state = StudioState()
+        val prefs = DesktopPreferences(root)
+        prefs.restore(state)
+        val global = BrushSmoothing(
+            BrushSmoothing.WEIGHTED, .54,
+            StrokeFilterOptions(weightedSpeed = 3.7, delay = 16.0, stabilizeSensors = false),
+            minDistance = 23.0, maxDistance = 101.0, linked = false, pressure = false, scalable = false, tail = .33,
+        )
+        val custom = global.copy(mode = BrushSmoothing.STABILIZER, options = global.options.copy(samples = 99))
+        val base = "mask=-1\n@Composite=normal\n@Eraser=0"
+        val color = PresetDynamics.load(base).withComposite("multiply").withEraser(true)
+        state.smoothing = global
+        state.presets.defaults = defaults
+        defaults.applyTo(state)
+        state.presets.active = defaults.preset.copy(
+            dynamics = color, streamline = .45f, taper = .64f, smoothing = custom,
+        )
+        val other = another.copy(preset = another.preset.copy(streamline = .38f, taper = .22f))
+        state.presets.edits[another.filename] = other
+        prefs.save(state)
+
+        val restored = StudioState()
+        DesktopPreferences(root).restore(restored)
+        assertEquals(global, restored.smoothing)
+        val active = assertNotNull(restored.activePreset)
+        assertEquals(active, restored.presets.edits.getValue(active.filename).preset)
+        assertEquals(color, PresetDynamics.load(base, active.dynamics))
+        assertEquals(custom, active.smoothing)
+        assertEquals(custom, active.effectiveSmoothing(BrushSmoothing()))
+        assertEquals(.45f, active.copy(smoothing = null).effectiveSmoothing(BrushSmoothing()).strength.toFloat())
+        assertEquals(.64f, active.taper)
+        assertEquals(other, restored.presets.edits.getValue(another.filename))
+    }
+
+    @Test fun existingBrushFilesAndLegacyGlobalSmoothingRemainReadable() {
+        root.resolve("brushes.properties").writeText("version=1\nink.kpp=11,0.5,0.7,3,0.1\n")
+        root.resolve("settings.properties").writeText(
+            "version=1\nsmoothing_mode=2\nsmoothing_distance=27.5\nsmoothing_profile=broken\n",
+        )
+        val state = StudioState()
+        DesktopPreferences(root).restore(state)
+        assertEquals(BrushSmoothing.WEIGHTED, state.smoothing.mode)
+        assertEquals(27.5, state.smoothing.minDistance)
+        assertEquals(27.5, state.smoothing.maxDistance)
+        assertEquals(StudioPreset("ink.kpp", .7f, 3f, .1f), state.presets.edits.getValue("ink.kpp").preset)
+    }
+
+    @Test fun invalidBrushFiltersDoNotEnableOrInjectUnboundedSettings() {
+        assertNull(decodeBrushSmoothing("""{"mode":8}"""))
+        assertNull(decodeBrushSmoothing("""{"mode":1}""" + " ".repeat(2048)))
+        val filter = assertNotNull(
+            decodeBrushSmoothing("""{"mode":2,"strength":-1,"min_distance":9999,"stroke_delay":999}"""),
+        )
+        assertEquals(0.0, filter.strength)
+        assertEquals(BrushSmoothing.MAX_DISTANCE, filter.minDistance)
+        assertEquals(100.0, filter.options.delay)
     }
 
     @Test fun separateWindowsKeepUnrelatedEditsAndRejectConflictingReplacements() {

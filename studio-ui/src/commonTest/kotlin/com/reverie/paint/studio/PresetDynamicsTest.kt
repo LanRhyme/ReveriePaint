@@ -43,6 +43,48 @@ class PresetDynamicsTest {
     }
 
     @Test
+    fun surfaceOverridesRoundTripWithoutReplacingFactoryTexturesOrGeneralSettings() {
+        val factory = "$base\n@Composite=normal\n@Eraser=0\n@Pattern=embedded.png" +
+            "\n@Texture=0\n@TextureScale=1\n@TextureMinimum=-1\n@MaskRatio=1"
+        val original = PresetDynamics.load(factory)
+        val general = original.withComposite("multiply").withEraser(true)
+        val edit = general.withMask(true)
+            .withField(PresetField.Texture, "1")
+            .withField(PresetField.TextureScale, "1.0")
+            .withField(PresetField.Pattern, "grain.pat")
+            .withField(PresetField.TextureMinimum, "0.2")
+            .withField(PresetField.MaskRatio, "0.5")
+        assertTrue(edit.hasEdits(StudioTab.TEXTURE))
+        assertTrue(edit.hasEdits(StudioTab.MASKING))
+        assertFalse(edit.hasEdits(StudioTab.COLOR))
+        assertFalse("TextureScale" in edit.encoded)
+        val saved = PresetDynamics.restore(edit.encoded)
+        assertEquals(edit, PresetDynamics.load(factory, saved, listOf("grain.pat")))
+        val missing = PresetDynamics.load(factory, saved, emptyList())
+        assertEquals("embedded.png", missing[PresetField.Pattern])
+        assertFalse("@Pattern" in missing.encoded)
+        val noMask = missing.resetTab(StudioTab.MASKING)
+        assertFalse(noMask.hasEdits(StudioTab.MASKING))
+        assertTrue(noMask.hasEdits(StudioTab.TEXTURE))
+        assertEquals(general, noMask.resetTab(StudioTab.TEXTURE))
+        assertEquals(original, general.resetTab(StudioTab.GENERAL))
+        assertEquals(original, missing.reset())
+    }
+
+    @Test
+    fun untrustedFieldsAndUnsupportedBrushOptionsAreDiscarded() {
+        val invalid = listOf(
+            "@TextureScale=NaN", "@Pattern=../x.png", "@Pattern=tip.kpp", "@TextureMode=16",
+            "@MaskRatio=0", "@TextureMinimum=-0.1", "@MaskMode=normal", "@Eraser=2",
+            "@SmudgeNew=true", "@Composite=copy", "@Precision=1.2",
+        )
+        assertEquals("", PresetDynamics.restore(invalid.joinToString("\n", "mask=-1\n")).encoded)
+        val preset = PresetDynamics.load(base)
+        assertEquals(preset, preset.withField(PresetField.Texture, "1"))
+        assertEquals("", PresetDynamics.restore("mask=-1\nSize|1|pressure|1|0,NaN;1,1;").encoded)
+    }
+
+    @Test
     fun malformedAndUnsupportedOptionsCannotReachKrita() {
         assertEquals("", PresetDynamics.restore(null).encoded)
         assertEquals("", PresetDynamics.restore("mask=2\nSize|1|pressure|1|0,0;1,1;").encoded)

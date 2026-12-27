@@ -23,6 +23,9 @@ internal class StrokeSamples {
     private var rawX = 0f
     private var rawY = 0f
     private var previousTime = 0L
+    private var deltaX = 0f
+    private var deltaY = 0f
+    private var taperLength = 0f
     private val pixel get() = filter.activeSmoothing.mode == BrushSmoothing.PIXEL
     val x get() = filter.smoothedStrokeX
     val y get() = filter.smoothedStrokeY
@@ -38,6 +41,8 @@ internal class StrokeSamples {
         settings: BrushSmoothing, pressureStrength: Float, zoom: Float, density: Float,
         speedInfluence: Float = 0f,
         curve: List<Offset>? = null,
+        taper: Float = 0f,
+        diameter: Float = 0f,
     ) {
         this.curve = curve
         this.pressureStrength = pressureStrength
@@ -51,6 +56,9 @@ internal class StrokeSamples {
         }
         pressure = mapPressure(pressure)
         filter.activeSmoothing = settings
+        deltaX = 0f
+        deltaY = 0f
+        taperLength = if (taper in 0f..1f && diameter in 1f..512f) diameter * taper * .75f else 0f
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
         previousTime = time
@@ -69,22 +77,43 @@ internal class StrokeSamples {
             (p * speed.onMove(dp, time, influence)).coerceIn(.02, 1.0)
         }
         pressure = PressureSmoothingMath.step(pressure, mapPressure(input), pressureStrength, dt)
-        rawX = if (pixel) StrokeFilters.center(x) else x
-        rawY = if (pixel) StrokeFilters.center(y) else y
+        val nextX = if (pixel) StrokeFilters.center(x) else x
+        val nextY = if (pixel) StrokeFilters.center(y) else y
+        deltaX = nextX - rawX
+        deltaY = nextY - rawY
+        rawX = nextX
+        rawY = nextY
         return filter.smoothStrokeSample(rawX, rawY, pressure, 0.0, 0.0, 0.0, time, dt, scale, zoom)
     }
 
     inline fun finish(emit: (Float, Float, Float) -> Unit) {
-        if (!filter.activeSmoothing.shouldFinish) return
+        val taper = !pixel && StrokeTailMath.taperWillRun(taperLength.toDouble(), deltaX, deltaY)
+        if (!filter.activeSmoothing.shouldFinish && !taper) return
         val dx = rawX - x
         val dy = rawY - y
         val length = hypot(dx.toDouble(), dy.toDouble())
-        val count = if (pixel && length > .5) 1 else StrokeTailMath.catchUpStepCount(length)
-        for (step in 1..count) {
-            val t = step.toFloat() / count
+        val plan = StrokeTailMath.tailStepPlan(filter.activeSmoothing.shouldFinish, length, taper, pixel)
+        var tailX = x
+        var tailY = y
+        var tailP = filter.smoothedStrokePressure
+        for (step in 1..plan.catchUpSteps) {
+            val t = step.toFloat() / plan.catchUpSteps
             val eased = StrokeTailMath.easeOutCubic(t)
-            val p = StrokeTailMath.tailPressure(filter.smoothedStrokePressure, pressure, t)
-            emit(x + dx * eased, y + dy * eased, p.toFloat())
+            tailX = x + dx * eased
+            tailY = y + dy * eased
+            tailP = StrokeTailMath.tailPressure(filter.smoothedStrokePressure, pressure, t)
+            emit(tailX, tailY, tailP.toFloat())
+        }
+        if (plan.taperSteps == 0) return
+        val distance = hypot(deltaX.toDouble(), deltaY.toDouble()).toFloat()
+        val stepLength = taperLength / plan.taperSteps
+        val stepX = deltaX / distance * stepLength
+        val stepY = deltaY / distance * stepLength
+        for (step in 1..plan.taperSteps) {
+            tailX += stepX
+            tailY += stepY
+            tailP = StrokeTailMath.taperPressure(tailP, step, plan.taperSteps)
+            emit(tailX, tailY, tailP.toFloat())
         }
     }
 }

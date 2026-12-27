@@ -4,21 +4,13 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import com.reverie.paint.studio.StudioSwitchItem
-import com.reverie.paint.studio.PaintingMaskSwitch
-import com.reverie.paint.studio.PaintingColorDynamics
-import com.reverie.paint.studio.StudioGroupCard
-import com.reverie.paint.studio.StudioCard
-import com.reverie.paint.studio.StudioInnerDivider
+import com.reverie.paint.studio.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -33,130 +25,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.PaintOpIds
 import com.reverie.paint.core.brushstore.TextureModes
-import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 
-private data class StudioPickerOption(
-    val id: String,
-    val label: String,
-    val subtitle: String? = null,
-)
-
-@Composable
-private fun StudioOptionPickerDialog(
-    title: String,
-    options: List<StudioPickerOption>,
-    selectedId: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.scrim)
-                .noRippleClickable(onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.88f)
-                    .widthIn(max = 420.dp)
-                    .heightIn(max = 540.dp)
-                    .clip(PaintCornerShape(RevoTheme.corners.panel))
-                    .background(colors.panel)
-                    .noRippleClickable {},
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = title,
-                            color = colors.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        PaintingIconButton(
-                            icon = R.drawable.ic_x,
-                            description = stringResource(R.string.common_close),
-                            onClick = onDismiss,
-                            size = 28.dp,
-                            tint = colors.subText,
-                            iconSize = 16.dp,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = colors.text.copy(alpha = 0.06f), thickness = 0.8.dp)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                    ) {
-                        items(options, key = { it.id }) { opt ->
-                            val sel = opt.id == selectedId
-                            val rowInteraction = remember { MutableInteractionSource() }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .pressScale(rowInteraction, pressedScale = 0.98f)
-                                    .clip(Theme.cornerShape(10.dp))
-                                    .background(if (sel) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
-                                    .clickable(interactionSource = rowInteraction, indication = null) {
-                                        onSelect(opt.id)
-                                        onDismiss()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = opt.label,
-                                        color = if (sel) colors.accent else colors.text,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                    if (!opt.subtitle.isNullOrBlank()) {
-                                        Text(
-                                            text = opt.subtitle,
-                                            color = colors.subText,
-                                            fontSize = 10.5.sp,
-                                        )
-                                    }
-                                }
-                                if (sel) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_check),
-                                        contentDescription = null,
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+private val androidValueSlider: BrushValueSlider = { title, binding, min, max, unit ->
+    StudioSliderItem(
+        title, binding.value.coerceIn(min, max), min, max, isPercent = unit == "%", unit = unit,
+        textMain = RevoTheme.colors.text, textSub = RevoTheme.colors.subText, onChange = binding.change,
+    )
 }
 
 // ==========================================
@@ -288,133 +172,23 @@ internal fun ColorTabContent(
     // 2. ColorSmudge 混色涂抹引擎全量参数
     StudioGroupCard(stringResource(R.string.brush_studio_color_smudge_title)) {
         StudioGated(studioGateReason(vm, ControlId.SMUDGE_LENGTH), textSub) {
-            Column {
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_smudge_mode),
-                    options = listOf(
-                        0 to stringResource(R.string.brush_studio_smudge_mode_smearing),
-                        1 to stringResource(R.string.brush_studio_smudge_mode_dulling),
-                    ),
-                    selected = vm.brushSmudgeMode,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushSmudgeMode(it) },
-                )
-
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_smear_alpha),
-                    checked = vm.brushSmudgeSmearAlpha,
-                    textMain = textMain,
-                ) { vm.updateBrushSmudgeSmearAlpha(it) }
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_overlay_mode),
-                    checked = vm.brushSmudgeOverlayMode,
-                    textMain = textMain,
-                ) { vm.updateBrushSmudgeOverlayMode(it) }
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_smudge_new_engine),
-                    checked = vm.brushSmudgeUseNewEngine,
-                    textMain = textMain,
-                ) { vm.updateBrushSmudgeUseNewEngine(it) }
-
-                StudioInnerDivider()
-
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_color_smudge_length),
-                    value = vm.brushSmudgeLength,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushSmudgeLength(it) }
+            PaintingSmudgeControls(
+                smudgeMode = BrushValue(vm.brushSmudgeMode, vm::updateBrushSmudgeMode),
+                smudgeSmearAlpha = BrushValue(vm.brushSmudgeSmearAlpha, vm::updateBrushSmudgeSmearAlpha),
+                smudgeOverlayMode = BrushValue(vm.brushSmudgeOverlayMode, vm::updateBrushSmudgeOverlayMode),
+                smudgeUseNewEngine = BrushValue(vm.brushSmudgeUseNewEngine, vm::updateBrushSmudgeUseNewEngine),
+                smudgeLength = BrushValue(vm.brushSmudgeLength, vm::updateBrushSmudgeLength),
+                colorRate = BrushValue(vm.brushColorRate, vm::updateBrushColorRate),
+                smudgeRadius = BrushValue(vm.brushSmudgeRadius, vm::updateBrushSmudgeRadius),
+                paintThickness = BrushValue(vm.brushPaintThickness, vm::updateBrushPaintThickness),
+                paintThicknessMode = BrushValue(vm.brushPaintThicknessMode, vm::updateBrushPaintThicknessMode),
+                slider = androidValueSlider,
+            ) { key, label ->
                 BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("SmudgeRate"),
+                    config = vm.getBrushDynamicOption(key),
                     onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_smudge_length),
-                )
-
-                StudioInnerDivider()
-
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_color_rate),
-                    value = vm.brushColorRate,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushColorRate(it) }
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("ColorRate"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_color_rate),
-                )
-
-                StudioInnerDivider()
-
-                val radiusMax = if (vm.brushSmudgeUseNewEngine) 1.0 else 3.0
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_smudge_radius),
-                    value = vm.brushSmudgeRadius.coerceIn(0.0, radiusMax),
-                    min = 0.0,
-                    max = radiusMax,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushSmudgeRadius(it) }
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("SmudgeRadius"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_smudge_radius),
-                )
-
-                StudioInnerDivider()
-
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_paint_thickness),
-                    value = vm.brushPaintThickness,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushPaintThickness(it) }
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_thickness_mode),
-                    options = listOf(
-                        2 to stringResource(R.string.brush_studio_thickness_overlay),
-                        1 to stringResource(R.string.brush_studio_thickness_overwrite),
-                    ),
-                    selected = vm.brushPaintThicknessMode,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushPaintThicknessMode(it) },
-                )
-                BrushDynamicCurveEditor(
-                    config = vm.getBrushDynamicOption("PaintThickness"),
-                    onConfigChange = { vm.updateBrushDynamicOption(it) },
-                    cardBg = cardBg,
-                    borderCol = borderCol,
-                    textMain = textMain,
-                    textSub = textSub,
-                    liveInput = vm.scratchpadLiveInput,
-                    title = stringResource(R.string.brush_studio_dyn_paint_thickness),
+                    cardBg = cardBg, borderCol = borderCol, textMain = textMain, textSub = textSub,
+                    liveInput = vm.scratchpadLiveInput, title = label,
                 )
             }
         }
@@ -442,204 +216,33 @@ internal fun TextureTabContent(
     vm: PaintViewModel,
     allPatterns: List<PatternItem>,
     onOpenPatternPicker: () -> Unit,
-    textMain: Color,
-    textSub: Color,
 ) {
     val curPattern = remember(vm.brushTexturePattern, allPatterns) {
         allPatterns.firstOrNull { it.filename == vm.brushTexturePattern }
     }
-    var showTexModePicker by remember { mutableStateOf(false) }
-
-    val texModes = listOf(
-        R.string.brush_studio_texmode_multiply,
-        R.string.brush_studio_texmode_subtract,
-        R.string.brush_studio_texmode_lightness,
-        R.string.brush_studio_texmode_gradient,
-        R.string.brush_studio_texmode_darken,
-        R.string.brush_studio_texmode_overlay,
-        R.string.brush_studio_texmode_color_dodge,
-        R.string.brush_studio_texmode_color_burn,
-        R.string.brush_studio_texmode_linear_dodge,
-        R.string.brush_studio_texmode_linear_burn,
-        R.string.brush_studio_texmode_hard_mix_photoshop,
-        R.string.brush_studio_texmode_hard_mix_softer_photoshop,
-        R.string.brush_studio_texmode_height,
-        R.string.brush_studio_texmode_linear_height,
-        R.string.brush_studio_texmode_height_photoshop,
-        R.string.brush_studio_texmode_linear_height_photoshop,
+    PaintingBrushTexture(
+        textureEnabled = BrushValue(vm.brushTextureEnabled, vm::updateBrushTextureEnabled),
+        textureMode = BrushValue(TextureModes.toInt(vm.brushTextureMode)) {
+            vm.updateBrushTextureMode(TextureModes.nameOf(it))
+        },
+        textureScale = BrushValue(vm.brushTextureScale, vm::updateBrushTextureScale),
+        textureStrength = BrushValue(vm.brushTextureStrength, vm::updateBrushTextureStrength),
+        textureStrengthPressureMin = BrushValue(
+            vm.brushTextureStrengthPressureMin, vm::updateBrushTextureStrengthPressureMin,
+        ),
+        textureInvert = BrushValue(vm.brushTextureInvert, vm::updateBrushTextureInvert),
+        textureSoft = BrushValue(vm.brushTextureSoft, vm::updateBrushTextureSoft),
+        textureBrightness = BrushValue(vm.brushTextureBrightness, vm::updateBrushTextureBrightness),
+        textureContrast = BrushValue(vm.brushTextureContrast, vm::updateBrushTextureContrast),
+        patternName = curPattern?.name,
+        customPattern = curPattern?.isCustom == true,
+        thumbnail = {
+            CheckerboardBackground(Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)))
+            PatternThumb(vm.brushTexturePattern, curPattern?.name)
+        },
+        onOpenPatternPicker = onOpenPatternPicker,
+        slider = androidValueSlider,
     )
-    val curCode = TextureModes.toInt(vm.brushTextureMode).coerceIn(0, texModes.lastIndex)
-
-    StudioCard {
-        StudioSwitchItem(
-            label = stringResource(R.string.brush_studio_tex_enable),
-            checked = vm.brushTextureEnabled,
-            textMain = textMain,
-        ) { vm.updateBrushTextureEnabled(it) }
-    }
-
-    if (vm.brushTextureEnabled) {
-        StudioGroupCard(stringResource(R.string.brush_studio_pattern_title)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val previewInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .pressScale(previewInteraction)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(RevoTheme.colors.panelHi)
-                        .clickable(interactionSource = previewInteraction, indication = null) { onOpenPatternPicker() }
-                        .padding(3.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CheckerboardBackground(
-                        modifier = Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)),
-                    )
-                    PatternThumb(vm.brushTexturePattern, curPattern?.name)
-                }
-
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        curPattern?.name ?: stringResource(R.string.brush_studio_pattern_default),
-                        color = textMain,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (curPattern?.isCustom == true) {
-                            stringResource(R.string.brush_studio_tip_custom_tag)
-                        } else {
-                            stringResource(R.string.brush_studio_tip_builtin_tag)
-                        },
-                        color = textSub,
-                        fontSize = 11.sp,
-                    )
-                }
-
-                val chooseInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .pressScale(chooseInteraction)
-                        .clip(PaintCornerShape(RevoTheme.corners.sm))
-                        .background(RevoTheme.colors.panelHi)
-                        .clickable(interactionSource = chooseInteraction, indication = null) { onOpenPatternPicker() }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                ) {
-                    Text(stringResource(R.string.brush_studio_pattern_choose), color = textMain, fontSize = 11.5.sp)
-                }
-            }
-
-            StudioInnerDivider()
-
-            StudioSelectorRow(
-                label = stringResource(R.string.brush_studio_tex_blend_mode),
-                valueText = stringResource(texModes[curCode]),
-                textMain = textMain,
-                textSub = textSub,
-                onClick = { showTexModePicker = true },
-            )
-
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_tex_scale),
-                value = vm.brushTextureScale,
-                min = 0.2,
-                max = 4.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushTextureScale(it) }
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_tex_strength),
-                value = vm.brushTextureStrength,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushTextureStrength(it) }
-        }
-
-        StudioGroupCard(stringResource(R.string.brush_studio_tex_adjustments)) {
-            val pressureDepth = vm.brushTextureStrengthPressureMin >= 0.0
-            StudioSwitchItem(
-                label = stringResource(R.string.brush_studio_tex_depth_pressure),
-                checked = pressureDepth,
-                textMain = textMain,
-            ) { enabled ->
-                vm.updateBrushTextureStrengthPressureMin(if (enabled) 0.0 else -1.0)
-            }
-            if (pressureDepth) {
-                StudioSliderItem(
-                    label = stringResource(R.string.brush_studio_tex_depth_min),
-                    value = vm.brushTextureStrengthPressureMin.coerceIn(0.0, 1.0),
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
-                    textMain = textMain,
-                    textSub = textSub,
-                ) { vm.updateBrushTextureStrengthPressureMin(it) }
-            }
-
-            StudioInnerDivider()
-
-            StudioSwitchItem(
-                label = stringResource(R.string.brush_studio_tex_invert),
-                checked = vm.brushTextureInvert,
-                textMain = textMain,
-            ) { vm.updateBrushTextureInvert(it) }
-            StudioSwitchItem(
-                label = stringResource(R.string.brush_studio_tex_soft),
-                checked = vm.brushTextureSoft,
-                textMain = textMain,
-            ) { vm.updateBrushTextureSoft(it) }
-
-            StudioInnerDivider()
-
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_tex_brightness),
-                value = vm.brushTextureBrightness,
-                min = -1.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushTextureBrightness(it) }
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_tex_contrast),
-                value = vm.brushTextureContrast,
-                min = 0.0,
-                max = 2.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushTextureContrast(it) }
-        }
-    }
-
-    if (showTexModePicker) {
-        val opts = texModes.mapIndexed { code, res ->
-            StudioPickerOption(
-                id = code.toString(),
-                label = stringResource(res),
-                subtitle = TextureModes.nameOf(code),
-            )
-        }
-        StudioOptionPickerDialog(
-            title = stringResource(R.string.brush_studio_tex_blend_mode),
-            options = opts,
-            selectedId = curCode.toString(),
-            onSelect = { codeStr ->
-                codeStr.toIntOrNull()?.let { vm.updateBrushTextureMode(TextureModes.nameOf(it)) }
-            },
-            onDismiss = { showTexModePicker = false },
-        )
-    }
 }
 
 // ==========================================
@@ -656,23 +259,6 @@ internal fun MaskingTabContent(
     val maskTip = remember(vm.brushMaskingTipAsset, allTips) {
         allTips.firstOrNull { it.filename == vm.brushMaskingTipAsset }
     }
-    var showMaskBlendPicker by remember { mutableStateOf(false) }
-
-    val maskingModes = listOf(
-        "multiply" to R.string.brush_studio_blend_multiply,
-        "darken" to R.string.brush_studio_blend_darken,
-        "overlay" to R.string.brush_studio_blend_overlay,
-        "dodge" to R.string.brush_studio_blend_dodge,
-        "burn" to R.string.brush_studio_blend_burn,
-        "linear_dodge" to R.string.brush_studio_blend_linear_dodge,
-        "linear_burn" to R.string.brush_studio_blend_linear_burn,
-        "hard_mix_photoshop" to R.string.brush_studio_blend_hard_mix_ps,
-        "hard_mix_softer_photoshop" to R.string.brush_studio_blend_hard_mix_softer_ps,
-        "subtract" to R.string.brush_studio_blend_subtract,
-    )
-    val curMaskModeRes = maskingModes.firstOrNull { it.first == vm.brushMaskingCompositeOp }?.second
-        ?: R.string.brush_studio_blend_multiply
-
     PaintingMaskSwitch(vm.brushMaskingEnabled, { vm.updateBrushMaskingEnabled(it) }, textMain) {
         if (PaintOpIds.canonical(vm.brushPaintOpId) == PaintOpIds.COLOR_SMUDGE) {
             Text(
@@ -762,111 +348,65 @@ internal fun MaskingTabContent(
 
             StudioInnerDivider()
 
-            StudioSelectorRow(
-                label = stringResource(R.string.brush_studio_masking_mode),
-                valueText = stringResource(curMaskModeRes),
-                textMain = textMain,
-                textSub = textSub,
-                onClick = { showMaskBlendPicker = true },
-            )
+            PaintingMaskBlend(BrushValue(vm.brushMaskingCompositeOp, vm::updateBrushMaskingCompositeOp))
         }
 
-        StudioGroupCard(stringResource(R.string.brush_studio_masking_geo_section)) {
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_masking_ratio),
-                value = vm.brushMaskingSizeRatio,
-                min = 0.1,
-                max = 3.0,
-                unit = "x",
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushMaskingSizeRatio(it) }
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_masking_spacing),
-                value = vm.brushMaskingSpacing,
-                min = 0.02,
-                max = 1.5,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushMaskingSpacing(it) }
-            val isAutoMaskingTip = vm.brushMaskingTipAsset.isBlank()
-            StudioGated(
-                if (isAutoMaskingTip) null else stringResource(R.string.brush_gate_auto_tip_only),
-                textSub,
-            ) {
-                StudioSliderItem(
-                    label = stringResource(
-                        if (isAutoMaskingTip) R.string.brush_studio_masking_fade else R.string.brush_studio_masking_softness,
+        PaintingMaskGeometry(
+            maskingSizeRatio = BrushValue(vm.brushMaskingSizeRatio, vm::updateBrushMaskingSizeRatio),
+            maskingSpacing = BrushValue(vm.brushMaskingSpacing, vm::updateBrushMaskingSpacing),
+            maskingAngle = BrushValue(vm.brushMaskingAngle, vm::updateBrushMaskingAngle),
+            maskingScatter = BrushValue(vm.brushMaskingScatter, vm::updateBrushMaskingScatter),
+            slider = androidValueSlider,
+            softness = {
+                val isAutoMaskingTip = vm.brushMaskingTipAsset.isBlank()
+                StudioGated(
+                    if (isAutoMaskingTip) null else stringResource(R.string.brush_gate_auto_tip_only),
+                    textSub,
+                ) {
+                    StudioSliderItem(
+                        label = stringResource(
+                            if (isAutoMaskingTip) R.string.brush_studio_masking_fade
+                            else R.string.brush_studio_masking_softness,
+                        ),
+                        value = vm.brushMaskingSoftness,
+                        min = 0.0,
+                        max = 1.0,
+                        isPercent = true,
+                        textMain = textMain,
+                        textSub = textSub,
+                    ) { vm.updateBrushMaskingSoftness(it) }
+                }
+            },
+            extras = {
+                StudioSegmentedRow(
+                    label = stringResource(R.string.brush_studio_scatter_axes),
+                    options = listOf(
+                        1 to stringResource(R.string.brush_studio_scatter_both),
+                        0 to stringResource(R.string.brush_studio_scatter_normal),
                     ),
-                    value = vm.brushMaskingSoftness,
-                    min = 0.0,
-                    max = 1.0,
-                    isPercent = true,
+                    selected = if (vm.brushMaskingScatterBothAxes) 1 else 0,
                     textMain = textMain,
                     textSub = textSub,
-                ) { vm.updateBrushMaskingSoftness(it) }
-            }
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_masking_angle),
-                value = vm.brushMaskingAngle,
-                min = 0.0,
-                max = 360.0,
-                unit = "°",
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushMaskingAngle(it) }
-            StudioSliderItem(
-                label = stringResource(R.string.brush_studio_masking_scatter),
-                value = vm.brushMaskingScatter,
-                min = 0.0,
-                max = 1.0,
-                isPercent = true,
-                textMain = textMain,
-                textSub = textSub,
-            ) { vm.updateBrushMaskingScatter(it) }
-            StudioSegmentedRow(
-                label = stringResource(R.string.brush_studio_scatter_axes),
-                options = listOf(
-                    1 to stringResource(R.string.brush_studio_scatter_both),
-                    0 to stringResource(R.string.brush_studio_scatter_normal),
-                ),
-                selected = if (vm.brushMaskingScatterBothAxes) 1 else 0,
-                textMain = textMain,
-                textSub = textSub,
-                onSelect = { vm.updateBrushMaskingScatterBothAxes(it == 1) },
-            )
+                    onSelect = { vm.updateBrushMaskingScatterBothAxes(it == 1) },
+                )
 
-            StudioInnerDivider()
+                StudioInnerDivider()
 
-            StudioSwitchItem(
-                label = stringResource(R.string.brush_studio_tip_flip_x),
-                checked = vm.brushMaskingFlipX,
-                textMain = textMain,
-            ) { vm.updateBrushMaskingFlipX(it) }
-            StudioSwitchItem(
-                label = stringResource(R.string.brush_studio_tip_flip_y),
-                checked = vm.brushMaskingFlipY,
-                textMain = textMain,
-            ) { vm.updateBrushMaskingFlipY(it) }
-        }
-    }
-
-    if (showMaskBlendPicker) {
-        val opts = maskingModes.map { (id, res) ->
-            StudioPickerOption(id = id, label = stringResource(res), subtitle = id)
-        }
-        StudioOptionPickerDialog(
-            title = stringResource(R.string.brush_studio_masking_mode),
-            options = opts,
-            selectedId = vm.brushMaskingCompositeOp,
-            onSelect = { vm.updateBrushMaskingCompositeOp(it) },
-            onDismiss = { showMaskBlendPicker = false },
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_tip_flip_x),
+                    checked = vm.brushMaskingFlipX,
+                    textMain = textMain,
+                ) { vm.updateBrushMaskingFlipX(it) }
+                StudioSwitchItem(
+                    label = stringResource(R.string.brush_studio_tip_flip_y),
+                    checked = vm.brushMaskingFlipY,
+                    textMain = textMain,
+                ) { vm.updateBrushMaskingFlipY(it) }
+            },
         )
     }
 }
 
-// ==========================================
 // Tab 8: 预设与引擎 (Preset & Engine)
 // ==========================================
 @Composable
@@ -993,21 +533,10 @@ internal fun PresetTabContent(
         StudioInnerDivider()
 
         StudioGated(studioGateReason(vm, ControlId.PRECISION_LEVEL), textSub) {
-            Column {
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_precision_level),
-                    options = (1..5).map { it to it.toString() },
-                    selected = vm.brushPrecisionLevel.coerceIn(1, 5),
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushPrecisionLevel(it) },
-                )
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_precision_auto),
-                    checked = vm.brushPrecisionAuto,
-                    textMain = textMain,
-                ) { vm.updateBrushPrecisionAuto(it) }
-            }
+            PaintingBrushPrecision(
+                BrushValue(vm.brushPrecisionLevel, vm::updateBrushPrecisionLevel),
+                BrushValue(vm.brushPrecisionAuto, vm::updateBrushPrecisionAuto),
+            )
         }
     }
 

@@ -14,12 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
-import com.reverie.paint.ui.theme.PaintCornerShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -28,7 +25,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.TextUnit
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.*
-import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 @Composable
@@ -151,147 +147,3 @@ internal fun StudioSliderItem(
         onChange = onChange,
     )
 }
-
-@Composable
-internal fun StudioSegmentedRow(
-    label: String,
-    options: List<Pair<Int, String>>,
-    selected: Int,
-    enabled: Boolean = true,
-    textMain: Color = RevoTheme.colors.text,
-    textSub: Color = RevoTheme.colors.subText,
-    trackColor: Color = RevoTheme.colors.panelHi,
-    labelFontSize: TextUnit = 13.sp,
-    onSelect: (Int) -> Unit,
-) {
-    val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = label,
-            color = if (enabled) textMain else textSub.copy(alpha = 0.55f),
-            fontSize = labelFontSize,
-            fontWeight = FontWeight.Normal,
-        )
-        Box(modifier = Modifier.fillMaxWidth()) {
-            RevoSegmentedBar(
-                count = options.size,
-                selectedIndex = selectedIdx,
-                onSelect = { idx ->
-                    if (enabled) options.getOrNull(idx)?.let { onSelect(it.first) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
-                trackColor = trackColor,
-                pillColor = RevoTheme.colors.accent,
-                trackCornerRadius = RevoTheme.corners.md,
-                pillCornerRadius = RevoTheme.corners.sm,
-                trackPadding = 3.dp,
-            ) { idx, isActive ->
-                Text(
-                    text = options[idx].second,
-                    color = if (isActive) RevoTheme.colors.onAccent else textSub,
-                    fontSize = 12.sp,
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (!enabled) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent().changes.forEach { it.consume() }
-                                }
-                            }
-                        },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun StudioSelectorRow(
-    label: String,
-    valueText: String,
-    subtitle: String? = null,
-    enabled: Boolean = true,
-    textMain: Color = RevoTheme.colors.text,
-    textSub: Color = RevoTheme.colors.subText,
-    pillBg: Color = RevoTheme.colors.panelHi,
-    labelFontSize: TextUnit = 13.sp,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressScale(interaction, pressedScale = 0.985f)
-            .clip(Theme.cornerShape(10.dp))
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
-            .padding(vertical = 6.dp, horizontal = 2.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                color = if (enabled) textMain else textSub.copy(alpha = 0.55f),
-                fontSize = labelFontSize,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier
-                    .clip(PaintCornerShape(RevoTheme.corners.sm))
-                    .background(pillBg)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = valueText,
-                    color = if (enabled) RevoTheme.colors.accent else textSub.copy(alpha = 0.55f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    tint = textSub,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-        }
-        if (!subtitle.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = subtitle,
-                color = textSub,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-

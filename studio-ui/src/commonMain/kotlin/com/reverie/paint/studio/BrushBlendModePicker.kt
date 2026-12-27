@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.ui.painting.brush
+package com.reverie.paint.studio
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,8 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,58 +48,63 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.R
-import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.brushstore.BrushCompositeIds
-import com.reverie.paint.ui.painting.PaintingIconButton
-import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.model.BrushCompositeIds
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
-import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.pressScale
 
-internal fun brushBlendModeIconRes(id: String): Int {
+private fun brushBlendModeIconRes(id: String): DrawableResource {
     return when (BrushCompositeIds.canonical(id)) {
-        "normal", "dissolve", "copy", "behind", "greater", "destination-in", "destination-atop" -> R.drawable.ic_blend_normal
-        "multiply", "darker color" -> R.drawable.ic_blend_multiply
-        "screen" -> R.drawable.ic_blend_screen
-        "darken", "alphadarken", "gamma_dark", "easy burn", "shade_ifs_illusions", "fog_darken_ifs_illusions" -> R.drawable.ic_blend_darken
-        "lighten", "lighter color", "gamma_light", "gamma_illumination", "easy dodge", "tint_ifs_illusions", "fog_lighten_ifs_illusions" -> R.drawable.ic_blend_lighten
-        "dodge", "luminosity_sai" -> R.drawable.ic_blend_dodge
-        "burn", "linear_burn", "marker" -> R.drawable.ic_blend_burn
-        "soft_light", "soft_light_svg", "soft_light_pegtop_delphi", "soft_light_ifs_illusions" -> R.drawable.ic_blend_softlight
+        "normal", "dissolve", "copy", "behind", "greater", "destination-in", "destination-atop",
+        -> Res.drawable.ic_blend_normal
+        "multiply", "darker color" -> Res.drawable.ic_blend_multiply
+        "screen" -> Res.drawable.ic_blend_screen
+        "darken", "alphadarken", "gamma_dark", "easy burn", "shade_ifs_illusions", "fog_darken_ifs_illusions",
+        -> Res.drawable.ic_blend_darken
+        "lighten", "lighter color", "gamma_light", "gamma_illumination", "easy dodge",
+        "tint_ifs_illusions", "fog_lighten_ifs_illusions",
+        -> Res.drawable.ic_blend_lighten
+        "dodge", "luminosity_sai" -> Res.drawable.ic_blend_dodge
+        "burn", "linear_burn", "marker" -> Res.drawable.ic_blend_burn
+        "soft_light", "soft_light_svg", "soft_light_pegtop_delphi", "soft_light_ifs_illusions",
+        -> Res.drawable.ic_blend_softlight
         "overlay", "hard_light", "vivid_light", "linear light", "pin_light", "hard mix",
         "hard_mix_photoshop", "hard_mix_softer_photoshop", "hard overlay", "flat_light", "super_light",
         "pnorm_a", "pnorm_b", "lambert_lighting", "lambert_lighting_gamma2.2",
-        -> R.drawable.ic_blend_hardlight
-        "diff", "exclusion", "equivalence", "negation", "arc_tangent", "grain_extract" -> R.drawable.ic_blend_difference
+        -> Res.drawable.ic_blend_hardlight
+        "diff", "exclusion", "equivalence", "negation", "arc_tangent", "grain_extract",
+        -> Res.drawable.ic_blend_difference
         "add", "linear_dodge", "glow", "reflect", "freeze", "heat", "glow_heat",
         "heat_glow", "reflect_freeze", "freeze_reflect", "heat_glow_freeze_reflect_hybrid",
         "grain_merge", "allanon", "parallel", "geometric_mean", "interpolation", "interpolation 2x",
         "penumbra a", "penumbra b", "penumbra c", "penumbra d",
-        -> R.drawable.ic_blend_add
-        "subtract", "inverse_subtract", "additive_subtractive" -> R.drawable.ic_blend_subtract
+        -> Res.drawable.ic_blend_add
+        "subtract", "inverse_subtract", "additive_subtractive" -> Res.drawable.ic_blend_subtract
         "divide", "modulo", "modulo_continuous", "divisive_modulo", "divisive_modulo_continuous",
         "modulo_shift", "modulo_shift_continuous",
-        -> R.drawable.ic_blend_divide
-        "hue", "hue_hsl", "hue_hsv", "hue_hsi" -> R.drawable.ic_blend_hue
+        -> Res.drawable.ic_blend_divide
+        "hue", "hue_hsl", "hue_hsv", "hue_hsi" -> Res.drawable.ic_blend_hue
         "saturation", "saturation_hsl", "saturation_hsv", "saturation_hsi",
         "inc_saturation", "dec_saturation", "inc_saturation_hsl", "dec_saturation_hsl",
         "inc_saturation_hsv", "dec_saturation_hsv", "inc_saturation_hsi", "dec_saturation_hsi",
-        -> R.drawable.ic_blend_saturation
-        "color", "color_hsl", "color_hsv", "color_hsi", "tint" -> R.drawable.ic_blend_color
+        -> Res.drawable.ic_blend_saturation
+        "color", "color_hsl", "color_hsv", "color_hsi", "tint" -> Res.drawable.ic_blend_color
         "luminize", "lightness", "value", "intensity",
         "inc_luminosity", "dec_luminosity", "inc_lightness", "dec_lightness",
         "inc_value", "dec_value", "inc_intensity", "dec_intensity",
-        -> R.drawable.ic_blend_value
-        else -> R.drawable.ic_blend_normal
+        -> Res.drawable.ic_blend_value
+        else -> Res.drawable.ic_blend_normal
     }
 }
 
 @Composable
-internal fun BrushBlendModeSelectorRow(
+fun BrushBlendModeSelectorRow(
     label: String,
     currentId: String,
     eraserModeActive: Boolean,
@@ -116,7 +119,7 @@ internal fun BrushBlendModeSelectorRow(
     val entry = remember(currentId) { findBrushBlendEntry(currentId) }
     val displayName = entry?.labelRes?.let { stringResource(it) } ?: currentId
     val subtitle = when {
-        eraserModeActive -> stringResource(R.string.blend_picker_eraser_override_hint)
+        eraserModeActive -> stringResource(Res.string.blend_picker_eraser_override_hint)
         entry?.hintRes != null -> stringResource(entry.hintRes)
         else -> null
     }
@@ -126,7 +129,7 @@ internal fun BrushBlendModeSelectorRow(
         modifier = modifier
             .fillMaxWidth()
             .pressScale(interaction, pressedScale = 0.985f)
-            .clip(Theme.cornerShape(10.dp))
+            .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 2.dp),
     ) {
@@ -149,7 +152,7 @@ internal fun BrushBlendModeSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .clip(PaintCornerShape(RevoTheme.corners.sm))
+                    .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
@@ -161,11 +164,11 @@ internal fun BrushBlendModeSelectorRow(
                 )
                 when {
                     entry?.isBrushUnsupported == true -> BlendBadge(
-                        text = stringResource(R.string.blend_badge_brush_unsupported),
+                        text = stringResource(Res.string.blend_badge_brush_unsupported),
                         tint = textSub,
                     )
                     entry?.isBrushSpecial == true -> BlendBadge(
-                        text = stringResource(R.string.blend_badge_brush_special),
+                        text = stringResource(Res.string.blend_badge_brush_special),
                         tint = colors.accent,
                     )
                 }
@@ -178,7 +181,7 @@ internal fun BrushBlendModeSelectorRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Icon(
-                    painter = painterResource(R.drawable.ic_chevron),
+                    painter = painterResource(Res.drawable.ic_chevron),
                     contentDescription = null,
                     tint = textSub,
                     modifier = Modifier.size(13.dp),
@@ -205,11 +208,11 @@ private sealed interface BlendPickerRow {
 }
 
 @Composable
-internal fun BrushBlendModePickerDialog(
+fun BrushBlendModePickerDialog(
     currentId: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
-    vm: PaintViewModel? = null,
+    inputGuard: @Composable () -> Unit = {},
 ) {
     val colors = RevoTheme.colors
     val canonicalCurrent = remember(currentId) { BrushCompositeIds.canonical(currentId) }
@@ -277,14 +280,12 @@ internal fun BrushBlendModePickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        if (vm != null) {
-            TextInputGuard(vm)
-        }
+        inputGuard()
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.scrim)
-                .noRippleClickable(onDismiss),
+                .clickable(interactionSource = null, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -294,7 +295,7 @@ internal fun BrushBlendModePickerDialog(
                     .fillMaxWidth()
                     .heightIn(max = 680.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(PaintCornerShape(RevoTheme.corners.panel))
+                    .clip(RevoSmoothCornerShape(RevoTheme.corners.panel))
                     .background(colors.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
@@ -307,19 +308,16 @@ internal fun BrushBlendModePickerDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = stringResource(R.string.blend_picker_title),
+                            text = stringResource(Res.string.blend_picker_title),
                             color = colors.text,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        PaintingIconButton(
-                            icon = R.drawable.ic_x,
-                            description = stringResource(R.string.common_close),
-                            onClick = onDismiss,
-                            size = 30.dp,
-                            tint = colors.subText,
-                            iconSize = 16.dp,
-                        )
+                        RevoIconButton(
+                            stringResource(Res.string.common_close), onDismiss, size = 30.dp, iconSize = 16.dp,
+                        ) { _, size ->
+                            Icon(painterResource(Res.drawable.ic_x), null, Modifier.size(size), colors.subText)
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -329,13 +327,13 @@ internal fun BrushBlendModePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp)
-                            .clip(PaintCornerShape(RevoTheme.corners.md))
+                            .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
                             .background(colors.panelHi)
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_search),
+                            painter = painterResource(Res.drawable.ic_search),
                             contentDescription = null,
                             tint = colors.subText,
                             modifier = Modifier.size(16.dp),
@@ -347,7 +345,7 @@ internal fun BrushBlendModePickerDialog(
                         ) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = stringResource(R.string.blend_picker_search_hint),
+                                    text = stringResource(Res.string.blend_picker_search_hint),
                                     color = colors.subText.copy(alpha = 0.65f),
                                     fontSize = 12.5.sp,
                                     maxLines = 1,
@@ -365,12 +363,12 @@ internal fun BrushBlendModePickerDialog(
                         }
                         if (searchQuery.isNotEmpty()) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_x),
+                                painter = painterResource(Res.drawable.ic_x),
                                 contentDescription = null,
                                 tint = colors.subText,
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .noRippleClickable { searchQuery = "" },
+                                    .clickable(interactionSource = null, indication = null) { searchQuery = "" },
                             )
                         }
                     }
@@ -380,7 +378,7 @@ internal fun BrushBlendModePickerDialog(
 
                         // Quick Picks
                         Text(
-                            text = stringResource(R.string.blend_picker_quick_label),
+                            text = stringResource(Res.string.blend_picker_quick_label),
                             color = colors.accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -399,7 +397,7 @@ internal fun BrushBlendModePickerDialog(
                                 Box(
                                     modifier = Modifier
                                         .pressScale(chipInteraction, pressedScale = 0.94f)
-                                        .clip(Theme.cornerShape(10.dp))
+                                        .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
                                         .background(if (isSelected) colors.accent else colors.panelHi)
                                         .clickable(interactionSource = chipInteraction, indication = null) {
                                             onSelect(quickId)
@@ -427,7 +425,7 @@ internal fun BrushBlendModePickerDialog(
                             item(key = "ALL") {
                                 val active = selectedCategoryId == null
                                 BlendCategoryChip(
-                                    label = stringResource(R.string.blend_picker_all_category),
+                                    label = stringResource(Res.string.blend_picker_all_category),
                                     selected = active,
                                     onClick = { selectedCategoryId = null },
                                 )
@@ -460,7 +458,7 @@ internal fun BrushBlendModePickerDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = stringResource(R.string.blend_picker_empty),
+                                text = stringResource(Res.string.blend_picker_empty),
                                 color = colors.subText,
                                 fontSize = 13.sp,
                             )
@@ -506,7 +504,7 @@ internal fun BrushBlendModePickerDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .pressScale(rowInteraction, pressedScale = 0.98f)
-                                                .clip(Theme.cornerShape(10.dp))
+                                                .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
                                                 .background(
                                                     if (isSelected) colors.accent.copy(alpha = 0.14f)
                                                     else Color.Transparent,
@@ -534,20 +532,27 @@ internal fun BrushBlendModePickerDialog(
                                                         text = row.localizedLabel,
                                                         color = if (isSelected) colors.accent else colors.text,
                                                         fontSize = 13.sp,
-                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        fontWeight = if (isSelected) {
+                                                            FontWeight.SemiBold
+                                                        } else FontWeight.Normal,
                                                     )
                                                     when {
                                                         entry.isBrushUnsupported -> BlendBadge(
-                                                            text = stringResource(R.string.blend_badge_brush_unsupported),
+                                                            text = stringResource(
+                                                                Res.string.blend_badge_brush_unsupported,
+                                                            ),
                                                             tint = colors.subText,
                                                         )
                                                         entry.isBrushSpecial -> BlendBadge(
-                                                            text = stringResource(R.string.blend_badge_brush_special),
+                                                            text = stringResource(Res.string.blend_badge_brush_special),
                                                             tint = colors.accent,
                                                         )
                                                     }
                                                 }
-                                                val meta = if (!row.localizedLabel.equals(entry.englishName, ignoreCase = true)) {
+                                                val translated = !row.localizedLabel.equals(
+                                                    entry.englishName, ignoreCase = true,
+                                                )
+                                                val meta = if (translated) {
                                                     "${entry.englishName} · ${entry.id}"
                                                 } else {
                                                     entry.id
@@ -563,7 +568,7 @@ internal fun BrushBlendModePickerDialog(
                                             if (isSelected) {
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Icon(
-                                                    painter = painterResource(R.drawable.ic_check),
+                                                    painter = painterResource(Res.drawable.ic_check),
                                                     contentDescription = null,
                                                     tint = colors.accent,
                                                     modifier = Modifier.size(16.dp),
@@ -600,7 +605,7 @@ private fun BlendCategoryChip(
     Box(
         modifier = Modifier
             .pressScale(interaction, pressedScale = 0.94f)
-            .clip(Theme.cornerShape(10.dp))
+            .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
             .background(if (selected) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -623,7 +628,7 @@ private fun BlendBadge(text: String, tint: Color) {
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(PaintCornerShape(RevoTheme.corners.xs))
+            .clip(RevoSmoothCornerShape(RevoTheme.corners.xs))
             .background(tint.copy(alpha = 0.16f))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )

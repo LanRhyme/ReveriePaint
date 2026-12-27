@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSmoothCornerShape
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
+
+data class BrushPatternItem(
+    val filename: String,
+    val name: String = filename.substringBeforeLast('.').replace('_', ' '),
+    val isCustom: Boolean = false,
+)
+
+@Composable
+internal fun StudioPatternPicker(
+    library: StudioPresets,
+    selected: String,
+    onSelect: (String) -> Unit,
+    dismiss: () -> Unit,
+) {
+    val items = remember(library.patterns) { library.patterns.map { BrushPatternItem(it) } }
+    PaintingPatternPicker(items, selected, onSelect, dismiss) {
+        StudioPatternThumb(library, it.filename)
+    }
+}
+
+@Composable
+internal fun StudioPatternThumb(library: StudioPresets, filename: String) {
+    PaintingPatternThumbnail(filename, BrushPatternItem(filename).name, library.patternThumbnail)
+}
+
+@Composable
+fun PaintingPatternThumbnail(
+    filename: String,
+    description: String?,
+    thumbnail: suspend (String) -> ImageBitmap?,
+) {
+    key(filename) {
+        val bitmap by produceState<ImageBitmap?>(null) {
+            if (filename.isNotBlank()) value = thumbnail(filename)
+        }
+        val image = bitmap
+        if (image != null) {
+            Image(image, description, Modifier.fillMaxSize().padding(2.dp))
+        } else {
+            Box(
+                Modifier.size(24.dp).clip(RevoSmoothCornerShape(RevoTheme.corners.xs))
+                    .background(RevoTheme.colors.panel),
+            )
+        }
+    }
+}
+
+@Composable
+fun PaintingPatternPicker(
+    patterns: List<BrushPatternItem>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    dismiss: () -> Unit,
+    onImport: (() -> Unit)? = null,
+    textMain: Color = RevoTheme.colors.text,
+    textSub: Color = RevoTheme.colors.subText,
+    thumbnail: @Composable (BrushPatternItem) -> Unit,
+) {
+    val colors = RevoTheme.colors
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(colors.scrim)
+                .clickable(interactionSource = null, indication = null, onClick = dismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier.widthIn(min = 320.dp, max = 560.dp).fillMaxWidth(.88f).fillMaxHeight(.78f)
+                    .clip(RevoSmoothCornerShape(RevoTheme.corners.panel))
+                    .background(colors.panel)
+                    .clickable(enabled = false) {}
+                    .padding(18.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(Res.string.brush_studio_pattern_title),
+                        color = textMain,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onImport != null) {
+                        val interaction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier.pressScale(interaction)
+                                .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                                .background(colors.panelHi)
+                                .clickable(interactionSource = interaction, indication = null, onClick = onImport)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(painterResource(Res.drawable.ic_plus), null, Modifier.size(13.dp), textMain)
+                            Text(
+                                stringResource(Res.string.brush_studio_pattern_import),
+                                color = textMain,
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    RevoIconButton(
+                        stringResource(Res.string.common_close), dismiss, size = 28.dp, iconSize = 16.dp,
+                    ) { _, size ->
+                        Icon(painterResource(Res.drawable.ic_x), null, Modifier.size(size), textSub)
+                    }
+                }
+                PaintingPatternGrid(patterns, selected, onSelect, onImport != null, textMain, textSub, thumbnail)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PaintingPatternGrid(
+    patterns: List<BrushPatternItem>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    allowCustom: Boolean,
+    textMain: Color = RevoTheme.colors.text,
+    textSub: Color = RevoTheme.colors.subText,
+    thumbnail: @Composable (BrushPatternItem) -> Unit,
+) {
+    val colors = RevoTheme.colors
+    var category by remember(allowCustom) { mutableIntStateOf(0) }
+    if (allowCustom) {
+        Spacer(Modifier.height(10.dp))
+        val categories = listOf(
+            Res.string.brush_studio_tip_filter_all,
+            Res.string.brush_studio_tip_filter_builtin,
+            Res.string.brush_studio_tip_filter_custom,
+        )
+        RevoSegmentedBar(
+            count = categories.size,
+            selectedIndex = category,
+            onSelect = { category = it },
+            modifier = Modifier.fillMaxWidth().height(32.dp),
+            trackColor = colors.panelHi,
+            pillColor = colors.accent,
+        ) { idx, active ->
+            Text(
+                text = stringResource(categories[idx]),
+                color = if (active) colors.onAccent else textSub,
+                fontSize = 11.5.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    val displayed = remember(category, patterns) {
+        when (category) {
+            1 -> patterns.filter { !it.isCustom }
+            2 -> patterns.filter { it.isCustom }
+            else -> patterns
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
+    Spacer(Modifier.height(12.dp))
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 72.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(displayed, key = { it.filename }) { item ->
+            val active = item.filename == selected
+            val interaction = remember { MutableInteractionSource() }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.pressScale(interaction)
+                    .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
+                    .background(if (active) colors.accent.copy(alpha = 0.18f) else colors.panelHi)
+                    .clickable(interactionSource = interaction, indication = null) { onSelect(item.filename) }
+                    .padding(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(56.dp)
+                        .clip(RevoSmoothCornerShape(RevoTheme.corners.sm)).background(colors.panel),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PaintingCheckerboard(Modifier.fillMaxSize(), colors.panel, colors.panelHi)
+                    thumbnail(item)
+                }
+                Text(
+                    text = item.name,
+                    color = if (active) colors.accent else textMain,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}

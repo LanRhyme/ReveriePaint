@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
@@ -256,6 +257,8 @@ internal class DesktopSession(
         publish {
             state.kritaAvailable = krita
             state.presets.names = names
+            state.presets.patterns = DesktopNativeLibrary.patterns
+            state.presets.patternThumbnail = ::desktopPatternThumbnail
             state.presets.defaults = restored?.defaults
             state.presets.active = restored?.preset
             if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
@@ -651,12 +654,13 @@ internal class DesktopSession(
             error = SessionError(Res.string.tip_missing)
             return
         }
-        val smoothing = if (freehand) state.smoothing else noSmoothing
+        val smoothing = if (freehand) preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing else noSmoothing
         val pressureLevel = if (freehand) state.pressureSmoothing else 0f
         val speed = if (freehand && state.speedPressure) state.speedPressureInfluence else 0f
         samples.begin(
             x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density, speed,
             curve = if (freehand) state.pressureCurve.mapping else null,
+            taper = preset?.taper ?: 0f, diameter = size,
         )
         val initialPressure = samples.p
         val initialX = samples.x
@@ -907,6 +911,7 @@ internal class DesktopSession(
         frames.present(emptyList())
         state.presets.select = {}
         state.presets.thumbnail = { null }
+        state.presets.patternThumbnail = { null }
         state.presets.stroke = { _, _ -> null }
         state.mixing.dispatch = null
         engine.execute {

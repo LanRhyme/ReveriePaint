@@ -20,6 +20,9 @@ internal object DesktopNativeLibrary {
     var presets: List<String> = emptyList()
         private set
 
+    var patterns: List<String> = emptyList()
+        private set
+
     fun load(owner: Class<*>) {
         val filename = System.mapLibraryName(NAME)
         val source = owner.getResourceAsStream("/$filename")
@@ -75,6 +78,8 @@ internal object DesktopNativeLibrary {
             }
         }
         presets = entries.filter { it.startsWith("paintoppresets/") }.map { it.substringAfter('/') }
+        patterns = entries.filter { it.startsWith("patterns/") }.map { it.substringAfter('/') }
+            .filter { it.endsWith(".pat") || it.endsWith(".png") }.sorted()
     }
 
     internal fun localAppData(configured: String?, home: String, encoding: Charset): Path {

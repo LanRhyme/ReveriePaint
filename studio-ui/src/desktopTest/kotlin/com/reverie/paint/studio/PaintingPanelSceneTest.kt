@@ -3,6 +3,7 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
@@ -380,6 +381,57 @@ class PaintingPanelSceneTest {
             panel.click(Res.string.preset_library)
             panel.click(Res.string.common_back)
             assertTrue(panel.text("Basic circle").boundsInRoot.width > 0f)
+        }
+    }
+
+    @Test fun textureGridFiltersByOriginAndSelectsTheOriginalResourceName() {
+        val items = listOf(BrushPatternItem("ink_dots.pat"), BrushPatternItem("my.png", "Custom ink", true))
+        val chosen = mutableListOf<String>()
+        val library = StudioPresets()
+        val loaded = mutableListOf<String>()
+        library.patternThumbnail = {
+            loaded += it
+            null
+        }
+        Panel(480, 380) {
+            Column {
+                PaintingPatternGrid(items, "ink_dots.pat", chosen::add, allowCustom = true) {
+                    StudioPatternThumb(library, it.filename)
+                }
+            }
+        }.use { panel ->
+            assertEquals(items.map { it.filename }.toSet(), loaded.toSet())
+            panel.click(Res.string.brush_studio_tip_filter_custom)
+            val custom = panel.text("Custom ink").boundsInRoot.center
+            panel.click(custom.x, custom.y)
+            panel.click(Res.string.brush_studio_tip_filter_builtin)
+            val builtin = panel.text("ink dots").boundsInRoot.center
+            panel.click(builtin.x, builtin.y)
+            assertEquals(listOf("my.png", "ink_dots.pat"), chosen)
+        }
+    }
+
+    @Test fun workbenchGeneralEditsEraserAndCanReturnToGlobalStabilization() {
+        val state = StudioState().apply {
+            kritaAvailable = true
+            val options = PresetDynamics.load("mask=-1\n@Composite=normal\n@Eraser=0")
+            presets.active = StudioPreset("Basic_mix.kpp", .64f, 0f, .1f, options, streamline = .5f)
+        }
+        Panel(850, 960) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_eraser_mode)
+            assertEquals(true, state.activePreset?.dynamics?.eraser)
+            assertEquals("normal", state.activePreset?.dynamics?.composite)
+            panel.click(Res.string.smoothing_custom_brush)
+            assertEquals(state.smoothing, state.activePreset?.smoothing)
+            assertEquals(0.0, state.activePreset?.effectiveSmoothing(state.smoothing)?.strength)
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            panel.click(Res.string.smoothing_follow_global)
+            assertNull(state.activePreset?.smoothing)
+            assertEquals(.5, state.activePreset?.effectiveSmoothing(state.smoothing)?.strength)
+            assertEquals(true, state.activePreset?.dynamics?.eraser)
         }
     }
 

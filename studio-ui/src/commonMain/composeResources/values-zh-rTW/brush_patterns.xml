@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_tip_filter_all">全部</string>
+    <string name="brush_studio_tip_filter_builtin">內建</string>
+    <string name="brush_studio_tip_filter_custom">自定義</string>
+    <string name="brush_studio_pattern_title">材質紋理貼圖</string>
+    <string name="brush_studio_pattern_import">匯入圖案</string>
+</resources>

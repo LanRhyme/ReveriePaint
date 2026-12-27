@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.home.PressureCurveSettings
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.PressureSmoothingMath
@@ -80,6 +81,54 @@ class StrokeSamplesTest {
             assertEquals(310f, lastX, .501f)
             assertEquals(192f, lastY, .501f)
         }
+    }
+
+    @Test fun presetTaperUsesLastDirectionAndBrushDiameterThenResetsOnNextPress() {
+        val samples = StrokeSamples()
+        val off = BrushSmoothing(BrushSmoothing.OFF)
+        samples.begin(0f, 0f, 1f, 0L, off, 0f, 1f, 1f, taper = .5f, diameter = 40f)
+        samples.sample(3f, 4f, 1f, 8L)
+        var lastX = samples.x
+        var lastY = samples.y
+        var lastP = samples.p
+        var count = 0
+        samples.finish { x, y, p ->
+            count++
+            assertTrue(p in .05f..lastP)
+            lastX = x
+            lastY = y
+            lastP = p
+        }
+        assertEquals(3, count)
+        assertEquals(12f, lastX, .001f)
+        assertEquals(16f, lastY, .001f)
+        samples.begin(1f, 1f, 1f, 100L, off, 0f, 1f, 1f, taper = 1f, diameter = 40f)
+        samples.finish { _, _, _ -> fail("A tap must not inherit the previous stroke direction") }
+    }
+
+    @Test fun streamlineAndTaperShareTheAndroidTailBudgetAndRespectPixelMode() {
+        val samples = StrokeSamples()
+        val preset = StudioPreset("ink.kpp", 1f, 0f, .1f, streamline = .95f)
+        val off = BrushSmoothing(BrushSmoothing.OFF)
+        assertEquals(off, preset.effectiveSmoothing(off))
+        val basic = preset.effectiveSmoothing(BrushSmoothing())
+        samples.begin(0f, 5f, 1f, 1L, basic, 0f, 1f, 1f, taper = 1f, diameter = 20f)
+        samples.sample(100f, 5f, 1f, 9L)
+        assertTrue(samples.x < 100f)
+        var count = 0
+        var lastX = samples.x
+        samples.finish { x, _, _ ->
+            count++
+            lastX = x
+        }
+        assertEquals(3, count)
+        assertEquals(115f, lastX, .501f)
+        val pixel = BrushSmoothing(BrushSmoothing.PIXEL)
+        samples.begin(0f, 5f, 1f, 12L, preset.effectiveSmoothing(pixel), 0f, 1f, 1f, taper = 1f, diameter = 20f)
+        samples.sample(9.1f, 5.3f, 1f, 20L)
+        lastX = samples.x
+        samples.finish { x, _, _ -> lastX = x }
+        assertEquals(9.5f, lastX)
     }
 
     @Test fun noTailWhenStabilizerFinishIsDisabledAndPixelFilterCentersTheLastCell() {

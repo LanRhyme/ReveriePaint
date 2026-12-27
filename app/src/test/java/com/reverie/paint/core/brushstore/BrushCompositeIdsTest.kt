@@ -4,14 +4,14 @@
 
 package com.reverie.paint.core.brushstore
 
-import com.reverie.paint.core.BrushParams
 import com.reverie.paint.core.AbrBlendModes
-import com.reverie.paint.ui.painting.brush.BRUSH_BLEND_IDS
+import com.reverie.paint.core.BrushParams
+import com.reverie.paint.studio.BRUSH_BLEND_IDS
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 笔刷混合模式 id 规范化（G-18 / 任务 A）。

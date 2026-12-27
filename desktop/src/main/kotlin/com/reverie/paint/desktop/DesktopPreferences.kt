@@ -21,6 +21,7 @@ import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.ColorHarmonyMode
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.StrokeFilterOptions
+import com.reverie.paint.model.toProfileJson
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.studioPanels
 import com.reverie.paint.model.workspace.WorkspaceCodec
@@ -184,10 +185,11 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             strength = unit("liquify_strength", .9).toFloat().coerceAtLeast(.05f),
             hardness = unit("liquify_hardness", .5).toFloat(),
         )
-        state.smoothing = BrushSmoothing(
+        // Before complete profiles were available these seven preferences were stored individually.
+        state.smoothing = decodeBrushSmoothing(read("smoothing_profile")) ?: BrushSmoothing(
             mode = read("smoothing_mode")?.toIntOrNull()?.takeIf { it in BrushSmoothing.OFF..BrushSmoothing.PIXEL }
-                ?: BrushSmoothing.OFF,
-            strength = unit("smoothing_strength", .5),
+                ?: BrushSmoothing.BASIC,
+            strength = unit("smoothing_strength", 0.0),
             minDistance = distance,
             maxDistance = distance,
             options = StrokeFilterOptions(
@@ -216,6 +218,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 it, number("preset_flow", 0f..1f, 1f), number("preset_angle", -180f..180f, 0f),
                 number("preset_spacing", 0f..2f, 0f),
                 dynamics = PresetDynamics.restore(read("preset_dynamics")),
+                streamline = number("preset_streamline", 0f..1f, 0f),
+                taper = number("preset_taper", 0f..1f, 0f),
+                smoothing = decodeBrushSmoothing(read("preset_smoothing")),
             )
         }
         state.autoTip = KritaTip(
@@ -304,6 +309,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("preset_angle", it.angle.toString())
                 setProperty("preset_spacing", it.spacing.toString())
                 setProperty("preset_dynamics", it.dynamics.encoded)
+                setProperty("preset_streamline", it.streamline.toString())
+                setProperty("preset_taper", it.taper.toString())
+                it.smoothing?.let { filter -> setProperty("preset_smoothing", filter.toProfileJson().toString()) }
             }
             with(state.autoTip) {
                 setProperty("krita_shape", shape.name)
@@ -318,15 +326,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("liquify_strength", strength.toString())
                 setProperty("liquify_hardness", hardness.toString())
             }
-            with(state.smoothing) {
-                setProperty("smoothing_mode", mode.toString())
-                setProperty("smoothing_strength", strength.toString())
-                setProperty("smoothing_distance", minDistance.toString())
-                setProperty("smoothing_mass", options.mass.toString())
-                setProperty("smoothing_drag", options.drag.toString())
-                setProperty("smoothing_samples", options.samples.toString())
-                setProperty("smoothing_finish", options.finishCurve.toString())
-            }
+            setProperty("smoothing_profile", state.smoothing.toProfileJson().toString())
             setProperty("pressure_smoothing", state.pressureSmoothing.toString())
             setProperty("pressure_curve", state.pressureCurve.encode())
             setProperty("speed_pressure", state.speedPressure.toString())

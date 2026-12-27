@@ -19,13 +19,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.BrushPanelViewMode
+import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.inferBrushGroup
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 
 data class StudioPreset(
@@ -34,7 +35,12 @@ data class StudioPreset(
     val angle: Float,
     val spacing: Float,
     val dynamics: PresetDynamics = PresetDynamics(),
+    val streamline: Float = 0f,
+    val taper: Float = 0f,
+    val smoothing: BrushSmoothing? = null,
 ) {
+    fun effectiveSmoothing(global: BrushSmoothing) = global.resolve(smoothing, streamline.toDouble())
+
     val name get() = filename.substringBeforeLast('.').replace('_', ' ')
 }
 
@@ -52,6 +58,8 @@ class StudioPresets {
     var stroke: suspend (String, StudioPresetSettings?) -> ImageBitmap? = { _, _ -> null }
     var select: (String) -> Unit = {}
     var thumbnail: suspend (String) -> ImageBitmap? = { null }
+    var patterns by mutableStateOf<List<String>>(emptyList())
+    var patternThumbnail: suspend (String) -> ImageBitmap? = { null }
 }
 
 @Composable

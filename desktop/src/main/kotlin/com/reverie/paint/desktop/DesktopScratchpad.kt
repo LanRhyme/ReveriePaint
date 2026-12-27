@@ -172,17 +172,20 @@ internal class DesktopScratchpad(
             height = (size.height * scale).roundToInt().coerceIn(1, 1024)
         }
         val zoom = size.width.toFloat() / width
+        val diameter = (state.diameter / zoom).coerceIn(1f, 512f)
+        val preset = state.activePreset
         samples.begin(
             pos.x / zoom, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
-            state.smoothing, state.pressureSmoothing, zoom, density,
+            preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing, state.pressureSmoothing, zoom, density,
             if (state.speedPressure) state.speedPressureInfluence else 0f,
             curve = state.pressureCurve.mapping,
+            taper = preset?.taper ?: 0f, diameter = diameter,
         )
         val start = batch(Core.SCRATCH_BEGIN)
-        start.preset = state.activePreset
+        start.preset = preset
         start.tip = state.autoTip
         start.ink = ink.copy(alpha = state.opacity).toArgb()
-        start.diameter = (state.diameter / zoom).coerceIn(1f, 512f)
+        start.diameter = diameter
         start.brush = when {
             start.preset != null -> Core.SCRATCH_PRESET
             state.tip == BrushTip.Krita && state.kritaAvailable -> Core.SCRATCH_AUTO

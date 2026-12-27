@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="settings_stroke_stabilizer">抖动修正</string>
+    <string name="settings_stroke_smoothing_advanced">高级</string>
+    <string name="settings_smoothing_mode_off">关掉</string>
+    <string name="settings_smoothing_mode_basic">基础平滑</string>
+    <string name="settings_smoothing_mode_weighted">加权平滑 (Krita)</string>
+    <string name="settings_smoothing_mode_dynamic">动态笔刷 (Krita)</string>
+    <string name="settings_smoothing_mode_stabilizer">稳定器 (Krita)</string>
+    <string name="settings_smoothing_mode_pixel">像素完美</string>
+    <string name="settings_smoothing_strength">平滑强度</string>
+    <string name="settings_smoothing_mass">质量</string>
+    <string name="settings_smoothing_drag">阻力</string>
+    <string name="settings_smoothing_dynamic_hint">质量越大，笔迹惯性越强。调高阻力，拐弯就不容易冲过头喵</string>
+    <string name="settings_smoothing_samples">采样点数</string>
+    <string name="settings_smoothing_delay">延迟半径</string>
+    <string name="settings_smoothing_finish">抬笔时补齐曲线</string>
+    <string name="settings_smoothing_sensors">平滑压感、倾角和笔身旋转</string>
+    <string name="settings_smoothing_delay_hint">笔尖跑出延迟半径才会跟上，设为零就能立刻跟上喵</string>
+    <string name="settings_smoothing_pixel_hint">笔迹对齐像素中心，减少拐角多余的像素，搭配 1 px 像素笔刷更合适喵</string>
+    <string name="settings_smoothing_speed">达到最小距离的速度</string>
+    <string name="settings_smoothing_speed_hint">画得快就用最小距离，画得慢就用最大距离喵</string>
+    <string name="settings_smoothing_speed_value">%1$s 像素/毫秒</string>
+    <string name="settings_smoothing_distance">平滑距离</string>
+    <string name="settings_smoothing_distance_min">最小距离</string>
+    <string name="settings_smoothing_distance_max">最大距离</string>
+    <string name="settings_smoothing_lock_distance">锁定最小与最大距离</string>
+    <string name="settings_smoothing_scalable">随画布缩放自适应</string>
+    <string name="settings_smoothing_scalable_desc">平滑距离随画布缩放比例换算像素喵</string>
+    <string name="settings_smoothing_pressure">平滑压感</string>
+    <string name="settings_smoothing_pressure_desc">对落笔压感进行高斯平滑滤波喵</string>
+    <string name="settings_smoothing_tail_aggressiveness">笔尾敏锐度</string>
+    <string name="settings_smoothing_tail_aggressiveness_desc">笔尖离屏时加速收束，消除拖尾迟滞喵</string>
+</resources>

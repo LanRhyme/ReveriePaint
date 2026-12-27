@@ -20,14 +20,34 @@ data class PresetDynamics private constructor(
     val masking: Boolean?,
     private val original: Map<String, DynamicOptionConfig>,
     private val originalMask: Boolean?,
+    private val fields: Map<PresetField, String> = emptyMap(),
+    private val defaults: Map<PresetField, String> = emptyMap(),
 ) {
     constructor() : this(emptyMap(), null, emptyMap(), null)
 
     private val edits = options.filter { (key, config) -> original[key] != config }
     private val maskEdit = masking.takeIf { it != originalMask }
 
-    val encoded: String = if (edits.isEmpty() && maskEdit == null) "" else buildString {
+    private val overrides = fields.filter { (key, value) -> defaults[key] != value }
+    val composite get() = fields[PresetField.Composite]
+    val eraser get() = fields[PresetField.Eraser]?.let { it == "1" }
+
+    internal operator fun get(key: PresetField) = fields[key]
+    internal fun withField(key: PresetField, value: String): PresetDynamics {
+        if (key !in fields || !key.accepts(value)) return this
+        val original = defaults[key]
+        val normalized = original?.takeIf {
+            it.toDoubleOrNull() != null && it.toDoubleOrNull() == value.toDoubleOrNull()
+        } ?: value
+        return copy(fields = fields + (key to normalized))
+    }
+
+    fun withComposite(id: String) = withField(PresetField.Composite, id)
+    fun withEraser(enabled: Boolean) = withField(PresetField.Eraser, if (enabled) "1" else "0")
+
+    val encoded: String = if (edits.isEmpty() && maskEdit == null && overrides.isEmpty()) "" else buildString {
         append("mask=").append(when (maskEdit) { true -> 1; false -> 0; null -> -1 })
+        overrides.forEach { (field, value) -> append('\n').append('@').append(field.name).append('=').append(value) }
         edits.values.forEach { config ->
             append('\n').append(config.optionKey).append('|').append(if (config.enabled) 1 else 0)
             append('|').append(config.sensorId).append('|').append(config.strength).append('|')
@@ -42,7 +62,19 @@ data class PresetDynamics private constructor(
 
     fun withMask(enabled: Boolean) = if (masking == null) this else copy(masking = enabled)
 
-    fun reset() = copy(options = original, masking = originalMask)
+    private fun curveTab(key: String) = if (key in dynamicsKeys) StudioTab.DYNAMICS else StudioTab.COLOR
+
+    internal fun hasEdits(tab: StudioTab) =
+        (tab == StudioTab.MASKING && maskEdit != null) ||
+            edits.keys.any { curveTab(it) == tab } || overrides.keys.any { it.tab == tab }
+
+    internal fun resetTab(tab: StudioTab) = copy(
+        options = original + edits.filterKeys { curveTab(it) != tab },
+        masking = if (tab == StudioTab.MASKING) originalMask else masking,
+        fields = defaults + overrides.filterKeys { it.tab != tab },
+    )
+
+    fun reset() = copy(options = original, masking = originalMask, fields = defaults)
 
     companion object {
         /** Read the saved edits before the engine has loaded the matching preset. */
@@ -55,27 +87,44 @@ data class PresetDynamics private constructor(
                 "mask=-1" -> null
                 else -> return PresetDynamics()
             }
+            val fields = mutableMapOf<PresetField, String>()
             val options = buildMap {
                 for (line in lines) {
+                    if (line.startsWith('@')) {
+                        val key = line.substringBefore('=').drop(1)
+                        val field = PresetField.entries.firstOrNull { it.name == key } ?: continue
+                        val value = line.substringAfter('=', "")
+                        if (field.accepts(value)) fields[field] = value
+                        continue
+                    }
                     val option = parseOption(line) ?: continue
                     put(option.optionKey, option)
                 }
             }
-            return PresetDynamics(options, mask, emptyMap(), null)
+            return PresetDynamics(options, mask, emptyMap(), null, fields)
         }
 
         /** A replaced preset may support fewer options, even when its filename has not changed. */
-        fun load(native: String?, saved: PresetDynamics? = null): PresetDynamics {
+        fun load(
+            native: String?,
+            saved: PresetDynamics? = null,
+            availablePatterns: Collection<String>? = null,
+        ): PresetDynamics {
             val defaults = restore(native)
             val options = defaults.options.mapValues { (key, value) -> saved?.edits?.get(key) ?: value }
             val mask = defaults.masking?.let { saved?.maskEdit ?: it }
-            return PresetDynamics(options, mask, defaults.options, defaults.masking)
+            val fields = defaults.fields.mapValues { (key, value) ->
+                val edit = saved?.overrides?.get(key) ?: return@mapValues value
+                // Keep embedded factory patterns. Only overrides require a file in the current bundle.
+                if (key == PresetField.Pattern && availablePatterns != null && edit !in availablePatterns) value else edit
+            }
+            return PresetDynamics(options, mask, defaults.options, defaults.masking, fields, defaults.fields)
         }
     }
 }
 
 private fun DynamicOptionConfig.isSupported(): Boolean =
-    (optionKey in dynamicsKeys || optionKey in colorDynamicsKeys) &&
+    (optionKey in dynamicsKeys || optionKey in colorDynamicsKeys || optionKey in smudgeDynamicsKeys) &&
         presetSensors.any { it.id == sensorId } &&
         strength in 0f..1f && points.size in 2..64 &&
         (1 until points.size).all { points[it - 1].x < points[it].x }

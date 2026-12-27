@@ -5,32 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-private fun BrushSmoothing.encode(): JSONObject = JSONObject().apply {
-    put("mode", mode)
-    put("strength", strength)
-    put("min_distance", minDistance)
-    put("max_distance", maxDistance)
-    put("linked", linked)
-    put("pressure", pressure)
-    put("scalable", scalable)
-    put("tail", tail)
-    options.writeTo(this)
-}
-
-private fun BrushSmoothing.Companion.decode(o: JSONObject): BrushSmoothing? {
-    val mode = o.optInt("mode", -1)
-    if (mode !in OFF..PIXEL) return null
-    fun number(key: String, default: Double) = o.optDouble(key, default).takeIf { it.isFinite() } ?: default
-    val min = number("min_distance", 30.0).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
-    val linked = o.optBoolean("linked", true)
-    return BrushSmoothing(
-        mode, number("strength", 0.0).coerceIn(0.0, 1.0), StrokeFilterOptions.readFrom(o),
-        min, if (linked) min else number("max_distance", min).coerceIn(MIN_DISTANCE, MAX_DISTANCE),
-        linked, o.optBoolean("pressure", true), o.optBoolean("scalable", true),
-        number("tail", 0.5).coerceIn(0.0, 1.0),
-    )
-}
-
 internal enum class PresetSlider(val key: String) { SIZE("size"), OPACITY("opacity"), FLOW("flow") }
 
 /** Missing banks inherit live global values. An explicitly cleared bank keeps its nine empty slots. */
@@ -49,7 +23,7 @@ internal data class BrushInputProfile(
     }
 
     fun encode(): String = JSONObject().apply {
-        smoothing?.let { put("smoothing", it.encode()) }
+        smoothing?.let { put("smoothing", it.toProfileJson()) }
         put("use_local_slots", useLocalSlots)
         for ((slider, values) in banks) {
             val array = JSONArray()
@@ -73,7 +47,7 @@ internal data class BrushInputProfile(
                 }
             }
             BrushInputProfile(
-                obj.optJSONObject("smoothing")?.let { BrushSmoothing.decode(it) },
+                obj.optJSONObject("smoothing")?.let { BrushSmoothing.fromProfileJson(it) },
                 obj.optBoolean("use_local_slots", false), banks,
             )
         }.getOrElse { BrushInputProfile() }

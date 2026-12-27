@@ -4,80 +4,31 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import com.reverie.paint.core.brushstore.ResourceDirs
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
-import com.reverie.paint.ui.painting.PaintingIconButton
-import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import com.reverie.paint.ui.theme.PaintCornerShape
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
-import com.reverie.paint.core.*
-import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.systemHoverIcon
-import dev.chrisbanes.haze.HazeState
+import com.reverie.paint.core.brushstore.ResourceDirs
+import com.reverie.paint.model.decodeBrushPattern
+import com.reverie.paint.studio.BrushPatternItem
+import com.reverie.paint.studio.PaintingPatternPicker
+import com.reverie.paint.studio.PaintingPatternThumbnail
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.*
-import top.reverienook.revo.ui.RevoSegmentedBar
-import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class BrushTipItem(val filename: String, val name: String, val isCustom: Boolean, val bitmap: Bitmap?)
 
@@ -114,7 +65,9 @@ internal object BrushTipDecoder {
                 context.assets.open("brushes/$filename")
             }
             stream.use { s ->
-                if (filename.endsWith(".png", true) || filename.endsWith(".jpg", true) || filename.endsWith(".jpeg", true)) {
+                if (filename.endsWith(".png", true) || filename.endsWith(".jpg", true) ||
+                    filename.endsWith(".jpeg", true)
+                ) {
                     decodeScaled(s.readBytes(), maxSize)
                 } else if (filename.endsWith(".gbr", true)) {
                     decodeGbr(s.readBytes(), maxSize)
@@ -195,7 +148,9 @@ internal object BrushTipDecoder {
     private fun decodeGih(bytes: ByteArray, maxSize: Int = 0): Bitmap? {
         if (bytes.size < 64) return null
         for (i in 0 until bytes.size - 28) {
-            if (bytes[i] == 0.toByte() && bytes[i + 1] == 0.toByte() && (bytes[i + 6] == 0.toByte() && bytes[i + 7] == 2.toByte())) {
+            if (bytes[i] == 0.toByte() && bytes[i + 1] == 0.toByte() &&
+                bytes[i + 6] == 0.toByte() && bytes[i + 7] == 2.toByte()
+            ) {
                 // 整包 copyOfRange 会为 19MB 的动画笔尖再复制一份; 直接带偏移解码
                 return decodeGbr(bytes, maxSize, base = i)
             }
@@ -219,7 +174,9 @@ internal fun buildTipItems(context: Context): List<BrushTipItem> {
                 list.add(
                     BrushTipItem(
                         filename = name,
-                        name = context.getString(R.string.brush_studio_tip_custom_prefix, name.substringBeforeLast(".")),
+                        name = context.getString(
+                            R.string.brush_studio_tip_custom_prefix, name.substringBeforeLast("."),
+                        ),
                         isCustom = true,
                         bitmap = null,
                     )
@@ -274,7 +231,7 @@ internal fun TipThumb(filename: String, contentDescription: String?) {
     }
 }
 
-data class PatternItem(val filename: String, val name: String, val isCustom: Boolean, val bitmap: Bitmap?)
+typealias PatternItem = BrushPatternItem
 
 internal object BrushPatternDecoder {
     private const val MAX_CACHE_BYTES = 12 * 1024 * 1024
@@ -292,7 +249,7 @@ internal object BrushPatternDecoder {
         if (aggressive) cache.evictAll() else cache.trimToSize(MAX_CACHE_BYTES / 3)
     }
 
-    fun loadPattern(context: Context, filename: String, maxSize: Int = 0): Bitmap? {
+    fun loadPattern(context: Context, filename: String, maxSize: Int): Bitmap? {
         if (filename.isBlank()) return null
         val key = "$filename@$maxSize"
         cache.get(key)?.let { if (!it.isRecycled) return it }
@@ -307,7 +264,9 @@ internal object BrushPatternDecoder {
             stream.use { s ->
                 val bytes = s.readBytes()
                 if (filename.endsWith(".pat", true)) {
-                    decodePat(bytes, maxSize)
+                    decodeBrushPattern(bytes, maxSize)?.let {
+                        Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888)
+                    }
                 } else {
                     decodeScaled(bytes, maxSize)
                 }
@@ -337,52 +296,6 @@ internal object BrushPatternDecoder {
         }
         return sample
     }
-
-    private fun decodePat(bytes: ByteArray, maxSize: Int = 0): Bitmap? {
-        if (bytes.size < 24) return null
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
-        val headerSize = buf.int
-        val version = buf.int
-        val width = buf.int
-        val height = buf.int
-        val bpp = buf.int
-        if (width <= 0 || height <= 0 || width > 4096 || height > 4096) return null
-        val offset = headerSize.coerceAtLeast(20)
-        if (bytes.size < offset + width * height * bpp) return null
-        val step = if (maxSize > 0) (maxOf(width, height) / maxSize).coerceAtLeast(1) else 1
-        val dstW = (width + step - 1) / step
-        val dstH = (height + step - 1) / step
-        val pixels = IntArray(dstW * dstH)
-        for (dy in 0 until dstH) {
-            val sy = dy * step
-            for (dx in 0 until dstW) {
-                val sx = dx * step
-                val srcIdx = offset + (sy * width + sx) * bpp
-                val argb = when (bpp) {
-                    1 -> {
-                        val v = bytes[srcIdx].toInt() and 0xFF
-                        (0xFF shl 24) or (v shl 16) or (v shl 8) or v
-                    }
-                    3 -> {
-                        val r = bytes[srcIdx].toInt() and 0xFF
-                        val g = bytes[srcIdx + 1].toInt() and 0xFF
-                        val b = bytes[srcIdx + 2].toInt() and 0xFF
-                        (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-                    }
-                    4 -> {
-                        val r = bytes[srcIdx].toInt() and 0xFF
-                        val g = bytes[srcIdx + 1].toInt() and 0xFF
-                        val b = bytes[srcIdx + 2].toInt() and 0xFF
-                        val a = bytes[srcIdx + 3].toInt() and 0xFF
-                        (a shl 24) or (r shl 16) or (g shl 8) or b
-                    }
-                    else -> 0
-                }
-                pixels[dy * dstW + dx] = argb
-            }
-        }
-        return Bitmap.createBitmap(pixels, dstW, dstH, Bitmap.Config.ARGB_8888)
-    }
 }
 
 internal fun buildPatternItems(context: Context): List<PatternItem> {
@@ -395,9 +308,10 @@ internal fun buildPatternItems(context: Context): List<PatternItem> {
                 list.add(
                     PatternItem(
                         filename = name,
-                        name = context.getString(R.string.brush_studio_pattern_custom_prefix, name.substringBeforeLast(".")),
+                        name = context.getString(
+                            R.string.brush_studio_pattern_custom_prefix, name.substringBeforeLast("."),
+                        ),
                         isCustom = true,
-                        bitmap = null,
                     )
                 )
             }
@@ -407,8 +321,7 @@ internal fun buildPatternItems(context: Context): List<PatternItem> {
     files.sorted().forEach { f ->
         if (f.endsWith(".pat", true) || f.endsWith(".png", true) || f.endsWith(".jpg", true)) {
             if (list.none { it.filename == f }) {
-                val cleanName = f.substringBeforeLast(".").replace("_", " ")
-                list.add(PatternItem(filename = f, name = cleanName, isCustom = false, bitmap = null))
+                list.add(PatternItem(f))
             }
         }
     }
@@ -418,25 +331,10 @@ internal fun buildPatternItems(context: Context): List<PatternItem> {
 @Composable
 internal fun PatternThumb(filename: String, contentDescription: String?) {
     val context = LocalContext.current
-    if (filename.isBlank()) {
-        Box(Modifier.size(24.dp).clip(PaintCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
-        return
-    }
-    val cached = remember(filename) { BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX) }
-    var bmp by remember(filename) { mutableStateOf(cached) }
-    LaunchedEffect(filename) {
-        if (bmp == null) {
-            bmp = withContext(Dispatchers.IO) { BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX) }
+    PaintingPatternThumbnail(filename, contentDescription) {
+        withContext(Dispatchers.IO) {
+            BrushPatternDecoder.loadPattern(context, it, TIP_THUMB_MAX)?.asImageBitmap()
         }
-    }
-    if (bmp != null) {
-        Image(
-            bitmap = bmp!!.asImageBitmap(),
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize().padding(2.dp),
-        )
-    } else {
-        Box(Modifier.size(24.dp).clip(PaintCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
     }
 }
 
@@ -447,160 +345,10 @@ internal fun BrushPatternPickerModal(
     onSelectPattern: (String) -> Unit,
     onImportPattern: () -> Unit,
     onDismiss: () -> Unit,
-    cardBg: Color,
-    borderCol: Color,
     textMain: Color,
     textSub: Color,
 ) {
-    val colors = RevoTheme.colors
-    var filterCategoryIndex by remember { mutableIntStateOf(0) }
-    val categories = listOf(
-        R.string.brush_studio_tip_filter_all,
-        R.string.brush_studio_tip_filter_builtin,
-        R.string.brush_studio_tip_filter_custom,
-    )
-
-    val displayed = remember(filterCategoryIndex, allPatterns) {
-        when (filterCategoryIndex) {
-            1 -> allPatterns.filter { !it.isCustom }
-            2 -> allPatterns.filter { it.isCustom }
-            else -> allPatterns
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.scrim)
-                .noRippleClickable(onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 320.dp, max = 560.dp)
-                    .fillMaxWidth(0.88f)
-                    .fillMaxHeight(0.78f)
-                    .clip(PaintCornerShape(RevoTheme.corners.panel))
-                    .background(colors.panel)
-                    .noRippleClickable {},
-            ) {
-                Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
-                    // Header
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.brush_studio_pattern_title),
-                            color = textMain,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        // Import Custom Pattern
-                        val importInteraction = remember { MutableInteractionSource() }
-                        Row(
-                            modifier = Modifier
-                                .pressScale(importInteraction)
-                                .clip(PaintCornerShape(RevoTheme.corners.sm))
-                                .background(colors.panelHi)
-                                .clickable(interactionSource = importInteraction, indication = null) { onImportPattern() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_plus), contentDescription = null, tint = textMain, modifier = Modifier.size(13.dp))
-                            Text(stringResource(R.string.brush_studio_pattern_import), color = textMain, fontSize = 11.5.sp)
-                        }
-
-                        Spacer(Modifier.width(8.dp))
-
-                        PaintingIconButton(
-                            R.drawable.ic_x,
-                            stringResource(R.string.common_close),
-                            onDismiss,
-                            size = 28.dp,
-                            tint = textSub,
-                            iconSize = 16.dp,
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    // Category Filter Bar
-                    RevoSegmentedBar(
-                        count = categories.size,
-                        selectedIndex = filterCategoryIndex,
-                        onSelect = { filterCategoryIndex = it },
-                        modifier = Modifier.fillMaxWidth().height(32.dp),
-                        trackColor = colors.panelHi,
-                        pillColor = colors.accent,
-                    ) { idx, isActive ->
-                        Text(
-                            text = stringResource(categories[idx]),
-                            color = if (isActive) colors.onAccent else textSub,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
-                    Spacer(Modifier.height(12.dp))
-
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 72.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(displayed, key = { it.filename }) { item ->
-                            val isSelected = item.filename == currentPattern
-                            val itemInteraction = remember { MutableInteractionSource() }
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .pressScale(itemInteraction)
-                                    .clip(Theme.cornerShape(10.dp))
-                                    .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.panelHi)
-                                    .clickable(interactionSource = itemInteraction, indication = null) {
-                                        onSelectPattern(item.filename)
-                                    }
-                                    .padding(6.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(Theme.cornerShape(6.dp))
-                                        .background(colors.panel),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(6.dp)))
-                                    PatternThumb(item.filename, item.name)
-                                }
-                                Text(
-                                    text = item.name,
-                                    color = if (isSelected) colors.accent else textMain,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    PaintingPatternPicker(allPatterns, currentPattern, onSelectPattern, onDismiss, onImportPattern, textMain, textSub) {
+        PatternThumb(it.filename, it.name)
     }
 }
-

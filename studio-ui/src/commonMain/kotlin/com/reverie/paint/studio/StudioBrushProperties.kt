@@ -3,9 +3,11 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.inferBrushGroup
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTheme
 
 /** Only expose the properties supported by this paintop. The workbench edits the same live settings. */
 @Composable
@@ -18,6 +20,7 @@ internal fun StudioBrushProperties(
     val library = state.presets
     val defaults = library.defaults?.takeIf { it.filename == preset.filename }
     val thumb by produceState<ImageBitmap?>(null, preset.filename) { value = library.thumbnail(preset.filename) }
+    var picking by remember(preset.filename) { mutableStateOf(false) }
     var confirming by remember(preset.filename) { mutableStateOf(false) }
     if (confirming && defaults != null) {
         StudioPresetResetDialog(state, defaults) { confirming = false }
@@ -25,6 +28,14 @@ internal fun StudioBrushProperties(
     fun update(change: (StudioPreset) -> StudioPreset) {
         val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
         library.active = change(current)
+    }
+    val composite = preset.dynamics.composite
+    if (picking && composite != null) {
+        BrushBlendModePickerDialog(
+            currentId = composite,
+            onSelect = { id -> update { it.copy(dynamics = it.dynamics.withComposite(id)) } },
+            onDismiss = { picking = false },
+        )
     }
     PaintingBrushProperties(
         name = preset.name,
@@ -49,6 +60,16 @@ internal fun StudioBrushProperties(
                     state, title, value.toFloat(), min.toFloat()..max.toFloat(),
                     if (percent) "%" else " px", property = true,
                 ) { change(it.toDouble()) }
+            }
+            if (composite != null) {
+                BrushBlendModeSelectorRow(
+                    label = stringResource(Res.string.brush_blend_mode),
+                    currentId = composite,
+                    eraserModeActive = preset.dynamics.eraser == true || state.tool == StudioTool.Eraser,
+                    onClick = { picking = true },
+                    pillBg = RevoTheme.colors.panel,
+                    labelFontSize = 12.sp,
+                )
             }
         }
         if (preset.spacing > 0f) {
