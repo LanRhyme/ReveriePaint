@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +32,25 @@ fun StudioPaletteSwatches(state: StudioState, columns: Int = 8, compact: Boolean
         ActionIcon(Icons.Rounded.Settings, stringResource(Res.string.palettes_title), !state.busy) {
             palettes.managing = true
         }
+    }
+    if (!compact && count == 8) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { PaletteChooser(state) }
+            ActionIcon(Icons.Rounded.Settings, stringResource(Res.string.palettes_title), !state.busy) {
+                palettes.managing = true
+            }
+        }
+        val canAdd = palettes.current != null && palettes.colors.size < StudioPalettes.MAX_COLORS
+        val select = { hex: String -> if (!state.busy) state.selectColor(paletteColor(hex)) }
+        PaintingSwatchGrid(
+            palettes.colors, state.color.paletteHex(), ::paletteColor, select,
+            onEmptySlotClick = if (canAdd && !state.busy) ({ palettes.add(state.color) }) else null,
+        )
+        if (palettes.recent.isNotEmpty()) {
+            Text(stringResource(Res.string.palettes_recent), color = RevoTheme.colors.subText, fontSize = 12.sp)
+            PaintingSwatchGrid(palettes.recent, state.color.paletteHex(), ::paletteColor, select)
+        }
+        return
     }
     // Leave the original palette in view. Below the minimum grid width the controls follow it.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -100,7 +118,7 @@ private fun Swatches(
         Text(stringResource(Res.string.palettes_empty), color = RevoTheme.colors.subText, fontSize = 12.sp)
         return
     }
-    val colors = remember(values) { values.map { Color(it.drop(1).toInt(16) or 0xFF000000.toInt()) } }
+    val colors = remember(values) { values.map(::paletteColor) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val count = ((maxWidth.value - 5f) / 19f).toInt().coerceIn(1, columns.coerceIn(1, 16))
         RevoColorGrid(

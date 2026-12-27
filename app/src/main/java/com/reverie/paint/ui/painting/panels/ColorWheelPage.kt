@@ -4,50 +4,25 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Color as AColor
-import android.graphics.Matrix
-import android.graphics.Paint as APaint
-import android.graphics.Shader
+import com.reverie.paint.model.hsvModelToRgb
+import com.reverie.paint.studio.PaintingWheelOptions
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.reverie.paint.studio.PaintingColorWheel
 import com.reverie.paint.studio.PaintingHsvSliders
-import com.reverie.paint.model.squircularForward
-import com.reverie.paint.model.squircularInverse
-import com.reverie.paint.model.triangleBarycentricToSv
-import com.reverie.paint.model.triangleSvToBarycentric
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
-import kotlin.math.*
-import top.reverienook.revo.ui.RevoDropdownMenu
 
 /**
  * Tab 0: Color Wheel View with:
  * - 205dp wide outer hue ring with double-tap primary hue snapping (0°, 60°, 120°, 180°, 240°, 300°)
  * - Inner SV shape (Square, Triangle, Circle) with GPU zero-allocation dual-gradient shader for HSV square
- * - Reusable bitmap buffer pool for Triangle, Circle, and non-linear color models
+ * - Cached gradient planes for Triangle, Circle, and non-linear color models
  * - Popup shape and color model selectors with Morandi styling
  * - Compact HSV sliders with click-to-edit values
  * - Memory colors section
@@ -69,9 +44,6 @@ fun WheelColorPage(
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
     embedded: Boolean = false,
 ) {
-    var showShapePopup by remember { mutableStateOf(false) }
-    var showModelPopup by remember { mutableStateOf(false) }
-
     val isHsvFixed = vm.colorWheelInnerShape != "SQUARE"
 
     LaunchedEffect(vm.colorWheelInnerShape) {
@@ -108,177 +80,10 @@ fun WheelColorPage(
                 onInteractionEnd = onInteractionEnd
             )
 
-            // [⋯] Inner Shape Menu Button at bottom-left corner
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 6.dp, bottom = 2.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                        .clip(CircleShape)
-                        .clickable { showShapePopup = !showShapePopup },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "⋯",
-                        color = Morandi.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                RevoDropdownMenu(
-                    expanded = showShapePopup,
-                    onDismissRequest = { showShapePopup = false },
-                    minWidth = 0.dp,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // 1. Square
-                        val isSquare = vm.colorWheelInnerShape == "SQUARE"
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp, 32.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(if (isSquare) Morandi.accent else Color.Transparent)
-                                .clickable {
-                                    vm.updateColorWheelInnerShape("SQUARE")
-                                    showShapePopup = false
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(11.dp)
-                                    .background(if (isSquare) Morandi.onAccent else Morandi.icon)
-                            )
-                        }
-
-                        // 2. Triangle
-                        val isTriangle = vm.colorWheelInnerShape == "TRIANGLE"
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp, 32.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(if (isTriangle) Morandi.accent else Color.Transparent)
-                                .clickable {
-                                    vm.updateColorWheelInnerShape("TRIANGLE")
-                                    vm.updateColorModel("hsv")
-                                    showShapePopup = false
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Canvas(modifier = Modifier.size(11.dp)) {
-                                val path = Path().apply {
-                                    moveTo(0f, 0f)
-                                    lineTo(size.width, size.height / 2f)
-                                    lineTo(0f, size.height)
-                                    close()
-                                }
-                                drawPath(path, color = if (isTriangle) Morandi.onAccent else Morandi.icon)
-                            }
-                        }
-
-                        // 3. Circle
-                        val isCircle = vm.colorWheelInnerShape == "CIRCLE"
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp, 32.dp)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(if (isCircle) Morandi.accent else Color.Transparent)
-                                .clickable {
-                                    vm.updateColorWheelInnerShape("CIRCLE")
-                                    vm.updateColorModel("hsv")
-                                    showShapePopup = false
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(11.dp)
-                                    .background(if (isCircle) Morandi.onAccent else Morandi.icon, CircleShape)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // [Color Model Switcher Button] at bottom-right corner
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 6.dp, bottom = 2.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                        .clip(Theme.cornerShape(8.dp))
-                        .clickable(enabled = !isHsvFixed) { showModelPopup = !showModelPopup }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val modelLabel = if (isHsvFixed) "HSV" else when (effectiveColorModel) {
-                        "v-hsv" -> "v-HSV"
-                        "hsl" -> "HSL"
-                        "hsy" -> "HSY'"
-                        else -> "HSV"
-                    }
-                    Text(
-                        text = modelLabel,
-                        color = if (isHsvFixed) Morandi.subText.copy(alpha = 0.4f) else Morandi.subText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                if (!isHsvFixed) {
-                    RevoDropdownMenu(
-                        expanded = showModelPopup,
-                        onDismissRequest = { showModelPopup = false },
-                        minWidth = 0.dp,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val models = listOf(
-                                "hsv" to "HSV",
-                                "v-hsv" to "v-HSV",
-                                "hsl" to "HSL",
-                                "hsy" to "HSY'"
-                            )
-                            for ((key, label) in models) {
-                                val isSel = effectiveColorModel == key
-                                Box(
-                                    modifier = Modifier
-                                        .height(30.dp)
-                                        .clip(Theme.cornerShape(6.dp))
-                                        .background(if (isSel) Morandi.accent else Color.Transparent)
-                                        .clickable {
-                                            vm.updateColorModel(key)
-                                            showModelPopup = false
-                                        }
-                                        .padding(horizontal = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (isSel) Morandi.onAccent else Morandi.subText,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            PaintingWheelOptions(
+                vm.colorWheelInnerShape, effectiveColorModel,
+                { vm.updateColorWheelInnerShape(it) }, { vm.updateColorModel(it) },
+            )
         }
 
         PaintingHsvSliders(
@@ -327,11 +132,9 @@ internal fun WheelPickerCanvas(
         parseColorHexOrDefault(previousColorHex)
     }
 
-    val alternate = if (shape == "SQUARE" && colorModel == "hsv") null
-        else alternateWheelRenderer(shape, colorModel, hue, sat, valB)
     PaintingColorWheel(
         hue, sat, valB, onHue, onSatVal, onInteractionStart, onInteractionEnd,
-        shape, colorModel, { isDraggingInner = it }, alternate,
+        shape, colorModel, { isDraggingInner = it },
     ) { selX, selY ->
         if (compareProgress > 0.01f) {
             val liveColor = Color(hsvModelToRgb(hue, sat, valB, colorModel))
@@ -344,142 +147,5 @@ internal fun WheelPickerCanvas(
                 topOverflowAllowancePx = topOverflowAllowanceDp.toPx(),
             )
         }
-    }
-}
-
-@Composable
-private fun alternateWheelRenderer(
-    shape: String, colorModel: String, hue: Float, sat: Float, valB: Float,
-): DrawScope.(Float) -> Offset {
-    val bmpRes = 192
-    var cachedShapeBmp by remember { mutableStateOf<Bitmap?>(null) }
-    var shapeShader by remember { mutableStateOf<BitmapShader?>(null) }
-    val shapePixelBuffer = remember { IntArray(bmpRes * bmpRes) }
-    var lastHueForBmp by remember { mutableFloatStateOf(-1f) }
-    var lastShapeForBmp by remember { mutableStateOf("") }
-    var lastModelForBmp by remember { mutableStateOf("") }
-
-    val shapePaint = remember {
-        APaint(APaint.ANTI_ALIAS_FLAG or APaint.FILTER_BITMAP_FLAG)
-    }
-    val shaderMatrix = remember { Matrix() }
-    val trianglePath = remember { android.graphics.Path() }
-
-    return { innerR ->
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val selX: Float
-        val selY: Float
-        // --- Reusable Bitmap Buffer for Triangle, Circle, and Non-HSV Models ---
-        val bmp = cachedShapeBmp ?: Bitmap.createBitmap(bmpRes, bmpRes, Bitmap.Config.ARGB_8888).also {
-            cachedShapeBmp = it
-            shapeShader = BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        }
-
-        if (abs(lastHueForBmp - hue) > 0.8f || lastShapeForBmp != shape || lastModelForBmp != colorModel) {
-            when (shape) {
-                "TRIANGLE" -> {
-                    val r = bmpRes / 2f
-                    val H = r * sqrt(3f) / 2f
-                    val W = 1.5f * r
-                    val left = r - r / 2f
-                    for (y in 0 until bmpRes) {
-                        val y0 = (y + 0.5f) - r
-                        for (x in 0 until bmpRes) {
-                            val x0 = (x + 0.5f) - left
-                            val wC = x0 / W
-                            val wA = (1f - x0 / W - y0 / H) / 2f
-                            val wB = (1f - x0 / W + y0 / H) / 2f
-                            val (s, v) = triangleBarycentricToSv(wC, wA, wB)
-                            shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, s, v, "hsv")
-                        }
-                    }
-                }
-                "CIRCLE" -> {
-                    val rRadius = bmpRes / 2f
-                    for (y in 0 until bmpRes) {
-                        val dy = (y + 0.5f) - rRadius
-                        for (x in 0 until bmpRes) {
-                            val dx = (x + 0.5f) - rRadius
-                            val (s, v) = squircularInverse(dx / rRadius, dy / rRadius)
-                            shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, s, v, "hsv")
-                        }
-                    }
-                }
-                else -> { // "SQUARE"
-                    for (y in 0 until bmpRes) {
-                        val vy = 1f - (y / (bmpRes - 1f))
-                        for (x in 0 until bmpRes) {
-                            val sx = x / (bmpRes - 1f)
-                            shapePixelBuffer[y * bmpRes + x] = hsvModelToRgb(hue, sx, vy, colorModel)
-                        }
-                    }
-                }
-            }
-            bmp.setPixels(shapePixelBuffer, 0, bmpRes, 0, 0, bmpRes, bmpRes)
-            lastHueForBmp = hue
-            lastShapeForBmp = shape
-            lastModelForBmp = colorModel
-        }
-
-        when (shape) {
-            "TRIANGLE" -> {
-                val H = innerR * sqrt(3f) / 2f
-                val W = 1.5f * innerR
-                drawIntoCanvas { canvas ->
-                    val shader = shapeShader ?: return@drawIntoCanvas
-                    shaderMatrix.reset()
-                    shaderMatrix.setScale((innerR * 2f) / bmpRes, (innerR * 2f) / bmpRes)
-                    shaderMatrix.postTranslate(cx - innerR, cy - innerR)
-                    shader.setLocalMatrix(shaderMatrix)
-                    shapePaint.shader = shader
-
-                    trianglePath.reset()
-                    trianglePath.moveTo(cx - innerR / 2f, cy - H)
-                    trianglePath.lineTo(cx - innerR / 2f, cy + H)
-                    trianglePath.lineTo(cx + innerR, cy)
-                    trianglePath.close()
-                    canvas.nativeCanvas.drawPath(trianglePath, shapePaint)
-                }
-                val (wC, wA, wB) = triangleSvToBarycentric(sat, valB)
-                val x0 = wC * W
-                val y0 = (wB - wA) * H
-                selX = cx - innerR / 2f + x0
-                selY = cy + y0
-            }
-            "CIRCLE" -> {
-                drawIntoCanvas { canvas ->
-                    val shader = shapeShader ?: return@drawIntoCanvas
-                    shaderMatrix.reset()
-                    shaderMatrix.setScale((innerR * 2f) / bmpRes, (innerR * 2f) / bmpRes)
-                    shaderMatrix.postTranslate(cx - innerR, cy - innerR)
-                    shader.setLocalMatrix(shaderMatrix)
-                    shapePaint.shader = shader
-                    canvas.nativeCanvas.drawCircle(cx, cy, innerR, shapePaint)
-                }
-                val (nx, ny) = squircularForward(sat, valB)
-                selX = cx + nx * innerR
-                selY = cy + ny * innerR
-            }
-            else -> { // "SQUARE"
-                val side = 2f * innerR / sqrt(2f)
-                val left = cx - side / 2f
-                val top = cy - side / 2f
-
-                drawIntoCanvas { canvas ->
-                    val shader = shapeShader ?: return@drawIntoCanvas
-                    shaderMatrix.reset()
-                    shaderMatrix.setScale(side / bmpRes, side / bmpRes)
-                    shaderMatrix.postTranslate(left, top)
-                    shader.setLocalMatrix(shaderMatrix)
-                    shapePaint.shader = shader
-                    canvas.nativeCanvas.drawRect(left, top, left + side, top + side, shapePaint)
-                }
-
-                selX = left + sat * side
-                selY = top + (1f - valB) * side
-            }
-        }
-        Offset(selX, selY)
     }
 }

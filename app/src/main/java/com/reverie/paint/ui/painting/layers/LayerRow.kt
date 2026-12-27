@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.studio.PaintingLayerCaption
 import com.reverie.paint.studio.LayerOpacityChip
 import com.reverie.paint.studio.LayerOpacityScrub
 import com.reverie.paint.studio.LayerRowPressGate
@@ -1051,24 +1052,48 @@ internal fun LayerRowContent(
         }
 
         // 6. Name, type icon, opacity/blend-mode subtitle
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            var lastNameTapTime by remember(layer.index) { mutableLongStateOf(0L) }
-            var pendingDetailJob by remember(layer.index) { mutableStateOf<Job?>(null) }
-            val coroutineScope = rememberCoroutineScope()
+        var lastNameTapTime by remember(layer.index) { mutableLongStateOf(0L) }
+        var pendingDetailJob by remember(layer.index) { mutableStateOf<Job?>(null) }
+        val coroutineScope = rememberCoroutineScope()
 
-            DisposableEffect(layer.index) {
-                onDispose {
-                    pendingDetailJob?.cancel()
-                }
+        DisposableEffect(layer.index) {
+            onDispose {
+                pendingDetailJob?.cancel()
             }
+        }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+        PaintingLayerCaption(
+            name = vm.drawUnitTitleForPanelGroup(layer.index) ?: layerDisplayName(layer.name),
+            selected = selected, modifier = Modifier.weight(1f),
+            nameModifier = if (onRename != null && !isBg) {
+                Modifier
+                    .clip(Theme.cornerShape(4.dp))
+                    .noRippleClickable {
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (now - lastNameTapTime < 260L) {
+                            lastNameTapTime = 0L
+                            pendingDetailJob?.cancel()
+                            pendingDetailJob = null
+                            if (vm.ensureCollabLayerPropsEditable(layer.index)) {
+                                onRename(layer.index, layer.name)
+                            }
+                        } else {
+                            lastNameTapTime = now
+                            if (!selected) {
+                                pendingDetailJob?.cancel()
+                                pendingDetailJob = null
+                                onClick()
+                            } else {
+                                pendingDetailJob?.cancel()
+                                pendingDetailJob = coroutineScope.launch {
+                                    delay(200L)
+                                    onClick()
+                                }
+                            }
+                        }
+                    }
+            } else Modifier,
+            badges = {
                 if (layer.clipped) {
                     Icon(
                         painterResource(R.drawable.ic_clip),
@@ -1172,111 +1197,70 @@ internal fun LayerRowContent(
                         }
                     }
                 }
-                val panelTitle = vm.drawUnitTitleForPanelGroup(layer.index)
-                Text(
-                    text = panelTitle ?: layerDisplayName(layer.name),
-                    color = Morandi.text,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = if (onRename != null && !isBg) {
-                        Modifier
-                            .clip(Theme.cornerShape(4.dp))
-                            .noRippleClickable {
-                                val now = android.os.SystemClock.uptimeMillis()
-                                if (now - lastNameTapTime < 260L) {
-                                    lastNameTapTime = 0L
-                                    pendingDetailJob?.cancel()
-                                    pendingDetailJob = null
-                                    if (vm.ensureCollabLayerPropsEditable(layer.index)) {
-                                        onRename(layer.index, layer.name)
-                                    }
-                                } else {
-                                    lastNameTapTime = now
-                                    if (!selected) {
-                                        pendingDetailJob?.cancel()
-                                        pendingDetailJob = null
-                                        onClick()
-                                    } else {
-                                        pendingDetailJob?.cancel()
-                                        pendingDetailJob = coroutineScope.launch {
-                                            delay(200L)
-                                            onClick()
-                                        }
-                                    }
-                                }
-                            }
-                    } else Modifier,
-                )
-            }
+            },
+        ) {
             val blendName = stringResource(blendModeResId(layer.blendMode))
             val isStroke = layer.isStrokeLayer || layer.nodeType == 6
             val isMask = com.reverie.paint.model.LayerNodeType.isMask(layer.nodeType)
             // 第二行: [类型标签] [不透明度药丸] [混合模式]。药丸始终在, 横向拖动
             // 直接调本层不透明度 (见 LayerRowControls), 详情页滑杆仍是精确入口。
             // 分格裁剪蒙版行没有独立不透明度, 副标题改「裁剪 · 开/关」口径。
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (panelCrop != null) {
+            if (panelCrop != null) {
+                Text(
+                    text = stringResource(
+                        if (panelCrop.second) R.string.panel_crop_state_on else R.string.panel_crop_state_off,
+                    ),
+                    color = Morandi.subText,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                val tag = when {
+                    layer.nodeType == 2 -> stringResource(R.string.layer_tag_fill_prefix)
+                    layer.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR ->
+                        stringResource(R.string.layer_tag_vector_prefix)
+                    layer.nodeType == 3 -> stringResource(R.string.layer_tag_filter_prefix)
+                    isStroke -> stringResource(R.string.layer_tag_stroke_prefix)
+                    layer.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK -> stringResource(R.string.layer_tag_selection_mask_prefix)
+                    layer.nodeType == com.reverie.paint.model.LayerNodeType.FILTER_MASK -> stringResource(R.string.layer_tag_filter_mask_prefix)
+                    layer.nodeType == com.reverie.paint.model.LayerNodeType.TRANSFORM_MASK -> stringResource(R.string.layer_tag_transform_mask_prefix)
+                    isMask -> stringResource(R.string.layer_tag_mask_prefix)
+                    else -> ""
+                }
+                if (tag.isNotEmpty()) {
                     Text(
-                        text = stringResource(
-                            if (panelCrop.second) R.string.panel_crop_state_on else R.string.panel_crop_state_off,
-                        ),
+                        text = tag,
                         color = Morandi.subText,
                         fontSize = 10.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    val tag = when {
-                        layer.nodeType == 2 -> stringResource(R.string.layer_tag_fill_prefix)
-                        layer.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR ->
-                            stringResource(R.string.layer_tag_vector_prefix)
-                        layer.nodeType == 3 -> stringResource(R.string.layer_tag_filter_prefix)
-                        isStroke -> stringResource(R.string.layer_tag_stroke_prefix)
-                        layer.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK -> stringResource(R.string.layer_tag_selection_mask_prefix)
-                        layer.nodeType == com.reverie.paint.model.LayerNodeType.FILTER_MASK -> stringResource(R.string.layer_tag_filter_mask_prefix)
-                        layer.nodeType == com.reverie.paint.model.LayerNodeType.TRANSFORM_MASK -> stringResource(R.string.layer_tag_transform_mask_prefix)
-                        isMask -> stringResource(R.string.layer_tag_mask_prefix)
-                        else -> ""
-                    }
-                    if (tag.isNotEmpty()) {
+                }
+                LayerOpacityChip(
+                    percent = (layer.opacity * 100).roundToInt().coerceIn(0, 100),
+                    contentDescription = stringResource(R.string.layer_opacity),
+                    scrub = opacityScrub,
+                    pressGate = pressGate,
+                )
+                // 混合模式: 仅当非"正常"模式时显示
+                if (layer.blendMode != "normal") {
+                    if (onOpenBlendModes != null) {
+                        LayerBlendModeChip(
+                            text = blendName,
+                            contentDescription = stringResource(R.string.layer_blend_mode),
+                            modified = true,
+                            onClick = { onOpenBlendModes(index) },
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    } else if (!isMask) {
                         Text(
-                            text = tag,
+                            text = blendName,
                             color = Morandi.subText,
                             fontSize = 10.sp,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                    }
-                    LayerOpacityChip(
-                        percent = (layer.opacity * 100).roundToInt().coerceIn(0, 100),
-                        contentDescription = stringResource(R.string.layer_opacity),
-                        scrub = opacityScrub,
-                        pressGate = pressGate,
-                    )
-                    // 混合模式: 仅当非"正常"模式时显示
-                    if (layer.blendMode != "normal") {
-                        if (onOpenBlendModes != null) {
-                            LayerBlendModeChip(
-                                text = blendName,
-                                contentDescription = stringResource(R.string.layer_blend_mode),
-                                modified = true,
-                                onClick = { onOpenBlendModes(index) },
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        } else if (!isMask) {
-                            Text(
-                                text = blendName,
-                                color = Morandi.subText,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
                     }
                 }
             }

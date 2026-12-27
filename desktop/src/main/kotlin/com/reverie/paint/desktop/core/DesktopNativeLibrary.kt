@@ -32,6 +32,7 @@ internal object DesktopNativeLibrary {
             } else {
                 val directory = Files.createTempDirectory("reverie-native-")
                 directory.toFile().deleteOnExit()
+                extractKrita(owner, directory)
                 val file = directory.resolve(filename)
                 file.toFile().deleteOnExit()
                 Files.copy(it, file)
@@ -39,6 +40,23 @@ internal object DesktopNativeLibrary {
             }
         }
         System.load(library.toString())
+    }
+
+    // An opt-in Linux bundle carries only the Krita closure, with $ORIGIN runpaths.
+    // Keep Qt and KDE in the system. Never search the working directory for native libraries.
+    private fun extractKrita(owner: Class<*>, directory: Path) {
+        val manifest = owner.getResourceAsStream("/krita/krita-libraries.txt") ?: return
+        val name = Regex("""libkrita\w+\.so(?:\.\d+)*""")
+        manifest.bufferedReader().useLines { lines ->
+            lines.forEach { entry ->
+                require(name.matches(entry)) { "Invalid Krita library name" }
+                val file = directory.resolve(entry)
+                file.toFile().deleteOnExit()
+                checkNotNull(owner.getResourceAsStream("/krita/$entry")) { "Missing $entry" }.use {
+                    Files.copy(it, file)
+                }
+            }
+        }
     }
 
     internal fun localAppData(configured: String?, home: String, encoding: Charset): Path {

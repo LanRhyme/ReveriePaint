@@ -52,6 +52,15 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
     return length > 0 && array && env->GetArrayLength(array) >= length;
 }
 
+int readCopies(JNIEnv *env, jfloatArray copies, jfloat *matrices)
+{
+    if (!copies) return -1;
+    const int length = env->GetArrayLength(copies);
+    if (length > MaxStrokeCopies * 6 || length % 6) return -1;
+    if (length) env->GetFloatArrayRegion(copies, 0, length, matrices);
+    return env->ExceptionCheck() ? -1 : length / 6;
+}
+
 bool readTone(JNIEnv *env, jintArray table, jboolean luminance, jint opacity, ToneTable &tone)
 {
     tone.opacity = opacity;
@@ -412,26 +421,39 @@ JNIEXPORT jboolean BRIDGE(beginSymmetricStroke)(JNIEnv *env, jobject, jfloat x, 
            g_core.beginSymmetricStroke(x, y, pressure, Pixel(color), size, brush, matrices, length / 6);
 }
 
+JNIEXPORT jboolean BRIDGE(hasKritaBrushes)(JNIEnv *, jobject)
+{
+    return hasKritaBrushes();
+}
+
+JNIEXPORT jboolean BRIDGE(beginKritaStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
+                                            jint color, jfloat size, jint kind, jfloat ratio, jfloat hardness,
+                                            jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies)
+{
+    jfloat matrices[MaxStrokeCopies * 6];
+    const int count = readCopies(env, copies, matrices);
+    return count >= 0 && edit([&] {
+        return g_core.beginKritaStroke(x, y, pressure, Pixel(color), size, kind, ratio, hardness,
+                                       spacing, angle, erase, matrices, count);
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
                                             jint color, jfloat size, jint width, jint height, jbyteArray mask,
                                             jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies)
 {
     if (!mask || !copies || width < 1 || width > MaxStampSide || height < 1 || height > MaxStampSide ||
         env->GetArrayLength(mask) != width * height) return JNI_FALSE;
-    const int length = env->GetArrayLength(copies);
-    if (length > MaxStrokeCopies * 6 || length % 6) return JNI_FALSE;
     jfloat matrices[MaxStrokeCopies * 6];
-    if (length) {
-        env->GetFloatArrayRegion(copies, 0, length, matrices);
-        if (env->ExceptionCheck()) return JNI_FALSE;
-    }
+    const int count = readCopies(env, copies, matrices);
+    if (count < 0) return JNI_FALSE;
     // Calls are serialized on the engine thread. Keep this 256 KiB staging
     // buffer off the JVM thread stack without pinning Java memory during a dab.
     static jbyte input[MaxStampSide * MaxStampSide];
     env->GetByteArrayRegion(mask, 0, width * height, input);
     return !env->ExceptionCheck() && g_core.beginStampStroke(
         x, y, pressure, Pixel(color), size, width, height, reinterpret_cast<const uint8_t *>(input),
-        spacing, angle, erase, matrices, length / 6);
+        spacing, angle, erase, matrices, count);
 }
 
 JNIEXPORT jboolean BRIDGE(beginGradientStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint kind, jint repeat,

@@ -9,6 +9,10 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import kotlin.test.*
 
 class PaintingPanelSceneTest {
@@ -45,6 +49,20 @@ class PaintingPanelSceneTest {
             fun find(node: SemanticsNode): SemanticsNode? =
                 if (matches(node.config)) node else node.children.firstNotNullOfOrNull(::find)
             return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) })
+        }
+
+        fun text(value: String) = control {
+            it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == value } == true
+        }
+
+        fun click(label: StringResource) {
+            val value = runBlocking { getString(label) }
+            val target = control {
+                it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == value } == true ||
+                    it.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
+            }
+            val point = target.boundsInRoot.center
+            click(point.x, point.y)
         }
 
         override fun close() = scene.close()
@@ -112,6 +130,111 @@ class PaintingPanelSceneTest {
             assertTrue(edits.isEmpty())
             panel.pointer(PointerEventType.Release, end)
             assertEquals(LayerEdit.Opacity(0, 153), edits.single())
+        }
+    }
+
+    @Test fun wheelShapesUseTheirOwnHitTestsAndNumericChannelsAreAvailable() {
+        val state = StudioState()
+        Panel(380, 650) { StudioColorPanel(state) }.use { panel ->
+            for (model in listOf("v-hsv", "hsl", "hsy", "hsv")) {
+                state.colorModel = model
+                panel.click(180f, 166f)
+                state.colorTab = StudioColorTab.Square
+                panel.click(202f, 160f)
+                state.colorTab = StudioColorTab.Wheel
+            }
+            for (shape in listOf("CIRCLE", "TRIANGLE")) {
+                state.wheelShape = shape
+                panel.click(190f, 190f)
+                assertTrue(state.color.alpha > 0f)
+            }
+            state.colorTab = StudioColorTab.Sliders
+            panel.click(0f, 0f)
+            for (channel in "HSVRGBCMYK") assertTrue(panel.text(channel.toString()).boundsInRoot.height > 0f)
+            state.colorTab = StudioColorTab.Harmony
+            panel.click(0f, 0f)
+            panel.click(Res.string.harmony_save)
+            assertEquals(2, state.palettes.current?.colors?.size)
+        }
+    }
+
+    @Test fun shadingSamplesDoNotFeedBackIntoTheBaseAndTheTrioUsesTheSamePalette() {
+        val state = StudioState().apply { colorTab = StudioColorTab.Harmony }
+        val original = state.color
+        Panel(380, 650) { StudioColorPanel(state) }.use { panel ->
+            panel.click(Res.string.color_harmony_subtab_sphere)
+            assertEquals(original, state.sphereBase)
+            panel.click(235f, 124f)
+            assertNotEquals(original, state.color)
+            panel.click(130f, 219f)
+            assertEquals(original, state.sphereBase)
+            panel.click(Res.string.harmony_save)
+            val saved = assertNotNull(state.palettes.current)
+            assertEquals(runBlocking { getString(Res.string.color_harmony_subtab_sphere) }, saved.name)
+            val colors = saved.colors
+            assertEquals(3, colors.size)
+            assertEquals(original.paletteHex(), colors[1])
+            panel.click(Res.string.color_sphere_base)
+            assertEquals(state.color, state.sphereBase)
+            panel.click(Res.string.color_harmony_subtab_wheel)
+            assertFalse(state.shadingSphere)
+        }
+    }
+
+    @Test fun activeLayerOpensSharedSettingsAndOnlyDesktopBlendModesAreOffered() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                128, 128, listOf(StudioLayer(1, "Paper", true, false, 255)), 0, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(380, 520) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            val point = panel.text("Paper").boundsInRoot.center
+            panel.click(point.x, point.y)
+            panel.click(Res.string.alpha_lock)
+            assertEquals(LayerEdit.AlphaLock(0, true), edits.single())
+            panel.click(Res.string.style_blend)
+            panel.click(Res.string.mode_multiply)
+            assertEquals(LayerEdit.Blend(0, LayerMode.Multiply), edits.last())
+            panel.click(Res.string.common_back)
+            panel.click(Res.string.common_back)
+            assertTrue(panel.text("Paper").boundsInRoot.width > 0f)
+        }
+    }
+
+    @Test fun inactiveLayerUsesSharedBlendListAndTracksTheLayerWhenReordered() {
+        val state = StudioState().apply {
+            val layers = listOf(
+                StudioLayer(7, "Ink", true, false, 255, blend = LayerMode.Multiply),
+                StudioLayer(8, "Paper", true, false, 255),
+            )
+            document = StudioDocument(128, 128, layers, 1, false, false, false)
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(380, 520) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            panel.click(Res.string.mode_multiply)
+            state.document = state.document.copy(layers = state.document.layers.reversed(), active = 0)
+            panel.click(0f, 0f)
+            panel.click(Res.string.mode_screen)
+            assertEquals(LayerEdit.Blend(1, LayerMode.Screen), edits.single())
+            panel.click(Res.string.common_back)
+            assertTrue(panel.text("Ink").boundsInRoot.width > 0f)
+        }
+    }
+
+    @Test fun brushEditorUsesCompactAndWideNavigationAndCanSelectTheKritaGenerator() {
+        for (width in listOf(390, 850)) {
+            val state = StudioState().apply { kritaAvailable = true }
+            Panel(width, 640) { StudioBrushPanel(state) }.use { panel ->
+                panel.click(Res.string.brush_studio_tab_tip)
+                panel.click(Res.string.tip_krita)
+                assertEquals(BrushTip.Krita, state.tip)
+                panel.click(Res.string.tip_rectangle)
+                assertEquals(KritaShape.Rectangle, state.autoTip.shape)
+                panel.click(Res.string.brush_studio_tab_stroke)
+                panel.click(Res.string.brush_studio_tab_general)
+                assertTrue(panel.text("100%").boundsInRoot.height > 0f)
+            }
         }
     }
 }

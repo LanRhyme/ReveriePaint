@@ -8,9 +8,10 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     message(FATAL_ERROR "Reverie desktop requires GCC or Clang. Use LLVM-MinGW or ClangCL on Windows.")
 endif()
 
-# This target has no Android/Qt runtime dependency. Reuse the portable rendering helpers.
+# Default builds stay independent of Android and Qt. The optional Krita build adds auto tips.
 add_library(reverie_desktop SHARED
     DesktopRaster.cpp
+    DesktopKrita.cpp
     DesktopStroke.cpp
     DesktopStamp.cpp
     DesktopGradient.cpp
@@ -25,6 +26,9 @@ add_library(reverie_desktop SHARED
     reverie_jni_desktop.cpp
     reverie_jni_mixing.cpp
 )
+if(KRITA_BUILD)
+    include(KritaRuntime.cmake)
+endif()
 target_compile_features(reverie_desktop PRIVATE cxx_std_17)
 set_target_properties(reverie_desktop PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 if(MSVC)

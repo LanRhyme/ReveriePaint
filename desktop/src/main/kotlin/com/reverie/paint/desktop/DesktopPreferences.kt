@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.KritaShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.ColorHarmonyMode
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.Workspace
@@ -95,6 +98,15 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             null
         }
         state.applyStyle(values.restoreLayoutStyle())
+        state.wheelShape = read("wheel_shape")?.takeIf { it in setOf("SQUARE", "TRIANGLE", "CIRCLE") } ?: "SQUARE"
+        state.colorModel = read("color_model")?.takeIf {
+            state.wheelShape == "SQUARE" && it in setOf("hsv", "v-hsv", "hsl", "hsy")
+        } ?: "hsv"
+        state.harmonyMode = ColorHarmonyMode.entries.find { it.name == read("color_harmony_mode") }
+            ?: ColorHarmonyMode.COMPLEMENTARY
+        state.shadingSphere = read("color_shading_sphere")?.toBooleanStrictOrNull() ?: false
+        state.sphereBase = read("color_sphere_base")?.toIntOrNull()?.let { Color(it).copy(alpha = 1f) }
+        state.harmonyHue = read("color_harmony_hue")?.toFloatOrNull()?.takeIf { it in 0f..360f } ?: -1f
         state.colorTab = StudioColorTab.entries.find { it.name == read("color_panel_tab") } ?: StudioColorTab.Wheel
         state.guides = values.restoreGuides()
         state.stamps.select(read("stamp_id"))
@@ -144,6 +156,16 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.pressureSmoothing = unit("pressure_smoothing", 0.0).toFloat()
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.gradient = values.restoreGradient(state.tool)
+        val defaultTip = KritaTip()
+        fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
+            read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
+        state.autoTip = KritaTip(
+            shape = KritaShape.entries.find { it.name == read("krita_shape") } ?: defaultTip.shape,
+            ratio = number("krita_ratio", .08f..1f, defaultTip.ratio),
+            hardness = number("krita_hardness", .01f..1f, defaultTip.hardness),
+            spacing = number("krita_spacing", .05f..2f, defaultTip.spacing),
+            angle = number("krita_angle", -180f..180f, defaultTip.angle),
+        )
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
         state.diameter = read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter
         state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in .01f..1f } ?: state.opacity
@@ -164,6 +186,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeGradient(state.gradient)
             storeLayoutStyle(state.style)
             setProperty("color_panel_tab", state.colorTab.name)
+            setProperty("wheel_shape", state.wheelShape)
+            setProperty("color_model", state.colorModel)
+            setProperty("color_harmony_mode", state.harmonyMode.name)
+            setProperty("color_shading_sphere", state.shadingSphere.toString())
+            state.sphereBase?.let { setProperty("color_sphere_base", it.toArgb().toString()) }
+            setProperty("color_harmony_hue", state.harmonyHue.toString())
             setProperty("workspace", WorkspaceCodec.encode(state.workspace.forDesktop()))
             setProperty("dark", state.dark.toString())
             setProperty("tool", state.tool.name)
@@ -177,6 +205,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("tip", state.tip.name)
+            with(state.autoTip) {
+                setProperty("krita_shape", shape.name)
+                setProperty("krita_ratio", ratio.toString())
+                setProperty("krita_hardness", hardness.toString())
+                setProperty("krita_spacing", spacing.toString())
+                setProperty("krita_angle", angle.toString())
+            }
             with(state.liquify) {
                 setProperty("liquify_mode", mode.id.toString())
                 setProperty("liquify_size", size.toString())

@@ -130,17 +130,26 @@ def linux(path, headers, details):
     cache = {}
     for name, lib in re.findall(r"^\s*(\S+)\s+\([^)]*x86-64[^)]*\)\s+=>\s+(.+)$", run(ldconfig, "-p"), re.M):
         cache.setdefault(name, lib)
+    # An optional Krita target stages its private libraries next to the native output directory.
+    # Resolve these against that exact build, never a different system installation.
+    runtime = path.parent.parent / "runtime"
     providers = set()
     needed = re.findall(r"\bNEEDED\s+(\S+)", details)
     check(needed, f"No Linux dynamic dependencies for {path}")
     for library in needed:
+        if library.startswith("libkrita"):
+            local = runtime / library
+            check(local.is_file(), f"{path} cannot resolve bundled library {local}")
+            cache[library] = local
         check(library in cache, f"{path} cannot resolve {library} on this host")
         for line in run(objdump, "-T", cache[library]).splitlines():
             parts = line.split()
             if "*UND*" in line or len(parts) < 5:
                 continue
             providers.add(parts[-1])
-            providers.add(parts[-1] + "@" + parts[-2].strip("()"))
+            # GNU objdump prints ELF visibility after the symbol version for Qt exports.
+            version = parts[-3] if parts[-2] == ".protected" else parts[-2]
+            providers.add(parts[-1] + "@" + version.strip("()"))
     missing = []
     for line in table.splitlines():
         if "*UND*" not in line or "w" in line.split("*UND*")[0].split():

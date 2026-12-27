@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.quickcolor
 
+import com.reverie.paint.model.rgbToHsvModel
+import com.reverie.paint.model.hsvModelToRgb
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedVisibility
@@ -80,12 +82,10 @@ import com.reverie.paint.ui.painting.panels.ColorPanelBottomTabs
 import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
-import com.reverie.paint.ui.painting.panels.SvPlane
+import com.reverie.paint.studio.SvPlane
 import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
 import com.reverie.paint.ui.painting.panels.drawColorCompareBubble
-import com.reverie.paint.ui.painting.panels.hsvModelToRgb
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
-import com.reverie.paint.ui.painting.panels.rgbToHsvModel
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion

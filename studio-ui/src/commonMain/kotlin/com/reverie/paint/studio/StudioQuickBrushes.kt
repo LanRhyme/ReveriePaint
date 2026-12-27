@@ -37,6 +37,7 @@ private val BrushTip.icon get() = when (this) {
     BrushTip.Calligraphy -> Icons.Rounded.Gesture
     BrushTip.Spray -> Icons.Rounded.Grain
     BrushTip.Pigment -> Icons.Rounded.WaterDrop
+    BrushTip.Krita -> Icons.Rounded.Brush
 }
 
 @Composable
@@ -56,9 +57,9 @@ fun StudioQuickBrushes(state: StudioState, flow: RailFlow) {
             }
         }
         if (narrow) {
-            DockBrushStrip(flow.vertical || maxHeight > maxWidth, BrushTip.entries.size + 1, library) { index ->
+            DockBrushStrip(flow.vertical || maxHeight > maxWidth, state.brushTips.size + 1, library) { index ->
                 if (index == 0) eraser() else {
-                    val tip = BrushTip.entries[index - 1]
+                    val tip = state.brushTips[index - 1]
                     val active = builtIn && state.tip == tip
                     ActionIcon(tip.icon, stringResource(tip.title), !state.busy, active) { state.chooseQuickBrush(tip) }
                 }
@@ -78,7 +79,7 @@ fun StudioQuickBrushes(state: StudioState, flow: RailFlow) {
                     )
                     eraser()
                 }
-                for (row in BrushTip.entries.chunked(columns)) {
+                for (row in state.brushTips.chunked(columns)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (tip in row) {
                             RevoTextButton(

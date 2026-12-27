@@ -162,6 +162,7 @@ fun PaintingHsvSliders(
     onStart: () -> Unit,
     onEnd: () -> Unit,
     resolve: (Float, Float) -> Color,
+    showHue: Boolean = true,
     numberInput: @Composable (String, Float, Float, String, (Float) -> Unit, () -> Unit) -> Unit,
 ) {
     var editing by remember { mutableStateOf<String?>(null) }
@@ -174,7 +175,7 @@ fun PaintingHsvSliders(
         if (editing == name) numberInput(name, amount, max, suffix, update) { editing = null }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        channel("H", hue, 360f, hueSpectrum, "°", onHue)
+        if (showHue) channel("H", hue, 360f, hueSpectrum, "°", onHue)
         channel("S", saturation * 100, 100f, listOf(resolve(0f, value), resolve(1f, value)), "%") {
             onSaturation(it / 100f)
         }

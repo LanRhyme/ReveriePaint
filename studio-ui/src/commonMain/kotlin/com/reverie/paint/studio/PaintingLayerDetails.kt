@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.painterResource
+import top.reverienook.revo.ui.*
+
+@Composable
+fun PaintingLayerToggle(
+    icon: Painter,
+    text: String,
+    on: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = on,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    interactionSource = null,
+                    indication = null,
+                    onValueChange = { onClick() },
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint =
+                if (enabled && on) {
+                    RevoTheme.colors.accent
+                } else if (enabled) {
+                    RevoTheme.colors.icon
+                } else {
+                    RevoTheme.colors.subText.copy(alpha = 0.4f)
+                },
+            modifier = Modifier.size(17.dp),
+        )
+        Text(
+            text,
+            color = if (enabled) RevoTheme.colors.text else RevoTheme.colors.subText.copy(alpha = 0.5f),
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        // 只缩放开关（48 × 28 → 36 × 21 dp），整行仍按面板密度响应点击。
+        val density = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density * 0.75f, density.fontScale),
+        ) {
+            RevoSwitch(
+                checked = on,
+                onCheckedChange = null,
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+fun PaintingLayerHeading(title: String, back: String, onBack: () -> Unit) {
+    val colors = RevoTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(RevoSmoothCornerShape(RevoTheme.corners.sm)).clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(Res.drawable.ic_chevron), back, Modifier.size(18.dp), colors.icon)
+        }
+        Text(
+            title, Modifier.weight(1f), colors.text, fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+}
+
+@Composable
+fun PaintingLayerBlendRow(title: String, mode: String, editable: Boolean, onClick: () -> Unit) {
+    val colors = RevoTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            painterResource(Res.drawable.ic_layerstack), null, Modifier.size(18.dp),
+            if (editable) colors.icon else colors.subText.copy(alpha = .45f),
+        )
+        Text(
+            title, Modifier.weight(1f), if (editable) colors.text else colors.subText.copy(alpha = .55f),
+            fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(mode, color = colors.subText, fontSize = 13.sp)
+        Icon(painterResource(Res.drawable.ic_chevron), null, Modifier.size(16.dp), colors.subText)
+    }
+}
+
+@Composable
+fun PaintingLayerAction(icon: Painter, text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val colors = RevoTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, Modifier.size(17.dp), if (enabled) colors.icon else colors.subText.copy(alpha = .35f))
+        Text(text, color = if (enabled) colors.text else colors.subText.copy(alpha = .45f), fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun PaintingLayerOpacity(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    enabled: Boolean = true,
+    readout: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), color = RevoTheme.colors.text, fontSize = 13.sp)
+        readout()
+    }
+    RevoSlider(
+        value = value, onValueChange = onValueChange, onValueChangeFinished = onValueChangeFinished,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(20.dp), enabled = enabled,
+    )
+    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(RevoTheme.colors.hairline))
+}
+
+/** The host supplies badges and gesture modifiers for collaboration, renaming, groups and masks. */
+@Composable
+fun PaintingLayerCaption(
+    name: String, selected: Boolean, modifier: Modifier,
+    nameModifier: Modifier = Modifier,
+    badges: @Composable RowScope.() -> Unit = {},
+    attributes: @Composable RowScope.() -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            badges()
+            Text(
+                name, nameModifier, RevoTheme.colors.text, fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            content = attributes,
+        )
+    }
+}

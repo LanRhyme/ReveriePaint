@@ -2,6 +2,8 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.verticalScroll
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,8 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
@@ -23,12 +23,18 @@ import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
 
+private enum class LayerPage { List, Details, Blend }
+
+private val desktopModes = LayerMode.entries.associateBy { if (it == LayerMode.Difference) "difference" else it.id }
+
 @Composable
 fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerEdit) -> Unit) {
     val doc = state.document
     val active = doc.active
     val current = doc.current ?: return
     val list = rememberLazyListState()
+    var page by remember(current.id) { mutableStateOf(LayerPage.List) }
+    var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var rename by remember(current.id) { mutableStateOf(false) }
     var remove by remember(current.id) { mutableStateOf(false) }
     val deleteTitle = stringResource(Res.string.delete_layer)
@@ -49,6 +55,29 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
         )
     }
 
+    val blendIndex = blendLayerId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: active
+    if (page == LayerPage.Blend && blendIndex in doc.layers.indices) {
+        val layer = doc.layers[blendIndex]
+        PaintingBlendModes(
+            stringResource(Res.string.style_blend), stringResource(Res.string.common_back), layer.blend.id,
+            onBack = { page = if (blendLayerId != null) LayerPage.List else LayerPage.Details },
+            categoryTitle = { stringResource(it) },
+            modeTitle = { stringResource(desktopModes.getValue(it).title) },
+            applyMode = {
+                val mode = desktopModes.getValue(it)
+                if (!state.busy && mode != layer.blend) onEdit(LayerEdit.Blend(blendIndex, mode))
+            },
+            supported = desktopModes.keys,
+        )
+        return
+    }
+    if (page == LayerPage.Details) {
+        StudioLayerDetails(
+            state, current, active, onEdit, { page = LayerPage.List },
+            { blendLayerId = null; page = LayerPage.Blend }, { rename = true }, { remove = true },
+        )
+        return
+    }
     LaunchedEffect(active, doc.layers.size) {
         val at = doc.layers.lastIndex - active
         if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
@@ -103,7 +132,14 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
         LazyColumn(Modifier.weight(1f), state = list) {
             items(doc.layers.size, key = { doc.layers[doc.layers.lastIndex - it].id }) { reverse ->
                 val index = doc.layers.lastIndex - reverse
-                StudioLayerRow(doc.layers[index], index, index == active, !state.busy, onEdit)
+                StudioLayerRow(
+                    doc.layers[index], index, index == active, !state.busy, onEdit,
+                    onDetails = { page = LayerPage.Details },
+                    onBlend = {
+                        blendLayerId = doc.layers[index].id
+                        page = LayerPage.Blend
+                    },
+                )
             }
         }
     }
@@ -133,9 +169,12 @@ private fun LayerOptions(state: StudioState, index: Int, rename: () -> Unit, edi
 @Composable
 private fun StudioLayerRow(
     layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
+    onDetails: () -> Unit, onBlend: () -> Unit,
 ) {
     val colors = RevoTheme.colors
-    Box(Modifier.fillMaxWidth().height(52.dp).clickable(enabled = enabled) { edit(LayerEdit.Select(index)) }) {
+    Box(Modifier.fillMaxWidth().height(52.dp).clickable(enabled = enabled) {
+        if (selected) onDetails() else edit(LayerEdit.Select(index))
+    }) {
         LayerSelection(if (selected) colors.accent.copy(.16f) else Color.Transparent, colors.accent, selected)
         PaintingLayerRow(Modifier.fillMaxSize().padding(end = 6.dp)) {
             ActionIcon(
@@ -145,16 +184,16 @@ private fun StudioLayerRow(
             PaintingLayerThumbnail(colors.hairline) {
                 layer.preview?.let { Image(it, null, Modifier.fillMaxSize()) }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
-                    color = if (layer.visible) colors.text else colors.subText,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LayerOpacity(layer, index, edit)
-                    LayerBlend(layer, index, edit)
+            PaintingLayerCaption(
+                layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
+                selected, Modifier.weight(1f),
+            ) {
+                LayerOpacity(layer, index, edit)
+                if (layer.blend != LayerMode.Normal) {
+                    LayerAttributeChip(
+                        stringResource(layer.blend.title), stringResource(Res.string.style_blend),
+                        modified = true, onClick = onBlend, modifier = Modifier.weight(1f, fill = false),
+                    )
                 }
             }
             if (layer.alphaLocked) Icon(
@@ -203,20 +242,54 @@ private fun LayerOpacity(layer: StudioLayer, index: Int, edit: (LayerEdit) -> Un
 }
 
 @Composable
-private fun LayerBlend(layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        LayerAttributeChip(
-            stringResource(layer.blend.title), stringResource(Res.string.style_blend),
-            layer.blend != LayerMode.Normal, { open = true },
+private fun StudioLayerDetails(
+    state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
+    back: () -> Unit, blend: () -> Unit, rename: () -> Unit, remove: () -> Unit,
+) {
+    val enabled = !state.busy
+    var opacity by remember(layer.id, layer.opacity) { mutableIntStateOf(layer.opacity) }
+    var input by remember { mutableStateOf(false) }
+    val title = stringResource(Res.string.style_layer_opacity)
+    val percent = (opacity * 100f / 255f).roundToInt()
+    fun apply(value: Int) {
+        if (enabled && value != layer.opacity) edit(LayerEdit.Opacity(index, value))
+    }
+    if (input) {
+        NameDialog(
+            state, "$title (0–100%)", percent.toString(), { input = false },
+            { it.toIntOrNull()?.let { v -> v in 0..100 } == true },
+        ) {
+            apply((it.toInt() * 255f / 100).roundToInt())
+            input = false
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PaintingLayerHeading(stringResource(Res.string.layer_settings_title), stringResource(Res.string.common_back), back)
+        PaintingLayerBlendRow(
+            stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )
-        RevoDropdownMenu(open, { open = false }) {
-            LayerMode.entries.forEach { mode ->
-                RevoDropdownMenuItem(
-                    stringResource(mode.title), selected = mode == layer.blend,
-                    onClick = { open = false; edit(LayerEdit.Blend(index, mode)) },
-                )
+        PaintingLayerOpacity(
+            title, opacity / 255f, { opacity = (it * 255).roundToInt() },
+            { apply(opacity); opacity = layer.opacity }, enabled,
+        ) {
+            RevoTextButton({ input = true }, enabled = enabled, modifier = Modifier.height(28.dp)) {
+                Text("$percent%", fontSize = 13.sp)
             }
         }
+        PaintingLayerToggle(
+            painterResource(Res.drawable.ic_eye), stringResource(Res.string.layer_visible), layer.visible, enabled,
+        ) { edit(LayerEdit.Show(index, !layer.visible)) }
+        PaintingLayerToggle(
+            painterResource(Res.drawable.ic_alpha_lock), stringResource(Res.string.alpha_lock), layer.alphaLocked, enabled,
+        ) { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) }
+        PaintingLayerToggle(
+            painterResource(Res.drawable.ic_lock), stringResource(Res.string.layer_locked), layer.locked, enabled,
+        ) { edit(LayerEdit.Lock(index, !layer.locked)) }
+        StudioInnerDivider()
+        PaintingLayerAction(painterResource(Res.drawable.ic_rename), stringResource(Res.string.rename_layer), enabled, rename)
+        PaintingLayerAction(
+            painterResource(Res.drawable.ic_trash), stringResource(Res.string.delete_layer),
+            enabled && state.document.layers.size > 1 && !layer.locked, remove,
+        )
     }
 }

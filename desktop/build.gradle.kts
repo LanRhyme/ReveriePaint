@@ -23,6 +23,14 @@ val crossWindows = !hostWindows && mingwHome != null
 val windows = hostWindows || crossWindows
 val target = if (windows) "windows-x64" else "linux-x64"
 
+val kritaBuild = providers.gradleProperty("desktopKritaBuild").orNull?.let {
+    require(!windows && it.isNotBlank()) { "desktopKritaBuild requires a Linux x64 Krita build directory" }
+    rootProject.file(it).also { dir ->
+        require(dir.resolve("bin/libkritaimage.so").isFile) { "Missing libkritaimage.so in $dir/bin" }
+    }
+}
+val variant = if (kritaBuild == null) target else "$target-krita"
+
 dependencies {
     implementation(project(":studio-ui"))
     implementation(project(":document-core"))
@@ -36,11 +44,12 @@ dependencies {
 
 // Only desktop builds need a C++ compiler. The APK continues using the checked-in Android libraries.
 val cpp = layout.projectDirectory.dir("src/main/cpp")
-val nativeDir = layout.buildDirectory.dir("native/$target")
+val nativeDir = layout.buildDirectory.dir("native/$variant")
 val nativeOut = nativeDir.get().dir("out")
 val libraryName = if (windows) "reverie_desktop.dll" else "libreverie_desktop.so"
 val configureDesktopNative by tasks.registering(Exec::class) {
-    inputs.file(cpp.file("CMakeLists.txt"))
+    inputs.files(cpp.file("CMakeLists.txt"), cpp.file("KritaRuntime.cmake"))
+    if (kritaBuild != null) inputs.file(kritaBuild.resolve("CMakeCache.txt"))
     outputs.file(nativeDir.map { it.file("build.ninja") })
     commandLine(
         "cmake", "-S", cpp.asFile, "-B", nativeDir.get().asFile, "-G", "Ninja",
@@ -48,6 +57,7 @@ val configureDesktopNative by tasks.registering(Exec::class) {
         "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${nativeOut.asFile}",
         "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${nativeOut.asFile}",
     )
+    if (kritaBuild != null) args("-DKRITA_BUILD=$kritaBuild")
     if (crossWindows) {
         val tool = file("$mingwHome/bin/x86_64-w64-mingw32").absolutePath
         args("-DCMAKE_SYSTEM_NAME=Windows", "-DCMAKE_CXX_COMPILER=$tool-clang++", "-DCMAKE_RC_COMPILER=$tool-windres")
@@ -56,6 +66,10 @@ val configureDesktopNative by tasks.registering(Exec::class) {
 val buildDesktopNative by tasks.registering(Exec::class) {
     dependsOn(configureDesktopNative)
     inputs.dir(cpp)
+    if (kritaBuild != null) {
+        inputs.files(fileTree(kritaBuild.resolve("bin")) { include("libkrita*.so.*.*.*") })
+        inputs.files(fileTree(kritaBuild.resolve("libs")) { include("**/*_export.h") })
+    }
     if (windows) {
         inputs.files("src/main/launcher/Windows.cpp", "src/main/launcher/Windows.rc")
         inputs.file(rootProject.file("art/ReveriePaint.ico"))
@@ -67,7 +81,21 @@ val buildDesktopNative by tasks.registering(Exec::class) {
     commandLine("cmake", "--build", nativeDir.get().asFile, "--clean-first", "--parallel", "2")
 }
 
+val stageKritaRuntime = kritaBuild?.let { build ->
+    tasks.register<Exec>("stageKritaRuntime") {
+        dependsOn(buildDesktopNative)
+        val script = rootProject.file("scripts/package_desktop_krita.py")
+        val libs = build.resolve("bin")
+        val destination = nativeDir.get().dir("runtime")
+        inputs.files(script, nativeOut.file(libraryName))
+        inputs.files(fileTree(libs) { include("libkrita*.so.*.*.*") })
+        outputs.dir(destination)
+        commandLine("python3", script, nativeOut.file(libraryName).asFile, libs, destination.asFile)
+    }
+}
+
 tasks.processResources {
+    if (stageKritaRuntime != null) from(stageKritaRuntime) { into("krita") }
     dependsOn(buildDesktopNative)
     from(nativeOut.file(libraryName))
     from(rootProject.file("art/icon.png"))
@@ -81,11 +109,12 @@ tasks.startScripts {
 }
 distributions.main {
     contents {
+        if (kritaBuild != null) from(rootProject.file("docs/architecture/DESKTOP.md"))
         from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
     }
 }
-tasks.distZip { archiveClassifier.set(target) }
-tasks.distTar { archiveClassifier.set(target) }
+tasks.distZip { archiveClassifier.set(variant) }
+tasks.distTar { archiveClassifier.set(variant) }
 
 // Supply an unpacked runtime explicitly. Ordinary builds never download or redistribute a JRE.
 val expectedOs = if (windows) "Windows" else "Linux"
@@ -111,7 +140,7 @@ tasks.register<Zip>("portableZip") {
     description = "Bundle the desktop app with a matching JRE provided via -PdesktopRuntime"
     dependsOn(buildDesktopNative)
     archiveBaseName.set("ReveriePaint")
-    archiveClassifier.set("$target-portable")
+    archiveClassifier.set("$variant-portable")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
     into("ReveriePaint") {
         from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
@@ -135,4 +164,9 @@ tasks.register<Zip>("portableZip") {
             }
         }
     }
+}
+
+
+tasks.test {
+    systemProperty("reverie.test.krita", (kritaBuild != null).toString())
 }

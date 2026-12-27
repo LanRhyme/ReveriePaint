@@ -39,6 +39,7 @@ fun PaintingColorWheel(
     drawAlternate: (DrawScope.(Float) -> Offset)? = null,
     overlay: DrawScope.(Float, Float) -> Unit = { _, _ -> },
 ) {
+    val plane = if (shape != "SQUARE" || colorModel != "hsv") remember { ColorPlane(192) } else null
     val spectrum = remember { Brush.sweepGradient(hueSpectrum) }
     val shade = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black)) }
     val saturation = remember(hue) { Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))) }
@@ -190,6 +191,8 @@ fun PaintingColorWheel(
 
         val cursor = if (drawAlternate != null) {
             drawAlternate(innerR)
+        } else if (plane != null) {
+            plane.wheel(this, innerR, shape, colorModel, hue, sat, valB)
         } else {
             val side = 2f * innerR / sqrt(2f)
             val left = cx - side / 2f

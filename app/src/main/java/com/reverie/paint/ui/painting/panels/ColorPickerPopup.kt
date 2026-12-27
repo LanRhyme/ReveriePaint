@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.model.rgbToHsvModel
+import com.reverie.paint.model.hsvModelToRgb
 import android.graphics.Color as AColor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform

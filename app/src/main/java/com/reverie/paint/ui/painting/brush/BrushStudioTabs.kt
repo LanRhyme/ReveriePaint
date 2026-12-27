@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.StudioAngleDial
+import com.reverie.paint.studio.StudioGroupCard
+import com.reverie.paint.studio.StudioInnerDivider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -493,8 +496,6 @@ internal fun TipTabContent(
                 angle = vm.brushAngle.toFloat(),
                 ratio = vm.brushRatio.toFloat(),
                 onAngleChange = { vm.updateBrushAngle(it.toDouble()) },
-                cardBg = cardBg,
-                borderCol = borderCol,
                 modifier = Modifier.size(104.dp),
                 tipShape = if (isAutoBrush) vm.brushTipShape else 0,
             )

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.PaintingBrushParameter
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberField
 import androidx.compose.foundation.background
@@ -24,12 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.components.PaintInputDialog
-import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -294,9 +293,7 @@ fun ModernParamSlider(
     labelFontSize: androidx.compose.ui.unit.TextUnit = 12.sp,
     onChange: (Double) -> Unit,
 ) {
-    val colors = RevoTheme.colors
     var showDialog by remember { mutableStateOf(false) }
-
     val formattedValue = when (unit) {
         ParamUnit.PERCENT -> "${(value * 100.0).roundToInt()}%"
         ParamUnit.PIXEL -> "${value.roundToInt()} px"
@@ -304,59 +301,10 @@ fun ModernParamSlider(
         ParamUnit.RAW -> String.format(java.util.Locale.US, "%.2f", value)
     }
 
-    val fraction = if (max > min) {
-        ((value - min) / (max - min)).toFloat().coerceIn(0f, 1f)
-    } else 0f
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                color = if (enabled) colors.text else colors.text.copy(alpha = 0.45f),
-                fontSize = labelFontSize,
-                fontWeight = FontWeight.Normal,
-            )
-
-            // Value pill, clickable to open fine-tuning dialog
-            Row(
-                modifier = Modifier
-                    .clip(PaintCornerShape(RevoTheme.corners.sm))
-                    .background(valuePillBg)
-                    .then(if (enabled) Modifier.noRippleClickable { showDialog = true } else Modifier)
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = formattedValue,
-                    color = if (enabled) colors.accent else colors.accent.copy(alpha = 0.45f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-
-        RevoSlider(
-            value = fraction,
-            onValueChange = { f ->
-                if (enabled) {
-                    val next = f.toDouble() * (max - min) + min
-                    onChange(next)
-                }
-            },
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(14.dp),
-        )
-    }
+    PaintingBrushParameter(
+        label, value, min, max, formattedValue, { showDialog = true }, onChange,
+        modifier, enabled, valuePillBg, labelFontSize,
+    )
 
     if (showDialog && enabled) {
         BrushParamInputDialog(

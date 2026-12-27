@@ -4,6 +4,9 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.StudioGroupCard
+import com.reverie.paint.studio.StudioCard
+import com.reverie.paint.studio.StudioInnerDivider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

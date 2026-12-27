@@ -7,12 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.graphics.toArgb
 
 /** Matches the Android palette record. IDs identify editable collections, names need not be unique. */
 data class StudioPalette(val id: String, val name: String, val colors: List<String>)
-
-internal fun Color.paletteHex() = "#" + (toArgb() and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
 
 private val builtInColors = palette.map(Color::paletteHex)
 
@@ -104,6 +101,12 @@ class StudioPalettes {
         users = users.filterNot { it.id == id }
         selectedId = null
         return true
+    }
+
+    internal fun addChord(colors: List<String>): Boolean {
+        if (colors.isEmpty() || colors.size > MAX_COLORS - this.colors.size) return false
+        val chord = normalize(colors) ?: return false
+        return update { it.copy(colors = it.colors + chord) }
     }
 
     fun add(color: Color): Boolean {

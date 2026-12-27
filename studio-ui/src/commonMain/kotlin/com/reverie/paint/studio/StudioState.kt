@@ -42,7 +42,24 @@ enum class BrushTip(val title: StringResource, val diameter: Float) {
     Calligraphy(Res.string.tip_calligraphy, 28f),
     Spray(Res.string.tip_spray, 80f),
     Pigment(Res.string.tip_pigment, 48f),
+    Krita(Res.string.tip_krita, 48f),
 }
+
+private val portableBrushes = BrushTip.entries.filterNot { it == BrushTip.Krita }
+
+enum class KritaShape(val code: Int, val title: StringResource) {
+    Circle(0, Res.string.tip_circle),
+    Rectangle(1, Res.string.tip_rectangle),
+    Gaussian(2, Res.string.tip_gaussian),
+}
+
+data class KritaTip(
+    val shape: KritaShape = KritaShape.Circle,
+    val ratio: Float = 1f,
+    val hardness: Float = .8f,
+    val spacing: Float = .05f,
+    val angle: Float = 0f,
+)
 
 enum class Command(
     override val bindingId: String,
@@ -206,7 +223,16 @@ class StudioState {
             selectedTool = value
             if (value.gradient) gradient = gradient.copy(kind = if (value == StudioTool.RadialGradient) 1 else 0)
         }
+    var wheelShape by mutableStateOf("SQUARE")
+    var colorModel by mutableStateOf("hsv")
+    var harmonyMode by mutableStateOf(com.reverie.paint.model.ColorHarmonyMode.COMPLEMENTARY)
+    var shadingSphere by mutableStateOf(false)
+    var sphereBase by mutableStateOf<Color?>(null)
+    var harmonyHue by mutableFloatStateOf(-1f)
     var tip by mutableStateOf(BrushTip.Round)
+    var kritaAvailable by mutableStateOf(false)
+    var autoTip by mutableStateOf(KritaTip())
+    val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())
     var smoothing by mutableStateOf(BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5))
     var pressureSmoothing by mutableFloatStateOf(0f)

@@ -85,6 +85,14 @@ object ReverieCoreBridge {
 
     external fun closeDocument()
 
+    external fun hasKritaBrushes(): Boolean
+
+    /** 0 = circle, 1 = rectangle, 2 = Gaussian. Subsequent samples use the usual stroke API. */
+    external fun beginKritaStroke(
+        x: Float, y: Float, pressure: Float, color: Int, size: Float, kind: Int, ratio: Float, hardness: Float,
+        spacing: Float, angle: Float, erase: Boolean, copies: FloatArray,
+    ): Boolean
+
     /** Replaces the current document only after every layer and its straight ARGB pixels validate. */
     fun replaceDocument(
         width: Int,

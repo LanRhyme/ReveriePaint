@@ -52,7 +52,7 @@ Android builds use the system zlib for project archives. Keep libz.so out of the
 
 ### Windows and Linux desktop preview
 
-The x64 desktop app uses Kotlin Multiplatform, Compose Multiplatform and RevoUI. Android and desktop share viewport transforms and docking in `:workspace-core`, project metadata, print units, active drawing time, stroke filters, OKLCH color and shortcut bindings in `:document-core`, and workspace, toolbar, color and layer controls in `:studio-ui`. The desktop app starts in Studio mode. Open the gear menu to switch to an attached or floating layout. The desktop host uses its own C++17 raster backend. Android continues to use Krita.
+The x64 desktop app uses Kotlin Multiplatform, Compose Multiplatform and RevoUI. Android and desktop share viewport transforms and docking in `:workspace-core`, project metadata, print units, active drawing time, stroke filters, OKLCH color and shortcut bindings in `:document-core`, and workspace, toolbar, color, layer and brush editor controls in `:studio-ui`. The desktop app starts in Studio mode. Open the gear menu to switch to an attached or floating layout. The desktop host uses its own C++17 raster backend. Android continues to use Krita.
 
 With JDK 17, CMake 3.22+, Ninja and a C++17 compiler on your path, run the following from the repository root. On Windows use LLVM-MinGW and `gradlew.bat` in place of `./gradlew`.
 
@@ -60,6 +60,12 @@ With JDK 17, CMake 3.22+, Ninja and a C++17 compiler on your path, run the follo
 ./gradlew :desktop:run
 ./gradlew :workspace-core:desktopTest :document-core:desktopTest :studio-ui:desktopTest :desktop:test
 ./gradlew :desktop:distZip
+```
+
+Linux x64 can optionally use Krita's circle, rectangle and Gaussian mask generators. With a matching desktop Krita build, Qt 6, KF6, Python 3, binutils and patchelf, build the separate `ReveriePaint-linux-x64-krita.zip` package. The package includes the required Krita libraries and uses system Qt and KDE libraries. See the [desktop guide](docs/architecture/DESKTOP.md) for dependencies and limitations.
+
+```bash
+./gradlew -PdesktopKritaBuild=../krita-source/build-desktop :desktop:test :desktop:distZip
 ```
 
 Open PNG, JPEG or a supported layered RGB8 PSD, draw on layers, and save as OpenRaster or a compatible static `.revp` project. Use `Ctrl+T` to move, scale, mirror or rotate a layer or selection, and `Ctrl+M` for curves, levels, gradient mapping and other color adjustments. Export a layered PSD under a new name. Resize the canvas, navigate with a live thumbnail, or animate visible layers with onion skins and export a GIF or PNG sequence. Use `,` and `.` to step between frames. Draw with symmetry and perspective guides, mix pigments, liquify layers, import GIMP palettes or sample colors from a photo. Edit multi-stop gradients, import or export GIMP gradient files, and customize keyboard shortcuts. Import brush tips from PNG, GBR or sampled ABR files, adjust spacing and rotation, and export grayscale GBR tips. The desktop treats stylus events as mouse input at full pressure by default. The brush panel offers optional speed-based pressure simulation. Hardware pressure, complex Krita brushes, keyframe animation projects, infinite canvases and plugins still require Android. See the [desktop guide](docs/architecture/DESKTOP.md) for supported files, portable packages with a JRE, optional Linux application menu integration, and cross-compilation.

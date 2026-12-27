@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,8 +37,7 @@ fun PaintingColorSquare(
     drawAlternate: (DrawScope.() -> Unit)? = null,
     overlay: DrawScope.(Float, Float) -> Unit = { _, _ -> },
 ) {
-    val tint = remember(hue) { Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))) }
-    val shade = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black)) }
+    val plane = remember { SvPlane() }
     var lastTapTime by remember(colorModel) { mutableLongStateOf(0L) }
     var lastTapOffset by remember { mutableStateOf(Offset.Zero) }
     val select by rememberUpdatedState(onSatVal)
@@ -71,8 +69,7 @@ fun PaintingColorSquare(
         },
     ) {
         if (drawAlternate == null) {
-            drawRect(tint)
-            drawRect(shade)
+            plane.draw(this, hue, colorModel)
         } else drawAlternate()
         val cursor = Offset(saturation * size.width, (1f - value) * size.height)
         drawCircle(Color.White, 7.dp.toPx(), cursor, style = Stroke(2.5.dp.toPx()))

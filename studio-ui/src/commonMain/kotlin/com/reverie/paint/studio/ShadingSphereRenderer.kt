@@ -1,12 +1,8 @@
-package com.reverie.paint.ui.painting.panels
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
 
-import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.model.SphereShading
-
-/**
- * 3D 光影球位图预渲染。仅在固有色 / 光色 / 阴影色 / softness 变化时调用一次,
- * 渲染结果可被 Compose 直接当静态图使用 (滑动吸色时不重绘)。
- */
 
 /** 边缘抗锯齿宽度 (像素) */
 private const val AA_WIDTH_PX = 1.5f
@@ -20,19 +16,19 @@ private const val AA_WIDTH_PX = 1.5f
  * @param softness 漫反射柔和度 [0, 1], 控制明暗交界线宽度
  * @param size 位图边长 (正方形)
  */
-fun renderSphereBitmap(
+internal fun renderSphereBitmap(
     baseHex: String,
     shadowHex: String,
     lightHex: String,
     softness: Float,
     size: Int = 320
-): Bitmap {
+): ImageBitmap {
+    require(size in 8..1024)
     val base = SphereShading.parseHexToArgb(baseHex)
     val shadow = SphereShading.parseHexToArgb(shadowHex)
     val light = SphereShading.parseHexToArgb(lightHex)
     val profile = SphereShading.Profile(base, shadow, light, softness)
 
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val pixels = IntArray(size * size)
     val half = (size - 1) / 2f
     // 半径内缩 2px, 给抗锯齿留出画布空间, 避免球体被位图边界切边
@@ -58,6 +54,5 @@ fun renderSphereBitmap(
             pixels[idx++] = (a shl 24) or rgb
         }
     }
-    bitmap.setPixels(pixels, 0, size, 0, 0, size, size)
-    return bitmap
+    return planeImage(size, pixels, transparent = true)
 }

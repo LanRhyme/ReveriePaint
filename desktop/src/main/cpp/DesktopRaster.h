@@ -22,6 +22,7 @@ constexpr int MaxTotalPixels = 64 * 1024 * 1024;
 constexpr int MaxNameLength = 1024;
 constexpr int MaxBatch = 256;
 constexpr int MaxStrokeCopies = 71;
+bool hasKritaBrushes();
 constexpr int MaxStampSide = 512;
 constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
@@ -156,6 +157,9 @@ public:
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                               const float *copies, int count);
+    bool beginKritaStroke(float x, float y, float pressure, Pixel color, float size,
+                          int kind, float ratio, float hardness, float spacing, float angle,
+                          bool erase, const float *copies, int count);
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count);
     bool beginGradientStroke(float x, float y, int kind, int repeat,

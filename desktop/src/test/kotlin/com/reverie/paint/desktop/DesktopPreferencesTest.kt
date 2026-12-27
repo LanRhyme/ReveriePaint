@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.KritaShape
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.GradientColorStop
@@ -30,6 +32,33 @@ import kotlin.test.*
 class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
+
+    @Test fun editorSettingsSurviveRestartAndInvalidShapesNeverEnableAnUnsupportedColorModel() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().apply {
+            colorModel = "hsl"
+            harmonyHue = 142f
+            shadingSphere = true
+            sphereBase = color
+            autoTip = KritaTip(KritaShape.Rectangle, .5f, .63f, .12f, -27f)
+        }
+        prefs.save(state)
+        val roundTrip = StudioState().also(prefs::restore)
+        assertEquals(state.autoTip, roundTrip.autoTip)
+        assertEquals("hsl", roundTrip.colorModel)
+        assertEquals(142f, roundTrip.harmonyHue)
+        assertTrue(roundTrip.shadingSphere)
+        assertEquals(state.sphereBase, roundTrip.sphereBase)
+        assertFalse(BrushTip.Krita in roundTrip.brushTips)
+        roundTrip.kritaAvailable = true
+        assertTrue(BrushTip.Krita in roundTrip.brushTips)
+
+        file.appendText("\nwheel_shape=CIRCLE\nkrita_hardness=NaN\nkrita_ratio=0\nkrita_angle=200\n")
+        val restored = StudioState().also(prefs::restore)
+        assertEquals("CIRCLE", restored.wheelShape)
+        assertEquals("hsv", restored.colorModel)
+        assertEquals(KritaTip(shape = KritaShape.Rectangle, spacing = .12f), restored.autoTip)
+    }
 
     @AfterTest fun cleanUp() {
         root.deleteRecursively()

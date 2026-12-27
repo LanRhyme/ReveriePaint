@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.model.rgbToHsvModel
+import com.reverie.paint.model.hsvModelToRgb
 import com.reverie.paint.studio.PaintingColorHeader
 import com.reverie.paint.studio.PaintingColorPanel
 import com.reverie.paint.studio.PaintingColorTabs

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.model.hsvModelToRgb
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
@@ -38,7 +39,6 @@ fun SquareHsbColorPage(
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
     embedded: Boolean = false,
 ) {
-    val plane = remember { SvPlane() }
     var isDraggingSv by remember { mutableStateOf(false) }
 
     val compareProgress by animateFloatAsState(
@@ -65,7 +65,6 @@ fun SquareHsbColorPage(
                 onInteractionStart = { isDraggingSv = true; onInteractionStart() },
                 onInteractionEnd = { isDraggingSv = false; onInteractionEnd() },
                 colorModel = vm.colorModel,
-                drawAlternate = if (vm.colorModel == "hsv") null else ({ plane.draw(this, hue, vm.colorModel) }),
             ) { selX, selY ->
                 if (compareProgress > 0.01f) {
                     val liveColor = Color(hsvModelToRgb(hue, sat, valB, vm.colorModel))

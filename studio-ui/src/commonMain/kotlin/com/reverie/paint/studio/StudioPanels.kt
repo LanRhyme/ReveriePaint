@@ -23,26 +23,20 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
-import kotlin.math.roundToInt
 
 @Composable
-fun StudioBrushPanel(state: StudioState) {
+internal fun BrushChoices(state: StudioState, showKrita: Boolean = true) {
     val colors = RevoTheme.colors
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    StudioGroupCard(stringResource(Res.string.tip_choices)) {
         StudioStampButton(state)
-        BrushTip.entries.forEach { brush ->
+        state.brushTips.forEach { brush ->
+            if (!showKrita && brush == BrushTip.Krita) return@forEach
             val selected = state.stamps.selectedId == null && state.tip == brush
             Row(
                 Modifier.fillMaxWidth().clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                     .background(if (selected) colors.accent.copy(.22f) else colors.panelHi)
                     .clickable {
-                        state.tool = StudioTool.Brush
-                        state.stamps.select(null)
-                        state.tip = brush
-                        state.diameter = brush.diameter
+                        state.chooseQuickBrush(brush)
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -74,16 +68,11 @@ fun StudioBrushPanel(state: StudioState) {
                             path, Brush.horizontalGradient(listOf(state.color, colors.accentHi)),
                             style = Stroke(9.dp.toPx(), cap = StrokeCap.Round),
                         )
-                        BrushTip.Round -> drawPath(path, line, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                        BrushTip.Round, BrushTip.Krita -> drawPath(path, line, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
                     }
                 }
             }
         }
-        Text(stringResource(Res.string.brush_size) + "   " + state.diameterText, fontSize = 12.sp)
-        RevoSlider(state.diameter, { state.diameter = it }, valueRange = 1f..512f)
-        Text(stringResource(Res.string.opacity) + "   ${(state.opacity * 100).roundToInt()}%", fontSize = 12.sp)
-        RevoSlider(state.opacity, { state.opacity = it }, valueRange = .01f..1f)
-        StudioSmoothing(state)
     }
 }
 

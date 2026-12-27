@@ -15,13 +15,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.*
@@ -33,16 +31,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -77,70 +68,6 @@ import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
-@Composable
-
-internal fun StudioGroupCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = title,
-                color = RevoTheme.colors.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.5.sp,
-            )
-            trailing?.invoke()
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(PaintCornerShape(RevoTheme.corners.lg))
-                .background(RevoTheme.colors.panel)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            content = content,
-        )
-    }
-}
-
-@Composable
-internal fun StudioCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(PaintCornerShape(RevoTheme.corners.lg))
-            .background(RevoTheme.colors.panel)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        content = content,
-    )
-}
-
-@Composable
-internal fun StudioInnerDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .height(0.8.dp)
-            .background(RevoTheme.colors.text.copy(alpha = 0.06f)),
-    )
-}
-
 @Composable
 internal fun StudioSectionHeader(title: String, textSub: Color) {
     Text(
@@ -299,131 +226,6 @@ internal fun StudioSliderItem(
         labelFontSize = labelFontSize,
         onChange = onChange,
     )
-}
-
-@Composable
-internal fun StudioAngleDial(
-    angle: Float,
-    ratio: Float,
-    onAngleChange: (Float) -> Unit,
-    cardBg: Color,
-    borderCol: Color,
-    modifier: Modifier = Modifier,
-    tipShape: Int = 0,
-) {
-    val colors = RevoTheme.colors
-    val safeRatio = ratio.coerceIn(0.08f, 1f)
-    val normAngle = ((angle % 360f) + 360f) % 360f
-
-    Box(
-        modifier = modifier
-            .clip(PaintCornerShape(RevoTheme.corners.md))
-            .background(colors.panelHi)
-            .pointerInput(Unit) {
-                detectDragGestures { change, _ ->
-                    change.consume()
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val dx = change.position.x - center.x
-                    val dy = change.position.y - center.y
-                    var deg = (atan2(dy, dx) * 180f / Math.PI.toFloat())
-                    if (deg < 0f) deg += 360f
-                    onAngleChange(deg)
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.minDimension / 2f
-
-            // Outer dial ring
-            drawCircle(
-                color = colors.text.copy(alpha = 0.16f),
-                radius = radius,
-                center = center,
-                style = Stroke(width = 1.2.dp.toPx()),
-            )
-
-            // 12 radial ticks around perimeter
-            for (i in 0 until 12) {
-                val tickRad = (i * 30f) * (Math.PI.toFloat() / 180f)
-                val innerR = radius - if (i % 3 == 0) 6.dp.toPx() else 3.5.dp.toPx()
-                drawLine(
-                    color = colors.text.copy(alpha = if (i % 3 == 0) 0.28f else 0.12f),
-                    start = Offset(center.x + cos(tickRad) * innerR, center.y + sin(tickRad) * innerR),
-                    end = Offset(center.x + cos(tickRad) * radius, center.y + sin(tickRad) * radius),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
-
-            // Rotated tip silhouette (ellipse or rounded rect scaled by aspect ratio)
-            val tipMaxW = radius * 1.18f
-            val tipH = (tipMaxW * safeRatio).coerceAtLeast(3.dp.toPx())
-            val tipTopLeft = Offset(center.x - tipMaxW / 2f, center.y - tipH / 2f)
-            val tipSize = Size(tipMaxW, tipH)
-            rotate(degrees = normAngle, pivot = center) {
-                if (tipShape == 1) {
-                    val cr = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                    drawRoundRect(
-                        color = colors.accent.copy(alpha = 0.22f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        cornerRadius = cr,
-                        style = Fill,
-                    )
-                    drawRoundRect(
-                        color = colors.accent.copy(alpha = 0.72f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        cornerRadius = cr,
-                        style = Stroke(width = 1.2.dp.toPx()),
-                    )
-                } else {
-                    drawOval(
-                        color = colors.accent.copy(alpha = 0.22f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        style = Fill,
-                    )
-                    drawOval(
-                        color = colors.accent.copy(alpha = 0.72f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        style = Stroke(width = 1.2.dp.toPx()),
-                    )
-                }
-            }
-
-            // Direction indicator needle
-            val rad = normAngle * (Math.PI.toFloat() / 180f)
-            val needleX = center.x + cos(rad) * (radius - 4.dp.toPx())
-            val needleY = center.y + sin(rad) * (radius - 4.dp.toPx())
-            drawLine(
-                color = colors.accent.copy(alpha = 0.85f),
-                start = center,
-                end = Offset(needleX, needleY),
-                strokeWidth = 1.8.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            drawCircle(
-                color = colors.accent,
-                radius = 3.2.dp.toPx(),
-                center = Offset(needleX, needleY),
-            )
-        }
-        Text(
-            text = "${normAngle.roundToInt()}°",
-            color = colors.text,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 3.dp)
-                .clip(Theme.cornerShape(6.dp))
-                .background(colors.panel.copy(alpha = 0.88f))
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-        )
-    }
 }
 
 @Composable

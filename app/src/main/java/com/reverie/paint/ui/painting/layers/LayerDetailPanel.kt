@@ -4,6 +4,12 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.studio.PaintingBlendModes
+import com.reverie.paint.studio.PaintingLayerHeading
+import com.reverie.paint.studio.PaintingLayerBlendRow
+import com.reverie.paint.studio.PaintingLayerOpacity
+import com.reverie.paint.studio.PaintingLayerAction
+import com.reverie.paint.studio.resources.*
 import com.reverie.paint.ui.components.SliderReadout
 import com.reverie.paint.model.AdjustmentConfigCodec
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
@@ -35,17 +41,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -53,7 +56,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -67,7 +69,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -97,7 +98,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -117,7 +117,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -144,7 +143,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.glassBorder
-import top.reverienook.revo.ui.pressScale
 
 @Composable
 internal fun LayerDetailPage(
@@ -300,39 +298,9 @@ internal fun LayerDetailPage(
                     .fillMaxWidth()
                     .verticalScroll(detailScroll),
         ) {
-        // Header: < 图层设置
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(32.dp)
-                        .clip(Theme.cornerShape(7.dp))
-                        .noRippleClickable(onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = Morandi.icon,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Text(
-                stringResource(R.string.layer_settings_title),
-                color = Morandi.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
+        PaintingLayerHeading(
+            stringResource(R.string.layer_settings_title), stringResource(R.string.common_back), onBack,
+        )
 
         val isFillLayer = (layer?.nodeType == 2)
         val isFilterLayer = (layer?.nodeType == 3)
@@ -922,40 +890,12 @@ internal fun LayerDetailPage(
             }
         }
 
-        // Blend mode row button (蒙版图层隐藏)
         if (!isMaskLayer) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .noRippleClickable {
-                            if (vm.ensureCollabLayerPropsEditable(index)) {
-                                onOpenBlendModes()
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            PaintingLayerBlendRow(
+                stringResource(R.string.layer_blend_mode),
+                stringResource(blendModeResId(layer?.blendMode ?: "normal")), canModifyProps,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_layerstack),
-                    contentDescription = null,
-                    tint = if (canModifyProps) Morandi.icon else Morandi.subText.copy(alpha = 0.45f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    stringResource(R.string.layer_blend_mode),
-                    color = if (canModifyProps) Morandi.text else Morandi.subText.copy(alpha = 0.55f),
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                val curBlendName = stringResource(blendModeResId(layer?.blendMode ?: "normal"))
-                Text(
-                    curBlendName,
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                )
-                Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = Morandi.subText, modifier = Modifier.size(16.dp))
+                if (vm.ensureCollabLayerPropsEditable(index)) onOpenBlendModes()
             }
         }
 
@@ -1017,26 +957,11 @@ internal fun LayerDetailPage(
                 startOpacity = localOpacity
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val opacityTitle = if (isMaskLayer) stringResource(R.string.layer_mask_opacity) else stringResource(R.string.layer_opacity)
-            Text(opacityTitle, color = Morandi.text, fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            SliderReadout(
-                "${(localOpacity * 100).roundToInt()}%", localOpacity, 0f..1f, "%", fontSize = 13.sp,
-                enabled = canModifyProps,
-            ) {
-                if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
-                vm.commitLayerOpacityScrub(index, from = localOpacity.toDouble(), to = it.toDouble())
-                localOpacity = it
-            }
-        }
-        RevoSlider(
+        PaintingLayerOpacity(
+            title = stringResource(if (isMaskLayer) R.string.layer_mask_opacity else R.string.layer_opacity),
             value = localOpacity,
             onValueChange = {
-                if (!canModifyProps) return@RevoSlider
+                if (!canModifyProps) return@PaintingLayerOpacity
                 if (!isDraggingOpacity) {
                     isDraggingOpacity = true
                     startOpacity = localOpacity
@@ -1053,21 +978,21 @@ internal fun LayerDetailPage(
             onValueChangeFinished = {
                 if (!canModifyProps) {
                     vm.ensureCollabLayerPropsEditable(index)
-                    return@RevoSlider
+                    return@PaintingLayerOpacity
                 }
                 isDraggingOpacity = false
                 vm.commitLayerOpacityScrub(index, from = startOpacity.toDouble(), to = localOpacity.toDouble())
             },
-            modifier = Modifier.padding(horizontal = 14.dp).height(20.dp),
-        )
-
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .height(1.dp)
-                .background(Morandi.hairline),
-        )
+        ) {
+            SliderReadout(
+                "${(localOpacity * 100).roundToInt()}%", localOpacity, 0f..1f, "%", fontSize = 13.sp,
+                enabled = canModifyProps,
+            ) {
+                if (!vm.ensureCollabLayerPropsEditable(index)) return@SliderReadout
+                vm.commitLayerOpacityScrub(index, from = localOpacity.toDouble(), to = it.toDouble())
+                localOpacity = it
+            }
+        }
 
         // Krita 8-color label picker (蒙版图层隐藏)
         if (!isMaskLayer) {
@@ -1487,256 +1412,38 @@ private fun OpItem(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .noRippleClickable { if (enabled) onClick() }
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            painterResource(resId),
-            contentDescription = null,
-            tint = if (enabled) Morandi.icon else Morandi.subText.copy(alpha = 0.35f),
-            modifier = Modifier.size(17.dp),
-        )
-        Text(
-            text,
-            color = if (enabled) Morandi.text else Morandi.subText.copy(alpha = 0.45f),
-            fontSize = 13.sp,
-        )
-        Spacer(Modifier.weight(1f))
-    }
+    PaintingLayerAction(painterResource(resId), text, enabled, onClick)
 }
 
 // ---------------------------------------------------------------------------
 // Blend modes sub page
 // ---------------------------------------------------------------------------
 
-private data class BlendModeCategory(
-    val titleRes: Int,
-    val opIds: List<String>,
-)
-
-private val blendModeCategories = listOf(
-    BlendModeCategory(
-        R.string.blend_category_basic,
-        listOf("normal", "erase"),
-    ),
-    BlendModeCategory(
-        R.string.blend_category_darken,
-        listOf("darken", "multiply", "burn", "linear_burn"),
-    ),
-    BlendModeCategory(
-        R.string.blend_category_lighten,
-        listOf("lighten", "screen", "dodge", "linear_dodge", "add", "luminosity_sai", "glow"),
-    ),
-    BlendModeCategory(
-        R.string.blend_category_contrast,
-        listOf("overlay", "soft_light", "hard_light", "vivid_light", "pin_light", "linear light"),
-    ),
-    BlendModeCategory(
-        R.string.blend_category_inversion,
-        listOf("difference", "exclusion", "subtract", "divide"),
-    ),
-    BlendModeCategory(
-        R.string.blend_category_component,
-        listOf("hue", "saturation", "color", "value"),
-    ),
-)
-
 @Composable
-internal fun BlendModesPage(
-    vm: PaintViewModel,
-    index: Int,
-    onBack: () -> Unit,
-) {
-    val current = vm.layers.firstOrNull { it.index == index }?.blendMode
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val listHeight = 320.dp
-    val modeIcons = mapOf(
-        "normal" to R.drawable.ic_blend_normal,
-        "multiply" to R.drawable.ic_blend_multiply,
-        "screen" to R.drawable.ic_blend_screen,
-        "overlay" to R.drawable.ic_blend_hardlight,
-        "darken" to R.drawable.ic_blend_darken,
-        "lighten" to R.drawable.ic_blend_lighten,
-        "dodge" to R.drawable.ic_blend_dodge,
-        "burn" to R.drawable.ic_blend_burn,
-        "linear_burn" to R.drawable.ic_blend_darken,
-        "linear_dodge" to R.drawable.ic_blend_add,
-        "difference" to R.drawable.ic_blend_difference,
-        "add" to R.drawable.ic_blend_add,
-        "subtract" to R.drawable.ic_blend_subtract,
-        "divide" to R.drawable.ic_blend_divide,
-        "hard_light" to R.drawable.ic_blend_hardlight,
-        "soft_light" to R.drawable.ic_blend_softlight,
-        "vivid_light" to R.drawable.ic_blend_dodge,
-        "pin_light" to R.drawable.ic_blend_burn,
-        "linear light" to R.drawable.ic_blend_softlight,
-        "exclusion" to R.drawable.ic_blend_difference,
-        "hue" to R.drawable.ic_blend_hue,
-        "saturation" to R.drawable.ic_blend_saturation,
-        "color" to R.drawable.ic_blend_color,
-        "value" to R.drawable.ic_blend_value,
-        "luminosity_sai" to R.drawable.ic_blend_dodge,
-        "glow" to R.drawable.ic_blend_add,
-    )
-    fun iconFor(opId: String) = modeIcons[opId] ?: R.drawable.ic_blend_normal
-
-    fun applyMode(opId: String) {
-        if (opId != vm.layers.firstOrNull { it.index == index }?.blendMode) {
-            vm.setLayerBlendMode(index, opId)
-        }
-    }
-
-    val haptic = LocalHapticFeedback.current
-
-    // 打开时把当前模式滚动到可见区域
-    LaunchedEffect(Unit) {
-        var targetIndex = 0
-        var found = false
-        for ((catIdx, cat) in blendModeCategories.withIndex()) {
-            if (catIdx > 0) targetIndex++ // 分隔线
-            targetIndex++ // 标题
-            val idx = cat.opIds.indexOf(current)
-            if (idx != -1) {
-                targetIndex += idx
-                found = true
-                break
-            }
-            targetIndex += cat.opIds.size
-        }
-        if (found && targetIndex > 2) {
-            listState.scrollToItem(maxOf(0, targetIndex - 2))
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(32.dp)
-                        .clip(Theme.cornerShape(7.dp))
-                        .noRippleClickable(onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = Morandi.icon,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Text(stringResource(R.string.layer_blend_mode), color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(listHeight)
-                .clip(Theme.cornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.foundation.lazy.LazyColumn(
-                state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                blendModeCategories.forEachIndexed { catIdx, cat ->
-                    if (catIdx > 0) {
-                        item(key = "div_${cat.titleRes}") {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                                    .height(0.8.dp)
-                                    .background(Morandi.hairline)
-                            )
-                        }
-                    }
-                    item(key = "head_${cat.titleRes}") {
-                        Text(
-                            text = stringResource(cat.titleRes),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Morandi.subText.copy(alpha = 0.65f),
-                            letterSpacing = 0.5.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                    items(cat.opIds, key = { it }) { opId ->
-                        val name = stringResource(blendModeResId(opId))
-                        val isSelected = opId == current || (opId == "difference" && current == "diff")
-                        val rowSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 1.5.dp)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(if (isSelected) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
-                                .pressScale(rowSource, pressedScale = 0.98f)
-                                .clickable(interactionSource = rowSource, indication = null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    applyMode(opId)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(
-                                    painterResource(iconFor(opId)),
-                                    contentDescription = null,
-                                    tint = if (isSelected) Morandi.accent else Morandi.icon,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    name,
-                                    color = if (isSelected) Morandi.accent else Morandi.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                                Spacer(Modifier.weight(1f))
-                                if (isSelected) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_check),
-                                        contentDescription = null,
-                                        tint = Morandi.accent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            RevoTopRightScrollIndicator(
-                listState = listState,
-                topPadding = 6.dp,
-                endPadding = 2.dp,
-                minOverflowRatio = 0.75f,
-                minOverflowDp = 180.dp,
+internal fun BlendModesPage(vm: PaintViewModel, index: Int, onBack: () -> Unit) {
+    PaintingBlendModes(
+        title = stringResource(R.string.layer_blend_mode),
+        back = stringResource(R.string.common_back),
+        current = vm.layers.firstOrNull { it.index == index }?.blendMode,
+        onBack = onBack,
+        categoryTitle = { category ->
+            stringResource(
+                when (category) {
+                    Res.string.blend_category_basic -> R.string.blend_category_basic
+                    Res.string.blend_category_darken -> R.string.blend_category_darken
+                    Res.string.blend_category_lighten -> R.string.blend_category_lighten
+                    Res.string.blend_category_contrast -> R.string.blend_category_contrast
+                    Res.string.blend_category_inversion -> R.string.blend_category_inversion
+                    else -> R.string.blend_category_component
+                },
             )
-        }
-    }
+        },
+        modeTitle = { stringResource(blendModeResId(it)) },
+        applyMode = { opId ->
+            if (opId != vm.layers.firstOrNull { it.index == index }?.blendMode) vm.setLayerBlendMode(index, opId)
+        },
+    )
 }
-
-// ---------------------------------------------------------------------------
-// Filters sub page (HuaShijie Pro style list matching user screenshot)
-// ---------------------------------------------------------------------------
 
 internal fun blendModeResId(opId: String): Int = when (opId) {
     "normal", "copy" -> R.string.blend_normal

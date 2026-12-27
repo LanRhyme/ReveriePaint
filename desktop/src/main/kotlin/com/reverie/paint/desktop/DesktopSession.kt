@@ -217,6 +217,7 @@ internal class DesktopSession(
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300, done: () -> Unit = {},
     ) = submit(true) {
+        val krita = Core.hasKritaBrushes()
         val metadata = RasterMetadata(dpi = dpi)
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         clearRecovery(includeRestored = true)
@@ -224,6 +225,8 @@ internal class DesktopSession(
         savedFile = null
         stats.load(metadata, savedRevision)
         refresh(reset = true) {
+            state.kritaAvailable = krita
+            if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
             recovered = false
             target = null
             source = null
@@ -486,7 +489,7 @@ internal class DesktopSession(
             StudioTool.Rectangle -> Core.RECT
             StudioTool.Ellipse -> Core.ELLIPSE
             StudioTool.Brush -> when (state.tip) {
-                BrushTip.Round -> Core.ROUND
+                BrushTip.Round, BrushTip.Krita -> Core.ROUND
                 BrushTip.Soft -> Core.SOFT
                 BrushTip.Pencil -> Core.PENCIL
                 BrushTip.Calligraphy -> Core.CALLIGRAPHY
@@ -497,6 +500,7 @@ internal class DesktopSession(
         }
         val freehand = tool == StudioTool.Brush || tool == StudioTool.Eraser
         val stamp = if (freehand) state.stamps.current else null
+        val auto = if (freehand && stamp == null && state.tip == BrushTip.Krita) state.autoTip else null
         val mask = stamp?.let { tipMask(it.id) }
         if (stamp != null && mask == null) {
             error = SessionError(Res.string.tip_missing)
@@ -519,7 +523,9 @@ internal class DesktopSession(
         stroke = next
         engine.execute {
             val copies = guide.symmetryTransforms(doc.width, doc.height)
-            if (stamp != null && mask != null) {
+            if (auto != null) {
+                next.autoTip(initialX, initialY, initialPressure, ink, size, auto, copies ?: noCopies)
+            } else if (stamp != null && mask != null) {
                 next.stamp(initialX, initialY, initialPressure, ink, size, stamp, mask, copies ?: noCopies)
             } else {
                 next.begin(initialX, initialY, initialPressure, ink, size, brush, copies)
@@ -601,6 +607,17 @@ internal class DesktopSession(
             val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush)
             else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies)
             opened(accepted)
+        }
+
+        fun autoTip(
+            x: Float, y: Float, pressure: Float, ink: Int, size: Float, tip: KritaTip, copies: FloatArray,
+        ) = guarded {
+            opened(
+                Core.beginKritaStroke(
+                    x, y, pressure, ink, size, tip.shape.code, tip.ratio, tip.hardness,
+                    tip.spacing, tip.angle, tool == StudioTool.Eraser, copies,
+                ),
+            )
         }
 
         fun stamp(

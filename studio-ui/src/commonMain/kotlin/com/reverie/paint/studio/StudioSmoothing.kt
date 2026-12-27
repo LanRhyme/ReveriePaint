@@ -36,9 +36,9 @@ internal fun StudioSmoothing(state: StudioState) {
     fun slider(
         title: String, value: Double, range: ClosedFloatingPointRange<Float> = 0f..1f, update: (Double) -> Unit,
     ) {
-        val display = if (range.endInclusive == 1f) "${(value * 100).roundToInt()}%" else value.roundToInt().toString()
-        Text("$title   $display", color = RevoTheme.colors.text, fontSize = 12.sp)
-        RevoSlider(value.toFloat(), { update(it.toDouble()) }, valueRange = range)
+        BrushParameter(
+            state, title, value.toFloat(), range, if (range.endInclusive == 1f) "%" else "",
+        ) { update(it.toDouble()) }
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

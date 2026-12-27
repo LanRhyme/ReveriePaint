@@ -38,21 +38,7 @@ object SphereShading {
      * 预烘焙 3D 漫反射与环境光遮蔽灰度纹理 (256x256 零分配快速双线性采样)。
      * 保证高光为极其自然的真实 3D 漫反射曲面包络，彻底消除任何一维/轴向切片导致的卵形与硬边。
      */
-    private val ORB_GRAY: ByteArray by lazy {
-        val stream = SphereShading::class.java.getResourceAsStream("/render_orb_gray.bin")
-            ?: SphereShading::class.java.classLoader?.getResourceAsStream("render_orb_gray.bin")
-            ?: error("render_orb_gray.bin resource not found")
-        val bytes = ByteArray(MAP_SIZE * MAP_SIZE)
-        stream.use { input ->
-            var offset = 0
-            while (offset < bytes.size) {
-                val count = input.read(bytes, offset, bytes.size - offset)
-                if (count < 0) break
-                offset += count
-            }
-        }
-        bytes
-    }
+    private val ORB_GRAY by lazy { readSphereLightingMap(MAP_SIZE * MAP_SIZE) }
 
     // 自动配色的暖/冷锚点色相 (暖黄 ≈ 0.125 即 45°, 冷青蓝 ≈ 0.625 即 225°)
     private const val WARM_HUE = 0.125f
@@ -404,7 +390,7 @@ object SphereShading {
     fun parseHexToArgb(hex: String): Int {
         var i = 0
         if (hex.isNotEmpty() && hex[0] == '#') i = 1
-        val v = java.lang.Long.parseLong(hex.substring(i), 16)
+        val v = hex.substring(i).toLong(16)
         return if (hex.length - i > 6) v.toInt() else (0xFF000000.toInt() or v.toInt())
     }
 
@@ -417,6 +403,8 @@ object SphereShading {
             out[i] = HEX_CHARS[v and 0xF]
             v = v shr 4
         }
-        return String(out)
+        return out.concatToString()
     }
 }
+
+internal expect fun readSphereLightingMap(size: Int): ByteArray
