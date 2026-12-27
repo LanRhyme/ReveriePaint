@@ -1,0 +1,37 @@
+<resources>
+    <string name="author_card_anonymous">名称未設定のクリエイター</string>
+    <string name="author_card_anonymous_desc">作者クレジットが設定されていません</string>
+    <string name="author_category_contact">連絡先とウェブサイト</string>
+    <string name="author_category_copyright">デフォルトの著作権とライセンス</string>
+    <string name="author_category_enable">プロファイルの有効化</string>
+    <string name="author_category_info">作成者情報</string>
+    <string name="author_clear_confirm_msg">現在のプロファイルのすべての項目と著作権設定を消去してもよろしいですか？この操作は取り消せません</string>
+    <string name="author_clear_confirm_title">作者プロファイルを消去</string>
+    <string name="author_clear_fields">作者プロフィールの項目をクリア</string>
+    <string name="author_cleared_toast">現在の作者プロファイルを消去しました</string>
+    <string name="author_field_copyright">著作権表示（Copyright）</string>
+    <string name="author_field_email">メール</string>
+    <string name="author_field_full_name">氏名 / 本名</string>
+    <string name="author_field_nickname">ペンネーム / ニックネーム</string>
+    <string name="author_field_organization">組織 / チーム</string>
+    <string name="author_field_website">ウェブサイト / SNS</string>
+    <string name="author_preset_create_action">+ 新規プリセット</string>
+    <string name="author_preset_create_dialog_title">新規プロファイルプリセット</string>
+    <string name="author_preset_default_name">デフォルトプロファイル</string>
+    <string name="author_preset_delete_confirm_msg">このプリセットを削除してもよろしいですか？</string>
+    <string name="author_preset_delete_confirm_title">プロファイルプリセットを削除</string>
+    <string name="author_preset_duplicate">複製</string>
+    <string name="author_preset_manage_action">プリセットを管理…</string>
+    <string name="author_preset_manage_title">プロファイルプリセットの管理</string>
+    <string name="author_preset_rename_dialog_title">プリセットの名前を変更</string>
+    <string name="author_preset_switched_toast">プリセット「%1$s」に切り替えました</string>
+    <string name="author_profile_preset_name">プリセット %1$s</string>
+    <string name="author_settings_subtitle">制作者の署名、所属組織、エクスポート時のデフォルト著作権表記</string>
+    <string name="author_settings_title">作成者プロファイル</string>
+    <string name="author_switch_summary">連絡先を含む作成者情報を新しいプロジェクトや対応する書き出し形式に埋め込みます</string>
+    <string name="author_switch_title">作成者プロファイルを埋め込む</string>
+    <string name="author_tag_disabled">無効</string>
+    <string name="author_tag_enabled">有効</string>
+    <string name="author_templates_label">よく使う著作権テンプレート：</string>
+    <string name="common_copy_suffix">%1$s (コピー)</string>
+</resources>

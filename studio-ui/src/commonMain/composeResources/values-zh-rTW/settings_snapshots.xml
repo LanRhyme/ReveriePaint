@@ -1,0 +1,9 @@
+<resources>
+    <string name="settings_auto_save_max_snapshots">快照保留數量</string>
+    <string name="settings_auto_save_max_snapshots_sub">歷史快照的最大保留數量，達到上限時自動淘汰最舊版本</string>
+    <string name="settings_snapshot_count_unit">%1$d 個</string>
+    <string name="settings_snapshot_count_default">%1$d (預設)</string>
+    <string name="settings_auto_save_toast">自動儲存輕量提示</string>
+    <string name="settings_auto_save_toast_sub">自動儲存成功後在螢幕上方彈出非阻塞提示</string>
+    <string name="settings_auto_save_recovery_info">繪畫中斷後可從最近的快照還原作品。儲存專案或放棄修改後，將清除本次繪畫的復原副本</string>
+</resources>

@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
@@ -63,9 +62,11 @@ internal fun GeneralSettingsSubPage(
             onEnabled = vm::updateAutoSaveEnabled,
             onInterval = vm::updateAutoSaveIntervalMinutes,
             onHistory = { showAutoSaveHistoryDialog = true },
-        ) {
-            SnapshotSettings(vm)
-        }
+            maxSnapshots = vm.autoSaveMaxSnapshots,
+            onMaxSnapshots = vm::updateAutoSaveMaxSnapshots,
+            toast = vm.autoSaveToastEnabled,
+            onToast = vm::updateAutoSaveToastEnabled,
+        )
         SettingCategoryTitle(stringResource(R.string.settings_category_timelapse))
         TimelapseSettings(vm)
         SettingCategoryTitle(stringResource(R.string.settings_category_storage_perf))
@@ -73,33 +74,6 @@ internal fun GeneralSettingsSubPage(
     }
     if (showAutoSaveHistoryDialog) {
         RecentAutoSavesDialog(vm = vm, onDismiss = { showAutoSaveHistoryDialog = false })
-    }
-}
-
-@Composable
-private fun SnapshotSettings(vm: PaintViewModel) {
-    PaintSettingCard(R.string.settings_auto_save_max_snapshots) { title ->
-        PaintSettingSegment(
-            title = title,
-            icon = Icons.Rounded.History,
-            summary = stringResource(R.string.settings_auto_save_max_snapshots_sub),
-            options = listOf(3, 5, 8, 12, 16, 24).map {
-                val unit = if (it == 8) R.string.settings_snapshot_count_default
-                else R.string.settings_snapshot_count_unit
-                it to stringResource(unit, it)
-            },
-            selected = vm.autoSaveMaxSnapshots,
-            onSelect = vm::updateAutoSaveMaxSnapshots,
-        )
-    }
-    PaintSettingCard(R.string.settings_auto_save_toast) { title ->
-        RevoSettingSwitch(
-            title = title,
-            icon = { Icon(Icons.Rounded.NotificationsActive, null) },
-            summary = stringResource(R.string.settings_auto_save_toast_sub),
-            checked = vm.autoSaveToastEnabled,
-            onCheckedChange = vm::updateAutoSaveToastEnabled,
-        )
     }
 }
 

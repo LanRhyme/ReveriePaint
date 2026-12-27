@@ -529,22 +529,13 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val parsedPresets = com.reverie.paint.model.AuthorProfilePreset.listFromJson(presetsJson)
         val savedActiveId = prefs.getString("active_author_profile_id", "default") ?: "default"
 
-        if (parsedPresets.isNotEmpty()) {
-            authorProfilePresets = parsedPresets
-            activeAuthorProfileId = if (parsedPresets.any { it.id == savedActiveId }) savedActiveId else parsedPresets.first().id
-            authorProfile = parsedPresets.firstOrNull { it.id == activeAuthorProfileId }?.profile ?: parsedPresets.first().profile
-        } else {
-            val authorJson = prefs.getString("author_profile_json", null)
-            val legacyProfile = com.reverie.paint.model.AuthorProfile.fromJson(authorJson)
-            val defaultPreset = com.reverie.paint.model.AuthorProfilePreset(
-                id = "default",
-                name = getString(R.string.author_profile_default),
-                profile = legacyProfile,
-            )
-            authorProfilePresets = listOf(defaultPreset)
-            activeAuthorProfileId = "default"
-            authorProfile = legacyProfile
-        }
+        val profiles = com.reverie.paint.model.AuthorProfiles.restore(
+            parsedPresets, savedActiveId, getString(R.string.author_profile_default),
+            legacy = com.reverie.paint.model.AuthorProfile.fromJson(prefs.getString("author_profile_json", null)),
+        )
+        authorProfilePresets = profiles.presets
+        activeAuthorProfileId = profiles.activeId
+        authorProfile = profiles.active.profile
         syncAuthorProfileToCore()
 
         loadSyncSettings()

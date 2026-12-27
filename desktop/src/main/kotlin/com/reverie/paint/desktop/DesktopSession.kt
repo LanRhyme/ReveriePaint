@@ -16,6 +16,7 @@ import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.LinearGuideStroke
@@ -55,6 +56,9 @@ internal class DesktopSession(
     private var selection: SelectionDrag? = null
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
     private val stats = DesktopProjectStats(creationStats)
+    // Only the source file retains its existing credit. Never add an imported identity to the
+    // profile list, recovery snapshots, or a new file created via Save As.
+    private var sourceAuthor: AuthorProfile? = null
     private var savedRevision = 0L
     private var savedFile: FileVersion? = null
     private var checkpointRevision: Long? = null
@@ -125,10 +129,10 @@ internal class DesktopSession(
         try {
             val revision = Core.info().revision
             if (checkpointRevision == revision || revision == savedRevision) return
-            recovery.checkpoint(stats.snapshot())
+            recovery.checkpoint(stats.snapshot(), state.autoSaveMaxSnapshots)
             checkpointRevision = revision
             recoveryWarning = false
-            publish { state.hasCheckpoint = true }
+            publish { state.checkpointSaved() }
         } catch (failure: Exception) {
             warnRecovery(failure)
         }
@@ -147,7 +151,7 @@ internal class DesktopSession(
     }
 
     fun properties(done: (RasterMetadata) -> Unit) = submit(true) {
-        val metadata = stats.snapshot()
+        val metadata = stats.snapshot().copy(author = sourceAuthor)
         publish {
             state.busy = false
             done(metadata)
@@ -338,6 +342,7 @@ internal class DesktopSession(
         savedRevision = Core.info().revision
         savedFile = null
         templateSource = null
+        sourceAuthor = null
         stats.load(metadata, savedRevision)
         creationStats?.recordCanvas()
         refresh(reset = true) {
@@ -361,6 +366,7 @@ internal class DesktopSession(
         recoveredFile = file.takeIf { restore }
         templateSource = file.takeIf { asTemplate }
         val revision = Core.info().revision
+        sourceAuthor = metadata.author.takeUnless { independent }
         stats.load(if (asTemplate) RasterMetadata(dpi = metadata.dpi) else metadata, revision)
         if (asTemplate) creationStats?.recordCanvas()
         savedRevision = if (independent) -1L else revision
@@ -424,6 +430,7 @@ internal class DesktopSession(
 
     fun save(file: File, export: Boolean = false, done: () -> Unit = {}) {
         val imported = source?.takeIf { target == null }
+        val activeCredit = state.authorProfiles.active.profile.forExport()
         submit(true) {
             // A recovery file must not become a normal save destination or be replaced by an export.
             val protected = imported ?: recoveredFile ?: templateSource
@@ -435,14 +442,17 @@ internal class DesktopSession(
                 return@submit
             }
             if (export) {
-                DocumentFiles.export(file, stats.dpi)
+                DocumentFiles.export(file, stats.dpi, activeCredit)
                 creationStats?.recordExport()
                 publish {
                     state.busy = false
                     done()
                 }
             } else {
-                savedFile = DocumentFiles.saveProject(file, savedFile, stats.snapshot())
+                val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
+                val credit = sourceAuthor?.takeIf { sameTarget } ?: activeCredit
+                savedFile = DocumentFiles.saveProject(file, savedFile, stats.snapshot().copy(author = credit))
+                sourceAuthor = credit
                 creationStats?.flush()
                 clearRecovery(includeRestored = true)
                 savedRevision = Core.info().revision

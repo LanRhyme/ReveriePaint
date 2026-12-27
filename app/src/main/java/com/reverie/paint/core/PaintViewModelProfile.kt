@@ -4,88 +4,17 @@
 
 package com.reverie.paint.core
 
-import com.reverie.paint.R
 import com.reverie.paint.model.*
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
-internal fun PaintViewModel.updateAuthorProfile(profile: com.reverie.paint.model.AuthorProfile) {
-    authorProfile = profile
-    val updated = authorProfilePresets.map {
-        if (it.id == activeAuthorProfileId) it.copy(profile = profile) else it
-    }
-    if (updated.none { it.id == activeAuthorProfileId }) {
-        authorProfilePresets = listOf(
-            com.reverie.paint.model.AuthorProfilePreset(
-                id = activeAuthorProfileId,
-                name = getString(R.string.author_profile_default),
-                profile = profile,
-            ),
-        )
-    } else {
-        authorProfilePresets = updated
-    }
+internal fun PaintViewModel.applyAuthorProfiles(profiles: AuthorProfiles) {
+    val changed = profiles.active.profile != authorProfile
+    authorProfilePresets = profiles.presets
+    activeAuthorProfileId = profiles.activeId
+    authorProfile = profiles.active.profile
     persistAuthorProfiles()
-    syncAuthorProfileToCore()
-}
-
-internal fun PaintViewModel.switchAuthorProfile(presetId: String) {
-    val target = authorProfilePresets.firstOrNull { it.id == presetId } ?: return
-    activeAuthorProfileId = target.id
-    authorProfile = target.profile
-    persistAuthorProfiles()
-    syncAuthorProfileToCore()
-}
-
-internal fun PaintViewModel.createAuthorProfilePreset(name: String, baseProfile: com.reverie.paint.model.AuthorProfile = authorProfile) {
-    val newId = java.util.UUID.randomUUID().toString()
-    val trimmedName = name.trim().ifBlank {
-            getString(R.string.author_profile_preset_name, (authorProfilePresets.size + 1).toString())
-        }
-    val newPreset = com.reverie.paint.model.AuthorProfilePreset(
-        id = newId,
-        name = trimmedName,
-        profile = baseProfile,
-    )
-    authorProfilePresets = authorProfilePresets + newPreset
-    activeAuthorProfileId = newId
-    authorProfile = baseProfile
-    persistAuthorProfiles()
-    syncAuthorProfileToCore()
-}
-
-internal fun PaintViewModel.renameAuthorProfilePreset(presetId: String, newName: String) {
-    val trimmed = newName.trim().ifBlank { return }
-    authorProfilePresets = authorProfilePresets.map {
-        if (it.id == presetId) it.copy(name = trimmed) else it
-    }
-    persistAuthorProfiles()
-}
-
-internal fun PaintViewModel.duplicateAuthorProfilePreset(presetId: String) {
-    val source = authorProfilePresets.firstOrNull { it.id == presetId } ?: return
-    val newId = java.util.UUID.randomUUID().toString()
-    val copyPreset = com.reverie.paint.model.AuthorProfilePreset(
-        id = newId,
-        name = getString(R.string.common_copy_suffix, source.name),
-        profile = source.profile.copy(),
-    )
-    authorProfilePresets = authorProfilePresets + copyPreset
-    persistAuthorProfiles()
-}
-
-internal fun PaintViewModel.deleteAuthorProfilePreset(presetId: String): Boolean {
-    if (authorProfilePresets.size <= 1) return false
-    val newPresets = authorProfilePresets.filterNot { it.id == presetId }
-    authorProfilePresets = newPresets
-    if (activeAuthorProfileId == presetId) {
-        val next = newPresets.first()
-        activeAuthorProfileId = next.id
-        authorProfile = next.profile
-        syncAuthorProfileToCore()
-    }
-    persistAuthorProfiles()
-    return true
+    if (changed) syncAuthorProfileToCore()
 }
 
 internal fun PaintViewModel.persistAuthorProfiles() {

@@ -1,0 +1,9 @@
+<resources>
+    <string name="settings_auto_save_max_snapshots">スナップショットの保持数</string>
+    <string name="settings_auto_save_max_snapshots_sub">保持する履歴スナップショットの最大数。上限に達すると最も古いバージョンが自動的に削除されます</string>
+    <string name="settings_snapshot_count_unit">%1$d 個</string>
+    <string name="settings_snapshot_count_default">%1$d (デフォルト)</string>
+    <string name="settings_auto_save_toast">自動保存の通知を表示</string>
+    <string name="settings_auto_save_toast_sub">自動保存が完了した際、画面上部に通知を表示します</string>
+    <string name="settings_auto_save_recovery_info">作業が中断したときは最近のスナップショットから復元できます。保存または変更を破棄すると、今回の復元用コピーは削除されます</string>
+</resources>

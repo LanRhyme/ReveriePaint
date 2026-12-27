@@ -77,6 +77,8 @@ class DesktopPreferencesTest {
         state.homeEntry = 2
         state.autoSaveEnabled = false
         state.autoSaveIntervalMinutes = 15
+        state.autoSaveMaxSnapshots = 12
+        state.autoSaveToastEnabled = false
         val files = (0..9).map { root.resolve("$it 🎨.ora").apply { writeText("test") } }
         files.forEach(prefs::rememberProject)
         prefs.rememberProject(files[4])
@@ -96,6 +98,8 @@ class DesktopPreferencesTest {
         assertEquals(2, restored.homeEntry)
         assertFalse(restored.autoSaveEnabled)
         assertEquals(15, restored.autoSaveIntervalMinutes)
+        assertEquals(12, restored.autoSaveMaxSnapshots)
+        assertFalse(restored.autoSaveToastEnabled)
         assertEquals("mask=1", restored.presets.active?.dynamics?.encoded)
         assertEquals(prefs.cardOrder, next.cardOrder)
         assertEquals("LARGE", next.galleryOptions.cardSize)

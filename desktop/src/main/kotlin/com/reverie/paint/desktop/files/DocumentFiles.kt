@@ -6,6 +6,7 @@ import com.reverie.paint.document.ProjectFormatException
 import com.reverie.paint.document.ProjectIssue
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.AuthorProfile
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -63,13 +64,15 @@ object DocumentFiles {
         } else null
         checkCanvas(info.width, info.height, info.layers.size)
         val properties = metadata ?: existing ?: RasterMetadata()
+        // Save As must never silently remove or replace an existing file's attribution.
+        if (existing?.author != null && existing.author != properties.author) fail(FileError.SAVE_COPY)
         replace(expected) { stream ->
             ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, properties) }
         }
     }
 
     @Throws(IOException::class)
-    fun export(file: File, dpi: Int? = null) {
+    fun export(file: File, dpi: Int? = null, author: AuthorProfile? = null) {
         val ext = file.extension.lowercase()
         if (ext == "psd") return exportPsd(file, dpi)
         if (ext !in imageExtensions) fail(FileError.EXTENSION)
@@ -77,7 +80,7 @@ object DocumentFiles {
         checkCanvas(info.width, info.height, info.layers.size)
         atomicWrite(file) { stream ->
             val image = renderTransfer(info)
-            if (ext == "png") writePng(stream, image, dpi) else writeJpeg(stream, image, dpi)
+            if (ext == "png") writePng(stream, image, dpi, author) else writeJpeg(stream, image, dpi, author)
         }
     }
 }

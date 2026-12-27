@@ -147,5 +147,41 @@ class RecoveryStoreTest {
         }
     }
 
+    @Test
+    fun `rolling checkpoints preserve good copies through failure and recover newest first`() {
+        assertTrue(Core.newDocument(4, 3))
+        RecoveryStore(directory).use { reader ->
+            RecoveryStore(directory).use { writer ->
+                repeat(5) { index ->
+                    writer.checkpoint(RasterMetadata(strokeCount = index + 1), maxSnapshots = 3)
+                }
+                assertTrue(reader.abandoned().isEmpty())
+                Core.closeDocument()
+                assertFailsWith<IOException> { writer.checkpoint(maxSnapshots = 1) }
+            }
+            val copies = reader.abandoned()
+            assertEquals(listOf(5, 4, 3), copies.map { DocumentFiles.load(it).metadata.strokeCount })
+            reader.discard(copies[1])
+            assertEquals(listOf(copies[0], copies[2]), reader.abandoned())
+            reader.discard(copies[0])
+            reader.discard(copies[2])
+        }
+        assertTrue(directory.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun `reducing retention prunes only this session after successful publication`() {
+        assertTrue(Core.newDocument(4, 3))
+        RecoveryStore(directory).use { it.checkpoint() }
+        val other = snapshots().single()
+        RecoveryStore(directory).use { writer ->
+            repeat(6) { writer.checkpoint(maxSnapshots = 8) }
+            writer.checkpoint(maxSnapshots = 3)
+            assertEquals(4, directory.walkTopDown().count { it.extension == "ora" })
+            writer.clear()
+        }
+        assertEquals(listOf(other), directory.walkTopDown().filter { it.extension == "ora" }.toList())
+    }
+
     private fun snapshots() = directory.walkTopDown().filter { it.name == "work.ora" }.toList()
 }

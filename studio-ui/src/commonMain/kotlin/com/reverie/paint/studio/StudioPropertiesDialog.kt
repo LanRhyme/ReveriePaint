@@ -44,6 +44,18 @@ fun StudioPropertiesDialog(
             }
             Property(Res.string.properties_layers, document.layers.size.toString())
             if (created != null) Property(Res.string.properties_created, created)
+            metadata.author?.let { author ->
+                @Composable
+                fun credit(label: StringResource, value: String) {
+                    if (value.isNotBlank()) Property(label, value)
+                }
+                credit(Res.string.author_field_full_name, author.name)
+                credit(Res.string.author_field_nickname, author.nickname)
+                credit(Res.string.author_field_organization, author.organization)
+                credit(Res.string.author_field_email, author.email)
+                credit(Res.string.author_field_website, author.website)
+                credit(Res.string.author_field_copyright, author.copyright)
+            }
             metadata.strokeCount?.let { Property(Res.string.properties_strokes, it.toString()) }
             metadata.elapsedSeconds?.let { Property(Res.string.properties_active, formatActiveTime(it)) }
             Text(

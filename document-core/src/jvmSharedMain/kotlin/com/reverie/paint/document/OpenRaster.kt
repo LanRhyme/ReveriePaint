@@ -128,8 +128,10 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("version", "0.0.3")
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
-        if (metadata.createdTime != null || metadata.strokeCount != null || metadata.elapsedSeconds != null ||
-            info.layers.any { it.alphaLocked || it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone }
+        if (metadata.author != null || metadata.createdTime != null ||
+            metadata.strokeCount != null || metadata.elapsedSeconds != null ||
+            info.layers.any { it.alphaLocked || it.node.alpha != LayerAlpha.Normal ||
+                it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }

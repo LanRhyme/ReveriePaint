@@ -7,9 +7,9 @@ package com.reverie.paint.model
 import kotlin.math.abs
 
 object AutoSaveSnapshotPolicy {
-    const val DEFAULT_MAX_SNAPSHOTS = 8
-    const val MIN_MAX_SNAPSHOTS = 3
-    const val MAX_MAX_SNAPSHOTS = 30
+    const val DEFAULT_MAX_SNAPSHOTS = SnapshotLimits.DEFAULT
+    const val MIN_MAX_SNAPSHOTS = SnapshotLimits.MIN
+    const val MAX_MAX_SNAPSHOTS = SnapshotLimits.MAX
 
     fun projectKey(snapshot: AutoSaveSnapshot): String =
         snapshot.masterPath.ifBlank { snapshot.displayName }

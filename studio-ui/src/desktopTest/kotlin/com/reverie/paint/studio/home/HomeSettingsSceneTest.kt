@@ -8,9 +8,9 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.studio.StudioState
-import com.reverie.paint.studio.resources.Res
-import com.reverie.paint.studio.resources.settings_minute_unit
+import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
@@ -33,6 +33,17 @@ class HomeSettingsSceneTest {
             fun contains(node: SemanticsNode, text: String): Boolean =
                 node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true ||
                     node.children.any { contains(it, text) }
+            assertEquals(SnapshotLimits.DEFAULT, state.autoSaveMaxSnapshots)
+            assertTrue(state.autoSaveToastEnabled)
+            val toast = runBlocking { getString(Res.string.settings_auto_save_toast) }
+            assertTrue(scene.semanticsOwners.any { contains(it.rootSemanticsNode, toast) }, toast)
+            for (count in SnapshotLimits.choices) {
+                val unit = if (count == SnapshotLimits.DEFAULT) Res.string.settings_snapshot_count_default
+                else Res.string.settings_snapshot_count_unit
+                val label = runBlocking { getString(unit, count) }
+                assertTrue(label.contains(count.toString()) && '%' !in label, label)
+                assertTrue(scene.semanticsOwners.any { contains(it.rootSemanticsNode, label) }, label)
+            }
             assertEquals(5, state.autoSaveIntervalMinutes)
             for (minutes in autoSaveMinutes) {
                 val label = runBlocking { getString(Res.string.settings_minute_unit, minutes) }

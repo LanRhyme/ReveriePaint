@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -76,8 +79,12 @@ fun AutoSavePreferences(
     onEnabled: (Boolean) -> Unit,
     onInterval: (Int) -> Unit,
     onHistory: () -> Unit,
+    maxSnapshots: Int,
+    onMaxSnapshots: (Int) -> Unit,
+    toast: Boolean,
+    onToast: (Boolean) -> Unit,
     keepHistoryVisible: Boolean = false,
-    additionalControls: @Composable ColumnScope.() -> Unit = {},
+    info: String = stringResource(Res.string.settings_auto_save_info_desc),
 ) {
     val toggle = stringResource(Res.string.settings_auto_save_enable)
     val interval = stringResource(Res.string.settings_auto_save_interval)
@@ -100,7 +107,7 @@ fun AutoSavePreferences(
                 ) {
                     AutoSaveIntervalSetting(interval, minutes, onInterval)
                 }
-                additionalControls()
+                SnapshotSettings(maxSnapshots, onMaxSnapshots, toast, onToast)
             }
         }
         if (enabled || keepHistoryVisible) {
@@ -114,9 +121,45 @@ fun AutoSavePreferences(
         if (enabled) {
             RevoSettingInfoCard(
                 title = stringResource(Res.string.settings_auto_save_info_title),
-                text = stringResource(Res.string.settings_auto_save_info_desc),
+                text = info,
                 modifier = Modifier.padding(top = 5.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun SnapshotSettings(
+    maxSnapshots: Int, onMaxSnapshots: (Int) -> Unit, toast: Boolean, onToast: (Boolean) -> Unit,
+) {
+    val highlight = LocalSettingsSelection.current?.highlightTitle
+    val snapshotsTitle = stringResource(Res.string.settings_auto_save_max_snapshots)
+    val toastTitle = stringResource(Res.string.settings_auto_save_toast)
+    RevoSettingCard(
+        modifier = Modifier.settingsAnchor(snapshotsTitle),
+        first = false, last = false, highlighted = highlight == snapshotsTitle,
+    ) {
+        val counts = SnapshotLimits.choices
+        RevoSettingSegment(
+            title = snapshotsTitle, icon = { Icon(Icons.Rounded.History, null) },
+            summary = stringResource(Res.string.settings_auto_save_max_snapshots_sub),
+            options = counts.map { count ->
+                val unit = if (count == SnapshotLimits.DEFAULT) Res.string.settings_snapshot_count_default
+                else Res.string.settings_snapshot_count_unit
+                stringResource(unit, count)
+            },
+            selectedIndex = counts.indexOf(maxSnapshots).coerceAtLeast(0),
+            onSelect = { onMaxSnapshots(counts[it]) },
+        )
+    }
+    RevoSettingCard(
+        modifier = Modifier.settingsAnchor(toastTitle),
+        first = false, last = false, highlighted = highlight == toastTitle,
+    ) {
+        RevoSettingSwitch(
+            title = toastTitle, icon = { Icon(Icons.Rounded.NotificationsActive, null) },
+            summary = stringResource(Res.string.settings_auto_save_toast_sub),
+            checked = toast, onCheckedChange = onToast,
+        )
     }
 }

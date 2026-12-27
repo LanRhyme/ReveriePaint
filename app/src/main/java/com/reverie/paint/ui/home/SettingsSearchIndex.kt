@@ -129,8 +129,14 @@ internal fun settingsSearchIndex(telemetryConfigured: Boolean): List<SettingsSea
     // 作者
     e(R.string.author_switch_title, R.string.author_switch_summary, R.string.author_category_enable, SettingsSubPage.AUTHOR),
     e(R.string.author_category_info, null, R.string.author_category_info, SettingsSubPage.AUTHOR),
+    e(R.string.author_field_full_name, null, R.string.author_category_info, SettingsSubPage.AUTHOR),
+    e(R.string.author_field_nickname, null, R.string.author_category_info, SettingsSubPage.AUTHOR),
+    e(R.string.author_field_organization, null, R.string.author_category_info, SettingsSubPage.AUTHOR),
     e(R.string.author_category_contact, null, R.string.author_category_contact, SettingsSubPage.AUTHOR),
+    e(R.string.author_field_email, null, R.string.author_category_contact, SettingsSubPage.AUTHOR),
+    e(R.string.author_field_website, null, R.string.author_category_contact, SettingsSubPage.AUTHOR),
     e(R.string.author_category_copyright, null, R.string.author_category_copyright, SettingsSubPage.AUTHOR),
+    e(R.string.author_field_copyright, null, R.string.author_category_copyright, SettingsSubPage.AUTHOR),
 
     // 创作统计
     e(R.string.stats_category_overview, null, R.string.stats_category_overview, SettingsSubPage.STATISTICS),

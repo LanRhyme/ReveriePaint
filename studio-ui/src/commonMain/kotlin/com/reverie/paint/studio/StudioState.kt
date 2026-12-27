@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.*
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.jetbrains.compose.resources.StringResource
 import kotlin.math.roundToInt
 
@@ -230,11 +231,21 @@ class StudioState {
     var dark by mutableStateOf(true)
     var homeEntry by mutableIntStateOf(0)
     var promptSaveOnExit by mutableStateOf(true)
+    var authorProfiles by mutableStateOf(AuthorProfiles.restore())
     var appLanguage by mutableStateOf("")
     var changeLanguage: ((String) -> Unit)? = null
     internal var reopenGeneralSettings = false
     var autoSaveEnabled by mutableStateOf(true)
     var autoSaveIntervalMinutes by mutableIntStateOf(5)
+    var autoSaveMaxSnapshots by mutableIntStateOf(SnapshotLimits.DEFAULT)
+    var autoSaveToastEnabled by mutableStateOf(true)
+    internal val autoSaveNotices = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun checkpointSaved() {
+        hasCheckpoint = true
+        if (autoSaveToastEnabled) autoSaveNotices.tryEmit(Unit)
+    }
+
     var accent by mutableStateOf(paletteColor(DEFAULT_ACCENT_HEX))
     val appearance = StudioAppearance()
     var shortcuts by mutableStateOf(StudioShortcuts.Default)

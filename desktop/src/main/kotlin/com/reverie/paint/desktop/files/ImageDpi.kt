@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.files
 
+import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.MAX_CANVAS_DPI
 import com.reverie.paint.model.MIN_CANVAS_DPI
 import java.awt.image.BufferedImage
@@ -91,29 +92,35 @@ private fun ImageInputStream.jpegDpi(limit: Long): Int? {
     return null
 }
 
-internal fun ImageWriter.dpiMetadata(
-    image: BufferedImage, params: ImageWriteParam, png: Boolean, dpi: Int,
+internal fun ImageWriter.imageMetadata(
+    image: BufferedImage, params: ImageWriteParam, png: Boolean, dpi: Int?, author: AuthorProfile?,
 ): IIOMetadata {
-    if (dpi !in supportedDpi) fail(FileError.LIMIT)
+    if (dpi != null && dpi !in supportedDpi) fail(FileError.LIMIT)
     val type = ImageTypeSpecifier.createFromRenderedImage(image)
     val metadata = getDefaultImageMetadata(type, params) ?: fail(FileError.WRITE)
     val name = if (png) "javax_imageio_png_1.0" else "javax_imageio_jpeg_image_1.0"
     if (metadata.isReadOnly || metadata.nativeMetadataFormatName != name) fail(FileError.WRITE)
     if (png) {
-        val perMeter = ((dpi * 10000 + 127) / 254).toString()
         val root = IIOMetadataNode(name)
-        root.appendChild(IIOMetadataNode("pHYs").apply {
-            setAttribute("pixelsPerUnitXAxis", perMeter)
-            setAttribute("pixelsPerUnitYAxis", perMeter)
-            setAttribute("unitSpecifier", "meter")
-        })
+        if (dpi != null) {
+            val perMeter = ((dpi * 10000 + 127) / 254).toString()
+            root.appendChild(IIOMetadataNode("pHYs").apply {
+                setAttribute("pixelsPerUnitXAxis", perMeter)
+                setAttribute("pixelsPerUnitYAxis", perMeter)
+                setAttribute("unitSpecifier", "meter")
+            })
+        }
+        if (author != null) root.addPngCredit(author)
         metadata.mergeTree(name, root)
     } else {
         val root = metadata.getAsTree(name) as? IIOMetadataNode ?: fail(FileError.WRITE)
-        val jfif = root.getElementsByTagName("app0JFIF").item(0) as? IIOMetadataNode ?: fail(FileError.WRITE)
-        jfif.setAttribute("resUnits", "1")
-        jfif.setAttribute("Xdensity", dpi.toString())
-        jfif.setAttribute("Ydensity", dpi.toString())
+        if (dpi != null) {
+            val jfif = root.getElementsByTagName("app0JFIF").item(0) as? IIOMetadataNode ?: fail(FileError.WRITE)
+            jfif.setAttribute("resUnits", "1")
+            jfif.setAttribute("Xdensity", dpi.toString())
+            jfif.setAttribute("Ydensity", dpi.toString())
+        }
+        if (author != null) root.addJpegCredit(author)
         metadata.setFromTree(name, root)
     }
     return metadata

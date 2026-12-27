@@ -1,0 +1,9 @@
+<resources>
+    <string name="settings_auto_save_max_snapshots">快照保留数量</string>
+    <string name="settings_auto_save_max_snapshots_sub">历史快照最多留几个，到上限就淘汰最旧的喵</string>
+    <string name="settings_snapshot_count_unit">%1$d 个</string>
+    <string name="settings_snapshot_count_default">%1$d (默认)</string>
+    <string name="settings_auto_save_toast">藏好后的小提示</string>
+    <string name="settings_auto_save_toast_sub">藏好之后在屏幕上方弹一条不挡手的小提示喵~</string>
+    <string name="settings_auto_save_recovery_info">绘画中断后可从最近的快照恢复作品。保存工程或放弃修改后，会清除本次绘画的恢复副本喵</string>
+</resources>

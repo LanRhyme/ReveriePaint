@@ -1,0 +1,37 @@
+<resources>
+    <string name="author_card_anonymous">未命名創作者</string>
+    <string name="author_card_anonymous_desc">尚未配置署名資訊</string>
+    <string name="author_category_contact">聯絡與主頁</string>
+    <string name="author_category_copyright">預設版權與許可協議</string>
+    <string name="author_category_enable">檔案啟用</string>
+    <string name="author_category_info">創作者資訊</string>
+    <string name="author_clear_confirm_msg">確定要清空當前檔案的全部欄位與版權宣告嗎？此操作不可撤銷</string>
+    <string name="author_clear_confirm_title">清空作者檔案</string>
+    <string name="author_clear_fields">清空作者檔案欄位</string>
+    <string name="author_cleared_toast">當前作者檔案已清空</string>
+    <string name="author_field_copyright">版權宣告 (Copyright)</string>
+    <string name="author_field_email">電子郵箱</string>
+    <string name="author_field_full_name">作者姓名 / 真實姓名</string>
+    <string name="author_field_nickname">筆名 / 暱稱</string>
+    <string name="author_field_organization">組織 / 團隊</string>
+    <string name="author_field_website">個人主頁 / 社交網路</string>
+    <string name="author_preset_create_action">+ 新建預設</string>
+    <string name="author_preset_create_dialog_title">新建檔案預設</string>
+    <string name="author_preset_default_name">預設檔案</string>
+    <string name="author_preset_delete_confirm_msg">確定要刪除此預設嗎？</string>
+    <string name="author_preset_delete_confirm_title">刪除檔案預設</string>
+    <string name="author_preset_duplicate">複製</string>
+    <string name="author_preset_manage_action">管理預設…</string>
+    <string name="author_preset_manage_title">管理檔案預設</string>
+    <string name="author_preset_rename_dialog_title">重新命名預設</string>
+    <string name="author_preset_switched_toast">已切換至預設：%1$s</string>
+    <string name="author_profile_preset_name">預設 %1$s</string>
+    <string name="author_settings_subtitle">創作者署名、團隊機構與匯出作品預設版權宣告</string>
+    <string name="author_settings_title">作者檔案</string>
+    <string name="author_switch_summary">將作者資料（含聯絡方式）寫入新專案及支援的匯出格式</string>
+    <string name="author_switch_title">嵌入作者檔案</string>
+    <string name="author_tag_disabled">未啟用</string>
+    <string name="author_tag_enabled">已啟用</string>
+    <string name="author_templates_label">常用版權模板：</string>
+    <string name="common_copy_suffix">%1$s (複本)</string>
+</resources>

@@ -21,6 +21,8 @@ import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoSnackbarHost
+import top.reverienook.revo.ui.RevoSnackbarHostState
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
@@ -71,6 +73,12 @@ fun StudioWorkspace(
                 cursors = cursors, canvasOnly = !state.studio, content = panel,
             )
             if (!state.studio) PaintingRails(state, labels, panel)
+            val notices = remember { RevoSnackbarHostState() }
+            val saved = stringResource(Res.string.recovery_saved)
+            LaunchedEffect(state, saved) {
+                state.autoSaveNotices.collect { notices.showSnackbar(saved, durationMillis = 1800) }
+            }
+            RevoSnackbarHost(notices, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
         }
         if (status) {
             StudioStatus(state, onCommand, title, logo, onFrameDisplay)

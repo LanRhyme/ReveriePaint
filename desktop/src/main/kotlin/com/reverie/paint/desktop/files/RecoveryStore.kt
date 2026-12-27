@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.SnapshotLimits
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -27,7 +28,7 @@ private fun recoveryDirectory(): File {
 }
 
 /**
- * One engine worker owns one store. Each process writes a separate, atomically replaced ORA.
+ * One engine worker owns one store. Each process writes its own atomically published ORA snapshots.
  * The lock is a sibling of the document so a rename never releases it or blocks saving on Windows.
  */
 internal class RecoveryStore(private val directory: File = recoveryDirectory()) : AutoCloseable {
@@ -43,7 +44,9 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     }
 
     /** Never clear an older checkpoint until its replacement is safely on disk. */
-    fun checkpoint(metadata: RasterMetadata? = null): Unit = fileIO(FileError.RECOVERY) {
+    fun checkpoint(
+        metadata: RasterMetadata? = null, maxSnapshots: Int = 1,
+    ): Unit = fileIO(FileError.RECOVERY) {
         if (current?.ownsSession() == false) {
             val lost = current
             current = null
@@ -53,12 +56,30 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
             val session = Files.createTempDirectory(root(), "session-")
             (acquire(session, create = true) ?: fail(FileError.RECOVERY)).also { current = it }
         }
-        DocumentFiles.saveProject(lease.work.toFile(), null, metadata)
+        val keep = maxSnapshots.coerceIn(1, SnapshotLimits.MAX)
+        val path = if (keep == 1) lease.work else lease.nextSnapshot()
+        DocumentFiles.saveProject(path.toFile(), null, metadata)
+        lease.published.remove(path)
+        lease.published[path] = stamp(path)
+        trim(lease, keep)
+    }
+
+    // Evict in publication order, even when the filesystem clock is coarse or changes mid-session.
+    private fun trim(lease: Lease, keep: Int) {
+        while (lease.published.size > keep) {
+            val (path, expected) = lease.published.entries.first()
+            if (!lease.ownsSession()) fail(FileError.RECOVERY)
+            if (!Files.notExists(path, NOFOLLOW_LINKS)) {
+                if (stamp(path) != expected) fail(FileError.RECOVERY)
+                Files.delete(path)
+            }
+            lease.published.remove(path)
+        }
     }
 
     fun clear(): Unit = fileIO(FileError.RECOVERY) {
         current?.takeIf { it.ownsSession() }?.let {
-            Files.deleteIfExists(it.work)
+            trim(it, 0)
             it.removeTemps()
         }
     }
@@ -74,8 +95,11 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                     if (!Files.isRegularFile(marker, NOFOLLOW_LINKS) || Files.size(marker) != 1L) continue
                     acquire(session)?.use { lease ->
                         lease.removeTemps()
-                        if (Files.isRegularFile(lease.work, NOFOLLOW_LINKS)) {
-                            offered[lease.work] = stamp(lease.work)
+                        Files.newDirectoryStream(session, "work*.ora").use { files ->
+                            for (path in files) {
+                                if (path != lease.work && !SNAPSHOT.matches(path.fileName.toString())) continue
+                                if (Files.isRegularFile(path, NOFOLLOW_LINKS)) offered[path] = stamp(path)
+                            }
                         }
                     }
                 } catch (_: NoSuchFileException) {
@@ -83,7 +107,10 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                 }
             }
         }
-        offered.entries.sortedByDescending { it.value.modified }.map { it.key.toFile() }
+        offered.entries.sortedWith(
+            compareByDescending<Map.Entry<Path, Stamp>> { it.value.modified }
+                .thenByDescending { it.key.fileName.toString() },
+        ).map { it.key.toFile() }
     }
 
     /** Only delete a copy returned by this store's scan, provided it is still that same file. */
@@ -116,6 +143,15 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
 
     private class Lease(private val session: Path, private val lock: FileLock) : AutoCloseable {
         val work: Path = session.resolve("work.ora")
+        val published = linkedMapOf<Path, Stamp>()
+        private var serial = 0L
+
+        fun nextSnapshot(): Path {
+            val path = session.resolve("work-${(++serial).toString().padStart(12, '0')}.ora")
+            if (!Files.notExists(path, NOFOLLOW_LINKS)) fail(FileError.RECOVERY)
+            return path
+        }
+
         private val marker = session.resolve(LOCK)
         private val key = Files.readAttributes(marker, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey()
 
@@ -153,6 +189,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
 
     private companion object {
         const val LOCK = "session.lock"
+        val SNAPSHOT = Regex("work-[0-9]{12}[.]ora")
 
         // Closing even a second descriptor for a file can release this JVM's POSIX lock.
         // Keep concurrent windows and probes in this process from opening it twice.

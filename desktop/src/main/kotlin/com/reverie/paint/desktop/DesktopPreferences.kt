@@ -16,6 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.model.AuthorProfilePreset
+import com.reverie.paint.model.AuthorProfiles
+import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.ColorHarmonyMode
@@ -141,6 +144,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         ignoreLargeCanvasWarning = read("ignore_large_canvas_warning")?.toBooleanStrictOrNull() ?: false
         state.promptSaveOnExit = read("prompt_save_on_exit")?.toBooleanStrictOrNull() ?: true
         state.appLanguage = read("app_language").orEmpty()
+        state.authorProfiles = AuthorProfiles.restore(
+            AuthorProfilePreset.listFromJson(read("author_profile_presets_json")), read("active_author_profile_id"),
+        )
         state.viewport.locked = read("is_view_transform_locked")?.toBooleanStrictOrNull() ?: false
         state.applyStyle(values.restoreLayoutStyle())
         state.layerHeaderInheritAlpha = read("layer_header_inherit_alpha")?.toBooleanStrictOrNull() ?: false
@@ -247,6 +253,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.autoSaveEnabled = read("auto_save_enabled")?.toBooleanStrictOrNull() ?: true
         state.autoSaveIntervalMinutes = read("auto_save_interval_minutes")?.toIntOrNull()
             ?.takeIf { it in autoSaveMinutes } ?: 1
+        state.autoSaveMaxSnapshots = read("auto_save_max_snapshots")?.toIntOrNull()
+            ?.takeIf { it in SnapshotLimits.choices } ?: SnapshotLimits.DEFAULT
+        state.autoSaveToastEnabled = read("auto_save_toast_enabled")?.toBooleanStrictOrNull() ?: true
         state.homeEntry = read("home_entry")?.toIntOrNull()?.takeIf { it in 0..2 } ?: 0
         read("accent")?.toIntOrNull()?.let { state.accent = Color(it).copy(alpha = 1f) }
         cardOrder = read("home_cards").orEmpty().split(',').filter(String::isNotBlank).distinct()
@@ -264,6 +273,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("ignore_large_canvas_warning", ignoreLargeCanvasWarning.toString())
             setProperty("prompt_save_on_exit", state.promptSaveOnExit.toString())
             setProperty("app_language", state.appLanguage)
+            setProperty("author_profile_presets_json", AuthorProfilePreset.listToJson(state.authorProfiles.presets))
+            setProperty("active_author_profile_id", state.authorProfiles.activeId)
             storeGalleryFolders(galleryFolders, gallery)
             storeGuides(state.guides)
             storeGradient(state.gradient)
@@ -286,6 +297,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeCanvasPresets(canvasPresets)
             setProperty("auto_save_enabled", state.autoSaveEnabled.toString())
             setProperty("auto_save_interval_minutes", state.autoSaveIntervalMinutes.toString())
+            setProperty("auto_save_max_snapshots", state.autoSaveMaxSnapshots.toString())
+            setProperty("auto_save_toast_enabled", state.autoSaveToastEnabled.toString())
             setProperty("home_entry", state.homeEntry.toString())
             setProperty("home_cards", cardOrder.joinToString(","))
             setProperty("accent", state.accent.toArgb().toString())

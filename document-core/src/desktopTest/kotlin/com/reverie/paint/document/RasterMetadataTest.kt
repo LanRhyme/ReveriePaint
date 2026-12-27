@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AuthorProfile
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -77,6 +78,34 @@ class RasterMetadataTest {
         val created = java.time.Instant.parse("2025-08-15T09:30:45Z").toEpochMilli()
         assertEquals(data.copy(createdTime = created), android.metadata)
         assertEquals(base, android.document)
+    }
+
+    @Test
+    fun nativeAndroidExportsOmitTheAuthorFlagButPreserveTheirSixCreditFields() {
+        val profile = AuthorProfile(name = "A", email = "a@example.test", copyright = "CC BY 4.0")
+        val credit = JSONObject(profile.toJson()).apply { remove("enabled") }
+        val android = replace(RasterFormat.REVP, "meta.json") {
+            JSONObject(it).put("appName", "ReveriePaint").put("author", credit).toString()
+        }
+        assertEquals(profile, android.metadata.author)
+        assertFalse(android.editable)
+
+        val extra = replace(RasterFormat.REVP, "meta.json") {
+            JSONObject(it).put("author", credit.put("foreign", "keep")).toString()
+        }
+        assertFalse(extra.editable)
+        assertNull(extra.metadata.author)
+    }
+
+    @Test
+    fun malformedEmbeddedCreditsDoNotPreventViewingOrBecomeSaveTargets() {
+        val nested = "[".repeat(4000) + "]".repeat(4000)
+        val project = replace(RasterFormat.ORA, "stack.xml") {
+            it.replace("<image ", "<image reverie:author='$nested' ")
+        }
+        assertFalse(project.editable)
+        assertNull(project.metadata.author)
+        assertEquals(base, project.document)
     }
 
     @Test

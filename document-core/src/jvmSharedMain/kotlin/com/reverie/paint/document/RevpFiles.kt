@@ -7,7 +7,6 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONTokener
 import org.w3c.dom.Element
 
 // Android protects index 0 unconditionally. Reserve an invisible white background so every real
@@ -34,29 +33,6 @@ private val paperAttributes = nodeAttributes + "uuid"
 private val androidPaperFields = layerFields + setOf(
     "colorLabel", "strokeSize", "strokeColor", "strokePosition", "strokeOpacity",
 )
-
-/** org.json parses nested arrays recursively. Bound depth before invoking it on an archive entry. */
-private fun parseMeta(bytes: ByteArray): JSONObject {
-    val text = bytes.decodeToString(throwOnInvalidSequence = true)
-    var depth = 0
-    var quoted = false
-    var escaped = false
-    for (c in text) {
-        when {
-            escaped -> escaped = false
-            quoted && c == '\\' -> escaped = true
-            c == '"' -> quoted = !quoted
-            quoted -> continue
-            c == '\'' || c == '\u0000' -> fail(ProjectIssue.DAMAGED)
-            c == '{' || c == '[' -> depth++
-            c == '}' || c == ']' -> depth--
-        }
-        valid(depth in 0..24)
-    }
-    valid(depth == 0 && !quoted)
-    val tokens = JSONTokener(text)
-    return JSONObject(tokens).also { valid(tokens.nextClean() == '\u0000') }
-}
 
 private fun JSONObject.number(key: String, default: Double? = null): Double {
     if (default != null && !has(key)) return default
@@ -165,7 +141,8 @@ private fun reservedPaper(
 }
 
 internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
-    val manifest = RevpManifest(parseMeta(zip.readEntry(RevpManifest.ENTRY)))
+    val text = zip.readEntry(RevpManifest.ENTRY).decodeToString(throwOnInvalidSequence = true)
+    val manifest = RevpManifest(parseProjectJson(text))
     val meta = manifest.json
     checkStaticProject(meta)
     val list = meta.getJSONArray("layers")

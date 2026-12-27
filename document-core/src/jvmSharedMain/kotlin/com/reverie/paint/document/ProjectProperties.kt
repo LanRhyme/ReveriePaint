@@ -1,22 +1,72 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.authorProfile
+import com.reverie.paint.model.jsonObject
 import com.reverie.paint.model.MAX_CANVAS_DPI
 import com.reverie.paint.model.MIN_CANVAS_DPI
+import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.w3c.dom.Element
 
 internal const val EXTENSION = "urn:reveriepaint:openraster:1"
 
-internal val revpStatsFields = setOf("dpi", "strokeCount", "elapsedSeconds")
+internal val revpStatsFields = setOf("dpi", "strokeCount", "elapsedSeconds", "author")
 internal val oraImageAttributes = setOf(
     "version", "w", "h", "xmlns:reverie", "xres", "yres",
-    "reverie:created-time", "reverie:stroke-count", "reverie:elapsed-seconds",
+    "reverie:created-time", "reverie:stroke-count", "reverie:elapsed-seconds", "reverie:author",
 )
+
+/** org.json parses nested arrays recursively. Bound depth before invoking it on an archive entry. */
+internal fun parseProjectJson(text: String): JSONObject {
+    var depth = 0
+    var quoted = false
+    var escaped = false
+    for (c in text) {
+        when {
+            escaped -> escaped = false
+            quoted && c == '\\' -> escaped = true
+            c == '"' -> quoted = !quoted
+            quoted -> continue
+            c == '\'' || c == '\u0000' -> fail(ProjectIssue.DAMAGED)
+            c == '{' || c == '[' -> depth++
+            c == '}' || c == ']' -> depth--
+        }
+        valid(depth in 0..24)
+    }
+    valid(depth == 0 && !quoted)
+    val tokens = JSONTokener(text)
+    return JSONObject(tokens).also { valid(tokens.nextClean() == '\u0000') }
+}
 
 private fun String.dpi() = toIntOrNull()?.takeIf { it in MIN_CANVAS_DPI..MAX_CANVAS_DPI }
 private fun String.count() = toIntOrNull()?.takeIf { it >= 0 }
 private fun String.seconds() = toLongOrNull()?.takeIf { it >= 0L }
+
+// Partial metadata, additional fields and non-string values may contain information that our
+// serializer would silently strip. The native Android writer omits the enabled flag added by Kotlin.
+private fun JSONObject.projectAuthor(): AuthorProfile? {
+    val author = authorProfile().forExport() ?: return null
+    val expected = author.jsonObject()
+    if (!has("enabled")) expected.remove("enabled")
+    return author.takeIf {
+        length() == expected.length() && expected.keys().asSequence().all { key -> opt(key) == expected.opt(key) }
+    }
+}
+
+private fun Element.projectAuthor(): AuthorProfile? {
+    val value = getAttributeNS(EXTENSION, "author")
+    if (value.isNullOrEmpty()) return null
+    return try {
+        parseProjectJson(value).projectAuthor()
+    } catch (_: ProjectFormatException) {
+        null
+    } catch (_: JSONException) {
+        null
+    }
+}
 
 /** Treat invalid optional properties as absent on import. Only a fully preserved document may be replaced. */
 internal fun RevpManifest.properties(): RasterMetadata = RasterMetadata(
@@ -24,15 +74,18 @@ internal fun RevpManifest.properties(): RasterMetadata = RasterMetadata(
     createdTime = createdTime.takeIf { it > 0 },
     strokeCount = json.numberText("strokeCount")?.count(),
     elapsedSeconds = json.numberText("elapsedSeconds")?.seconds(),
+    author = json.optJSONObject("author")?.projectAuthor(),
 )
 
 private fun JSONObject.numberText(key: String) = (opt(key) as? Number)?.toString()
 
 internal fun RasterMetadata.completeFor(json: JSONObject) =
-    (dpi != null || !json.has("dpi")) && (strokeCount != null || !json.has("strokeCount")) &&
+    (author != null || !json.has("author")) &&
+        (dpi != null || !json.has("dpi")) && (strokeCount != null || !json.has("strokeCount")) &&
         (elapsedSeconds != null || !json.has("elapsedSeconds"))
 
 internal fun JSONObject.putStats(properties: RasterMetadata) {
+    properties.author?.let { put("author", it.jsonObject()) }
     properties.dpi?.let { put("dpi", it) }
     properties.strokeCount?.let { put("strokeCount", it) }
     properties.elapsedSeconds?.let { put("elapsedSeconds", it) }
@@ -45,16 +98,19 @@ internal fun Element.properties(): RasterMetadata {
         createdTime = getAttributeNS(EXTENSION, "created-time").toLongOrNull()?.takeIf { it > 0L },
         strokeCount = getAttributeNS(EXTENSION, "stroke-count").count(),
         elapsedSeconds = getAttributeNS(EXTENSION, "elapsed-seconds").seconds(),
+        author = projectAuthor(),
     )
 }
 
 internal fun RasterMetadata.completeFor(image: Element) =
-    (dpi != null || !image.hasAttribute("xres") && !image.hasAttribute("yres")) &&
+    (author != null || !image.hasAttribute("reverie:author")) &&
+        (dpi != null || !image.hasAttribute("xres") && !image.hasAttribute("yres")) &&
         (createdTime != null || !image.hasAttribute("reverie:created-time")) &&
         (strokeCount != null || !image.hasAttribute("reverie:stroke-count")) &&
         (elapsedSeconds != null || !image.hasAttribute("reverie:elapsed-seconds"))
 
 internal fun Element.putStats(properties: RasterMetadata) {
+    properties.author?.let { setAttributeNS(EXTENSION, "reverie:author", it.toJson()) }
     properties.dpi?.let {
         setAttribute("xres", it.toString())
         setAttribute("yres", it.toString())

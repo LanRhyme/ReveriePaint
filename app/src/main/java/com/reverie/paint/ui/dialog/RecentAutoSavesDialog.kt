@@ -43,6 +43,7 @@ import com.reverie.paint.core.AutoSaveHistoryManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
+import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
@@ -645,10 +646,10 @@ private fun AutoSaveCapacityDropdown(
             expanded = showCapacityMenu,
             onDismissRequest = { showCapacityMenu = false },
         ) {
-            listOf(3, 5, 8, 12, 16, 24).forEach { count ->
+            SnapshotLimits.choices.forEach { count ->
                 val isSelected = count == maxSnapshots
                 RevoDropdownMenuItem(
-                    text = if (count == 8) {
+                    text = if (count == SnapshotLimits.DEFAULT) {
                         stringResource(R.string.settings_snapshot_count_default, count)
                     } else {
                         stringResource(R.string.settings_snapshot_count_unit, count)

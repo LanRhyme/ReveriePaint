@@ -1,0 +1,9 @@
+<resources>
+    <string name="settings_auto_save_max_snapshots">Snapshot Retention Count</string>
+    <string name="settings_auto_save_max_snapshots_sub">When the limit is reached, each new snapshot replaces the oldest one</string>
+    <string name="settings_snapshot_count_unit">%1$d</string>
+    <string name="settings_snapshot_count_default">%1$d (def.)</string>
+    <string name="settings_auto_save_toast">Auto-save Toast Notification</string>
+    <string name="settings_auto_save_toast_sub">Show a lightweight non-blocking notification when auto-save succeeds</string>
+    <string name="settings_auto_save_recovery_info">While you draw, recent changes are saved for recovery after an interruption. Saving the project or discarding changes clears the recovery copies for this session.</string>
+</resources>

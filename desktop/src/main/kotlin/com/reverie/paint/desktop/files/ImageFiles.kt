@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.DocumentInfo
+import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import java.awt.Color
@@ -123,16 +124,20 @@ internal fun renderTransfer(info: DocumentInfo): BufferedImage {
     return image
 }
 
-internal fun writePng(out: OutputStream, image: BufferedImage, dpi: Int? = null) {
-    if (dpi == null) {
+internal fun writePng(
+    out: OutputStream, image: BufferedImage, dpi: Int? = null, author: AuthorProfile? = null,
+) {
+    if (dpi == null && author?.forExport() == null) {
         // Layer PNGs in editable projects must remain free of ancillary metadata.
         if (!ImageIO.write(image, "png", out)) fail(FileError.WRITE)
     } else {
-        writeBitmap(out, image, png = true, dpi = dpi)
+        writeBitmap(out, image, png = true, dpi = dpi, author = author?.forExport())
     }
 }
 
-internal fun writeJpeg(out: OutputStream, image: BufferedImage, dpi: Int? = null) {
+internal fun writeJpeg(
+    out: OutputStream, image: BufferedImage, dpi: Int? = null, author: AuthorProfile? = null,
+) {
     // Match ReverieCore::exportJpg on transparent paper.
     val opaque = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_RGB)
     val graphics = opaque.createGraphics()
@@ -141,10 +146,12 @@ internal fun writeJpeg(out: OutputStream, image: BufferedImage, dpi: Int? = null
     } finally {
         graphics.dispose()
     }
-    writeBitmap(out, opaque, png = false, dpi = dpi)
+    writeBitmap(out, opaque, png = false, dpi = dpi, author = author?.forExport())
 }
 
-private fun writeBitmap(out: OutputStream, image: BufferedImage, png: Boolean, dpi: Int?) {
+private fun writeBitmap(
+    out: OutputStream, image: BufferedImage, png: Boolean, dpi: Int?, author: AuthorProfile?,
+) {
     val format = if (png) "png" else "jpeg"
     val writer = ImageIO.getImageWritersByFormatName(format).asSequence().firstOrNull() ?: fail(FileError.WRITE)
     try {
@@ -153,7 +160,8 @@ private fun writeBitmap(out: OutputStream, image: BufferedImage, png: Boolean, d
             params.compressionMode = ImageWriteParam.MODE_EXPLICIT
             params.compressionQuality = .9f
         }
-        val metadata = dpi?.let { writer.dpiMetadata(image, params, png, it) }
+        val metadata = if (dpi == null && author == null) null
+        else writer.imageMetadata(image, params, png, dpi, author)
         MemoryCacheImageOutputStream(out).use {
             writer.output = it
             writer.write(null, IIOImage(image, null, metadata), params)

@@ -1,0 +1,37 @@
+<resources>
+    <string name="author_card_anonymous">还没留名的创作者</string>
+    <string name="author_card_anonymous_desc">还没写下署名呢喵</string>
+    <string name="author_category_contact">联系与主页</string>
+    <string name="author_category_copyright">默认版权与许可协议</string>
+    <string name="author_category_enable">档案启用</string>
+    <string name="author_category_info">创作者信息</string>
+    <string name="author_clear_confirm_msg">真要把这本档案里的名字和版权统统扫光吗？此操作不能倒退一爪喵 (´･ω･`)</string>
+    <string name="author_clear_confirm_title">统统扫光作者档案</string>
+    <string name="author_clear_fields">统统扫光作者档案</string>
+    <string name="author_cleared_toast">当前作者档案已经统统扫光啦喵 (＾ω＾)</string>
+    <string name="author_field_copyright">版权声明 (Copyright)</string>
+    <string name="author_field_email">电子邮箱</string>
+    <string name="author_field_full_name">作者姓名 / 真实姓名</string>
+    <string name="author_field_nickname">笔名 / 昵称</string>
+    <string name="author_field_organization">组织 / 团队</string>
+    <string name="author_field_website">个人主页 / 社交网络</string>
+    <string name="author_preset_create_action">+ 揉个新预设</string>
+    <string name="author_preset_create_dialog_title">新建档案预设</string>
+    <string name="author_preset_default_name">默认档案</string>
+    <string name="author_preset_delete_confirm_msg">确定要把这个预设一爪拍飞吗喵？</string>
+    <string name="author_preset_delete_confirm_title">拍飞档案预设</string>
+    <string name="author_preset_duplicate">变个分身</string>
+    <string name="author_preset_manage_action">整理预设…</string>
+    <string name="author_preset_manage_title">管理档案预设</string>
+    <string name="author_preset_rename_dialog_title">给预设改个名</string>
+    <string name="author_preset_switched_toast">换好档案预设啦：%1$s</string>
+    <string name="author_profile_preset_name">預設 %1$s 喵</string>
+    <string name="author_settings_subtitle">创作者署名、团队机构与导出作品的默认版权声明喵</string>
+    <string name="author_settings_title">作者档案</string>
+    <string name="author_switch_summary">向新工程和支持的导出格式写入作者资料，包括联系方式喵</string>
+    <string name="author_switch_title">嵌入作者档案</string>
+    <string name="author_tag_disabled">还没开</string>
+    <string name="author_tag_enabled">用着呢</string>
+    <string name="author_templates_label">常用版权模板：</string>
+    <string name="common_copy_suffix">%1$s (複製小貓)</string>
+</resources>

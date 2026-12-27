@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -14,11 +15,12 @@ import com.reverie.paint.studio.paletteColor
 import com.reverie.paint.studio.paletteHex
 import com.reverie.paint.studio.resources.*
 import com.reverie.paint.studio.home.SettingsSubPage.*
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-private val availablePages = setOf(GENERAL, THEME, LAYOUT, STYLUS, ABOUT)
+private val availablePages = setOf(GENERAL, THEME, LAYOUT, STYLUS, AUTHOR, ABOUT)
 
 @Composable
 fun HomeSettings(
@@ -42,12 +44,20 @@ fun HomeSettings(
         }
         LaunchedEffect(state) { state.reopenGeneralSettings = false }
         val selection = remember { SettingsSelection() }
+        val messages = remember { RevoSnackbarHostState() }
+        val scope = rememberCoroutineScope()
         val smallScreen = maxWidth < 600.dp
         val page = if (wide && current == MAIN) GENERAL else current
         SettingsShell(
             page = page, onNavigate = { current = it }, selection = selection,
             twoPane = wide, onExit = onExit, showExit = showExit,
-            summaryFor = { if (it == STATISTICS) Res.string.settings_nav_stats_sub else desktopPage(it).second },
+            summaryFor = {
+                when (it) {
+                    AUTHOR -> Res.string.settings_nav_author_sub
+                    STATISTICS -> Res.string.settings_nav_stats_sub
+                    else -> desktopPage(it).second
+                }
+            },
             searchRows = { desktopSearchRows(state, onRecovery != null, statistics != null) },
             pages = pages,
             hostBackHandler = { back ->
@@ -65,6 +75,10 @@ fun HomeSettings(
                     THEME -> AppearancePreferences(state, selection)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
                     STYLUS -> InputPreferences(state)
+                    AUTHOR -> AuthorSettingsContent(
+                        state.authorProfiles, { state.authorProfiles = it },
+                        notify = { scope.launch { messages.showSnackbar(it, durationMillis = 1800) } },
+                    )
                     STATISTICS -> statistics?.invoke()
                     ABOUT -> {
                         SettingsAbout(
@@ -83,6 +97,7 @@ fun HomeSettings(
                 }
             }
         }
+        RevoSnackbarHost(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
     }
 }
 
@@ -91,6 +106,7 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
     THEME -> Res.string.settings_theme to Res.string.settings_colors_summary
     LAYOUT -> Res.string.settings_layout to Res.string.settings_layout_summary
     STYLUS -> Res.string.settings_stylus to Res.string.settings_input_summary
+    AUTHOR -> Res.string.author_settings_title to Res.string.author_settings_subtitle
     STATISTICS -> Res.string.stats_title to Res.string.stats_subtitle
     ABOUT -> Res.string.settings_about to Res.string.settings_license_summary
     else -> error("Unsupported settings destination: $page")
@@ -121,6 +137,8 @@ private fun desktopSearchRows(
         add(GENERAL, Res.string.settings_auto_save_enable, Res.string.settings_auto_save_enable_sub)
         if (state.autoSaveEnabled) {
             add(GENERAL, Res.string.settings_auto_save_interval, Res.string.settings_auto_save_interval_sub)
+            add(GENERAL, Res.string.settings_auto_save_max_snapshots, Res.string.settings_auto_save_max_snapshots_sub)
+            add(GENERAL, Res.string.settings_auto_save_toast, Res.string.settings_auto_save_toast_sub)
         }
         add(GENERAL, Res.string.settings_auto_save_history, Res.string.settings_auto_save_history_sub)
     }
@@ -157,6 +175,19 @@ private fun desktopSearchRows(
     }
     add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc)
     add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc)
+    add(AUTHOR, Res.string.author_switch_title, Res.string.author_switch_summary, Res.string.author_category_enable)
+    val info = Res.string.author_category_info
+    val contact = Res.string.author_category_contact
+    val copyright = Res.string.author_category_copyright
+    add(AUTHOR, info, section = info)
+    add(AUTHOR, Res.string.author_field_full_name, section = info)
+    add(AUTHOR, Res.string.author_field_nickname, section = info)
+    add(AUTHOR, Res.string.author_field_organization, section = info)
+    add(AUTHOR, contact, section = contact)
+    add(AUTHOR, Res.string.author_field_email, section = contact)
+    add(AUTHOR, Res.string.author_field_website, section = contact)
+    add(AUTHOR, copyright, section = copyright)
+    add(AUTHOR, Res.string.author_field_copyright, section = copyright)
     if (statistics) {
         val overview = Res.string.stats_category_overview
         val calendar = Res.string.stats_heatmap_title
@@ -195,6 +226,11 @@ private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?) {
             onEnabled = { state.autoSaveEnabled = it },
             onInterval = { state.autoSaveIntervalMinutes = it },
             onHistory = onRecovery,
+            maxSnapshots = state.autoSaveMaxSnapshots,
+            onMaxSnapshots = { state.autoSaveMaxSnapshots = it },
+            toast = state.autoSaveToastEnabled,
+            onToast = { state.autoSaveToastEnabled = it },
+            info = stringResource(Res.string.settings_auto_save_recovery_info),
             keepHistoryVisible = true,
         )
     }
