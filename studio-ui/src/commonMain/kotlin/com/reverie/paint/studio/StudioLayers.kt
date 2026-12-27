@@ -76,7 +76,15 @@ internal fun StudioLayerPanel(
     val insertionParent = if (current.node.group && !above) active else doc.parent(active)
     val canInsert = !state.busy && doc.unlocked(insertionParent) &&
         (insertionParent < 0 || doc.layers[insertionParent].node.depth < LayerNode.MAX_DEPTH)
-    var batch by remember(doc.layers) { mutableStateOf(emptySet<Int>()) }
+    // IDs survive reordering and visibility edits. A different document, inserted/removed row
+    // or changed lock ends the batch, so undo cannot resurrect an obsolete selection.
+    val membership = remember(doc.layers) { doc.layers.associate { it.id to it.locked } }
+    var marked by remember(state, membership) { mutableStateOf(emptySet<Long>()) }
+    val batch: Set<Int> = remember(doc.layers, marked) {
+        if (marked.isEmpty()) emptySet() else doc.layers.indices.filterTo(mutableSetOf()) {
+            doc.layers[it].id in marked
+        }
+    }
     var askBatch by remember(doc.layers) { mutableStateOf(false) }
     val batchTitle = stringResource(Res.string.layer_batch_delete)
     var page by remember(current.id) {
@@ -103,7 +111,9 @@ internal fun StudioLayerPanel(
             deleteTitle, stringResource(Res.string.cancel),
             onConfirm = {
                 askBatch = false
-                onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.DeleteBranches))
+                if (!state.busy && state.document.layers == doc.layers && doc.canDeleteSelection(batch)) {
+                    onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.DeleteBranches))
+                }
             }, onDismissRequest = { askBatch = false }, isDestructive = true,
         )
     }
@@ -166,8 +176,8 @@ internal fun StudioLayerPanel(
         )
         return
     }
-    LaunchedEffect(current.id, current.node.depth) {
-        val parents = doc.ancestors(active).map { doc.layers[it].id }.toSet()
+    val parents = remember(doc.layers, active) { doc.ancestors(active).map { doc.layers[it].id }.toSet() }
+    LaunchedEffect(current.id, active, parents) {
         val expanded = collapsed - parents
         val at = doc.visibleRows(expanded).indexOfFirst { it.index == active }
         collapsed = expanded
@@ -187,7 +197,7 @@ internal fun StudioLayerPanel(
             more = {
                 LayerOptions(
                     state, active, above, canInsert, { renameId = current.id }, { removeId = current.id },
-                    onEdit, execute,
+                    onEdit, execute, batch, askBatch = { askBatch = true },
                     openFilters = if (filter == null) null else ({ page = LayerPage.Filters }),
                 )
             },
@@ -218,7 +228,11 @@ internal fun StudioLayerPanel(
         Spacer(Modifier.height(4.dp))
         StudioLayerList(
             doc, rows, !state.busy, list, onEdit, Modifier.weight(1f, fill = !popup), batch,
-            toggle = { batch = layerSelectionAfterSwipe(batch, active, it, doc.unlocked(active)) },
+            toggle = { index ->
+                val next = layerSelectionAfterSwipe(batch, active, index, doc.unlocked(active))
+                marked = next.mapTo(mutableSetOf()) { doc.layers[it].id }
+            },
+            clearBatch = { marked = emptySet() },
         ) { drag, swipe ->
             LazyColumn(Modifier.fillMaxWidth(), state = list) {
                 items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
@@ -238,7 +252,7 @@ internal fun StudioLayerPanel(
                             },
                             visible = doc.ancestors(index).all { doc.layers[it].visible },
                             onMask = {
-                                batch = emptySet()
+                                marked = emptySet()
                                 if (doc.layers[index].node.maskSelected) page = LayerPage.Details
                                 else onEdit(LayerEdit.Node(index, NodeAction.SelectMask))
                             },
@@ -250,7 +264,7 @@ internal fun StudioLayerPanel(
                                 if (batch.isEmpty() && index == active && !current.node.maskSelected) {
                                     page = LayerPage.Details
                                 }
-                                batch = emptySet()
+                                marked = emptySet()
                                 if (index != active || current.node.maskSelected) onEdit(LayerEdit.Select(index))
                             },
                             target = drag?.target,
@@ -271,14 +285,35 @@ internal fun StudioLayerPanel(
 private fun LayerOptions(
     state: StudioState, index: Int, above: Boolean, canInsert: Boolean,
     rename: () -> Unit, remove: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
-    openFilters: (() -> Unit)?,
+    batch: Set<Int>, askBatch: () -> Unit, openFilters: (() -> Unit)?,
 ) {
-    var open by remember { mutableStateOf(false) }
+    val doc = state.document
+    var open by remember(doc.layers, index, batch) { mutableStateOf(false) }
+    var pickGroup by remember(doc.layers, batch) { mutableStateOf(false) }
+    val groups = remember(doc.layers, batch) { doc.groupMoves(batch) }
+    fun move(target: Int, action: NodeAction) {
+        if (!state.busy && state.document.layers == doc.layers) {
+            edit(LayerEdit.Branches(target, batch.sorted(), action))
+        }
+    }
+    if (pickGroup) {
+        PaintingMoveToGroupDialog(
+            groups.targets, index = { it },
+            name = { target ->
+                val path = doc.ancestors(target).toList().asReversed() + target
+                path.joinToString(" › ") { doc.layers[it].name }
+            },
+            onSelectGroup = { target ->
+                pickGroup = false
+                if (target in groups.targets) move(target, NodeAction.MoveInto)
+            },
+            onDismiss = { pickGroup = false },
+        )
+    }
     Box {
         PaintingLayerButton(
             painterResource(Res.drawable.ic_layers), stringResource(Res.string.layer_more_types), !state.busy, open,
         ) { open = true }
-        val doc = state.document
         val layer = doc.layers[index]
         val fill = stringResource(Res.string.layer_default_fill)
         val number = remember(doc.layers, fill) {
@@ -318,6 +353,30 @@ private fun LayerOptions(
                 }
             },
             extraActions = {
+                if (batch.isNotEmpty()) {
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_batch_move_into_group),
+                        enabled = !state.busy && groups.targets.isNotEmpty(),
+                        leadingIcon = { Icon(painterResource(Res.drawable.ic_folder_in), null, Modifier.size(18.dp)) },
+                        onClick = { open = false; pickGroup = true },
+                    )
+                    groups.parent?.let { parent ->
+                        RevoDropdownMenuItem(
+                            stringResource(Res.string.layer_batch_move_out_group), enabled = !state.busy,
+                            leadingIcon = {
+                                Icon(painterResource(Res.drawable.ic_folder_out), null, Modifier.size(18.dp))
+                            },
+                            onClick = { open = false; move(parent, NodeAction.MoveAbove) },
+                        )
+                    }
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_batch_delete),
+                        enabled = !state.busy && doc.canDeleteSelection(batch),
+                        leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
+                        onClick = { open = false; askBatch() },
+                    )
+                    return@PaintingLayerMenu
+                }
                 RevoDropdownMenuItem(
                     stringResource(Command.Duplicate.title), enabled = state.available(Command.Duplicate),
                     leadingIcon = { Icon(painterResource(Res.drawable.ic_copy), null, Modifier.size(18.dp)) },

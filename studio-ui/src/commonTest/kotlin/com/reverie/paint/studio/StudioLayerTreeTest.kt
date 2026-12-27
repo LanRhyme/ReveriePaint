@@ -136,6 +136,24 @@ class StudioLayerTreeTest {
         assertEquals(emptyList(), doc.groupTargets(4))
     }
 
+    @Test fun batchMoveUsesOutermostRootsAndOnlyOffersSafeGroupBoundaries() {
+        // Marking a nested group's child does not make that parent a destination or add a second root.
+        assertEquals(LayerGroupMoves(parent = 4), doc.groupMoves(setOf(1, 2, 3)))
+        assertEquals(LayerGroupMoves(listOf(4, 3)), doc.groupMoves(setOf(2, 5)))
+        assertEquals(LayerGroupMoves(), doc.groupMoves(setOf(2, 4)))
+        assertEquals(LayerGroupMoves(), doc.groupMoves(emptySet()))
+        assertEquals(LayerGroupMoves(), doc.groupMoves(setOf(0, 99)))
+        val locked = doc.copy(layers = doc.layers.map { if (it.id == 14L) it.copy(locked = true) else it })
+        assertEquals(LayerGroupMoves(), locked.groupMoves(setOf(1, 5)))
+        assertEquals(LayerGroupMoves(), locked.groupMoves(setOf(0, 5)))
+
+        val limit = LayerNode.MAX_DEPTH
+        val groups = (limit downTo 0).map { item(it.toLong(), it, LayerKind.Group) }
+        val deep = doc.copy(layers = groups + item(100, 1) + item(101, 0, LayerKind.Group))
+        val moves = deep.groupMoves(setOf(limit + 1, limit + 2))
+        assertEquals((limit downTo 2).toList(), moves.targets)
+    }
+
     @Test fun protectedSourcesAndHiddenAncestorsDisableInvalidEdits() {
         assertFalse(doc.canDelete(2))
         assertFalse(doc.canDelete(4))

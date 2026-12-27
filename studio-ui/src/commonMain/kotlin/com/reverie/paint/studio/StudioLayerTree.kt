@@ -82,15 +82,24 @@ internal fun StudioDocument.canGroup(index: Int, indices: Set<Int> = setOf(index
         roots.all { depth + branchHeight(it) < LayerNode.MAX_DEPTH }
 }
 
-internal fun StudioDocument.groupTargets(index: Int): List<Int> {
-    val branch = firstChildOrSelf(index)..index
-    val height = branchHeight(index)
-    val parent = parent(index)
-    return layers.indices.reversed().filter {
+internal data class LayerGroupMoves(val targets: List<Int> = emptyList(), val parent: Int? = null)
+
+/** Mirror editBranches: a marked group carries each descendant once, even if also marked. */
+internal fun StudioDocument.groupMoves(indices: Set<Int>): LayerGroupMoves {
+    if (indices.isEmpty() || indices.any { it !in layers.indices || !unlocked(it) }) return LayerGroupMoves()
+    val roots = indices.filter { ancestors(it).none(indices::contains) }
+    val branch = selectedBranches(indices)
+    val height = roots.maxOf { branchHeight(it) }
+    // Moving out is one insertion above the shared parent. Mixed parents have no unique boundary.
+    val parent = roots.map { parent(it) }.distinct().singleOrNull()?.takeIf { it >= 0 }
+    val targets = layers.indices.reversed().filter {
         layers[it].node.group && it !in branch && it != parent && unlocked(it) &&
             layers[it].node.depth + height < LayerNode.MAX_DEPTH
     }
+    return LayerGroupMoves(targets, parent)
 }
+
+internal fun StudioDocument.groupTargets(index: Int): List<Int> = groupMoves(setOf(index)).targets
 
 internal fun StudioDocument.canMergeSources(): Boolean =
     sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&

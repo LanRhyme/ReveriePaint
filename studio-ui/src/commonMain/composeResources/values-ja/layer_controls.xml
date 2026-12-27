@@ -6,4 +6,6 @@
     <string name="layer_default_group_indexed">グループ %1$d</string>
     <string name="layer_default_fill_indexed">塗りつぶしレイヤー %1$d</string>
     <string name="layer_batch_delete">選択したレイヤーを一括削除</string>
+    <string name="layer_batch_move_into_group">選択したレイヤーをグループへ移動</string>
+    <string name="layer_batch_move_out_group">選択したレイヤーをグループから出す</string>
 </resources>

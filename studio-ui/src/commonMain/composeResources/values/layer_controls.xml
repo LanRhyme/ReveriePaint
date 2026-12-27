@@ -6,4 +6,6 @@
     <string name="layer_default_group_indexed">Group %1$d</string>
     <string name="layer_default_fill_indexed">Fill Layer %1$d</string>
     <string name="layer_batch_delete">Delete Selected Layers</string>
+    <string name="layer_batch_move_into_group">Move Selection into Group</string>
+    <string name="layer_batch_move_out_group">Move Selection Out of Group</string>
 </resources>

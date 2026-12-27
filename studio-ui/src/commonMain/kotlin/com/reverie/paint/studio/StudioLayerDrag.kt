@@ -97,6 +97,7 @@ internal class StudioLayerDrag(
 internal fun StudioLayerList(
     doc: StudioDocument, rows: List<LayerTreeRow>, enabled: Boolean, list: LazyListState,
     edit: (LayerEdit) -> Unit, modifier: Modifier, batch: Set<Int>, toggle: (Int) -> Unit,
+    clearBatch: () -> Unit,
     content: @Composable BoxScope.(StudioLayerDrag?, LayerSwipe) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -107,6 +108,7 @@ internal fun StudioLayerList(
     val currentEdit by rememberUpdatedState(edit)
     val currentBatch by rememberUpdatedState(batch)
     val currentToggle by rememberUpdatedState(toggle)
+    val currentClearBatch by rememberUpdatedState(clearBatch)
     fun update(item: StudioLayerDrag) {
         val layout = list.layoutInfo
         val first = layout.visibleItemsInfo.firstOrNull() ?: return
@@ -206,7 +208,10 @@ internal fun StudioLayerList(
                     }
                     if (drag == null && delta.getDistance() < viewConfiguration.touchSlop) continue
                     point.consume()
-                    val item = drag ?: StudioLayerDrag(doc, rows, source, down.position, sources).also { drag = it }
+                    val item = drag ?: StudioLayerDrag(doc, rows, source, down.position, sources).also {
+                        if (sources.size == 1) currentClearBatch()
+                        drag = it
+                    }
                     item.pointer = point.position
                     update(item)
                 }

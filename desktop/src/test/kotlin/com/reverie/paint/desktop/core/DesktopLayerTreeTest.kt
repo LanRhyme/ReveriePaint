@@ -156,6 +156,44 @@ class DesktopLayerTreeTest {
     }
 
     @Test
+    fun `moving selected layers into and out of a group preserves stacking and undoes in one step`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        assertTrue(Core.addLayer("Ink"))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.addLayer("Other"))
+        assertTrue(Core.addLayer("Ink"))
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.editBranches(0, intArrayOf(), NodeAction.Group, name = "Target"))
+        assertTrue(Core.addLayer("Existing"))
+        assertTrue(Core.selectLayer(5))
+        val before = Core.info()
+        val ids = before.layers.map { it.id }
+        assertTrue(Core.editBranches(2, intArrayOf(5, 3), NodeAction.MoveInto))
+        val inside = Core.info()
+        assertEquals(listOf(0, 1, 3, 5, 2, 4).map(ids::get), inside.layers.map { it.id })
+        assertEquals(listOf(0, 1, 1, 1, 0, 0), inside.layers.map { it.node.depth })
+        assertEquals(3, inside.active)
+        assertEquals(blue, Core.pick(0, 0))
+        assertEquals(before.undoCount + 1, inside.undoCount)
+        assertTrue(Core.undo())
+        assertEquals(before.layers, Core.info().layers)
+        assertTrue(Core.redo())
+        assertEquals(inside.layers, Core.info().layers)
+
+        assertTrue(Core.editBranches(4, intArrayOf(2, 3), NodeAction.MoveAbove))
+        val outside = Core.info()
+        assertEquals(listOf(0, 1, 2, 3, 5, 4).map(ids::get), outside.layers.map { it.id })
+        assertEquals(listOf(0, 1, 0, 0, 0, 0), outside.layers.map { it.node.depth })
+        assertEquals(inside.undoCount + 1, outside.undoCount)
+        assertTrue(Core.undo())
+        assertEquals(inside.layers, Core.info().layers)
+        assertTrue(Core.redo())
+        assertEquals(outside.layers, Core.info().layers)
+        assertTrue(Core.setLayerVisible(outside.active, false))
+        assertEquals(red, Core.pick(0, 0))
+    }
+
+    @Test
     fun `batch deletion rejects orphan clones and locked descendants without changing any rows`() {
         assertTrue(Core.newDocument(3, 2, 0))
         assertTrue(Core.editNode(0, NodeAction.Clone, name = "Linked"))

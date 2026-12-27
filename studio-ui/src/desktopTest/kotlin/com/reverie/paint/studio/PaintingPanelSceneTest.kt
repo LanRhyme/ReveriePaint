@@ -28,6 +28,8 @@ import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.EncloseFillRegionMode
 import com.reverie.paint.model.LayerSampling
+import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
@@ -635,6 +637,105 @@ class PaintingPanelSceneTest {
             swipe("Ink")
             panel.click(Res.string.layer_add_group)
             assertEquals(listOf(1), assertIs<LayerEdit.Branches>(edits.single()).indices)
+        }
+    }
+
+    @Test fun batchMenuRetainsTheMovedRowsByIdInDockedAndFloatingLayerPanels() {
+        val layers = listOf(
+            StudioLayer(1, "Base", true, false, 255),
+            StudioLayer(2, "Target", true, false, 255, node = LayerNode(LayerKind.Group, 1)),
+            StudioLayer(3, "Outer", true, false, 255, node = LayerNode(LayerKind.Group)),
+            StudioLayer(4, "Wash", true, false, 255),
+            StudioLayer(5, "Other", true, false, 255),
+            StudioLayer(6, "Ink", true, false, 255),
+        )
+        val before = StudioDocument(64, 64, layers, 5, false, false, false)
+        val inside = before.copy(
+            layers = listOf(
+                layers[0], layers[3].copy(node = LayerNode(depth = 2)), layers[5].copy(node = LayerNode(depth = 2)),
+                layers[1], layers[2], layers[4].copy(name = "Wash"),
+            ),
+            active = 2, canUndo = true,
+        )
+        for (mode in listOf(WorkspaceMode.STUDIO, WorkspaceMode.FLOATING)) {
+            val state = StudioState().apply {
+                applyStyle(style.selectMode(mode))
+                showPanel(DockItem.LAYERS)
+                document = before
+            }
+            val edits = mutableListOf<LayerEdit>()
+            Panel(380, 840) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioLayers(state, {}, edits::add) }
+            }.use { panel ->
+                fun menu(action: StringResource) {
+                    panel.click(Res.string.layer_more_types)
+                    panel.settleDialog()
+                    panel.click(action)
+                    panel.settleDialog()
+                }
+                fun groupSelection(): List<Int> {
+                    panel.click(Res.string.layer_add_group)
+                    return assertIs<LayerEdit.Branches>(edits.last()).indices
+                }
+                val start = panel.text("Wash").boundsInRoot.center
+                val end = start + Offset(58f, 0f)
+                panel.pointer(PointerEventType.Press, start)
+                panel.pointer(PointerEventType.Move, end)
+                panel.pointer(PointerEventType.Release, end)
+                menu(Res.string.layer_batch_move_into_group)
+                val target = panel.text("Outer › Target").boundsInRoot.center
+                panel.click(target.x, target.y)
+                panel.settleDialog()
+                assertEquals(LayerEdit.Branches(1, listOf(3, 5), NodeAction.MoveInto), edits.single())
+
+                state.document = inside
+                panel.settleDialog()
+                menu(Res.string.layer_batch_move_out_group)
+                assertEquals(LayerEdit.Branches(3, listOf(1, 2), NodeAction.MoveAbove), edits.last())
+                state.document = before.copy(canRedo = true)
+                panel.settleDialog()
+                assertEquals(listOf(3, 5), groupSelection())
+                state.document = inside.copy(layers = inside.layers.map {
+                    if (it.id == 4L) it.copy(visible = false) else it
+                })
+                panel.settleDialog()
+                assertEquals(listOf(1, 2), groupSelection())
+                val ink = panel.text("Ink").boundsInRoot.center
+                panel.click(ink.x + 120f, ink.y)
+                assertTrue(groupSelection().isEmpty())
+            }
+        }
+    }
+
+    @Test fun removingRowsOrReplacingTheDocumentEndsTheBatchEvenIfUndoRestoresTheNames() {
+        val layers = listOf("Base", "Wash", "Ink").mapIndexed { i, name ->
+            StudioLayer(i + 1L, name, true, false, 255)
+        }
+        val before = StudioDocument(64, 64, layers, 2, false, false, false)
+        val state = StudioState().apply { document = before }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(380, 500) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            fun groupSelection(): List<Int> {
+                panel.click(Res.string.layer_add_group)
+                return assertIs<LayerEdit.Branches>(edits.last()).indices
+            }
+            for (replacement in listOf(
+                before.copy(layers = layers.take(2), active = 1),
+                before.copy(layers = layers.map { it.copy(id = it.id + 20) }),
+            )) {
+                val start = panel.text("Wash").boundsInRoot.center
+                val end = start + Offset(58f, 0f)
+                panel.pointer(PointerEventType.Press, start)
+                panel.pointer(PointerEventType.Move, end)
+                panel.pointer(PointerEventType.Release, end)
+                assertEquals(listOf(1, 2), groupSelection())
+                state.document = replacement
+                panel.settleDialog()
+                assertTrue(groupSelection().isEmpty())
+                state.document = before
+                panel.settleDialog()
+                assertTrue(groupSelection().isEmpty())
+            }
         }
     }
 

@@ -6,4 +6,6 @@
     <string name="layer_default_group_indexed">圖層組 %1$d</string>
     <string name="layer_default_fill_indexed">填充圖層 %1$d</string>
     <string name="layer_batch_delete">批次刪除選取圖層</string>
+    <string name="layer_batch_move_into_group">將選取的圖層移入圖層組</string>
+    <string name="layer_batch_move_out_group">將選取的圖層移出圖層組</string>
 </resources>
