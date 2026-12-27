@@ -2666,28 +2666,10 @@
     <string name="krita_text_place">Place Text</string>
 
     <!-- Shape Tool Panel -->
-    <string name="shape_type_line">Line</string>
-    <string name="shape_type_rect">Rectangle</string>
-    <string name="shape_type_round_rect">Rounded Rect</string>
-    <string name="shape_type_ellipse">Ellipse</string>
-    <string name="shape_type_regular_poly">Polygon</string>
-    <string name="shape_type_star">Star</string>
-    <string name="shape_type_polyline">Polyline</string>
-    <string name="shape_type_polygon">Arbitrary Poly</string>
-    <string name="shape_type_bezier">Bezier Curve</string>
-    <string name="shape_style_stroke">Stroke Only</string>
-    <string name="shape_style_fill">Fill Only</string>
     <string name="shape_style_both">Stroke &amp; Fill</string>
-    <string name="shape_stroke_width">Width</string>
-    <string name="shape_corner_radius">Radius</string>
-    <string name="shape_polygon_sides">Sides</string>
-    <string name="shape_star_points">Points</string>
     <string name="shape_star_ratio">Inner Ratio</string>
-    <string name="shape_star_inner_ratio">Inner Ratio</string>
     <string name="shape_fill_color">Fill</string>
     <string name="shape_stroke_color">Stroke</string>
-    <string name="shape_from_center">From center</string>
-    <string name="shape_from_center_short">Center</string>
     <string name="shape_duplicate">Duplicate in place</string>
     <string name="shape_duplicated">Original applied. Drag the copy to adjust it.</string>
     <string name="shape_pivot">Pivot</string>
@@ -2701,8 +2683,6 @@
     <string name="shape_pivot_bottom_left">Bottom left</string>
     <string name="shape_pivot_bottom">Bottom</string>
     <string name="shape_pivot_bottom_right">Bottom right</string>
-    <string name="shape_keep_aspect">Aspect</string>
-    <string name="shape_perfect_circle">Circle</string>
     <string name="shape_close">Close</string>
     <plurals name="shape_node_count">
         <item quantity="one">%d Point</item>

@@ -851,6 +851,22 @@ JNIEXPORT jboolean BRIDGE(beginSymmetricStroke)(JNIEnv *env, jobject, jfloat x, 
            g_core.beginSymmetricStroke(x, y, pressure, Pixel(color), size, brush, matrices, length / 6);
 }
 
+JNIEXPORT jboolean BRIDGE(beginShapeStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint color,
+                                            jfloat size, jint brush, jboolean fill, jboolean center, jboolean square,
+                                            jfloat cornerRadius, jfloatArray vertices, jfloatArray copies)
+{
+    jfloat matrices[MaxStrokeCopies * 6];
+    const int count = readCopies(env, copies, matrices);
+    if (count < 0 || !vertices) return JNI_FALSE;
+    const int length = env->GetArrayLength(vertices);
+    if (length > MaxShapeVertices * 2 || length % 2) return JNI_FALSE;
+    jfloat points[MaxShapeVertices * 2];
+    if (length) env->GetFloatArrayRegion(vertices, 0, length, points);
+    return !env->ExceptionCheck() &&
+           g_core.beginShapeStroke(x, y, Pixel(color), size, brush, fill, center, square, cornerRadius,
+                                   points, length / 2, matrices, count);
+}
+
 JNIEXPORT jboolean BRIDGE(hasKritaBrushes)(JNIEnv *, jobject)
 {
     return hasKritaBrushes();

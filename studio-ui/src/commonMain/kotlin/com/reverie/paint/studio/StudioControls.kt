@@ -38,6 +38,9 @@ internal val StudioTool.icon: ImageVector
         StudioTool.Line -> vectorResource(Res.drawable.ic_line)
         StudioTool.Rectangle -> vectorResource(Res.drawable.ic_rect)
         StudioTool.Ellipse -> vectorResource(Res.drawable.ic_ellipse)
+        StudioTool.RoundedRectangle -> vectorResource(Res.drawable.ic_rect)
+        StudioTool.RegularPolygon -> vectorResource(Res.drawable.ic_triangle)
+        StudioTool.Star -> vectorResource(Res.drawable.ic_star)
         StudioTool.Select -> vectorResource(Res.drawable.ic_select_rect)
         StudioTool.SelectEllipse -> vectorResource(Res.drawable.ic_select_ellipse)
         StudioTool.SelectPolygon -> vectorResource(Res.drawable.ic_select_polygon)
@@ -70,17 +73,26 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
     val sliders = state.appearance.panels
     val orientation = if (flow.vertical) Orientation.Vertical else Orientation.Horizontal
     val liquify = state.tool == StudioTool.Liquify
+    val shape = state.tool.shapeType != null
     val limits = state.brushLimits
-    val scale = remember(limits) { BrushSizeScale(limits.minimum, limits.effectiveMaximum) }
+    val scale = remember(limits, shape) {
+        if (shape) BrushSizeScale(1.0, 100.0) else BrushSizeScale(limits.minimum, limits.effectiveMaximum)
+    }
+    val size = if (shape) state.shapeOptions.strokeWidth else state.diameter
     val diameter: @Composable (Modifier) -> Unit = { modifier ->
         RevoQuickSlider(
-            if (liquify) state.liquify.position else scale.fraction(state.diameter.toDouble()),
+            if (liquify) state.liquify.position else scale.fraction(size.toDouble()),
             {
                 if (liquify) state.liquify = state.liquify.adjusted(it)
+                else if (shape) state.shapeOptions = state.shapeOptions.copy(strokeWidth = scale.size(it).toFloat())
                 else state.diameter = scale.size(it).toFloat()
             },
-            stringResource(Res.string.brush_size),
-            if (liquify) state.liquify.sizeText else state.diameterText, modifier, orientation,
+            stringResource(if (shape) Res.string.shape_stroke_width else Res.string.brush_size),
+            when {
+                liquify -> state.liquify.sizeText
+                shape -> state.shapeWidthText
+                else -> state.diameterText
+            }, modifier, orientation,
             style = sliders.sliderStyle.revo(), tapered = true,
         )
     }

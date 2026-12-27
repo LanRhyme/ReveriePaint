@@ -24,6 +24,7 @@ import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
@@ -877,7 +878,9 @@ internal class DesktopSession(
             return
         }
         val ink = state.ink
-        val size = state.diameter
+        val shape = tool.shapeType
+        val options = state.shapeOptions
+        val size = if (shape == null) state.diameter else options.strokeWidth
         val brush = when (tool) {
             StudioTool.Fill -> {
                 val gesture = DesktopFill(
@@ -892,7 +895,8 @@ internal class DesktopSession(
             }
             StudioTool.Eraser -> Core.ERASER
             StudioTool.Line -> Core.LINE
-            StudioTool.Rectangle -> Core.RECT
+            StudioTool.Rectangle, StudioTool.RoundedRectangle -> Core.RECT
+            StudioTool.RegularPolygon, StudioTool.Star -> Core.POLYGON
             StudioTool.Ellipse -> Core.ELLIPSE
             StudioTool.Brush -> state.tip.nativeBrush()
             else -> return
@@ -930,7 +934,9 @@ internal class DesktopSession(
         stroke = next
         engine.execute {
             val copies = guide.symmetryTransforms(doc.width, doc.height)
-            if (preset != null) {
+            if (shape != null) {
+                next.shape(initialX, initialY, ink, brush, shape, options, copies ?: noCopies)
+            } else if (preset != null) {
                 next.preset(initialX, initialY, initialPressure, ink, size, preset, copies ?: noCopies)
             } else if (auto != null) {
                 next.autoTip(initialX, initialY, initialPressure, ink, size, auto, copies ?: noCopies)
@@ -1095,6 +1101,19 @@ internal class DesktopSession(
             val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush)
             else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies)
             opened(accepted)
+        }
+
+        fun shape(
+            x: Float, y: Float, ink: Int, brush: Int, type: ShapeType, options: ShapeOptions, copies: FloatArray,
+        ) = guarded {
+            opened(
+                Core.beginShapeStroke(
+                    x, y, ink, options.strokeWidth, brush, options.filled(type), options.fromCenter,
+                    options.keepAspect && type.isBox,
+                    if (type == ShapeType.ROUNDED_RECT) options.cornerRadius else 0f,
+                    options.pathVertices(type), copies,
+                ),
+            )
         }
 
         fun preset(

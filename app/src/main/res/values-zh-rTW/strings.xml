@@ -1829,28 +1829,10 @@
     <string name="krita_text_place">確定放置</string>
 
     <!-- Shape Tool Panel -->
-    <string name="shape_type_line">直線</string>
-    <string name="shape_type_rect">矩形</string>
-    <string name="shape_type_round_rect">圓角矩形</string>
-    <string name="shape_type_ellipse">橢圓</string>
-    <string name="shape_type_regular_poly">正多邊形</string>
-    <string name="shape_type_star">星形</string>
-    <string name="shape_type_polyline">折線</string>
-    <string name="shape_type_polygon">多邊形</string>
-    <string name="shape_type_bezier">貝塞爾曲線</string>
-    <string name="shape_style_stroke">僅描邊</string>
-    <string name="shape_style_fill">僅填充</string>
     <string name="shape_style_both">描邊與填充</string>
-    <string name="shape_stroke_width">線寬</string>
-    <string name="shape_corner_radius">圓角</string>
-    <string name="shape_polygon_sides">邊數</string>
-    <string name="shape_star_points">星角</string>
     <string name="shape_star_ratio">凹陷</string>
-    <string name="shape_star_inner_ratio">內徑</string>
     <string name="shape_fill_color">填充色</string>
     <string name="shape_stroke_color">描邊色</string>
-    <string name="shape_from_center">從中心建立</string>
-    <string name="shape_from_center_short">從中心</string>
     <string name="shape_duplicate">原地複製</string>
     <string name="shape_duplicated">原圖形已繪製到畫布上，可繼續調整副本</string>
     <string name="shape_pivot">參考點</string>
@@ -1864,8 +1846,6 @@
     <string name="shape_pivot_bottom_left">左下</string>
     <string name="shape_pivot_bottom">下中</string>
     <string name="shape_pivot_bottom_right">右下</string>
-    <string name="shape_keep_aspect">等比</string>
-    <string name="shape_perfect_circle">正圓</string>
     <string name="shape_close">閉合</string>
     <plurals name="shape_node_count">
         <item quantity="other">點數 %d</item>

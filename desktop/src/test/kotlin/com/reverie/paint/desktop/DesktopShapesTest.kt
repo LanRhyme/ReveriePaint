@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.ShapeFillMode
+import com.reverie.paint.model.ShapeType
+import com.reverie.paint.studio.ShapeOptions
+import java.util.Properties
+import kotlin.test.*
+
+class DesktopShapesTest {
+    private val red = 0xffff0000.toInt()
+    private val mirror = floatArrayOf(-1f, 0f, 128f, 0f, 1f, 0f)
+
+    @AfterTest fun close() = Core.closeDocument()
+
+    private fun begin(
+        brush: Int, fill: Boolean = true, square: Boolean = false, radius: Float = 0f,
+        vertices: FloatArray = floatArrayOf(), copies: FloatArray = mirror,
+    ) = Core.beginShapeStroke(20f, 40f, red, 4f, brush, fill, true, square, radius, vertices, copies)
+
+    private fun pixels() = IntArray(128 * 96).also { assertTrue(Core.render(it)) }
+
+    @Test fun invalidShapesAreRejectedBeforeTouchingTheCurrentPreview() {
+        assertTrue(Core.newDocument(128, 96, 0))
+        assertFalse(begin(Core.LINE))
+        assertFalse(begin(Core.RECT, radius = Float.NaN))
+        assertFalse(begin(Core.ELLIPSE, radius = 4f))
+        assertFalse(begin(Core.POLYGON, vertices = FloatArray(5)))
+        assertFalse(begin(Core.POLYGON, vertices = FloatArray(50)))
+        assertFalse(begin(Core.POLYGON, vertices = FloatArray(6) { Float.NaN }))
+        assertFalse(begin(Core.POLYGON, vertices = FloatArray(6) { 2f }))
+        assertFalse(begin(Core.RECT, copies = FloatArray(6)))
+        assertTrue(begin(Core.LINE, fill = false))
+        assertTrue(Core.moveStroke(floatArrayOf(26f, 40f, .1f), 1))
+        assertEquals(red, Core.pick(15, 40))
+        assertEquals(red, Core.pick(25, 40))
+        val preview = pixels()
+        assertFalse(begin(Core.RECT))
+        assertContentEquals(preview, pixels())
+        Core.cancelStroke()
+        assertTrue(pixels().all { it == 0 })
+        assertFalse(Core.info().canUndo)
+    }
+
+    @Test fun centeredBoxesConstrainBothDirectionsAndUseTheLastPointerOnly() {
+        for (kind in listOf(Core.RECT, Core.ELLIPSE)) {
+            assertTrue(Core.newDocument(128, 96, 0))
+            assertTrue(begin(kind, square = true, radius = if (kind == Core.RECT) 8f else 0f))
+            assertTrue(Core.moveStroke(floatArrayOf(46f, 16f, 1f), 1))
+            assertEquals(red, Core.pick(36, 40))
+            assertTrue(Core.moveStroke(floatArrayOf(6f, 34f, 1f, 26f, 28f, .1f), 2))
+            assertEquals(0, Core.pick(36, 40))
+            assertEquals(red, Core.pick(20, 40))
+            assertEquals(red, Core.pick(108, 40))
+            assertEquals(0, Core.pick(9, 29))
+            assertEquals(red, Core.pick(9, 40))
+            assertEquals(0, Core.pick(95, 40))
+            val preview = pixels()
+            assertTrue(Core.endStroke())
+            assertContentEquals(preview, pixels())
+            assertTrue(Core.undo())
+            assertTrue(pixels().all { it == 0 })
+            assertTrue(Core.redo())
+            assertContentEquals(preview, pixels())
+            assertTrue(Core.undo())
+            // Legacy outline paths must forget the previous center, square and fill state.
+            assertTrue(Core.beginStroke(16f, 16f, 1f, red, 2f, kind))
+            assertTrue(Core.moveStroke(floatArrayOf(36f, 36f, 1f), 1))
+            assertEquals(0, Core.pick(26, 26))
+            assertEquals(red, Core.pick(16, 26))
+            Core.cancelStroke()
+        }
+    }
+
+    @Test fun polygonAndStarUseSharedVerticesAndRespectAnEllipticSelection() {
+        val options = ShapeOptions(polygonSides = 16, starPoints = 12, starInnerRatio = .4f)
+        for (type in listOf(ShapeType.REGULAR_POLYGON, ShapeType.STAR)) {
+            val points = options.pathVertices(type)
+            assertEquals(if (type == ShapeType.STAR) 48 else 32, points.size)
+            assertTrue(Core.newDocument(128, 96, 0))
+            assertTrue(Core.selectEllipse(16, 36, 8, 8))
+            assertTrue(begin(Core.POLYGON, vertices = points))
+            assertTrue(Core.moveStroke(floatArrayOf(52f, 40f, 1f), 1))
+            assertEquals(red, Core.pick(20, 40))
+            assertEquals(0, Core.pick(108, 40))
+            assertEquals(0, Core.pick(16, 36))
+            assertEquals(red, Core.pick(16, 40))
+            assertTrue(Core.endStroke())
+            assertTrue(Core.undo())
+            assertTrue(pixels().all { it == 0 })
+        }
+    }
+
+    @Test fun shapeOptionsRoundTripAndRejectNonFiniteOrOutOfRangeValues() {
+        val settings = ShapeOptions(ShapeFillMode.FILL, 7.5f, true, true, 7f, 13, 12, .32f)
+        val props = Properties().apply { storeShapeOptions(settings) }
+        assertEquals(settings, props.restoreShapeOptions())
+        props.setProperty("shape_w", "NaN")
+        props.setProperty("shape_ratio", "Infinity")
+        props.setProperty("shape_sides", "17")
+        props.setProperty("shape_fill", "-1")
+        assertEquals(
+            settings.copy(strokeWidth = 4f, starInnerRatio = .5f, polygonSides = 5, fillMode = ShapeFillMode.STROKE),
+            props.restoreShapeOptions(),
+        )
+    }
+}

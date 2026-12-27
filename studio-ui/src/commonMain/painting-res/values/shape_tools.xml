@@ -1,0 +1,22 @@
+<resources>
+    <string name="shape_type_line">Line</string>
+    <string name="shape_type_rect">Rectangle</string>
+    <string name="shape_type_round_rect">Rounded Rect</string>
+    <string name="shape_type_ellipse">Ellipse</string>
+    <string name="shape_type_regular_poly">Polygon</string>
+    <string name="shape_type_star">Star</string>
+    <string name="shape_type_polyline">Polyline</string>
+    <string name="shape_type_polygon">Arbitrary Poly</string>
+    <string name="shape_type_bezier">Bezier Curve</string>
+    <string name="shape_style_stroke">Stroke Only</string>
+    <string name="shape_style_fill">Fill Only</string>
+    <string name="shape_stroke_width">Width</string>
+    <string name="shape_corner_radius">Radius</string>
+    <string name="shape_polygon_sides">Sides</string>
+    <string name="shape_star_points">Points</string>
+    <string name="shape_star_inner_ratio">Inner Ratio</string>
+    <string name="shape_from_center">From center</string>
+    <string name="shape_from_center_short">Center</string>
+    <string name="shape_keep_aspect">Aspect</string>
+    <string name="shape_perfect_circle">Circle</string>
+</resources>

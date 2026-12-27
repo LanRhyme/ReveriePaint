@@ -1,0 +1,22 @@
+<resources>
+    <string name="shape_type_line">直线</string>
+    <string name="shape_type_rect">矩形</string>
+    <string name="shape_type_round_rect">圆角矩形</string>
+    <string name="shape_type_ellipse">椭圆</string>
+    <string name="shape_type_regular_poly">正多边形</string>
+    <string name="shape_type_star">星形</string>
+    <string name="shape_type_polyline">折线</string>
+    <string name="shape_type_polygon">多边形</string>
+    <string name="shape_type_bezier">贝塞尔曲线</string>
+    <string name="shape_style_stroke">仅描边</string>
+    <string name="shape_style_fill">仅填充</string>
+    <string name="shape_stroke_width">线宽</string>
+    <string name="shape_corner_radius">圆角</string>
+    <string name="shape_polygon_sides">边数</string>
+    <string name="shape_star_points">星角</string>
+    <string name="shape_star_inner_ratio">内径</string>
+    <string name="shape_from_center">从中心创建</string>
+    <string name="shape_from_center_short">从中心</string>
+    <string name="shape_keep_aspect">等比</string>
+    <string name="shape_perfect_circle">正圆</string>
+</resources>

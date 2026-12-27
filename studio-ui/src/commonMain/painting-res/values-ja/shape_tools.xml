@@ -1,0 +1,22 @@
+<resources>
+    <string name="shape_type_line">線のスタイル</string>
+    <string name="shape_type_rect">矩形</string>
+    <string name="shape_type_round_rect">角丸長方形</string>
+    <string name="shape_type_ellipse">楕円</string>
+    <string name="shape_type_regular_poly">正多角形</string>
+    <string name="shape_type_star">星</string>
+    <string name="shape_type_polyline">折れ線</string>
+    <string name="shape_type_polygon">多角形</string>
+    <string name="shape_type_bezier">ベジエ曲線</string>
+    <string name="shape_style_stroke">線のみ</string>
+    <string name="shape_style_fill">塗りのみ</string>
+    <string name="shape_stroke_width">幅</string>
+    <string name="shape_corner_radius">半径</string>
+    <string name="shape_polygon_sides">角数</string>
+    <string name="shape_star_points">頂点数</string>
+    <string name="shape_star_inner_ratio">内径比</string>
+    <string name="shape_from_center">中心から作成</string>
+    <string name="shape_from_center_short">中心から</string>
+    <string name="shape_keep_aspect">比率固定</string>
+    <string name="shape_perfect_circle">円</string>
+</resources>

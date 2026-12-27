@@ -11,7 +11,7 @@ namespace reverie::desktop {
 namespace {
 bool isShape(int brush)
 {
-    return brush == Line || brush == Rectangle || brush == Ellipse;
+    return brush == Line || brush == Rectangle || brush == Ellipse || brush == Polygon;
 }
 
 bool validPoint(float x, float y, float pressure)
@@ -189,7 +189,7 @@ void DesktopRaster::ellipse(Point a, Point b, const StrokeCopy *copy)
         spanScale = 1.0 / (std::abs(copy->inverseDet) * std::sqrt(norm));
     }
     const double margin = (pad + 1.0) / std::min(rx, ry);
-    const double inner = std::max(0.0, 1 - margin), outer = 1 + margin;
+    const double inner = m_shape.fill ? 0 : std::max(0.0, 1 - margin), outer = 1 + margin;
     for (int y = top; y < bottom; ++y) {
         int start = left, end = right, holeLeft = left, holeRight = left;
         if (copy) {
@@ -224,8 +224,8 @@ void DesktopRaster::ellipse(Point a, Point b, const StrokeCopy *copy)
             const float gv = v / ry;
             const float norm = std::sqrt(u * u + v * v);
             const float gradient = std::sqrt(gu * gu + gv * gv);
-            const float distance = gradient ? std::abs(norm - 1.f) * norm / gradient : std::min(rx, ry);
-            cover(x, y, distance, 1);
+            const float distance = gradient ? (norm - 1.f) * norm / gradient : -std::min(rx, ry);
+            cover(x, y, m_shape.fill ? distance : std::abs(distance), 1);
         }
     }
     maskBounds({left, top, right - left, bottom - top});
@@ -257,6 +257,7 @@ bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, f
     m_copyCount = 0;
     m_color = color;
     m_radius = size * .5f;
+    if (isShape(brush)) m_shape = {};
     m_last = {x, y, isShape(brush) ? 1.f : pressure};
     if (gradient()) beginGradient(endColor);
     else trace(m_last, m_last);
@@ -324,20 +325,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
         appendOrCoalesce(m_dirty, m_extent);
         clearMask();
         const auto *p = samples + 3 * (count - 1);
-        Point end{p[0], p[1], 1};
-        if (m_brush == Ellipse) {
-            ellipse(m_last, end);
-            for (int i = 0; i < m_copyCount; ++i) ellipse(m_last, end, &m_copies[i]);
-        } else if (m_brush == Rectangle) {
-            const Point horizontal{end.x, m_last.y, 1};
-            const Point vertical{m_last.x, end.y, 1};
-            traceAll(m_last, horizontal);
-            traceAll(horizontal, end);
-            traceAll(end, vertical);
-            traceAll(vertical, m_last);
-        } else {
-            traceAll(m_last, end);
-        }
+        moveShape({p[0], p[1], 1});
         return true;
     }
     for (int i = 0; i < count; ++i) {

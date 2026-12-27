@@ -315,6 +315,43 @@ class PaintingPanelSceneTest {
         assertTrue(smooth[2, 0].alpha in 0.1f..0.9f)
     }
 
+    @Test fun shapePropertiesSwitchTypesAndLeaveBrushDiameterAlone() {
+        val state = StudioState()
+        state.tool = StudioTool.Rectangle
+        val brush = state.diameter
+        Panel(920, 640) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioShapePanel(state)
+            }
+        }.use { panel ->
+            panel.click(Res.string.shape_keep_aspect)
+            panel.click(Res.string.shape_from_center_short)
+            assertTrue(state.shapeOptions.keepAspect)
+            assertTrue(state.shapeOptions.fromCenter)
+            panel.click(Res.string.selection_props)
+            val readout = panel.text("4px").boundsInRoot.center
+            panel.click(readout.x, readout.y)
+            val digit = panel.text("7").boundsInRoot.center
+            panel.click(digit.x, digit.y)
+            panel.click(Res.string.confirm)
+            panel.settleDialog()
+            assertEquals(7f, state.shapeOptions.strokeWidth)
+            assertEquals(brush, state.diameter)
+            panel.click(Res.string.shape_style_stroke)
+            panel.click(Res.string.shape_style_fill)
+            assertTrue(state.shapeOptions.filled(com.reverie.paint.model.ShapeType.RECT))
+            panel.click(Res.string.shape_type_rect)
+            panel.click(Res.string.shape_type_star)
+            assertEquals(StudioTool.Star, state.tool)
+            panel.text(runBlocking { getString(Res.string.shape_star_points) })
+            panel.text(runBlocking { getString(Res.string.shape_star_inner_ratio) })
+            panel.click(Res.string.shape_type_star)
+            panel.click(Res.string.shape_type_line)
+            assertEquals(StudioTool.Line, state.tool)
+            panel.text("7px")
+        }
+    }
+
     @Test fun selectionPropertiesKeepTheBaseWithoutAReferenceAndCommitModifiersEvenWhenEmpty() {
         for (width in listOf(288, 860)) {
             val state = StudioState()

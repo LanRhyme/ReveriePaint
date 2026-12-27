@@ -148,7 +148,7 @@ object ShapeGeometry {
         rotationDeg: Float = 0f,
         keepAspect: Boolean = false,
     ): Pair<Point2D, Point2D> {
-        val rad = Math.toRadians(rotationDeg.toDouble())
+        val rad = (rotationDeg.toDouble() * (PI / 180.0))
         val cosA = kotlin.math.cos(rad).toFloat()
         val sinA = kotlin.math.sin(rad).toFloat()
 
@@ -200,7 +200,7 @@ object ShapeGeometry {
     ): List<Point2D> {
         val clampedSides = sides.coerceIn(3, 32)
         val angleStep = (2.0 * PI / clampedSides).toFloat()
-        val baseAngle = (-PI / 2.0).toFloat() + Math.toRadians(rotationDeg.toDouble()).toFloat()
+        val baseAngle = (-PI / 2.0).toFloat() + (rotationDeg.toDouble() * (PI / 180.0)).toFloat()
         return (0 until clampedSides).map { i ->
             val angle = baseAngle + i * angleStep
             Point2D(
@@ -223,7 +223,7 @@ object ShapeGeometry {
         val clampedPoints = points.coerceIn(3, 24)
         val totalVertices = clampedPoints * 2
         val angleStep = (PI / clampedPoints).toFloat()
-        val baseAngle = (-PI / 2.0).toFloat() + Math.toRadians(rotationDeg.toDouble()).toFloat()
+        val baseAngle = (-PI / 2.0).toFloat() + (rotationDeg.toDouble() * (PI / 180.0)).toFloat()
         return (0 until totalVertices).map { i ->
             val r = if (i % 2 == 0) outerRadius else innerRadius
             val angle = baseAngle + i * angleStep
@@ -281,7 +281,7 @@ object ShapeGeometry {
      */
     fun rotatePoint(point: Point2D, center: Point2D, degrees: Float): Point2D {
         if (abs(degrees) < 0.001f) return point
-        val rad = Math.toRadians(degrees.toDouble()).toFloat()
+        val rad = (degrees.toDouble() * (PI / 180.0)).toFloat()
         val cosA = cos(rad)
         val sinA = sin(rad)
         val dx = point.x - center.x

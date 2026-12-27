@@ -985,6 +985,43 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun shapeToolFreezesPropertiesOnPressWithoutChangingTheBrush() {
+        val settings = ShapeOptions(
+            fillMode = com.reverie.paint.model.ShapeFillMode.FILL,
+            strokeWidth = 2f, keepAspect = true, fromCenter = true, cornerRadius = 8f,
+        )
+        edit {
+            state.diameter = 49f
+            state.shapeOptions = settings
+            down(80f, 100f, 1f, StudioTool.RoundedRectangle)
+            state.shapeOptions = ShapeOptions()
+            move(74f, 112f, .25f)
+            up()
+        }
+        assertEquals(49f, state.diameter)
+        assertEquals(state.ink, pixel(80, 100))
+        assertEquals(state.ink, pixel(91, 100))
+        assertEquals(0, pixel(91, 111))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        edit {
+            state.shapeOptions = settings
+            down(120f, 80f, 1f, StudioTool.Line)
+            move(150f, 80f, 1f)
+            up()
+        }
+        assertEquals(state.ink, pixel(92, 80))
+        assertEquals(0, pixel(120, 82))
+        edit {
+            down(240f, 240f, 1f, StudioTool.Star)
+            move(240f, 180f, 1f)
+            up()
+        }
+        assertEquals(state.ink, pixel(240, 192))
+        assertEquals(0, pixel(240, 288))
+    }
+
+    @Test
     fun assistanceUsesInitialDirectionAndDoesNotAlterTheNextStroke() {
         edit {
             state.guides = StudioGuides(DrawingGuideConfig(mode = GuideMode.GRID_2D, assistedDrawing = true))

@@ -1829,28 +1829,10 @@
     <string name="krita_text_place">配置を確定</string>
 
     <!-- Shape Tool Panel -->
-    <string name="shape_type_line">線のスタイル</string>
-    <string name="shape_type_rect">矩形</string>
-    <string name="shape_type_round_rect">角丸長方形</string>
-    <string name="shape_type_ellipse">楕円</string>
-    <string name="shape_type_regular_poly">正多角形</string>
-    <string name="shape_type_star">星</string>
-    <string name="shape_type_polyline">折れ線</string>
-    <string name="shape_type_polygon">多角形</string>
-    <string name="shape_type_bezier">ベジエ曲線</string>
-    <string name="shape_style_stroke">線のみ</string>
-    <string name="shape_style_fill">塗りのみ</string>
     <string name="shape_style_both">線と塗り</string>
-    <string name="shape_stroke_width">幅</string>
-    <string name="shape_corner_radius">半径</string>
-    <string name="shape_polygon_sides">角数</string>
-    <string name="shape_star_points">頂点数</string>
     <string name="shape_star_ratio">へこみ</string>
-    <string name="shape_star_inner_ratio">内径比</string>
     <string name="shape_fill_color">塗りつぶし</string>
     <string name="shape_stroke_color">縁取り</string>
-    <string name="shape_from_center">中心から作成</string>
-    <string name="shape_from_center_short">中心から</string>
     <string name="shape_duplicate">同じ位置に複製</string>
     <string name="shape_duplicated">元の図形を確定しました。複製した図形は引き続き調整できます</string>
     <string name="shape_pivot">基準点</string>
@@ -1864,8 +1846,6 @@
     <string name="shape_pivot_bottom_left">左下</string>
     <string name="shape_pivot_bottom">下中央</string>
     <string name="shape_pivot_bottom_right">右下</string>
-    <string name="shape_keep_aspect">比率固定</string>
-    <string name="shape_perfect_circle">円</string>
     <string name="shape_close">閉じる(C)</string>
     <plurals name="shape_node_count">
         <item quantity="other">ポイント数 %d</item>

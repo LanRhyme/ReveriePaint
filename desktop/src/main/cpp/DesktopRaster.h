@@ -24,6 +24,7 @@ constexpr int MaxTotalPixels = 64 * 1024 * 1024;
 constexpr int MaxNameLength = 1024;
 constexpr int MaxBatch = 256;
 constexpr int MaxStrokeCopies = 71;
+constexpr int MaxShapeVertices = 24; // 12 star tips and their inner corners
 bool hasKritaBrushes();
 constexpr int MaxStampSide = 512;
 constexpr int MaxGradientStops = 64;
@@ -42,7 +43,7 @@ inline bool supportsBlendMode(BlendMode mode)
 }
 enum Brush {
     Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment,
-    LinearGradient, RadialGradient, Liquify, StampBrush, PresetBrush
+    LinearGradient, RadialGradient, Liquify, StampBrush, PresetBrush, Polygon
 };
 
 bool validDimensions(int width, int height, int count);
@@ -318,6 +319,9 @@ public:
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                               const float *copies, int count);
+    bool beginShapeStroke(float x, float y, Pixel color, float size, int brush,
+                          bool fill, bool center, bool square, float cornerRadius,
+                          const float *vertices, int vertexCount, const float *copies, int count);
 #ifdef REVERIE_KRITA
     using PresetSettings = std::array<float, 5>; // size, opacity, flow, angle, spacing (0 if unavailable)
     bool loadPreset(const std::u16string &filename, PresetSettings &out);
@@ -485,6 +489,10 @@ private:
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);
+    void moveShape(Point end);
+    void rectangle(Point a, Point b, const StrokeCopy *copy);
+    void polygon(Point a, Point b);
+    void fillPolygon(const Point *vertices, int count);
     void clearMask();
     void maskBounds(DirtyRect rect);
     void cover(int x, int y, float distance, float pressure, const StrokeCopy *copy = nullptr);
@@ -522,6 +530,12 @@ private:
     std::vector<uint8_t> m_coverage;
     DirtyRect m_extent;
     Point m_last{};
+    struct Shape {
+        bool fill = false, center = false, square = false;
+        float cornerRadius = 0;
+        int count = 0;
+        Point vertices[MaxShapeVertices]{};
+    } m_shape;
     StrokeCopy m_copies[MaxStrokeCopies]{};
     int m_copyCount = 0;
     Gradient m_gradient;

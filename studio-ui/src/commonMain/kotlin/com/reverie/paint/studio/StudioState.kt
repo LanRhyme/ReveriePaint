@@ -32,6 +32,9 @@ enum class StudioTool(
     Line("tool_line", Res.string.tool_line),
     Rectangle("tool_rectangle", Res.string.tool_rectangle, "R"),
     Ellipse("tool_ellipse", Res.string.tool_ellipse, "O"),
+    RoundedRectangle("tool_rounded_rect", Res.string.shape_type_round_rect),
+    RegularPolygon("tool_regular_polygon", Res.string.shape_type_regular_poly),
+    Star("tool_star", Res.string.shape_type_star),
     Select("tool_select_rect", Res.string.tool_select),
     SelectEllipse("tool_select_ellipse", Res.string.tool_select_ellipse),
     SelectPolygon("tool_select_polygon", Res.string.tool_select_polygon),
@@ -306,6 +309,8 @@ class StudioState {
     var autoTip by mutableStateOf(KritaTip())
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())
+    var shapeOptions by mutableStateOf(ShapeOptions())
+    internal var shapeOffset by mutableStateOf(Offset.Zero)
     var smoothing by mutableStateOf(BrushSmoothing())
     val pressureCurve = com.reverie.paint.studio.home.PressureCurveSettings()
     var pressureSmoothing by mutableFloatStateOf(0f)
@@ -380,6 +385,8 @@ class StudioState {
     internal fun resizeTip(factor: Float) {
         if (tool == StudioTool.Liquify) {
             liquify = liquify.copy(size = (liquify.size * factor).coerceIn(LiquifyOptions.MIN, LiquifyOptions.MAX))
+        } else if (tool.shapeType != null) {
+            shapeOptions = shapeOptions.copy(strokeWidth = (shapeOptions.strokeWidth * factor).coerceIn(1f, 100f))
         } else diameter *= factor
     }
 

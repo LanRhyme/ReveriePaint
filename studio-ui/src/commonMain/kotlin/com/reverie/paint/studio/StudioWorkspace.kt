@@ -83,6 +83,7 @@ fun StudioWorkspace(
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)
                     state.tool == StudioTool.EncloseFill -> StudioEncloseFillPanel(state)
                     state.tool == StudioTool.Picker -> StudioPickerPanel(state)
+                    state.tool.shapeType != null -> StudioShapePanel(state)
                     !status -> CanvasOptions(state, onFrameDisplay)
                 }
                 SavedSelectionHud(state, onSavedSelection) { onCommand(Command.Deselect) }
@@ -149,8 +150,7 @@ private fun StudioStatus(
                 else -> stringResource(state.tool.title)
             }
             val description = when (state.tool) {
-                StudioTool.Brush, StudioTool.Eraser, StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse ->
-                    tool + "   " + state.diameterText
+                StudioTool.Brush, StudioTool.Eraser -> tool + "   " + state.diameterText
                 StudioTool.Liquify -> stringResource(state.liquify.mode.title) + "   " + state.liquify.sizeText
                 StudioTool.LinearGradient, StudioTool.RadialGradient ->
                     state.gradient.title() + "   " + stringResource(
@@ -160,7 +160,10 @@ private fun StudioStatus(
                             else -> Res.string.gradient_to_color
                         },
                     )
-                else -> tool
+                else -> state.tool.shapeType?.let {
+                    if (state.shapeOptions.filled(it)) tool + "   " + stringResource(Res.string.shape_style_fill)
+                    else tool + "   " + state.shapeWidthText
+                } ?: tool
             }
             label(description, Modifier.weight(1f))
         }

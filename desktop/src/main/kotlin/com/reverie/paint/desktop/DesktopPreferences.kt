@@ -298,6 +298,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.lasso.mode = read("lasso_sub_mode")?.toIntOrNull() ?: 0
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.gradient = values.restoreGradient(state.tool)
+        state.shapeOptions = values.restoreShapeOptions()
         val defaultTip = KritaTip()
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
@@ -367,6 +368,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeGalleryFolders(galleryFolders, gallery)
             storeGuides(state.guides)
             storeGradient(state.gradient)
+            storeShapeOptions(state.shapeOptions)
             setProperty("is_view_transform_locked", state.viewport.locked.toString())
             storeLayoutStyle(state.style)
             setProperty("undo_bar", state.history.barEnabled.toString())

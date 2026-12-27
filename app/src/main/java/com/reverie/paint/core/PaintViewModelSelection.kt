@@ -569,8 +569,10 @@ internal fun PaintViewModel.loadToolOptions() {
         gradientRepeat = o.optInt("grad_repeat", 0)
         gradientReverse = o.optBoolean("grad_rev", false)
         gradientState.opacity = OpacityTarget.GRADIENT.clamp(o.optDouble("grad_op", 1.0)).toFloat()
-        shapeStrokeWidth = o.optDouble("shape_w", 4.0)
-        shapeFillMode = o.optInt("shape_fill", 0)
+        shapeStrokeWidth = o.optDouble("shape_w", 4.0).takeIf { it in 0.5..200.0 } ?: 4.0
+        shapeState.strokeWidth = shapeStrokeWidth.toFloat()
+        shapeFillMode = o.optInt("shape_fill", 0).takeIf { it in 0..2 } ?: 0
+        shapeState.fillMode = ShapeFillMode.entries.first { it.id == shapeFillMode }
         shapeKeepAspect = o.optBoolean("shape_aspect", false)
         shapeState.keepAspect = shapeKeepAspect
         shapeState.fromCenter = o.optBoolean("shape_from_center", false)

@@ -33,7 +33,8 @@ internal val compactTools = listOf(
 private val StudioTool.group get() = when (this) {
     StudioTool.Brush, StudioTool.Eraser -> ToolGroup.BRUSH
     StudioTool.Fill, StudioTool.EncloseFill, StudioTool.LinearGradient, StudioTool.RadialGradient -> ToolGroup.FILL
-    StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse -> ToolGroup.SHAPES
+    StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse, StudioTool.RoundedRectangle,
+    StudioTool.RegularPolygon, StudioTool.Star -> ToolGroup.SHAPES
     StudioTool.Select, StudioTool.SelectEllipse, StudioTool.SelectPolygon, StudioTool.Lasso,
     StudioTool.MagicWand, StudioTool.SelectSimilar, StudioTool.Move -> ToolGroup.SELECTION
     StudioTool.Hand -> ToolGroup.VIEW

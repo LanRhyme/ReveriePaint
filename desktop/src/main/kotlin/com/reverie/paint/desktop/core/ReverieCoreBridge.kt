@@ -80,6 +80,7 @@ object ReverieCoreBridge {
     const val LINE = 4
     const val RECT = 5
     const val ELLIPSE = 6
+    const val POLYGON = 15
     const val CALLIGRAPHY = 7
     const val SPRAY = 8
     const val PIGMENT = 9
@@ -474,6 +475,12 @@ object ReverieCoreBridge {
      */
     external fun beginSymmetricStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, brush: Int, copies: FloatArray,
+    ): Boolean
+
+    /** Polygon vertices are interleaved XY pairs on the unit disk. Other shapes use an empty array. */
+    external fun beginShapeStroke(
+        x: Float, y: Float, color: Int, size: Float, brush: Int, fill: Boolean, center: Boolean, square: Boolean,
+        cornerRadius: Float, vertices: FloatArray, copies: FloatArray,
     ): Boolean
 
     /**
