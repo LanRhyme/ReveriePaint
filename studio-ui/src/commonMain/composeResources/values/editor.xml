@@ -70,4 +70,11 @@
     <string name="brush_cat_eraser">Erasers</string>
     <string name="brush_studio_workbench">Brush Studio</string>
     <string name="brush_studio_custom_brush">Custom Brush</string>
+    <string name="brush_search_hint">Search brushes</string>
+    <string name="brush_search_placeholder">Search brushes or groups…</string>
+    <string name="brush_search_clear">Clear search</string>
+    <string name="brush_search_empty_title">No brushes found</string>
+    <string name="brush_search_empty_desc">Try searching with different keywords</string>
+    <string name="brush_search_empty_current_group">No matching brushes in this group</string>
+    <string name="brush_search_in_all_count">Search all brushes (%1$d found)</string>
 </resources>

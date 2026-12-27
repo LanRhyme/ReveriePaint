@@ -12,33 +12,20 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BarrelRotationPolicy
@@ -46,10 +33,9 @@ import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.StrokeFilters
 import com.reverie.paint.model.StrokeSmoothingSession
 import com.reverie.paint.model.StrokeStreamline
-import com.reverie.paint.ui.painting.PaintingIconButton
-import com.reverie.paint.ui.theme.PaintCornerShape
+import com.reverie.paint.studio.PaintingScratchpad
+import com.reverie.paint.studio.PaintingCheckerboard
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
 
 data class ScratchPoint(
     val x: Float,
@@ -638,7 +624,6 @@ internal fun BrushStudioScratchpadPanel(
     onClose: () -> Unit = {},
     onImportThumbnail: () -> Unit = {},
 ) {
-    val colors = RevoTheme.colors
     val context = LocalContext.current
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var renderBuffers by remember { mutableStateOf<ScratchpadRenderBuffers?>(null) }
@@ -795,354 +780,175 @@ internal fun BrushStudioScratchpadPanel(
         }
     }
 
-    Column(
-        modifier = modifier
-            .clip(PaintCornerShape(RevoTheme.corners.lg))
-            .background(colors.panel)
-            .padding(12.dp),
-    ) {
-        // ---- 顶部控制栏 ----
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.brush_studio_scratchpad_title),
-                    color = colors.text,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    stringResource(R.string.brush_studio_scratchpad_sub),
-                    color = colors.subText,
-                    fontSize = 10.sp,
-                )
+    val originalInk = remember(vm.brushColor) { scratchInk(vm.brushColor) }
+    PaintingScratchpad(
+        wide = !isCollapsible,
+        modifier = modifier,
+        canUndo = session.strokes.isNotEmpty(),
+        canClear = session.strokes.isNotEmpty() || isDrawing,
+        undo = {
+            if (session.strokes.isNotEmpty()) {
+                session.strokes.removeAt(session.strokes.lastIndex)
+                renderBuffers?.let { replayStrokesOnEngine(it) }
             }
-
-            // 撤销动作
-            PaintingIconButton(
-                R.drawable.ic_undo,
-                stringResource(R.string.brush_studio_scratchpad_undo),
-                onClick = {
-                    if (session.strokes.isNotEmpty()) {
-                        session.strokes.removeAt(session.strokes.lastIndex)
-                        val bufs = renderBuffers
-                        if (bufs != null) {
-                            replayStrokesOnEngine(bufs)
-                        }
-                    }
-                },
-                tint = if (session.strokes.isNotEmpty()) colors.text else colors.subText.copy(alpha = 0.35f),
-                iconSize = 15.dp,
-                size = 30.dp,
-            )
-
-            // 清空动作
-            PaintingIconButton(
-                R.drawable.ic_trash,
-                stringResource(R.string.brush_studio_scratchpad_clear),
-                onClick = { clearScratchpad(force = true) },
-                tint = if (session.strokes.isNotEmpty()) colors.text else colors.subText.copy(alpha = 0.35f),
-                iconSize = 15.dp,
-                size = 30.dp,
-            )
-
-            // 背景 3 态切换：棋盘格 / 白色 / 深色 (#24262B)
-            PaintingIconButton(
-                when (session.bgMode) {
-                    0 -> R.drawable.ic_grid
-                    1 -> R.drawable.ic_sun
-                    else -> R.drawable.ic_moon
-                },
-                stringResource(
-                    when (session.bgMode) {
-                        0 -> R.string.scratchpad_bg_solid
-                        1 -> R.string.scratchpad_bg_dark
-                        else -> R.string.scratchpad_bg_checker
-                    },
-                ),
-                onClick = { session.bgMode = (session.bgMode + 1) % 3 },
-                tint = colors.subText,
-                iconSize = 15.dp,
-                size = 30.dp,
-            )
-
-            // 设为预设图标（紧凑图标按钮）
-            PaintingIconButton(
-                R.drawable.ic_stamp,
-                stringResource(R.string.brush_studio_scratchpad_set_icon),
-                onClick = {
-                    val strokeSnapshot = session.strokes.map { it.points.toList() }
-                    val bufs = renderBuffers
-                    val directToken = renderCoalescer.newDirectRenderToken()
-                    var pixelCopy: Bitmap? = null
-                    var nextFrame: Bitmap? = null
-                    vm.runCore(render = false, after = {
-                        if (nextFrame != null && renderBuffers === bufs) {
-                            publishedBitmap = nextFrame
-                            renderTick++
-                        }
-                        // 同批次末尾已同步渲染; 按代际票据消费待渲染标记, 不吞入队后新请求
-                        renderCoalescer.onDirectRenderCompleted(directToken)
-                        captureScratchpadAsThumbnail(context, vm, pixelCopy, strokeSnapshot)
-                        pixelCopy?.recycle()
-                        Toast.makeText(context, thumbnailUpdatedToast, Toast.LENGTH_SHORT).show()
-                    }) {
-                        if (bufs != null && !bufs.engineBitmap.isRecycled) {
-                            ReverieCoreBridge.scratchpadRender(bufs.engineBitmap)
-                            nextFrame = bufs.snapshotToDisplaySlot()
-                            pixelCopy = bufs.engineBitmap.copy(Bitmap.Config.ARGB_8888, false)
-                        }
-                    }
-                },
-                tint = colors.accent,
-                iconSize = 15.dp,
-                size = 30.dp,
-            )
-
-            // 导入自定义图标（紧凑图标按钮）
-            PaintingIconButton(
-                R.drawable.ic_image,
-                stringResource(R.string.brush_studio_import_thumbnail),
-                onClick = onImportThumbnail,
-                tint = colors.text,
-                iconSize = 15.dp,
-                size = 30.dp,
-            )
-
-            if (isCollapsible) {
-                PaintingIconButton(
-                    if (isExpanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down,
-                    stringResource(if (isExpanded) R.string.scratchpad_collapse else R.string.scratchpad_expand),
-                    onClick = onToggleExpanded,
-                    tint = colors.subText,
-                    iconSize = 14.dp,
-                    size = 30.dp,
-                )
-                PaintingIconButton(
-                    R.drawable.ic_x,
-                    stringResource(R.string.common_close),
-                    onClick = onClose,
-                    tint = colors.subText,
-                    iconSize = 15.dp,
-                    size = 30.dp,
-                )
+        },
+        clear = { clearScratchpad(force = true) },
+        ink = remember(session.scratchColor) { scratchInk(session.scratchColor) },
+        baseInk = originalInk,
+        selectColor = { color ->
+            val hex = if (color == originalInk) vm.brushColor else "#%06X".format(color.toArgb() and 0xFFFFFF)
+            session.scratchColor = hex
+            vm.runCore(render = false) {
+                runCatching { ReverieCoreBridge.setBrushColor(hex) }
             }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        // ---- 画布区域 ----
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(PaintCornerShape(RevoTheme.corners.md))
-                .background(if (session.bgMode == 2) Color(0xFF24262B) else Color.White)
-                .onSizeChanged { size ->
-                    if (size.width > 0 && size.height > 0 &&
-                        (size.width != canvasSize.width || size.height != canvasSize.height)
-                    ) {
-                        canvasSize = size
-                        val newBufs = ScratchpadRenderBuffers(size.width, size.height)
-                        renderBuffers = newBufs
-                        publishedBitmap = null
-                        vm.runCore(render = false) {
-                            ReverieCoreBridge.scratchpadStart(size.width, size.height)
-                        }
-                        replayStrokesOnEngine(newBufs)
-                    }
-                },
-        ) {
-            if (session.bgMode == 0) {
-                CheckerboardBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    color1 = Color(0xFFFFFFFF),
-                    color2 = Color(0xFFE8E8EC),
-                    gridSize = 12.dp,
-                )
+        },
+        size = vm.brushSize.toFloat(),
+        opacity = vm.brushOpacity.toFloat(),
+        empty = session.strokes.isEmpty() && !isDrawing,
+        background = session.bgMode,
+        onBackground = { session.bgMode = it },
+        setThumbnail = {
+            val strokeSnapshot = session.strokes.map { it.points.toList() }
+            val bufs = renderBuffers
+            val directToken = renderCoalescer.newDirectRenderToken()
+            var pixelCopy: Bitmap? = null
+            var nextFrame: Bitmap? = null
+            vm.runCore(render = false, after = {
+                if (nextFrame != null && renderBuffers === bufs) {
+                    publishedBitmap = nextFrame
+                    renderTick++
+                }
+                // 同批次末尾已同步渲染; 按代际票据消费待渲染标记, 不吞入队后新请求
+                renderCoalescer.onDirectRenderCompleted(directToken)
+                captureScratchpadAsThumbnail(context, vm, pixelCopy, strokeSnapshot)
+                pixelCopy?.recycle()
+                Toast.makeText(context, thumbnailUpdatedToast, Toast.LENGTH_SHORT).show()
+            }) {
+                if (bufs != null && !bufs.engineBitmap.isRecycled) {
+                    ReverieCoreBridge.scratchpadRender(bufs.engineBitmap)
+                    nextFrame = bufs.snapshotToDisplaySlot()
+                    pixelCopy = bufs.engineBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                }
             }
-
-            ScratchpadCanvas(
-                vm = vm,
-                scratchBitmap = publishedBitmap,
-                renderTick = renderTick,
-                onStrokeStart = { raw ->
-                    isDrawing = true
-                    val custom = vm.inputBrushId?.let { vm.brushInputProfiles[it]?.smoothing }
-                    // Preserve the original Streamline preview when global Basic has no added smoothing.
-                    val smoothing = custom ?: vm.globalSmoothing
-                        .takeIf { it.mode != BrushSmoothing.BASIC || it.enabled }
-                        ?.resolve(null, vm.brushStreamline)
-                    val p = smoothSession.begin(raw, smoothing)
-                    currentStroke.clear()
-                    currentStroke.add(p)
-                    val color = session.scratchColor
-                    val secColor = vm.brushSecondaryColor
-                    vm.runCore(render = false) {
-                        runCatching {
-                            ReverieCoreBridge.setBrushColor(color)
-                            ReverieCoreBridge.setBrushSecondaryColor(secColor)
-                        }
-                        ReverieCoreBridge.scratchpadStrokeStart(
+        },
+        importThumbnail = onImportThumbnail,
+        expanded = isExpanded,
+        toggleExpanded = onToggleExpanded,
+        close = onClose,
+    ) { canvas ->
+        ScratchpadCanvas(
+            vm = vm,
+            scratchBitmap = publishedBitmap,
+            renderTick = renderTick,
+            onStrokeStart = { raw ->
+                isDrawing = true
+                val custom = vm.inputBrushId?.let { vm.brushInputProfiles[it]?.smoothing }
+                // Preserve the original Streamline preview when global Basic has no added smoothing.
+                val smoothing = custom ?: vm.globalSmoothing
+                    .takeIf { it.mode != BrushSmoothing.BASIC || it.enabled }
+                    ?.resolve(null, vm.brushStreamline)
+                val p = smoothSession.begin(raw, smoothing)
+                currentStroke.clear()
+                currentStroke.add(p)
+                val color = session.scratchColor
+                val secColor = vm.brushSecondaryColor
+                vm.runCore(render = false) {
+                    runCatching {
+                        ReverieCoreBridge.setBrushColor(color)
+                        ReverieCoreBridge.setBrushSecondaryColor(secColor)
+                    }
+                    ReverieCoreBridge.scratchpadStrokeStart(
+                        p.x.toDouble(), p.y.toDouble(), p.pressure.toDouble(),
+                        p.tiltX.toDouble(), p.tiltY.toDouble(), p.rotation.toDouble(),
+                    )
+                }
+                // 笔画中不直调 scratchpadRender: 入队 VSync 合帧读回 (同帧多批只渲一次)
+                renderCoalescer.requestRender()
+            },
+            onStrokeAddPoints = { pts ->
+                val s = vm.brushStreamline
+                val ptsCopy = pts.mapNotNull { smoothSession.sample(it, s, pxToDp) }
+                currentStroke.addAll(ptsCopy)
+                vm.runCore(render = false) {
+                    for (p in ptsCopy) {
+                        ReverieCoreBridge.scratchpadStrokeMove(
                             p.x.toDouble(), p.y.toDouble(), p.pressure.toDouble(),
                             p.tiltX.toDouble(), p.tiltY.toDouble(), p.rotation.toDouble(),
                         )
                     }
-                    // 笔画中不直调 scratchpadRender: 入队 VSync 合帧读回 (同帧多批只渲一次)
-                    renderCoalescer.requestRender()
-                },
-                onStrokeAddPoints = { pts ->
-                    val s = vm.brushStreamline
-                    val ptsCopy = pts.mapNotNull { smoothSession.sample(it, s, pxToDp) }
-                    currentStroke.addAll(ptsCopy)
-                    vm.runCore(render = false) {
-                        for (p in ptsCopy) {
-                            ReverieCoreBridge.scratchpadStrokeMove(
-                                p.x.toDouble(), p.y.toDouble(), p.pressure.toDouble(),
-                                p.tiltX.toDouble(), p.tiltY.toDouble(), p.rotation.toDouble(),
-                            )
-                        }
-                    }
-                    // 笔画中不直调 scratchpadRender: 入队 VSync 合帧读回 (同帧多批只渲一次)
-                    renderCoalescer.requestRender()
-                },
-                onStrokeEnd = {
-                    isDrawing = false
-                    // 收尾：把平滑点直接推到最终目标点（补 1 个点）。
-                    val tailPt = smoothSession.tailPoint()
-                    smoothSession.reset()
-                    if (tailPt != null) {
-                        currentStroke.add(tailPt)
-                    }
-                    if (currentStroke.isNotEmpty()) {
-                        session.strokes.add(ScratchStroke(session.scratchColor, currentStroke.toList()))
-                        currentStroke.clear()
-                    }
-                    val bufs = renderBuffers
-                    val directToken = renderCoalescer.newDirectRenderToken()
-                    var nextFrame: Bitmap? = null
-                    vm.runCore(render = false, after = {
-                        if (nextFrame != null && renderBuffers === bufs) {
-                            publishedBitmap = nextFrame
-                            renderTick++
-                        }
-                        // 抬笔批次末尾已同步渲染; 按代际票据消费待渲染标记,
-                        // 抬笔后立刻落笔的新 requestRender (代际已变) 不会被吞
-                        renderCoalescer.onDirectRenderCompleted(directToken)
-                    }) {
-                        if (tailPt != null) {
-                            ReverieCoreBridge.scratchpadStrokeMove(
-                                tailPt.x.toDouble(), tailPt.y.toDouble(), tailPt.pressure.toDouble(),
-                                tailPt.tiltX.toDouble(), tailPt.tiltY.toDouble(), tailPt.rotation.toDouble(),
-                            )
-                        }
-                        ReverieCoreBridge.scratchpadStrokeEnd()
-                        if (bufs != null && !bufs.engineBitmap.isRecycled) {
-                            ReverieCoreBridge.scratchpadRender(bufs.engineBitmap)
-                            nextFrame = bufs.snapshotToDisplaySlot()
-                        }
-                    }
-                },
-                onStrokeCancel = {
-                    isDrawing = false
-                    smoothSession.reset()
-                    currentStroke.clear()
-                    val bufs = renderBuffers
-                    vm.runCore(render = false) {
-                        ReverieCoreBridge.scratchpadStrokeEnd()
-                    }
-                    if (bufs != null) {
-                        replayStrokesOnEngine(bufs)
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            // 空白提示文字
-            if (session.strokes.isEmpty() && currentStroke.isEmpty()) {
-                Text(
-                    stringResource(R.string.brush_studio_scratchpad_hint),
-                    color = if (session.bgMode == 2) Color(0x88FFFFFF) else Color(0x66000000),
-                    fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-        }
-
-        // ---- 底部快速测试色板与尺寸/不透明度读数 ----
-        val quickColors = remember(vm.brushColor) {
-            listOf(vm.brushColor, "#1E1F24", "#D94E4E", "#3B7DD8", "#E6B84C", "#FFFFFF", "#4CAF7D")
-                .distinctBy { it.uppercase() }
-                .take(6)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, start = 2.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                quickColors.forEach { hex ->
-                    val swatchCol = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Black)
-                    val isSel = session.scratchColor.equals(hex, ignoreCase = true)
-                    val swatchInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .size(if (isSel) 20.dp else 18.dp)
-                            .pressScale(swatchInteraction, pressedScale = 0.90f)
-                            .clip(CircleShape)
-                            .background(swatchCol)
-                            .border(
-                                width = if (isSel) 2.dp else 0.8.dp,
-                                color = if (isSel) colors.accent else colors.text.copy(alpha = 0.18f),
-                                shape = CircleShape,
-                            )
-                            .clickable(interactionSource = swatchInteraction, indication = null) {
-                                session.scratchColor = hex
-                                vm.runCore(render = false) {
-                                    runCatching { ReverieCoreBridge.setBrushColor(hex) }
-                                }
-                            },
-                    )
                 }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = "${vm.brushSize.toInt()}px",
-                    color = colors.text,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(PaintCornerShape(RevoTheme.corners.sm))
-                        .background(colors.panelHi)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-                Text(
-                    text = "${(vm.brushOpacity * 100).toInt()}%",
-                    color = colors.subText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(PaintCornerShape(RevoTheme.corners.sm))
-                        .background(colors.panelHi)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        }
+                // 笔画中不直调 scratchpadRender: 入队 VSync 合帧读回 (同帧多批只渲一次)
+                renderCoalescer.requestRender()
+            },
+            onStrokeEnd = {
+                isDrawing = false
+                // 收尾：把平滑点直接推到最终目标点（补 1 个点）。
+                val tailPt = smoothSession.tailPoint()
+                smoothSession.reset()
+                if (tailPt != null) {
+                    currentStroke.add(tailPt)
+                }
+                if (currentStroke.isNotEmpty()) {
+                    session.strokes.add(ScratchStroke(session.scratchColor, currentStroke.toList()))
+                    currentStroke.clear()
+                }
+                val bufs = renderBuffers
+                val directToken = renderCoalescer.newDirectRenderToken()
+                var nextFrame: Bitmap? = null
+                vm.runCore(render = false, after = {
+                    if (nextFrame != null && renderBuffers === bufs) {
+                        publishedBitmap = nextFrame
+                        renderTick++
+                    }
+                    // 抬笔批次末尾已同步渲染; 按代际票据消费待渲染标记,
+                    // 抬笔后立刻落笔的新 requestRender (代际已变) 不会被吞
+                    renderCoalescer.onDirectRenderCompleted(directToken)
+                }) {
+                    if (tailPt != null) {
+                        ReverieCoreBridge.scratchpadStrokeMove(
+                            tailPt.x.toDouble(), tailPt.y.toDouble(), tailPt.pressure.toDouble(),
+                            tailPt.tiltX.toDouble(), tailPt.tiltY.toDouble(), tailPt.rotation.toDouble(),
+                        )
+                    }
+                    ReverieCoreBridge.scratchpadStrokeEnd()
+                    if (bufs != null && !bufs.engineBitmap.isRecycled) {
+                        ReverieCoreBridge.scratchpadRender(bufs.engineBitmap)
+                        nextFrame = bufs.snapshotToDisplaySlot()
+                    }
+                }
+            },
+            onStrokeCancel = {
+                isDrawing = false
+                smoothSession.reset()
+                currentStroke.clear()
+                val bufs = renderBuffers
+                vm.runCore(render = false) {
+                    ReverieCoreBridge.scratchpadStrokeEnd()
+                }
+                if (bufs != null) {
+                    replayStrokesOnEngine(bufs)
+                }
+            },
+            modifier = canvas.onSizeChanged { size ->
+                if (size.width > 0 && size.height > 0 &&
+                    (size.width != canvasSize.width || size.height != canvasSize.height)
+                ) {
+                    canvasSize = size
+                    val newBufs = ScratchpadRenderBuffers(size.width, size.height)
+                    renderBuffers = newBufs
+                    publishedBitmap = null
+                    vm.runCore(render = false) {
+                        ReverieCoreBridge.scratchpadStart(size.width, size.height)
+                    }
+                    replayStrokesOnEngine(newBufs)
+                }
+            },
+        )
     }
 }
+
+private fun scratchInk(hex: String): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Black)
 
 internal const val TIP_THUMB_MAX = 192
 
@@ -1153,19 +959,5 @@ internal fun CheckerboardBackground(
     color2: Color = RevoTheme.colors.panelHi,
     gridSize: androidx.compose.ui.unit.Dp = 12.dp,
 ) {
-    Canvas(modifier = modifier) {
-        val checkSize = gridSize.toPx()
-        val cols = (size.width / checkSize).toInt() + 1
-        val rows = (size.height / checkSize).toInt() + 1
-        for (i in 0 until cols) {
-            for (j in 0 until rows) {
-                val c = if ((i + j) % 2 == 0) color1 else color2
-                drawRect(
-                    color = c,
-                    topLeft = Offset(i * checkSize, j * checkSize),
-                    size = Size(checkSize, checkSize),
-                )
-            }
-        }
-    }
+    PaintingCheckerboard(modifier, color1, color2, gridSize)
 }

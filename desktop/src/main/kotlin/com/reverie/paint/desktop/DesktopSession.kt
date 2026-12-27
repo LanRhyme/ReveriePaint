@@ -218,6 +218,17 @@ internal class DesktopSession(
     private var libraryReady = false
     private var appliedDynamics: String? = null
 
+    // Called on the engine thread by both the document stroke and the isolated preview.
+    private fun applyDynamics(preset: StudioPreset): Boolean {
+        val options = preset.dynamics.encoded
+        if (appliedDynamics == options) return true
+        if (!Core.setPresetDynamics(options)) return false
+        appliedDynamics = options
+        return true
+    }
+
+    fun brushPreview() = DesktopScratchpad(state, engine, ::publish, ::applyDynamics) { fail(it, false) }
+
     private fun prepareLibrary() {
         if (libraryReady) return
         val krita = Core.hasKritaBrushes()
@@ -579,14 +590,7 @@ internal class DesktopSession(
             StudioTool.Line -> Core.LINE
             StudioTool.Rectangle -> Core.RECT
             StudioTool.Ellipse -> Core.ELLIPSE
-            StudioTool.Brush -> when (state.tip) {
-                BrushTip.Round, BrushTip.Krita -> Core.ROUND
-                BrushTip.Soft -> Core.SOFT
-                BrushTip.Pencil -> Core.PENCIL
-                BrushTip.Calligraphy -> Core.CALLIGRAPHY
-                BrushTip.Spray -> Core.SPRAY
-                BrushTip.Pigment -> Core.PIGMENT
-            }
+            StudioTool.Brush -> state.tip.nativeBrush()
             else -> return
         }
         val freehand = tool == StudioTool.Brush || tool == StudioTool.Eraser
@@ -706,13 +710,9 @@ internal class DesktopSession(
         fun preset(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, preset: StudioPreset, copies: FloatArray,
         ) = guarded {
-            val options = preset.dynamics.encoded
-            if (appliedDynamics != options) {
-                if (!Core.setPresetDynamics(options)) {
-                    opened(false)
-                    return@guarded
-                }
-                appliedDynamics = options
+            if (!applyDynamics(preset)) {
+                opened(false)
+                return@guarded
             }
             opened(
                 Core.beginPresetStroke(

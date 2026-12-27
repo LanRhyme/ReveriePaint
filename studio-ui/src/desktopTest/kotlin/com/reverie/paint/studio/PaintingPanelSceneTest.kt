@@ -9,6 +9,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -79,6 +80,12 @@ class PaintingPanelSceneTest {
             }
             val point = target.boundsInRoot.center
             click(point.x, point.y)
+        }
+
+        fun type(value: String) {
+            val input = control { SemanticsActions.SetText in it }
+            assertTrue(input.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
+            render()
         }
 
         override fun close() = scene.close()
@@ -236,6 +243,34 @@ class PaintingPanelSceneTest {
             panel.click(Res.string.common_back)
             assertTrue(panel.text("Ink").boundsInRoot.width > 0f)
         }
+    }
+
+    @Test fun brushSearchCanBroadenTheCategoryAndReleasesItsShortcutGuard() {
+        val state = StudioState().apply {
+            presets.names = listOf("Basic_circle.kpp", "Ink_line.kpp")
+            presets.translations = mapOf("Ink_line.kpp" to "Fine nib")
+        }
+        Panel(440, 520) { StudioPresetBrowser(state) {} }.use { panel ->
+            panel.click(Res.string.brush_cat_basic)
+            panel.click(Res.string.brush_search_hint)
+            assertTrue(state.editingText)
+            panel.type("  NIB ")
+            val all = runBlocking { getString(Res.string.brush_search_in_all_count, 1) }
+            val point = panel.text(all).boundsInRoot.center
+            panel.click(point.x, point.y)
+            assertTrue(panel.text("Ink line").boundsInRoot.width > 0f)
+            panel.type("unknown name")
+            val empty = runBlocking { getString(Res.string.brush_search_empty_title) }
+            assertTrue(panel.text(empty).boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_search_clear)
+            assertTrue(panel.text("Basic circle").boundsInRoot.width > 0f)
+            assertTrue(state.editingText)
+            panel.click(Res.string.common_cancel)
+            assertFalse(state.editingText)
+            panel.click(Res.string.brush_search_hint)
+            assertTrue(state.editingText)
+        }
+        assertFalse(state.editingText)
     }
 
     @Test fun selectingAPresetTwiceOpensTheSharedBrushParameters() {

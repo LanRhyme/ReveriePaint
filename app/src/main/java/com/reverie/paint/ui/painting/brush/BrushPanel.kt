@@ -8,6 +8,9 @@ import com.reverie.paint.studio.PaintingPresetRow
 import com.reverie.paint.studio.PaintingBrushCategory
 import com.reverie.paint.studio.PaintingBrushCategoryHeading
 import com.reverie.paint.studio.PaintingBrushLibraryHeader
+import com.reverie.paint.studio.PaintingBrushSearch
+import com.reverie.paint.studio.PaintingBrushSearchButton
+import com.reverie.paint.studio.PaintingBrushSearchEmpty
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -29,10 +32,6 @@ import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import com.reverie.paint.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -198,19 +197,12 @@ fun BrushPanel(
     var reorderPresetId by remember { mutableStateOf<String?>(null) }
     var isSearchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    val searchFocusRequester = remember { FocusRequester() }
 
     if (isSearchActive) {
         TextInputGuard(vm)
         BackHandler {
             isSearchActive = false
             searchQuery = ""
-        }
-    }
-
-    LaunchedEffect(isSearchActive) {
-        if (isSearchActive) {
-            searchFocusRequester.requestFocus()
         }
     }
 
@@ -906,92 +898,24 @@ fun BrushPanel(
                                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         } else if (isSearchActive) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(34.dp)
-                                                    .clip(Theme.cornerShape(8.dp))
-                                                    .background(Morandi.panelHi.copy(alpha = 0.6f))
-                                                    .padding(horizontal = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_search),
-                                                    contentDescription = null,
-                                                    tint = Morandi.subText,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(Modifier.width(6.dp))
-                                                Box(
-                                                    modifier = Modifier.weight(1f),
-                                                    contentAlignment = Alignment.CenterStart
-                                                ) {
-                                                    if (searchQuery.isEmpty()) {
-                                                        Text(
-                                                            text = stringResource(R.string.brush_search_placeholder),
-                                                            color = Morandi.subText.copy(alpha = 0.6f),
-                                                            fontSize = 12.sp,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    BasicTextField(
-                                                        value = searchQuery,
-                                                        onValueChange = { searchQuery = it },
-                                                        singleLine = true,
-                                                        textStyle = androidx.compose.ui.text.TextStyle(
-                                                            color = Morandi.text,
-                                                            fontSize = 12.sp
-                                                        ),
-                                                        cursorBrush = SolidColor(Morandi.accent),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .focusRequester(searchFocusRequester)
-                                                    )
-                                                }
-                                                if (searchQuery.isNotEmpty()) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(20.dp)
-                                                            .clip(CircleShape)
-                                                            .clickable { searchQuery = "" },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.ic_x),
-                                                            contentDescription = stringResource(R.string.brush_search_clear),
-                                                            tint = Morandi.subText,
-                                                            modifier = Modifier.size(12.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            Spacer(Modifier.width(6.dp))
-
-                                            Text(
-                                                text = stringResource(R.string.common_cancel),
-                                                color = Morandi.accent,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier
-                                                    .clip(Theme.cornerShape(6.dp))
-                                                    .clickable {
-                                                        isSearchActive = false
-                                                        searchQuery = ""
-                                                    }
-                                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                                            PaintingBrushSearch(
+                                                query = searchQuery,
+                                                onChange = { searchQuery = it },
+                                                onCancel = {
+                                                    isSearchActive = false
+                                                    searchQuery = ""
+                                                },
+                                                placeholder = stringResource(R.string.brush_search_placeholder),
+                                                clearLabel = stringResource(R.string.brush_search_clear),
+                                                cancelLabel = stringResource(R.string.common_cancel),
                                             )
                                         } else {
                                             PaintingBrushCategoryHeading(
                                                 brushCategoryDisplayName(selectedCategory),
                                             ) {
-                                                BrushHeaderActionButton(
-                                                    iconRes = R.drawable.ic_search,
-                                                    contentDescription = stringResource(R.string.brush_search_hint),
-                                                    highlighted = false,
-                                                    onClick = { isSearchActive = true },
-                                                )
+                                                PaintingBrushSearchButton(
+                                                    stringResource(R.string.brush_search_hint),
+                                                ) { isSearchActive = true }
                                                 var showViewModeMenu by remember { mutableStateOf(false) }
                                                 val modeIconRes = when (vm.brushPanelViewMode) {
                                                     BrushPanelViewMode.STROKE_ICON_NAME -> R.drawable.ic_brush_quick
@@ -1128,62 +1052,22 @@ fun BrushPanel(
                                                 }
                                             } else if (searchQuery.isNotBlank()) {
                                                 if (selectedCategory != BrushGroupIds.ALL && allCategoryMatches.isNotEmpty()) {
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        verticalArrangement = Arrangement.Center
+                                                    PaintingBrushSearchEmpty(
+                                                        stringResource(R.string.brush_search_empty_current_group),
+                                                        stringResource(
+                                                            R.string.brush_search_in_all_count,
+                                                            allCategoryMatches.size,
+                                                        ),
                                                     ) {
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.ic_search),
-                                                            contentDescription = null,
-                                                            tint = Morandi.subText.copy(alpha = 0.35f),
-                                                            modifier = Modifier.size(36.dp)
-                                                        )
-                                                        Spacer(Modifier.height(8.dp))
-                                                        Text(
-                                                            stringResource(R.string.brush_search_empty_current_group),
-                                                            color = Morandi.subText,
-                                                            fontSize = 13.sp,
-                                                        )
-                                                        Spacer(Modifier.height(8.dp))
-                                                        Text(
-                                                            stringResource(R.string.brush_search_in_all_count, allCategoryMatches.size),
-                                                            color = Morandi.accent,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                            modifier = Modifier
-                                                                .clip(Theme.cornerShape(6.dp))
-                                                                .background(Morandi.accent.copy(alpha = 0.12f))
-                                                                .clickable {
-                                                                    selectedCategory = BrushGroupIds.ALL
-                                                                    vm.updateBrushPanelCategory(BrushGroupIds.ALL)
-                                                                }
-                                                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                                        )
+                                                        selectedCategory = BrushGroupIds.ALL
+                                                        vm.updateBrushPanelCategory(BrushGroupIds.ALL)
                                                     }
                                                 } else {
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        verticalArrangement = Arrangement.Center
-                                                    ) {
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.ic_search),
-                                                            contentDescription = null,
-                                                            tint = Morandi.subText.copy(alpha = 0.35f),
-                                                            modifier = Modifier.size(36.dp)
-                                                        )
-                                                        Spacer(Modifier.height(8.dp))
-                                                        Text(
-                                                            stringResource(R.string.brush_search_empty_title),
-                                                            color = Morandi.subText,
-                                                            fontSize = 13.sp,
-                                                        )
-                                                        Spacer(Modifier.height(4.dp))
-                                                        Text(
-                                                            stringResource(R.string.brush_search_empty_desc),
-                                                            color = Morandi.subText.copy(alpha = 0.6f),
-                                                            fontSize = 11.sp,
-                                                        )
-                                                    }
+                                                    PaintingBrushSearchEmpty(
+                                                        stringResource(R.string.brush_search_empty_title),
+                                                        stringResource(R.string.brush_search_empty_desc),
+                                                        searchAll = null,
+                                                    )
                                                 }
                                             } else if (vm.brushPresets.isEmpty()) {
                                                 Column(

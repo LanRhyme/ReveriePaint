@@ -203,6 +203,12 @@ public:
     bool beginGradientStroke(float x, float y, int kind, int repeat,
                              const float *positions, const Pixel *colors, int count);
     bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness);
+    // A temporary brush test surface shares the preset pool, never the document or its history.
+    enum class ScratchOp { Clear, Begin, Move, End, Cancel, Undo };
+    static constexpr int ScratchSide = 1024;
+    int scratch(ScratchOp action, int width, int height, const float *points, int count,
+                int brush, Pixel ink, float size, float flow, float angle, float spacing,
+                int shape, float ratio, float hardness, const uint8_t *&pixels);
     bool moveStroke(const float *samples, int count);
     bool endStroke();
     void cancelStroke();
@@ -337,6 +343,7 @@ private:
     void project(DirtyRect rect);
     void movePreset(const float *samples, int count);
 #endif
+    std::unique_ptr<DesktopRaster> m_scratch;
     Document m_current;
     int64_t m_nextId = 1;
     int64_t m_nextRevision = 1;

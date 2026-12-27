@@ -1,0 +1,16 @@
+<resources>
+    <string name="brush_studio_import_thumbnail">アイコンをインポート</string>
+    <string name="brush_studio_scratchpad_clear">クリア</string>
+    <string name="brush_studio_scratchpad_hint">ここに自由に描画して描き味をテストできます</string>
+    <string name="brush_studio_scratchpad_set_icon">プリセットアイコンに設定</string>
+    <string name="brush_studio_scratchpad_short">描画</string>
+    <string name="brush_studio_scratchpad_sub">Krita コアエンジンによるオフラインレンダリング</string>
+    <string name="brush_studio_scratchpad_title">ライブスクラッチパッド</string>
+    <string name="brush_studio_scratchpad_toggle">スクラッチパッド</string>
+    <string name="brush_studio_scratchpad_undo">ストロークを元に戻す</string>
+    <string name="scratchpad_bg_checker">市松模様</string>
+    <string name="scratchpad_bg_dark">試し描き背景を暗色に切替</string>
+    <string name="scratchpad_bg_solid">単色</string>
+    <string name="scratchpad_collapse">試し描きエリアを折りたたむ</string>
+    <string name="scratchpad_expand">試し描きエリアを展開</string>
+</resources>

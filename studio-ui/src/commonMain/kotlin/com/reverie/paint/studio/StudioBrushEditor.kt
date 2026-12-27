@@ -28,31 +28,48 @@ internal fun StudioPreset?.editorTabs() = buildList {
     if (config.masking != null) add(StudioTab.MASKING)
 }
 
+/** Hosts can present the same editor as a page while embedded consumers retain back navigation. */
+val LocalBrushWorkbench = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun StudioBrushPanel(state: StudioState) {
     val hasLibrary = state.presets.names.isNotEmpty()
-    var editing by remember(hasLibrary) { mutableStateOf(!hasLibrary) }
-    if (!hasLibrary) {
-        StudioBrushEditor(state)
-        return
-    }
-    Column(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-        if (editing) {
-            PaintingBrushHeading(
-                title = stringResource(Res.string.brush_studio_workbench),
-                name = state.activePreset?.name ?: stringResource(Res.string.brush_studio_custom_brush),
-                back = stringResource(Res.string.preset_library),
-                onBack = { editing = false },
-            )
+    val launch = LocalBrushWorkbench.current
+    var editing by remember(hasLibrary) { mutableStateOf(false) }
+    when {
+        !hasLibrary -> Column(Modifier.fillMaxSize()) {
+            if (launch != null) {
+                RevoTextButton(launch, Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.brush_studio_workbench))
+                }
+            }
             StudioBrushEditor(state)
-        } else {
-            StudioPresetBrowser(state) { editing = true }
         }
+        editing -> StudioBrushWorkbench(state, onBack = { editing = false })
+        else -> StudioPresetBrowser(state) { if (launch != null) launch() else editing = true }
     }
 }
 
 @Composable
-private fun StudioBrushEditor(state: StudioState) {
+fun StudioBrushWorkbench(
+    state: StudioState, onBack: () -> Unit,
+    scratchpad: (@Composable (Boolean, Modifier) -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
+        PaintingBrushHeading(
+            title = stringResource(Res.string.brush_studio_workbench),
+            name = state.activePreset?.name ?: stringResource(Res.string.brush_studio_custom_brush),
+            back = stringResource(Res.string.preset_library),
+            onBack = onBack,
+        )
+        StudioBrushEditor(state, scratchpad)
+    }
+}
+
+@Composable
+private fun StudioBrushEditor(
+    state: StudioState, scratchpad: (@Composable (Boolean, Modifier) -> Unit)? = null,
+) {
     val preset = state.activePreset
     val tabs = remember(preset?.dynamics?.options?.keys, preset?.dynamics?.masking != null) { preset.editorTabs() }
     var current by remember(preset?.filename, tabs) { mutableStateOf(StudioTab.GENERAL) }
@@ -60,6 +77,7 @@ private fun StudioBrushEditor(state: StudioState) {
         key(preset?.filename) {
             PaintingBrushEditorLayout(
                 tabs, current, { current = it }, maxWidth >= 600.dp, Modifier.fillMaxSize(),
+                scratchpad = scratchpad,
             ) { tab ->
                 when (tab) {
                     StudioTab.GENERAL -> {

@@ -6,6 +6,7 @@ package com.reverie.paint.ui.painting.brush
 
 import android.content.Context
 import androidx.core.os.ConfigurationCompat
+import com.reverie.paint.model.BrushNameTranslationTable
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -32,26 +33,15 @@ object BrushPresetTranslations {
         if (tag == loadedTag) return
         synchronized(this) {
             if (tag == loadedTag) return
-            loadedNames = cache[tag] ?: load(context, tag).also { cache[tag] = it }
+            loadedNames = cache[tag] ?: BrushNameTranslationTable.load(tag) { path ->
+                context.assets.open(path)
+            }.also { cache[tag] = it }
             loadedTag = tag
         }
     }
 
     private fun currentLocale(context: Context): Locale =
         ConfigurationCompat.getLocales(context.resources.configuration)[0] ?: Locale.getDefault()
-
-    private fun load(context: Context, tag: String): Map<String, String> {
-        for (candidate in BrushNameTranslationTable.candidates(tag)) {
-            val json = runCatching {
-                context.assets.open("${BrushNameTranslationTable.ASSET_ROOT}/$candidate.json")
-                    .bufferedReader(Charsets.UTF_8)
-                    .use { it.readText() }
-            }.getOrNull() ?: continue
-            val names = BrushNameTranslationTable.parse(json)
-            if (names.isNotEmpty() || candidate == "en") return names
-        }
-        return emptyMap()
-    }
 
     /** 预设名的当前语言译名；没有译名（含用户自定义笔刷）返回 null。 */
     fun translation(context: Context?, presetName: String): String? {

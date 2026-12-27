@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.isFinite
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.*
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
+
+internal fun BrushTip.nativeBrush() = when (this) {
+    BrushTip.Round, BrushTip.Krita -> Core.ROUND
+    BrushTip.Soft -> Core.SOFT
+    BrushTip.Pencil -> Core.PENCIL
+    BrushTip.Calligraphy -> Core.CALLIGRAPHY
+    BrushTip.Spray -> Core.SPRAY
+    BrushTip.Pigment -> Core.PIGMENT
+}
+
+@Composable
+internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
+    val state = session.state
+    var ink by remember { mutableStateOf(state.color) }
+    val preview: @Composable (Boolean, Modifier) -> Unit = { wide, modifier ->
+        val pad = remember(session) { session.brushPreview() }
+        DisposableEffect(pad) { onDispose { pad.dispose() } }
+        LaunchedEffect(state.activePreset, state.tip, state.autoTip, state.diameter, state.opacity) {
+            if (!pad.drawing && pad.hasInk) pad.clear()
+        }
+        val focused = LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(focused) { if (!focused) pad.finish(cancel = true) }
+        PaintingScratchpad(
+            wide, if (wide) modifier else modifier.height(176.dp),
+            canUndo = pad.canUndo && !pad.drawing, canClear = pad.hasInk && !pad.drawing,
+            undo = pad::undo, clear = pad::clear, ink = ink, selectColor = { ink = it },
+            size = state.diameter, opacity = state.opacity, baseInk = state.color, empty = !pad.hasInk,
+        ) { surface ->
+            Canvas(surface.clipToBounds().pointerInput(pad) {
+                try {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) {
+                            return@awaitEachGesture
+                        }
+                        if (!pad.begin(down, size, ink, density)) return@awaitEachGesture
+                        down.consume()
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val point = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (point.isConsumed || !point.position.isFinite || !pad.drawing) break
+                                if (!point.pressed) {
+                                    pad.finish(cancel = false)
+                                    point.consume()
+                                    break
+                                }
+                                pad.move(point, size)
+                                point.consume()
+                            }
+                        } finally {
+                            pad.finish(cancel = true)
+                        }
+                    }
+                } finally {
+                    pad.finish(cancel = true)
+                }
+            }) {
+                pad.image?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
+            }
+        }
+    }
+    // Imported sample masks use a different engine entry point. Never substitute a generic tip for them.
+    StudioBrushWorkbench(state, back, if (state.stamps.current == null) preview else null)
+}
+
+/** One worker at a time. Input accumulates into reusable batches while the engine is rendering.
+ * No drawing samples, bitmaps, or undo entries are sent to the project's document. */
+internal class DesktopScratchpad(
+    private val state: StudioState,
+    private val engine: ScheduledExecutorService,
+    private val publish: (() -> Unit) -> Unit,
+    private val preparePreset: (StudioPreset) -> Boolean,
+    private val report: (Throwable) -> Unit,
+) {
+    private class Batch {
+        val points = FloatArray(Core.MAX_BATCH * 3)
+        var count = 0
+        var op = Core.SCRATCH_CLEAR
+        var preset: StudioPreset? = null
+        var tip = KritaTip()
+        var brush = Core.ROUND
+        var ink = 0
+        var diameter = 1f
+
+        fun add(x: Float, y: Float, pressure: Float) {
+            val at = count++ * 3
+            points[at] = x
+            points[at + 1] = y
+            points[at + 2] = pressure
+        }
+    }
+
+    private val samples = StrokeSamples()
+    private val pool = ArrayDeque<Batch>()
+    private val pending = ArrayDeque<Batch>()
+    private var busy = false
+    @Volatile private var closed = false
+    private var width = 0
+    private var height = 0
+    private var transfer = ByteArray(0)
+    var drawing by mutableStateOf(false)
+        private set
+    var image by mutableStateOf<ImageBitmap?>(null)
+        private set
+    var canUndo by mutableStateOf(false)
+        private set
+    val hasInk get() = image != null
+
+    private fun batch(op: Int): Batch {
+        val b = pool.removeFirstOrNull() ?: Batch()
+        b.op = op
+        b.count = 0
+        b.preset = null
+        pending.addLast(b)
+        return b
+    }
+
+    private fun PointerInputChange.pressureValue() =
+        if (type == PointerType.Mouse || !pressure.isFinite()) 1f else pressure.coerceIn(.01f, 1f)
+
+    fun begin(point: PointerInputChange, size: IntSize, ink: Color, density: Float): Boolean {
+        if (closed || state.busy || drawing || pending.size >= 8 || size.width <= 0 || size.height <= 0) return false
+        val pos = point.position
+        if (!pos.isFinite || pos.x < 0f || pos.y < 0f || pos.x >= size.width || pos.y >= size.height) return false
+        if (width == 0) {
+            val scale = minOf(1f, 1024f / maxOf(size.width, size.height))
+            width = (size.width * scale).roundToInt().coerceIn(1, 1024)
+            height = (size.height * scale).roundToInt().coerceIn(1, 1024)
+        }
+        val zoom = size.width.toFloat() / width
+        samples.begin(
+            pos.x / zoom, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
+            state.smoothing, state.pressureSmoothing, zoom, density,
+            if (state.speedPressure) state.speedPressureInfluence else 0f,
+        )
+        val start = batch(Core.SCRATCH_BEGIN)
+        start.preset = state.activePreset
+        start.tip = state.autoTip
+        start.ink = ink.copy(alpha = state.opacity).toArgb()
+        start.diameter = (state.diameter / zoom).coerceIn(1f, 512f)
+        start.brush = when {
+            start.preset != null -> Core.SCRATCH_PRESET
+            state.tip == BrushTip.Krita && state.kritaAvailable -> Core.SCRATCH_AUTO
+            else -> state.tip.nativeBrush()
+        }
+        start.add(samples.x, samples.y, samples.p)
+        drawing = true
+        flush()
+        return true
+    }
+
+    fun move(point: PointerInputChange, size: IntSize) {
+        if (!drawing || size.width <= 0 || size.height <= 0) return
+        val pos = point.position
+        val accepted = samples.sample(
+            pos.x * width / size.width, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
+        )
+        if (accepted) append(samples.x, samples.y, samples.p)
+        flush()
+    }
+
+    private fun append(x: Float, y: Float, p: Float) {
+        var tail = pending.lastOrNull()
+        if (tail == null || tail.op != Core.SCRATCH_MOVE || tail.count == Core.MAX_BATCH) {
+            if (pending.size >= 12 && tail?.op == Core.SCRATCH_MOVE) tail.count--
+            else tail = batch(Core.SCRATCH_MOVE)
+        }
+        tail.add(x, y, p)
+    }
+
+    fun finish(cancel: Boolean) {
+        if (!drawing) return
+        drawing = false
+        if (!cancel) samples.finish(::append)
+        val last = pending.lastOrNull()
+        if (!cancel && last?.op == Core.SCRATCH_MOVE) last.op = Core.SCRATCH_END
+        else batch(if (cancel) Core.SCRATCH_CANCEL else Core.SCRATCH_END)
+        flush()
+    }
+
+    fun undo() {
+        if (busy || drawing || !canUndo) return
+        batch(Core.SCRATCH_UNDO)
+        flush()
+    }
+
+    fun clear() {
+        if (drawing) return
+        pending.clear()
+        batch(Core.SCRATCH_CLEAR)
+        flush()
+    }
+
+    private fun flush() {
+        if (closed || busy || pending.isEmpty()) return
+        val b = pending.removeFirst()
+        busy = true
+        try {
+            engine.schedule({
+                if (closed) return@schedule
+                val result = try {
+                    render(b)
+                } catch (failure: Exception) {
+                    report(failure)
+                    null
+                } catch (failure: LinkageError) {
+                    report(failure)
+                    null
+                }
+                publish {
+                    busy = false
+                    if (!closed) {
+                        pool.addLast(b)
+                        if (result == null) {
+                            pending.clear()
+                            drawing = false
+                            canUndo = false
+                            image = null
+                            if (b.op != Core.SCRATCH_CLEAR) clear()
+                        } else {
+                            image = result.first
+                            canUndo = result.second
+                            flush()
+                        }
+                    }
+                }
+            }, if (b.op == Core.SCRATCH_MOVE) 8L else 0L, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            busy = false
+            drawing = false
+        }
+    }
+
+    private fun render(b: Batch): Pair<ImageBitmap?, Boolean> {
+        val preset = b.preset
+        if (preset != null) check(preparePreset(preset))
+        if (transfer.isEmpty() && b.op != Core.SCRATCH_CLEAR) transfer = ByteArray(width * height * 4)
+        val flags = Core.processScratchpad(
+            b.op, width, height, b.points, b.count, b.brush, b.ink, b.diameter,
+            preset?.flow ?: 1f, preset?.angle ?: b.tip.angle, preset?.spacing ?: b.tip.spacing,
+            b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer,
+        )
+        check(flags >= 0) { "Brush preview failed" }
+        if (flags == 0) return null to false
+        val bitmap = Bitmap()
+        try {
+            val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
+            check(bitmap.installPixels(info, transfer, width * 4))
+            return bitmap.setImmutable().asComposeImageBitmap() to (flags and 1 != 0)
+        } catch (failure: Throwable) {
+            bitmap.close()
+            throw failure
+        }
+    }
+
+    fun dispose() {
+        if (closed) return
+        closed = true
+        drawing = false
+        pending.clear()
+        if (width == 0 || engine.isShutdown) return
+        try {
+            engine.execute {
+                try {
+                    render(Batch())
+                } catch (failure: Exception) {
+                    report(failure)
+                } catch (failure: LinkageError) {
+                    report(failure)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Core.closeDocument also releases the scratchpad on shutdown.
+        }
+    }
+}

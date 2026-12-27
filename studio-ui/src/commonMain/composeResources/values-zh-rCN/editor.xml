@@ -70,4 +70,11 @@
     <string name="brush_cat_eraser">橡皮擦</string>
     <string name="brush_studio_workbench">笔刷工作台</string>
     <string name="brush_studio_custom_brush">自定义笔刷</string>
+    <string name="brush_search_hint">搜索笔刷</string>
+    <string name="brush_search_placeholder">搜索笔刷名称或分组…</string>
+    <string name="brush_search_clear">清空搜索</string>
+    <string name="brush_search_empty_title">未找到相关笔刷</string>
+    <string name="brush_search_empty_desc">尝试使用其他关键词搜索</string>
+    <string name="brush_search_empty_current_group">当前分组未找到相关笔刷</string>
+    <string name="brush_search_in_all_count">在全部笔刷中搜索（共 %1$d 项）</string>
 </resources>

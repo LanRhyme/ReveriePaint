@@ -1,0 +1,16 @@
+<resources>
+    <string name="brush_studio_import_thumbnail">Import Icon</string>
+    <string name="brush_studio_scratchpad_clear">Clear</string>
+    <string name="brush_studio_scratchpad_hint">Draw here to test brush feel</string>
+    <string name="brush_studio_scratchpad_set_icon">Set as Preset Icon</string>
+    <string name="brush_studio_scratchpad_short">Draw</string>
+    <string name="brush_studio_scratchpad_sub">Native Krita Engine Offline Preview</string>
+    <string name="brush_studio_scratchpad_title">Live Scratchpad</string>
+    <string name="brush_studio_scratchpad_toggle">Scratchpad</string>
+    <string name="brush_studio_scratchpad_undo">Undo Stroke</string>
+    <string name="scratchpad_bg_checker">Checkerboard</string>
+    <string name="scratchpad_bg_dark">Switch to dark background</string>
+    <string name="scratchpad_bg_solid">Solid</string>
+    <string name="scratchpad_collapse">Collapse Scratchpad</string>
+    <string name="scratchpad_expand">Expand Scratchpad</string>
+</resources>

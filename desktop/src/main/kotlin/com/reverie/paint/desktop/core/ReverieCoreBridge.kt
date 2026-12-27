@@ -335,6 +335,22 @@ object ReverieCoreBridge {
     /** Premultiplied BGRA, tightly packed. Pass the actual size of partial edge tiles. */
     external fun renderTile(bgra: ByteArray, left: Int, top: Int, width: Int, height: Int): Boolean
 
+    // ScratchOp in DesktopRaster.h. Result: undoable (1), drawing (2), retained ink (4), blank (0), error (-1).
+    const val SCRATCH_CLEAR = 0
+    const val SCRATCH_BEGIN = 1
+    const val SCRATCH_MOVE = 2
+    const val SCRATCH_END = 3
+    const val SCRATCH_CANCEL = 4
+    const val SCRATCH_UNDO = 5
+    const val SCRATCH_PRESET = -1
+    const val SCRATCH_AUTO = -2
+
+    external fun processScratchpad(
+        action: Int, width: Int, height: Int, input: FloatArray, count: Int,
+        brush: Int, ink: Int, size: Float, flow: Float, angle: Float, spacing: Float,
+        shape: Int, ratio: Float, hardness: Float, output: ByteArray,
+    ): Int
+
     /**
      * Independent mixing palette. Up to 256 (command, x, y, radius, RGB24, pigment) tuples.
      * Writes a 384 × 256 premultiplied RGBA preview. High word contains undo/redo flags,

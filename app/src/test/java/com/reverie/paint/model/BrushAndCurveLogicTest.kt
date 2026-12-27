@@ -226,25 +226,25 @@ class BrushAndCurveLogicTest {
               "Blender_Blur":"混合 模糊"
             }}
         """.trimIndent()
-        val table = com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.parse(json)
+        val table = BrushNameTranslationTable.parse(json)
         assertEquals(3, table.size)
         assertEquals(
             "b) 基本-2 不透明度",
-            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.lookup(table, "b)_Basic-2_Opacity"),
+            BrushNameTranslationTable.lookup(table, "b)_Basic-2_Opacity"),
         )
         assertEquals(
             "喷枪 线性",
-            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.lookup(table, "Airbrush linear"),
+            BrushNameTranslationTable.lookup(table, "Airbrush linear"),
         )
         assertNull(
-            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.lookup(table, "Custom_Brush_NonExistent"),
+            BrushNameTranslationTable.lookup(table, "Custom_Brush_NonExistent"),
         )
         // 语言文件名映射：zh-TW 回退 zh-rCN，未知语言回退 en
-        val candidatesTw = com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.candidates("zh-rTW")
+        val candidatesTw = BrushNameTranslationTable.candidates("zh-rTW")
         assertTrue("zh-rTW".equals(candidatesTw.first(), ignoreCase = true))
         assertTrue(candidatesTw.any { it == "zh-rCN" })
         assertTrue(
-            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.candidates("fr").contains("en"),
+            BrushNameTranslationTable.candidates("fr").contains("en"),
         )
     }
 

@@ -59,11 +59,6 @@ fun matchesBrushQuery(
     query: String,
     groupDisplayName: String = presetGroup,
     translatedName: String? = null,
-): Boolean {
-    val q = query.trim()
-    if (q.isEmpty()) return true
-    return presetName.contains(q, ignoreCase = true) ||
-        (translatedName != null && translatedName.contains(q, ignoreCase = true)) ||
-        presetGroup.contains(q, ignoreCase = true) ||
-        groupDisplayName.contains(q, ignoreCase = true)
-}
+): Boolean = com.reverie.paint.studio.matchesBrushQuery(
+    presetName, presetGroup, query, groupDisplayName, translatedName,
+)

@@ -1,0 +1,16 @@
+<resources>
+    <string name="brush_studio_import_thumbnail">导入图标</string>
+    <string name="brush_studio_scratchpad_clear">清空</string>
+    <string name="brush_studio_scratchpad_hint">在此随意画线测试手感</string>
+    <string name="brush_studio_scratchpad_set_icon">设为预设图标</string>
+    <string name="brush_studio_scratchpad_short">试画</string>
+    <string name="brush_studio_scratchpad_sub">Krita 核心引擎离线渲染</string>
+    <string name="brush_studio_scratchpad_title">实时试画板</string>
+    <string name="brush_studio_scratchpad_toggle">试画板</string>
+    <string name="brush_studio_scratchpad_undo">撤销笔画</string>
+    <string name="scratchpad_bg_checker">棋盘格</string>
+    <string name="scratchpad_bg_dark">切换深色试画底色</string>
+    <string name="scratchpad_bg_solid">纯色底</string>
+    <string name="scratchpad_collapse">收起试画台</string>
+    <string name="scratchpad_expand">展开试画台</string>
+</resources>

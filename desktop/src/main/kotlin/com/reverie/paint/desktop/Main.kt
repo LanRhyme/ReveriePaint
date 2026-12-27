@@ -57,6 +57,7 @@ fun main(args: Array<String>) {
                 stringResource(Res.string.layer_import), stringResource(Res.string.flipbook_export),
             )
         }
+        DesktopBrushTranslations(state)
         val session = remember {
             DesktopSession(state, layer, background, copy, tipMask = preferences.stampStore::mask) { file ->
                 preferences.rememberProject(file)
@@ -97,10 +98,13 @@ fun main(args: Array<String>) {
                     controller.modal == Modal.New -> CreateProjectPage(controller)
                     controller.settingsOverCanvas -> DesktopSettings(controller) { controller.settingsOverCanvas = false }
                     !controller.painting -> DesktopHome(controller)
-                    else -> StudioWorkspace(
-                        state, controller.title, logo, session, session.drawTiles, controller::execute,
-                        session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
-                    )
+                    controller.brushStudio -> DesktopBrushWorkbench(session) { controller.brushStudio = false }
+                    else -> CompositionLocalProvider(LocalBrushWorkbench provides controller::openBrushStudio) {
+                        StudioWorkspace(
+                            state, controller.title, logo, session, session.drawTiles, controller::execute,
+                            session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
+                        )
+                    }
                 }
                 DesktopDialogs(controller)
             }

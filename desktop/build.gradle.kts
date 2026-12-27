@@ -109,6 +109,7 @@ val stageKritaRuntime = kritaBuild?.let { build ->
 }
 
 tasks.processResources {
+    from(kritaAssets) { include("i18n/brush_names/*.json") }
     if (stageKritaRuntime != null) {
         from(stageKritaRuntime) { into("krita") }
         from(kritaResources) { into("krita") }

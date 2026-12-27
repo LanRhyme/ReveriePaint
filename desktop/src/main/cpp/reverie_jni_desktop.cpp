@@ -577,6 +577,30 @@ JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *, jobject, jfloat x, jfloat y, j
     return edit([&] { return g_core.beginLiquify(x, y, pressure, size, mode, strength, hardness); });
 }
 
+JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint width, jint height,
+                                        jfloatArray input, jint count, jint brush, jint ink, jfloat size, jfloat flow,
+                                        jfloat angle, jfloat spacing, jint shape, jfloat ratio, jfloat hardness,
+                                        jbyteArray output)
+{
+    if (width < 1 || height < 1 || width > DesktopRaster::ScratchSide || height > DesktopRaster::ScratchSide ||
+        count < 0 || count > MaxBatch || (count && !validBuffer(env, input, 3 * count))) return -1;
+    const int bytes = width * height * 4;
+    const auto op = static_cast<DesktopRaster::ScratchOp>(action);
+    if (op != DesktopRaster::ScratchOp::Clear && !validBuffer(env, output, bytes)) return -1;
+    jfloat points[MaxBatch * 3];
+    if (count) env->GetFloatArrayRegion(input, 0, count * 3, points);
+    if (env->ExceptionCheck()) return -1;
+    try {
+        const uint8_t *frame = nullptr;
+        const int flags = g_core.scratch(op, width, height, points, count, brush, Pixel(ink), size, flow, angle,
+                                         spacing, shape, ratio, hardness, frame);
+        if (frame) env->SetByteArrayRegion(output, 0, bytes, reinterpret_cast<const jbyte *>(frame));
+        return env->ExceptionCheck() ? -1 : flags;
+    } catch (...) {
+        return -1;
+    }
+}
+
 JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, jint count)
 {
     if (count <= 0 || count > MaxBatch || !validBuffer(env, input, count * 3)) return JNI_FALSE;

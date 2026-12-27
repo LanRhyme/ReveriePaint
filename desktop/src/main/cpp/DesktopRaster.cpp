@@ -167,6 +167,7 @@ void DesktopRaster::close()
 
 void DesktopRaster::clearDocument()
 {
+    m_scratch.reset();
 #ifdef REVERIE_KRITA
     m_preset.reset();
     m_preview.reset();

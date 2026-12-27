@@ -347,6 +347,84 @@ bool DesktopRaster::moveStroke(const float *samples, int count)
     return true;
 }
 
+// Only the session's engine thread enters this method. No operation changes the active
+// surface, so autosaving and reading the original document remain safe between input batches.
+int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
+                           int brush, Pixel ink, float size, float flow, float angle, float spacing,
+                           int shape, float ratio, float hardness, const uint8_t *&pixels)
+{
+    pixels = nullptr;
+    if (action == ScratchOp::Clear) {
+        m_scratch.reset();
+        return 0;
+    }
+    if (width <= 0 || height <= 0 || width > ScratchSide || height > ScratchSide ||
+        count < 0 || count > MaxBatch || (count && !points) || painting()) return -1;
+    if (action == ScratchOp::Begin) {
+        if (count < 1) return -1;
+        if (!m_scratch) {
+            auto pad = std::make_unique<DesktopRaster>();
+            if (!pad->create(width, height, 0, {}, {})) return -1;
+            m_scratch = std::move(pad);
+        }
+    }
+    if (!m_scratch || m_scratch->m_current.width != width || m_scratch->m_current.height != height) return -1;
+    auto &pad = *m_scratch;
+    const auto execute = [&]() -> bool {
+        switch (action) {
+        case ScratchOp::Begin: {
+            if (pad.painting()) return false;
+            const float x = points[0], y = points[1], pressure = points[2];
+            bool accepted = false;
+            if (brush == -1) {
+#ifdef REVERIE_KRITA
+                pad.m_library = m_library;
+                accepted = pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing, false, nullptr, 0);
+#endif
+            } else if (brush == -2) {
+                accepted = pad.beginKritaStroke(x, y, pressure, ink, size, shape, ratio, hardness,
+                                                spacing, angle, false, nullptr, 0);
+            } else if (brush == Round || brush == Pencil || brush == Soft || brush == Calligraphy ||
+                       brush == Spray || brush == Pigment) {
+                accepted = pad.beginStroke(x, y, pressure, ink, size, brush);
+            }
+            return accepted && (count == 1 || pad.moveStroke(points + 3, count - 1));
+        }
+        case ScratchOp::Move:
+            return pad.painting() && count > 0 && pad.moveStroke(points, count);
+        case ScratchOp::End:
+            if (!pad.painting() || (count && !pad.moveStroke(points, count)) || !pad.endStroke()) return false;
+            while (pad.m_undo.size() > 16) {
+                pad.m_undoBytes -= pad.m_undo.front().bytes;
+                pad.m_undo.pop_front();
+            }
+            return true;
+        case ScratchOp::Undo:
+            return pad.undo();
+        case ScratchOp::Cancel:
+            pad.cancelStroke();
+            return true;
+        default:
+            return false;
+        }
+    };
+    try {
+        if (!execute()) {
+            pad.cancelStroke();
+            return -1;
+        }
+        pixels = pad.renderFrame();
+        if (pad.painting()) return 2;
+        if (pad.canUndo()) return 1;
+        // Once the history limit is reached, the oldest undoable frame may still contain ink.
+        return std::any_of(pad.m_composite.begin(), pad.m_composite.end(),
+                           [](Pixel pixel) { return pixel >> 24; }) ? 4 : 0;
+    } catch (...) {
+        m_scratch.reset();
+        throw;
+    }
+}
+
 bool DesktopRaster::endStroke()
 {
     if (!painting()) return false;

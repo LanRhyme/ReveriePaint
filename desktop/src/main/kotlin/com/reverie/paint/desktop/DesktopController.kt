@@ -76,6 +76,7 @@ internal class DesktopController(
     val setupRequired get() = !prefs.workspaceSetupCompleted && !painting && !settingsOverCanvas
     val startTab get() = if (state.homeEntry == 0) 0 else 1
     var tab by mutableIntStateOf(startTab)
+    var brushStudio by mutableStateOf(false)
     var settingsOverCanvas by mutableStateOf(false)
     var galleryBack: (() -> Unit)? = null
     var settingsBack: (() -> Unit)? = null
@@ -105,12 +106,23 @@ internal class DesktopController(
         prefs.workspaceSetupCompleted = true
     }
 
+    fun openBrushStudio() {
+        if (!painting || state.busy || blocked || session.drawing || settingsOverCanvas) return
+        state.handHeld = false
+        brushStudio = true
+    }
+
     fun key(event: KeyEvent): Boolean {
         if (modal == Modal.New && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
             modal = null
             return true
         }
         if (blocked || setupRequired) return false
+        if (brushStudio) {
+            if (event.key != Key.Escape || event.type != KeyEventType.KeyDown || state.editingText) return false
+            brushStudio = false
+            return true
+        }
         if (!painting || settingsOverCanvas) {
             if (event.type != KeyEventType.KeyDown) return false
             if (event.key == Key.Escape) {
@@ -233,7 +245,7 @@ internal class DesktopController(
     }
 
     fun open(file: File) {
-        if (blocked || state.busy || settingsOverCanvas) return
+        if (blocked || state.busy || settingsOverCanvas || brushStudio) return
         guard { session.open(file.absoluteFile) }
     }
 
