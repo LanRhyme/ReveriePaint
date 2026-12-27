@@ -11,12 +11,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,9 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,6 +54,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import com.reverie.paint.R
+import com.reverie.paint.studio.ExportFormatGrid
+import com.reverie.paint.studio.ExportFileButton
+import com.reverie.paint.studio.ExportSecondaryButton
+import com.reverie.paint.studio.PaintingExportCard
+import com.reverie.paint.studio.PaintingExportFormat
+import com.reverie.paint.studio.PaintingExportPage
+import com.reverie.paint.studio.PaintingTemplateCard
 import com.reverie.paint.core.AnimationExportOptions
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.TemplateManager
@@ -90,13 +89,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import top.reverienook.revo.ui.pressScale
-import top.reverienook.revo.ui.verticalFeatherEdge
 
 /**
  * 携带指定 MIME 类型的文档创建合约。
@@ -116,12 +112,12 @@ private class CreateDocumentWithMime : ActivityResultContract<Pair<String, Strin
 }
 
 data class ExportFormatItem(
-    val format: String,
+    override val format: String,
     val nameRes: Int,
     val descriptionRes: Int,
     val tagRes: Int,
-    val isLayered: Boolean,
-)
+    override val isLayered: Boolean,
+) : PaintingExportFormat
 
 @Composable
 internal fun ExportTabPage(
@@ -131,7 +127,6 @@ internal fun ExportTabPage(
 ) {
     val colors = RevoTheme.colors
     val hasAnimation = vm.anim.enabled && !vm.isInfiniteCanvas
-    val motion = RevoTheme.motion
 
     // 分类状态：若从时间轴快捷跳转，优先开启「动画导出」
     var isAnimationMode by remember {
@@ -145,64 +140,37 @@ internal fun ExportTabPage(
     val saveRestricted = vm.isCollabFullSaveRestricted()
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
 
-    val scrollState = rememberScrollState()
-    // 面板只约束最大高度，短内容随页收起，溢出时由内部滚动。
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalFeatherEdge(scrollState)
-                .verticalScroll(scrollState)
-                .padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (saveRestricted) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RevoTheme.corners.paintShape(10.dp))
-                        .background(colors.accent.copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lock),
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = restrictedMsg,
-                        color = colors.text,
-                        fontSize = 11.5.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            if (hasAnimation) {
-                ExportCategoryBar(isAnimationMode) { isAnimationMode = it }
-            }
-
-            AnimatedContent(
-                targetState = isAnimationMode,
-                transitionSpec = {
-                    if (motion == RevoMotion.Off) {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    } else {
-                        fadeIn(motion.exitTween(180)) togetherWith fadeOut(motion.exitTween(120))
-                    }
-                },
-                label = "ExportCategoryTransition",
-            ) { animMode ->
-                if (animMode) {
-                    AnimationExportSection(vm = vm, onClose = onClose)
-                } else {
-                    StaticExportSection(vm = vm, onClose = onClose, onPickExportArea = onPickExportArea)
-                }
+    PaintingExportPage(isAnimationMode, hasAnimation, { isAnimationMode = it }, notice = {
+        if (saveRestricted) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RevoTheme.corners.paintShape(10.dp))
+                    .background(colors.accent.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = restrictedMsg,
+                    color = colors.text,
+                    fontSize = 11.5.sp,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
-        RevoTopRightScrollIndicator(scrollState = scrollState)
+    }) { animMode ->
+        if (animMode) {
+            AnimationExportSection(vm = vm, onClose = onClose)
+        } else {
+            StaticExportSection(vm = vm, onClose = onClose, onPickExportArea = onPickExportArea)
+        }
     }
 }
 
@@ -335,60 +303,10 @@ private fun StaticExportSection(
         ExportFormatGrid(exportFormats, selectedFormat) { selectedFormat = it }
 
         val detail = exportFormats.firstOrNull { it.format == selectedFormat } ?: exportFormats.first()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RevoTheme.corners.paintShape(14.dp))
-                .background(settingsPanelContainerColor())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        PaintingExportCard(
+            stringResource(detail.tagRes), stringResource(detail.nameRes),
+            stringResource(detail.descriptionRes), detail.isLayered,
         ) {
-            // Row 1: Format Details
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RevoTheme.corners.paintShape(6.dp))
-                        .background(colors.accent.copy(alpha = 0.14f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        stringResource(detail.tagRes),
-                        color = colors.accent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(detail.nameRes),
-                        color = colors.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        text = stringResource(detail.descriptionRes),
-                        color = colors.subText,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                    )
-                }
-                if (detail.isLayered) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_layerstack),
-                        contentDescription = stringResource(R.string.export_has_layers),
-                        tint = colors.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(2.dp))
-
             if (infinitePng && settings != null) {
                 InfiniteExportControls(vm, settings, onPickExportArea)
             }
@@ -474,7 +392,7 @@ private fun StaticExportSection(
         ) {
             if (supportsGallery) {
                 ExportSecondaryButton(
-                    icon = R.drawable.ic_save_as,
+                    icon = painterResource(R.drawable.ic_save_as),
                     label = stringResource(R.string.export_save_to_gallery),
                     modifier = Modifier.weight(1f),
                     enabled = !isExporting && areaError == null,
@@ -508,7 +426,7 @@ private fun StaticExportSection(
             }
 
             ExportSecondaryButton(
-                icon = R.drawable.ic_share,
+                icon = painterResource(R.drawable.ic_share),
                 label = stringResource(R.string.export_share_artwork),
                 modifier = Modifier.weight(1f),
                 enabled = !isExporting && areaError == null,
@@ -575,57 +493,12 @@ private fun StaticExportSection(
 
         // 存为模板卡片 (Issue #101)
         var showSaveTemplateDialog by remember { mutableStateOf(false) }
-        val templateInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressScale(templateInteraction, pressedScale = 0.98f)
-                .clip(RevoTheme.corners.paintShape(12.dp))
-                .background(settingsPanelContainerColor(darkAlpha = if (saveRestricted) 0.35f else 0.6f))
-                .clickable(interactionSource = templateInteraction, indication = null) {
-                    if (saveRestricted) {
-                        vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                    } else {
-                        showSaveTemplateDialog = true
-                    }
-                }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RevoTheme.corners.paintShape(8.dp))
-                    .background(colors.accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_layers),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(18.dp),
-                )
+        PaintingTemplateCard(saveRestricted) {
+            if (saveRestricted) {
+                vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+            } else {
+                showSaveTemplateDialog = true
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.template_save_as_template),
-                    color = colors.text,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(R.string.template_save_as_template_desc),
-                    color = colors.subText,
-                    fontSize = 11.sp,
-                )
-            }
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                tint = colors.subText,
-                modifier = Modifier.size(16.dp),
-            )
         }
 
         if (showSaveTemplateDialog) {
@@ -1319,7 +1192,7 @@ private fun AnimationExportSection(
         ) {
             if (supportsGallery) {
                 ExportSecondaryButton(
-                    icon = R.drawable.ic_save_as,
+                    icon = painterResource(R.drawable.ic_save_as),
                     label = stringResource(R.string.export_save_to_gallery),
                     modifier = Modifier.weight(1f),
                     enabled = !isExporting && !isFrameExporting,
@@ -1359,7 +1232,7 @@ private fun AnimationExportSection(
             }
 
             ExportSecondaryButton(
-                icon = R.drawable.ic_share,
+                icon = painterResource(R.drawable.ic_share),
                 label = stringResource(R.string.export_share_artwork),
                 modifier = Modifier.weight(1f),
                 enabled = !isExporting && !isFrameExporting,
@@ -1421,7 +1294,7 @@ private fun AnimationExportSection(
         }
         // 单帧导出: 当前帧全分辨率 PNG 存入系统相册
         ExportSecondaryButton(
-            icon = R.drawable.ic_save_as,
+            icon = painterResource(R.drawable.ic_save_as),
             label = stringResource(
                 if (isFrameExporting) R.string.export_exporting else R.string.export_anim_frame_png,
             ),

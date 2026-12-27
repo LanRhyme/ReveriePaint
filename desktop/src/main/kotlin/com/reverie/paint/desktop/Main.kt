@@ -105,7 +105,9 @@ fun main(args: Array<String>) {
             StudioTheme(state, painting = paintingSurface) {
                 when {
                     controller.modal == Modal.New -> CreateProjectPage(controller)
-                    controller.settingsOverCanvas -> DesktopSettings(controller) { controller.settingsOverCanvas = false }
+                    controller.settingsOverCanvas -> DesktopSettings(
+                        controller, initialPage = controller.settingsStart,
+                    ) { controller.settingsOverCanvas = false }
                     !controller.painting -> DesktopHome(controller)
                     controller.brushStudio -> DesktopBrushWorkbench(session) { controller.brushStudio = false }
                     else -> {
@@ -118,6 +120,7 @@ fun main(args: Array<String>) {
                         CompositionLocalProvider(
                             LocalBrushWorkbench provides controller::openBrushStudio,
                             LocalPaletteHost provides palettes,
+                            LocalStudioGear provides remember(controller) { controller.gearHost() },
                             LocalLayerFilter provides controller::openLayerFilter,
                             LocalLayerRowAction provides session::runLayerRowAction,
                         ) {

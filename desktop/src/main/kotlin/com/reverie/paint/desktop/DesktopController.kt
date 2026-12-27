@@ -23,6 +23,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.*
+import com.reverie.paint.studio.home.SettingsSubPage
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import java.awt.EventQueue
@@ -86,6 +87,7 @@ internal class DesktopController(
         private set
     var brushStudio by mutableStateOf(false)
     var settingsOverCanvas by mutableStateOf(false)
+    var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
     var galleryBack: (() -> Unit)? = null
     var settingsBack: (() -> Unit)? = null
     var owner: Window? = null
@@ -217,6 +219,7 @@ internal class DesktopController(
             Command.Settings -> if (painting) {
                 state.cancelShortcutInput()
                 state.history.dismiss()
+                settingsStart = SettingsSubPage.MAIN
                 settingsOverCanvas = true
             } else tab = 2
             Command.Close -> guard(proceed = ::close)
@@ -308,21 +311,26 @@ internal class DesktopController(
         }
     }
 
-    fun save(forceNew: Boolean = false, export: Boolean = false, done: () -> Unit = {}) {
+    fun exportFromGear(extension: String) {
+        if (state.available(Command.Export) && !blocked && !session.drawing) save(export = true, format = extension)
+    }
+
+    fun save(forceNew: Boolean = false, export: Boolean = false, format: String? = null, done: () -> Unit = {}) {
         val current = session.target
         val needsOra = state.document.structured && current?.extension.equals("revp", true)
         if (current != null && !needsOra && !forceNew && !export) {
             session.save(current, done = done)
             return
         }
-        choose(if (export) Command.Export else Command.SaveAs) { file ->
+        val command = if (export) Command.Export else Command.SaveAs
+        chooseFile({ selectFile(command, format) }) { file ->
             if (state.document.structured && file.extension.lowercase() in setOf("revp", "psd")) {
                 session.error = SessionError(Res.string.file_error, description = Res.string.tree_ora_only)
-                return@choose
+                return@chooseFile
             }
             if (export && file.extension.equals("psd", ignoreCase = true) && file.length() > 0) {
                 session.error = SessionError(Res.string.file_error, description = Res.string.psd_new_file)
-                return@choose
+                return@chooseFile
             }
             val write = { session.save(file, export, done) }
             if (file.exists()) modal = Modal.Replace(file, write) else write()
@@ -513,7 +521,7 @@ internal class DesktopController(
         }
     }
 
-    private fun selectFile(command: Command): File? {
+    private fun selectFile(command: Command, format: String? = null): File? {
         val reference = command == Command.Reference
         val layer = command == Command.ImportLayer
         val open = command == Command.Open || reference || layer
@@ -522,8 +530,16 @@ internal class DesktopController(
             command == Command.Animation -> listOf("gif", "zip")
             reference || layer -> DocumentFiles.imageExtensions
             open -> DocumentFiles.openExtensions
-            export && state.document.layers.all { it.blend.canWritePsd(it.node) } -> DocumentFiles.exportExtensions
-            export -> DocumentFiles.imageExtensions
+            export -> {
+                val layered = state.document.layers.all { it.blend.canWritePsd(it.node) }
+                val types = if (layered) DocumentFiles.exportExtensions else DocumentFiles.imageExtensions
+                exportExtensions(types, format).ifEmpty {
+                    session.error = SessionError(
+                        Res.string.file_error, description = Res.string.file_issue_psd_features,
+                    )
+                    return null
+                }
+            }
             else -> DocumentFiles.projectExtensions
         }
         val chooser = JFileChooser(prefs.directory).apply {

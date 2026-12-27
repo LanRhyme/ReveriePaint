@@ -5,9 +5,6 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,14 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.studio.CanvasActionTile
+import com.reverie.paint.studio.PaintingCanvasSpecs
+import com.reverie.paint.studio.PaintingCanvasGroup
+import com.reverie.paint.studio.PaintingPanelScroll
 import com.reverie.paint.core.*
 import com.reverie.paint.model.MemoryPressureLevel
 import com.reverie.paint.model.ProjectRenameError
@@ -56,9 +53,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.liquidHighlight
-import top.reverienook.revo.ui.pressScale
-import top.reverienook.revo.ui.verticalFeatherEdge
 
 @Composable
 internal fun CanvasTabPage(
@@ -256,14 +250,7 @@ internal fun CanvasTabPage(
         }
     }
 
-    val scrollState = rememberScrollState()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalFeatherEdge(scrollState)
-            .verticalScroll(scrollState),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    PaintingPanelScroll {
         // 画布信息
         val sdf = remember { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()) }
         val createdStr = remember(vm.canvasCreatedTime) { sdf.format(Date(vm.canvasCreatedTime)) }
@@ -277,143 +264,31 @@ internal fun CanvasTabPage(
         } else {
             resources.getString(R.string.duration_secs, secs)
         }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RevoTheme.corners.paintShape(14.dp))
-                .background(settingsPanelContainerColor())
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_canvas_tab),
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.canvas_group_specs),
-                        color = colors.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Text(
-                    text = createdStr,
-                    color = colors.subText,
-                    fontSize = 11.sp,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // 2-Column Specs Grid
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1.1f)) {
-                    Text(stringResource(R.string.canvas_info_canvas_size), color = colors.subText, fontSize = 11.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "${vm.docWidth} × ${vm.docHeight} (${vm.docDpi} PPI)",
-                        color = colors.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .clip(RevoTheme.corners.paintShape(8.dp))
-                        .clickable { showMemoryDialog = true }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.canvas_info_runtime_memory),
-                            color = colors.subText,
-                            fontSize = 11.sp,
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron),
-                            contentDescription = null,
-                            tint = colors.subText,
-                            modifier = Modifier.size(11.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    val pressureColor = when (memSnapshot.pressureLevel) {
-                        MemoryPressureLevel.NORMAL -> colors.text
-                        MemoryPressureLevel.ELEVATED -> blendColors(colors.accent, colors.error, 0.55f)
-                        MemoryPressureLevel.CRITICAL -> colors.error
-                    }
-                    val summaryText = if (memSnapshot.sysTotalBytes > 0L) {
-                        stringResource(
-                            R.string.canvas_memory_summary_fmt,
-                            RuntimeMemoryPolicy.formatBytes(memSnapshot.appRssBytes),
-                            RuntimeMemoryPolicy.formatBytes(memSnapshot.sysAvailBytes),
-                        )
-                    } else {
-                        "..."
-                    }
-                    Text(
-                        text = summaryText,
-                        color = pressureColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1.1f)) {
-                    Text(stringResource(R.string.canvas_info_total_drawn), color = colors.subText, fontSize = 11.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        stringResource(R.string.canvas_info_strokes_layers, vm.totalStrokes, vm.layerCount),
-                        color = colors.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Column(modifier = Modifier.weight(0.9f)) {
-                    Text(stringResource(R.string.canvas_info_drawing_time), color = colors.subText, fontSize = 11.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        durationStr,
-                        color = colors.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
+        val pressureColor = when (memSnapshot.pressureLevel) {
+            MemoryPressureLevel.NORMAL -> colors.text
+            MemoryPressureLevel.ELEVATED -> blendColors(colors.accent, colors.error, 0.55f)
+            MemoryPressureLevel.CRITICAL -> colors.error
         }
+        val summaryText = if (memSnapshot.sysTotalBytes > 0L) {
+            stringResource(
+                R.string.canvas_memory_summary_fmt,
+                RuntimeMemoryPolicy.formatBytes(memSnapshot.appRssBytes),
+                RuntimeMemoryPolicy.formatBytes(memSnapshot.sysAvailBytes),
+            )
+        } else {
+            "..."
+        }
+        PaintingCanvasSpecs(
+            createdStr, "${vm.docWidth} × ${vm.docHeight} (${vm.docDpi} PPI)",
+            vm.totalStrokes, vm.layerCount, durationStr,
+            stringResource(R.string.canvas_info_runtime_memory), summaryText, pressureColor,
+            openMemory = { showMemoryDialog = true },
+        )
 
         // 2. 工程与图层卡片 (Project & Layers Group - Zero Border Tiles)
         val saveRestricted = vm.isCollabFullSaveRestricted()
         val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.canvas_group_project),
-                color = colors.subText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
+        PaintingCanvasGroup(stringResource(R.string.canvas_group_project), notice = {
             if (saveRestricted) {
                 Row(
                     modifier = Modifier
@@ -439,201 +314,123 @@ internal fun CanvasTabPage(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                CanvasActionTile(
-                    icon = R.drawable.ic_save,
-                    label = stringResource(R.string.common_save),
-                    dimmed = saveRestricted,
-                    onClick = {
-                        if (saveRestricted) {
-                            vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                            return@CanvasActionTile
-                        }
-                        onClose()
-                        vm.saveProject(vm.docName) {
-                            android.widget.Toast.makeText(
-                                context,
-                                resources.getString(R.string.canvas_toast_project_saved, vm.docName),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                CanvasActionTile(
-                    icon = R.drawable.ic_save_as,
-                    label = stringResource(R.string.canvas_action_save_as),
-                    dimmed = saveRestricted,
-                    onClick = {
-                        if (saveRestricted) {
-                            vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                            return@CanvasActionTile
-                        }
-                        saveAsName = vm.docName + "_copy"
-                        showSaveAsDialog = true
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                CanvasActionTile(
-                    icon = R.drawable.ic_image,
-                    label = stringResource(R.string.canvas_action_import_image),
-                    onClick = { imagePickerLauncher.launch("image/*") },
-                    modifier = Modifier.weight(1f),
-                )
-                CanvasActionTile(
-                    icon = R.drawable.ic_stamp,
-                    label = stringResource(R.string.canvas_action_stamp),
-                    onClick = {
-                        vm.stampVisibleLayers()
+        }) {
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_save),
+                label = stringResource(R.string.common_save),
+                dimmed = saveRestricted,
+                onClick = {
+                    if (saveRestricted) {
+                        vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                        return@CanvasActionTile
+                    }
+                    onClose()
+                    vm.saveProject(vm.docName) {
                         android.widget.Toast.makeText(
                             context,
-                            resources.getString(R.string.canvas_toast_stamp_success),
+                            resources.getString(R.string.canvas_toast_project_saved, vm.docName),
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
-                        onClose()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_save_as),
+                label = stringResource(R.string.canvas_action_save_as),
+                dimmed = saveRestricted,
+                onClick = {
+                    if (saveRestricted) {
+                        vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                        return@CanvasActionTile
+                    }
+                    saveAsName = vm.docName + "_copy"
+                    showSaveAsDialog = true
+                },
+                modifier = Modifier.weight(1f),
+            )
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_image),
+                label = stringResource(R.string.canvas_action_import_image),
+                onClick = { imagePickerLauncher.launch("image/*") },
+                modifier = Modifier.weight(1f),
+            )
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_stamp),
+                label = stringResource(R.string.canvas_action_stamp),
+                onClick = {
+                    vm.stampVisibleLayers()
+                    android.widget.Toast.makeText(
+                        context,
+                        resources.getString(R.string.canvas_toast_stamp_success),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    onClose()
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
 
         // 3. 变换与调整卡片 (Transform & Adjust Group - Zero Border Tiles)
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.canvas_group_transform),
-                color = colors.subText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                CanvasActionTile(
-                    icon = R.drawable.ic_canvas_resize,
-                    label = stringResource(R.string.canvas_action_resize),
-                    onClick = {
-                        onClose()
-                        vm.enterCanvasAdjustMode(com.reverie.paint.model.CanvasAdjustMode.CROP_EXPAND)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                // 画布翻转: 单击 = 视图翻转 (只镜像显示, 零开销, 可反复切),
-                // 长按 = 完全翻转 (真的镜像每一层像素, 图层多时较慢), 且会把
-                // 该轴的视图翻转复位, 免得看起来"翻了两次像没生效"。
-                CanvasActionTile(
-                    icon = R.drawable.ic_flip_horizontal,
-                    label = stringResource(R.string.canvas_action_flip_h),
-                    active = vm.viewFlipX,
-                    onClick = {
-                        vm.toggleViewFlipHorizontal()
-                        onClose()
-                    },
-                    onLongClick = {
-                        vm.flipCanvasHorizontalFull()
-                        onClose()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                CanvasActionTile(
-                    icon = R.drawable.ic_flip_vertical,
-                    label = stringResource(R.string.canvas_action_flip_v),
-                    active = vm.viewFlipY,
-                    onClick = {
-                        vm.toggleViewFlipVertical()
-                        onClose()
-                    },
-                    onLongClick = {
-                        vm.flipCanvasVerticalFull()
-                        onClose()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                CanvasActionTile(
-                    icon = R.drawable.ic_image_adjust,
-                    label = stringResource(R.string.canvas_action_filters),
-                    dimmed = vm.isCurrentLayerText && vm.selectedLayerIndices.isEmpty(),
-                    onClick = {
-                        val targets = vm.editTargetLayers().filter { idx ->
-                            idx >= 0 &&
-                                vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
-                        }
-                        if (targets.isEmpty() && vm.isCurrentLayerText) {
-                            vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
-                        } else {
-                            onClose()
-                            onOpenFilters?.invoke(targets)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CanvasActionTile(
-    icon: Int,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** 开关类动作的"已开启"态 (如视图翻转), 开启时整体高亮, 一眼能看出当前状态 */
-    active: Boolean = false,
-    dimmed: Boolean = false,
-    /** 长按回调: 给了就启用长按 (画布翻转用长按 = 完全翻转) */
-    onLongClick: (() -> Unit)? = null,
-) {
-    val colors = RevoTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RevoTheme.corners.paintShape(10.dp)
-    val contentAlpha = if (dimmed) 0.45f else 1f
-    val iconTint = (if (active) colors.accent else colors.icon).copy(alpha = contentAlpha)
-    val labelColor = (if (active) colors.accent else colors.text).copy(alpha = contentAlpha)
-
-    Column(
-        modifier = modifier
-            .pressScale(interaction, pressedScale = 0.94f)
-            .clip(shape)
-            .liquidHighlight(interaction, Color.Unspecified, radius = 24.dp)
-            .background(
-                if (active) colors.accent.copy(alpha = 0.16f)
-                else settingsPanelContainerColor(darkAlpha = 0.55f),
-            )
-            .then(
-                if (onLongClick != null) {
-                    Modifier.combinedClickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onClick,
-                        onLongClick = onLongClick,
-                    )
-                } else {
-                    Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+        PaintingCanvasGroup(stringResource(R.string.canvas_group_transform)) {
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_canvas_resize),
+                label = stringResource(R.string.canvas_action_resize),
+                onClick = {
+                    onClose()
+                    vm.enterCanvasAdjustMode(com.reverie.paint.model.CanvasAdjustMode.CROP_EXPAND)
                 },
+                modifier = Modifier.weight(1f),
             )
-            .padding(vertical = 7.dp, horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = label,
-            color = labelColor,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
+            // 画布翻转: 单击 = 视图翻转 (只镜像显示, 零开销, 可反复切),
+            // 长按 = 完全翻转 (真的镜像每一层像素, 图层多时较慢), 且会把
+            // 该轴的视图翻转复位, 免得看起来"翻了两次像没生效"。
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_flip_horizontal),
+                label = stringResource(R.string.canvas_action_flip_h),
+                active = vm.viewFlipX,
+                onClick = {
+                    vm.toggleViewFlipHorizontal()
+                    onClose()
+                },
+                onLongClick = {
+                    vm.flipCanvasHorizontalFull()
+                    onClose()
+                },
+                modifier = Modifier.weight(1f),
+            )
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_flip_vertical),
+                label = stringResource(R.string.canvas_action_flip_v),
+                active = vm.viewFlipY,
+                onClick = {
+                    vm.toggleViewFlipVertical()
+                    onClose()
+                },
+                onLongClick = {
+                    vm.flipCanvasVerticalFull()
+                    onClose()
+                },
+                modifier = Modifier.weight(1f),
+            )
+            CanvasActionTile(
+                icon = painterResource(R.drawable.ic_image_adjust),
+                label = stringResource(R.string.canvas_action_filters),
+                dimmed = vm.isCurrentLayerText && vm.selectedLayerIndices.isEmpty(),
+                onClick = {
+                    val targets = vm.editTargetLayers().filter { idx ->
+                        idx >= 0 &&
+                            vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                    }
+                    if (targets.isEmpty() && vm.isCurrentLayerText) {
+                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+                    } else {
+                        onClose()
+                        onOpenFilters?.invoke(targets)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }

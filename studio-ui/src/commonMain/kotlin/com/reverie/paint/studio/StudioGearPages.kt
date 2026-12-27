@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.home.SettingsSubPage
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTheme
+
+internal enum class StudioExportFormat(
+    override val format: String,
+    val extension: String,
+    val title: StringResource,
+    val description: StringResource,
+    val tag: StringResource,
+    override val isLayered: Boolean = false,
+) : PaintingExportFormat {
+    Png("PNG", "png", Res.string.export_format_png_name, Res.string.export_format_png_desc,
+        Res.string.export_format_png_tag),
+    Jpeg("JPEG", "jpg", Res.string.export_format_jpeg_name, Res.string.export_format_jpeg_desc,
+        Res.string.export_format_jpeg_tag),
+    Psd("PSD", "psd", Res.string.export_format_psd_name, Res.string.gear_psd_layers,
+        Res.string.export_format_psd_tag, true),
+}
+
+internal fun StudioDocument.gearExportFormats() = StudioExportFormat.entries.filter { format ->
+    !format.isLayered || layers.all { it.blend.canWritePsd(it.node) }
+}
+
+@Composable
+internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, export: (String) -> Unit) {
+    val colors = RevoTheme.colors
+    val doc = state.document
+    val formats = remember(doc.layers) { doc.gearExportFormats() }
+    var choice by remember(formats) { mutableStateOf(formats.first()) }
+    var animation by remember { mutableStateOf(false) }
+    PaintingExportPage(animation, state.available(Command.Animation), { animation = it }) { frames ->
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (frames) {
+                SettingsCard {
+                    Text(stringResource(Res.string.flipbook_help), color = colors.text, fontSize = 13.sp)
+                    Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 11.sp)
+                }
+                ExportSecondaryButton(
+                    painterResource(Res.drawable.ic_export), stringResource(Res.string.flipbook_open),
+                    state.available(Command.Animation), false, Modifier.fillMaxWidth(), emphasize = true,
+                ) { execute(Command.Animation) }
+            } else {
+                ExportFormatGrid(formats, choice.format) { id -> choice = formats.first { it.format == id } }
+                PaintingExportCard(
+                    stringResource(choice.tag), stringResource(choice.title),
+                    stringResource(choice.description), choice.isLayered,
+                ) {
+                    Column {
+                        Text(stringResource(Res.string.export_select_format), color = colors.subText, fontSize = 11.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            stringResource(Res.string.export_pixel_dimension, doc.width, doc.height),
+                            color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+                ExportFileButton(choice.format, state.busy, restricted = false) {
+                    if (state.available(Command.Export) && choice in formats) export(choice.extension)
+                }
+                HorizontalDivider(color = colors.hairline, thickness = 0.8.dp)
+                PaintingTemplateCard(false) { execute(Command.SaveTemplate) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StudioGearSettings(
+    state: StudioState, execute: (Command) -> Unit, settings: (SettingsSubPage) -> Unit,
+) {
+    @Composable
+    fun link(title: StringResource, icon: DrawableResource, open: () -> Unit) {
+        PaintingSettingNavRow(stringResource(title), painterResource(icon), open)
+    }
+    PaintingPanelScroll {
+        SettingsGroupCard(stringResource(Res.string.settings_group_touch_stylus)) {
+            PaintingSpeedPressure(
+                state.speedPressure, { state.speedPressure = it }, state.speedPressureInfluence,
+                { state.speedPressureInfluence = it },
+            ) {
+                Text(
+                    "${(state.speedPressureInfluence * 100).toInt()}%",
+                    color = RevoTheme.colors.accent, fontSize = 12.sp,
+                )
+            }
+            SettingsInnerDivider()
+            link(Res.string.settings_stylus, Res.drawable.ic_pencil) { settings(SettingsSubPage.STYLUS) }
+        }
+        SettingsGroupCard(stringResource(Res.string.settings_group_canvas_display)) {
+            link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { settings(SettingsSubPage.LAYOUT) }
+            SettingsInnerDivider()
+            link(Res.string.settings_theme, Res.drawable.ic_picker) { settings(SettingsSubPage.THEME) }
+        }
+        SettingsGroupCard(stringResource(Res.string.settings_group_efficiency)) {
+            link(Res.string.settings_shortcuts_title, Res.drawable.ic_grid) { execute(Command.Shortcuts) }
+            SettingsInnerDivider()
+            val preset = state.activePreset
+            PaintingGlobalSmoothing(state.smoothing, preset?.smoothing, { state.smoothing = it }) {
+                val active = state.activePreset
+                if (active != null && active.filename == preset?.filename) {
+                    state.presets.active = active.copy(smoothing = null)
+                }
+            }
+        }
+        SettingsGroupCard(stringResource(Res.string.settings_group_advanced)) {
+            link(Res.string.plugin_manager_entry, Res.drawable.ic_plugin) { settings(SettingsSubPage.PLUGINS) }
+            SettingsInnerDivider()
+            link(Res.string.settings_more_settings, Res.drawable.ic_settings) { settings(SettingsSubPage.MAIN) }
+        }
+    }
+}

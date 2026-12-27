@@ -14,13 +14,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,11 +43,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.studio.PaintingPanelScroll
+import com.reverie.paint.studio.PaintingPanelSettingRow
+import com.reverie.paint.studio.PaintingSettingNavRow
+import com.reverie.paint.studio.PaintingSpeedPressure
+import com.reverie.paint.studio.SettingsCard
+import com.reverie.paint.studio.SettingsGroupCard
+import com.reverie.paint.studio.SettingsInnerDivider
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.model.EyedropperLoupeStyle
@@ -74,8 +77,6 @@ import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
-import top.reverienook.revo.ui.revoHover
 import top.reverienook.revo.ui.verticalFeatherEdge
 
 @Composable
@@ -1172,14 +1173,7 @@ internal fun SettingsTabPage(
 
             // ---- 主设置页 ----
             else -> {
-                val mainScroll = rememberScrollState()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalFeatherEdge(mainScroll)
-                        .verticalScroll(mainScroll),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                PaintingPanelScroll {
                     // 1. 触控与手写笔
                     SettingsGroupCard(title = stringResource(R.string.settings_group_touch_stylus)) {
                         PanelSettingRow(
@@ -1194,51 +1188,16 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        PanelSettingRow(
-                            title = stringResource(R.string.setting_speed_simulated_pressure_title),
-                            icon = R.drawable.ic_brush_quick,
+                        PaintingSpeedPressure(
+                            vm.speedSimulatedPressureEnabled, vm::updateSpeedSimulatedPressureEnabled,
+                            vm.speedPressureInfluence, vm::updateSpeedPressureInfluence,
                         ) {
-                            RevoSwitch(
-                                checked = vm.speedSimulatedPressureEnabled,
-                                onCheckedChange = { vm.updateSpeedSimulatedPressureEnabled(it) },
+                            SliderReadout(
+                                "${(vm.speedPressureInfluence * 100).toInt()}%",
+                                vm.speedPressureInfluence, 0.05f..1f, "%",
+                                onConfirm = vm::updateSpeedPressureInfluence,
                             )
                         }
-
-                        if (vm.speedSimulatedPressureEnabled) {
-                            SettingsInnerDivider()
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        stringResource(R.string.setting_speed_pressure_influence_title),
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                        color = colors.subText,
-                                        fontSize = 12.sp,
-                                    )
-                                    SliderReadout(
-                                        "${(vm.speedPressureInfluence * 100).toInt()}%",
-                                        vm.speedPressureInfluence, 0.05f..1f, "%",
-                                        onConfirm = vm::updateSpeedPressureInfluence,
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                RevoSlider(
-                                    modifier = Modifier.height(20.dp),
-                                    value = ((vm.speedPressureInfluence - 0.05f) / (1.0f - 0.05f)).coerceIn(0f, 1f),
-                                    onValueChange = { frac ->
-                                        vm.updateSpeedPressureInfluence(0.05f + frac * (1.0f - 0.05f))
-                                    },
-                                )
-                            }
-                        }
-
                         SettingsInnerDivider()
 
                         SettingNavRow(
@@ -1347,49 +1306,12 @@ internal fun SettingsTabPage(
 }
 
 @Composable
-private fun SettingNavRow(
-    title: String,
-    @DrawableRes icon: Int,
-    onClick: () -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    PanelSettingRow(
-        title = title,
-        icon = icon,
-        modifier = Modifier
-            .clip(PaintCornerShape(RevoTheme.corners.sm))
-            .revoHover()
-            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
-            .pressScale(source, pressedScale = 0.985f),
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            tint = RevoTheme.colors.subText.copy(alpha = 0.6f),
-            modifier = Modifier.size(16.dp),
-        )
-    }
-}
+private fun SettingNavRow(title: String, @DrawableRes icon: Int, onClick: () -> Unit) =
+    PaintingSettingNavRow(title, painterResource(icon), onClick)
 
-// 浮层宽度只有 350 dp，入口和开关共用同一列图标及文字，长标题向下换行
 @Composable
-private fun PanelSettingRow(
-    title: String,
-    @DrawableRes icon: Int,
-    modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 42.dp).padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.icon)
-        Text(title, Modifier.weight(1f), color = colors.text, fontSize = 13.sp, lineHeight = 17.sp)
-        trailing()
-    }
-}
+private fun PanelSettingRow(title: String, @DrawableRes icon: Int, trailing: @Composable () -> Unit) =
+    PaintingPanelSettingRow(title, painterResource(icon), trailing = trailing)
 
 @Composable
 internal fun SettingInfoRow(
@@ -1406,46 +1328,6 @@ internal fun SettingInfoRow(
         Text(label, color = colors.subText, fontSize = 12.sp, modifier = Modifier.width(72.dp))
         Text(value, color = colors.text, fontSize = 12.sp)
     }
-}
-
-@Composable
-private fun SettingsGroupCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = RevoTheme.colors
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            color = colors.subText,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-        )
-        SettingsCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), content = content)
-    }
-}
-
-@Composable
-private fun SettingsCard(
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    // 让下层的面板玻璃透出来，避免叠一层设置页的不透明底色
-    Column(
-        modifier = modifier.fillMaxWidth()
-            .clip(RevoTheme.corners.paintShape(14.dp))
-            .background(settingsPanelContainerColor())
-            .padding(contentPadding),
-        content = content,
-    )
-}
-
-@Composable
-private fun SettingsInnerDivider() {
-    Spacer(Modifier.height(2.dp))
 }
 
 @Composable

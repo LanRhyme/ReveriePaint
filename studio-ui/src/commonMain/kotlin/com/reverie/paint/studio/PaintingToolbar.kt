@@ -124,6 +124,8 @@ internal fun WorkspaceMenu(
     val labels = studioPanelLabels()
     val workspace = state.workspace
     val locked = state.studio && workspace.locked
+    val host = LocalStudioGear.current
+    var showGear by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<StringResource?>(null) }
     fun run(command: Command) {
@@ -133,8 +135,17 @@ internal fun WorkspaceMenu(
     Box {
         ActionIcon(
             vectorResource(Res.drawable.ic_settings), stringResource(Res.string.layout_menu),
-            placement = RevoTooltipPlacement.Below,
-        ) { group = null; open = true }
+            enabled = !state.busy, placement = RevoTooltipPlacement.Below,
+        ) {
+            group = null
+            if (host == null) open = true else showGear = true
+        }
+        if (showGear && host != null) {
+            StudioGearPopup(state, host, execute, dismiss = { showGear = false }) {
+                showGear = false
+                open = true
+            }
+        }
         RevoDropdownMenu(open, { open = false }, minWidth = 234.dp) {
             val section = group
             if (section != null) {

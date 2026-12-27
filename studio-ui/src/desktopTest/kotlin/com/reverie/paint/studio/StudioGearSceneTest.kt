@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package com.reverie.paint.studio
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.home.SettingsSubPage
+import com.reverie.paint.studio.home.StudioTheme
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import kotlin.test.*
+
+class StudioGearSceneTest {
+    private val layer = StudioLayer(4L, "Ink", true, false, 255)
+    private val doc = StudioDocument(640, 480, listOf(layer), 0, true, false, false)
+
+    @Test fun popupStaysInsideEachEdgeAndHandlesAnUndersizedWindow() {
+        val menu = GearPosition(8)
+        for (left in listOf(0, 868)) for (top in listOf(0, 608)) {
+            val at = menu.calculatePosition(
+                IntRect(left, top, left + 32, top + 32), IntSize(900, 640), LayoutDirection.Ltr, IntSize(350, 410),
+            )
+            assertEquals(if (left == 0) 8 else 542, at.x)
+            assertEquals(if (top == 0) 40 else 190, at.y)
+        }
+        assertEquals(
+            IntOffset.Zero, menu.calculatePosition(
+                IntRect.Zero, IntSize(20, 32), LayoutDirection.Rtl, IntSize(90, 80),
+            ),
+        )
+    }
+
+    @Test fun exportChoicesReflectCurrentLayerSupport() {
+        assertEquals(listOf("png", "jpg", "psd"), doc.gearExportFormats().map { it.extension })
+        for (extra in listOf(layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)))) {
+            val unsupported = doc.copy(layers = listOf(layer, extra))
+            assertEquals(listOf("png", "jpg"), unsupported.gearExportFormats().map { it.extension })
+        }
+    }
+
+    @Test fun allLayoutsOpenTheThreeTabsAndRetainTheNestedMenu() {
+        for (mode in WorkspaceMode.entries) {
+            val state = StudioState().apply {
+                document = doc
+                appearance.speed = UiAnimationSpeed.OFF
+                applyStyle(StudioLayoutStyle(mode))
+            }
+            val edits = mutableListOf<LayerEdit>()
+            val commands = mutableListOf<Command>()
+            val exports = mutableListOf<String>()
+            val settings = mutableListOf<SettingsSubPage>()
+            val host = StudioGearHost(
+                { done -> done(GearInfo(RasterMetadata(227, 2, 18, 123), "2026/04/01", "10 / 15 MiB")) },
+                edits::add, exports::add, settings::add,
+            )
+            val scene = ImageComposeScene(780, 700, coroutineContext = Dispatchers.Unconfined) {
+                StudioTheme(state, painting = true) {
+                    CompositionLocalProvider(LocalStudioGear provides host) {
+                        WorkspaceMenu(state, commands::add, "Canvas", ColorPainter(Color.Blue))
+                    }
+                }
+            }
+            var frame = 0L
+            fun render() {
+                repeat(5) {
+                    Snapshot.sendApplyNotifications()
+                    scene.render(frame++ * 40_000_000L).close()
+                }
+            }
+            fun find(label: String): SemanticsNode {
+                fun visit(node: SemanticsNode): SemanticsNode? {
+                    val config = node.config
+                    if (config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
+                        config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                    ) return node
+                    return node.children.firstNotNullOfOrNull(::visit)
+                }
+                return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }, label)
+            }
+            fun clickText(label: String) {
+                val action = generateSequence(find(label)) { it.parent }
+                    .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
+                assertTrue(assertNotNull(action, label)(), label)
+                render()
+            }
+            fun click(id: StringResource) = clickText(runBlocking { getString(id) })
+            try {
+                render()
+                click(Res.string.layout_menu)
+                find("640 × 480 (227 PPI)")
+                click(Res.string.canvas_action_stamp)
+                assertEquals(NodeAction.StampVisible, (edits.single() as LayerEdit.Node).action)
+                click(Res.string.layout_menu)
+                click(Res.string.gear_adjust_color)
+                assertEquals(Command.Tone, commands.single())
+                commands.clear()
+                click(Res.string.layout_menu)
+                click(Res.string.panel_tab_export)
+                clickText("JPEG")
+                clickText(runBlocking { getString(Res.string.export_to_file_format, "JPEG") })
+                assertEquals(listOf("jpg"), exports)
+                click(Res.string.layout_menu)
+                click(Res.string.panel_tab_settings)
+                click(Res.string.settings_stylus)
+                assertEquals(listOf(SettingsSubPage.STYLUS), settings)
+                click(Res.string.layout_menu)
+                click(Res.string.plugin_more_actions)
+                click(Res.string.file_menu)
+                click(Command.Properties.title)
+                assertEquals(listOf(Command.Properties), commands)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+}
