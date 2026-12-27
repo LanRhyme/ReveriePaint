@@ -1,0 +1,17 @@
+<resources>
+    <string name="create_target_folder_chip">In Stack: %1$s</string>
+    <string name="create_target_folder_detach">Detach from Stack</string>
+    <string name="create_large_canvas_warning_title">Large Canvas Warning</string>
+    <string name="create_large_canvas_warning_desc">Current canvas is large (~%1$d MB per layer). Deep zooming or multiple layers may consume substantial RAM and cause stutter. Please plan dimensions according to device performance</string>
+    <string name="create_large_canvas_dialog_title">Create Large Canvas</string>
+    <string name="create_large_canvas_dialog_desc">Canvas dimension is %1$d × %2$d (~%3$d MB per layer). Drawing and zooming at this size may consume heavy RAM and cause frame drops. Continue creating?</string>
+    <string name="create_large_canvas_dialog_continue">Continue</string>
+    <string name="create_large_canvas_dialog_adjust">Adjust</string>
+    <string name="create_large_canvas_dialog_dont_remind">Don\'t remind again</string>
+    <string name="common_save">Save</string>
+    <string name="create_preset_save_title">Save Preset</string>
+    <string name="create_preset_name_hint">Name this preset:</string>
+    <string name="create_preset_delete_confirm">Are you sure you want to delete custom preset \"%1$s\"?</string>
+    <string name="create_preset_default_title_format">Preset %1$d×%2$d</string>
+    <string name="create_custom_preset_desc_format">Custom Preset · %1$s</string>
+</resources>

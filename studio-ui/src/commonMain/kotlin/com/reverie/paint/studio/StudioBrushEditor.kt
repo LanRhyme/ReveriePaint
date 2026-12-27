@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.resources.*
@@ -36,6 +37,9 @@ fun StudioBrushPanel(state: StudioState) {
     val hasLibrary = state.presets.names.isNotEmpty()
     val launch = LocalBrushWorkbench.current
     var editing by remember(hasLibrary) { mutableStateOf(false) }
+    val preset = state.activePreset
+    var details by remember(preset?.filename) { mutableStateOf(false) }
+    val openStudio = launch ?: { editing = true }
     when {
         !hasLibrary -> Column(Modifier.fillMaxSize()) {
             if (launch != null) {
@@ -46,7 +50,8 @@ fun StudioBrushPanel(state: StudioState) {
             StudioBrushEditor(state)
         }
         editing -> StudioBrushWorkbench(state, onBack = { editing = false })
-        else -> StudioPresetBrowser(state) { if (launch != null) launch() else editing = true }
+        details && preset != null -> StudioBrushProperties(state, preset, { details = false }, openStudio)
+        else -> StudioPresetBrowser(state, openStudio) { details = true }
     }
 }
 
@@ -54,15 +59,36 @@ fun StudioBrushPanel(state: StudioState) {
 fun StudioBrushWorkbench(
     state: StudioState, onBack: () -> Unit,
     scratchpad: (@Composable (Boolean, Modifier) -> Unit)? = null,
+    scratchpadVisible: Boolean = true,
+    toggleScratchpad: (() -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-        PaintingBrushHeading(
-            title = stringResource(Res.string.brush_studio_workbench),
-            name = state.activePreset?.name ?: stringResource(Res.string.brush_studio_custom_brush),
-            back = stringResource(Res.string.preset_library),
-            onBack = onBack,
-        )
-        StudioBrushEditor(state, scratchpad)
+    val initial = remember(state.activePreset?.filename, state.tip, state.stamps.selectedId) {
+        BrushWorkbenchSnapshot(state)
+    }
+    var revert by remember(initial) { mutableStateOf(false) }
+    if (revert) {
+        PaintingBrushRevertDialog(false, dismiss = { revert = false }) {
+            initial.revert(state)
+            revert = false
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
+        val wide = maxWidth >= 600.dp
+        Column(Modifier.fillMaxSize()) {
+            PaintingBrushHeading(
+                title = stringResource(Res.string.brush_studio_workbench),
+                name = state.activePreset?.name ?: stringResource(Res.string.brush_studio_custom_brush),
+                back = stringResource(Res.string.preset_library),
+                onBack = onBack,
+            ) {
+                PaintingBrushRevertButton(initial.changed(state)) { revert = true }
+                if (!wide && scratchpad != null && toggleScratchpad != null) {
+                    PaintingScratchpadToggle(scratchpadVisible, toggleScratchpad)
+                }
+                StudioPresetReset(state)
+            }
+            StudioBrushEditor(state, scratchpad)
+        }
     }
 }
 
@@ -182,7 +208,7 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
 @Composable
 internal fun BrushParameter(
     state: StudioState, title: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    suffix: String, change: (Float) -> Unit,
+    suffix: String, property: Boolean = false, change: (Float) -> Unit,
 ) {
     var input by remember { mutableStateOf(false) }
     val scale = if (suffix == "%") 100f else 1f
@@ -190,6 +216,8 @@ internal fun BrushParameter(
     PaintingBrushParameter(
         title, value.toDouble(), range.start.toDouble(), range.endInclusive.toDouble(), number + suffix,
         { input = true }, { change(it.toFloat()) },
+        valuePillBg = if (property) RevoTheme.colors.panel else RevoTheme.colors.panelHi,
+        labelFontSize = if (property) 12.sp else 13.sp,
     )
     if (input) {
         val low = (range.start * scale).roundToInt()
@@ -247,9 +275,13 @@ private fun TipGeometry(
     PaintingBrushGeometry(
         angle, ratio, shape, { changeAngle(if (it > 180f) it - 360f else it) },
     ) {
-        BrushParameter(state, stringResource(Res.string.tip_angle_editor), angle, StudioStamps.ANGLE, "°", changeAngle)
         BrushParameter(
-            state, stringResource(Res.string.tip_spacing_editor), spacing, StudioStamps.SPACING, "%", changeSpacing,
+            state, stringResource(Res.string.tip_angle_editor), angle, StudioStamps.ANGLE, "°",
+            change = changeAngle,
+        )
+        BrushParameter(
+            state, stringResource(Res.string.tip_spacing_editor), spacing, StudioStamps.SPACING, "%",
+            change = changeSpacing,
         )
     }
 }

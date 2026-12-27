@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.studio.home.PressureCurveSettings
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.PressureSmoothingMath
 import com.reverie.paint.model.SpeedPressureSimulator
@@ -8,6 +9,21 @@ import com.reverie.paint.model.StrokeFilterOptions
 import kotlin.test.*
 
 class StrokeSamplesTest {
+    @Test fun responseIsAppliedBeforeSmoothingAndFrozenUntilTheNextPress() {
+        val curve = PressureCurveSettings().apply { select(1) }
+        val samples = StrokeSamples()
+        val settings = BrushSmoothing(BrushSmoothing.OFF)
+        samples.begin(0f, 0f, .30f, 100L, settings, 0f, 1f, 1f, curve = curve.mapping)
+        assertEquals(.65f, samples.p)
+        curve.select(2)
+        samples.sample(1f, 0f, .30f, 108L)
+        assertEquals(.65f, samples.p)
+        samples.begin(0f, 0f, .70f, 200L, settings, .5f, 1f, 1f, curve = curve.mapping)
+        assertEquals(.35f, samples.p)
+        samples.sample(2f, 2f, 1f, 220L)
+        assertEquals(PressureSmoothingMath.step(.35f.toDouble(), 1.0, .5f, 20L).toFloat(), samples.p)
+    }
+
     @Test fun offUsesEventTimeForPressureAndPreservesCoordinates() {
         val filter = StrokeSamples()
         filter.begin(4f, 6f, .25f, 10L, BrushSmoothing(BrushSmoothing.OFF), .5f, 2f, 1.5f)

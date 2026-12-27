@@ -17,7 +17,12 @@ kotlin {
     }
     jvm("desktop")
 
+    applyDefaultHierarchyTemplate()
     sourceSets {
+        val jvmSharedMain by creating { dependsOn(commonMain.get()) }
+        val androidMain by getting { dependsOn(jvmSharedMain) }
+        val desktopMain by getting { dependsOn(jvmSharedMain) }
+
         commonMain.dependencies {
             api(project(":workspace-core"))
             api(project(":document-core"))

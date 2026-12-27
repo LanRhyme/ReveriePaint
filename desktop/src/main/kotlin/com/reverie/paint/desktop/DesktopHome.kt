@@ -3,16 +3,25 @@ package com.reverie.paint.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.studio.Command
+import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.home.*
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.create_from_image
+import com.reverie.paint.studio.resources.stats_storage_unavailable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTheme
 import java.io.File
 import java.util.TimeZone
 
@@ -28,13 +37,46 @@ private fun readGalleryEntry(file: File): HomeArtwork? {
 }
 
 @Composable
-internal fun DesktopSettings(controller: DesktopController, exit: () -> Unit) {
+internal fun DesktopSettings(
+    controller: DesktopController,
+    artworks: List<HomeArtwork>? = null,
+    initialPage: SettingsSubPage = SettingsSubPage.MAIN,
+    exit: () -> Unit,
+) {
     HomeSettings(
         controller.state, exit, { controller.execute(Command.Layouts) }, { controller.execute(Command.Shortcuts) },
         modifier = Modifier.fillMaxSize().background(homePalette().bg),
         onRecovery = { controller.recoveryCopies() },
         showExit = controller.settingsOverCanvas,
         registerBack = { controller.settingsBack = it },
+        initialPage = initialPage,
+        statistics = { DesktopStatistics(controller.prefs, artworks) },
+    )
+}
+
+@Composable
+private fun DesktopStatistics(prefs: DesktopPreferences, artworks: List<HomeArtwork>?) {
+    val store = prefs.creationStats
+    val scope = rememberCoroutineScope()
+    var generation by remember { mutableIntStateOf(0) }
+    var resetFailed by remember { mutableStateOf(false) }
+    val snapshot by produceState(DesktopCreationStats.Snapshot(), artworks, generation) {
+        // The settings overlay on a painting has no Home gallery to supply the canvas dimensions.
+        val files = prefs.gallery
+        val gallery = artworks ?: withContext(Dispatchers.IO) { files.mapNotNull(::readGalleryEntry) }
+        value = store.snapshot(gallery)
+    }
+    if (!snapshot.saved || resetFailed) {
+        Text(stringResource(Res.string.stats_storage_unavailable), color = RevoTheme.colors.error)
+    }
+    CreationStatisticsContent(
+        snapshot.summary,
+        onReset = {
+            scope.launch {
+                resetFailed = !store.reset()
+                generation++
+            }
+        },
     )
 }
 
@@ -68,8 +110,13 @@ internal fun DesktopHome(controller: DesktopController) {
     val create = { controller.execute(Command.New) }
     val now = remember { System.currentTimeMillis() }
     val selection = if (controller.tab == 0 && state.homeEntry == 2) 1 else controller.tab
+    var initialPage by remember { mutableStateOf(SettingsSubPage.MAIN) }
+    val activity by produceState(CreationStatsSummary(), selection) {
+        if (selection == 0) value = prefs.creationStats.snapshot().summary
+    }
     LaunchedEffect(selection) {
         if (selection != 1) prefs.galleryFolders.enter("")
+        if (selection != 2) initialPage = SettingsSubPage.MAIN
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg)) {
         HomeTabs(selection) { tab ->
@@ -78,7 +125,13 @@ internal fun DesktopHome(controller: DesktopController) {
                     artworks, thumbnail, open, create,
                     onQuickCreate = { width, height -> controller.session.create(width, height) },
                     onGallery = { controller.tab = 1 }, onSettings = { controller.tab = 2 },
+                    statistics = activity,
+                    onStatistics = {
+                        initialPage = SettingsSubPage.STATISTICS
+                        controller.tab = 2
+                    },
                     onRecovery = { controller.recoveryCopies() },
+                    onOpenTemplates = controller::openTemplates,
                     onLayouts = { controller.execute(Command.Layouts) },
                     localEpochMillis = now + TimeZone.getDefault().getOffset(now),
                     localOffsetMillis = TimeZone.getDefault().getOffset(now).toLong(),
@@ -91,7 +144,7 @@ internal fun DesktopHome(controller: DesktopController) {
                     onRecovery = { controller.recoveryCopies() },
                     onOverlayChange = { overlay = it }, registerBack = { controller.galleryBack = it },
                 )
-                else -> DesktopSettings(controller) { controller.tab = controller.startTab }
+                else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.startTab }
             }
         }
         if (selection != 1 || !overlay) {
@@ -106,16 +159,28 @@ internal fun DesktopHome(controller: DesktopController) {
 @Composable
 internal fun CreateProjectPage(controller: DesktopController) {
     val prefs = controller.prefs
+    val imageTitle = stringResource(Res.string.create_from_image)
     val device = controller.owner?.graphicsConfiguration?.device?.displayMode
     com.reverie.paint.studio.create.CanvasCreationPage(
         controller.state, device?.width ?: 1920, device?.height ?: 1080, prefs.canvasPresets,
         savePresets = { prefs.canvasPresets = it }, maxPresets = MAX_CANVAS_PRESETS,
         maxLayers = ::maxCanvasLayers,
-        back = { controller.modal = null },
-        importImage = { controller.modal = null; controller.execute(Command.Open) },
+        back = { if (!controller.state.busy) controller.modal = null },
+        importImage = {
+            controller.chooseFile({
+                assetChooser(controller.owner, prefs.directory, imageTitle, DocumentFiles.imageExtensions, false)
+            }) { image ->
+                controller.session.open(image, asTemplate = true) { controller.modal = null }
+            }
+        },
+        targetFolder = prefs.galleryFolders.current.substringAfterLast('/'),
+        onDetach = { prefs.galleryFolders.enter("") },
+        ignoreLargeWarning = prefs.ignoreLargeCanvasWarning,
+        onIgnoreWarning = { prefs.ignoreLargeCanvasWarning = true },
+        templates = { modifier, wide -> DesktopTemplates(controller, modifier, wide) },
+        openTemplates = controller.startInTemplates,
         create = { area, transparent, dpi ->
-            controller.modal = null
-            controller.session.create(area.width, area.height, transparent, dpi)
+            controller.session.create(area.width, area.height, transparent, dpi) { controller.modal = null }
         },
     )
 }

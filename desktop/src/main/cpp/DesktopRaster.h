@@ -190,6 +190,8 @@ public:
 #ifdef REVERIE_KRITA
     using PresetSettings = std::array<float, 5>; // size, opacity, flow, angle, spacing (0 if unavailable)
     bool loadPreset(const std::u16string &filename, PresetSettings &out);
+    bool renderPresetPreview(const std::u16string &filename, const PresetSettings *edited,
+                             const std::u16string &dynamics, std::vector<uint8_t> &frame);
     std::u16string presetDynamics() const;
     bool setPresetDynamics(const std::u16string &config);
     bool beginPresetStroke(float x, float y, float pressure, Pixel color, float size, float flow,

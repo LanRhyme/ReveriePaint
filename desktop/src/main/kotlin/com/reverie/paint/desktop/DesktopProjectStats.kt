@@ -5,7 +5,7 @@ import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.PaintingActivityClock
 
 /** Accessed only by the engine queue. Statistics describe work performed, including work later undone. */
-internal class DesktopProjectStats {
+internal class DesktopProjectStats(private val creation: DesktopCreationStats? = null) {
     private val clock = PaintingActivityClock()
     private var created = 0L
     private var seconds = 0L
@@ -26,13 +26,17 @@ internal class DesktopProjectStats {
     fun changed(revision: Long, stroke: Boolean, now: Long = System.currentTimeMillis()) {
         if (lastRevision == revision) return
         lastRevision = revision
-        if (stroke && strokes < Int.MAX_VALUE) strokes++
+        if (stroke) {
+            if (strokes < Int.MAX_VALUE) strokes++
+            creation?.recordSession(now, strokes = 1)
+        }
         clock.activity(now)
     }
 
     fun tick(now: Long = System.currentTimeMillis()) {
         val delta = clock.tick(now)
         seconds += minOf(delta, Long.MAX_VALUE - seconds)
+        if (delta > 0) creation?.recordSession(now, seconds = delta)
     }
 
     fun snapshot() = RasterMetadata(dpi, created, strokes, seconds)

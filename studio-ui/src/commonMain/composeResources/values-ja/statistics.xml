@@ -1,0 +1,42 @@
+<resources>
+    <string name="stats_title">制作データと記録</string>
+    <string name="stats_subtitle">日々のひらめきと筆跡の軌跡</string>
+    <string name="stats_total_duration">累計描画時間</string>
+    <string name="stats_total_strokes">累計ストローク数</string>
+    <string name="stats_total_canvases">制作した作品数</string>
+    <string name="stats_total_exports">累計エクスポート数</string>
+    <string name="stats_current_streak">現在の連続制作日数</string>
+    <string name="stats_longest_streak">最長連続制作日数</string>
+    <string name="stats_active_days_year">年間アクティブ日数</string>
+    <string name="stats_heatmap_title">アクティビティカレンダー</string>
+    <string name="stats_heatmap_sub">過去52週間の制作履歴</string>
+    <string name="stats_heatmap_less">少</string>
+    <string name="stats_heatmap_more">多</string>
+    <string name="stats_top_aspect_ratios">よく使うキャンバス比率</string>
+    <string name="stats_top_brushes">よく使うブラシ</string>
+    <string name="stats_day_no_activity">この日の制作記録はありません</string>
+    <string name="stats_day_detail">%1$s · 描画時間 %2$s · %3$s ストローク</string>
+    <string name="stats_hours_mins">%1$d 時間 %2$d 分</string>
+    <string name="stats_mins_only">%1$d 分</string>
+    <plurals name="stats_days_unit">
+        <item quantity="other">%1$d 日</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="other">%1$d 回</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="other">%1$d 作品</item>
+    </plurals>
+    <string name="stats_strokes_unit">%1$s ストローク</string>
+    <string name="stats_day_mon">月</string>
+    <string name="stats_day_wed">水</string>
+    <string name="stats_day_fri">金</string>
+    <string name="stats_day_sun">日</string>
+    <string name="stats_category_overview">主要データ</string>
+    <string name="stats_category_preferences">制作の傾向と設定</string>
+    <string name="stats_reset_title">制作統計をリセット</string>
+    <string name="stats_reset_summary">毎日の制作時間、ストローク数、ヒートマップをリセットし、現在から再集計します</string>
+    <string name="stats_reset_confirm">毎日のアクティビティデータ（制作時間、ストローク数、キャンバス数、ヒートマップ）をすべて消去します。元に戻すことはできません。現在のプロジェクトのタイマーには影響しません。</string>
+    <string name="stats_strokes_wan">%.1f万</string>
+    <string name="stats_date_pattern">yyyy年M月d日</string>
+</resources>

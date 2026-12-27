@@ -1,0 +1,53 @@
+<resources>
+    <string name="create_mode_templates">模板工程</string>
+    <string name="export_custom_category">+ 自訂喵</string>
+    <plurals name="export_layer_count">
+        <item quantity="other">%1$d 層喵</item>
+    </plurals>
+    <string name="template_action_create">揉一张</string>
+    <string name="template_action_delete">拍飞模板</string>
+    <string name="template_action_export">叼出去分享</string>
+    <string name="template_action_move">换个分类</string>
+    <string name="template_action_rename">改个名</string>
+    <string name="template_batch_delete">批量拍飞</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="other">真的要拍飞挑中的 %1$d 个模板吗 喵？拍飞就捡不回来了</item>
+    </plurals>
+    <string name="template_batch_deselect_all">全都不要</string>
+    <string name="template_batch_done">搞定啦</string>
+    <string name="template_batch_mode">批量管理</string>
+    <string name="template_batch_move_category">换个分类</string>
+    <string name="template_batch_select_all">全都要</string>
+    <string name="template_batch_selected_count">挑中 %1$d 个</string>
+    <string name="template_batch_share">批量拿去</string>
+    <string name="template_category_all">全部</string>
+    <string name="template_category_delete_message">拍飞标签后，这些模板会归到「未分类」，模板文件不会被拍飞喵</string>
+    <string name="template_category_delete_title">拍飞分类标签</string>
+    <string name="template_category_input_hint">给标签起个名字喵</string>
+    <string name="template_category_new">新建标签</string>
+    <string name="template_category_new_title">新建分类标签</string>
+    <string name="template_category_rename_title">给分类改个名</string>
+    <string name="template_category_uncategorized">没分类</string>
+    <string name="template_default_name">還沒取名的範本喵</string>
+    <string name="template_delete_confirm">真的要拍飞模板「%1$s」吗 喵？拍飞就捡不回来了</string>
+    <string name="template_delete_title">拍飞模板</string>
+    <string name="template_empty_desc">点右上角叼进 .revp / .kra / .psd 文件，或者在绘画的导出面板把当前画布存成模板喵 (＾• ω •＾)</string>
+    <string name="template_empty_title">还没有模板喵</string>
+    <string name="template_import">叼进外部模板</string>
+    <string name="template_import_failed">模板没叼进来，检查一下文件格式喵 (；ω；)</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="other">%1$d 层</item>
+    </plurals>
+    <string name="template_save_as_template">存成模板</string>
+    <string name="template_save_category_label">分类标签</string>
+    <string name="template_save_desc_label">备注 (可以不写)</string>
+    <string name="template_save_dialog_title">藏成模板</string>
+    <string name="template_save_failed">模板没藏好喵 (；ω；)</string>
+    <string name="template_save_name_label">模板名字</string>
+    <string name="template_search_hint">嗅嗅模板名…</string>
+    <string name="template_category_comics">漫画</string>
+    <string name="template_category_paper">纸纹</string>
+    <string name="template_category_illustration">插画</string>
+    <string name="template_desktop_empty">可以导入 .revp、.ora、.psd、PNG 或 JPEG 文件，也可以在文件菜单把画布存为模板喵</string>
+    <string name="template_export_folder">导出到文件夹</string>
+</resources>

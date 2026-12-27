@@ -10,6 +10,9 @@ import android.net.Uri
 import com.reverie.paint.R
 import com.reverie.paint.document.RevpManifest
 import com.reverie.paint.model.CanvasTemplate
+import com.reverie.paint.model.TemplateCatalog
+import com.reverie.paint.model.TemplateCategories
+import com.reverie.paint.model.TemplateEdit
 import com.reverie.paint.model.Project
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,8 +31,8 @@ import java.util.zip.ZipFile
  */
 object TemplateManager {
     private const val META_FILE_NAME = "templates_meta.json"
-    const val CATEGORY_ALL = "全部"
-    const val CATEGORY_UNCATEGORIZED = "未分类"
+    const val CATEGORY_ALL = TemplateCategories.ALL
+    const val CATEGORY_UNCATEGORIZED = TemplateCategories.UNCATEGORIZED
 
     fun getTemplatesDir(context: Context): File {
         val dir = File(context.filesDir, "templates")
@@ -43,21 +46,24 @@ object TemplateManager {
 
     /** 读取所有分类标签与模板列表 */
     fun loadTemplateData(context: Context): Pair<List<String>, List<CanvasTemplate>> {
+        val catalog = catalog(context)
+        return catalog.categories to catalog.templates
+    }
+
+    @Synchronized
+    private fun readCatalog(context: Context): TemplateCatalog? {
         val metaFile = getMetaFile(context)
-        val defaultCategories = listOf("漫画", "插画", "纸纹", CATEGORY_UNCATEGORIZED)
-        if (!metaFile.exists()) {
-            return Pair(defaultCategories, emptyList())
-        }
+        if (!metaFile.exists() && !File(metaFile.path + ".bak").exists()) return TemplateCatalog()
 
         return try {
-            val text = metaFile.readText()
+            val text = android.util.AtomicFile(metaFile).readFully().decodeToString()
             val json = JSONObject(text)
             val categoriesJson = json.optJSONArray("categories")
             val categories = mutableListOf<String>()
             if (categoriesJson != null) {
                 for (i in 0 until categoriesJson.length()) {
                     val cat = categoriesJson.optString(i).trim()
-                    if (cat.isNotEmpty() && !categories.contains(cat)) {
+                    if (TemplateCategories.valid(cat) && !categories.contains(cat)) {
                         categories.add(cat)
                     }
                 }
@@ -150,15 +156,16 @@ object TemplateManager {
             if (metaNeedsUpdate) {
                 saveTemplateData(context, categories, templates)
             }
-            Pair(categories, templates)
+            TemplateCatalog(categories, templates)
         } catch (e: Exception) {
             android.util.Log.e("TemplateManager", "Failed to parse template metadata", e)
-            Pair(defaultCategories, emptyList())
+            null
         }
     }
 
     /** 保存分类标签与模板列表元数据 */
-    fun saveTemplateData(context: Context, categories: List<String>, templates: List<CanvasTemplate>) {
+    @Synchronized
+    fun saveTemplateData(context: Context, categories: List<String>, templates: List<CanvasTemplate>): Boolean {
         try {
             val json = JSONObject()
             val categoriesJson = JSONArray()
@@ -185,16 +192,31 @@ object TemplateManager {
             }
             json.put("templates", templatesJson)
 
-            val metaFile = getMetaFile(context)
-            val tempFile = File(metaFile.parentFile, "$META_FILE_NAME.tmp")
-            tempFile.writeText(json.toString(2))
-            if (tempFile.exists()) {
-                if (metaFile.exists()) metaFile.delete()
-                tempFile.renameTo(metaFile)
+            val metaFile = android.util.AtomicFile(getMetaFile(context))
+            val output = metaFile.startWrite()
+            try {
+                output.write(json.toString(2).toByteArray())
+                metaFile.finishWrite(output)
+                return true
+            } catch (e: Exception) {
+                metaFile.failWrite(output)
+                throw e
             }
         } catch (e: Exception) {
             android.util.Log.e("TemplateManager", "Failed to save template metadata", e)
+            return false
         }
+    }
+
+    fun catalog(context: Context): TemplateCatalog = readCatalog(context) ?: TemplateCatalog()
+
+    @Synchronized
+    private fun addTemplate(context: Context, template: CanvasTemplate): CanvasTemplate? {
+        val next = readCatalog(context)?.adding(template)
+        if (next != null && saveTemplateData(context, next.categories, next.templates)) return template
+        File(template.filePath).delete()
+        if (template.previewPath.isNotEmpty()) File(template.previewPath).delete()
+        return null
     }
 
     /** 将当前画布保存为模板 */
@@ -266,7 +288,7 @@ object TemplateManager {
         val template = CanvasTemplate(
             id = id,
             name = name,
-            category = category.ifBlank { CATEGORY_UNCATEGORIZED },
+            category = category.takeIf(TemplateCategories::valid) ?: CATEGORY_UNCATEGORIZED,
             filePath = templateFile.absolutePath,
             previewPath = if (thumbFile.exists()) thumbFile.absolutePath else "",
             width = vm.docWidth,
@@ -278,14 +300,7 @@ object TemplateManager {
             isAnimation = vm.anim.enabled,
         )
 
-        val (categories, currentTemplates) = loadTemplateData(context)
-        val updatedCategories = if (!categories.contains(template.category) && template.category != CATEGORY_ALL) {
-            categories + template.category
-        } else {
-            categories
-        }
-        saveTemplateData(context, updatedCategories, listOf(template) + currentTemplates)
-        template
+        addTemplate(context, template)
     }
 
     /** 导入外部 .revp / .kra / .psd 文件作为模板 */
@@ -304,7 +319,7 @@ object TemplateManager {
 
             val dir = getTemplatesDir(context)
             val id = UUID.randomUUID().toString()
-            var templateFile = File(dir, "$id.${nameExt.ifBlank { "tmp" }}")
+            var templateFile = File(dir, "$id.tmp")
             val thumbFile = File(dir, "${id}_thumb.png")
 
             // 复制文件到 templates 目录
@@ -327,9 +342,11 @@ object TemplateManager {
             }
             if (templateFile.extension.lowercase() != ext) {
                 val renamed = File(dir, "$id.$ext")
-                if (templateFile.renameTo(renamed)) {
-                    templateFile = renamed
+                if (!templateFile.renameTo(renamed)) {
+                    templateFile.delete()
+                    return@withContext null
                 }
+                templateFile = renamed
             }
 
             var w = 1080
@@ -400,7 +417,7 @@ object TemplateManager {
             val template = CanvasTemplate(
                 id = id,
                 name = templateName,
-                category = targetCategory.ifBlank { CATEGORY_UNCATEGORIZED },
+                category = targetCategory.takeIf(TemplateCategories::valid) ?: CATEGORY_UNCATEGORIZED,
                 filePath = templateFile.absolutePath,
                 previewPath = if (thumbFile.exists()) thumbFile.absolutePath else "",
                 width = w,
@@ -412,14 +429,7 @@ object TemplateManager {
                 isAnimation = isAnimation,
             )
 
-            val (categories, currentTemplates) = loadTemplateData(context)
-            val updatedCategories = if (!categories.contains(template.category) && template.category != CATEGORY_ALL) {
-                categories + template.category
-            } else {
-                categories
-            }
-            saveTemplateData(context, updatedCategories, listOf(template) + currentTemplates)
-            template
+            addTemplate(context, template)
         } catch (e: Exception) {
             android.util.Log.e("TemplateManager", "Failed to import external template", e)
             null
@@ -440,14 +450,15 @@ object TemplateManager {
         if (!targetDir.exists()) targetDir.mkdirs()
 
         val timeTag = SimpleDateFormat("MMdd_HHmm", Locale.getDefault()).format(Date())
-        var targetName = "${template.name}_$timeTag"
+        val baseName = template.name.replace('/', '_').replace('\\', '_').replace('\u0000', '_')
+        var targetName = "${baseName}_$timeTag"
         val actualFormat = sniffFileFormat(srcFile) ?: srcFile.extension.lowercase()
         val isPsd = actualFormat == "psd"
         val targetExt = if (isPsd) "revp" else actualFormat.ifBlank { srcFile.extension }
         var targetFile = File(targetDir, "$targetName.$targetExt")
         var counter = 1
         while (targetFile.exists()) {
-            targetName = "${template.name}_${timeTag}_$counter"
+            targetName = "${baseName}_${timeTag}_$counter"
             targetFile = File(targetDir, "$targetName.$targetExt")
             counter++
         }
@@ -483,103 +494,54 @@ object TemplateManager {
         )
     }
 
-    /** 删除单个模板文件与记录 */
-    fun deleteTemplate(context: Context, id: String) {
-        val (categories, templates) = loadTemplateData(context)
-        val target = templates.find { it.id == id }
-        if (target != null) {
-            try {
-                File(target.filePath).delete()
-                if (target.previewPath.isNotEmpty()) File(target.previewPath).delete()
-            } catch (_: Exception) {}
-            saveTemplateData(context, categories, templates.filter { it.id != id })
-        }
-    }
-
-    /** 批量删除模板 */
-    fun batchDeleteTemplates(context: Context, ids: Set<String>) {
-        val (categories, templates) = loadTemplateData(context)
-        val remaining = mutableListOf<CanvasTemplate>()
-        for (t in templates) {
-            if (ids.contains(t.id)) {
-                try {
-                    File(t.filePath).delete()
-                    if (t.previewPath.isNotEmpty()) File(t.previewPath).delete()
-                } catch (_: Exception) {}
-            } else {
-                remaining.add(t)
+    /** Publish the updated index first. A failed index write must never delete backing files. */
+    @Synchronized
+    fun edit(context: Context, change: TemplateEdit): TemplateCatalog? {
+        val old = readCatalog(context) ?: return null
+        val next = old.edited(change)
+        if (next == old) return old
+        if (!saveTemplateData(context, next.categories, next.templates)) return null
+        if (change is TemplateEdit.Delete) {
+            val dir = getTemplatesDir(context).canonicalFile
+            old.templates.filter { it.id in change.ids }.forEach { template ->
+                for (path in listOf(template.filePath, template.previewPath)) {
+                    if (path.isBlank()) continue
+                    runCatching {
+                        val file = File(path)
+                        if (file.canonicalFile.parentFile == dir) file.delete()
+                    }
+                }
             }
         }
-        saveTemplateData(context, categories, remaining)
+        return next
     }
 
-    /** 重命名模板 */
+    fun deleteTemplate(context: Context, id: String) = batchDeleteTemplates(context, setOf(id))
+
+    fun batchDeleteTemplates(context: Context, ids: Set<String>) {
+        edit(context, TemplateEdit.Delete(ids))
+    }
+
     fun renameTemplate(context: Context, id: String, newName: String) {
-        val (categories, templates) = loadTemplateData(context)
-        val updated = templates.map {
-            if (it.id == id) it.copy(name = newName) else it
-        }
-        saveTemplateData(context, categories, updated)
+        edit(context, TemplateEdit.Rename(id, newName))
     }
 
-    /** 修改模板分类标签 */
-    fun moveTemplateCategory(context: Context, id: String, newCategory: String) {
-        val (categories, templates) = loadTemplateData(context)
-        val updated = templates.map {
-            if (it.id == id) it.copy(category = newCategory) else it
-        }
-        val updatedCategories = if (!categories.contains(newCategory) && newCategory != CATEGORY_ALL) {
-            categories + newCategory
-        } else {
-            categories
-        }
-        saveTemplateData(context, updatedCategories, updated)
-    }
+    fun moveTemplateCategory(context: Context, id: String, newCategory: String) =
+        batchMoveTemplates(context, setOf(id), newCategory)
 
-    /** 批量修改模板分类标签 */
     fun batchMoveTemplates(context: Context, ids: Set<String>, newCategory: String) {
-        val (categories, templates) = loadTemplateData(context)
-        val updated = templates.map {
-            if (ids.contains(it.id)) it.copy(category = newCategory) else it
-        }
-        val updatedCategories = if (!categories.contains(newCategory) && newCategory != CATEGORY_ALL) {
-            categories + newCategory
-        } else {
-            categories
-        }
-        saveTemplateData(context, updatedCategories, updated)
+        edit(context, TemplateEdit.Move(ids, newCategory))
     }
 
-    /** 新增分类标签 */
     fun addCategory(context: Context, categoryName: String) {
-        val trimmed = categoryName.trim()
-        if (trimmed.isEmpty() || trimmed == CATEGORY_ALL) return
-        val (categories, templates) = loadTemplateData(context)
-        if (!categories.contains(trimmed)) {
-            saveTemplateData(context, categories + trimmed, templates)
-        }
+        edit(context, TemplateEdit.AddCategory(categoryName))
     }
 
-    /** 重命名分类标签 */
     fun renameCategory(context: Context, oldName: String, newName: String) {
-        val trimmed = newName.trim()
-        if (trimmed.isEmpty() || trimmed == oldName || trimmed == CATEGORY_ALL) return
-        val (categories, templates) = loadTemplateData(context)
-        val updatedCategories = categories.map { if (it == oldName) trimmed else it }
-        val updatedTemplates = templates.map {
-            if (it.category == oldName) it.copy(category = trimmed) else it
-        }
-        saveTemplateData(context, updatedCategories, updatedTemplates)
+        edit(context, TemplateEdit.RenameCategory(oldName, newName))
     }
 
-    /** 删除分类标签 (其下模板转移到未分类) */
     fun deleteCategory(context: Context, categoryName: String) {
-        if (categoryName == CATEGORY_ALL || categoryName == CATEGORY_UNCATEGORIZED) return
-        val (categories, templates) = loadTemplateData(context)
-        val updatedCategories = categories.filter { it != categoryName }
-        val updatedTemplates = templates.map {
-            if (it.category == categoryName) it.copy(category = CATEGORY_UNCATEGORIZED) else it
-        }
-        saveTemplateData(context, updatedCategories, updatedTemplates)
+        edit(context, TemplateEdit.DeleteCategory(categoryName))
     }
 }

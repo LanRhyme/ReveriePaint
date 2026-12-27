@@ -1,0 +1,47 @@
+<resources>
+    <string name="stats_title">Creation Stats &amp; Insights</string>
+    <string name="stats_subtitle">Tracing every stroke and burst of inspiration</string>
+    <string name="stats_total_duration">Total Drawing Time</string>
+    <string name="stats_total_strokes">Total Strokes</string>
+    <string name="stats_total_canvases">Artworks Created</string>
+    <string name="stats_total_exports">Total Exports</string>
+    <string name="stats_current_streak">Current Streak</string>
+    <string name="stats_longest_streak">Longest Streak</string>
+    <string name="stats_active_days_year">Active Days Past Year</string>
+    <string name="stats_heatmap_title">Activity Heatmap</string>
+    <string name="stats_heatmap_sub">Daily creation footprint over the past 52 weeks</string>
+    <string name="stats_heatmap_less">Less</string>
+    <string name="stats_heatmap_more">More</string>
+    <string name="stats_top_aspect_ratios">Favorite Canvas Ratios</string>
+    <string name="stats_top_brushes">Most Used Brushes</string>
+    <string name="stats_day_no_activity">No creation activity on this day</string>
+    <string name="stats_day_detail">%1$s · Drawing time %2$s · %3$s strokes</string>
+    <string name="stats_hours_mins">%1$d h %2$d m</string>
+    <string name="stats_mins_only">%1$d min</string>
+    <plurals name="stats_days_unit">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="one">%1$d work</item>
+        <item quantity="other">%1$d works</item>
+    </plurals>
+    <string name="stats_strokes_unit">%1$s strokes</string>
+    <string name="stats_day_mon">Mon</string>
+    <string name="stats_day_wed">Wed</string>
+    <string name="stats_day_fri">Fri</string>
+    <string name="stats_day_sun">Sun</string>
+    <string name="stats_category_overview">Key Metrics</string>
+    <string name="stats_category_preferences">Preferences &amp; Habits</string>
+    <string name="stats_reset_title">Clear creation stats</string>
+    <string name="stats_reset_summary">Reset daily painting time, stroke count and the heatmap, then start counting again from now</string>
+    <string name="stats_reset_confirm">This clears all daily activity data (painting time, strokes, canvases, heatmap) and cannot be undone. The current document timer is not affected.</string>
+    <string name="stats_strokes_wan">%.1fW</string>
+    <string name="stats_strokes_k" translatable="false">%.1fk</string>
+    <string name="stats_date_pattern">MMM d, yyyy</string>
+    <string name="stats_storage_unavailable">Could not save creation stats. Check the app settings folder.</string>
+</resources>

@@ -99,6 +99,9 @@ object ReverieCoreBridge {
     /** Size, opacity, flow, angle and spacing. A failed selection preserves the active preset. */
     external fun loadKritaPreset(filename: String): FloatArray?
 
+    /** Isolated 360 × 56 BGRA strip. Edits are empty or in the same order as loadKritaPreset. */
+    external fun renderPresetPreview(filename: String, edits: FloatArray, dynamics: String): ByteArray?
+
     /** Original preset values and the edited options use Krita sensor IDs and normalized control points. */
     external fun presetDynamics(): String?
     external fun setPresetDynamics(config: String): Boolean

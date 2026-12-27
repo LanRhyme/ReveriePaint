@@ -4,33 +4,19 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.BrushCompositeIds
-import com.reverie.paint.ui.components.*
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.studio.BrushSectionCard
+import com.reverie.paint.studio.PaintingBrushBasicParameters
+import com.reverie.paint.studio.PaintingBrushProperties
 
 @Composable
 fun BrushPropertyPage(
@@ -62,294 +48,102 @@ fun BrushPropertyPage(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(scrollState),
+    val context = LocalContext.current
+    PaintingBrushProperties(
+        name = preset?.name ?: stringResource(R.string.brush_studio_custom_brush),
+        translatedName = preset?.name?.let { BrushPresetTranslations.getTranslatedDisplayName(context, it) },
+        group = preset?.group?.let { brushCategoryDisplayName(it) } ?: stringResource(R.string.brush_tab_fav),
+        builtIn = preset?.isBuiltIn == true,
+        modified = preset != null && vm.isBrushModified(preset.id),
+        thumbnail = rememberPresetThumb(preset)?.asImageBitmap(),
+        onBack = onBack,
+        onReset = { preset?.let(onReset) },
+        onOpenStudio = onOpenStudio,
+        scroll = scrollState,
+        canReset = preset != null,
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(Theme.cornerShape(8.dp))
-                    .background(Morandi.panelHi)
-                    .noRippleClickable(onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = Morandi.icon,
-                    modifier = Modifier.size(16.dp),
+        BrushSectionCard(title = stringResource(R.string.brush_group_basic)) {
+            PaintingBrushBasicParameters(
+                vm.brushSize, vm.brushOpacity, vm.brushFlow,
+                vm.brushMinSizeLimit.coerceAtLeast(.5), vm.effectiveBrushMaxSize,
+                { vm.updateBrushSize(it) }, { vm.updateBrushOpacity(it) }, { vm.updateBrushFlow(it) },
+            ) { title, value, min, max, percent, change ->
+                ModernParamSlider(
+                    title, value, min, max, if (percent) ParamUnit.PERCENT else ParamUnit.PIXEL, onChange = change,
                 )
             }
-
-            Text(
-                stringResource(R.string.brush_settings_title),
-                color = Morandi.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
+            BrushBlendModeSelectorRow(
+                label = stringResource(R.string.brush_blend_mode),
+                currentId = if (hasBlendEntry) canonicalOp else vm.brushCompositeOp,
+                eraserModeActive = vm.brushEraserMode || vm.currentToolId == "eraser",
+                pillBg = Morandi.panel,
+                labelFontSize = 12.sp,
+                onClick = { showBlendPicker = true },
             )
-
-            // Reset preset values action
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(Theme.cornerShape(8.dp))
-                    .background(Morandi.panelHi)
-                    .noRippleClickable { preset?.let(onReset) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_refresh),
-                    contentDescription = stringResource(R.string.brush_reset_values),
-                    tint = Morandi.subText,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-
-            // Quick Studio entry icon
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(Theme.cornerShape(8.dp))
-                    .background(Morandi.accent.copy(alpha = 0.15f))
-                    .noRippleClickable(onOpenStudio),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_sliders),
-                    contentDescription = stringResource(R.string.brush_studio_title),
-                    tint = Morandi.accent,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
         }
 
-        Box(Modifier.fillMaxWidth().height(0.8.dp).background(Morandi.text.copy(alpha = 0.06f)))
+        // Card 2: 笔尖几何
+        BrushSectionCard(title = stringResource(R.string.brush_group_geometry)) {
+            // 量程与引擎/Krita 对齐: 间距有 2% 下限且可 >100% (Krita setSpacing/autoSpacingCoeff),
+            // 圆度 0 会让 MaskGenerator 的 effectiveSrcHeight 归零, 柔和度有效区间是 0.1..1.0
+            ModernParamSlider(
+                label = stringResource(R.string.brush_param_spacing),
+                value = vm.brushSpacing,
+                min = 0.02,
+                max = 2.5,
+                unit = ParamUnit.PERCENT,
+            ) { vm.updateBrushSpacing(it) }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Preset Hero Card
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(Theme.cornerShape(10.dp))
-                    .background(Morandi.panelHi)
-                    .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val bmp = rememberPresetThumb(preset)
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.panel),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = preset?.name,
-                            modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)),
-                        )
-                    }
-                    if (preset != null && vm.isBrushModified(preset.id)) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(3.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Morandi.accent),
-                        )
-                    }
-                }
+            ModernParamSlider(
+                label = stringResource(R.string.brush_param_ratio),
+                value = vm.brushRatio,
+                min = 0.05,
+                max = 1.0,
+                unit = ParamUnit.PERCENT,
+            ) { vm.updateBrushRatio(it) }
 
-                val context = LocalContext.current
-                val translatedName = preset?.name?.let {
-                    BrushPresetTranslations.getTranslatedDisplayName(context, it)
-                }
+            ModernParamSlider(
+                label = stringResource(R.string.brush_param_angle),
+                value = vm.brushAngle,
+                min = 0.0,
+                max = 360.0,
+                unit = ParamUnit.DEGREE,
+            ) { vm.updateBrushAngle(it) }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = preset?.name ?: stringResource(R.string.brush_studio_custom_brush),
-                        color = Morandi.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (translatedName != null) {
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            text = translatedName,
-                            color = Morandi.subText,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val grp = preset?.group?.let { brushCategoryDisplayName(it) }
-                            ?: stringResource(R.string.brush_tab_fav)
-                        Box(
-                            modifier = Modifier
-                                .clip(Theme.cornerShape(4.dp))
-                                .background(Morandi.panel)
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                        ) {
-                            Text(grp, color = Morandi.subText, fontSize = 10.sp)
-                        }
-                        if (preset?.isBuiltIn == true) {
-                            Text("Krita", color = Morandi.subText.copy(alpha = 0.7f), fontSize = 10.sp)
-                        }
-                    }
-                }
+            ModernParamSlider(
+                label = stringResource(R.string.brush_param_rotation),
+                value = vm.brushRotation,
+                min = 0.0,
+                max = 360.0,
+                unit = ParamUnit.DEGREE,
+            ) { vm.updateBrushRotation(it) }
 
-                // Studio pill button
-                Row(
-                    modifier = Modifier
-                        .clip(Theme.cornerShape(6.dp))
-                        .background(Morandi.accent.copy(alpha = 0.16f))
-                        .noRippleClickable(onOpenStudio)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_sliders),
-                        contentDescription = null,
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        stringResource(R.string.brush_card_open_studio),
-                        color = Morandi.accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
+            ModernParamSlider(
+                label = stringResource(R.string.brush_param_sharpness),
+                value = vm.brushSharpness,
+                min = 0.0,
+                max = 1.0,
+                unit = ParamUnit.PERCENT,
+            ) { vm.updateBrushSharpness(it) }
+        }
 
-            // Card 1: 核心基础
-            BrushSectionCard(title = stringResource(R.string.brush_group_basic)) {
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_size),
-                    value = vm.brushSize,
-                    min = vm.brushMinSizeLimit.coerceAtLeast(0.5),
-                    max = vm.effectiveBrushMaxSize,
-                    unit = ParamUnit.PIXEL,
-                ) { vm.updateBrushSize(it) }
+        // Card 3: 动态表现
+        BrushSectionCard(title = stringResource(R.string.brush_group_dynamics)) {
+            ModernParamSlider(
+                label = stringResource(R.string.brush_param_scatter),
+                value = vm.brushScatter,
+                min = 0.0,
+                max = 1.0,
+                unit = ParamUnit.PERCENT,
+            ) { vm.updateBrushScatter(it) }
 
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_opacity),
-                    value = vm.brushOpacity,
-                    min = 0.05,
-                    max = 1.0,
-                    unit = ParamUnit.PERCENT,
-                ) { vm.updateBrushOpacity(it) }
-
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_flow),
-                    value = vm.brushFlow,
-                    min = 0.05,
-                    max = 1.0,
-                    unit = ParamUnit.PERCENT,
-                ) { vm.updateBrushFlow(it) }
-
-                BrushBlendModeSelectorRow(
-                    label = stringResource(R.string.brush_blend_mode),
-                    currentId = if (hasBlendEntry) canonicalOp else vm.brushCompositeOp,
-                    eraserModeActive = vm.brushEraserMode || vm.currentToolId == "eraser",
-                    pillBg = Morandi.panel,
-                    labelFontSize = 12.sp,
-                    onClick = { showBlendPicker = true },
-                )
-            }
-
-            // Card 2: 笔尖几何
-            BrushSectionCard(title = stringResource(R.string.brush_group_geometry)) {
-                // 量程与引擎/Krita 对齐: 间距有 2% 下限且可 >100% (Krita setSpacing/autoSpacingCoeff),
-                // 圆度 0 会让 MaskGenerator 的 effectiveSrcHeight 归零, 柔和度有效区间是 0.1..1.0
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_spacing),
-                    value = vm.brushSpacing,
-                    min = 0.02,
-                    max = 2.5,
-                    unit = ParamUnit.PERCENT,
-                ) { vm.updateBrushSpacing(it) }
-
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_ratio),
-                    value = vm.brushRatio,
-                    min = 0.05,
-                    max = 1.0,
-                    unit = ParamUnit.PERCENT,
-                ) { vm.updateBrushRatio(it) }
-
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_angle),
-                    value = vm.brushAngle,
-                    min = 0.0,
-                    max = 360.0,
-                    unit = ParamUnit.DEGREE,
-                ) { vm.updateBrushAngle(it) }
-
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_rotation),
-                    value = vm.brushRotation,
-                    min = 0.0,
-                    max = 360.0,
-                    unit = ParamUnit.DEGREE,
-                ) { vm.updateBrushRotation(it) }
-
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_sharpness),
-                    value = vm.brushSharpness,
-                    min = 0.0,
-                    max = 1.0,
-                    unit = ParamUnit.PERCENT,
-                ) { vm.updateBrushSharpness(it) }
-            }
-
-            // Card 3: 动态表现
-            BrushSectionCard(title = stringResource(R.string.brush_group_dynamics)) {
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_scatter),
-                    value = vm.brushScatter,
-                    min = 0.0,
-                    max = 1.0,
-                    unit = ParamUnit.PERCENT,
-                ) { vm.updateBrushScatter(it) }
-
-                ModernParamSlider(
-                    label = stringResource(R.string.brush_param_fade),
-                    value = vm.brushFade,
-                    min = 0.0,
-                    max = 1.0,
-                    unit = ParamUnit.PERCENT,
-                ) { vm.updateBrushFade(it) }
-            }
-
-            Spacer(Modifier.height(16.dp))
+            ModernParamSlider(
+                label = stringResource(R.string.brush_param_fade),
+                value = vm.brushFade,
+                min = 0.0,
+                max = 1.0,
+                unit = ParamUnit.PERCENT,
+            ) { vm.updateBrushFade(it) }
         }
     }
 

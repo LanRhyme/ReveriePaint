@@ -1,0 +1,21 @@
+<resources>
+    <string name="common_help">幫助</string>
+    <string name="stylus_curve_preset_linear">標準線性</string>
+    <string name="stylus_curve_preset_soft">輕壓靈敏 (凸)</string>
+    <string name="stylus_curve_preset_hard">用力紮實 (凹)</string>
+    <string name="stylus_curve_preset_scurve">S型過渡</string>
+    <string name="stylus_curve_preset_custom">自定義曲線</string>
+    <string name="stylus_curve_tag_custom">自定義</string>
+    <string name="stylus_curve_tag_preset">預設</string>
+    <string name="stylus_curve_input_output">輸入: %1$d%% → 響應: %2$d%%</string>
+    <string name="stylus_curve_editor_hint">點選展開詳細麵板調整控制點，並可在專屬畫板下筆試畫壓感</string>
+    <string name="stylus_curve_edit_btn">編輯自定義曲線</string>
+    <string name="stylus_curve_reset_linear">重置為線性</string>
+    <string name="stylus_curve_fine_tune">壓力曲線微調</string>
+    <string name="stylus_curve_drag_hint">提示：拖動控制點調整；空白處輕點新增點 (最多6個)；雙擊或拖出邊界刪除控制點</string>
+    <string name="stylus_curve_scratchpad_title">即時試筆區\n下筆體驗壓感粗細過渡</string>
+    <string name="stylus_curve_clear_ink">清空試筆筆跡</string>
+    <string name="stylus_curve_help_title">壓力曲線說明</string>
+    <string name="stylus_curve_help_content">壓力曲線用於調整手寫筆從輕壓到重壓的感應輸出：\n\n• 曲線向上凸起：輕握筆時即可輸出較大粗細與濃度，適合手勁輕或壓力較硬的手寫筆\n• 曲線向下凹陷：需要較用力按壓才會達到最大粗細，手感更紮實\n• S型曲線：兩端平緩中間靈敏，層次更分明</string>
+    <string name="stylus_curve_i_know">我知道了</string>
+</resources>

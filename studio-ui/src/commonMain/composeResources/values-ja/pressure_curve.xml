@@ -1,0 +1,26 @@
+<resources>
+    <string name="common_help">ヘルプ(H)</string>
+    <string name="stylus_curve_preset_linear">線形</string>
+    <string name="stylus_curve_preset_soft">柔らかめ (凸)</string>
+    <string name="stylus_curve_preset_hard">硬め (凹)</string>
+    <string name="stylus_curve_preset_scurve">S字カーブ</string>
+    <string name="stylus_curve_preset_custom">カスタムカーブ</string>
+    <string name="stylus_curve_tag_custom">カスタム</string>
+    <string name="stylus_curve_tag_preset">プリセット</string>
+    <string name="stylus_curve_input_output">入力: %1$d%% → 出力: %2$d%%</string>
+    <string name="stylus_curve_editor_hint">タップして詳細パネルを展開し、コントロールポイントの調整やテスト描画エリアでの筆圧確認を行えます</string>
+    <string name="stylus_curve_edit_btn">カスタムカーブを編集</string>
+    <string name="stylus_curve_reset_linear">直線 (リニア) にリセット</string>
+    <string name="stylus_curve_fine_tune">筆圧カーブの微調整</string>
+    <string name="stylus_curve_drag_hint">ヒント: コントロールポイントをドラッグして調整。空白部分をタップしてポイントを追加 (最大6個)。ダブルタップまたは枠外へドラッグして削除</string>
+    <string name="stylus_curve_scratchpad_title">テスト描画エリア
+ストロークして筆圧の太さ変化を確認</string>
+    <string name="stylus_curve_clear_ink">テスト描画をクリア</string>
+    <string name="stylus_curve_help_title">筆圧カーブについて</string>
+    <string name="stylus_curve_help_content">筆圧カーブは、スタイラスペンの軽いタッチから強い筆圧までの感知出力を調整します：
+
+• 上に凸のカーブ：軽いタッチでも十分な線の太さと濃度が得られ、筆圧が弱めの方やペンの感知が硬い場合に適しています
+• 下に凹のカーブ：しっかり筆圧をかけないと最大の太さにならず、手応えのある描き味になります
+• S字カーブ：両端が緩やかで中間域が敏感になり、筆圧のメリハリがより明確になります</string>
+    <string name="stylus_curve_i_know">了解</string>
+</resources>

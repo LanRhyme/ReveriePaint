@@ -1,0 +1,53 @@
+<resources>
+    <string name="create_mode_templates">テンプレート</string>
+    <string name="export_custom_category">+ カスタム</string>
+    <plurals name="export_layer_count">
+        <item quantity="other">%1$d レイヤー</item>
+    </plurals>
+    <string name="template_action_create">キャンバスを作成</string>
+    <string name="template_action_delete">テンプレートを削除</string>
+    <string name="template_action_export">書き出しと共有</string>
+    <string name="template_action_move">カテゴリを変更</string>
+    <string name="template_action_rename">名前変更</string>
+    <string name="template_batch_delete">削除</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="other">選択した %1$d 個のテンプレートを削除してもよろしいですか？この操作は取り消せません</item>
+    </plurals>
+    <string name="template_batch_deselect_all">選択をすべて解除</string>
+    <string name="template_batch_done">完了</string>
+    <string name="template_batch_mode">一括管理</string>
+    <string name="template_batch_move_category">カテゴリを変更</string>
+    <string name="template_batch_select_all">すべて選択(S)</string>
+    <string name="template_batch_selected_count">%1$d 件を選択中</string>
+    <string name="template_batch_share">一括共有</string>
+    <string name="template_category_all">すべて</string>
+    <string name="template_category_delete_message">タグを削除すると、このタグ内のテンプレートは「未分類」に移動されます。テンプレートファイル自体は削除されません</string>
+    <string name="template_category_delete_title">カテゴリタグを削除</string>
+    <string name="template_category_input_hint">カテゴリタグ名を入力</string>
+    <string name="template_category_new">新しいタグ</string>
+    <string name="template_category_new_title">新規カテゴリタグ</string>
+    <string name="template_category_rename_title">カテゴリタグ名の変更</string>
+    <string name="template_category_uncategorized">未分類</string>
+    <string name="template_default_name">名称未設定テンプレート</string>
+    <string name="template_delete_confirm">テンプレート「%1$s」を削除してもよろしいですか？この操作は取り消せません</string>
+    <string name="template_delete_title">テンプレートを削除</string>
+    <string name="template_empty_desc">右上のボタンから外部の .revp / .kra / .psd ファイルを読み込むか、書き出しパネルで現在のキャンバスをテンプレートとして保存できます</string>
+    <string name="template_empty_title">利用可能なテンプレートがありません</string>
+    <string name="template_import">テンプレートをインポート</string>
+    <string name="template_import_failed">テンプレートの読み込みに失敗しました。ファイル形式を確認してください</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="other">%1$d レイヤー</item>
+    </plurals>
+    <string name="template_save_as_template">テンプレートとして保存</string>
+    <string name="template_save_category_label">カテゴリタグ</string>
+    <string name="template_save_desc_label">説明 (省略可能)</string>
+    <string name="template_save_dialog_title">テンプレートとして保存</string>
+    <string name="template_save_failed">テンプレートの保存に失敗しました</string>
+    <string name="template_save_name_label">テンプレート名</string>
+    <string name="template_search_hint">テンプレート名を検索...</string>
+    <string name="template_category_comics">漫画</string>
+    <string name="template_category_paper">紙の質感</string>
+    <string name="template_category_illustration">イラスト</string>
+    <string name="template_desktop_empty">.revp、.ora、.psd、PNG、JPEG を読み込むか、描画中にファイルメニューからキャンバスをテンプレートとして保存できます</string>
+    <string name="template_export_folder">フォルダーに書き出す</string>
+</resources>

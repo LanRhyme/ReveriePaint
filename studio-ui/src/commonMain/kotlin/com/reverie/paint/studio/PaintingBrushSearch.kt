@@ -43,14 +43,7 @@ fun matchesBrushQuery(
 
 @Composable
 fun PaintingBrushSearchButton(description: String, open: () -> Unit) {
-    val colors = RevoTheme.colors
-    Box(
-        Modifier.size(28.dp).clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
-            .background(colors.panelHi.copy(alpha = .5f)).clickable(onClick = open),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(Res.drawable.ic_search), description, Modifier.size(15.dp), colors.subText)
-    }
+    PaintingBrushHeaderAction(painterResource(Res.drawable.ic_search), description, false, open)
 }
 
 @Composable

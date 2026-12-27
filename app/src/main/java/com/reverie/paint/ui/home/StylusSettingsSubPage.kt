@@ -5,7 +5,9 @@
 package com.reverie.paint.ui.home
 
 import android.hardware.input.InputManager
+import com.reverie.paint.studio.home.GlobalPressureCurveSettings
 import com.reverie.paint.studio.home.PressureResponseSettings
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.studio.home.SimulatedPressureSettings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -65,15 +67,12 @@ import com.reverie.paint.core.updateStylusAudioEnabled
 import com.reverie.paint.core.updateStylusAudioType
 import com.reverie.paint.core.updateStylusAudioVolume
 import com.reverie.paint.core.updateStylusPredictionMaster
-import com.reverie.paint.ui.home.stylus.CompactPressureCurveCard
 import com.reverie.paint.ui.home.stylus.GenericStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.GraphicsTabletConfigDialog
 import com.reverie.paint.ui.home.stylus.HonorStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.HuaweiStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.LenovoStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.OppoStylusConfigDialog
-import com.reverie.paint.ui.home.stylus.PressureCurveDetailDialog
-import com.reverie.paint.ui.home.stylus.PressureCurveHelpDialog
 import com.reverie.paint.ui.home.stylus.SamsungStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.StylusTipCalibrationDialog
 import com.reverie.paint.ui.home.stylus.VivoStylusConfigDialog
@@ -99,8 +98,6 @@ internal fun StylusSettingsSubPage(
 ) {
     val context = LocalContext.current
 
-    var showHelpDialog by remember { mutableStateOf(false) }
-    var showPressureCurveDialog by remember { mutableStateOf(false) }
     var showTipCalibrationDialog by remember { mutableStateOf(false) }
     var activeConfigBrand by remember { mutableStateOf<StylusBrand?>(null) }
     var showVolumeKeys by remember { mutableStateOf(false) }
@@ -341,33 +338,17 @@ internal fun StylusSettingsSubPage(
 
         // 3. 全局压力曲线
         PressureResponseSettings(vm.pressureSmoothing, vm::updatePressureSmoothing) {
-            CompactPressureCurveCard(
+            GlobalPressureCurveSettings(
                 points = vm.pressureControlPoints,
                 presetIndex = vm.pressureCurvePreset,
                 onSelectPreset = vm::updatePressureCurvePreset,
-                onOpenEditDialog = { showPressureCurveDialog = true },
-                onOpenHelpDialog = { showHelpDialog = true },
+                onPointsChanged = vm::updateCustomPressureCurve,
+                gridColor = Theme.current.gridLine,
             )
         }
     }
 
     if (showVolumeKeys) VolumeKeysDialog(vm) { showVolumeKeys = false }
-
-    if (showHelpDialog) {
-        PressureCurveHelpDialog(onDismiss = { showHelpDialog = false })
-    }
-
-    if (showPressureCurveDialog) {
-        PressureCurveDetailDialog(
-            points = vm.pressureControlPoints,
-            presetIndex = vm.pressureCurvePreset,
-            onPointsChanged = { newPoints ->
-                vm.updateCustomPressureCurve(newPoints)
-            },
-            onSelectPreset = { vm.updatePressureCurvePreset(it) },
-            onDismiss = { showPressureCurveDialog = false },
-        )
-    }
 
     if (showTipCalibrationDialog) {
         StylusTipCalibrationDialog(

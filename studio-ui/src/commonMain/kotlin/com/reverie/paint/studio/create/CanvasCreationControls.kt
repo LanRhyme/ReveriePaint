@@ -426,10 +426,13 @@ private fun CanvasPresetCard(
                     }
                 }
             }
-            if (item.description.isNotEmpty()) {
+            val description = if (item.isCustom && item.description.isBlank()) {
+                stringResource(Res.string.create_custom_preset_desc_format, item.name)
+            } else item.description
+            if (description.isNotEmpty()) {
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = item.description,
+                    text = description,
                     overflow = TextOverflow.Ellipsis,
                     color = colors.subText,
                     fontSize = 12.sp,

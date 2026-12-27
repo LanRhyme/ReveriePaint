@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -41,16 +42,26 @@ internal fun BrushTip.nativeBrush() = when (this) {
 internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
     val state = session.state
     var ink by remember { mutableStateOf(state.color) }
-    val preview: @Composable (Boolean, Modifier) -> Unit = { wide, modifier ->
-        val pad = remember(session) { session.brushPreview() }
-        DisposableEffect(pad) { onDispose { pad.dispose() } }
-        LaunchedEffect(state.activePreset, state.tip, state.autoTip, state.diameter, state.opacity) {
-            if (!pad.drawing && pad.hasInk) pad.clear()
+    var visible by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
+    var background by remember { mutableIntStateOf(0) }
+    val pad = remember(session) { session.brushPreview() }
+    DisposableEffect(pad) { onDispose { pad.dispose() } }
+    LaunchedEffect(state.activePreset, state.tip, state.autoTip, state.diameter, state.opacity) {
+        if (!pad.drawing && pad.hasInk) pad.clear()
+    }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { if (!focused) pad.finish(cancel = true) }
+    val preview: @Composable (Boolean, Modifier) -> Unit = preview@{ wide, modifier ->
+        if (!wide && !visible) {
+            PaintingCollapsedScratchpad { visible = true }
+            return@preview
         }
-        val focused = LocalWindowInfo.current.isWindowFocused
-        LaunchedEffect(focused) { if (!focused) pad.finish(cancel = true) }
+        val height = if (expanded) 220.dp else 140.dp
         PaintingScratchpad(
-            wide, if (wide) modifier else modifier.height(176.dp),
+            wide, if (wide) modifier else modifier.height(height).padding(horizontal = 8.dp, vertical = 6.dp),
+            expanded = expanded, toggleExpanded = { expanded = !expanded }, close = { visible = false },
+            background = background, onBackground = { background = it },
             canUndo = pad.canUndo && !pad.drawing, canClear = pad.hasInk && !pad.drawing,
             undo = pad::undo, clear = pad::clear, ink = ink, selectColor = { ink = it },
             size = state.diameter, opacity = state.opacity, baseInk = state.color, empty = !pad.hasInk,
@@ -90,7 +101,10 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
         }
     }
     // Imported sample masks use a different engine entry point. Never substitute a generic tip for them.
-    StudioBrushWorkbench(state, back, if (state.stamps.current == null) preview else null)
+    StudioBrushWorkbench(
+        state, back, if (state.stamps.current == null) preview else null,
+        scratchpadVisible = visible, toggleScratchpad = { visible = !visible },
+    )
 }
 
 /** One worker at a time. Input accumulates into reusable batches while the engine is rendering.
@@ -162,6 +176,7 @@ internal class DesktopScratchpad(
             pos.x / zoom, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
             state.smoothing, state.pressureSmoothing, zoom, density,
             if (state.speedPressure) state.speedPressureInfluence else 0f,
+            curve = state.pressureCurve.mapping,
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = state.activePreset

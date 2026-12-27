@@ -35,6 +35,7 @@ import kotlin.math.roundToInt
 internal sealed interface Modal {
     data object SettingsFailure : Modal
     data object New : Modal
+    data class SaveTemplate(val dpi: Int) : Modal
     data class Properties(val metadata: RasterMetadata) : Modal
     data object Crop : Modal
     data object Guides : Modal
@@ -76,6 +77,8 @@ internal class DesktopController(
     val setupRequired get() = !prefs.workspaceSetupCompleted && !painting && !settingsOverCanvas
     val startTab get() = if (state.homeEntry == 0) 0 else 1
     var tab by mutableIntStateOf(startTab)
+    var startInTemplates = false
+        private set
     var brushStudio by mutableStateOf(false)
     var settingsOverCanvas by mutableStateOf(false)
     var galleryBack: (() -> Unit)? = null
@@ -106,6 +109,12 @@ internal class DesktopController(
         prefs.workspaceSetupCompleted = true
     }
 
+    fun openTemplates() {
+        if (painting || blocked || state.busy || setupRequired) return
+        startInTemplates = true
+        modal = Modal.New
+    }
+
     fun openBrushStudio() {
         if (!painting || state.busy || blocked || session.drawing || settingsOverCanvas) return
         state.handHeld = false
@@ -114,7 +123,7 @@ internal class DesktopController(
 
     fun key(event: KeyEvent): Boolean {
         if (modal == Modal.New && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-            modal = null
+            if (!state.busy && !choosing) modal = null
             return true
         }
         if (blocked || setupRequired) return false
@@ -162,13 +171,16 @@ internal class DesktopController(
     }
 
     fun execute(command: Command) {
-        if (command == Command.Close && modal == Modal.New) modal = null
+        if (command == Command.Close && modal == Modal.New && !state.busy && !choosing) modal = null
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
         if (session.drawing && command != Command.Close) return
         val view = state.viewport
         when (command) {
-            Command.New -> guard { modal = Modal.New }
+            Command.New -> guard {
+                startInTemplates = false
+                modal = Modal.New
+            }
             Command.Open -> choose(command) { open(it) }
             Command.Recent -> modal = Modal.Recent
             Command.Properties -> session.properties { modal = Modal.Properties(it) }
@@ -187,6 +199,7 @@ internal class DesktopController(
             Command.Copy, Command.Cut, Command.Paste -> session.transfer(command)
             Command.Save -> save()
             Command.SaveAs -> save(forceNew = true)
+            Command.SaveTemplate -> session.properties { modal = Modal.SaveTemplate(it.dpi ?: 300) }
             Command.Export -> save(export = true)
             Command.Home -> guard(autoSave = !state.promptSaveOnExit) { session.returnHome() }
             Command.Settings -> if (painting) settingsOverCanvas = true else tab = 2
@@ -291,7 +304,8 @@ internal class DesktopController(
     private fun choose(command: Command, selected: (File) -> Unit) =
         chooseFile({ selectFile(command) }, selected)
 
-    private fun chooseFile(dialog: () -> File?, selected: (File) -> Unit) {
+    internal fun chooseFile(dialog: () -> File?, selected: (File) -> Unit) {
+        if (choosing) return
         // Run after Compose has dismissed the menu or save prompt that opened this dialog.
         choosing = true
         state.handHeld = false
@@ -355,6 +369,7 @@ internal class DesktopController(
         }, unsupported = Res.string.tip_format_error) { batch ->
             if (batch != null) {
                 if (prefs.stampStore.install(state.stamps, batch)) {
+                    state.leavePreset()
                     state.tool = StudioTool.Brush
                 } else session.error = SessionError(Res.string.tip_count_exceeded)
             }

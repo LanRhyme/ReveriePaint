@@ -44,4 +44,5 @@ data class CreationStatsSummary(
     val dailyActivities: Map<String, DailyActivity> = emptyMap(),
     val topAspectRatios: List<Pair<String, Int>> = emptyList(),
     val topBrushes: List<Pair<String, Int>> = emptyList(),
+    val asOfDate: String = "",
 )

@@ -10,6 +10,9 @@
 #include <kis_paintop_registry.h>
 #include <KoColor.h>
 #include <QFile>
+#include <QPainter>
+#include <algorithm>
+#include <cmath>
 #include <kis_brush_based_paintop_settings.h>
 #include <kis_distance_information.h>
 #include <kis_paint_information.h>
@@ -29,6 +32,7 @@ struct DesktopRaster::PresetLibrary {
     QSharedPointer<ReverieBrushResourcePool> pool = QSharedPointer<ReverieBrushResourcePool>::create();
     KisPaintOpPresetSP original, active;
     std::u16string overrides;
+    const bool preview = false;
 
     PresetLibrary()
     {
@@ -36,7 +40,8 @@ struct DesktopRaster::PresetLibrary {
         pool->indexBrushDir(kritaRoot() + "/brushes");
         pool->indexPatternDir(kritaRoot() + "/patterns");
     }
-    ~PresetLibrary() { clearReverieMaskingBrushCloneCache(); }
+    explicit PresetLibrary(const QSharedPointer<ReverieBrushResourcePool> &shared) : pool(shared), preview(true) {}
+    ~PresetLibrary() { if (!preview) clearReverieMaskingBrushCloneCache(); }
 };
 
 bool DesktopRaster::loadPreset(const std::u16string &filename, PresetSettings &out)
@@ -92,6 +97,97 @@ bool DesktopRaster::setPresetDynamics(const std::u16string &config)
     if (!next) return false;
     m_library->overrides = config;
     m_library->active = next;
+    return true;
+}
+
+// Follow ReverieCore::renderBrushStrokePreview's brush sizing, samples and alpha mask.
+// Share only the resource index. Selection, preset dynamics, history and scratchpad stay untouched.
+bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const PresetSettings *edited,
+                                        const std::u16string &dynamics, std::vector<uint8_t> &frame)
+{
+    if (painting() || (m_scratch && m_scratch->painting()) || m_current.layers.empty()) return false;
+    constexpr int w = 360, h = 56;
+    DesktopRaster strip;
+    if (!strip.create(w, h, 0, {}, {})) return false;
+    if (!m_library) m_library = std::make_shared<PresetLibrary>();
+    strip.m_library = std::make_shared<PresetLibrary>(m_library->pool);
+    PresetSettings config;
+    if (!strip.loadPreset(filename, config) || !strip.setPresetDynamics(dynamics)) return false;
+    if (edited) {
+        if (std::any_of(edited->begin(), edited->end(), [](float f) { return !std::isfinite(f); })) return false;
+        config = *edited;
+    }
+    auto preset = strip.m_library->active;
+    auto s = preset->settings();
+    const auto op = preset->paintOp().id();
+    const bool myPaint = op == QStringLiteral("mypaintbrush");
+    const bool eraser = s->effectivePaintOpCompositeOp() == QStringLiteral("erase") ||
+                        s->getBool(QStringLiteral("EraserMode"), false) ||
+                        QString::fromStdU16String(filename).contains(QStringLiteral("eraser"), Qt::CaseInsensitive);
+    const bool samplesLayer = op == QStringLiteral("colorsmudge") || op == QStringLiteral("deformbrush") ||
+                              op == QStringLiteral("filter") || s->getBool(QStringLiteral("HairyInk/soak"), false) ||
+                              s->getBool(QStringLiteral("ColorOption/sampleInputColor"), false);
+    auto seedLayer = [&] {
+        QImage seed(w, h, QImage::Format_ARGB32);
+        seed.fill(Qt::transparent);
+        QPainter painter(&seed);
+        if (eraser) {
+            painter.fillRect(QRect(w / 20, h / 4, w * 9 / 10, h / 2), QColor(255, 255, 255, 170));
+        } else {
+            painter.setPen(Qt::NoPen);
+            auto dab = [&](QPointF center, double radius, int peak, int mid) {
+                QRadialGradient gradient(center, radius);
+                gradient.setColorAt(0, QColor(255, 255, 255, peak));
+                gradient.setColorAt(.65, QColor(255, 255, 255, mid));
+                gradient.setColorAt(1, QColor(255, 255, 255, 0));
+                painter.setBrush(gradient);
+                painter.drawEllipse(center, radius, radius);
+            };
+            dab({w * .26, h * .39}, h * .34, 210, 130);
+            dab({w * .48, h * .5}, h * .26, 150, 70);
+        }
+        painter.end();
+        auto base = std::make_shared<Raster>(w, h);
+        for (int y = 0; y < h; ++y) base->putRow(y, reinterpret_cast<const Pixel *>(seed.constScanLine(y)));
+        strip.m_current.layers.front().image = std::move(base);
+    };
+    if (eraser) seedLayer();
+    const float size = std::clamp(1.f + 2.7f * std::log2(1.f + (config[0] > 0 ? config[0] : 20.f)), 2.8f, 15.f);
+    const float opacity = std::clamp(config[1], eraser ? .55f : .25f, 1.f);
+    const Pixel ink = (Pixel(std::lround(opacity * 255.f)) << 24) | 0xffffff;
+    const int count = myPaint ? 180 : 48;
+    float points[180 * 3];
+    for (int i = 0; i < count; ++i) {
+        const float t = float(i) / (count - 1);
+        const float peak = myPaint ? .98f : .95f, end = myPaint ? .90f : .85f;
+        points[i * 3] = w * (.08f + .84f * t);
+        points[i * 3 + 1] = h * (.5f - .20f * std::sin(t * 6.28318530718f));
+        points[i * 3 + 2] = t < .16f ? .15f + (peak - .15f) * t / .16f :
+                            t <= .76f ? peak - (peak - end) * (t - .16f) / .60f :
+                            end * (1.f - (t - .76f) / .24f) + .06f;
+    }
+    auto draw = [&](float flow) {
+        if (!strip.beginPresetStroke(points[0], points[1], points[2], ink, size, flow, config[3],
+                                     config[4], eraser, nullptr, 0) ||
+            !strip.moveStroke(points + 3, count - 1) || !strip.endStroke()) return false;
+        strip.renderFrame();
+        return true;
+    };
+    if (!draw(config[2])) return false;
+    auto visible = [](Pixel pixel) { return (pixel >> 24) >= 12; };
+    if (!eraser && std::count_if(strip.m_composite.begin(), strip.m_composite.end(), visible) < 16) {
+        // Pure blenders need ink to sample. Only add a backdrop if the unseeded pass was empty.
+        if (samplesLayer || myPaint) {
+            if (!strip.create(w, h, 0, {}, {})) return false;
+            seedLayer();
+            if (!draw(config[2])) return false;
+        } else if (!edited && s->hasMaskingSettings() && config[2] > 0 && config[2] < 1) {
+            // At strip scale a dry mask may eliminate every dab. Normalize the preview's flow
+            // in that case, without overwriting user settings or changing the drawing preset.
+            if (!draw(1.f)) return false;
+        }
+    }
+    frame = std::move(strip.m_frame);
     return true;
 }
 

@@ -6,7 +6,10 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import com.reverie.paint.model.CanvasTemplate
+import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.studio.create.CanvasCreationPage
+import com.reverie.paint.studio.create.TemplateBrowser
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import com.reverie.paint.studio.resources.*
@@ -27,12 +30,24 @@ class StudioCreateSceneTest {
         private var visible by mutableStateOf(true)
         private val state = StudioState()
         var imported = false
+        var opened: String? = null
+        var importCategory: String? = null
+        private val paper = CanvasTemplate("paper", "Paper 12", "Boards", "template.ora")
+        private var catalog by mutableStateOf(TemplateCatalog().adding(paper))
         private val scene = ImageComposeScene(width, height, Density(1.5f)) {
             RevoTheme(RevoStyle(dark = dark)) {
                 if (visible) CanvasCreationPage(
                     state, 1600, 1100, emptyList(), {}, 8, { _, _ -> 20 },
                     back = { cancelled = true; visible = false },
                     importImage = { imported = true },
+                    templates = { modifier, wide ->
+                        TemplateBrowser(
+                            catalog, modifier, wide,
+                            thumbnail = { null }, onImport = { importCategory = it },
+                            onOpen = { opened = it.id }, onExport = {},
+                            onEdit = { catalog = catalog.edited(it) },
+                        )
+                    },
                 ) { area, transparent, dpi ->
                     created = Created(area, transparent, dpi)
                     visible = false
@@ -74,8 +89,26 @@ class StudioCreateSceneTest {
         }
 
         fun click(id: StringResource) = activate(named(id))
+        fun click(label: String) = activate(named(label))
 
         override fun close() = scene.close()
+    }
+
+    @Test fun templateLibraryKeepsSelectionSeparateFromCreationOnNarrowAndWideScreens() {
+        for (width in listOf(660, 1660)) {
+            Editor(width, 1200, dark = width == 660).use { ui ->
+                ui.click(Res.string.create_mode_templates)
+                ui.click(Res.string.template_import)
+                assertEquals(com.reverie.paint.model.TemplateCategories.UNCATEGORIZED, ui.importCategory)
+                ui.click(Res.string.template_batch_mode)
+                ui.click("Paper 12")
+                assertNull(ui.opened)
+                ui.click(Res.string.template_batch_done)
+                ui.click("Paper 12")
+                assertEquals("paper", ui.opened)
+                assertNull(ui.created)
+            }
+        }
     }
 
     @Test fun currentScreenDimensionsAreTheInitialPreset() {
@@ -109,6 +142,17 @@ class StudioCreateSceneTest {
             ui.click(Res.string.create_adjust)
             ui.click(Res.string.create_title)
             assertEquals(Created(CanvasArea(0, 0, 2048, 2048), false, 300), ui.created)
+        }
+    }
+
+    @Test fun theCompactTransparencySwitchRemainsSelectedWhenCustomizingSize() {
+        Editor(660, 960).use { ui ->
+            ui.click(Res.string.transparent)
+            ui.click(Res.string.create_adjust)
+            ui.click(Res.string.common_back)
+            assertFalse(ui.cancelled)
+            ui.click(Res.string.create_title)
+            assertEquals(Created(CanvasArea(0, 0, 1600, 1100), true, 300), ui.created)
         }
     }
 

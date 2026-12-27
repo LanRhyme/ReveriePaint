@@ -78,6 +78,7 @@ enum class Command(
     Recovery("open_recovery", Res.string.recovery_open),
     Save("save_document", Res.string.file_save, "Ctrl+S"),
     SaveAs("save_document_as", Res.string.file_save_as, "Ctrl+Shift+S"),
+    SaveTemplate("save_template", Res.string.template_save_as_template),
     Export("export_image", Res.string.file_export, "Ctrl+Shift+E"),
     Home("back_home", Res.string.back_home, "Ctrl+W"),
     Settings("open_settings", Res.string.settings_title),
@@ -256,6 +257,7 @@ class StudioState {
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())
     var smoothing by mutableStateOf(BrushSmoothing(mode = BrushSmoothing.OFF, strength = .5))
+    val pressureCurve = com.reverie.paint.studio.home.PressureCurveSettings()
     var pressureSmoothing by mutableFloatStateOf(0f)
     var speedPressure by mutableStateOf(false)
     var speedPressureInfluence by mutableFloatStateOf(.7f)

@@ -1,0 +1,17 @@
+<resources>
+    <string name="create_large_canvas_warning_title">超大畫幅效能提示</string>
+    <string name="create_large_canvas_warning_desc">當前畫布尺寸較大（單圖層約 %1$d MB），大幅縮放或多圖層繪製可能消耗較多運存並出現卡頓，建議根據繪製需求合理規劃畫幅</string>
+    <string name="create_large_canvas_dialog_title">超大畫布建立提醒</string>
+    <string name="create_large_canvas_dialog_desc">當前畫幅尺寸為 %1$d × %2$d（單圖層約 %3$d MB），在此尺寸下進行高倍縮放或繪製可能佔用較多系統運存併產生卡頓，是否確認繼續建立？</string>
+    <string name="create_large_canvas_dialog_continue">繼續建立</string>
+    <string name="create_large_canvas_dialog_adjust">返回調整</string>
+    <string name="create_large_canvas_dialog_dont_remind">不再提醒</string>
+    <string name="create_target_folder_chip">歸入畫集: %1$s</string>
+    <string name="create_target_folder_detach">移出畫集</string>
+    <string name="common_save">儲存</string>
+    <string name="create_preset_save_title">儲存預設</string>
+    <string name="create_preset_name_hint">為此預設命名：</string>
+    <string name="create_preset_delete_confirm">確定要刪除自定義預設「%1$s」嗎？</string>
+    <string name="create_preset_default_title_format">預設 %1$d×%2$d</string>
+    <string name="create_custom_preset_desc_format">自定義預設 · %1$s</string>
+</resources>

@@ -74,6 +74,8 @@ class DesktopPreferencesTest {
         prefs.galleryOptions.sort = "NAME"
         prefs.galleryOptions.cardSize = "LARGE"
         prefs.galleryOptions.showMeta = false
+        assertFalse(prefs.ignoreLargeCanvasWarning)
+        prefs.ignoreLargeCanvasWarning = true
         prefs.canvasPresets = listOf(CanvasPresetItem(name = "Print", width = 510, height = 512, defaultPpi = 240))
         state.presets.active = StudioPreset("paint.kpp", 1f, 0f, 0f, dynamics = PresetDynamics.restore("mask=1"))
         prefs.save(state)
@@ -91,6 +93,7 @@ class DesktopPreferencesTest {
         assertEquals(files[4], next.gallery.first())
         assertFalse(files[8] in next.gallery)
         assertEquals(240, next.canvasPresets.single().defaultPpi)
+        assertTrue(next.ignoreLargeCanvasWarning)
         assertEquals(0, maxCanvasLayers(Int.MAX_VALUE, Int.MAX_VALUE))
         assertEquals(4, maxCanvasLayers(4096, 4096))
     }
@@ -221,6 +224,7 @@ class DesktopPreferencesTest {
             tip = BrushTip.Soft
             diameter = 325.75f
             pressureSmoothing = .45f
+            pressureCurve.select(3)
             speedPressure = true
             speedPressureInfluence = .85f
             smoothing = BrushSmoothing(
@@ -265,6 +269,8 @@ class DesktopPreferencesTest {
         assertEquals(state.diameter, loaded.diameter)
         assertEquals(state.smoothing, loaded.smoothing)
         assertEquals(state.pressureSmoothing, loaded.pressureSmoothing)
+        assertEquals(3, loaded.pressureCurve.preset)
+        assertEquals(state.pressureCurve.points, loaded.pressureCurve.points)
         assertTrue(loaded.speedPressure)
         assertEquals(.85f, loaded.speedPressureInfluence)
         assertEquals(state.opacity, loaded.opacity)

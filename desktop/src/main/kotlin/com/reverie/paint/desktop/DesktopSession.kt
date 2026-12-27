@@ -19,6 +19,7 @@ import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
+import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
 import java.io.File
@@ -39,6 +40,7 @@ internal class DesktopSession(
     private val clipboard: DesktopClipboard = DesktopClipboard(),
     private val recovery: RecoveryStore = RecoveryStore(),
     private val tipMask: (String) -> ByteArray? = { null },
+    private val creationStats: DesktopCreationStats? = null,
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
@@ -49,12 +51,13 @@ internal class DesktopSession(
     private val samples = StrokeSamples()
     private var selection: SelectionDrag? = null
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
-    private val stats = DesktopProjectStats()
+    private val stats = DesktopProjectStats(creationStats)
     private var savedRevision = 0L
     private var savedFile: FileVersion? = null
     private var checkpointRevision: Long? = null
     private var checkpointMinutes = 0
     private var recoveredFile: File? = null
+    private var templateSource: File? = null
     private var recoveryWarning = false
     private var inStroke = false
     private var workerDocument: StudioDocument? = null
@@ -80,7 +83,10 @@ internal class DesktopSession(
     // before Krita's process-wide tile store starts tearing down.
     private val shutdownHook = Thread({
         try {
-            engine.execute { closeDocument() }
+            engine.execute {
+                closeDocument()
+                creationStats?.finish()
+            }
             engine.shutdown()
         } catch (_: RejectedExecutionException) {
             // Normal disposal has already queued the close operation.
@@ -92,8 +98,10 @@ internal class DesktopSession(
         Runtime.getRuntime().addShutdownHook(shutdownHook)
         state.presets.select = ::choosePreset
         state.presets.thumbnail = ::presetThumbnail
+        state.presets.stroke = DesktopBrushPreviews(engine) { inStroke }::render
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
-        engine.scheduleWithFixedDelay({ stats.tick() }, 1, 1, TimeUnit.SECONDS)
+        engine.scheduleWithFixedDelay({ if (workerDocument != null) stats.tick() }, 1, 1, TimeUnit.SECONDS)
+        engine.scheduleWithFixedDelay({ creationStats?.flush() }, 30, 30, TimeUnit.SECONDS)
         engine.scheduleWithFixedDelay({
             if (workerDocument == null || !state.autoSaveEnabled) {
                 checkpointMinutes = 0
@@ -164,6 +172,7 @@ internal class DesktopSession(
         clearRecovery(includeRestored = true)
         closeDocument()
         savedFile = null
+        templateSource = null
         libraryReady = false
         publish {
             frames.present(emptyList())
@@ -196,21 +205,27 @@ internal class DesktopSession(
         info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height) },
     )
 
-    private fun choosePreset(filename: String) = submit(true) {
-        val result = loadDesktopPreset(filename)
-        if (result != null) appliedDynamics = null
-        publish {
-            if (result == null) {
-                error = SessionError(Res.string.preset_failed)
-            } else {
-                state.stamps.select(null)
-                state.presets.recent = (listOf(filename) + state.presets.recent).distinct().take(20)
-                state.presets.active = result.preset
-                state.diameter = result.size
-                state.opacity = result.opacity
-                state.tool = StudioTool.Brush
+    private fun choosePreset(filename: String) {
+        state.rememberPresetEdits()
+        val saved = state.presets.edits[filename]
+        submit(true) {
+            val result = loadDesktopPreset(filename, saved?.preset)
+            if (result != null) {
+                appliedDynamics = null
+                creationStats?.recordBrush(result.preset.name)
             }
-            state.busy = false
+            publish {
+                if (result == null) {
+                    error = SessionError(Res.string.preset_failed)
+                } else {
+                    state.stamps.select(null)
+                    state.presets.recent = (listOf(filename) + state.presets.recent).distinct().take(20)
+                    state.presets.defaults = result.defaults
+                    (saved ?: result.defaults).copy(preset = result.preset).applyTo(state)
+                    state.tool = StudioTool.Brush
+                }
+                state.busy = false
+            }
         }
     }
 
@@ -233,13 +248,14 @@ internal class DesktopSession(
         val krita = Core.hasKritaBrushes()
         val names = Core.presetNames
         val saved = state.presets.active
-        val restored = saved?.let { loadDesktopPreset(it.filename, it)?.preset }
+        val restored = saved?.let { loadDesktopPreset(it.filename, it) }
         appliedDynamics = null
         libraryReady = true
         publish {
             state.kritaAvailable = krita
             state.presets.names = names
-            state.presets.active = restored
+            state.presets.defaults = restored?.defaults
+            state.presets.active = restored?.preset
             if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
         }
     }
@@ -316,7 +332,9 @@ internal class DesktopSession(
         clearRecovery(includeRestored = true)
         savedRevision = Core.info().revision
         savedFile = null
+        templateSource = null
         stats.load(metadata, savedRevision)
+        creationStats?.recordCanvas()
         refresh(reset = true) {
             recovered = false
             target = null
@@ -326,21 +344,36 @@ internal class DesktopSession(
         }
     }
 
-    fun open(file: File, restore: Boolean = false) = submit(true) {
+    fun open(
+        file: File, restore: Boolean = false, asTemplate: Boolean = false, done: () -> Unit = {},
+    ) = submit(true) {
+        require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file)
         val (writable, metadata) = DocumentFiles.load(file)
-        savedFile = beforeOpen.takeIf { writable && !restore }
+        val independent = restore || asTemplate
+        savedFile = beforeOpen.takeIf { writable && !independent }
         clearRecovery(includeRestored = recoveredFile != file)
         recoveredFile = file.takeIf { restore }
+        templateSource = file.takeIf { asTemplate }
         val revision = Core.info().revision
-        stats.load(metadata, revision)
-        savedRevision = if (restore) -1L else revision
+        stats.load(if (asTemplate) RasterMetadata(dpi = metadata.dpi) else metadata, revision)
+        if (asTemplate) creationStats?.recordCanvas()
+        savedRevision = if (independent) -1L else revision
         refresh(reset = true) {
             recovered = restore
-            source = file.takeUnless { restore }
-            target = file.takeIf { writable && !restore }
+            source = file.takeUnless { independent }
+            target = file.takeIf { writable && !independent }
             state.busy = false
-            if (!restore) rememberFile(file)
+            if (!independent) rememberFile(file)
+            done()
+        }
+    }
+
+    fun saveTemplate(store: DesktopTemplateStore, details: TemplateDetails, done: () -> Unit) = submit(true) {
+        store.capture(details, stats.dpi, checkNotNull(workerDocument).structured)
+        publish {
+            state.busy = false
+            done()
         }
     }
 
@@ -374,6 +407,7 @@ internal class DesktopSession(
         val background = preview.sequence.background
         submit(true) {
             exportAnimation(file, indices, background, speed, mode != AnimationPlaybackMode.ONCE)
+            creationStats?.recordExport()
             publish { state.busy = false }
         }
     }
@@ -387,7 +421,7 @@ internal class DesktopSession(
         val imported = source?.takeIf { target == null }
         submit(true) {
             // A recovery file must not become a normal save destination or be replaced by an export.
-            val protected = imported ?: recoveredFile
+            val protected = imported ?: recoveredFile ?: templateSource
             if (protected != null && protected.canonicalFile == file.canonicalFile) {
                 publish {
                     state.busy = false
@@ -397,12 +431,14 @@ internal class DesktopSession(
             }
             if (export) {
                 DocumentFiles.export(file, stats.dpi)
+                creationStats?.recordExport()
                 publish {
                     state.busy = false
                     done()
                 }
             } else {
                 savedFile = DocumentFiles.saveProject(file, savedFile, stats.snapshot())
+                creationStats?.flush()
                 clearRecovery(includeRestored = true)
                 savedRevision = Core.info().revision
                 refresh {
@@ -604,7 +640,10 @@ internal class DesktopSession(
         val smoothing = if (freehand) state.smoothing else noSmoothing
         val pressureLevel = if (freehand) state.pressureSmoothing else 0f
         val speed = if (freehand && state.speedPressure) state.speedPressureInfluence else 0f
-        samples.begin(x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density, speed)
+        samples.begin(
+            x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density, speed,
+            curve = if (freehand) state.pressureCurve.mapping else null,
+        )
         val initialPressure = samples.p
         val initialX = samples.x
         val initialY = samples.y
@@ -827,7 +866,7 @@ internal class DesktopSession(
                         check(Core.endStroke())
                     }
                     inStroke = false
-                    refresh(stroke = true)
+                    refresh(stroke = !cancel)
                 }
             }
         }
@@ -854,10 +893,12 @@ internal class DesktopSession(
         frames.present(emptyList())
         state.presets.select = {}
         state.presets.thumbnail = { null }
+        state.presets.stroke = { _, _ -> null }
         state.mixing.dispatch = null
         engine.execute {
             runCatching { recovery.close() }
             closeDocument()
+            creationStats?.finish()
             runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
         }
         engine.shutdown()

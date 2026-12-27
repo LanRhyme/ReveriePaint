@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
+import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -282,7 +283,13 @@ class PaintingPanelSceneTest {
             val all = runBlocking { getString(Res.string.brush_search_in_all_count, 1) }
             val point = panel.text(all).boundsInRoot.center
             panel.click(point.x, point.y)
-            assertTrue(panel.text("Ink line").boundsInRoot.width > 0f)
+            // Stroke views place the translated name and category on the same line as the title.
+            val translated = panel.control {
+                it.getOrNull(SemanticsProperties.Text)?.any { line ->
+                    line.text.startsWith("Ink line") && line.text.contains("Fine nib")
+                } == true
+            }
+            assertTrue(translated.boundsInRoot.width > 0f)
             panel.type("unknown name")
             val empty = runBlocking { getString(Res.string.brush_search_empty_title) }
             assertTrue(panel.text(empty).boundsInRoot.width > 0f)
@@ -295,6 +302,25 @@ class PaintingPanelSceneTest {
             assertTrue(state.editingText)
         }
         assertFalse(state.editingText)
+    }
+
+    @Test fun everyLibraryLayoutCanSelectAPresetAndOnlyStrokeLayoutsRequestAPreview() {
+        for (mode in BrushPanelViewMode.entries) {
+            val rendered = mutableListOf<String>()
+            var selected = ""
+            val state = StudioState().apply {
+                presets.names = listOf("Ink_line.kpp")
+                presets.mode = mode
+                presets.stroke = { name, _ -> rendered += name; null }
+                presets.select = { selected = it }
+            }
+            Panel(360, 320) { StudioPresetBrowser(state) {} }.use { panel ->
+                val point = panel.text("Ink line").boundsInRoot.center
+                panel.click(point.x, point.y)
+                assertEquals("Ink_line.kpp", selected, mode.name)
+                assertEquals(if (mode.showsStrokePreview) listOf(selected) else emptyList(), rendered, mode.name)
+            }
+        }
     }
 
     @Test fun selectingAPresetTwiceOpensTheSharedBrushParameters() {
@@ -316,12 +342,15 @@ class PaintingPanelSceneTest {
             panel.click(title.x, title.y)
             assertEquals("Basic_mix.kpp", state.activePreset?.filename)
             panel.click(title.x, title.y)
+            assertTrue(panel.text("64%").boundsInRoot.width > 0f)
+            panel.click(Res.string.brush_card_open_studio)
             panel.settleBrushTab()
             assertTrue(panel.text("64%").boundsInRoot.width > 0f)
             panel.click(Res.string.brush_studio_tab_tip)
             panel.settleBrushTab()
             assertTrue(panel.text("10%").boundsInRoot.width > 0f)
             panel.click(Res.string.preset_library)
+            panel.click(Res.string.common_back)
             assertTrue(panel.text("Basic circle").boundsInRoot.width > 0f)
         }
     }
@@ -334,7 +363,11 @@ class PaintingPanelSceneTest {
             presets.active = StudioPreset(presets.names.single(), .64f, 0f, .1f, options)
         }
         Panel(850, 640) { StudioBrushPanel(state) }.use { panel ->
-            panel.click(Res.string.preset_edit)
+            val current = panel.control {
+                it.getOrNull(SemanticsProperties.Text)?.any { line -> line.text.startsWith("Basic mix") } == true
+            }.boundsInRoot.center
+            panel.click(current.x, current.y)
+            panel.click(Res.string.brush_studio_title)
             panel.settleBrushTab()
             panel.click(Res.string.brush_studio_tab_dynamics)
             panel.settleBrushTab()

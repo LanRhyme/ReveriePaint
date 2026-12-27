@@ -1,0 +1,53 @@
+<resources>
+    <string name="create_mode_templates">模板工程</string>
+    <string name="export_custom_category">+ 自訂</string>
+    <plurals name="export_layer_count">
+        <item quantity="other">%1$d 圖層</item>
+    </plurals>
+    <string name="template_action_create">建立畫布</string>
+    <string name="template_action_delete">刪除模板</string>
+    <string name="template_action_export">匯出分享</string>
+    <string name="template_action_move">修改分類</string>
+    <string name="template_action_rename">重新命名</string>
+    <string name="template_batch_delete">批次刪除</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="other">確定要刪除選中的 %1$d 個模板嗎？此操作無法撤銷</item>
+    </plurals>
+    <string name="template_batch_deselect_all">取消全選</string>
+    <string name="template_batch_done">完成</string>
+    <string name="template_batch_mode">批次管理</string>
+    <string name="template_batch_move_category">移動分類</string>
+    <string name="template_batch_select_all">全選</string>
+    <string name="template_batch_selected_count">已選擇 %1$d 項</string>
+    <string name="template_batch_share">批次分享</string>
+    <string name="template_category_all">全部</string>
+    <string name="template_category_delete_message">刪除標籤後，該標籤下的模板將歸入「未分類」，不會刪除模板檔案</string>
+    <string name="template_category_delete_title">刪除分類標籤</string>
+    <string name="template_category_input_hint">輸入分類標籤名稱</string>
+    <string name="template_category_new">新建標籤</string>
+    <string name="template_category_new_title">新建分類標籤</string>
+    <string name="template_category_rename_title">重新命名分類標籤</string>
+    <string name="template_category_uncategorized">未分類</string>
+    <string name="template_default_name">未命名範本</string>
+    <string name="template_delete_confirm">確定要刪除模板「%1$s」嗎？此操作無法撤銷</string>
+    <string name="template_delete_title">刪除模板</string>
+    <string name="template_empty_desc">你可以點選右上角匯入 .revp / .kra / .psd 外部檔案，或在繪畫匯出面板將當前畫布存為模板</string>
+    <string name="template_empty_title">暫無模板工程</string>
+    <string name="template_import">匯入外部模板</string>
+    <string name="template_import_failed">匯入模板失敗，請檢查檔案格式</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="other">%1$d 圖層</item>
+    </plurals>
+    <string name="template_save_as_template">存為模板</string>
+    <string name="template_save_category_label">分類標籤</string>
+    <string name="template_save_desc_label">備註說明 (可選)</string>
+    <string name="template_save_dialog_title">儲存為模板</string>
+    <string name="template_save_failed">儲存模板失敗</string>
+    <string name="template_save_name_label">模板名稱</string>
+    <string name="template_search_hint">搜尋模板名稱...</string>
+    <string name="template_category_comics">漫畫</string>
+    <string name="template_category_paper">紙紋</string>
+    <string name="template_category_illustration">插畫</string>
+    <string name="template_desktop_empty">可匯入 .revp、.ora、.psd、PNG 或 JPEG 檔案，或在繪畫時透過檔案選單將目前畫布存為範本</string>
+    <string name="template_export_folder">匯出到資料夾</string>
+</resources>

@@ -131,7 +131,7 @@ private fun StampLibrary(state: StudioState, grid: LazyGridState, importFile: ()
     val hint = stringResource(Res.string.stamps_formats)
     fun choose(id: String?) {
         if (library.select(id)) {
-            state.presets.active = null
+            state.leavePreset()
             state.tool = StudioTool.Brush
         }
     }

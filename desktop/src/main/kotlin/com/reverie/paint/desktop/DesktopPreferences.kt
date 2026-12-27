@@ -8,6 +8,7 @@ import com.reverie.paint.studio.KritaTip
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.home.autoSaveMinutes
 import com.reverie.paint.studio.StudioPreset
+import com.reverie.paint.studio.rememberPresetEdits
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.ColorHarmonyMode
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.StrokeFilterOptions
@@ -71,7 +73,10 @@ private fun configHome(): File {
 internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val file = configDirectory.resolve("settings.properties")
     private val paletteStore = DesktopPaletteStore(configDirectory)
+    private val brushStore = DesktopBrushStore(configDirectory)
     val stampStore = DesktopStampStore(configDirectory)
+    val templateStore = DesktopTemplateStore(configDirectory)
+    val creationStats by lazy { DesktopCreationStats(configDirectory, gallery) }
     private var recentFiles by mutableStateOf(emptyList<File>())
     var recent: List<File>
         get() = recentFiles
@@ -79,6 +84,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             recentFiles = files.asSequence().map { it.absoluteFile.normalize() }.distinct().take(MAX_RECENT).toList()
         }
     var workspaceSetupCompleted by mutableStateOf(false)
+    var ignoreLargeCanvasWarning by mutableStateOf(false)
     val galleryFolders = GalleryFolders()
     var gallery by mutableStateOf<List<File>>(emptyList())
         private set
@@ -109,6 +115,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
 
     fun restore(state: StudioState) {
         paletteStore.restore(state.palettes)
+        brushStore.restore(state.presets)
         stampStore.restore(state.stamps)
         val values = try {
             val bytes = file.inputStream().use { it.readNBytes(MAX_SETTINGS_BYTES + 1) }
@@ -130,6 +137,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         }
         // Existing desktop installs already have a layout. Do not reset it on upgrade.
         workspaceSetupCompleted = read("workspace_setup_completed_v2")?.toBooleanStrictOrNull() ?: true
+        ignoreLargeCanvasWarning = read("ignore_large_canvas_warning")?.toBooleanStrictOrNull() ?: false
         state.promptSaveOnExit = read("prompt_save_on_exit")?.toBooleanStrictOrNull() ?: true
         state.appLanguage = read("app_language").orEmpty()
         state.viewport.locked = read("is_view_transform_locked")?.toBooleanStrictOrNull() ?: false
@@ -193,12 +201,14 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.speedPressureInfluence = read("speed_pressure_influence")?.toFloatOrNull()?.takeIf { it in .05f..1f }
             ?: .7f
         state.pressureSmoothing = unit("pressure_smoothing", 0.0).toFloat()
+        state.pressureCurve.restore(read("pressure_curve"))
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.gradient = values.restoreGradient(state.tool)
         val defaultTip = KritaTip()
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
         fun isPreset(name: String) = name.endsWith(".kpp") || name.endsWith(".myb")
+        state.presets.mode = BrushPanelViewMode.fromPrefs(read("brush_panel_view_mode"), false)
         state.presets.favorites = read("preset_favorites")?.lines()?.filter(::isPreset)?.toSet().orEmpty()
         state.presets.recent = read("preset_recent")?.lines()?.filter(::isPreset)?.distinct()?.take(20).orEmpty()
         state.presets.active = read("preset_name")?.takeIf(::isPreset)?.let {
@@ -245,6 +255,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val values = Properties().apply {
             setProperty("version", "1")
             setProperty("workspace_setup_completed_v2", workspaceSetupCompleted.toString())
+            setProperty("ignore_large_canvas_warning", ignoreLargeCanvasWarning.toString())
             setProperty("prompt_save_on_exit", state.promptSaveOnExit.toString())
             setProperty("app_language", state.appLanguage)
             storeGalleryFolders(galleryFolders, gallery)
@@ -284,6 +295,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("tip", state.tip.name)
+            setProperty("brush_panel_view_mode", state.presets.mode.prefValue)
             setProperty("preset_recent", state.presets.recent.joinToString("\n"))
             setProperty("preset_favorites", state.presets.favorites.joinToString("\n"))
             state.activePreset?.let {
@@ -316,6 +328,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("smoothing_finish", options.finishCurve.toString())
             }
             setProperty("pressure_smoothing", state.pressureSmoothing.toString())
+            setProperty("pressure_curve", state.pressureCurve.encode())
             setProperty("speed_pressure", state.speedPressure.toString())
             setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())
             setProperty("diameter", state.diameter.toString())
@@ -330,6 +343,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         }
         try {
             Files.createDirectories(file.toPath().parent)
+            state.rememberPresetEdits()
+            brushStore.save(state.presets)
             paletteStore.save(state.palettes)
             stampStore.save(state.stamps)
             state.stamps.selectedId?.let { values.setProperty("stamp_id", it) }

@@ -40,63 +40,6 @@ enum class ParamUnit(val suffix: String, val isPercent: Boolean = false) {
 }
 
 /**
- * 莫兰迪平整卡片容器，用于笔刷设置的分组展示
- */
-@Composable
-fun BrushSectionCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = RevoTheme.colors
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(Theme.cornerShape(10.dp))
-            .background(colors.panelHi)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 3.dp, height = 12.dp)
-                        .clip(Theme.cornerShape(1.5.dp))
-                        .background(colors.accent),
-                )
-                Text(
-                    text = title,
-                    color = colors.text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (trailing != null) {
-                trailing()
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.8.dp)
-                .background(colors.text.copy(alpha = 0.06f)),
-        )
-
-        content()
-    }
-}
-
-/**
  * 点按滑块数值弹出的高精度输入与步进微调弹窗
  */
 @Composable

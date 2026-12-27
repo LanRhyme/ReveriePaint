@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringArrayResource
@@ -75,6 +76,9 @@ fun HomeDashboard(
     localOffsetMillis: Long = 0L,
     cardOrder: List<String> = emptyList(),
     onCardOrderChange: (List<String>) -> Unit = {},
+    onOpenTemplates: (() -> Unit)? = null,
+    statistics: CreationStatsSummary? = null,
+    onStatistics: () -> Unit = onGallery,
 ) {
     val colors = homePalette()
     val clipboard = LocalClipboardManager.current
@@ -88,11 +92,16 @@ fun HomeDashboard(
     val recent = remember(artworks) { artworks.take(12) }
     var selected by remember { mutableStateOf<String?>(null) }
     val hero = recent.find { it.key == selected } ?: recent.firstOrNull()
-    val weeks = remember(artworks, today, localOffsetMillis) {
-        val days = artworks.filter { it.modified > 0 }.map { (it.modified + localOffsetMillis).floorDiv(DAY) }
-        savedArtworkWeeks(today, days, 24)
+    val weeks = remember(artworks, today, localOffsetMillis, statistics) {
+        statistics?.activityLevels() ?: run {
+            val days = artworks.filter { it.modified > 0 }.map { (it.modified + localOffsetMillis).floorDiv(DAY) }
+            savedArtworkWeeks(today, days, 24)
+        }
     }
-    val strokes = remember(artworks) { artworks.sumOf { it.strokes.coerceAtLeast(0).toLong() } }
+    val strokes = statistics?.totalStrokes ?: remember(artworks) {
+        artworks.sumOf { it.strokes.coerceAtLeast(0).toLong() }
+    }
+    val total = formatStrokeCount(strokes, Locale.current.toLanguageTag())
     var editing by remember { mutableStateOf(false) }
     var cards by remember(cardOrder) { mutableStateOf(DashboardCard.visible(cardOrder)) }
     fun update(next: List<DashboardCard>) {
@@ -149,8 +158,8 @@ fun HomeDashboard(
                         colors, null, phone,
                         weekLabels = List(7) { if (it % 2 == 0) labels[it / 2] else "" },
                         levels = { weeks.takeLast(it) },
-                        summary = stringResource(Res.string.home_heatmap_total_strokes, strokes.toString()),
-                        onClick = { if (!editing) onGallery() },
+                        summary = stringResource(Res.string.home_heatmap_total_strokes, total),
+                        onClick = { if (!editing) onStatistics() },
                     )
                     DashboardCard.News -> HomeCardSurface(
                         colors, null, onClick = { if (!editing) onLayouts() },
@@ -165,6 +174,7 @@ fun HomeDashboard(
                     DashboardCard.Quick -> QuickCanvasCard(
                         colors, null,
                         onLaunchPreset = { if (!editing) onQuickCreate(it.width, it.height) },
+                        onOpenTemplates = onOpenTemplates?.let { open -> { if (!editing) open() } },
                         onOpenCustomCreate = { if (!editing) onNew() },
                     )
                     DashboardCard.Shortcuts -> Row(

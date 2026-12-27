@@ -1,0 +1,21 @@
+<resources>
+    <string name="common_help">Help</string>
+    <string name="stylus_curve_preset_linear">Linear</string>
+    <string name="stylus_curve_preset_soft">Soft Response</string>
+    <string name="stylus_curve_preset_hard">Firm Response</string>
+    <string name="stylus_curve_preset_scurve">S-Curve</string>
+    <string name="stylus_curve_preset_custom">Custom Curve</string>
+    <string name="stylus_curve_tag_custom">Custom</string>
+    <string name="stylus_curve_tag_preset">Preset</string>
+    <string name="stylus_curve_input_output">Input: %1$d%% → Output: %2$d%%</string>
+    <string name="stylus_curve_editor_hint">Tap to expand detail panel to adjust control points and test pressure response on the scratchpad</string>
+    <string name="stylus_curve_edit_btn">Edit Custom Curve</string>
+    <string name="stylus_curve_reset_linear">Reset to Linear</string>
+    <string name="stylus_curve_fine_tune">Pressure Curve Fine Tune</string>
+    <string name="stylus_curve_drag_hint">Tip: Drag to adjust; tap empty area to add point (max 6); double-tap or drag out to delete</string>
+    <string name="stylus_curve_scratchpad_title">Real-time Scratchpad\nTest stroke pressure transitions</string>
+    <string name="stylus_curve_clear_ink">Clear Test Strokes</string>
+    <string name="stylus_curve_help_title">Pressure Curve Guide</string>
+    <string name="stylus_curve_help_content">Pressure curve translates physical input into stroke output.\n\n• Convex curve: Thicker lines with lighter touch, great for firm styluses\n• Concave curve: Requires firmer press for maximum width\n• S-Curve: Gentle at extremes and sensitive in the mid tones</string>
+    <string name="stylus_curve_i_know">Got It</string>
+</resources>

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.R
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.StylusAudioType
@@ -14,87 +15,12 @@ import org.json.JSONObject
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
 /** Evaluate mapped pressure from raw input pressure using the active curve */
-internal fun PaintViewModel.evaluatePressure(raw: Float): Float {
-    val x = raw.coerceIn(0f, 1f)
-    val pts = pressureControlPoints.sortedBy { it.x }
-    val n = pts.size
-    if (n < 2) return x
-    if (n == 2) {
-        val p0 = pts[0]
-        val p1 = pts[1]
-        if (p0.x == 0f && p0.y == 0f && p1.x == 1f && p1.y == 1f) return x
-        val spanX = (p1.x - p0.x).coerceAtLeast(0.0001f)
-        val t = ((x - p0.x) / spanX).coerceIn(0f, 1f)
-        return (p0.y + t * (p1.y - p0.y)).coerceIn(0f, 1f)
-    }
-    if (x <= pts.first().x) return pts.first().y.coerceIn(0f, 1f)
-    if (x >= pts.last().x) return pts.last().y.coerceIn(0f, 1f)
+internal fun PaintViewModel.evaluatePressure(raw: Float): Float =
+    PressureCurveMath.map(pressureControlPoints.sortedBy { it.x }, raw, { it.x }, { it.y })
 
-    var i = 0
-    while (i < pts.size - 1 && pts[i + 1].x < x) {
-        i++
-    }
-    val p0 = if (i > 0) pts[i - 1] else pts[i]
-    val p1 = pts[i]
-    val p2 = pts[i + 1]
-    val p3 = if (i + 2 < pts.size) pts[i + 2] else p2
-
-    val dx = (p2.x - p1.x).coerceAtLeast(0.0001f)
-    val t = ((x - p1.x) / dx).coerceIn(0f, 1f)
-
-    val m1 = (p2.y - p0.y) / (p2.x - p0.x).coerceAtLeast(0.0001f)
-    val m2 = (p3.y - p1.y) / (p3.x - p1.x).coerceAtLeast(0.0001f)
-
-    val t2 = t * t
-    val t3 = t2 * t
-    val h00 = 2f * t3 - 3f * t2 + 1f
-    val h10 = t3 - 2f * t2 + t
-    val h01 = -2f * t3 + 3f * t2
-    val h11 = t3 - t2
-
-    val y = h00 * p1.y + h10 * dx * m1 + h01 * p2.y + h11 * dx * m2
-    return y.coerceIn(0f, 1f)
-}
-
-/**
- * Hot-path variant of [evaluatePressure] used per stroke sample.
- * Assumes control points are kept ascending by x.
- * Collinear default 2 points yield an exact identity mapping with 0 overhead.
- */
-internal fun PaintViewModel.applyGlobalPressureCurve(raw: Double): Double {
-    val pts = pressureControlPoints
-    val n = pts.size
-    if (n < 2) return raw.coerceIn(0.0, 1.0)
-    val x = raw.toFloat().coerceIn(0f, 1f)
-    if (n == 2) {
-        val p0 = pts[0]
-        val p1 = pts[1]
-        if (p0.x == 0f && p0.y == 0f && p1.x == 1f && p1.y == 1f) return x.toDouble()
-        val spanX = (p1.x - p0.x).coerceAtLeast(0.0001f)
-        val t = ((x - p0.x) / spanX).coerceIn(0f, 1f)
-        return (p0.y + t * (p1.y - p0.y)).coerceIn(0f, 1f).toDouble()
-    }
-    if (x <= pts[0].x) return pts[0].y.coerceIn(0f, 1f).toDouble()
-    if (x >= pts[n - 1].x) return pts[n - 1].y.coerceIn(0f, 1f).toDouble()
-    var i = 0
-    while (i < n - 2 && pts[i + 1].x < x) i++
-    val p0 = if (i > 0) pts[i - 1] else pts[i]
-    val p1 = pts[i]
-    val p2 = pts[i + 1]
-    val p3 = if (i + 2 < n) pts[i + 2] else p2
-    val dx = (p2.x - p1.x).coerceAtLeast(0.0001f)
-    val t = ((x - p1.x) / dx).coerceIn(0f, 1f)
-    val m1 = (p2.y - p0.y) / (p2.x - p0.x).coerceAtLeast(0.0001f)
-    val m2 = (p3.y - p1.y) / (p3.x - p1.x).coerceAtLeast(0.0001f)
-    val t2 = t * t
-    val t3 = t2 * t
-    val h00 = 2f * t3 - 3f * t2 + 1f
-    val h10 = t3 - 2f * t2 + t
-    val h01 = -2f * t3 + 3f * t2
-    val h11 = t3 - t2
-    val y = h00 * p1.y + h10 * dx * m1 + h01 * p2.y + h11 * dx * m2
-    return y.coerceIn(0f, 1f).toDouble()
-}
+/** The hot path receives control points sorted by the editor or plugin adapter. */
+internal fun PaintViewModel.applyGlobalPressureCurve(raw: Double): Double =
+    PressureCurveMath.map(pressureControlPoints, raw.toFloat(), { it.x }, { it.y }).toDouble()
 
 /** Persist a user-drawn custom pressure curve together with preset id 4. */
 internal fun PaintViewModel.updateCustomPressureCurve(points: List<androidx.compose.ui.geometry.Offset>) {
@@ -875,44 +801,10 @@ internal fun PaintViewModel.cleanupStylusPluginBindings(pluginId: String) {
 
 internal fun PaintViewModel.updatePressureCurvePreset(preset: Int) {
     pressureCurvePreset = preset
-    when (preset) {
-        0 -> {
-            pressureControlPoints = listOf(
-                androidx.compose.ui.geometry.Offset(0f, 0f),
-                androidx.compose.ui.geometry.Offset(1f, 1f),
-            )
-        }
-        1 -> {
-            pressureControlPoints = listOf( // Soft / Convex (轻压灵敏)
-                androidx.compose.ui.geometry.Offset(0f, 0f),
-                androidx.compose.ui.geometry.Offset(0.30f, 0.65f),
-                androidx.compose.ui.geometry.Offset(1f, 1f),
-            )
-        }
-        2 -> {
-            pressureControlPoints = listOf( // Hard / Concave (重压偏硬)
-                androidx.compose.ui.geometry.Offset(0f, 0f),
-                androidx.compose.ui.geometry.Offset(0.70f, 0.35f),
-                androidx.compose.ui.geometry.Offset(1f, 1f),
-            )
-        }
-        3 -> {
-            pressureControlPoints = listOf( // S-Curve (S型)
-                androidx.compose.ui.geometry.Offset(0f, 0f),
-                androidx.compose.ui.geometry.Offset(0.35f, 0.15f),
-                androidx.compose.ui.geometry.Offset(0.65f, 0.85f),
-                androidx.compose.ui.geometry.Offset(1f, 1f),
-            )
-        }
-        4 -> {
-            // If switching to custom without existing points, start from linear
-            if (pressureControlPoints.size < 2) {
-                pressureControlPoints = listOf(
-                    androidx.compose.ui.geometry.Offset(0f, 0f),
-                    androidx.compose.ui.geometry.Offset(1f, 1f),
-                )
-            }
-        }
+    if (preset in 0 until PressureCurveMath.CUSTOM ||
+        (preset == PressureCurveMath.CUSTOM && pressureControlPoints.size < 2)
+    ) {
+        pressureControlPoints = PressureCurveMath.preset(preset) { x, y -> Offset(x, y) }
     }
     if (isAppContextReady()) {
         prefs

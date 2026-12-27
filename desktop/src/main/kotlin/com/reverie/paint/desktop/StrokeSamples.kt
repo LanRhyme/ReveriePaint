@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.*
 import kotlin.math.hypot
 
@@ -14,6 +15,7 @@ internal class StrokeSamples {
     private var influence = 0.0
     private var lastX = 0f
     private var lastY = 0f
+    private var curve: List<Offset>? = null
     private var pressureStrength = 0f
     private var pressure = 1.0
     private var scale = 1f
@@ -26,11 +28,18 @@ internal class StrokeSamples {
     val y get() = filter.smoothedStrokeY
     val p get() = filter.smoothedStrokePressure.toFloat()
 
+    private fun mapPressure(raw: Double): Double {
+        val points = curve ?: return raw
+        return PressureCurveMath.map(points, raw.toFloat(), { it.x }, { it.y }).toDouble()
+    }
+
     fun begin(
         x: Float, y: Float, p: Float, time: Long,
         settings: BrushSmoothing, pressureStrength: Float, zoom: Float, density: Float,
         speedInfluence: Float = 0f,
+        curve: List<Offset>? = null,
     ) {
+        this.curve = curve
         this.pressureStrength = pressureStrength
         this.zoom = zoom.toDouble()
         scale = zoom / density
@@ -40,6 +49,7 @@ internal class StrokeSamples {
         pressure = if (influence == 0.0) p.toDouble() else {
             (p * speed.beginStroke(influence, time)).coerceIn(.02, 1.0)
         }
+        pressure = mapPressure(pressure)
         filter.activeSmoothing = settings
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
@@ -58,7 +68,7 @@ internal class StrokeSamples {
             val dp = if (scale > .0005f) pixels * scale else pixels
             (p * speed.onMove(dp, time, influence)).coerceIn(.02, 1.0)
         }
-        pressure = PressureSmoothingMath.step(pressure, input, pressureStrength, dt)
+        pressure = PressureSmoothingMath.step(pressure, mapPressure(input), pressureStrength, dt)
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
         return filter.smoothStrokeSample(rawX, rawY, pressure, 0.0, 0.0, 0.0, time, dt, scale, zoom)

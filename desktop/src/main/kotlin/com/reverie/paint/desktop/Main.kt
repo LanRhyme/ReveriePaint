@@ -59,7 +59,10 @@ fun main(args: Array<String>) {
         }
         DesktopBrushTranslations(state)
         val session = remember {
-            DesktopSession(state, layer, background, copy, tipMask = preferences.stampStore::mask) { file ->
+            DesktopSession(
+                state, layer, background, copy, tipMask = preferences.stampStore::mask,
+                creationStats = preferences.creationStats,
+            ) { file ->
                 preferences.rememberProject(file)
             }
         }
@@ -211,6 +214,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             StudioPropertiesDialog(session.state.document, dialog.metadata, created, dismiss)
         }
         Modal.New -> Unit // Rendered as a page alongside home and painting.
+        is Modal.SaveTemplate -> DesktopSaveTemplate(controller, dialog.dpi, dismiss)
         is Modal.Size -> ResizeDialog(session.state.document, dialog.canvas, archiveCodec.limits, dismiss) {
             dismiss()
             session.resize(it)

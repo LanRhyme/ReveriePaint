@@ -4,6 +4,12 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.PaintingBrushViewMenu
+import com.reverie.paint.studio.PaintingBrushHeaderAction
+import com.reverie.paint.studio.PaintingEmptyBrushCategory
+import com.reverie.paint.studio.PaintingPresetGridCard
+import com.reverie.paint.studio.PaintingPresetTwoColumnCard
+import com.reverie.paint.studio.PaintingStrokePreviewStrip
 import com.reverie.paint.studio.PaintingPresetRow
 import com.reverie.paint.studio.PaintingBrushCategory
 import com.reverie.paint.studio.PaintingBrushCategoryHeading
@@ -21,13 +27,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
-import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.painting.TextInputGuard
@@ -35,14 +34,9 @@ import androidx.activity.compose.BackHandler
 import com.reverie.paint.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -54,12 +48,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -74,16 +65,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
-import com.reverie.paint.ui.theme.Glass
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BrushPanelViewMode
@@ -96,8 +81,6 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -916,80 +899,13 @@ fun BrushPanel(
                                                 PaintingBrushSearchButton(
                                                     stringResource(R.string.brush_search_hint),
                                                 ) { isSearchActive = true }
-                                                var showViewModeMenu by remember { mutableStateOf(false) }
-                                                val modeIconRes = when (vm.brushPanelViewMode) {
-                                                    BrushPanelViewMode.STROKE_ICON_NAME -> R.drawable.ic_brush_quick
-                                                    BrushPanelViewMode.STROKE_NAME -> R.drawable.ic_shape_stroke
-                                                    BrushPanelViewMode.TWO_COLUMN -> R.drawable.ic_columns_2
-                                                    BrushPanelViewMode.LIST -> R.drawable.ic_menu
-                                                    BrushPanelViewMode.GRID -> R.drawable.ic_grid
-                                                }
+                                                PaintingBrushViewMenu(
+                                                    vm.brushPanelViewMode,
+                                                    vm::updateBrushPanelViewMode,
+                                                )
                                                 Box {
-                                                    BrushHeaderActionButton(
-                                                        iconRes = modeIconRes,
-                                                        contentDescription = stringResource(R.string.brush_view_mode_desc),
-                                                        highlighted = showViewModeMenu,
-                                                        onClick = { showViewModeMenu = true },
-                                                    )
-                                                    RevoDropdownMenu(
-                                                        expanded = showViewModeMenu,
-                                                        onDismissRequest = { showViewModeMenu = false },
-                                                        modifier = Modifier.width(196.dp),
-                                                    ) {
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_stroke_icon),
-                                                            leadingIcon = {
-                                                                PaintingMenuIcon(R.drawable.ic_brush_quick)
-                                                            },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.STROKE_ICON_NAME,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.STROKE_ICON_NAME)
-                                                            },
-                                                        )
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_stroke_only),
-                                                            leadingIcon = {
-                                                                PaintingMenuIcon(R.drawable.ic_shape_stroke)
-                                                            },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.STROKE_NAME,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.STROKE_NAME)
-                                                            },
-                                                        )
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_two_col),
-                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_columns_2) },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.TWO_COLUMN,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.TWO_COLUMN)
-                                                            },
-                                                        )
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_list),
-                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_menu) },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.LIST,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.LIST)
-                                                            },
-                                                        )
-                                                        RevoDropdownMenuItem(
-                                                            text = stringResource(R.string.brush_view_mode_grid),
-                                                            leadingIcon = { PaintingMenuIcon(R.drawable.ic_grid) },
-                                                            selected = vm.brushPanelViewMode == BrushPanelViewMode.GRID,
-                                                            onClick = {
-                                                                showViewModeMenu = false
-                                                                vm.updateBrushPanelViewMode(BrushPanelViewMode.GRID)
-                                                            },
-                                                        )
-                                                    }
-                                                }
-                                                Box {
-                                                    BrushHeaderActionButton(
-                                                        iconRes = R.drawable.ic_dots_vertical,
+                                                    PaintingBrushHeaderAction(
+                                                        icon = painterResource(R.drawable.ic_dots_vertical),
                                                         contentDescription = stringResource(R.string.brush_group_more_options),
                                                         highlighted = showCategoryOverflowMenu,
                                                         onClick = { showCategoryOverflowMenu = true },
@@ -1098,43 +1014,7 @@ fun BrushPanel(
                                                     )
                                                 }
                                             } else {
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.Center
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(
-                                                            when (selectedCategory) {
-                                                                BrushGroupIds.FAVORITE -> R.drawable.ic_star
-                                                                BrushGroupIds.RECENT -> R.drawable.ic_clock
-                                                                else -> R.drawable.ic_brush
-                                                            }
-                                                        ),
-                                                        contentDescription = null,
-                                                        tint = Morandi.subText.copy(alpha = 0.35f),
-                                                        modifier = Modifier.size(36.dp)
-                                                    )
-                                                    Spacer(Modifier.height(8.dp))
-                                                    Text(
-                                                        when (selectedCategory) {
-                                                            BrushGroupIds.FAVORITE -> stringResource(R.string.brush_empty_fav_title)
-                                                            BrushGroupIds.RECENT -> stringResource(R.string.brush_empty_recent_title)
-                                                            else -> stringResource(R.string.brush_empty_category_title)
-                                                        },
-                                                        color = Morandi.subText,
-                                                        fontSize = 13.sp,
-                                                    )
-                                                    Spacer(Modifier.height(2.dp))
-                                                    Text(
-                                                        when (selectedCategory) {
-                                                            BrushGroupIds.FAVORITE -> stringResource(R.string.brush_empty_fav_desc)
-                                                            BrushGroupIds.RECENT -> stringResource(R.string.brush_empty_recent_desc)
-                                                            else -> stringResource(R.string.brush_empty_category_desc)
-                                                        },
-                                                        color = Morandi.subText.copy(alpha = 0.6f),
-                                                        fontSize = 11.sp,
-                                                    )
-                                                }
+                                                PaintingEmptyBrushCategory(selectedCategory)
                                             }
                                         }
                                     } else {
@@ -1263,14 +1143,15 @@ fun BrushPanel(
 
                                                             if (isTwoColumn) {
                                                                 val strokePreviewBmp = rememberPresetStrokePreview(vm, preset)
-                                                                PresetTwoColumnCard(
-                                                                    preset = preset,
+                                                                PaintingPresetTwoColumnCard(
+                                                                    name = preset.name,
+                                                                    thumbnail = { rememberPresetThumb(preset)?.asImageBitmap() },
                                                                     isSelected = isSelected,
                                                                     isFav = vm.isFavoriteBrush(preset.id),
                                                                     isModified = vm.isBrushModified(preset.id),
                                                                     isBatchMode = isBatchMode,
                                                                     isChecked = preset.name in selectedPresets,
-                                                                    strokePreview = strokePreviewBmp,
+                                                                    strokePreview = strokePreviewBmp?.asImageBitmap(),
                                                                     onClick = {
                                                                         if (isBatchMode) {
                                                                             selectedPresets = if (preset.name in selectedPresets) {
@@ -1300,8 +1181,9 @@ fun BrushPanel(
                                                                         }
                                                                 )
                                                             } else {
-                                                                PresetGridCard(
-                                                                    preset = preset,
+                                                                PaintingPresetGridCard(
+                                                                    name = preset.name,
+                                                                    thumbnail = { rememberPresetThumb(preset)?.asImageBitmap() },
                                                                     isSelected = isSelected,
                                                                     isModified = vm.isBrushModified(preset.id),
                                                                     isBatchMode = isBatchMode,
@@ -2057,279 +1939,6 @@ fun BrushPanel(
 }
 
 @Composable
-private fun PresetGridCard(
-    preset: BrushPresetInfo,
-    isSelected: Boolean,
-    isModified: Boolean = false,
-    isBatchMode: Boolean = false,
-    isChecked: Boolean = false,
-    onClick: () -> Unit = {},
-    onLongClick: () -> Unit = {},
-    itemGestureModifier: Modifier? = null,
-    modifier: Modifier = Modifier,
-) {
-    val cellBg = when {
-        isBatchMode && isChecked -> Morandi.accent.copy(alpha = 0.28f)
-        isSelected -> Morandi.accent.copy(alpha = 0.32f)
-        else -> Morandi.panelHi.copy(alpha = 0.45f)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(Theme.cornerShape(8.dp))
-            .background(cellBg)
-            .then(
-                if (isSelected && !isBatchMode) {
-                    Modifier.border(1.5.dp, Morandi.accent, Theme.cornerShape(8.dp))
-                } else if (isBatchMode && isChecked) {
-                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), Theme.cornerShape(8.dp))
-                } else Modifier
-            )
-            .then(
-                itemGestureModifier ?: Modifier.combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                )
-            )
-            .padding(3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(Theme.cornerShape(6.dp))
-                .background(Morandi.panel.copy(alpha = 0.5f)),
-            contentAlignment = Alignment.Center
-        ) {
-            val bmp = rememberPresetThumb(preset)
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = preset.name,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (isSelected && !isBatchMode) {
-                                Modifier.graphicsLayer {
-                                    scaleX = 1.04f
-                                    scaleY = 1.04f
-                                }
-                            } else Modifier
-                        )
-                        .clip(Theme.cornerShape(6.dp)),
-                )
-            }
-            if (isBatchMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(3.dp)
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(if (isChecked) Morandi.accent else Morandi.panel.copy(alpha = 0.85f))
-                        .border(1.dp, if (isChecked) Morandi.accent else Morandi.hairline, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isChecked) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(10.dp)
-                        )
-                    }
-                }
-            } else if (isModified) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(3.dp)
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(Morandi.accent)
-                )
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            preset.name,
-            color = if (isSelected && !isBatchMode) Morandi.accent else if (isBatchMode && isChecked) Morandi.text else Morandi.subText,
-            fontSize = 10.sp,
-            fontWeight = if ((isSelected && !isBatchMode) || (isBatchMode && isChecked)) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 1.dp)
-        )
-    }
-}
-
-@Composable
-private fun StrokePreviewStrip(
-    strokePreview: android.graphics.Bitmap?,
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(Theme.cornerShape(4.dp))
-            .background(Morandi.panel.copy(alpha = 0.16f)),
-        contentAlignment = Alignment.Center
-    ) {
-        if (strokePreview != null) {
-            Image(
-                bitmap = strokePreview.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.tint(tint),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 2.dp, vertical = 1.dp)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.55f)
-                    .height(2.dp)
-                    .clip(CircleShape)
-                    .background(Morandi.subText.copy(alpha = 0.14f))
-            )
-        }
-    }
-}
-
-@Composable
-private fun PresetTwoColumnCard(
-    preset: BrushPresetInfo,
-    isSelected: Boolean,
-    isFav: Boolean,
-    isModified: Boolean = false,
-    isBatchMode: Boolean = false,
-    isChecked: Boolean = false,
-    strokePreview: android.graphics.Bitmap? = null,
-    onClick: () -> Unit = {},
-    onLongClick: () -> Unit = {},
-    itemGestureModifier: Modifier? = null,
-    modifier: Modifier = Modifier,
-) {
-    val cellBg = when {
-        isBatchMode && isChecked -> Morandi.accent.copy(alpha = 0.28f)
-        isSelected -> Morandi.accent.copy(alpha = 0.30f)
-        else -> Morandi.panelHi.copy(alpha = 0.38f)
-    }
-    val previewTint = if (isSelected && !isBatchMode) Morandi.accent else Morandi.text
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .clip(Theme.cornerShape(8.dp))
-            .background(cellBg)
-            .then(
-                if (isSelected && !isBatchMode) {
-                    Modifier.border(1.5.dp, Morandi.accent, Theme.cornerShape(8.dp))
-                } else if (isBatchMode && isChecked) {
-                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), Theme.cornerShape(8.dp))
-                } else Modifier
-            )
-            .then(
-                itemGestureModifier ?: Modifier.combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                )
-            )
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isBatchMode) {
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(if (isChecked) Morandi.accent else Color.Transparent)
-                        .border(1.dp, if (isChecked) Morandi.accent else Morandi.hairline, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isChecked) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(9.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-            }
-            Box(
-                modifier = Modifier.size(20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val bmp = rememberPresetThumb(preset)
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = preset.name,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(Theme.cornerShape(4.dp))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(Theme.cornerShape(4.dp))
-                            .background(Morandi.panel.copy(alpha = 0.5f))
-                    )
-                }
-                if (isModified) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(1.dp)
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.accent)
-                    )
-                }
-            }
-            Spacer(Modifier.width(5.dp))
-            Text(
-                preset.name,
-                color = if (isSelected && !isBatchMode) Morandi.accent else Morandi.text,
-                fontSize = 11.sp,
-                fontWeight = if (isSelected && !isBatchMode) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (isFav && !isBatchMode) {
-                Spacer(Modifier.width(3.dp))
-                Icon(
-                    painter = painterResource(R.drawable.ic_star_filled),
-                    contentDescription = null,
-                    tint = Morandi.accent,
-                    modifier = Modifier.size(10.dp)
-                )
-            }
-        }
-        StrokePreviewStrip(
-            strokePreview = strokePreview,
-            tint = previewTint,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
 private fun PresetListRow(
     preset: BrushPresetInfo,
     isSelected: Boolean,
@@ -2363,35 +1972,6 @@ private fun PresetListRow(
         showIcon = viewMode.showsPresetIcon,
         onLongClick = onLongClick,
         itemGestureModifier = itemGestureModifier,
-        preview = { size, tint -> StrokePreviewStrip(strokePreview = strokePreview, tint = tint, modifier = size) },
+        preview = { size, tint -> PaintingStrokePreviewStrip(strokePreview?.asImageBitmap(), tint, size) },
     )
 }
-
-@Composable
-private fun BrushHeaderActionButton(
-    iconRes: Int,
-    contentDescription: String,
-    highlighted: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(28.dp)
-            .clip(Theme.cornerShape(7.dp))
-            .background(
-                if (highlighted) Morandi.accent.copy(alpha = 0.16f)
-                else Morandi.panelHi.copy(alpha = 0.5f),
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = if (highlighted) Morandi.accent else Morandi.icon,
-            modifier = Modifier.size(15.dp),
-        )
-    }
-}
-
-/** Long-press menu for categories: move up/down, rename, delete. */

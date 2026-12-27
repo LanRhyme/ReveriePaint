@@ -1,0 +1,17 @@
+<resources>
+    <string name="create_large_canvas_warning_title">特大キャンバスのパフォーマンス警告</string>
+    <string name="create_large_canvas_warning_desc">現在のキャンバスサイズは大きく（1レイヤーあたり約 %1$d MB）、大幅なズームや多数のレイヤーでの描画はメモリを大量に消費し、動作が重くなる可能性があります。制作内容に合わせて適切なキャンバスサイズを設定することをお勧めします</string>
+    <string name="create_large_canvas_dialog_title">特大キャンバス作成の確認</string>
+    <string name="create_large_canvas_dialog_desc">現在のキャンバスサイズは %1$d × %2$d（1レイヤーあたり約 %3$d MB）です。このサイズでの高倍率ズームや描画はシステムメモリを大量に消費し、遅延が発生する可能性があります。作成を続行しますか？</string>
+    <string name="create_large_canvas_dialog_continue">作成を続行</string>
+    <string name="create_large_canvas_dialog_adjust">調整</string>
+    <string name="create_large_canvas_dialog_dont_remind">今後表示しない</string>
+    <string name="create_target_folder_chip">所属スタック: %1$s</string>
+    <string name="create_target_folder_detach">スタックから外す</string>
+    <string name="common_save">保存</string>
+    <string name="create_preset_save_title">プリセットを保存</string>
+    <string name="create_preset_name_hint">プリセット名を入力:</string>
+    <string name="create_preset_delete_confirm">カスタムプリセット「%1$s」を削除してもよろしいですか？</string>
+    <string name="create_preset_default_title_format">プリセット %1$d×%2$d</string>
+    <string name="create_custom_preset_desc_format">カスタムプリセット · %1$s</string>
+</resources>

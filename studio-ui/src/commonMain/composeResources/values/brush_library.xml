@@ -1,0 +1,26 @@
+<resources>
+    <string name="brush_view_mode_desc">Switch preview mode</string>
+    <string name="brush_view_mode_stroke_icon">Icon + Name + Stroke</string>
+    <string name="brush_view_mode_stroke_only">Name + Stroke</string>
+    <string name="brush_view_mode_two_col">2-Column Stroke</string>
+    <string name="brush_view_mode_list">List View</string>
+    <string name="brush_view_mode_grid">Grid View</string>
+    <string name="brush_empty_fav_title">No Favorite Brushes</string>
+    <string name="brush_empty_fav_desc">Tap star on any brush to favorite it</string>
+    <string name="brush_empty_recent_title">No Recent Brushes</string>
+    <string name="brush_empty_recent_desc">Used brushes will appear here</string>
+    <string name="brush_empty_category_title">No Brushes in Category</string>
+    <string name="brush_empty_category_desc">Tap + below to add brush</string>
+    <string name="brush_studio_more_ops">More Actions</string>
+    <string name="brush_reset_action">Reset to Defaults</string>
+    <string name="brush_reset_dialog_msg">Reset \"%1$s\" to its defaults? This will clear your custom settings for this brush.</string>
+    <string name="brush_studio_revert_changes">Revert Changes</string>
+    <string name="brush_studio_revert_confirm">Discard all changes made during this studio session and revert to initial state? This cannot be undone.</string>
+    <string name="common_reset">Reset</string>
+    <string name="brush_settings_title">Brush Settings</string>
+    <string name="brush_studio_title">Studio</string>
+    <string name="brush_reset_values">Reset Values</string>
+    <string name="brush_group_basic">Basic Properties</string>
+    <string name="brush_group_geometry">Tip &amp; Geometry</string>
+    <string name="brush_card_open_studio">Studio</string>
+</resources>

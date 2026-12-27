@@ -1,0 +1,42 @@
+<resources>
+    <string name="stats_title">爪印足迹与成就</string>
+    <string name="stats_subtitle">悄悄记下每一次灵感与按下的每个爪印喵</string>
+    <string name="stats_total_duration">累计埋头画了多久</string>
+    <string name="stats_total_strokes">累计留下的爪印</string>
+    <string name="stats_total_canvases">累计创作画卷</string>
+    <string name="stats_total_exports">累计叼出去多少作品</string>
+    <string name="stats_current_streak">当前连续作画</string>
+    <string name="stats_longest_streak">最长连续动爪纪录</string>
+    <string name="stats_active_days_year">一年动爪画了多少天</string>
+    <string name="stats_heatmap_title">动爪出勤日历</string>
+    <string name="stats_heatmap_sub">记下了过去 52 周每一天的爪印轨迹喵</string>
+    <string name="stats_heatmap_less">少</string>
+    <string name="stats_heatmap_more">多</string>
+    <string name="stats_top_aspect_ratios">最中意的画幅比例</string>
+    <string name="stats_top_brushes">最爱抓的画笔</string>
+    <string name="stats_day_no_activity">这天在睡大觉，没留下爪印喵</string>
+    <string name="stats_day_detail">%1$s · 画画 %2$s · 落下 %3$s 爪印</string>
+    <string name="stats_hours_mins">%1$d 小时 %2$d 分</string>
+    <string name="stats_mins_only">%1$d 分钟</string>
+    <plurals name="stats_days_unit">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="other">%1$d 卷</item>
+    </plurals>
+    <string name="stats_strokes_unit">%1$s 爪印</string>
+    <string name="stats_day_mon">一</string>
+    <string name="stats_day_wed">三</string>
+    <string name="stats_day_fri">五</string>
+    <string name="stats_day_sun">日</string>
+    <string name="stats_category_overview">动爪核心数据</string>
+    <string name="stats_category_preferences">画画习惯与爪爪偏好</string>
+    <string name="stats_reset_title">清空动爪统计</string>
+    <string name="stats_reset_summary">一爪扫掉每天作画时长、落笔数和热力图，从这一刻从头再来喵</string>
+    <string name="stats_reset_confirm">会一爪拍飞全部每日活跃数据（作画时长、落笔数、画布数、热力图），拍飞就捡不回来啦；当前工程的计时不受影响喵</string>
+    <string name="stats_strokes_wan">%.1f万</string>
+    <string name="stats_date_pattern">yyyy年MM月dd日</string>
+</resources>

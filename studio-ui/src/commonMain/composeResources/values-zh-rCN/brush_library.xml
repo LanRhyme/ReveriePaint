@@ -1,0 +1,26 @@
+<resources>
+    <string name="brush_view_mode_desc">切换预览模式</string>
+    <string name="brush_view_mode_stroke_icon">图标 + 名称 + 笔迹</string>
+    <string name="brush_view_mode_stroke_only">名称 + 笔迹</string>
+    <string name="brush_view_mode_two_col">双列笔迹</string>
+    <string name="brush_view_mode_list">列表视图</string>
+    <string name="brush_view_mode_grid">网格视图</string>
+    <string name="brush_empty_fav_title">暂无常用笔刷</string>
+    <string name="brush_empty_fav_desc">点击笔刷星标即可加入常用</string>
+    <string name="brush_empty_recent_title">暂无最近使用记录</string>
+    <string name="brush_empty_recent_desc">使用笔刷后将自动记录</string>
+    <string name="brush_empty_category_title">该分类暂无笔刷</string>
+    <string name="brush_empty_category_desc">点击下方加号添加笔刷</string>
+    <string name="brush_studio_more_ops">更多操作</string>
+    <string name="brush_reset_action">恢复默认参数</string>
+    <string name="brush_reset_dialog_msg">确定将笔刷「%1$s」恢复为默认参数吗？这会清除这支笔刷的自定义参数</string>
+    <string name="brush_studio_revert_changes">还原修改</string>
+    <string name="brush_studio_revert_confirm">确定要放弃本次进入工作台后的所有修改，还原至初始状态吗？此操作无法撤销</string>
+    <string name="common_reset">重置</string>
+    <string name="brush_settings_title">笔刷设置</string>
+    <string name="brush_studio_title">工作室</string>
+    <string name="brush_reset_values">重置数值</string>
+    <string name="brush_group_basic">核心基础</string>
+    <string name="brush_group_geometry">笔尖几何</string>
+    <string name="brush_card_open_studio">高级工坊</string>
+</resources>

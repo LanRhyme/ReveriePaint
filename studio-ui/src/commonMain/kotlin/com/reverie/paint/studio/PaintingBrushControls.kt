@@ -314,8 +314,25 @@ fun PaintingBrushBasics(
     parameter: @Composable (String, Double, Double, Double, Boolean, (Double) -> Unit) -> Unit,
 ) {
     StudioGroupCard(stringResource(Res.string.brush_studio_basic_params)) {
-        parameter(stringResource(Res.string.brush_param_size), size, minSize, maxSize, false, changeSize)
-        parameter(stringResource(Res.string.brush_param_opacity), opacity, .05, 1.0, true, changeOpacity)
-        if (flow != null) parameter(stringResource(Res.string.brush_param_flow), flow, .05, 1.0, true, changeFlow)
+        PaintingBrushBasicParameters(
+            size, opacity, flow, minSize, maxSize, changeSize, changeOpacity, changeFlow, parameter,
+        )
     }
+}
+
+@Composable
+fun PaintingBrushBasicParameters(
+    size: Double,
+    opacity: Double,
+    flow: Double?,
+    minSize: Double,
+    maxSize: Double,
+    changeSize: (Double) -> Unit,
+    changeOpacity: (Double) -> Unit,
+    changeFlow: (Double) -> Unit,
+    parameter: @Composable (String, Double, Double, Double, Boolean, (Double) -> Unit) -> Unit,
+) {
+    parameter(stringResource(Res.string.brush_param_size), size, minSize, maxSize, false, changeSize)
+    parameter(stringResource(Res.string.brush_param_opacity), opacity, .05, 1.0, true, changeOpacity)
+    if (flow != null) parameter(stringResource(Res.string.brush_param_flow), flow, .05, 1.0, true, changeFlow)
 }

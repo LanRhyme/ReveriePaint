@@ -1,0 +1,56 @@
+<resources>
+    <string name="create_mode_templates">Templates</string>
+    <string name="export_custom_category">+ Custom</string>
+    <plurals name="export_layer_count">
+        <item quantity="one">%1$d layer</item>
+        <item quantity="other">%1$d layers</item>
+    </plurals>
+    <string name="template_action_create">Create Canvas</string>
+    <string name="template_action_delete">Delete Template</string>
+    <string name="template_action_export">Export &amp; Share</string>
+    <string name="template_action_move">Change Category</string>
+    <string name="template_action_rename">Rename</string>
+    <string name="template_batch_delete">Delete</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="one">Are you sure you want to delete %1$d template? This cannot be undone</item>
+        <item quantity="other">Are you sure you want to delete %1$d templates? This cannot be undone</item>
+    </plurals>
+    <string name="template_batch_deselect_all">Deselect All</string>
+    <string name="template_batch_done">Done</string>
+    <string name="template_batch_mode">Batch Edit</string>
+    <string name="template_batch_move_category">Move Category</string>
+    <string name="template_batch_select_all">Select All</string>
+    <string name="template_batch_selected_count">%1$d selected</string>
+    <string name="template_batch_share">Share</string>
+    <string name="template_category_all">All</string>
+    <string name="template_category_delete_message">Templates in this category will be moved to Uncategorized. Files will not be deleted</string>
+    <string name="template_category_delete_title">Delete Category Tag</string>
+    <string name="template_category_input_hint">Enter category tag name</string>
+    <string name="template_category_new">New Tag</string>
+    <string name="template_category_new_title">New Category Tag</string>
+    <string name="template_category_rename_title">Rename Category Tag</string>
+    <string name="template_category_uncategorized">Uncategorized</string>
+    <string name="template_default_name">Untitled Template</string>
+    <string name="template_delete_confirm">Are you sure you want to delete template \'%1$s\'? This cannot be undone</string>
+    <string name="template_delete_title">Delete Template</string>
+    <string name="template_empty_desc">Import external .revp / .kra / .psd files or save current canvas as template in Export panel</string>
+    <string name="template_empty_title">No Templates Available</string>
+    <string name="template_import">Import External Template</string>
+    <string name="template_import_failed">Failed to import template, please check file format</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="one">%1$d layer</item>
+        <item quantity="other">%1$d layers</item>
+    </plurals>
+    <string name="template_save_as_template">Save as Template</string>
+    <string name="template_save_category_label">Category Tag</string>
+    <string name="template_save_desc_label">Description (Optional)</string>
+    <string name="template_save_dialog_title">Save as Template</string>
+    <string name="template_save_failed">Failed to save template</string>
+    <string name="template_save_name_label">Template Name</string>
+    <string name="template_search_hint">Search templates...</string>
+    <string name="template_category_comics">Comics</string>
+    <string name="template_category_paper">Paper</string>
+    <string name="template_category_illustration">Illustration</string>
+    <string name="template_desktop_empty">Import a .revp, .ora, .psd, PNG or JPEG file, or choose Save as Template in the File menu while painting.</string>
+    <string name="template_export_folder">Export to Folder</string>
+</resources>

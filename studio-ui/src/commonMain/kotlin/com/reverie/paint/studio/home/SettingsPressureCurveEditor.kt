@@ -2,11 +2,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.ui.home.stylus
+package com.reverie.paint.studio.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -31,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,17 +46,19 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.R
-import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.paintShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.reverie.paint.model.PressureCurveMath
+import com.reverie.paint.studio.resources.*
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -69,14 +74,15 @@ internal fun CompactPressureCurveCard(
     onSelectPreset: (Int) -> Unit,
     onOpenEditDialog: () -> Unit,
     onOpenHelpDialog: () -> Unit,
+    gridColor: Color,
 ) {
     val colors = RevoTheme.colors
     val presetNames = listOf(
-        stringResource(R.string.stylus_curve_preset_linear),
-        stringResource(R.string.stylus_curve_preset_soft),
-        stringResource(R.string.stylus_curve_preset_hard),
-        stringResource(R.string.stylus_curve_preset_scurve),
-        stringResource(R.string.stylus_curve_preset_custom),
+        stringResource(Res.string.stylus_curve_preset_linear),
+        stringResource(Res.string.stylus_curve_preset_soft),
+        stringResource(Res.string.stylus_curve_preset_hard),
+        stringResource(Res.string.stylus_curve_preset_scurve),
+        stringResource(Res.string.stylus_curve_preset_custom),
     )
     val currentPresetName = presetNames.getOrElse(presetIndex) { presetNames.last() }
 
@@ -85,7 +91,7 @@ internal fun CompactPressureCurveCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RevoTheme.corners.paintShape(14.dp))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.panelHi)
                 .clickable(onClick = onOpenEditDialog)
                 .padding(12.dp),
@@ -93,7 +99,7 @@ internal fun CompactPressureCurveCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // 只读微缩曲线渲染区 (纯 Canvas 绘制，0 触摸拦截)
-            val miniPreviewShape = RevoTheme.corners.paintShape(10.dp)
+            val miniPreviewShape = RoundedCornerShape(RevoTheme.corners.sm)
             Box(
                 modifier = Modifier
                     .size(width = 110.dp, height = 90.dp)
@@ -101,14 +107,14 @@ internal fun CompactPressureCurveCard(
                     .background(colors.panel)
                     .border(1.dp, colors.hairline, miniPreviewShape),
             ) {
-                val gridColor = Theme.current.gridLine.copy(alpha = 0.5f)
+                val previewGrid = gridColor.copy(alpha = 0.5f)
                 Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
                     val w = size.width
                     val h = size.height
 
                     // 2x2 辅助网格
-                    drawLine(gridColor, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), 1.dp.toPx())
-                    drawLine(gridColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1.dp.toPx())
+                    drawLine(previewGrid, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), 1.dp.toPx())
+                    drawLine(previewGrid, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1.dp.toPx())
 
                     // 绘制样条曲线
                     val sorted = points.sortedBy { it.x }
@@ -144,12 +150,15 @@ internal fun CompactPressureCurveCard(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(PaintCornerShape(RevoTheme.corners.xs))
+                            .clip(RoundedCornerShape(RevoTheme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = if (presetIndex == 4) stringResource(R.string.stylus_curve_tag_custom) else stringResource(R.string.stylus_curve_tag_preset),
+                            text = stringResource(
+                                if (presetIndex == PressureCurveMath.CUSTOM) Res.string.stylus_curve_tag_custom
+                                else Res.string.stylus_curve_tag_preset,
+                            ),
                             color = colors.accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
@@ -159,7 +168,7 @@ internal fun CompactPressureCurveCard(
 
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.stylus_curve_editor_hint),
+                    text = stringResource(Res.string.stylus_curve_editor_hint),
                     color = colors.subText,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -172,7 +181,7 @@ internal fun CompactPressureCurveCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RevoTheme.corners.paintShape(6.dp))
+                            .clip(RoundedCornerShape(RevoTheme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.12f))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center,
@@ -182,13 +191,13 @@ internal fun CompactPressureCurveCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_brush),
+                                painter = painterResource(Res.drawable.ic_brush),
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
-                                text = stringResource(R.string.stylus_curve_edit_btn),
+                                text = stringResource(Res.string.stylus_curve_edit_btn),
                                 color = colors.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
@@ -209,14 +218,14 @@ internal fun CompactPressureCurveCard(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(PaintCornerShape(RevoTheme.corners.sm))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(colors.panelHi)
                     .clickable { onSelectPreset(0) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(R.string.stylus_curve_reset_linear),
+                    text = stringResource(Res.string.stylus_curve_reset_linear),
                     color = colors.subText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -241,8 +250,8 @@ internal fun CompactPressureCurveCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_help_circle),
-                        contentDescription = stringResource(R.string.common_help),
+                        painter = painterResource(Res.drawable.ic_help_circle),
+                        contentDescription = stringResource(Res.string.common_help),
                         tint = colors.subText,
                         modifier = Modifier.size(20.dp),
                     )
@@ -262,6 +271,7 @@ internal fun PressureCurveDetailDialog(
     onPointsChanged: (List<Offset>) -> Unit,
     onSelectPreset: (Int) -> Unit,
     onDismiss: () -> Unit,
+    gridColor: Color,
 ) {
     val colors = RevoTheme.colors
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -280,7 +290,7 @@ internal fun PressureCurveDetailDialog(
                 )
                 .padding(20.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 // 顶部标题与关闭
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -289,7 +299,7 @@ internal fun PressureCurveDetailDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = stringResource(R.string.stylus_curve_fine_tune),
+                            text = stringResource(Res.string.stylus_curve_fine_tune),
                             color = colors.text,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -303,8 +313,8 @@ internal fun PressureCurveDetailDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_help_circle),
-                                contentDescription = stringResource(R.string.common_help),
+                                painter = painterResource(Res.drawable.ic_help_circle),
+                                contentDescription = stringResource(Res.string.common_help),
                                 tint = colors.subText,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -320,8 +330,8 @@ internal fun PressureCurveDetailDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_x),
-                            contentDescription = stringResource(R.string.common_close),
+                            painter = painterResource(Res.drawable.ic_x),
+                            contentDescription = stringResource(Res.string.common_close),
                             tint = colors.subText,
                             modifier = Modifier.size(16.dp),
                         )
@@ -338,14 +348,14 @@ internal fun PressureCurveDetailDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(PaintCornerShape(RevoTheme.corners.sm))
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
                             .background(colors.panelHi)
                             .clickable { onSelectPreset(0) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.stylus_curve_reset_linear),
+                            text = stringResource(Res.string.stylus_curve_reset_linear),
                             color = colors.subText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -375,7 +385,7 @@ internal fun PressureCurveDetailDialog(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Box(modifier = Modifier.weight(1f).aspectRatio(1.15f)) {
-                                PressureCurveEditor(points = points, onPointsChanged = onPointsChanged)
+                                PressureCurveEditor(points, onPointsChanged, gridColor)
                             }
                             Box(modifier = Modifier.weight(1f).aspectRatio(1.15f)) {
                                 StylusTestStrokeCanvas(curvePoints = points, modifier = Modifier.fillMaxSize())
@@ -387,7 +397,7 @@ internal fun PressureCurveDetailDialog(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Box(modifier = Modifier.fillMaxWidth().height(220.dp)) {
-                                PressureCurveEditor(points = points, onPointsChanged = onPointsChanged)
+                                PressureCurveEditor(points, onPointsChanged, gridColor)
                             }
                             Box(modifier = Modifier.fillMaxWidth().height(140.dp)) {
                                 StylusTestStrokeCanvas(curvePoints = points, modifier = Modifier.fillMaxSize())
@@ -398,7 +408,7 @@ internal fun PressureCurveDetailDialog(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = stringResource(R.string.stylus_curve_drag_hint),
+                    text = stringResource(Res.string.stylus_curve_drag_hint),
                     color = colors.subText.copy(alpha = 0.7f),
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -412,7 +422,7 @@ internal fun PressureCurveDetailDialog(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     RevoTextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.common_done), fontWeight = FontWeight.Bold)
+                        Text(stringResource(Res.string.common_done), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -424,24 +434,51 @@ internal fun PressureCurveDetailDialog(
     }
 }
 
-/**
- * 实时试笔画板：捕获真实手写笔硬件压感，并通过当前贝塞尔样条映射粗细过渡
- */
-private data class TestStrokePoint(val x: Float, val y: Float, val pressure: Float)
-private data class TestStroke(val points: List<TestStrokePoint>)
+/** Keep recent test marks in bounded primitive buffers. Dragging the curve remaps existing ink. */
+private class PressureTestInk {
+    private val capacity = 8192
+    private val coordinates = FloatArray(capacity * 3)
+    private val starts = BooleanArray(capacity)
+    private var total by mutableLongStateOf(0L)
+    private var oldest = 0
+    val size get() = minOf(total, capacity.toLong()).toInt()
+
+    fun clear() {
+        oldest = 0
+        total = 0L
+    }
+
+    fun add(point: Offset, pressure: Float, start: Boolean) {
+        if (!point.x.isFinite() || !point.y.isFinite()) return
+        val slot = (total % capacity).toInt()
+        starts[slot] = start
+        coordinates[slot * 3] = point.x
+        coordinates[slot * 3 + 1] = point.y
+        coordinates[slot * 3 + 2] = pressure
+        total++
+        if (total > capacity) oldest = (slot + 1) % capacity
+    }
+
+    private fun slot(index: Int) = (oldest + index) % capacity
+    fun startsStroke(index: Int) = index == 0 || starts[slot(index)]
+    fun pressure(index: Int) = coordinates[slot(index) * 3 + 2]
+    fun position(index: Int): Offset {
+        val at = slot(index) * 3
+        return Offset(coordinates[at], coordinates[at + 1])
+    }
+}
 
 @Composable
-internal fun StylusTestStrokeCanvas(
+private fun StylusTestStrokeCanvas(
     curvePoints: List<Offset>,
     modifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
-    var strokes by remember { mutableStateOf(listOf<TestStroke>()) }
-    var currentStrokePoints by remember { mutableStateOf<List<TestStrokePoint>?>(null) }
+    val ink = remember { PressureTestInk() }
     var currentRawPressure by remember { mutableFloatStateOf(0f) }
-    var currentMappedPressure by remember { mutableFloatStateOf(0f) }
+    val currentMappedPressure = evaluateSpline(curvePoints, currentRawPressure)
 
-    val padShape = RevoTheme.corners.paintShape(14.dp)
+    val padShape = RoundedCornerShape(RevoTheme.corners.md)
     Box(
         modifier = modifier
             .clip(padShape)
@@ -451,69 +488,46 @@ internal fun StylusTestStrokeCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(curvePoints) {
+                .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
-                        val initialPressure = if (down.pressure > 0f) down.pressure else 0.5f
-                        currentRawPressure = initialPressure
-                        currentMappedPressure = evaluateSpline(curvePoints, initialPressure)
-                        val activePoints = mutableListOf(
-                            TestStrokePoint(down.position.x, down.position.y, initialPressure)
-                        )
-                        currentStrokePoints = activePoints.toList()
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                        var change = down
+                        while (change.pressed) {
                             change.consume()
-
-                            val p = if (change.pressure > 0f) change.pressure else 0.5f
-                            currentRawPressure = p
-                            currentMappedPressure = evaluateSpline(curvePoints, p)
-                            activePoints.add(TestStrokePoint(change.position.x, change.position.y, p))
-                            currentStrokePoints = activePoints.toList()
+                            val raw = change.pressure
+                            currentRawPressure = if (raw.isFinite() && raw > 0f) raw.coerceAtMost(1f) else .5f
+                            ink.add(change.position, currentRawPressure, start = change === down)
+                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         }
-
-                        strokes = strokes + TestStroke(activePoints.toList())
-                        currentStrokePoints = null
                     }
                 },
         ) {
-            val allStrokes = strokes + (currentStrokePoints?.let { listOf(TestStroke(it)) } ?: emptyList())
-            for (stroke in allStrokes) {
-                val pts = stroke.points
-                if (pts.size == 1) {
-                    val mappedP = evaluateSpline(curvePoints, pts[0].pressure)
-                    val r = 2.dp.toPx() + mappedP * 10.dp.toPx()
-                    drawCircle(colors.text, radius = r, center = Offset(pts[0].x, pts[0].y))
-                } else {
-                    for (i in 0 until pts.size - 1) {
-                        val p0 = pts[i]
-                        val p1 = pts[i + 1]
-                        val mappedP = evaluateSpline(curvePoints, (p0.pressure + p1.pressure) * 0.5f)
-                        val strokeW = 1.5.dp.toPx() + mappedP * 16.dp.toPx()
-                        drawLine(
-                            color = colors.text,
-                            start = Offset(p0.x, p0.y),
-                            end = Offset(p1.x, p1.y),
-                            strokeWidth = strokeW,
-                            cap = StrokeCap.Round,
-                        )
+            val count = ink.size
+            for (index in 0 until count) {
+                if (ink.startsStroke(index)) {
+                    if (index == count - 1 || ink.startsStroke(index + 1)) {
+                        val mapped = evaluateSpline(curvePoints, ink.pressure(index))
+                        drawCircle(colors.text, 2.dp.toPx() + mapped * 10.dp.toPx(), ink.position(index))
                     }
+                } else {
+                    val raw = (ink.pressure(index - 1) + ink.pressure(index)) * .5f
+                    drawLine(
+                        color = colors.text,
+                        start = ink.position(index - 1), end = ink.position(index),
+                        strokeWidth = 1.5.dp.toPx() + evaluateSpline(curvePoints, raw) * 16.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
                 }
             }
         }
 
-        // 水印引导提示
-        if (strokes.isEmpty() && currentStrokePoints == null) {
+        if (ink.size == 0) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(R.string.stylus_curve_scratchpad_title),
+                    text = stringResource(Res.string.stylus_curve_scratchpad_title),
                     color = colors.subText.copy(alpha = 0.45f),
                     fontSize = 12.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -528,13 +542,13 @@ internal fun StylusTestStrokeCanvas(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
-                    .clip(RevoTheme.corners.paintShape(6.dp))
+                    .clip(RoundedCornerShape(RevoTheme.corners.xs))
                     .background(colors.panel.copy(alpha = 0.85f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = stringResource(
-                        R.string.stylus_curve_input_output,
+                        Res.string.stylus_curve_input_output,
                         (currentRawPressure * 100).toInt(),
                         (currentMappedPressure * 100).toInt(),
                     ),
@@ -546,7 +560,7 @@ internal fun StylusTestStrokeCanvas(
         }
 
         // 清空按钮
-        if (strokes.isNotEmpty()) {
+        if (ink.size > 0) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -554,12 +568,15 @@ internal fun StylusTestStrokeCanvas(
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(colors.panel.copy(alpha = 0.85f))
-                    .clickable { strokes = emptyList() },
+                    .clickable {
+                        ink.clear()
+                        currentRawPressure = 0f
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_trash),
-                    contentDescription = stringResource(R.string.stylus_curve_clear_ink),
+                    painter = painterResource(Res.drawable.ic_trash),
+                    contentDescription = stringResource(Res.string.stylus_curve_clear_ink),
                     tint = colors.subText,
                     modifier = Modifier.size(14.dp),
                 )
@@ -572,18 +589,19 @@ internal fun StylusTestStrokeCanvas(
  * 曲线网格编辑器核心 (交互手势完全封箱在容器内)
  */
 @Composable
-internal fun PressureCurveEditor(
+private fun PressureCurveEditor(
     points: List<Offset>,
     onPointsChanged: (List<Offset>) -> Unit,
+    gridColor: Color,
 ) {
     val colors = RevoTheme.colors
     val currentPoints by rememberUpdatedState(points)
     val currentOnPointsChanged by rememberUpdatedState(onPointsChanged)
     var draggingPointIdx by remember { mutableIntStateOf(-1) }
-    var lastTapTime by remember { mutableStateOf(0L) }
+    var lastTapTime by remember { mutableLongStateOf(0L) }
     var lastTapIndex by remember { mutableIntStateOf(-1) }
 
-    val editorShape = RevoTheme.corners.paintShape(14.dp)
+    val editorShape = RoundedCornerShape(RevoTheme.corners.md)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -596,6 +614,7 @@ internal fun PressureCurveEditor(
                     down.consume()
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
+                    if (w <= 0f || h <= 0f) return@awaitEachGesture
                     val density = this.density
                     val touchRadiusPx = 36f * density
 
@@ -617,7 +636,7 @@ internal fun PressureCurveEditor(
                     }
 
                     // 双击内部控制点直接删除
-                    val now = System.currentTimeMillis()
+                    val now = down.uptimeMillis
                     if (foundIdx > 0 && foundIdx < pts.size - 1) {
                         if (foundIdx == lastTapIndex && now - lastTapTime < 350L) {
                             val curList = pts.toMutableList()
@@ -686,11 +705,16 @@ internal fun PressureCurveEditor(
                                         p.x < -outThresh || p.x > w + outThresh
                             }
 
-                            val rawMinX = if (activeIdx == 0) 0f else (curList[activeIdx - 1].x + 0.02f).coerceAtMost(1f)
-                            val rawMaxX = if (activeIdx == curList.size - 1) 1f else (curList[activeIdx + 1].x - 0.02f).coerceAtLeast(0f)
-                            val minX = minOf(rawMinX, rawMaxX)
-                            val maxX = maxOf(rawMinX, rawMaxX)
-                            val curX = if (activeIdx == 0) 0f else if (activeIdx == curList.size - 1) 1f else (change.position.x / w).coerceIn(minX, maxX)
+                            val curX = when (activeIdx) {
+                                0 -> 0f
+                                curList.lastIndex -> 1f
+                                else -> {
+                                    val min = curList[activeIdx - 1].x + .02f
+                                    val max = curList[activeIdx + 1].x - .02f
+                                    if (min <= max) (change.position.x / w).coerceIn(min, max)
+                                    else curList[activeIdx].x
+                                }
+                            }
                             val curY = (1f - change.position.y / h).coerceIn(0f, 1f)
                             curList[activeIdx] = Offset(curX, curY)
                             currentOnPointsChanged(curList)
@@ -710,7 +734,6 @@ internal fun PressureCurveEditor(
                 }
             },
     ) {
-        val gridColor = Theme.current.gridLine
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -770,57 +793,31 @@ internal fun PressureCurveEditor(
     }
 }
 
-internal fun evaluateSpline(pts: List<Offset>, x: Float): Float {
-    if (pts.isEmpty()) return x
-    if (pts.size == 1) return pts[0].y
-    if (pts.size == 2) {
-        val p0 = pts[0]
-        val p1 = pts[1]
-        val dx = p1.x - p0.x
-        if (dx <= 0.0001f) return p0.y
-        val t = ((x - p0.x) / dx).coerceIn(0f, 1f)
-        return (p0.y + t * (p1.y - p0.y)).coerceIn(0f, 1f)
-    }
-    if (x <= pts.first().x) return pts.first().y
-    if (x >= pts.last().x) return pts.last().y
-
-    var i = 0
-    while (i < pts.size - 2 && pts[i + 1].x < x) {
-        i++
-    }
-    val p0 = if (i > 0) pts[i - 1] else pts[i]
-    val p1 = pts[i]
-    val p2 = pts[i + 1]
-    val p3 = if (i + 2 < pts.size) pts[i + 2] else p2
-
-    val dx = (p2.x - p1.x).coerceAtLeast(0.0001f)
-    val t = ((x - p1.x) / dx).coerceIn(0f, 1f)
-
-    val m1 = (p2.y - p0.y) / (p2.x - p0.x).coerceAtLeast(0.0001f)
-    val m2 = (p3.y - p1.y) / (p3.x - p1.x).coerceAtLeast(0.0001f)
-
-    val t2 = t * t
-    val t3 = t2 * t
-    val h00 = 2f * t3 - 3f * t2 + 1f
-    val h10 = t3 - 2f * t2 + t
-    val h01 = -2f * t3 + 3f * t2
-    val h11 = t3 - t2
-
-    return (h00 * p1.y + h10 * dx * m1 + h01 * p2.y + h11 * dx * m2).coerceIn(0f, 1f)
-}
+private fun evaluateSpline(pts: List<Offset>, x: Float): Float =
+    PressureCurveMath.map(pts, x, { it.x }, { it.y })
 
 @Composable
-internal fun CurvePresetIcon(
+private fun CurvePresetIcon(
     type: Int,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val chipShape = PaintCornerShape(RevoTheme.corners.sm)
+    val label = stringResource(
+        when (type) {
+            0 -> Res.string.stylus_curve_preset_linear
+            1 -> Res.string.stylus_curve_preset_soft
+            2 -> Res.string.stylus_curve_preset_hard
+            3 -> Res.string.stylus_curve_preset_scurve
+            else -> Res.string.stylus_curve_preset_custom
+        },
+    )
+    val chipShape = RoundedCornerShape(RevoTheme.corners.sm)
     Box(
         modifier = Modifier
             .size(34.dp)
             .clip(chipShape)
+            .semantics { contentDescription = label }
             .background(if (selected) colors.accent.copy(alpha = 0.2f) else colors.panelHi)
             .then(
                 if (selected) Modifier.border(1.5.dp, colors.accent, chipShape)
@@ -875,14 +872,14 @@ internal fun PressureCurveHelpDialog(onDismiss: () -> Unit) {
         modifier = Modifier.width(340.dp),
     ) {
         Text(
-            text = stringResource(R.string.stylus_curve_help_title),
+            text = stringResource(Res.string.stylus_curve_help_title),
             color = colors.text,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = stringResource(R.string.stylus_curve_help_content),
+            text = stringResource(Res.string.stylus_curve_help_content),
             color = colors.subText,
             fontSize = 13.sp,
             lineHeight = 18.sp,
@@ -893,7 +890,7 @@ internal fun PressureCurveHelpDialog(onDismiss: () -> Unit) {
             horizontalArrangement = Arrangement.End,
         ) {
             RevoTextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.stylus_curve_i_know), fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.stylus_curve_i_know), fontWeight = FontWeight.Bold)
             }
         }
     }

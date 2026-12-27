@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,12 +33,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -64,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.reverie.paint.R
 import com.reverie.paint.core.AnimationExportOptions
@@ -85,13 +80,16 @@ import com.reverie.paint.core.shareAnimation
 import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.AnimationExportModel
 import com.reverie.paint.model.InfiniteExportArea
+import com.reverie.paint.studio.create.SaveTemplateDialog
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
 import com.reverie.paint.ui.theme.paintShape
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
@@ -716,239 +714,28 @@ private fun SaveAsTemplateDialog(
     onDismiss: () -> Unit,
     onSuccess: () -> Unit,
 ) {
-    val colors = RevoTheme.colors
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val fieldColor = settingsPanelContainerColor(darkAlpha = 1f)
-    val defaultTemplateName = vm.docName.ifEmpty { stringResource(R.string.template_default_name) }
-    val defaultCategory = stringResource(R.string.export_default_category)
-    var templateName by remember { mutableStateOf(defaultTemplateName) }
-    var selectedCategory by remember { mutableStateOf(defaultCategory) }
-    var customCategory by remember { mutableStateOf("") }
-    var isCustomCat by remember { mutableStateOf(false) }
-    var description by remember { mutableStateOf("") }
-    var isSaving by remember { mutableStateOf(false) }
-
-    val categories = remember {
-        val (cats, _) = TemplateManager.loadTemplateData(context)
-        cats.filter { it != TemplateManager.CATEGORY_ALL }
+    val scope = rememberCoroutineScope()
+    val failed = stringResource(R.string.template_save_failed)
+    var saving by remember { mutableStateOf(false) }
+    var categories by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(Unit) {
+        categories = withContext(Dispatchers.IO) { TemplateManager.catalog(context).categories }
     }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(360.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .clip(RevoTheme.corners.paintShape(18.dp))
-                    .background(colors.panel)
-                    .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(18.dp))
-                    .padding(22.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        text = stringResource(R.string.template_save_dialog_title),
-                        color = colors.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-
-                    // 模板名称输入
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.template_save_name_label),
-                            color = colors.subText,
-                            fontSize = 12.sp,
-                        )
-                        BasicTextField(
-                            value = templateName,
-                            onValueChange = { templateName = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(38.dp)
-                                .clip(RevoTheme.corners.paintShape(8.dp))
-                                .background(fieldColor)
-                                .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 13.sp),
-                            cursorBrush = SolidColor(colors.accent),
-                        )
-                    }
-
-                    // 分类标签选择
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.template_save_category_label),
-                            color = colors.subText,
-                            fontSize = 12.sp,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            categories.take(3).forEach { cat ->
-                                val isSel = !isCustomCat && selectedCategory == cat
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RevoTheme.corners.paintShape(6.dp))
-                                        .background(if (isSel) colors.accent.copy(alpha = 0.18f) else fieldColor)
-                                        .clickable {
-                                            isCustomCat = false
-                                            selectedCategory = cat
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                ) {
-                                    Text(
-                                        text = cat,
-                                        color = if (isSel) colors.accent else colors.text,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                            val isCustomSel = isCustomCat
-                            Box(
-                                modifier = Modifier
-                                    .clip(RevoTheme.corners.paintShape(6.dp))
-                                    .background(if (isCustomSel) colors.accent.copy(alpha = 0.18f) else fieldColor)
-                                    .clickable { isCustomCat = true }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.export_custom_category),
-                                    color = if (isCustomSel) colors.accent else colors.subText,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                        }
-                        if (isCustomCat) {
-                            Spacer(Modifier.height(2.dp))
-                            BasicTextField(
-                                value = customCategory,
-                                onValueChange = { customCategory = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(34.dp)
-                                    .clip(RevoTheme.corners.paintShape(8.dp))
-                                    .background(fieldColor)
-                                    .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(8.dp))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                singleLine = true,
-                                textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 12.sp),
-                                cursorBrush = SolidColor(colors.accent),
-                                decorationBox = { inner ->
-                                    if (customCategory.isEmpty()) {
-                                        Text(
-                                            stringResource(R.string.template_category_input_hint),
-                                            color = colors.subText,
-                                            fontSize = 12.sp,
-                                        )
-                                    }
-                                    inner()
-                                },
-                            )
-                        }
-                    }
-
-                    // 描述输入
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.template_save_desc_label),
-                            color = colors.subText,
-                            fontSize = 12.sp,
-                        )
-                        BasicTextField(
-                            value = description,
-                            onValueChange = { description = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(38.dp)
-                                .clip(RevoTheme.corners.paintShape(8.dp))
-                                .background(fieldColor)
-                                .border(0.8.dp, colors.hairline, RevoTheme.corners.paintShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                            singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 13.sp),
-                            cursorBrush = SolidColor(colors.accent),
-                        )
-                    }
-
-                    // 规格说明展示
-                    Text(
-                        text = "${vm.docWidth} × ${vm.docHeight} • ${vm.docDpi} DPI • " +
-                            pluralStringResource(R.plurals.export_layer_count, vm.layers.size, vm.layers.size),
-                        color = colors.subText,
-                        fontSize = 11.sp,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RevoTextButton(
-                            onClick = onDismiss,
-                            enabled = !isSaving,
-                            contentColor = colors.subText,
-                        ) {
-                            Text(stringResource(R.string.common_cancel))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        RevoTextButton(
-                            onClick = {
-                                val finalCat = if (isCustomCat) {
-                                    customCategory.trim().ifEmpty { TemplateManager.CATEGORY_UNCATEGORIZED }
-                                } else {
-                                    selectedCategory
-                                }
-                                isSaving = true
-                                coroutineScope.launch {
-                                    val result = TemplateManager.saveCurrentAsTemplate(
-                                        context = context,
-                                        vm = vm,
-                                        name = templateName.trim(),
-                                        category = finalCat,
-                                        description = description.trim(),
-                                    )
-                                    isSaving = false
-                                    if (result != null) {
-                                        onSuccess()
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            context.resources.getString(R.string.template_save_failed),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                }
-                            },
-                            enabled = !isSaving && templateName.isNotBlank(),
-                            primary = true,
-                            containerColor = colors.accent,
-                            contentColor = Color.White,
-                        ) {
-                            Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
+    SaveTemplateDialog(
+        vm.docName, vm.docWidth, vm.docHeight, vm.docDpi, vm.layers.size,
+        categories, saving || categories.isEmpty(), onDismiss,
+    ) { details ->
+        saving = true
+        scope.launch {
+            val result = try {
+                TemplateManager.saveCurrentAsTemplate(
+                    context, vm, details.name, details.category, details.description,
+                )
+            } finally {
+                saving = false
             }
+            if (result != null) onSuccess() else Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
         }
     }
 }

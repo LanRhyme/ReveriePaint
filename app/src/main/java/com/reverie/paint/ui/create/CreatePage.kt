@@ -7,17 +7,11 @@ package com.reverie.paint.ui.create
 import com.reverie.paint.studio.create.*
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,8 +23,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,12 +36,7 @@ import com.reverie.paint.ui.theme.optimalTextColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.reverienook.revo.ui.RevoCheckbox
-import top.reverienook.revo.ui.RevoConfirmDialog
-import top.reverienook.revo.ui.RevoDialogSurface
-import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoTextButton
-import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
 
 
@@ -65,13 +52,6 @@ fun CreatePage(vm: PaintViewModel) {
             )
         }
     }
-}
-
-private enum class CreateSection(val title: Int) {
-    System(R.string.create_tab_system_presets),
-    Saved(R.string.create_tab_my_presets),
-    Custom(R.string.create_custom_badge),
-    Templates(R.string.create_mode_templates),
 }
 
 @Composable
@@ -239,13 +219,9 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
         mutableStateOf(createPrefs.getBoolean("ignore_large_canvas_warning", false))
     }
     var showLargeCanvasConfirmDialog by remember { mutableStateOf(false) }
-    var dontRemindAgainChecked by remember { mutableStateOf(false) }
-
-    val defaultPresetName = stringResource(R.string.create_preset_default_title_format, widthVal, heightVal)
 
     // Save Preset Dialog State
     var showSavePresetDialog by remember { mutableStateOf(false) }
-    var newPresetName by remember { mutableStateOf("") }
 
     // Delete Preset Confirm Dialog State
     var presetToDelete by remember { mutableStateOf<CanvasPresetItem?>(null) }
@@ -269,91 +245,25 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
         )
     }
 
-    // Save Preset Dialog
     if (showSavePresetDialog) {
-        val presetName = newPresetName.ifBlank { defaultPresetName }
-        val description = stringResource(R.string.create_custom_preset_desc_format, presetName)
-        RevoDialogSurface(
-            onDismissRequest = { showSavePresetDialog = false },
-            containerColor = colors.panel,
-            maxWidth = 380.dp,
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    text = stringResource(R.string.create_preset_save_title),
-                    color = colors.text,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.create_preset_name_hint),
-                    color = colors.subText,
-                    fontSize = 13.sp,
-                )
-                Spacer(Modifier.height(12.dp))
-                RevoTextInput(
-                    value = newPresetName,
-                    onValueChange = { newPresetName = it },
-                    placeholder = "${widthVal}×${heightVal}",
-                )
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RevoTextButton(
-                        onClick = { showSavePresetDialog = false },
-                        contentColor = colors.subText,
-                    ) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    RevoTextButton(
-                        onClick = {
-                            val newItem = CanvasPresetItem(
-                                name = presetName,
-                                width = widthVal,
-                                height = heightVal,
-                                defaultPpi = ppiVal,
-                                description = description,
-                                isCustom = true,
-                                isInfinite = useInfiniteCanvas,
-                            )
-                            customPresets.add(0, newItem)
-                            CustomPresetManager.savePresets(context, customPresets)
-                            showSavePresetDialog = false
-                            lastPresetSection = CreateSection.Saved
-                            section = CreateSection.Saved
-                            scope.launch { savedScroll.scrollToItem(0) }
-                        },
-                        primary = true,
-                    ) {
-                        Text(stringResource(R.string.common_save), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+        SaveCanvasPresetDialog(
+            widthVal, heightVal, ppiVal, useInfiniteCanvas, onDismiss = { showSavePresetDialog = false },
+        ) { item ->
+            customPresets.add(0, item)
+            CustomPresetManager.savePresets(context, customPresets)
+            showSavePresetDialog = false
+            lastPresetSection = CreateSection.Saved
+            section = CreateSection.Saved
+            scope.launch { savedScroll.scrollToItem(0) }
         }
     }
 
-    // Delete Preset Dialog
-    if (presetToDelete != null) {
-        val target = presetToDelete!!
-        RevoConfirmDialog(
-            title = stringResource(R.string.create_preset_delete_title),
-            message = stringResource(R.string.create_preset_delete_confirm, target.name),
-            confirmText = stringResource(R.string.common_delete),
-            cancelText = stringResource(R.string.common_cancel),
-            isDestructive = true,
-            icon = { Icon(painterResource(R.drawable.ic_alert_triangle), null, Modifier.size(20.dp)) },
-            onDismissRequest = { presetToDelete = null },
-            onConfirm = {
-                customPresets.removeAll { it.id == target.id }
-                CustomPresetManager.savePresets(context, customPresets)
-                presetToDelete = null
-            },
-        )
+    presetToDelete?.let { item ->
+        DeleteCanvasPresetDialog(item, onDismiss = { presetToDelete = null }) {
+            customPresets.removeAll { it.id == item.id }
+            CustomPresetManager.savePresets(context, customPresets)
+            presetToDelete = null
+        }
     }
 
     val executeStartPainting = {
@@ -382,104 +292,24 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
 
     val onStartPainting = {
         if (isLargeCanvas && !ignoreLargeCanvasWarning) {
-            dontRemindAgainChecked = false
             showLargeCanvasConfirmDialog = true
         } else {
             executeStartPainting()
         }
     }
 
-    // Large Canvas Confirmation Dialog
     if (showLargeCanvasConfirmDialog) {
-        RevoDialogSurface(
-            onDismissRequest = { showLargeCanvasConfirmDialog = false },
-            maxWidth = 400.dp,
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colors.warning.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_alert_triangle),
-                            contentDescription = null,
-                            tint = colors.warning,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.create_large_canvas_dialog_title),
-                        color = colors.text,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.create_large_canvas_dialog_desc, widthVal, heightVal, singleLayerMb),
-                    color = colors.subText,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(PaintCornerShape(RevoTheme.corners.sm))
-                        .toggleable(dontRemindAgainChecked, role = Role.Checkbox) { dontRemindAgainChecked = it }
-                        .padding(vertical = 4.dp),
-                ) {
-                    RevoCheckbox(
-                        checked = dontRemindAgainChecked,
-                        onCheckedChange = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.create_large_canvas_dialog_dont_remind),
-                        color = colors.subText,
-                        fontSize = 12.sp,
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RevoTextButton(
-                        onClick = { showLargeCanvasConfirmDialog = false },
-                        contentColor = colors.subText,
-                    ) {
-                        Text(stringResource(R.string.create_large_canvas_dialog_adjust))
-                    }
-                    RevoTextButton(
-                        onClick = {
-                            if (dontRemindAgainChecked) {
-                                ignoreLargeCanvasWarning = true
-                                createPrefs.edit().putBoolean("ignore_large_canvas_warning", true).apply()
-                            }
-                            showLargeCanvasConfirmDialog = false
-                            executeStartPainting()
-                        },
-                        primary = true,
-                        containerColor = colors.warning,
-                        contentColor = colors.warning.optimalTextColor(),
-                    ) {
-                        Text(
-                            stringResource(R.string.create_large_canvas_dialog_continue),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+        LargeCanvasDialog(
+            widthVal, heightVal, singleLayerMb,
+            onDismiss = { showLargeCanvasConfirmDialog = false },
+            actionColor = colors.warning.optimalTextColor(),
+        ) { dontRemind ->
+            if (dontRemind) {
+                ignoreLargeCanvasWarning = true
+                createPrefs.edit().putBoolean("ignore_large_canvas_warning", true).apply()
             }
+            showLargeCanvasConfirmDialog = false
+            executeStartPainting()
         }
     }
 
@@ -497,21 +327,14 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     }
 
     val sidePadding = if (wide) 22.dp else 16.dp
-    val tabs = CreateSection.entries.filter { !wide || it != CreateSection.Custom }
     val sectionBar: @Composable (Modifier) -> Unit = { modifier ->
-        SegmentedTabSwitcher(
-            tabs = tabs.map { stringResource(it.title) },
-            selectedIndex = tabs.indexOf(current),
-            onTabSelected = { index ->
-                val destination = tabs[index]
-                if (destination == CreateSection.System || destination == CreateSection.Saved) {
-                    lastPresetSection = destination
-                }
-                if (destination == CreateSection.Templates && useInfiniteCanvas) canvasMode = CreateCanvasMode.Fixed
-                section = destination
-            },
-            modifier = modifier,
-        )
+        CanvasCreationTabs(wide, current, modifier) { destination ->
+            if (destination == CreateSection.System || destination == CreateSection.Saved) {
+                lastPresetSection = destination
+            }
+            if (destination == CreateSection.Templates && useInfiniteCanvas) canvasMode = CreateCanvasMode.Fixed
+            section = destination
+        }
     }
     Column(
         Modifier.fillMaxSize().padding(horizontal = sidePadding).padding(bottom = 12.dp),
@@ -531,36 +354,17 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                     Text(stringResource(R.string.collab_title), fontSize = 13.sp)
                     com.reverie.paint.ui.painting.collab.CollabBetaBadge(onAccent = collab)
                 }
-                RevoTextButton(onClick = importImage, enabled = !importingImage, contentColor = colors.text) {
-                    Icon(painterResource(R.drawable.ic_image), null, Modifier.size(17.dp))
-                    Text(stringResource(R.string.create_from_image), fontSize = 13.sp)
-                }
             } else {
-                CreateIconAction(R.drawable.ic_cloud, R.string.collab_title, toggleCollab, selected = collab)
                 CreateIconAction(
-                    R.drawable.ic_image, R.string.create_from_image, importImage, enabled = !importingImage,
+                    painterResource(R.drawable.ic_cloud), stringResource(R.string.collab_title),
+                    toggleCollab, selected = collab,
                 )
             }
+            CanvasImageAction(showActionLabels, importImage, enabled = !importingImage)
         }
 
         vm.currentFolder?.takeIf { it.isFolder }?.let { folder ->
-            Row(
-                modifier = Modifier.background(colors.panel, PaintCornerShape(RevoTheme.corners.md))
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(16.dp), colors.accent)
-                Text(
-                    stringResource(R.string.create_target_folder_chip, folder.name),
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = colors.text,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                CreateIconAction(R.drawable.ic_x, R.string.create_target_folder_detach, { vm.currentFolder = null })
-            }
+            CanvasTargetFolder(folder.name) { vm.currentFolder = null }
         }
 
         AnimatedVisibility(
@@ -680,10 +484,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                 },
                 actions = {
                     CreateCanvasActions(
-                        onSavePreset = {
-                            newPresetName = defaultPresetName
-                            showSavePresetDialog = true
-                        },
+                        onSavePreset = { showSavePresetDialog = true },
                         onCreate = onStartPainting,
                     )
                 },
@@ -701,72 +502,6 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                     onCreate = onStartPainting,
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun CreateIconAction(
-    @DrawableRes icon: Int,
-    @StringRes label: Int,
-    onClick: () -> Unit,
-    selected: Boolean? = null,
-    enabled: Boolean = true,
-) {
-    val colors = RevoTheme.colors
-    RevoIconButton(
-        description = stringResource(label),
-        onClick = onClick,
-        modifier = Modifier.background(if (selected == true) colors.accent else colors.panel, CircleShape),
-        selected = selected,
-        enabled = enabled,
-        size = 40.dp,
-        iconSize = 18.dp,
-        tint = if (selected == true) colors.onAccent else colors.text,
-    ) { tint, size ->
-        Icon(painterResource(icon), null, Modifier.size(size), tint)
-    }
-}
-
-@Composable
-private fun CanvasPerformanceWarningBanner(
-    singleLayerMb: Int,
-    modifier: Modifier = Modifier
-) {
-    val warnColor = RevoTheme.colors.warning
-    val bannerShape = PaintCornerShape(RevoTheme.corners.md)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(bannerShape)
-            .background(warnColor.copy(alpha = 0.08f))
-            .border(1.dp, warnColor.copy(alpha = 0.25f), bannerShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_alert_triangle),
-            contentDescription = null,
-            tint = warnColor,
-            modifier = Modifier
-                .padding(top = 1.dp)
-                .size(16.dp)
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.create_large_canvas_warning_title),
-                color = warnColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.create_large_canvas_warning_desc, singleLayerMb),
-                color = RevoTheme.colors.subText,
-                fontSize = 11.sp,
-                lineHeight = 15.sp
-            )
         }
     }
 }

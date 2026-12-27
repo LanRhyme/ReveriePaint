@@ -6,22 +6,21 @@ package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.PaintingBrushEditorLayout
 import com.reverie.paint.studio.PaintingBrushHeading
+import com.reverie.paint.studio.PaintingBrushRevertButton
+import com.reverie.paint.studio.PaintingBrushRevertDialog
+import com.reverie.paint.studio.PaintingCollapsedScratchpad
+import com.reverie.paint.studio.PaintingScratchpadToggle
 import com.reverie.paint.studio.StudioTab
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,8 +30,6 @@ import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.Theme
-import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTheme
@@ -42,7 +39,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import top.reverienook.revo.ui.pressScale
 
 @Composable
 fun BrushStudioPage(
@@ -185,29 +181,9 @@ fun BrushStudioPage(
                     back = stringResource(R.string.brush_studio_back_canvas),
                     onBack = handleClose,
                 ) {
-                    // 还原修改动作
-                    val hasChanges = vm.hasBrushStudioChanges()
-                    PaintingIconButton(
-                        R.drawable.ic_refresh,
-                        stringResource(R.string.brush_studio_revert_changes),
-                        onClick = {
-                            if (hasChanges) {
-                                showRevertConfirmDialog = true
-                            }
-                        },
-                        tint = if (hasChanges) colors.accent else textSub.copy(alpha = 0.45f),
-                        iconSize = 17.dp,
-                    )
-
-                    // 试画台折叠切换 (仅窄屏/手机端显示)
+                    PaintingBrushRevertButton(vm.hasBrushStudioChanges()) { showRevertConfirmDialog = true }
                     if (!isWideScreen) {
-                        PaintingIconButton(
-                            R.drawable.ic_pencil,
-                            stringResource(if (scratchpadVisible) R.string.scratchpad_collapse else R.string.scratchpad_expand),
-                            onClick = { scratchpadVisible = !scratchpadVisible },
-                            tint = if (scratchpadVisible) colors.accent else textSub,
-                            iconSize = 17.dp,
-                        )
+                        PaintingScratchpadToggle(scratchpadVisible) { scratchpadVisible = !scratchpadVisible }
                     }
 
                 // 新建笔刷
@@ -304,30 +280,6 @@ fun BrushStudioPage(
                 }
             }
 
-                // 折叠状态下的快速呼出栏
-                @Composable
-                fun CollapsedScratchpadBar() {
-                    val barInteraction = remember { MutableInteractionSource() }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .pressScale(barInteraction)
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(colors.panel)
-                            .clickable(interactionSource = barInteraction, indication = null) { scratchpadVisible = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(painterResource(R.drawable.ic_pencil), contentDescription = null, tint = textSub, modifier = Modifier.size(13.dp))
-                            Text(stringResource(R.string.brush_studio_scratchpad_toggle), color = textSub, fontSize = 11.sp)
-                        }
-                        Text(stringResource(R.string.scratchpad_expand), color = colors.accent, fontSize = 11.sp)
-                    }
-                }
-
                 PaintingBrushEditorLayout(
                     tabs = StudioTab.entries,
                     selectedTab = selectedTab,
@@ -374,7 +326,7 @@ fun BrushStudioPage(
                                 onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
                             )
                         } else {
-                            CollapsedScratchpadBar()
+                            PaintingCollapsedScratchpad { scratchpadVisible = true }
                         }
                     },
                 ) { tab ->
@@ -538,22 +490,14 @@ fun BrushStudioPage(
 
         // 还原修改确认弹窗
         if (showRevertConfirmDialog) {
-            RevoConfirmDialog(
-                title = stringResource(R.string.brush_studio_revert_changes),
-                message = stringResource(R.string.brush_studio_revert_confirm),
-                cancelText = stringResource(R.string.common_cancel),
-                confirmText = stringResource(R.string.common_confirm),
-                onConfirm = {
-                    if (reverting) return@RevoConfirmDialog
-                    reverting = true
-                    vm.revertBrushStudioSnapshot { ok ->
-                        reverting = false
-                        showRevertConfirmDialog = false
-                        Toast.makeText(context, if (ok) revertToast else revertFailed, Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onDismissRequest = { if (!reverting) showRevertConfirmDialog = false },
-            )
+            PaintingBrushRevertDialog(reverting, dismiss = { showRevertConfirmDialog = false }) {
+                reverting = true
+                vm.revertBrushStudioSnapshot { ok ->
+                    reverting = false
+                    showRevertConfirmDialog = false
+                    Toast.makeText(context, if (ok) revertToast else revertFailed, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         exportSelection?.let { selection ->

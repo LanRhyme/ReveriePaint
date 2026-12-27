@@ -15,8 +15,10 @@ import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
+import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.RecoveryStore
+import kotlinx.coroutines.runBlocking
 import java.awt.EventQueue
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
@@ -76,6 +78,7 @@ class DesktopSessionTest {
             session = DesktopSession(
                 state, "Layer", "Paper", "Copy",
                 DesktopClipboard { clipboard }, RecoveryStore(recoveryRoot), preferences.stampStore::mask,
+                creationStats = preferences.creationStats,
             )
             controller = DesktopController(
                 session, preferences, WindowState(size = DpSize(1024.dp, 720.dp)),
@@ -177,6 +180,29 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun creationStatisticsCountCompletedEditsAndExportsOnlyOnce() = runBlocking {
+        edit { down(24f, 36f, 1f, StudioTool.Brush); cancel() }
+        edit { down(24f, 36f, 1f, StudioTool.Brush); up() }
+        edit { command(Command.Undo) }
+        edit { command(Command.Redo) }
+        val project = directory.resolve("stats.ora")
+        event { session.save(project) }
+        waitForIo()
+        assertNull(session.error)
+        event { session.open(project) }
+        waitForIo()
+        assertNull(session.error)
+        event { session.save(directory.resolve("stats.png"), export = true) }
+        waitForIo()
+        assertNull(session.error)
+        val snapshot = preferences.creationStats.snapshot()
+        assertTrue(snapshot.saved)
+        assertEquals(1, snapshot.summary.totalCanvases)
+        assertEquals(1L, snapshot.summary.totalStrokes)
+        assertEquals(1, snapshot.summary.totalExports)
+    }
+
+    @Test
     fun settingsOpenedFromACanvasKeepTheDocumentAndTheUndoHistory() {
         edit { command(Command.AddLayer) }
         val doc = state.document
@@ -217,6 +243,102 @@ class DesktopSessionTest {
         assertEquals(Color.Blue.toArgb(), pixel(100, 200))
         edit { command(Command.Redo) }
         assertEquals(0, pixel(100, 200))
+    }
+
+    @Test
+    fun templateCopiesPreservePixelsAndDpiWithAnIndependentSaveTargetAndHistory() {
+        val store = preferences.templateStore
+        event { session.create(120, 80, transparent = true, dpi = 600) }
+        waitForIo()
+        edit { down(33f, 31f, 1f, StudioTool.Brush); up() }
+        val color = pixel(33, 31)
+        val original = directory.resolve("original.revp")
+        event { session.save(original) }
+        waitForIo()
+        assertNull(session.error)
+        val before = state.document
+        event {
+            session.saveTemplate(store, TemplateDetails("Draft", "A", "Notes")) {}
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(before, state.document)
+        assertEquals(original, session.target)
+        val template = store.load().templates.single()
+        assertEquals("Notes", template.description)
+        val source = File(template.filePath)
+        val bytes = source.readBytes()
+        event { session.open(source, asTemplate = true) }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(session.target)
+        assertNull(session.source)
+        assertFalse(session.recovered)
+        assertTrue(state.document.modified)
+        assertFalse(state.document.canUndo)
+        assertEquals(color, pixel(33, 31))
+        event { controller.execute(Command.Properties) }
+        waitForIo()
+        val metadata = assertIs<Modal.Properties>(controller.modal).metadata
+        assertEquals(600, metadata.dpi)
+        assertEquals(0, metadata.strokeCount)
+        event {
+            controller.modal = null
+            session.save(source)
+        }
+        waitForIo()
+        assertNotNull(session.error)
+        assertContentEquals(bytes, source.readBytes())
+        val own = directory.resolve("own.ora")
+        event {
+            session.error = null
+            session.save(own)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(own, session.target)
+        assertFalse(state.document.modified)
+        assertContentEquals(bytes, source.readBytes())
+    }
+
+    @Test
+    fun savingAStructuredTemplatePreservesTheLayerTreeAndItsGeneratedContents() {
+        val store = preferences.templateStore
+        edit { layer(LayerEdit.Node(0, NodeAction.Group, name = "Section")) }
+        edit { layer(LayerEdit.Node(1, NodeAction.AddFill, Color.Blue.toArgb(), "Sky")) }
+        val before = state.document.layers.map { it.name to it.node }
+        event { session.saveTemplate(store, TemplateDetails("Comic", "Cover", "")) {} }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.document.modified)
+        val file = File(store.load().templates.single().filePath)
+        assertEquals("ora", file.extension)
+        event { session.create(64, 64) }
+        waitForIo()
+        event { session.open(file, asTemplate = true) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(before, state.document.layers.map { it.name to it.node })
+        assertEquals(Color.Blue.toArgb(), pixel(100, 200))
+        assertNull(session.target)
+    }
+
+    @Test
+    fun brokenTemplatesLeaveTheCurrentDrawingAndUndoStackAlone() {
+        edit { down(33f, 31f, 1f, StudioTool.Brush); up() }
+        val before = state.document
+        val color = pixel(33, 31)
+        val broken = directory.resolve("broken.ora").apply { writeText("invalid") }
+        var opened = false
+        event { session.open(broken, asTemplate = true) { opened = true } }
+        waitForIo()
+        assertNotNull(session.error)
+        assertFalse(opened)
+        assertEquals(before, state.document)
+        assertEquals(color, pixel(33, 31))
+        event { session.error = null }
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(33, 31))
     }
 
     @Test

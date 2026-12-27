@@ -27,7 +27,8 @@ private val commandGroups = linkedMapOf(
     Res.string.file_menu to listOf(
         Command.New, Command.Open, Command.Recent, Command.Recovery, Command.Reference,
         Command.ImportLayer, Command.Animation,
-        Command.Save, Command.SaveAs, Command.Export, Command.Properties, Command.Home, Command.Close,
+        Command.Save, Command.SaveAs, Command.SaveTemplate, Command.Export,
+        Command.Properties, Command.Home, Command.Close,
     ),
     Res.string.edit_menu to listOf(
         Command.Undo, Command.Redo, Command.AddLayer, Command.Duplicate, Command.MergeDown,

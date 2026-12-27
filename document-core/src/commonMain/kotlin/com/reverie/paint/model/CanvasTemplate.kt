@@ -12,7 +12,7 @@ package com.reverie.paint.model
 data class CanvasTemplate(
     val id: String,
     val name: String,
-    val category: String = "未分类",
+    val category: String = TemplateCategories.UNCATEGORIZED,
     val filePath: String,
     val previewPath: String = "",
     val width: Int = 1080,
@@ -20,6 +20,6 @@ data class CanvasTemplate(
     val dpi: Int = 300,
     val layerCount: Int = 1,
     val description: String = "",
-    val createdAt: Long = System.currentTimeMillis(),
+    val createdAt: Long = kotlin.time.Clock.System.now().toEpochMilliseconds(),
     val isAnimation: Boolean = false,
 )

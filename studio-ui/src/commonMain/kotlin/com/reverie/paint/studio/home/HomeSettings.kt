@@ -30,10 +30,16 @@ fun HomeSettings(
     onRecovery: (() -> Unit)? = null,
     showExit: Boolean = true,
     registerBack: (((() -> Unit)?) -> Unit)? = null,
+    initialPage: SettingsSubPage = MAIN,
+    statistics: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
-        var current by remember { mutableStateOf(if (wide || state.reopenGeneralSettings) GENERAL else MAIN) }
+        val pages = if (statistics != null) availablePages + STATISTICS else availablePages
+        var current by remember {
+            val start = initialPage.takeIf { it in pages }
+            mutableStateOf(start ?: if (wide || state.reopenGeneralSettings) GENERAL else MAIN)
+        }
         LaunchedEffect(state) { state.reopenGeneralSettings = false }
         val selection = remember { SettingsSelection() }
         val smallScreen = maxWidth < 600.dp
@@ -41,9 +47,9 @@ fun HomeSettings(
         SettingsShell(
             page = page, onNavigate = { current = it }, selection = selection,
             twoPane = wide, onExit = onExit, showExit = showExit,
-            summaryFor = { desktopPage(it).second },
-            searchRows = { desktopSearchRows(state, onRecovery != null) },
-            pages = availablePages,
+            summaryFor = { if (it == STATISTICS) Res.string.settings_nav_stats_sub else desktopPage(it).second },
+            searchRows = { desktopSearchRows(state, onRecovery != null, statistics != null) },
+            pages = pages,
             hostBackHandler = { back ->
                 val currentBack by rememberUpdatedState(back)
                 DisposableEffect(registerBack) {
@@ -59,6 +65,7 @@ fun HomeSettings(
                     THEME -> AppearancePreferences(state, selection)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen)
                     STYLUS -> InputPreferences(state)
+                    STATISTICS -> statistics?.invoke()
                     ABOUT -> {
                         SettingsAbout(
                             subtitle = stringResource(
@@ -84,12 +91,15 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
     THEME -> Res.string.settings_theme to Res.string.settings_colors_summary
     LAYOUT -> Res.string.settings_layout to Res.string.settings_layout_summary
     STYLUS -> Res.string.settings_stylus to Res.string.settings_input_summary
+    STATISTICS -> Res.string.stats_title to Res.string.stats_subtitle
     ABOUT -> Res.string.settings_about to Res.string.settings_license_summary
     else -> error("Unsupported settings destination: $page")
 }
 
 @Composable
-private fun desktopSearchRows(state: StudioState, recovery: Boolean): List<SettingsSearchRow> {
+private fun desktopSearchRows(
+    state: StudioState, recovery: Boolean, statistics: Boolean,
+): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
     @Composable
@@ -144,7 +154,20 @@ private fun desktopSearchRows(state: StudioState, recovery: Boolean): List<Setti
     if (state.speedPressure) {
         add(STYLUS, Res.string.setting_speed_pressure_influence_title, Res.string.setting_speed_pressure_influence_desc)
     }
+    add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc)
     add(STYLUS, Res.string.stylus_pressure_smoothing_title, Res.string.stylus_pressure_smoothing_desc)
+    if (statistics) {
+        val overview = Res.string.stats_category_overview
+        val calendar = Res.string.stats_heatmap_title
+        val favorites = Res.string.stats_category_preferences
+        add(STATISTICS, Res.string.settings_creation_stats, Res.string.settings_nav_stats_sub, overview)
+        add(STATISTICS, overview, section = overview)
+        add(STATISTICS, calendar, Res.string.stats_heatmap_sub, calendar)
+        add(STATISTICS, favorites, section = favorites)
+        add(STATISTICS, Res.string.stats_top_aspect_ratios, section = favorites)
+        add(STATISTICS, Res.string.stats_top_brushes, section = favorites)
+        add(STATISTICS, Res.string.stats_reset_title, Res.string.stats_reset_summary)
+    }
     add(ABOUT, Res.string.settings_website, Res.string.settings_website_sub)
     add(ABOUT, Res.string.settings_about, Res.string.about_oss_self)
     return rows
@@ -266,5 +289,8 @@ private fun InputPreferences(state: StudioState) {
         enabled = state.speedPressure, influence = state.speedPressureInfluence,
         onEnabled = { state.speedPressure = it }, onInfluence = { state.speedPressureInfluence = it },
     )
-    PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it })
+    PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it }) {
+        val curve = state.pressureCurve
+        GlobalPressureCurveSettings(curve.points, curve.preset, curve::select, curve::edit)
+    }
 }

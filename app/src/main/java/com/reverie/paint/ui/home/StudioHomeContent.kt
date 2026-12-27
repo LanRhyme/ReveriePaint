@@ -1123,20 +1123,7 @@ private fun DelicateHeatmapCard(
 ) {
     var playing by remember(holiday) { mutableStateOf(false) }
     BackHandler(playing) { playing = false }
-    val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-    val levels = remember(todayKey, stats.dailyActivities) {
-        val cal = Calendar.getInstance()
-        val dayOfWeek = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
-        val weeks = 24
-        cal.add(Calendar.DAY_OF_YEAR, 7 - dayOfWeek - weeks * 7)
-        List(weeks) {
-            List(7) {
-                val level = stats.dailyActivities[sdf.format(cal.time)]?.level ?: 0
-                cal.add(Calendar.DAY_OF_YEAR, 1)
-                level
-            }
-        }
-    }
+    val levels = remember(todayKey, stats.dailyActivities) { stats.activityLevels(todayKey) }
     HomeActivityCard(
         colors.homePalette(), colors.dashboardBackdrop(hazeState), isPhone,
         weekLabels = if (preferChinese) {

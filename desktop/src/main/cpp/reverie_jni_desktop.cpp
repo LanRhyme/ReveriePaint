@@ -481,6 +481,30 @@ JNIEXPORT jfloatArray BRIDGE(loadKritaPreset)(JNIEnv *env, jobject, jstring file
 #endif
 }
 
+JNIEXPORT jbyteArray BRIDGE(renderPresetPreview)(JNIEnv *env, jobject, jstring filename,
+                                                jfloatArray edits, jstring dynamics)
+{
+#ifdef REVERIE_KRITA
+    std::vector<uint8_t> frame;
+    if (!edit([&] {
+        std::u16string name, overrides;
+        if (!edits || !readName(env, filename, name) || !readName<32768>(env, dynamics, overrides)) return false;
+        DesktopRaster::PresetSettings settings;
+        const auto count = env->GetArrayLength(edits);
+        if (count != 0 && count != jsize(settings.size())) return false;
+        if (count) env->GetFloatArrayRegion(edits, 0, count, settings.data());
+        return !env->ExceptionCheck() &&
+               g_core.renderPresetPreview(name, count ? &settings : nullptr, overrides, frame);
+    })) return nullptr;
+    auto result = env->NewByteArray(jsize(frame.size()));
+    if (result) env->SetByteArrayRegion(result, 0, jsize(frame.size()), reinterpret_cast<const jbyte *>(frame.data()));
+    return env->ExceptionCheck() ? nullptr : result;
+#else
+    (void)env; (void)filename; (void)edits; (void)dynamics;
+    return nullptr;
+#endif
+}
+
 JNIEXPORT jstring BRIDGE(presetDynamics)(JNIEnv *env, jobject)
 {
 #ifdef REVERIE_KRITA
