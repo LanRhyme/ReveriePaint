@@ -1,0 +1,8 @@
+<resources>
+    <string name="layer_mask_linked_badge">Linked mask</string>
+    <string name="layer_mask_row_label">Layer Mask</string>
+    <string name="layer_op_clear_mask">Clear Mask Content</string>
+    <string name="layer_op_edit_mask">Edit Mask</string>
+    <string name="layer_op_mask_enabled">Enable Mask</string>
+    <string name="layer_op_remove_mask">Delete Mask</string>
+</resources>

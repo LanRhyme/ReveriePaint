@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.PaintOpIds
 import com.reverie.paint.model.isBrushTipAsset
 
 /** Typed limits for the scalar rows in the desktop preset protocol. Keep keys stable in saved overrides. */
 internal enum class PresetField(
     private val low: Float = 0f, private val high: Float = 1f, private val integral: Boolean = false,
 ) {
-    Composite, Eraser(integral = true),
+    Engine, PaintingMode(1f, 2f, true), Composite, Eraser(integral = true),
     Texture(integral = true), Pattern, TextureMode(0f, 15f, true), TextureScale(.2f, 4f),
     TextureStrength, TextureMinimum(-1f, 1f), TextureInvert(integral = true), TextureSoft(integral = true),
     TextureBrightness(-1f, 1f), TextureContrast(0f, 2f),
@@ -25,12 +26,12 @@ internal enum class PresetField(
 
     val tab: StudioTab
         get() = when (this) {
-            Composite, Eraser -> StudioTab.GENERAL
+            PaintingMode, Composite, Eraser -> StudioTab.GENERAL
             Texture, Pattern, TextureMode, TextureScale, TextureStrength, TextureMinimum,
             TextureInvert, TextureSoft, TextureBrightness, TextureContrast -> StudioTab.TEXTURE
             SmudgeMode, SmearAlpha, SmudgeOverlay, SmudgeNew, SmudgeLength, ColorRate,
             SmudgeRadius, PaintThickness, ThicknessMode -> StudioTab.COLOR
-            Precision, AutoPrecision -> StudioTab.PRESET
+            Engine, Precision, AutoPrecision -> StudioTab.PRESET
             Tip, TipShape, TipFade, TipFlipX, TipFlipY, TipMask, TipSpikes, TipSoftness, TipDensity, TipRandomness,
             TipAntiAlias, TipApplication, TipLightness, TipRatio, TipRotation, TipJitter,
             TipScatter, TipSharpness, TipSharpnessSoftness -> StudioTab.TIP
@@ -40,6 +41,7 @@ internal enum class PresetField(
 
     fun accepts(value: String): Boolean = when (this) {
         Composite -> findBrushBlendEntry(value)?.let { !it.isBrushUnsupported && it.id == value } == true
+        Engine -> value in presetEngines
         MaskMode -> value in maskBlendIds
         Tip, MaskTip -> value == "auto" || isBrushTipAsset(value)
         Pattern -> value.length in 1..255 && value.none { it.isISOControl() || it == '/' || it == '\\' } &&
@@ -51,6 +53,8 @@ internal enum class PresetField(
         }
     }
 }
+
+internal val presetEngines = setOf(PaintOpIds.PAINTBRUSH, PaintOpIds.COLOR_SMUDGE)
 
 internal val maskBlendIds = listOf(
     "multiply", "darken", "overlay", "dodge", "burn", "linear_dodge", "linear_burn",

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_painting_mode">绘制模式</string>
+    <string name="brush_studio_painting_wash">冲刷 (Wash)</string>
+    <string name="brush_studio_painting_buildup">堆积 (Build-up)</string>
+    <string name="brush_studio_painting_mode_desc">冲刷整笔均匀上色不自叠；堆积每个笔尖单独叠加越画越深</string>
+    <string name="brush_studio_painting_masking_locked">启用双重画笔时引擎固定为冲刷模式</string>
+    <string name="brush_studio_masking_smudge_hint">混色涂抹引擎不支持双重画笔</string>
+    <string name="brush_studio_engine_picker_title">选择 Krita 渲染引擎</string>
+    <string name="brush_studio_engine_hatching">排线阴影 (Hatching)</string>
+    <string name="brush_studio_engine_curve">丝带曲线 (Curve)</string>
+    <string name="brush_studio_engine_particle">粒子轨迹 (Particle)</string>
+    <string name="brush_studio_engine_grid">像素网格 (Grid)</string>
+    <string name="brush_studio_engine_experiment">实验形状 (Experiment)</string>
+    <string name="brush_studio_engine_tangent">切线法线 (Tangent Normal)</string>
+    <string name="brush_studio_engine_deform">形变推拉 (Deform)</string>
+    <string name="brush_studio_engine_duplicate">仿制克隆 (Clone)</string>
+    <string name="brush_studio_engine_filter">滤镜画笔 (Filter)</string>
+    <string name="brush_studio_engine_pixel">像素引擎 (Pixel)</string>
+    <string name="brush_studio_engine_smudge">混色涂抹 (Smudge)</string>
+    <string name="brush_studio_engine_spray">喷雾粒子 (Spray)</string>
+    <string name="brush_studio_engine_sketch">素描线条 (Sketch)</string>
+    <string name="brush_studio_engine_hairy">毛发鬃毛 (Hairy)</string>
+    <string name="brush_studio_engine_marker">圆马克笔 (Marker)</string>
+    <string name="brush_gate_direct_paint_engine">直绘类引擎（涂抹/形变/滤镜/克隆）固定直接绘制到图层，不支持切换冲刷/堆积</string>
+</resources>

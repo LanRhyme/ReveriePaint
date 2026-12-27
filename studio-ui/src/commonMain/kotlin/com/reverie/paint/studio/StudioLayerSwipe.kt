@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.document.NodeAction
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
 
@@ -41,6 +42,7 @@ internal fun StudioLayerSwipeRow(
     index: Int,
     swipe: LayerSwipe,
     batch: Set<Int>,
+    edit: (LayerEdit) -> Unit,
     remove: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -77,8 +79,27 @@ internal fun StudioLayerSwipeRow(
                 swipe.revealed = null
                 action?.invoke(id, command)
             }
+            val placement = Modifier.align(Alignment.CenterEnd).offset { IntOffset(width + offset.roundToInt(), 0) }
+            if (layer.node.maskSelected && !multiple) {
+                fun mask(operation: NodeAction) {
+                    swipe.revealed = null
+                    edit(LayerEdit.Node(index, operation))
+                }
+                val unlocked = enabled && doc.unlocked(index)
+                PaintingLayerDrawer(
+                    modifier = placement,
+                    mask = true,
+                    copyEnabled = unlocked,
+                    soloEnabled = unlocked && !layer.alphaLocked && layer.node.maskEnabled == true,
+                    removeEnabled = unlocked,
+                    copyOrInvert = { mask(NodeAction.InvertMask) },
+                    soloOrApply = { mask(NodeAction.ApplyMask) },
+                    remove = { mask(NodeAction.RemoveMask) },
+                )
+                return@Box
+            }
             PaintingLayerDrawer(
-                modifier = Modifier.align(Alignment.CenterEnd).offset { IntOffset(width + offset.roundToInt(), 0) },
+                modifier = placement,
                 clear = clear,
                 copyEnabled = enabled && action != null && doc.unlocked(doc.parent(index)),
                 soloEnabled = enabled && action != null && doc.canSolo(index, state.flipbook.display),

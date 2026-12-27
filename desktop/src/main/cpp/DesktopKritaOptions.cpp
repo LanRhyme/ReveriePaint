@@ -12,6 +12,7 @@
 #include <kis_brush.h>
 #include <kis_brush_based_paintop_settings.h>
 #include <kis_paintop_preset.h>
+#include <kis_paintop_registry.h>
 #include <kis_paintop_settings.h>
 #include <QDomDocument>
 #include <QFileInfo>
@@ -54,8 +55,8 @@ const Scalar smudge[] = {
     {"SmearAlpha", "SmudgeRateSmearAlpha", 1, Scalar::Flag},
     {"SmudgeOverlay", "MergedPaint", 0, Scalar::Flag},
     {"SmudgeNew", "SmudgeRateUseNewEngine", 0, Scalar::Flag},
-    {"SmudgeLength", "SmudgeRateValue"},
-    {"ColorRate", "ColorRateValue"},
+    {"SmudgeLength", "SmudgeRateValue", .5},
+    {"ColorRate", "ColorRateValue", .5},
     {"SmudgeRadius", "SmudgeRadiusValue", 0, Scalar::Real, 0, 3},
     {"PaintThickness", "PaintThicknessValue"},
     {"ThicknessMode", "PaintThicknessThicknessMode", 2, Scalar::Integer, 1, 2},
@@ -100,6 +101,42 @@ bool textured(const QString &id)
 bool hasPrimaryTip(const Settings &s)
 {
     return dynamic_cast<const KisBrushBasedPaintOpSettings *>(&s) && !s.getString(mainDefinition).isEmpty();
+}
+
+bool canSwitchEngine(const KisPaintOpPresetSP &preset)
+{
+    const auto *registry = KisPaintOpRegistry::instance();
+    return textured(preset->paintOp().id()) && hasPrimaryTip(*preset->settings()) &&
+           registry->get("paintbrush") && registry->get("colorsmudge");
+}
+
+// Swapping the paintop id alone leaves the wrong concrete settings type. Use
+// Krita's factory for the destination and keep the preset's typed properties.
+bool switchEngine(const KisPaintOpPresetSP &preset, const QString &id)
+{
+    if (!textured(id) || !canSwitchEngine(preset)) return false;
+    if (preset->paintOp().id() == id) return true;
+    if (id == "colorsmudge" && !prepareSmudgeColorSpace()) return false;
+    const auto old = preset->settings();
+    auto next = KisPaintOpRegistry::instance()->createSettings(KoID(id), old->resourcesInterface());
+    auto *brushSettings = dynamic_cast<KisBrushBasedPaintOpSettings *>(next.data());
+    if (!brushSettings) return false;
+    const auto properties = old->getProperties();
+    for (auto it = properties.cbegin(); it != properties.cend(); ++it) next->setProperty(it.key(), it.value());
+    next->setProperty("paintop", id);
+    if (id == "colorsmudge") {
+        for (const auto &field : smudge) {
+            if (!next->hasProperty(field.property)) next->setProperty(field.property, field.initial);
+        }
+        for (const auto &name : {QStringLiteral("SmudgeRate"), QStringLiteral("ColorRate")}) {
+            if (!next->hasProperty("Pressure" + name)) next->setProperty("Pressure" + name, true);
+            if (!next->hasProperty(name + "UseCurve")) next->setProperty(name + "UseCurve", false);
+        }
+    }
+    const auto tip = brushSettings->brush();
+    if (!tip || tip->width() <= 0 || tip->height() <= 0) return false;
+    preset->setSettings(next);
+    return preset->settings() && preset->paintOp().id() == id;
 }
 
 template<typename Action>
@@ -425,6 +462,34 @@ bool setTexturePressure(Settings &s, const QString &text)
 }
 } // namespace
 
+bool supportsPresetMask(const KisPaintOpPresetSP &preset)
+{
+    const auto &s = *preset->settings();
+    return !s.getString(definition).isEmpty() ||
+           (textured(preset->paintOp().id()) && hasPrimaryTip(s) && KisPaintOpRegistry::instance()->get("paintbrush"));
+}
+
+bool configurePresetMask(const KisPaintOpPresetSP &preset, bool enabled)
+{
+    if (!supportsPresetMask(preset)) return false;
+    auto &s = *preset->settings();
+    // Match PresetPropertyMap.writeMasking. A preset with no secondary brush
+    // gets a round tip linked to the primary size. Authored dynamics survive.
+    if (s.getString(definition).isEmpty()) {
+        s.setProperty(definition, QStringLiteral(R"(<Brush angle="0" spacing="0.1" scale="1" useAutoSpacing="0"/>)"));
+        s.setProperty("MaskingBrush/UseMasterSize", true);
+        s.setProperty("MaskingBrush/MasterSizeCoeff", 1.);
+        s.setProperty("MaskingBrush/MaskingCompositeOp", maskModes.first());
+        s.setProperty("MaskingBrush/Preset/paintop", QStringLiteral("paintbrush"));
+        for (const auto &key : {"MaskingBrush/Preset/OpacityUseCurve", "MaskingBrush/Preset/FlowUseCurve"}) {
+            if (!s.hasProperty(key)) s.setProperty(key, false);
+        }
+        if (!setBrushTip(s, "auto", true)) return false;
+    }
+    s.setProperty("MaskingBrush/Enabled", enabled);
+    return true;
+}
+
 void appendBrushOptions(QString &result, const KisPaintOpPresetSP &preset)
 {
     auto &s = *preset->settings();
@@ -436,6 +501,14 @@ void appendBrushOptions(QString &result, const KisPaintOpPresetSP &preset)
     if (composite == "destination-atop") composite = "behind";
     append("Composite", composite);
     append("Eraser", s.eraserMode() ? "1" : "0");
+    const auto engine = preset->paintOp().id();
+    if (canSwitchEngine(preset)) {
+        append("Engine", engine);
+        if (engine == "paintbrush") {
+            for (const auto &field : smudge) append(field.name, QString::number(readField(s, field)));
+        }
+    }
+    if (textured(engine)) append("PaintingMode", s.getInt("PaintOpAction", 2) == 1 ? "1" : "2");
     forEachField(preset, [&](const Scalar &field) {
         append(field.name, QString::number(readField(s, field)));
     });
@@ -469,13 +542,31 @@ void appendBrushOptions(QString &result, const KisPaintOpPresetSP &preset)
     if (!s.getString(definition).isEmpty()) {
         append("MaskMode", s.maskingBrushCompositeOp());
         appendTip(true);
+    } else if (supportsPresetMask(preset)) {
+        for (const auto &field : mask) append(field.name, QString::number(field.initial));
+        append("MaskMode", maskModes.first());
+        append("MaskTip", "auto");
+        append("MaskFlipX", "0");
+        append("MaskFlipY", "0");
     }
 }
 
 bool applyBrushOptions(const KisPaintOpPresetSP &preset, const QMap<QString, QString> &edits)
 {
-    auto &s = *preset->settings();
     auto pending = edits;
+    if (pending.contains("Engine") && !switchEngine(preset, pending.take("Engine"))) return false;
+    auto &s = *preset->settings();
+    if (pending.contains("PaintingMode")) {
+        const auto value = pending.take("PaintingMode");
+        if (!textured(preset->paintOp().id()) || (value != "1" && value != "2")) return false;
+        s.setProperty("PaintOpAction", value.toInt());
+    }
+    // A switch back to pixels can retain edits for the next switch to smudge.
+    if (edits.contains("Engine") && preset->paintOp().id() == "paintbrush") {
+        for (const auto &field : smudge) {
+            if (pending.contains(field.name) && !writeField(s, field, pending.take(field.name))) return false;
+        }
+    }
     if (pending.contains("Composite")) {
         const auto id = pending.take("Composite");
         const auto *cs = KoColorSpaceRegistry::instance()->rgb8();

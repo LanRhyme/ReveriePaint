@@ -177,7 +177,7 @@ const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *so
     const auto bounds = state.bounds;
     if (!state.touched[tileIndex(x, y)] || y < bounds.y || y >= bounds.y + bounds.h ||
         x >= bounds.x + bounds.w || x + count <= bounds.x) return source;
-    const auto &image = *m_current.layers[m_current.active].image;
+    const auto &image = *m_current.layers[m_current.active].target();
     const bool keepAlpha = alphaLocked();
     Pixel originalRow[Side]{};
     if (source) std::copy_n(source, count, originalRow);
@@ -202,7 +202,7 @@ const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *so
 void DesktopRaster::commitLiquify()
 {
     if (dirtyRectEmpty(m_extent)) return;
-    const auto &source = *m_current.layers[m_current.active].image;
+    const auto &source = *m_current.layers[m_current.active].target();
     auto image = std::make_shared<Raster>(source);
     Pixel warped[Side];
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {

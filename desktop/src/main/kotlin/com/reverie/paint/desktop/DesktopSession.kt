@@ -546,6 +546,9 @@ internal class DesktopSession(
                 (change is LayerEdit.Node && (change.action == NodeAction.FlattenGroup ||
                     change.action == NodeAction.StampVisible || change.action == NodeAction.StampVisibleAbove))
             if (subtree && current != snapshot) return@edit true
+            if (change is LayerEdit.Node && change.action in NodeAction.AddMask..NodeAction.RemoveMask &&
+                current[change.index] != snapshot[change.index]
+            ) return@edit true
             applyLayerEdit(change)
         }
     }
@@ -687,7 +690,7 @@ internal class DesktopSession(
                 error = SessionError(Res.string.selection_required)
                 return
             }
-            if (tool == StudioTool.Move && (!doc.editable || doc.current?.alphaLocked == true)) {
+            if (tool == StudioTool.Move && (!doc.editable || doc.current?.targetAlphaLocked == true)) {
                 error = SessionError(Res.string.engine_rejected)
                 return
             }
@@ -696,7 +699,7 @@ internal class DesktopSession(
             state.selectionPreview = drag.preview(x, y)
             return
         }
-        if (!doc.editable || (tool == StudioTool.Eraser && doc.current?.alphaLocked == true)) {
+        if (!doc.editable || (tool == StudioTool.Eraser && doc.current?.targetAlphaLocked == true)) {
             error = SessionError(Res.string.layer_not_editable)
             return
         }

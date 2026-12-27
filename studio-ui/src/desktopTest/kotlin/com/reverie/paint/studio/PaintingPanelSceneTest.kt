@@ -771,6 +771,46 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun dualBrushLocksWashAndRetainsTheSelectedModeWhenSwitchedOff() {
+        val state = StudioState().apply {
+            val options = PresetDynamics.load(
+                "mask=0\n@Engine=paintbrush\n@PaintingMode=2\n@Composite=normal\n@Eraser=0\n@SmudgeMode=0",
+            )
+            presets.active = StudioPreset("Basic_circle.kpp", .8f, 0f, .1f, options)
+        }
+        Panel(820, 960) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_painting_buildup)
+            assertEquals(1, state.activePreset?.dynamics?.paintingMode)
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_masking_enable)
+            assertEquals(true, state.activePreset?.dynamics?.masking)
+            panel.click(Res.string.brush_studio_tab_general)
+            panel.settleBrushTab()
+            panel.text(runBlocking { getString(Res.string.brush_studio_painting_masking_locked) })
+            panel.click(Res.string.brush_studio_painting_wash)
+            assertEquals(1, state.activePreset?.dynamics?.paintingMode)
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_masking_enable)
+            assertEquals(false, state.activePreset?.dynamics?.masking)
+            panel.click(Res.string.brush_studio_tab_engine)
+            panel.settleBrushTab()
+            panel.text(runBlocking { getString(Res.string.brush_studio_engine_pixel) })
+            panel.click(Res.string.brush_studio_engine_picker_title)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_engine_smudge)
+            panel.settleBrushTab()
+            assertEquals("colorsmudge", state.activePreset?.dynamics?.engine)
+            panel.text(runBlocking { getString(Res.string.brush_studio_engine_smudge) })
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.text(runBlocking { getString(Res.string.brush_studio_masking_smudge_hint) })
+        }
+    }
+
     @Test fun maskingWorkbenchEditsTheSecondaryShapeAndMirrorsOnlyTheRequestedAxis() {
         val state = StudioState().apply {
             kritaAvailable = true

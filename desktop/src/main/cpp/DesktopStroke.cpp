@@ -446,7 +446,7 @@ bool DesktopRaster::endStroke()
         m_brush = -1;
         return true;
     }
-    auto image = std::make_shared<Raster>(*m_current.layers[m_current.active].image);
+    auto image = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
             const int at = y * m_current.width + x;
@@ -478,7 +478,7 @@ bool DesktopRaster::fill(int x, int y, Pixel color)
 {
     const auto rect = editBounds();
     if (!editable() || x < rect.x || y < rect.y || x >= rect.x + rect.w || y >= rect.y + rect.h) return false;
-    const auto &base = m_current.layers[m_current.active].image;
+    const auto &base = m_current.layers[m_current.active].target();
     const Pixel old = base->pixel(x, y);
     const Pixel replacement = paintOver(old, color, color >> 24);
     if (old == replacement) return true;

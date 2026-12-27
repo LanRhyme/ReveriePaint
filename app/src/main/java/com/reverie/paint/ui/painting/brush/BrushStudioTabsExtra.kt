@@ -250,14 +250,7 @@ internal fun MaskingTabContent(
         allTips.firstOrNull { it.filename == vm.brushMaskingTipAsset }
     }
     PaintingMaskSwitch(vm.brushMaskingEnabled, { vm.updateBrushMaskingEnabled(it) }, textMain) {
-        if (PaintOpIds.canonical(vm.brushPaintOpId) == PaintOpIds.COLOR_SMUDGE) {
-            Text(
-                text = stringResource(R.string.brush_studio_masking_smudge_hint),
-                color = textSub,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
+        if (PaintOpIds.canonical(vm.brushPaintOpId) == PaintOpIds.COLOR_SMUDGE) PaintingMaskSmudgeHint(textSub)
     }
 
     if (vm.brushMaskingEnabled) {
@@ -300,29 +293,6 @@ internal fun PresetTabContent(
     onDelete: () -> Unit,
     onImportThumbnail: () -> Unit = {},
 ) {
-    var showEnginePicker by remember { mutableStateOf(false) }
-
-    val engines = listOf(
-        PaintOpIds.PAINTBRUSH to R.string.brush_studio_engine_pixel,
-        PaintOpIds.COLOR_SMUDGE to R.string.brush_studio_engine_smudge,
-        PaintOpIds.SPRAY to R.string.brush_studio_engine_spray,
-        PaintOpIds.SKETCH to R.string.brush_studio_engine_sketch,
-        PaintOpIds.HAIRY to R.string.brush_studio_engine_hairy,
-        PaintOpIds.ROUND_MARKER to R.string.brush_studio_engine_marker,
-        PaintOpIds.HATCHING to R.string.brush_studio_engine_hatching,
-        PaintOpIds.CURVE to R.string.brush_studio_engine_curve,
-        PaintOpIds.PARTICLE to R.string.brush_studio_engine_particle,
-        PaintOpIds.GRID to R.string.brush_studio_engine_grid,
-        PaintOpIds.EXPERIMENT to R.string.brush_studio_engine_experiment,
-        PaintOpIds.TANGENT_NORMAL to R.string.brush_studio_engine_tangent,
-        PaintOpIds.DEFORM to R.string.brush_studio_engine_deform,
-        PaintOpIds.DUPLICATE to R.string.brush_studio_engine_duplicate,
-        PaintOpIds.FILTER to R.string.brush_studio_engine_filter,
-    )
-    val canonicalOpId = PaintOpIds.canonical(vm.brushPaintOpId)
-    val curEngineRes = engines.firstOrNull { it.first == canonicalOpId }?.second
-        ?: R.string.brush_studio_engine_pixel
-
     // 1. 预设图标
     PaintingBrushThumbnail(
         preset?.name, rememberPresetThumb(preset)?.asImageBitmap(), onImportThumbnail,
@@ -331,15 +301,12 @@ internal fun PresetTabContent(
     // 2. Krita 引擎切换与精度
     StudioGroupCard(stringResource(R.string.brush_studio_engine_title)) {
         // MyPaint 笔刷（.myb）没有 Krita XML、引擎不可替换：切换入口强制锁定
-        StudioGated(studioGateReason(vm, ControlId.PAINTOP_ID), textSub) {
-            StudioSelectorRow(
-                label = stringResource(R.string.brush_studio_engine_picker_title),
-                valueText = stringResource(curEngineRes),
-                textMain = textMain,
-                textSub = textSub,
-                onClick = { showEnginePicker = true },
-            )
-        }
+        PaintingBrushEngine(
+            current = PaintOpIds.canonical(vm.brushPaintOpId),
+            gateReason = studioGateReason(vm, ControlId.PAINTOP_ID),
+            textMain = textMain,
+            textSub = textSub,
+        ) { vm.updateBrushPaintOpId(it) }
 
         StudioInnerDivider()
 
@@ -385,18 +352,5 @@ internal fun PresetTabContent(
 
     if (preset != null) {
         BrushMetadataCard(vm, preset, onExportGroup)
-    }
-
-    if (showEnginePicker) {
-        val opts = engines.map { (id, res) ->
-            StudioPickerOption(id = id, label = stringResource(res), subtitle = id)
-        }
-        StudioOptionPickerDialog(
-            title = stringResource(R.string.brush_studio_engine_picker_title),
-            options = opts,
-            selectedId = canonicalOpId,
-            onSelect = { vm.updateBrushPaintOpId(it) },
-            onDismiss = { showEnginePicker = false },
-        )
     }
 }

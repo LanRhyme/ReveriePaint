@@ -9,6 +9,7 @@ import com.reverie.paint.studio.StudioSwitchItem
 import com.reverie.paint.studio.PaintingBrushDynamics
 import com.reverie.paint.studio.BRUSH_BLEND_IDS
 import com.reverie.paint.studio.PaintingBrushBasics
+import com.reverie.paint.studio.PaintingBrushMode
 import com.reverie.paint.studio.PaintingBrushBlendSettings
 import com.reverie.paint.studio.PaintingBrushStrokeAssistance
 import com.reverie.paint.ui.painting.TextInputGuard
@@ -79,35 +80,10 @@ internal fun GeneralTabContent(
         textSub = textSub,
         inputGuard = { TextInputGuard(vm) },
     ) {
-        val paintingModeGate = studioGateReason(vm, ControlId.PAINTING_MODE)
-        StudioGated(paintingModeGate, textSub) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_painting_mode),
-                    options = listOf(
-                        2 to stringResource(R.string.brush_studio_painting_wash),
-                        1 to stringResource(R.string.brush_studio_painting_buildup),
-                    ),
-                    selected = if (vm.brushMaskingEnabled) 2 else vm.brushPaintingMode,
-                    enabled = !vm.brushMaskingEnabled,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushPaintingMode(it) },
-                )
-                Text(
-                    text = stringResource(
-                        if (vm.brushMaskingEnabled) {
-                            R.string.brush_studio_painting_masking_locked
-                        } else {
-                            R.string.brush_studio_painting_mode_desc
-                        },
-                    ),
-                    color = textSub,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                )
-            }
-        }
+        PaintingBrushMode(
+            vm.brushPaintingMode, vm.brushMaskingEnabled, studioGateReason(vm, ControlId.PAINTING_MODE),
+            textMain, textSub,
+        ) { vm.updateBrushPaintingMode(it) }
     }
 
     // 3. 笔触辅助 (防抖平滑 / 收尖)

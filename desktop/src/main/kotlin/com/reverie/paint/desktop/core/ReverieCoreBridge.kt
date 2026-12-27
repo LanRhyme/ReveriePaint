@@ -30,6 +30,7 @@ data class DocumentInfo(
     val redoCount: Int,
     val selection: SelectionRect? = null,
 ) {
+    val planeCount get() = layers.size + layers.count { it.node.hasMask }
     val canUndo get() = undoCount > 0
     val canRedo get() = redoCount > 0
 }
@@ -76,6 +77,9 @@ object ReverieCoreBridge {
     private const val KIND_SHIFT = 16
     private const val DEPTH_SHIFT = 20
     private const val ALPHA_SHIFT = 25
+    private const val MASK = 1 shl 27
+    private const val MASK_ENABLED = 1 shl 28
+    private const val MASK_SELECTED = 1 shl 29
 
     private fun blendIndex(mode: String) = BLEND_MODES.indexOf(if (mode == "difference") "diff" else mode)
 
@@ -131,6 +135,7 @@ object ReverieCoreBridge {
         layers: List<LayerInfo>,
         pixels: Array<IntArray>,
         active: Int,
+        masks: Array<IntArray?>? = null,
     ): Boolean {
         if (layers.size !in 1..MAX_LAYERS || layers.size != pixels.size || active !in layers.indices) return false
         val flags = IntArray(layers.size) { index ->
@@ -140,17 +145,18 @@ object ReverieCoreBridge {
             layer.opacity or (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
                 (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT) or
                 (layer.node.kind.code shl KIND_SHIFT) or (layer.node.depth shl DEPTH_SHIFT) or
-                (layer.node.alpha.code shl ALPHA_SHIFT)
+                (layer.node.alpha.code shl ALPHA_SHIFT) or (if (layer.node.hasMask) MASK else 0) or
+                (if (layer.node.maskEnabled == true) MASK_ENABLED else 0)
         }
         return replace(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
-            IntArray(layers.size) { layers[it].node.argument },
+            IntArray(layers.size) { layers[it].node.argument }, masks,
         )
     }
 
     private external fun replace(
         width: Int, height: Int, names: Array<String>, flags: IntArray, pixels: Array<IntArray>, active: Int,
-        arguments: IntArray,
+        arguments: IntArray, masks: Array<IntArray?>?,
     ): Boolean
 
     fun info(): DocumentInfo {
@@ -167,7 +173,9 @@ object ReverieCoreBridge {
                 LayerNode(
                     LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) },
                     (flags ushr DEPTH_SHIFT) and 31, data[12 + index * 3].toInt(),
-                    LayerAlpha.entries.single { it.code == (flags ushr ALPHA_SHIFT) },
+                    LayerAlpha.entries.single { it.code == ((flags ushr ALPHA_SHIFT) and 3) },
+                    maskEnabled = if (flags and MASK != 0) flags and MASK_ENABLED != 0 else null,
+                    maskSelected = flags and MASK_SELECTED != 0,
                 ),
             )
         }
@@ -325,7 +333,7 @@ object ReverieCoreBridge {
     external fun pickFrame(x: Int, y: Int, background: Int): Int
 
     /** File transfers use straight ARGB, one entry per document pixel. */
-    external fun readLayer(index: Int, argb: IntArray): Boolean
+    external fun readLayer(index: Int, argb: IntArray, mask: Boolean = false): Boolean
     external fun render(argb: IntArray): Boolean
 
     /**
@@ -338,7 +346,9 @@ object ReverieCoreBridge {
     external fun renderFrame(bgra: ByteArray): Boolean
 
     /** Centered and aspect-fitted, with transparent padding. Samples the raw committed layer. */
-    external fun renderLayerThumbnail(index: Int, bgra: ByteArray, width: Int, height: Int): Boolean
+    external fun renderLayerThumbnail(
+        index: Int, bgra: ByteArray, width: Int, height: Int, mask: Boolean = false,
+    ): Boolean
 
     /**
      * Consume up to eight x/y/width/height dirty rectangles (outRects.size >= 32).

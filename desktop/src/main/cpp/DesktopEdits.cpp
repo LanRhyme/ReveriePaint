@@ -21,7 +21,7 @@ std::shared_ptr<Raster> makeRaster(int width, int height, Read read)
 
 size_t documentBytes(const Document &doc)
 {
-    return doc.layers.size() * doc.width * doc.height * sizeof(Pixel);
+    return size_t(doc.planeCount()) * doc.width * doc.height * sizeof(Pixel);
 }
 
 // 3x3 Gaussian, weighted in associated color space to keep hidden RGB out of translucent edges.
@@ -50,13 +50,70 @@ Pixel blur(const Raster &image, DirtyRect bounds, int x, int y)
 
 } // namespace
 
+bool DesktopRaster::changeMask(int index, NodeAction action, int value)
+{
+    const auto &layer = m_current.layers[index];
+    if (layer.kind != LayerKind::Paint || (!layer.mask && action != NodeAction::AddMask)) return false;
+    if (action == NodeAction::SelectMask || (action == NodeAction::AddMask && layer.mask)) {
+        // Switching edit targets is as transient as selecting another layer.
+        if (!selectLayer(index)) return false;
+        m_current.layers[index].maskSelected = true;
+        return true;
+    }
+    if (!m_current.unlocked(index)) return false;
+    auto next = m_current;
+    auto &target = next.layers[index];
+    const auto bytes = size_t(next.width) * next.height * sizeof(Pixel);
+    size_t cost = 0;
+    switch (action) {
+    case NodeAction::AddMask:
+        if (!validDimensions(next.width, next.height, next.planeCount() + 1)) return false;
+        next.active = index;
+        target.maskSelected = true;
+        target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
+        break;
+    case NodeAction::EnableMask:
+        if (value != 0 && value != 1) return false;
+        if (layer.maskEnabled == bool(value)) return true;
+        target.maskEnabled = bool(value);
+        break;
+    case NodeAction::InvertMask:
+        target.mask = makeRaster(next.width, next.height, [&](int x, int y) {
+            return 0xff000000u | ((255 - Layer::coverage(layer.mask->pixel(x, y))) * 0x010101u);
+        });
+        cost = bytes;
+        break;
+    case NodeAction::ClearMask:
+        target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
+        cost = bytes;
+        break;
+    case NodeAction::ApplyMask:
+        if (layer.alphaLocked || !layer.maskEnabled) return false;
+        target.image = makeRaster(next.width, next.height, [&](int x, int y) {
+            return Layer::masked(layer.image->pixel(x, y), layer.mask->pixel(x, y));
+        });
+        cost = bytes;
+        [[fallthrough]];
+    case NodeAction::RemoveMask:
+        target.mask.reset();
+        target.maskSelected = false;
+        target.maskEnabled = true;
+        cost += bytes;
+        break;
+    default:
+        return false;
+    }
+    commit(std::move(next), cost);
+    return true;
+}
+
 bool DesktopRaster::mergeDown(int index)
 {
     if (painting() || index <= 0 || !hasLayer(index)) return false;
     const auto &upper = m_current.layers[index];
     const auto &lower = m_current.layers[index - 1];
-    if (upper.kind != LayerKind::Paint || lower.kind != LayerKind::Paint || upper.depth != lower.depth ||
-        !m_current.unlocked(index, true)) return false;
+    if (upper.mask || lower.mask || upper.kind != LayerKind::Paint || lower.kind != LayerKind::Paint ||
+        upper.depth != lower.depth || !m_current.unlocked(index, true)) return false;
     for (const auto &layer : m_current.layers) {
         if (layer.sourceId == upper.id || layer.sourceId == lower.id) return false;
     }
@@ -83,7 +140,7 @@ bool DesktopRaster::mergeDown(int index)
 bool DesktopRaster::flipLayer(bool horizontal)
 {
     if (!editable() || alphaLocked()) return false;
-    const auto &image = *m_current.layers[m_current.active].image;
+    const auto &image = *m_current.layers[m_current.active].target();
     auto out = std::make_shared<Raster>(image);
     const auto rect = editBounds();
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
@@ -101,7 +158,7 @@ bool DesktopRaster::filterLayer(int filter)
 {
     enum Filter { Invert, Grayscale, Blur };
     if (!editable() || filter < Invert || filter > Blur) return false;
-    const auto &image = *m_current.layers[m_current.active].image;
+    const auto &image = *m_current.layers[m_current.active].target();
     auto out = std::make_shared<Raster>(image);
     const auto rect = editBounds();
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
@@ -140,10 +197,14 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
     std::swap(next.width, next.height);
     for (auto &layer : next.layers) {
         if (layer.kind != LayerKind::Paint) continue;
-        layer.image = makeRaster(next.width, next.height, [&](int x, int y) {
-            return clockwise ? layer.image->pixel(y, m_current.height - 1 - x)
-                             : layer.image->pixel(m_current.width - 1 - y, x);
-        });
+        const auto rotate = [&](const Raster &plane) {
+            return makeRaster(next.width, next.height, [&](int x, int y) {
+                return clockwise ? plane.pixel(y, m_current.height - 1 - x)
+                                 : plane.pixel(m_current.width - 1 - y, x);
+            });
+        };
+        layer.image = rotate(*layer.image);
+        if (layer.mask) layer.mask = rotate(*layer.mask);
     }
     next.selection = {};
     commit(std::move(next), documentBytes(m_current), true);
@@ -160,7 +221,11 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     next.height = height;
     for (auto &layer : next.layers) {
         if (layer.kind != LayerKind::Paint) continue;
-        layer.image = makeRaster(width, height, [&](int col, int row) { return layer.image->pixel(x + col, y + row); });
+        const auto crop = [&](const Raster &plane) {
+            return makeRaster(width, height, [&](int col, int row) { return plane.pixel(x + col, y + row); });
+        };
+        layer.image = crop(*layer.image);
+        if (layer.mask) layer.mask = crop(*layer.mask);
     }
     next.selection = {};
     commit(std::move(next), documentBytes(m_current), true);

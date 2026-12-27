@@ -12,12 +12,16 @@ data class LayerNode(
     val depth: Int = 0,
     val argument: Int = 0, // Fill ARGB, clone source index or LayerAdjustment code.
     val alpha: LayerAlpha = LayerAlpha.Normal,
+    /** null means no attached transparency mask. The selected edit target is transient. */
+    val maskEnabled: Boolean? = null,
+    val maskSelected: Boolean = false,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
     val paint get() = kind == LayerKind.Paint
     val rasterizable get() = kind == LayerKind.Clone || kind == LayerKind.Fill
-    val independent get() = paint && alpha == LayerAlpha.Normal
+    val hasMask get() = maskEnabled != null
+    val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask
 
     companion object {
         const val MAX_DEPTH = 16
@@ -28,7 +32,8 @@ enum class NodeAction(val code: Int) {
     Group(0), Ungroup(1), MoveInto(2), MoveOut(3), AddFill(4), SetFill(5), Clone(6), Rasterize(7),
     MoveAbove(8), MoveBelow(9), DeleteBranches(10), AddPaintAbove(11), AddFillAbove(12), SetAlpha(13),
     AddAdjustment(14), AddAdjustmentAbove(15), SetAdjustment(16), FlattenGroup(17),
-    StampVisible(18), StampVisibleAbove(19);
+    StampVisible(18), StampVisibleAbove(19),
+    AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26);
 
     val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }

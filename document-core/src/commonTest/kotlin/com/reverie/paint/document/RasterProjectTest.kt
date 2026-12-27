@@ -60,6 +60,24 @@ class RasterProjectTest {
     }
 
     @Test
+    fun `masks require valid hosts and count towards both active and disabled plane limits`() {
+        for (enabled in listOf(true, false)) {
+            val masked = LayerNode(maskEnabled = enabled)
+            val layer = RasterLayer("Masked", true, 255, node = masked)
+            val two = RasterDocument(4096, 4096, listOf(layer, layer), 1)
+            limits.validate(two)
+            assertEquals(4, two.planeCount)
+            assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+                limits.validate(two.copy(layers = two.layers + layer))
+            }.issue)
+            val group = layer.copy(node = masked.copy(kind = LayerKind.Group))
+            assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+                limits.validate(two.copy(layers = listOf(layer, group)))
+            }.issue)
+        }
+    }
+
+    @Test
     fun `tree validation rejects orphaned children invalid clone sources and unbounded depth`() {
         fun issue(vararg nodes: LayerNode): ProjectIssue {
             val layers = nodes.map { RasterLayer("Layer", true, 255, node = it) }

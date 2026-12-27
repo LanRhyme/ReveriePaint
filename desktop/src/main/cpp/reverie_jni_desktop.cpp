@@ -24,6 +24,9 @@ constexpr int BlendShift = 11;
 constexpr int KindShift = 16;
 constexpr int DepthShift = 20;
 constexpr int AlphaShift = 25;
+constexpr int Mask = 1 << 27;
+constexpr int MaskEnabled = 1 << 28;
+constexpr int MaskSelected = 1 << 29;
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
 
@@ -114,14 +117,16 @@ std::shared_ptr<Raster> importArgb(JNIEnv *env, jintArray pixels, int width, int
     return image;
 }
 
-jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect rect)
+jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect rect, bool mask = false)
 {
     const auto &doc = g_core.document();
     if (g_core.painting() || index < 0 || index >= int(doc.layers.size()) ||
         !validBuffer(env, pixels, rect.w * rect.h)) return JNI_FALSE;
+    const auto &plane = mask ? doc.layers[index].mask : doc.layers[index].image;
+    if (!plane) return JNI_FALSE;
     Pixel row[MaxSide];
     for (int y = 0; y < rect.h; ++y) {
-        doc.layers[index].image->readRow(rect.y + y, row);
+        plane->readRow(rect.y + y, row);
         env->SetIntArrayRegion(pixels, y * rect.w, rect.w, reinterpret_cast<const jint *>(row + rect.x));
         if (env->ExceptionCheck()) return JNI_FALSE;
     }
@@ -174,13 +179,14 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 }
 
 JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
-                                   jintArray flags, jobjectArray pixels, jint active, jintArray arguments)
+                                   jintArray flags, jobjectArray pixels, jint active, jintArray arguments,
+                                   jobjectArray masks)
 {
     if (!names || !flags || !pixels || !arguments) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
-        env->GetArrayLength(arguments) != count) return JNI_FALSE;
+        env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count)) return JNI_FALSE;
     return edit([&] {
         Document next;
         next.width = w;
@@ -191,11 +197,17 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
         if (env->ExceptionCheck()) return false;
         env->GetIntArrayRegion(arguments, 0, count, args);
         if (env->ExceptionCheck()) return false;
+        int planes = count;
+        for (int i = 0; i < count; ++i) if (attrs[i] & Mask) ++planes;
+        if (!validDimensions(w, h, planes)) return false;
         for (int i = 0; i < count; ++i) {
             const auto kind = LayerKind((attrs[i] >> KindShift) & 15);
             const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
             const int depth = (attrs[i] >> DepthShift) & 31;
-            const int alpha = attrs[i] >> AlphaShift;
+            const int alpha = (attrs[i] >> AlphaShift) & 3;
+            const bool masked = (attrs[i] & Mask) != 0;
+            if ((masked && kind != LayerKind::Paint) || (!masked && (attrs[i] & MaskEnabled)) ||
+                uint32_t(attrs[i]) >= MaskSelected) return false;
             if (kind > LayerKind::Adjustment || blend >= BlendMode::Count || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
@@ -219,6 +231,15 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
                                    kind, depth, (kind == LayerKind::Fill || kind == LayerKind::Adjustment)
                                        ? Pixel(args[i]) : 0,
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
+            auto mask = masks ? static_cast<jintArray>(env->GetObjectArrayElement(masks, i)) : nullptr;
+            if (env->ExceptionCheck() || (mask != nullptr) != masked) return false;
+            if (mask) {
+                auto &layer = next.layers.back();
+                layer.mask = importArgb(env, mask, w, h);
+                env->DeleteLocalRef(mask);
+                if (!layer.mask) return false;
+                layer.maskEnabled = (attrs[i] & MaskEnabled) != 0;
+            }
         }
         return g_core.replace(std::move(next));
     });
@@ -237,7 +258,9 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
         values[count++] = layer.opacity | (layer.visible ? Visible : 0) | (layer.locked ? Locked : 0) |
                           (layer.alphaLocked ? AlphaLocked : 0) | (int(layer.blendMode) << BlendShift) |
                           (int(layer.kind) << KindShift) | (layer.depth << DepthShift) |
-                          (int(layer.alpha) << AlphaShift);
+                          (int(layer.alpha) << AlphaShift) | (layer.mask ? Mask : 0) |
+                          (layer.mask && layer.maskEnabled ? MaskEnabled : 0) |
+                          (layer.maskSelected ? MaskSelected : 0);
         values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
     }
     auto array = env->NewLongArray(count);
@@ -460,7 +483,9 @@ JNIEXPORT jboolean BRIDGE(moveSelection)(JNIEnv *, jobject, jint dx, jint dy)
 
 JNIEXPORT jboolean BRIDGE(copySelection)(JNIEnv *env, jobject, jintArray pixels)
 {
-    return exportArgb(env, pixels, g_core.document().active, g_core.editBounds());
+    const auto &doc = g_core.document();
+    return exportArgb(env, pixels, doc.active, g_core.editBounds(),
+                      doc.active >= 0 && doc.layers[doc.active].maskSelected);
 }
 
 JNIEXPORT jboolean BRIDGE(pasteSelection)(JNIEnv *env, jobject, jint x, jint y, jint w, jint h, jintArray pixels)
@@ -704,10 +729,10 @@ JNIEXPORT jint BRIDGE(pickFrame)(JNIEnv *, jobject, jint x, jint y, jint backgro
     return jint(g_core.pickFrame(x, y, background));
 }
 
-JNIEXPORT jboolean BRIDGE(readLayer)(JNIEnv *env, jobject, jint index, jintArray pixels)
+JNIEXPORT jboolean BRIDGE(readLayer)(JNIEnv *env, jobject, jint index, jintArray pixels, jboolean mask)
 {
     const auto &doc = g_core.document();
-    return exportArgb(env, pixels, index, {0, 0, doc.width, doc.height});
+    return exportArgb(env, pixels, index, {0, 0, doc.width, doc.height}, mask);
 }
 
 JNIEXPORT jboolean BRIDGE(render)(JNIEnv *env, jobject, jintArray pixels)
@@ -744,12 +769,12 @@ JNIEXPORT jboolean BRIDGE(renderFrame)(JNIEnv *env, jobject, jbyteArray pixels)
 }
 
 JNIEXPORT jboolean BRIDGE(renderLayerThumbnail)(JNIEnv *env, jobject, jint index, jbyteArray pixels,
-                                                jint width, jint height)
+                                                jint width, jint height, jboolean mask)
 {
     if (width < 1 || width > MaxThumbnailSide || height < 1 || height > MaxThumbnailSide ||
         !validBuffer(env, pixels, width * height * 4)) return JNI_FALSE;
     return edit([&] {
-        const auto *frame = g_core.renderLayerThumbnail(index, width, height);
+        const auto *frame = g_core.renderLayerThumbnail(index, width, height, mask);
         if (!frame) return false;
         env->SetByteArrayRegion(pixels, 0, width * height * 4, reinterpret_cast<const jbyte *>(frame));
         return !env->ExceptionCheck();

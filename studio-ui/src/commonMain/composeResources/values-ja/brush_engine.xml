@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_engine_pixel">ピクセル</string>
+    <string name="brush_studio_engine_smudge">混色</string>
+    <string name="brush_studio_engine_spray">スプレー</string>
+    <string name="brush_studio_engine_sketch">スケッチ</string>
+    <string name="brush_studio_engine_hairy">毛筆 (Hairy)</string>
+    <string name="brush_studio_engine_marker">丸型マーカー (Marker)</string>
+    <string name="brush_studio_painting_mode">ペイントモード</string>
+    <string name="brush_studio_painting_wash">ウォッシュ (Wash)</string>
+    <string name="brush_studio_painting_buildup">ビルドアップ (Build-up)</string>
+    <string name="brush_studio_painting_mode_desc">ウォッシュは一筆を均一に合成し、ビルドアップは各スタンプを重ねて濃くします</string>
+    <string name="brush_studio_painting_masking_locked">デュアルブラシ有効時はウォッシュモードに固定されます</string>
+    <string name="brush_studio_masking_smudge_hint">混色・指先エンジンはデュアルブラシ非対応です</string>
+    <string name="brush_studio_engine_picker_title">Krita 描画エンジンを選択</string>
+    <string name="brush_studio_engine_hatching">ハッチング (Hatching)</string>
+    <string name="brush_studio_engine_curve">カーブ (Curve)</string>
+    <string name="brush_studio_engine_particle">パーティクル (Particle)</string>
+    <string name="brush_studio_engine_grid">グリッド (Grid)</string>
+    <string name="brush_studio_engine_experiment">実験シェイプ (Experiment)</string>
+    <string name="brush_studio_engine_tangent">接線法線 (Tangent Normal)</string>
+    <string name="brush_studio_engine_deform">変形 (Deform)</string>
+    <string name="brush_studio_engine_duplicate">複製クローン (Clone)</string>
+    <string name="brush_studio_engine_filter">フィルター (Filter)</string>
+    <string name="brush_gate_direct_paint_engine">直接描画系エンジン（混色/変形/フィルター/複製）はレイヤーへ直接描画するため、ウォッシュ/ビルドアップを切り替えられません</string>
+</resources>

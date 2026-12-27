@@ -2,6 +2,7 @@
 #pragma once
 
 #include "DirtyRectList.h"
+#include "PixelAlpha.h"
 #include <array>
 #include <cstdint>
 #include <deque>
@@ -84,7 +85,8 @@ enum class LayerAlpha { Normal, Clip, Inherit };
 enum class NodeAction {
     Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
-    AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove
+    AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove,
+    AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask
 };
 
 struct Layer {
@@ -106,6 +108,20 @@ struct Layer {
     int clipEnd = -1;
     // Shared by the preview, committed layer and history snapshots for unchanged gamma controls.
     std::shared_ptr<const std::array<uint8_t, 256>> adjustmentLut = {};
+    // Two independently shared devices. Editing the mask must never overwrite the paint plane.
+    std::shared_ptr<const Raster> mask = {};
+    bool maskEnabled = true;
+    bool maskSelected = false;
+
+    const auto &target() const { return maskSelected ? mask : image; }
+    auto &target() { return maskSelected ? mask : image; }
+    static unsigned coverage(Pixel p) {
+        return PixelAlpha::maskValueFromQColor((p >> 16) & 255, (p >> 8) & 255, p & 255, p >> 24);
+    }
+    static Pixel masked(Pixel paint, Pixel p) {
+        const unsigned alpha = ((paint >> 24) * coverage(p) + 127) / 255;
+        return alpha ? (paint & 0xffffffu) | (alpha << 24) : 0;
+    }
 };
 
 struct Document {
@@ -118,6 +134,8 @@ struct Document {
     bool hasGroups = false;
     bool hasClips = false;
     bool hasAdjustments = false;
+    int maskCount = 0;
+    int planeCount() const { return int(layers.size()) + maskCount; }
     int filterMargin = 0;
     bool structured = false;
 
@@ -255,7 +273,7 @@ public:
     const Pixel *render();
     bool renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const;
     const uint8_t *renderFrame();
-    const uint8_t *renderLayerThumbnail(int index, int width, int height);
+    const uint8_t *renderLayerThumbnail(int index, int width, int height, bool mask = false);
     DirtyRectList beginRenderTiles(bool forceFull, const FrameView &view = {});
     // Only read between beginRenderTiles and the next document operation.
     const uint8_t *tileFrame() { return m_dirty.count ? renderFrame() : m_frame.data(); }
@@ -329,10 +347,14 @@ private:
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
     void clearDocument();
     bool editable() const;
+    bool changeMask(int index, NodeAction action, int value);
     bool canInsertLayer() const;
     bool flattenGroup(int index);
     void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection);
-    bool alphaLocked() const { return m_current.layers[m_current.active].alphaLocked; }
+    bool alphaLocked() const {
+        const auto &layer = m_current.layers[m_current.active];
+        return !layer.maskSelected && layer.alphaLocked;
+    }
     void markFull();
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection = nullptr);

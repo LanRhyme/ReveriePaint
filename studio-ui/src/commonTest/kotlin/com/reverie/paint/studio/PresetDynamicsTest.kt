@@ -13,6 +13,34 @@ class PresetDynamicsTest {
     private val base = "mask=0\nSize|1|pressure|1|0,0;1,1;\nh|0|fuzzy|0.5|0,1;1,0;"
 
     @Test
+    fun switchedEngineAndItsDormantFieldsSurviveSavingAndIndependentResets() {
+        val factory = "mask=0\n@Engine=paintbrush\n@PaintingMode=2\n@SmudgeMode=0\n@MaskRatio=1"
+        val original = PresetDynamics.load(factory)
+        val preset = StudioPreset("ink.kpp", 1f, 0f, 1f, original)
+        assertFalse(StudioTab.COLOR in preset.editorTabs())
+        assertTrue(StudioTab.MASKING in preset.editorTabs())
+        assertEquals(original, original.withEngine("unknown").withPaintingMode(3))
+        val smudge = original.withEngine("colorsmudge").withField(PresetField.SmudgeMode, "1")
+        assertTrue(StudioTab.COLOR in preset.copy(dynamics = smudge).editorTabs())
+        assertEquals(smudge, PresetDynamics.load(factory, PresetDynamics.restore(smudge.encoded)))
+        val changed = smudge.resetTab(StudioTab.PRESET).withMask(true).withField(PresetField.MaskRatio, "0.5")
+            .withMask(false).withPaintingMode(1)
+        assertEquals("paintbrush", changed.engine)
+        assertEquals("mask=0", changed.encoded.substringBefore('\n'))
+        assertTrue("@Engine=paintbrush" in changed.encoded)
+        assertTrue(changed.hasEdits(StudioTab.COLOR))
+        assertTrue(changed.hasEdits(StudioTab.GENERAL))
+        assertFalse(changed.hasEdits(StudioTab.PRESET))
+        val restored = PresetDynamics.load(factory, PresetDynamics.restore(changed.encoded))
+        assertEquals(changed, restored)
+        assertEquals("0.5", restored.withMask(true)[PresetField.MaskRatio])
+        assertEquals("1", restored.withEngine("colorsmudge")[PresetField.SmudgeMode])
+        val cleared = restored.resetTab(StudioTab.COLOR).resetTab(StudioTab.MASKING)
+        assertEquals("mask=-1\n@PaintingMode=1", cleared.encoded)
+        assertEquals(original, cleared.resetTab(StudioTab.GENERAL))
+    }
+
+    @Test
     fun onlyEditsAreSentAndResetRestoresNativeValues() {
         val preset = PresetDynamics.load(base)
         assertEquals("", preset.encoded)

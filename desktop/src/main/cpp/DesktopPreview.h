@@ -22,7 +22,8 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
     const auto draw = [&](int i, Pixel *target, int row) {
         const auto &layer = doc.layers[i];
         if (!layer.visible || !layer.opacity) return;
-        const bool active = !preview && (i == doc.active || layer.sourceId == doc.layers[doc.active].id);
+        const auto &selected = doc.layers[doc.active];
+        const bool active = !preview && (i == doc.active || (!selected.maskSelected && layer.sourceId == selected.id));
         Pixel source[Raster::Side];
         const Pixel *span = nullptr;
         int first = 0, end = 0;
@@ -40,7 +41,12 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
             }
             if (!span && !active) continue;
             Pixel src = span ? span[col - first] : 0;
-            if (active) src = adjust(src, col, row);
+            if (active && !layer.maskSelected) src = adjust(src, col, row);
+            if (layer.mask && layer.maskEnabled) {
+                Pixel factor = layer.mask->pixel(col, row);
+                if (active && layer.maskSelected) factor = adjust(factor, col, row);
+                src = Layer::masked(src, factor);
+            }
             if (!(src >> 24)) continue;
             target[x] = layer.clipEnd >= 0 ? src : layerPixel(target[x], src, layer);
         }

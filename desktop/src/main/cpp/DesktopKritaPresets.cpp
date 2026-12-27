@@ -202,11 +202,43 @@ struct DesktopRaster::PresetStroke {
         ~Branch() { painter.end(); }
     };
     KisFakeRunnableStrokeJobsExecutor executor;
-    KisPaintDeviceSP masked;
+    KisPaintDeviceSP temporary;
     std::unique_ptr<KisMaskingBrushRenderer> renderer;
     std::unique_ptr<KisPainter> composite;
     std::vector<std::unique_ptr<Branch>> branches;
     QVector<KisRunnableStrokeJobData *> jobs;
+    void updateProjection(const QRect &rect, const KisPaintDeviceSP &base, KisPaintDeviceSP target)
+    {
+        if (renderer) renderer->updateProjection(rect);
+        // A later mask dab can subtract coverage or overlap a symmetry branch.
+        KisPainter::copyAreaOptimized(rect.topLeft(), base, target, rect);
+        composite->bitBlt(rect.topLeft(), temporary, rect);
+
+        // Alpha-darken can leave RGB in a transparent dab, including when the
+        // final opacity rounds down to zero. Preserve existing hidden colors
+        // instead of committing invisible paint that the preview never showed.
+        auto output = target->createRandomAccessorNG();
+        KisRandomConstAccessorSP input;
+        for (int y = rect.top(); y <= rect.bottom(); ++y) {
+            for (int x = rect.left(); x <= rect.right();) {
+                output->moveTo(x, y);
+                const int n = std::min(output->numContiguousColumns(x), rect.right() - x + 1);
+                auto *pixels = reinterpret_cast<Pixel *>(output->rawData());
+                const Pixel *original = nullptr;
+                for (int i = 0; i < n; ++i) {
+                    if (pixels[i] >> 24) continue;
+                    if (!original) {
+                        if (!input) input = base->createRandomConstAccessorNG();
+                        input->moveTo(x, y);
+                        original = reinterpret_cast<const Pixel *>(input->rawDataConst());
+                    }
+                    pixels[i] = original[i] >> 24 ? 0 : original[i];
+                }
+                x += n;
+            }
+        }
+    }
+
     void flush(KisPainter &painter)
     {
         // Match the Android scratchpad. Pixel paintops defer their dabs to
@@ -258,7 +290,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     syncGraph();
     KisPaintLayerSP node = dynamic_cast<KisPaintLayer *>(m_graph->layers[m_current.active].data());
     if (!node) return false;
-    auto preview = std::make_shared<Raster>(*m_current.layers[m_current.active].image);
+    auto preview = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
     auto target = preview->device().pixels;
     auto stroke = std::make_shared<PresetStroke>();
     const auto bounds = editBounds();
@@ -286,32 +318,41 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         preset->setCanvasResourcesInterface(resources);
     }
     KisPaintOpPresetSP mask;
-    if (s->hasMaskingSettings()) {
+    const auto engine = preset->paintOp().id();
+    const bool masking = engine != "colorsmudge" && s->hasMaskingSettings();
+    const bool wash = engine == "paintbrush" && s->getInt("PaintOpAction", 2) == 2;
+    if (wash || masking) stroke->temporary = new KisPaintDevice(target->colorSpace());
+    if (masking) {
         mask = adaptMaskingPresetForAlpha8Mask(
             preset->createMaskingPreset(), reverieMaskingBrushMaskIsAlpha(), m_library->pool.data());
         if (!mask || !mask->settings()) return false;
-        stroke->masked = new KisPaintDevice(target->colorSpace());
-        stroke->renderer = std::make_unique<KisMaskingBrushRenderer>(stroke->masked, s->maskingBrushCompositeOp());
+        stroke->renderer = std::make_unique<KisMaskingBrushRenderer>(stroke->temporary, s->maskingBrushCompositeOp());
         if (!stroke->renderer->strokeDevice() || !stroke->renderer->maskDevice()) return false;
-        // Both paintops accumulate on transparent surfaces. Apply opacity and
-        // channel locks once, when combining the masked paint with the layer.
+    }
+    if (stroke->temporary) {
+        // Wash and dual brush accumulate on transparent surfaces. Apply opacity
+        // and channel locks once when combining the stroke with the layer.
         stroke->composite = std::make_unique<KisPainter>(target, selection);
         stroke->composite->setCompositeOpId(finalOp);
         stroke->composite->setOpacityF(double(color >> 24) / 255.);
-        if (node->alphaLocked()) stroke->composite->setChannelFlags(node->channelLockFlags());
+        if (alphaLocked()) stroke->composite->setChannelFlags(node->channelLockFlags());
         s->setPaintOpOpacity(1.);
     }
     auto startBranch = [&](PresetStroke::Branch &branch, bool secondary) {
         auto &p = branch.painter;
-        if (stroke->renderer) {
-            p.begin(secondary ? stroke->renderer->maskDevice() : stroke->renderer->strokeDevice());
+        if (stroke->temporary) {
+            auto device = stroke->temporary;
+            if (stroke->renderer) {
+                device = secondary ? stroke->renderer->maskDevice() : stroke->renderer->strokeDevice();
+            }
+            p.begin(device);
             p.setCompositeOpId(QStringLiteral("alphadarken"));
             p.setFillStyle(KisPainter::FillStyleForegroundColor);
             p.setStrokeStyle(KisPainter::StrokeStyleBrush);
         } else {
             p.begin(target, selection);
             p.setCompositeOpId(finalOp);
-            if (node->alphaLocked()) p.setChannelFlags(node->channelLockFlags());
+            if (alphaLocked()) p.setChannelFlags(node->channelLockFlags());
         }
         p.setRunnableStrokeJobsInterface(&stroke->executor);
         const auto *space = p.device()->colorSpace();
@@ -380,13 +421,9 @@ void DesktopRaster::movePreset(const float *samples, int count)
         for (const auto &dirty : regions) {
             const auto r = dirty.intersected(clip);
             if (r.isEmpty()) continue;
-            if (m_preset->renderer) {
-                // Each preview replaces the previous one, even if a later
-                // mask dab subtracts coverage or overlaps a symmetry branch.
-                m_preset->renderer->updateProjection(r);
-                const auto &base = m_current.layers[m_current.active].image->device();
-                KisPainter::copyAreaOptimized(r.topLeft(), base.pixels, m_preview->device().pixels, r);
-                m_preset->composite->bitBlt(r.topLeft(), m_preset->masked, r);
+            if (m_preset->temporary) {
+                const auto &base = m_current.layers[m_current.active].target()->device();
+                m_preset->updateProjection(r, base.pixels, m_preview->device().pixels);
             }
             const DirtyRect rect{r.x(), r.y(), r.width(), r.height()};
             m_preview->touched(rect);

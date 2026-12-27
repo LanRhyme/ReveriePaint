@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_engine_pixel">畫素引擎 (Pixel)</string>
+    <string name="brush_studio_engine_smudge">混色塗抹 (Smudge)</string>
+    <string name="brush_studio_engine_spray">噴霧粒子 (Spray)</string>
+    <string name="brush_studio_engine_sketch">素描線條 (Sketch)</string>
+    <string name="brush_studio_engine_hairy">毛髮鬃毛 (Hairy)</string>
+    <string name="brush_studio_engine_marker">圓馬克筆 (Marker)</string>
+    <string name="brush_studio_painting_mode">繪製模式</string>
+    <string name="brush_studio_painting_wash">沖刷 (Wash)</string>
+    <string name="brush_studio_painting_buildup">堆積 (Build-up)</string>
+    <string name="brush_studio_painting_mode_desc">沖刷整筆均勻上色不自疊；堆積每個筆尖單獨疊加越畫越深</string>
+    <string name="brush_studio_painting_masking_locked">啟用雙重畫筆時引擎固定為沖刷模式</string>
+    <string name="brush_studio_masking_smudge_hint">混色塗抹引擎不支援雙重畫筆</string>
+    <string name="brush_studio_engine_picker_title">選擇 Krita 算繪引擎</string>
+    <string name="brush_studio_engine_hatching">排線陰影 (Hatching)</string>
+    <string name="brush_studio_engine_curve">絲帶曲線 (Curve)</string>
+    <string name="brush_studio_engine_particle">粒子軌跡 (Particle)</string>
+    <string name="brush_studio_engine_grid">像素網格 (Grid)</string>
+    <string name="brush_studio_engine_experiment">實驗形狀 (Experiment)</string>
+    <string name="brush_studio_engine_tangent">切線法線 (Tangent Normal)</string>
+    <string name="brush_studio_engine_deform">形變推拉 (Deform)</string>
+    <string name="brush_studio_engine_duplicate">仿製複製 (Clone)</string>
+    <string name="brush_studio_engine_filter">濾鏡畫筆 (Filter)</string>
+    <string name="brush_gate_direct_paint_engine">直繪類引擎（塗抹/形變/濾鏡/複製）固定直接繪製到圖層，不支援切換沖刷/堆積</string>
+</resources>

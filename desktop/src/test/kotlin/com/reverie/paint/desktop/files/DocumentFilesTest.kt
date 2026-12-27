@@ -43,6 +43,51 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `ORA keeps hidden paint intact and refuses missing conflicting or truncated masks`() {
+        val paper = intArrayOf(-1, 0xff224466.toInt())
+        val mask = intArrayOf(0xff000000.toInt(), 0xff808080.toInt())
+        val layer = LayerInfo(0, "Masked", true, 255, node = LayerNode(maskEnabled = true))
+        assertTrue(Core.replaceDocument(2, 1, listOf(layer), arrayOf(paper), 0, arrayOf(mask)))
+        assertEquals(0, Core.pick(0, 0))
+        assertEquals(0x80224466.toInt(), Core.pick(1, 0))
+        val file = File(directory, "paired.ora")
+        for (enabled in listOf(true, false)) {
+            assertTrue(Core.editNode(0, NodeAction.EnableMask, if (enabled) 1 else 0))
+            assertTrue(Core.editNode(0, NodeAction.SelectMask))
+            DocumentFiles.save(file)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(file))
+            val node = Core.info().layers.single().node
+            assertEquals(enabled, node.maskEnabled)
+            assertFalse(node.maskSelected)
+            assertContentEquals(paper, readPixels(0))
+            assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
+            assertEquals(if (enabled) 0 else -1, Core.pick(0, 0))
+        }
+        val revp = File(directory, "unsafe.revp")
+        val psd = File(directory, "unsafe.psd")
+        assertFailsWith<IOException> { DocumentFiles.save(revp) }
+        assertFailsWith<IOException> { DocumentFiles.export(psd) }
+        assertFalse(revp.exists() || psd.exists())
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        val path = "data/mask0.png"
+        val xml = entries.getValue("stack.xml").decodeToString()
+        assertTrue(path in xml)
+        val damaged = File(directory, "broken.ora")
+        for (archive in listOf(
+            entries - path, entries + (path to png(1, 1, -1)), entries + (path to byteArrayOf(0)),
+            entries + ("stack.xml" to xml.replace(path, "data/layer0.png").encodeToByteArray()) - path,
+        )) {
+            damaged.archive(*archive.toList().toTypedArray())
+            assertReject(damaged)
+        }
+        assertTrue(Core.editNode(0, NodeAction.RemoveMask))
+        assertContentEquals(paper, readPixels(0))
+    }
+
+    @Test
     fun `alpha relationships keep original pixels through ORA and REVP and reject lossy PSD export`() {
         val layers = LayerAlpha.entries.map {
             LayerInfo(0, it.name, true, 255, node = LayerNode(alpha = it))

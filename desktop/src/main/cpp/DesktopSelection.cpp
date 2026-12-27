@@ -39,12 +39,20 @@ bool DesktopRaster::deselect()
 bool DesktopRaster::clearLayer()
 {
     if (!editable() || alphaLocked()) return false;
+    const auto &layer = m_current.layers[m_current.active];
     const auto rect = editBounds();
     if (rect.w == m_current.width && rect.h == m_current.height) {
+        if (layer.maskSelected) return changeMask(m_current.active, NodeAction::ClearMask, 0);
         commitLayer(std::make_shared<Raster>(m_current.width, m_current.height));
     } else {
-        auto out = std::make_shared<Raster>(*m_current.layers[m_current.active].image);
-        clearRect(*out, rect);
+        auto out = std::make_shared<Raster>(*layer.target());
+        if (layer.maskSelected) {
+            for (int y = rect.y; y < rect.y + rect.h; ++y) {
+                out->fillSpan(rect.x, rect.x + rect.w, y, 0xffffffffu);
+            }
+        } else {
+            clearRect(*out, rect);
+        }
         commitLayer(std::move(out));
     }
     return true;
@@ -58,7 +66,7 @@ bool DesktopRaster::moveSelection(int dx, int dy)
         dy < -rect.y || dy > m_current.height - rect.y - rect.h) return false;
     if (!dx && !dy) return true;
     // Always sample the unmodified source, including in the overlapping region.
-    const auto &source = *m_current.layers[m_current.active].image;
+    const auto &source = *m_current.layers[m_current.active].target();
     auto out = std::make_shared<Raster>(source);
     clearRect(*out, rect);
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
@@ -83,7 +91,7 @@ bool DesktopRaster::pasteSelection(int x, int y, const Raster &source)
     const int top = std::max(0, y);
     const int right = std::min(x + source.width(), m_current.width);
     const int bottom = std::min(y + source.height(), m_current.height);
-    auto out = std::make_shared<Raster>(*m_current.layers[m_current.active].image);
+    auto out = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
     for (int row = top; row < bottom; ++row) {
         for (int col = left; col < right; ++col) {
             const auto src = source.pixel(col - x, row - y);

@@ -16,6 +16,7 @@ import com.reverie.paint.document.RasterLayer
 import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.RasterProject
+import com.reverie.paint.document.oraMaskPath
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readPsd
 import java.awt.image.BufferedImage
@@ -42,10 +43,11 @@ internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
     val (document, pixels, result) = archiveCodec.open(file).use { zip ->
         val project = archiveCodec.readManifest(zip, format)
         val target = Array(project.document.layers.size) { IntArray(0) }
-        val editable = LayerReader(zip, format, project).read(target)
-        Triple(project.document, target, OpenedDocument(editable, project.metadata))
+        val masks = arrayOfNulls<IntArray>(target.size)
+        val editable = LayerReader(zip, format, project).read(target, masks)
+        Triple(project.document, target to masks, OpenedDocument(editable, project.metadata))
     }
-    installDocument(document, pixels)
+    installDocument(document, pixels.first, pixels.second)
     if (result.metadata.pigmentMixing == true) transfer(Core.setPigmentMixing(true))
     return result
 }
@@ -61,11 +63,13 @@ internal fun importPsd(file: File): Int? {
     return raster.dpi
 }
 
-private fun installDocument(document: RasterDocument, pixels: Array<IntArray>) {
+private fun installDocument(
+    document: RasterDocument, pixels: Array<IntArray>, masks: Array<IntArray?>? = null,
+) {
     val layers = document.layers.map {
         LayerInfo(0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
-    transfer(Core.replaceDocument(document.width, document.height, layers, pixels, document.active))
+    transfer(Core.replaceDocument(document.width, document.height, layers, pixels, document.active, masks))
 }
 
 internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = archiveCodec.open(file).use { zip ->
@@ -80,8 +84,8 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
     private val revp = format == RasterFormat.REVP
 
     /** With no transfer target, verify that replacing an existing archive will not destroy unreadable data. */
-    fun read(target: Array<IntArray>?): Boolean {
-        checkCanvas(width, height, project.sources.size)
+    fun read(target: Array<IntArray>?, masks: Array<IntArray?>? = null): Boolean {
+        checkCanvas(width, height, project.document.planeCount)
         var writable = project.editable
         if (project.syntheticPaper) {
             layerInput(RasterFormat.REVP.layerPath(0)).use {
@@ -101,6 +105,14 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
             val node = layer.node
             if (node.group) continue
             val source = project.sources[index]
+            source.maskPath?.let { path ->
+                layerInput(path).use { input ->
+                    // A damaged or undersized mask must not hide part of a layer on import.
+                    valid(input.checkPng(width, height))
+                    val pixels = decodeLayer(input, 0, 0)
+                    if (masks != null) masks[index] = pixels
+                }
+            }
             layerInput(source.path).use { input ->
                 writable = input.checkPng(width, height) && writable
                 if (target == null && node.paint && index !in cloneSources) {
@@ -172,6 +184,10 @@ internal fun writeProject(
         if (info.layers[index].node.group) continue
         transfer(Core.readLayer(index, argb))
         zip.png(format.layerPath(if (revp) index + 1 else index), image)
+        if (info.layers[index].node.hasMask) {
+            transfer(Core.readLayer(index, argb, mask = true))
+            zip.png(oraMaskPath(index), image)
+        }
     }
     transfer(Core.render(argb))
     zip.png(format.preview, image)

@@ -1,0 +1,8 @@
+<resources>
+    <string name="layer_mask_linked_badge">拴在一起啦</string>
+    <string name="layer_mask_row_label">图层小蒙版</string>
+    <string name="layer_op_clear_mask">统统扫光蒙版</string>
+    <string name="layer_op_edit_mask">涂涂蒙版</string>
+    <string name="layer_op_mask_enabled">开关蒙版</string>
+    <string name="layer_op_remove_mask">拍飞蒙版</string>
+</resources>

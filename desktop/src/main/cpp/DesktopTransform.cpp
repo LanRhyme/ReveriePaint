@@ -227,7 +227,7 @@ bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int
 {
     if (!editable() || alphaLocked() || !t.valid()) return false;
     const Transform plan(editBounds(), m_current.width, m_current.height, t);
-    const auto &image = *m_current.layers[m_current.active].image;
+    const auto &image = *m_current.layers[m_current.active].target();
     return renderPreviewRow(area, w, h, y, out, [&](Pixel before, int col, int row) {
         return plan.compose(image, before, col, row);
     });
@@ -240,7 +240,7 @@ bool DesktopRaster::applyTransform(const LayerTransform &t)
     if (plan.identity) return true;
     const auto from = plan.source, to = plan.target;
     if (dirtyRectEmpty(to)) return false;
-    const auto &image = *m_current.layers[m_current.active].image;
+    const auto &image = *m_current.layers[m_current.active].target();
     std::shared_ptr<Raster> output;
     const auto write = [&](int x, int y, Pixel color) {
         if (!output) output = std::make_shared<Raster>(image);

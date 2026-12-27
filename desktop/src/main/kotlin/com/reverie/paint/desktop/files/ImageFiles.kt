@@ -35,7 +35,7 @@ internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAG
     if (extension !in DocumentFiles.imageExtensions) fail(FileError.EXTENSION)
     checkFileSize(file)
     val info = Core.info()
-    if (!archiveCodec.limits.fits(info.width, info.height, info.layers.size + 1)) fail(FileError.LIMIT)
+    if (!archiveCodec.limits.fits(info.width, info.height, info.planeCount + 1)) fail(FileError.LIMIT)
     val source = readRaster(file, png = extension == "png")
     val image = if (fit) source.fittedTo(info.width, info.height) else source
     val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)

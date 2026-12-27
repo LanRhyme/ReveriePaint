@@ -55,7 +55,7 @@ bool DesktopRaster::applyTone(const ToneTable &tone)
 {
     if (!editable() || !tone.valid()) return false;
     if (identity(tone)) return true;
-    const auto &image = *m_current.layers[m_current.active].image;
+    const auto &image = *m_current.layers[m_current.active].target();
     const auto rect = editBounds();
     const bool locked = alphaLocked();
     // Detach only changed tiles. An unchanged selection must preserve redo history.

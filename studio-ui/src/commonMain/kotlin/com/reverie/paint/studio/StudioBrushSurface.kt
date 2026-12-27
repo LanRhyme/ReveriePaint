@@ -81,7 +81,7 @@ internal fun StudioBrushSurface(
         }
         StudioTab.COLOR -> {
             PaintingColorDynamics(supported = config.options::containsKey, render = curve)
-            if (config[PresetField.SmudgeMode] != null) {
+            if (config.smudgeActive) {
                 StudioGroupCard(stringResource(Res.string.brush_studio_color_smudge_title)) {
                     PaintingSmudgeControls(
                         code(PresetField.SmudgeMode), flag(PresetField.SmearAlpha), flag(PresetField.SmudgeOverlay),
@@ -114,7 +114,9 @@ internal fun StudioBrushSurface(
         }
         StudioTab.MASKING -> {
             val enabled = config.masking ?: return
-            PaintingMaskSwitch(enabled, { value -> update { it.withMask(value) } })
+            PaintingMaskSwitch(enabled, { value -> update { it.withMask(value) } }) {
+                if (config.smudgeActive) PaintingMaskSmudgeHint()
+            }
             if (enabled && config[PresetField.MaskMode] != null) {
                 val mode = config[PresetField.MaskMode] ?: "multiply"
                 val blend = BrushValue(mode) { change(PresetField.MaskMode, it) }
@@ -149,9 +151,16 @@ internal fun StudioBrushSurface(
             }
         }
         StudioTab.PRESET -> StudioBrushPresetPage(state) {
-            if (config[PresetField.Precision] != null) {
+            val precision = config[PresetField.Precision] != null
+            if (config.engine != null || precision) {
                 StudioGroupCard(stringResource(Res.string.brush_studio_engine_title)) {
-                    PaintingBrushPrecision(code(PresetField.Precision), flag(PresetField.AutoPrecision))
+                    config.engine?.let { engine ->
+                        PaintingBrushEngine(engine, presetEngines) { id -> update { it.withEngine(id) } }
+                        if (precision) StudioInnerDivider()
+                    }
+                    if (precision) {
+                        PaintingBrushPrecision(code(PresetField.Precision), flag(PresetField.AutoPrecision))
+                    }
                 }
             }
         }

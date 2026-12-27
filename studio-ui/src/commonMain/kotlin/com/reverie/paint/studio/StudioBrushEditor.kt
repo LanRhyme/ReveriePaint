@@ -25,7 +25,7 @@ internal fun StudioPreset?.editorTabs() = buildList {
     add(StudioTab.STROKE)
     val config = this@editorTabs?.dynamics ?: return@buildList
     if (dynamicsKeys.any { it in config.options }) add(StudioTab.DYNAMICS)
-    if (config[PresetField.SmudgeMode] != null || colorDynamicsKeys.any { it in config.options }) add(StudioTab.COLOR)
+    if (config.smudgeActive || colorDynamicsKeys.any { it in config.options }) add(StudioTab.COLOR)
     if (config[PresetField.Texture] != null) add(StudioTab.TEXTURE)
     if (config.masking != null) add(StudioTab.MASKING)
     add(StudioTab.PRESET)
@@ -100,12 +100,15 @@ private fun StudioBrushEditor(
     state: StudioState, scratchpad: (@Composable (Boolean, Modifier) -> Unit)? = null,
 ) {
     val preset = state.activePreset
-    val tabs = remember(preset?.filename, preset?.dynamics?.options?.keys) { preset.editorTabs() }
-    var current by remember(preset?.filename, tabs) { mutableStateOf(StudioTab.GENERAL) }
+    val tabs = remember(preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine) {
+        preset.editorTabs()
+    }
+    var selected by remember(preset?.filename) { mutableStateOf(StudioTab.GENERAL) }
+    val current = selected.takeIf { it in tabs } ?: StudioTab.GENERAL
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
         key(preset?.filename) {
             PaintingBrushEditorLayout(
-                tabs, current, { current = it }, maxWidth >= 600.dp, Modifier.fillMaxSize(),
+                tabs, current, { selected = it }, maxWidth >= 600.dp, Modifier.fillMaxSize(),
                 scratchpad = scratchpad,
             ) { tab ->
                 when (tab) {

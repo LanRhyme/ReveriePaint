@@ -227,13 +227,13 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 
 void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection)
 {
-    const size_t bytes = image->changeCost(*m_current.layers[m_current.active].image);
+    const size_t bytes = image->changeCost(*m_current.layers[m_current.active].target());
     if (!bytes) {
         if (selection) m_current.selection = *selection;
         return;
     }
     auto next = m_current;
-    next.layers[next.active].image = std::move(image);
+    next.layers[next.active].target() = std::move(image);
     if (selection) next.selection = *selection;
     commit(std::move(next), bytes, selection != nullptr);
 }
@@ -270,7 +270,8 @@ bool DesktopRaster::editable() const
 {
     if (!hasLayer(m_current.active) || painting()) return false;
     const auto &layer = m_current.layers[m_current.active];
-    return layer.kind == LayerKind::Paint && m_current.unlocked(m_current.active, true);
+    return layer.kind == LayerKind::Paint && (!layer.maskSelected || layer.maskEnabled) &&
+           m_current.unlocked(m_current.active, true);
 }
 
 bool DesktopRaster::canInsertLayer() const
@@ -280,7 +281,7 @@ bool DesktopRaster::canInsertLayer() const
     const bool child = layer.kind == LayerKind::Group;
     return (!child || layer.depth < MaxDepth) &&
            m_current.unlocked(child ? m_current.active : m_current.parentOf(m_current.active)) &&
-           validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1);
+           validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1);
 }
 
 void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection)
@@ -325,6 +326,7 @@ bool DesktopRaster::importLayer(std::u16string name, int width, int height, int 
 bool DesktopRaster::selectLayer(int index)
 {
     if (painting() || !hasLayer(index)) return false;
+    m_current.layers[m_current.active].maskSelected = false;
     m_current.active = index;
     return true;
 }
@@ -410,10 +412,12 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
     const auto &layer = m_current.layers[index];
     if (!layer.visible || layer.opacity == 0) return;
     const Raster *source = layer.image.get();
-    bool live = painting() && (index == m_current.active || layer.sourceId == m_current.layers[m_current.active].id);
+    const Raster *mask = layer.maskEnabled ? layer.mask.get() : nullptr;
+    const auto &active = m_current.layers[m_current.active];
+    bool live = painting() && (index == m_current.active || (!active.maskSelected && layer.sourceId == active.id));
 #ifdef REVERIE_KRITA
     if (live && m_preview) {
-        source = m_preview.get();
+        (layer.maskSelected ? mask : source) = m_preview.get();
         live = false;
     }
 #endif
@@ -422,14 +426,21 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
         const Pixel *src = source->span(x, y);
         const int end = std::min(right, x + Raster::Side - x % Raster::Side);
         Pixel warped[Raster::Side];
-        if (warp) src = liquifySpan(x, y, end - x, src, warped);
+        const Pixel *coverage = mask ? mask->span(x, y) : nullptr;
+        if (warp) {
+            auto &target = layer.maskSelected ? coverage : src;
+            target = liquifySpan(x, y, end - x, target, warped);
+        }
         if (src || (live && !warp)) {
             for (int column = x; column < end; ++column) {
                 const int at = row + column;
                 Pixel color = src ? src[column - x] : 0;
+                Pixel factor = coverage ? coverage[column - x] : 0;
                 if (live && !warp) {
-                    color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
+                    auto &target = layer.maskSelected ? factor : color;
+                    target = gradient() ? gradientPixel(target, column, y) : strokePixel(target, at);
                 }
+                if (mask) color = Layer::masked(color, factor);
                 if (color >> 24) {
                     out[column - left] = layer.clipEnd >= 0
                         ? color : layerPixel(out[column - left], color, layer);
@@ -466,10 +477,10 @@ void DesktopRaster::refresh(const FrameView &view)
 #ifdef REVERIE_KRITA
     // Adjustment stacks need the lower sibling projection at each step. Use the same
     // device-backed compositor as live strokes and previews, including Krita blend ops.
-    const bool useGraph = view.active < 0 && !painting() && !m_current.hasAdjustments;
+    const bool useGraph = view.active < 0 && !painting() && !m_current.hasAdjustments && !m_current.maskCount;
     if (useGraph && m_dirty.count) syncGraph();
     // Do not retain a second copy of the pre-filter projection during long editing sessions.
-    if (m_current.hasAdjustments && m_graph) m_graph.reset();
+    if ((m_current.hasAdjustments || m_current.maskCount) && m_graph && !painting()) m_graph.reset();
 #else
     constexpr bool useGraph = false;
 #endif

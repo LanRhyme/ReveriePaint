@@ -48,6 +48,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.ORA -> known.add("stack.xml")
         }
         val paths = project.sources.mapNotNullTo(mutableSetOf()) { it.path.takeIf(String::isNotEmpty) }
+        project.sources.mapNotNullTo(paths) { it.maskPath }
         if (project.syntheticPaper) paths.add(format.layerPath(0))
         valid(files.containsAll(paths) && paths.none { it in known })
         // No silent flattening of animations, selections, vector ink, masks or scripts.
@@ -64,7 +65,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, metadata: RasterMetadata,
     ) {
         limits.validate(document)
-        supported(format == RasterFormat.ORA || document.layers.all { it.node.paint })
+        supported(format == RasterFormat.ORA || document.layers.all { it.node.paint && !it.node.hasMask })
         val mime = format.mime.encodeToByteArray()
         zip.putNextEntry(ZipEntry("mimetype").apply {
             method = ZipEntry.STORED

@@ -49,7 +49,7 @@ object DocumentFiles {
     ): FileVersion = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
         val info = Core.info()
-        supported(format == RasterFormat.ORA || info.layers.all { it.node.paint })
+        supported(format == RasterFormat.ORA || info.layers.all { it.node.paint && !it.node.hasMask })
         val expected = FileVersion.observe(file)
         // A deleted destination may be recreated. A replacement that appears during encoding still wins.
         if (expected.exists && previous != null && previous.path.normalize() == expected.path.normalize()) {
@@ -62,7 +62,7 @@ object DocumentFiles {
                 checkTarget(file, format)
             }
         } else null
-        checkCanvas(info.width, info.height, info.layers.size)
+        checkCanvas(info.width, info.height, info.planeCount)
         val properties = metadata ?: existing ?: RasterMetadata()
         // Save As must never silently remove or replace an existing file's attribution.
         if (existing?.author != null && existing.author != properties.author) fail(FileError.SAVE_COPY)
@@ -77,7 +77,7 @@ object DocumentFiles {
         if (ext == "psd") return exportPsd(file, dpi)
         if (ext !in imageExtensions) fail(FileError.EXTENSION)
         val info = Core.info()
-        checkCanvas(info.width, info.height, info.layers.size)
+        checkCanvas(info.width, info.height, info.planeCount)
         atomicWrite(file) { stream ->
             val image = renderTransfer(info)
             if (ext == "png") writePng(stream, image, dpi, author) else writeJpeg(stream, image, dpi, author)

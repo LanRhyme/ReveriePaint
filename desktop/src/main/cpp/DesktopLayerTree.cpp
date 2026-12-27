@@ -44,6 +44,7 @@ bool Document::resolveNodes(bool editing)
     structured = false;
     hasClips = false;
     hasAdjustments = false;
+    maskCount = 0;
     filterMargin = 0;
     for (int i = int(layers.size()) - 1; i >= 0; --i) {
         auto &layer = layers[i];
@@ -51,6 +52,11 @@ bool Document::resolveNodes(bool editing)
             (layer.kind != LayerKind::Paint && layer.alphaLocked)) return false;
         maxDepth = layer.depth + int(layer.kind == LayerKind::Group);
         layer.clipBase = layer.clipEnd = -1;
+        if (i != active) layer.maskSelected = false;
+        if (layer.mask) {
+            if (layer.kind != LayerKind::Paint || !layer.mask->fits(width, height)) return false;
+            ++maskCount;
+        } else if (layer.maskSelected) return false;
         switch (layer.kind) {
         case LayerKind::Paint:
             if (!layer.image || !layer.image->fits(width, height)) return false;
@@ -81,6 +87,8 @@ bool Document::resolveNodes(bool editing)
             return false;
         }
     }
+    if (!validDimensions(width, height, planeCount())) return false;
+    structured |= maskCount > 0;
     // Only preceding siblings are eligible as bases. A nested group may itself be
     // clipped, so skip its children when linking its chain to the parent stack.
     std::array<int, MaxDepth + 1> base;
@@ -155,7 +163,9 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name)
         !m_current.unlocked(m_current.parentOf(index))) return false;
     const int first = m_current.firstInBranch(index);
     const int count = index - first + 1;
-    if (!validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + count)) return false;
+    int planes = m_current.planeCount() + count;
+    for (int i = first; i <= index; ++i) if (m_current.layers[i].mask) ++planes;
+    if (!validDimensions(m_current.width, m_current.height, planes)) return false;
     auto next = m_current;
     const auto start = m_current.layers.begin();
     next.layers.insert(next.layers.begin() + index + 1, start + first, start + index + 1);
@@ -186,7 +196,7 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
     if (painting() || !hasLayer(anchor) || count < 0 || count > size || (!count && !group) ||
         name.size() > MaxNameLength || (count && !indices)) return false;
     if (!group && !remove && !inside && action != NodeAction::MoveAbove && action != NodeAction::MoveBelow) return false;
-    if (group && !validDimensions(m_current.width, m_current.height, size + 1)) return false;
+    if (group && !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
     const auto &layers = m_current.layers;
     std::array<bool, MaxLayers> chosen{};
     for (int k = 0; k < count; ++k) {
@@ -261,7 +271,10 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
         for (int i = 0; i < m_current.active; ++i) if (roots[i] < 0) ++below;
         next.active = std::min(below, int(next.layers.size()) - 1);
     }
-    const size_t removed = remove ? size - next.layers.size() : 0;
+    size_t removed = remove ? size - next.layers.size() : 0;
+    if (remove) {
+        for (int i = 0; i < size; ++i) if (roots[i] >= 0 && layers[i].mask) ++removed;
+    }
     commit(std::move(next), removed * m_current.width * m_current.height * sizeof(Pixel));
     if (group) ++m_nextId;
     return true;
@@ -289,7 +302,7 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
         const bool child = group && action == NodeAction::AddAdjustment;
         if (!m_current.unlocked(child ? index : m_current.parentOf(index)) ||
             (child && selected.depth >= MaxDepth) ||
-            !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
+            !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
         next = m_current;
         if (original) return true;
         next.active = index + int(!child);
@@ -363,7 +376,7 @@ bool DesktopRaster::flattenGroup(int index)
     next.layers[index].image = std::move(image);
     next.layers.erase(next.layers.begin() + first, next.layers.begin() + index);
     next.active = first;
-    commit(std::move(next), size_t(index - first) * children.width * children.height * sizeof(Pixel));
+    commit(std::move(next), size_t(children.planeCount()) * children.width * children.height * sizeof(Pixel));
     return true;
 }
 
@@ -371,6 +384,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
 {
     if (painting() || !hasLayer(index) || name.size() > MaxNameLength) return false;
     if (action == NodeAction::FlattenGroup) return flattenGroup(index);
+    if (action >= NodeAction::AddMask && action <= NodeAction::RemoveMask) return changeMask(index, action, value);
     if (action == NodeAction::AddAdjustment || action == NodeAction::AddAdjustmentAbove ||
         action == NodeAction::SetAdjustment) {
         Document next;
@@ -394,7 +408,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
                        action == NodeAction::StampVisibleAbove;
     if (above && !group) return false;
     const bool adding = above || stamp || action == NodeAction::AddFill || action == NodeAction::Clone;
-    if (adding && !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
+    if (adding && !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
     const int parent = m_current.parentOf(index);
     const bool sibling = above || action == NodeAction::Clone || ((stamp || action == NodeAction::AddFill) && !group);
     if (!m_current.unlocked(sibling ? parent : index)) return false;

@@ -155,7 +155,10 @@ data class StudioLayer(
     val alphaLocked: Boolean = false,
     val preview: androidx.compose.ui.graphics.ImageBitmap? = null,
     val node: LayerNode = LayerNode(),
-)
+    val maskPreview: androidx.compose.ui.graphics.ImageBitmap? = null,
+) {
+    val targetAlphaLocked get() = alphaLocked && !node.maskSelected
+}
 
 data class StudioDocument(
     val width: Int,
@@ -168,8 +171,9 @@ data class StudioDocument(
     val selection: CanvasArea? = null,
 ) {
     val current get() = layers.getOrNull(active)
-    val editable get() = current?.node?.paint == true && canEdit(active)
-    val structured get() = layers.any { !it.node.paint }
+    val editable get() = current?.node?.let { it.paint && (!it.maskSelected || it.maskEnabled == true) } == true &&
+        canEdit(active)
+    val structured get() = layers.any { !it.node.paint || it.node.hasMask }
     val independentFrames get() = layers.all { it.node.independent }
 }
 
@@ -335,7 +339,7 @@ class StudioState {
         Command.Undo -> document.canUndo
         Command.Redo -> document.canRedo
         Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Cut ->
-            document.editable && document.current?.alphaLocked == false
+            document.editable && document.current?.targetAlphaLocked == false
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.let { !it.group && !it.adjustment } == true

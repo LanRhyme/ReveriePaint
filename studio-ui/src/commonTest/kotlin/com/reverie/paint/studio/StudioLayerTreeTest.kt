@@ -81,6 +81,26 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test
+    fun maskSelectionSeparatesPaintAlphaLocksAndDisablesUnsafeCommands() {
+        val state = StudioState()
+        fun select(mask: Boolean, enabled: Boolean) {
+            val target = LayerNode(maskEnabled = enabled, maskSelected = mask)
+            val row = item(11, 0).copy(node = target, alphaLocked = true)
+            state.document = doc.copy(active = 1, layers = listOf(item(10, 0), row))
+        }
+        select(mask = true, enabled = true)
+        assertTrue(state.document.structured)
+        assertTrue(state.available(Command.Clear))
+        assertFalse(state.available(Command.MergeDown))
+        assertFalse(state.available(Command.Animation))
+        select(mask = true, enabled = false)
+        assertFalse(state.document.editable)
+        select(mask = false, enabled = false)
+        assertTrue(state.document.editable)
+        assertFalse(state.available(Command.Clear))
+    }
+
     @Test fun flattenRequiresChildrenWithoutLocksOrExternalReferences() {
         assertFalse(doc.canFlatten(4))
         assertFalse(doc.canFlatten(2))

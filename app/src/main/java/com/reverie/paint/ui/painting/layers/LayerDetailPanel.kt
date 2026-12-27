@@ -7,6 +7,8 @@ package com.reverie.paint.ui.painting.layers
 import com.reverie.paint.studio.PaintingAdjustFilterLayer
 import com.reverie.paint.studio.PaintingBlendModes
 import com.reverie.paint.studio.PaintingLayerOperations
+import com.reverie.paint.studio.PaintingMaskAction
+import com.reverie.paint.studio.PaintingMaskOperations
 import com.reverie.paint.studio.PaintingLayerAlphaToggles
 import com.reverie.paint.studio.PaintingLayerHierarchy
 import com.reverie.paint.studio.PaintingGroupOperations
@@ -1193,49 +1195,51 @@ internal fun LayerDetailPage(
             // Toast 文案在组合期解析 (Lint: LocalContextGetResourceValueCall, 回调内禁用 context.getString)
             val invertedMsg = stringResource(R.string.layer_mask_toast_inverted)
             val appliedMsg = stringResource(R.string.layer_mask_toast_applied)
-            val clearedMsg = stringResource(R.string.layer_mask_toast_cleared)
             val selectionActivatedMsg = stringResource(R.string.layer_mask_toast_selection_activated)
             val removedMsg = stringResource(R.string.layer_mask_toast_removed)
             val canEditMask = !vm.collab.isActive || vm.canEditLayerInCollab(layer)
             Column {
-                OpToggle(R.drawable.ic_eye, stringResource(R.string.layer_op_mask_enabled), layer?.visible == true, enabled = canModifyProps) {
-                    vm.toggleLayerVisible(index)
-                }
-                OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
-                OpItem(R.drawable.ic_contrast, stringResource(R.string.layer_op_invert_mask), enabled = canEditMask) {
-                    if (vm.ensureCollabLayerEditable(index)) {
-                        vm.invertMask(index)
-                        android.widget.Toast.makeText(context, invertedMsg, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-                OpItem(R.drawable.ic_mask_apply, stringResource(R.string.layer_op_apply_mask), enabled = canEditMask) {
-                    if (vm.ensureCollabLayerEditable(index)) {
-                        vm.applyMask(index)
-                        android.widget.Toast.makeText(context, appliedMsg, android.widget.Toast.LENGTH_SHORT).show()
-                        onBack()
-                    }
-                }
-                OpItem(R.drawable.ic_clear_layer, stringResource(R.string.layer_op_clear_mask), enabled = canEditMask) {
-                    vm.clearLayer(index)
-                }
-                val isSelectionMask = layer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK
-                if (isSelectionMask) {
-                    OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_activate_selection_mask)) {
-                        triggerSelectFromLayer()
-                        android.widget.Toast.makeText(context, selectionActivatedMsg, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_layer)) {
-                        triggerSelectFromLayer()
-                    }
-                }
-                OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_remove_mask), enabled = canModifyProps) {
-                    if (vm.ensureCollabLayerPropsEditable(index)) {
-                        vm.removeMask(index)
-                        android.widget.Toast.makeText(context, removedMsg, android.widget.Toast.LENGTH_SHORT).show()
-                        onBack()
-                    }
-                }
+                PaintingMaskOperations(
+                    visible = layer?.visible == true,
+                    canModify = canModifyProps,
+                    canEdit = canEditMask,
+                    toggle = { vm.toggleLayerVisible(index) },
+                    rename = { onRename(name) },
+                    invert = {
+                        if (vm.ensureCollabLayerEditable(index)) {
+                            vm.invertMask(index)
+                            android.widget.Toast.makeText(
+                                context, invertedMsg, android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    apply = {
+                        if (vm.ensureCollabLayerEditable(index)) {
+                            vm.applyMask(index)
+                            android.widget.Toast.makeText(context, appliedMsg, android.widget.Toast.LENGTH_SHORT).show()
+                            onBack()
+                        }
+                    },
+                    clear = { vm.clearLayer(index) },
+                    selection = {
+                        val special = layer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK
+                        val title = if (special) R.string.layer_op_activate_selection_mask
+                            else R.string.layer_op_select_from_layer
+                        OpItem(R.drawable.ic_select, stringResource(title)) {
+                            triggerSelectFromLayer()
+                            if (special) android.widget.Toast.makeText(
+                                context, selectionActivatedMsg, android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    remove = {
+                        if (vm.ensureCollabLayerPropsEditable(index)) {
+                            vm.removeMask(index)
+                            android.widget.Toast.makeText(context, removedMsg, android.widget.Toast.LENGTH_SHORT).show()
+                            onBack()
+                        }
+                    },
+                )
                 OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer?.locked == true, enabled = canToggleLock) {
                     vm.setLayerLocked(index, !(layer?.locked == true))
                 }
@@ -1266,16 +1270,10 @@ internal fun LayerDetailPage(
                 OpItem(R.drawable.ic_copy, stringResource(R.string.layer_op_duplicate), enabled = canCopyInCollab) { vm.copyLayer(index) }
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
                 if (!isBg && !isFilterLayer) {
-                    if (attachedMaskIdx == null) {
-                        OpItem(R.drawable.ic_mask_add, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
-                            vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
-                            onBack()
-                        }
-                    } else {
-                        OpItem(R.drawable.ic_mask, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
-                            vm.setCurrentLayer(attachedMaskIdx)
-                            onBack()
-                        }
+                    PaintingMaskAction(attachedMaskIdx != null, canModifyProps) {
+                        if (attachedMaskIdx != null) vm.setCurrentLayer(attachedMaskIdx)
+                        else vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
+                        onBack()
                     }
                 }
                 PaintingLayerOperations(

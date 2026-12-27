@@ -171,7 +171,7 @@ void DesktopRaster::commitResize(Document next)
     std::vector<uint8_t> frame(growth * 4), coverage(growth);
     // The undo stack receives the old layers. Charging the new size as well
     // would count a large image twice when it is enlarged and then reduced.
-    const size_t stored = m_current.layers.size() * m_current.width * m_current.height * sizeof(Pixel);
+    const size_t stored = size_t(m_current.planeCount()) * m_current.width * m_current.height * sizeof(Pixel);
     commit(std::move(next), stored, true);
     if (growth) {
         m_composite.swap(composite);
@@ -182,7 +182,7 @@ void DesktopRaster::commitResize(Document next)
 
 bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 {
-    if (painting() || !validDimensions(width, height, int(m_current.layers.size()))) return false;
+    if (painting() || !validDimensions(width, height, m_current.planeCount())) return false;
     if (m_current.width == width && m_current.height == height) return true;
     auto next = m_current;
     next.width = width;
@@ -190,11 +190,13 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     if (nearest) {
         for (auto &layer : next.layers) {
             if (layer.kind == LayerKind::Paint) layer.image = scaleNearest(*layer.image, width, height);
+            if (layer.mask) layer.mask = scaleNearest(*layer.mask, width, height);
         }
     } else {
         const Axis horizontal(m_current.width, width), vertical(m_current.height, height);
         for (auto &layer : next.layers) {
             if (layer.kind == LayerKind::Paint) layer.image = scaleSmooth(*layer.image, horizontal, vertical);
+            if (layer.mask) layer.mask = scaleSmooth(*layer.mask, horizontal, vertical);
         }
     }
     // Retain every pixel touched by the old selection, including subpixel edges.
@@ -213,7 +215,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY)
 {
     // Require overlap before performing any arithmetic on untrusted offsets.
-    if (painting() || !validDimensions(width, height, int(m_current.layers.size())) ||
+    if (painting() || !validDimensions(width, height, m_current.planeCount()) ||
         offsetX <= -m_current.width || offsetX >= width || offsetY <= -m_current.height || offsetY >= height) {
         return false;
     }
@@ -224,16 +226,27 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     next.selection = translateAndClip(m_current.selection, width, height, offsetX, offsetY);
     const DirtyRect old{0, 0, m_current.width, m_current.height};
     const auto overlap = translateAndClip(old, width, height, offsetX, offsetY);
-    Pixel input[MaxSide], output[MaxSide]{};
-    for (auto &layer : next.layers) {
-        if (layer.kind != LayerKind::Paint) continue;
+    Pixel input[MaxSide], output[MaxSide];
+    const auto move = [&](const Raster &plane, Pixel background) {
+        // putRow skips transparent spans on a fresh raster. Initializing the whole
+        // device to white would reveal fully erased mask tiles inside the overlap.
         auto image = std::make_shared<Raster>(width, height);
+        std::fill_n(output, width, background);
+        if (background) {
+            for (int y = 0; y < overlap.y; ++y) image->putRow(y, output);
+            for (int y = overlap.y + overlap.h; y < height; ++y) image->putRow(y, output);
+        }
         for (int y = overlap.y; y < overlap.y + overlap.h; ++y) {
-            layer.image->readRow(y - offsetY, input);
+            plane.readRow(y - offsetY, input);
             std::copy_n(input + overlap.x - offsetX, overlap.w, output + overlap.x);
             image->putRow(y, output);
         }
-        layer.image = std::move(image);
+        return image;
+    };
+    for (auto &layer : next.layers) {
+        if (layer.kind != LayerKind::Paint) continue;
+        layer.image = move(*layer.image, 0);
+        if (layer.mask) layer.mask = move(*layer.mask, 0xffffffffu);
     }
     commitResize(std::move(next));
     return true;

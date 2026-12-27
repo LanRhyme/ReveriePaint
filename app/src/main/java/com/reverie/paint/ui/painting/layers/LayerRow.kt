@@ -10,6 +10,7 @@ import com.reverie.paint.studio.PaintingLayerVisibility
 import com.reverie.paint.studio.PaintingLayerDrawer
 import com.reverie.paint.studio.PaintingLayerDrawerAction
 import com.reverie.paint.studio.PaintingLayerImage
+import com.reverie.paint.studio.PaintingMaskThumbnail
 import com.reverie.paint.studio.PaintingLayerStatus
 import com.reverie.paint.studio.PaintingLayerTypeIcon
 import com.reverie.paint.studio.PaintingLayerTypeTag
@@ -853,53 +854,8 @@ internal fun LayerRowContent(
         // 4. Procreate 式配对蒙版: 链环 + 灰度蒙版缩略图, 紧跟宿主缩略图右侧。
         // 点蒙版缩略图选中蒙版进入编辑 (子控件消费点击, 行手势不再触发 onClick)。
         if (attachedMask != null) {
-            Icon(
-                painterResource(R.drawable.ic_link),
-                contentDescription = stringResource(R.string.layer_mask_linked_badge),
-                tint = if (maskSelected) Morandi.accent else Morandi.subText.copy(alpha = 0.5f),
-                modifier = Modifier.size(13.dp),
-            )
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(Theme.cornerShape(7.dp))
-                    .border(
-                        width = if (maskSelected) 2.dp else 1.dp,
-                        color = if (maskSelected) Morandi.accent else Morandi.hairline,
-                        shape = Theme.cornerShape(7.dp),
-                    )
-                    .noRippleClickable(onSelectMask),
-                contentAlignment = Alignment.Center,
-            ) {
-                val mThumb = vm.thumbFor(attachedMask)
-                val thumbAlpha = if (attachedMask.visible) 1f else 0.45f
-                if (mThumb != null && !mThumb.isRecycled) {
-                    Image(
-                        bitmap = mThumb.asImageBitmap(),
-                        contentDescription = stringResource(R.string.layer_mask_row_label),
-                        alpha = thumbAlpha,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    // 空蒙版 = 全白 (全透光)
-                    Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = thumbAlpha)))
-                }
-                if (!attachedMask.visible) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_eye_off),
-                            contentDescription = stringResource(R.string.layer_visibility),
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
+            val preview = vm.thumbFor(attachedMask)?.takeUnless { it.isRecycled }?.asImageBitmap()
+            PaintingMaskThumbnail(preview, maskSelected, attachedMask.visible, select = onSelectMask)
         }
 
         // 5. Group collapse chevron

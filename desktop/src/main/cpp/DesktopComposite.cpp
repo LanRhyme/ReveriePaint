@@ -216,11 +216,13 @@ bool DesktopRaster::renderAnimationRow(int index, int background, int width, int
     return true;
 }
 
-const uint8_t *DesktopRaster::renderLayerThumbnail(int index, int width, int height)
+const uint8_t *DesktopRaster::renderLayerThumbnail(int index, int width, int height, bool mask)
 {
     if (!hasLayer(index) || width < 1 || height < 1 ||
         width > MaxThumbnailSide || height > MaxThumbnailSide) return nullptr;
-    const auto &image = *m_current.layers[index].image;
+    const auto &layer = m_current.layers[index];
+    if (mask && !layer.mask) return nullptr;
+    const auto &image = *(mask ? layer.mask : layer.image);
     int w = width;
     int h = height;
     if (width * image.height() <= height * image.width()) {
@@ -231,7 +233,9 @@ const uint8_t *DesktopRaster::renderLayerThumbnail(int index, int width, int hei
     const int left = (width - w) / 2;
     const int top = (height - h) / 2;
     m_thumbnail.assign(width * height * 4, 0);
-    const auto raw = [](Pixel pixel, Pixel) { return pixel; };
+    const auto raw = [mask](Pixel pixel, Pixel) {
+        return mask ? 0xff000000u | (Layer::coverage(pixel) * 0x010101u) : pixel;
+    };
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             auto *out = m_thumbnail.data() + ((top + y) * width + left + x) * 4;

@@ -33,9 +33,13 @@ internal class DesktopLayers {
             val preview = if (layer.node.group || layer.node.adjustment) null else if (before == null || invalid) {
                 thumbnail(index)
             } else before
+            val cachedMask = last[layer.id]?.maskPreview
+            val mask = if (!layer.node.hasMask) null else if (cachedMask == null || invalid) {
+                thumbnail(index, mask = true)
+            } else cachedMask
             StudioLayer(
                 layer.id, layer.name, layer.visible, layer.locked, layer.opacity,
-                LayerMode.entries.first { it.id == layer.blendMode }, layer.alphaLocked, preview, layer.node,
+                LayerMode.entries.first { it.id == layer.blendMode }, layer.alphaLocked, preview, layer.node, mask,
             )
         }
         lastRevision = info.revision
@@ -43,8 +47,8 @@ internal class DesktopLayers {
         return layers
     }
 
-    private fun thumbnail(index: Int): ImageBitmap? {
-        if (!Core.renderLayerThumbnail(index, transfer, size, size)) return null
+    private fun thumbnail(index: Int, mask: Boolean = false): ImageBitmap? {
+        if (!Core.renderLayerThumbnail(index, transfer, size, size, mask)) return null
         val bitmap = Bitmap()
         if (!bitmap.installPixels(format, transfer, size * 4)) return null
         return bitmap.setImmutable().asComposeImageBitmap()

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.PaintOpIds
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
@@ -31,6 +32,10 @@ data class PresetDynamics private constructor(
     private val maskEdit = masking.takeIf { it != originalMask }
 
     private val overrides = fields.filter { (key, value) -> defaults[key] != value }
+    val engine get() = fields[PresetField.Engine]
+    val paintingMode get() = fields[PresetField.PaintingMode]?.toIntOrNull()
+    internal val smudgeActive get() = engine?.let { it == PaintOpIds.COLOR_SMUDGE }
+        ?: (PresetField.SmudgeMode in fields)
     val composite get() = fields[PresetField.Composite]
     val eraser get() = fields[PresetField.Eraser]?.let { it == "1" }
 
@@ -44,11 +49,22 @@ data class PresetDynamics private constructor(
         return copy(fields = fields + (key to normalized))
     }
 
+    fun withEngine(id: String) = withField(PresetField.Engine, id)
+    fun withPaintingMode(mode: Int) = withField(PresetField.PaintingMode, mode.toString())
     fun withComposite(id: String) = withField(PresetField.Composite, id)
     fun withEraser(enabled: Boolean) = withField(PresetField.Eraser, if (enabled) "1" else "0")
 
     val encoded: String = if (edits.isEmpty() && maskEdit == null && overrides.isEmpty()) "" else buildString {
-        append("mask=").append(when (maskEdit) { true -> 1; false -> 0; null -> -1 })
+        // Retain secondary settings when a newly created mask is switched off.
+        // The native side needs an explicit mask row to create its definition.
+        val mask = maskEdit ?: masking?.takeIf { !it && overrides.keys.any { key -> key.tab == StudioTab.MASKING } }
+        append("mask=").append(when (mask) { true -> 1; false -> 0; null -> -1 })
+        if (engine == PaintOpIds.PAINTBRUSH && PresetField.Engine !in overrides &&
+            overrides.keys.any { it.tab == StudioTab.COLOR }
+        ) {
+            // Keep dormant smudge controls after switching back to the factory pixel engine.
+            append("\n@Engine=").append(engine)
+        }
         overrides.forEach { (field, value) -> append('\n').append('@').append(field.name).append('=').append(value) }
         edits.values.forEach { config ->
             append('\n').append(config.optionKey).append('|').append(if (config.enabled) 1 else 0)

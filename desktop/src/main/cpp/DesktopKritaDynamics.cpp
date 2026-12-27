@@ -17,11 +17,6 @@ const QStringList options = {
 };
 const QStringList sensors = {"pressure", "drawingangle", "fade", "distance", "fuzzy", "fuzzystroke"};
 
-bool supportsMask(const KisPaintOpSettings &settings)
-{
-    return !settings.getString("MaskingBrush/Preset/brush_definition").isEmpty();
-}
-
 bool supports(const KisPaintOpSettings &settings, const QString &key)
 {
     // KisBrushOp exposes this option even when an older preset omits its default sensor.
@@ -112,7 +107,7 @@ bool applyOption(KisPaintOpSettings &settings, const QStringList &fields)
 std::u16string readPresetDynamics(const KisPaintOpPresetSP &preset)
 {
     auto settings = preset->settings();
-    QString result = !supportsMask(*settings) ? "mask=-1" : settings->hasMaskingSettings() ? "mask=1" : "mask=0";
+    QString result = !supportsPresetMask(preset) ? "mask=-1" : settings->hasMaskingSettings() ? "mask=1" : "mask=0";
     appendBrushOptions(result, preset);
     for (const auto &key : options) {
         if (!supports(*settings, key)) continue;
@@ -140,8 +135,8 @@ KisPaintOpPresetSP withPresetDynamics(const KisPaintOpPresetSP &source, const st
     if (!preset || !preset->settings()) return {};
     auto settings = preset->settings();
     if (rows[0] != "mask=-1") {
-        if ((rows[0] != "mask=0" && rows[0] != "mask=1") || !supportsMask(*settings)) return {};
-        settings->setProperty("MaskingBrush/Enabled", rows[0] == "mask=1");
+        if (rows[0] != "mask=0" && rows[0] != "mask=1") return {};
+        if (!configurePresetMask(preset, rows[0] == "mask=1")) return {};
     }
     QSet<QString> seen;
     QMap<QString, QString> edits;

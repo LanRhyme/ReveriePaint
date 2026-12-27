@@ -7,6 +7,8 @@
 
 namespace reverie::desktop {
 // Option rows travel with the curves. Apply to an isolated clone, never the loaded factory preset.
+bool supportsPresetMask(const KisPaintOpPresetSP &preset);
+bool configurePresetMask(const KisPaintOpPresetSP &preset, bool enabled);
 void appendBrushOptions(QString &result, const KisPaintOpPresetSP &preset);
 bool applyBrushOptions(const KisPaintOpPresetSP &preset, const QMap<QString, QString> &edits);
 } // namespace reverie::desktop

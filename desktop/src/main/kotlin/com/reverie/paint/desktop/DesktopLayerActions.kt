@@ -18,10 +18,18 @@ internal fun DesktopSession.runLayerRowAction(id: Long, action: LayerRowAction) 
     val wasCurrent = index == doc.active
     if (action == LayerRowAction.Solo && !doc.canSolo(index, view)) return
     if (action == LayerRowAction.Clear && !doc.swipeClears(index)) return
+    // Selecting a different row returns the previous mask to its paint target. Keep
+    // the stale-row guard strict for all other properties, order and thumbnails.
+    val previous = doc.current
+    val expected = if (!wasCurrent && previous?.node?.maskSelected == true) {
+        doc.layers.toMutableList().apply {
+            this[doc.active] = previous.copy(node = previous.node.copy(maskSelected = false))
+        }
+    } else doc.layers
     if (!wasCurrent) layer(LayerEdit.Select(index))
     settled {
         val current = state.document
-        if (current.current?.id != id || current.layers != doc.layers) return@settled
+        if (current.current?.id != id || current.layers != expected) return@settled
         when (action) {
             LayerRowAction.Duplicate -> if (state.available(Command.Duplicate)) command(Command.Duplicate)
             LayerRowAction.Clear -> if (current.swipeClears(index) && state.available(Command.Clear)) {

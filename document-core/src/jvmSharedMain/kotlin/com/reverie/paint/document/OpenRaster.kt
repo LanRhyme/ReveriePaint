@@ -14,6 +14,7 @@ private val commonAttributes = setOf(
 )
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
+    "reverie:mask-src", "reverie:mask-enabled",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of", "reverie:adjustment",
 )
 
@@ -53,7 +54,9 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
                 valid(selected == -1)
                 selected = index
             }
-            val source = LayerSource(element.getAttribute("src"), element.int("x", 0), element.int("y", 0))
+            val mask = if (layer.node.hasMask) element.getAttributeNS(EXTENSION, "mask-src") else null
+            val source = LayerSource(element.getAttribute("src"), element.int("x", 0), element.int("y", 0), mask)
+            if (mask != null && mask != oraMaskPath(index)) editable = false
             val expected = if (group) groupAttributes else layerAttributes
             editable = editable && (group || source.path == ORA.layerPath(index)) && element.onlyAttributes(expected) &&
                 source.x == 0 && source.y == 0 && element.attr("opacity", "1").toDouble() == layer.opacity / 255.0
@@ -112,6 +115,9 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     fun extensionFlag(name: String) = if (hasAttributeNS(EXTENSION, name)) {
         getAttributeNS(EXTENSION, name).toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
     } else false
+    val hasMask = hasAttributeNS(EXTENSION, "mask-src")
+    valid(hasMask == hasAttributeNS(EXTENSION, "mask-enabled"))
+    val maskEnabled = if (hasMask) extensionFlag("mask-enabled") else null
     val alphaLocked = extensionFlag("alpha-locked")
     val clipped = extensionFlag("clipped")
     val inherited = extensionFlag("inherit-alpha")
@@ -125,7 +131,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     valid(opacity in 0.0..1.0)
     return RasterLayer(
         getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked,
-        node.copy(alpha = alpha),
+        node.copy(alpha = alpha, maskEnabled = maskEnabled),
     )
 }
 
@@ -136,7 +142,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("h", info.height.toString())
         if (metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null ||
-            info.layers.any { it.alphaLocked || it.node.alpha != LayerAlpha.Normal ||
+            info.layers.any { it.alphaLocked || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
                 it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
@@ -161,6 +167,10 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             setAttribute("visibility", if (layer.visible) "visible" else "hidden")
             setAttribute("edit-locked", layer.locked.toString())
             if (layer.alphaLocked) setAttributeNS(EXTENSION, "reverie:alpha-locked", "true")
+            node.maskEnabled?.let { enabled ->
+                setAttributeNS(EXTENSION, "reverie:mask-src", oraMaskPath(index))
+                setAttributeNS(EXTENSION, "reverie:mask-enabled", enabled.toString())
+            }
             when (node.alpha) {
                 LayerAlpha.Clip -> setAttributeNS(EXTENSION, "reverie:clipped", "true")
                 LayerAlpha.Inherit -> setAttributeNS(EXTENSION, "reverie:inherit-alpha", "true")

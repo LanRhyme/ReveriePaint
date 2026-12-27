@@ -219,7 +219,7 @@ internal fun StudioLayerPanel(
                     val index = row.index
                     val id = doc.layers[index].id
                     StudioLayerSwipeRow(
-                        state, index, swipe, batch,
+                        state, index, swipe, batch, onEdit,
                         remove = {
                             if (index in batch && batch.size > 1) askBatch = true else removeId = id
                         },
@@ -230,14 +230,21 @@ internal fun StudioLayerPanel(
                                 collapsed = if (id in collapsed) collapsed - id else collapsed + id
                             },
                             visible = doc.ancestors(index).all { doc.layers[it].visible },
+                            onMask = {
+                                batch = emptySet()
+                                if (doc.layers[index].node.maskSelected) page = LayerPage.Details
+                                else onEdit(LayerEdit.Node(index, NodeAction.SelectMask))
+                            },
                             rowHeight = state.appearance.layerHeight,
                             solo = doc.soloed(index, state.flipbook.display),
                             dragging = drag?.contains(index) == true,
                             marked = index in batch,
                             onClick = {
-                                if (batch.isEmpty() && index == active) page = LayerPage.Details
+                                if (batch.isEmpty() && index == active && !current.node.maskSelected) {
+                                    page = LayerPage.Details
+                                }
                                 batch = emptySet()
-                                if (index != active) onEdit(LayerEdit.Select(index))
+                                if (index != active || current.node.maskSelected) onEdit(LayerEdit.Select(index))
                             },
                             target = drag?.target,
                             onRename = { renameId = id },
@@ -290,6 +297,9 @@ private fun LayerOptions(
             canImport = state.available(Command.ImportLayer),
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
+            addMask = if (unlocked && layer.node.paint) ({
+                edit(LayerEdit.Node(index, NodeAction.AddMask))
+            }) else null,
             stampVisible = { edit(LayerEdit.Node(index, stamp, name = stampName)) },
             importImage = { execute(Command.ImportLayer) },
             extraTypes = {
@@ -361,7 +371,8 @@ private fun StudioLayerRow(
     layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
     row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
     visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit, solo: Boolean,
-    marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit, rowHeight: Int,
+    marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit, onMask: () -> Unit,
+    rowHeight: Int,
 ) {
     val colors = RevoTheme.colors
     val inside = target?.placement == LayerDropPlacement.INSIDE && target.anchorIndex == index
@@ -383,10 +394,16 @@ private fun StudioLayerRow(
         PaintingLayerRow(Modifier.fillMaxSize().padding(end = 6.dp)) {
             PaintingLayerVisibility(layer.visible, visible, enabled) { edit(LayerEdit.Show(index, !layer.visible)) }
             PaintingLayerGuides(layer.node.depth, row.hasNextSibling, row.openDepths, parent)
-            PaintingLayerThumbnail(colors.hairline) {
+            val highlight = selected && layer.node.hasMask && !layer.node.maskSelected
+            PaintingLayerThumbnail(if (highlight) colors.accent else colors.hairline, highlight) {
                 if (layer.node.adjustment) PaintingFilterIcon(thumbnail = true)
                 else if (layer.preview != null) PaintingLayerImage(layer.preview)
                 else if (layer.node.group) PaintingGroupThumbnail()
+            }
+            if (layer.node.hasMask) {
+                PaintingMaskThumbnail(
+                    layer.maskPreview, layer.node.maskSelected, layer.node.maskEnabled == true, enabled, onMask,
+                )
             }
             if (layer.node.group) {
                 PaintingGroupChevron(collapsed, onCollapse, if (parent) colors.accent else colors.subText)
@@ -501,6 +518,21 @@ private fun StudioLayerDetails(
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PaintingLayerHeading(stringResource(Res.string.layer_settings_title), stringResource(Res.string.common_back), back)
+        if (layer.node.maskSelected) {
+            val visible = layer.node.maskEnabled == true
+            PaintingMaskOperations(
+                visible = visible,
+                canModify = unlocked,
+                canEdit = unlocked,
+                canApply = unlocked && visible && !layer.alphaLocked,
+                toggle = { edit(LayerEdit.Node(index, NodeAction.EnableMask, if (visible) 0 else 1)) },
+                invert = { edit(LayerEdit.Node(index, NodeAction.InvertMask)) },
+                apply = { edit(LayerEdit.Node(index, NodeAction.ApplyMask)); back() },
+                clear = { edit(LayerEdit.Node(index, NodeAction.ClearMask)) },
+                remove = { edit(LayerEdit.Node(index, NodeAction.RemoveMask)); back() },
+            )
+            return@Column
+        }
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )
@@ -548,6 +580,12 @@ private fun StudioLayerDetails(
             PaintingLayerAction(
                 painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), enabled, rename,
             )
+            if (layer.node.paint) {
+                PaintingMaskAction(layer.node.hasMask, unlocked) {
+                    edit(LayerEdit.Node(index, if (layer.node.hasMask) NodeAction.SelectMask else NodeAction.AddMask))
+                    back()
+                }
+            }
             PaintingLayerOperations(
                 locked = layer.locked,
                 alphaLocked = layer.alphaLocked,

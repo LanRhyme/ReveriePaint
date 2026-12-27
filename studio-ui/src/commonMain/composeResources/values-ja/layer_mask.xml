@@ -1,0 +1,8 @@
+<resources>
+    <string name="layer_mask_linked_badge">リンク済みマスク</string>
+    <string name="layer_mask_row_label">レイヤーマスク</string>
+    <string name="layer_op_clear_mask">マスクの内容を消去</string>
+    <string name="layer_op_edit_mask">マスクを編集</string>
+    <string name="layer_op_mask_enabled">マスクを有効化</string>
+    <string name="layer_op_remove_mask">マスクを削除</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="layer_mask_linked_badge">已链接蒙版</string>
+    <string name="layer_mask_row_label">图层蒙版</string>
+    <string name="layer_op_clear_mask">清空蒙版内容</string>
+    <string name="layer_op_edit_mask">编辑蒙版</string>
+    <string name="layer_op_mask_enabled">启用蒙版</string>
+    <string name="layer_op_remove_mask">删除蒙版</string>
+</resources>

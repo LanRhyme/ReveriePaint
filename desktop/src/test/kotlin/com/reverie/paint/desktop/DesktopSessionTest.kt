@@ -588,6 +588,43 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun pairedMaskSelectionRoutesPaintingAndAnInactiveDrawerStillTargetsItsOwnLayer() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color.Red
+            down(2f, 2f, 1f, StudioTool.Fill)
+            up()
+        }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        assertTrue(state.document.current?.node?.maskSelected == true)
+        assertNotNull(state.document.current?.maskPreview)
+        edit {
+            state.color = Color.Black
+            down(2f, 2f, 1f, StudioTool.Fill)
+            up()
+        }
+        assertEquals(0, pixel(2, 2))
+        val host = assertNotNull(state.document.current)
+        assertEquals(Color.Red.toArgb(), assertNotNull(host.preview).toPixelMap()[32, 32].toArgb())
+        assertEquals(Color.Black.toArgb(), assertNotNull(host.maskPreview).toPixelMap()[32, 32].toArgb())
+        edit { layer(LayerEdit.Node(0, NodeAction.EnableMask, 0)) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertFalse(state.document.editable)
+        edit { layer(LayerEdit.Select(0)) }
+        assertTrue(state.document.editable)
+        edit { command(Command.AddLayer) }
+        val blank = assertNotNull(state.document.current).id
+        edit { layer(LayerEdit.Node(0, NodeAction.SelectMask)) }
+        event { session.runLayerRowAction(blank, LayerRowAction.Duplicate) }
+        waitForIo()
+        edit { }
+        assertEquals(3, state.document.layers.size)
+        assertFalse(state.document.layers.first().node.maskSelected)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
+    @Test
     fun clearingTheOnlyPaintLayerFromTheDrawerIsUndoable() {
         edit {
             state.color = Color.Red

@@ -12,10 +12,14 @@ data class RasterLayer(
     val node: LayerNode = LayerNode(),
 )
 
-data class RasterDocument(val width: Int, val height: Int, val layers: List<RasterLayer>, val active: Int)
+data class RasterDocument(val width: Int, val height: Int, val layers: List<RasterLayer>, val active: Int) {
+    val planeCount get() = layers.size + layers.count { it.node.hasMask }
+}
 
 /** Groups have an empty path because they have no raster payload. */
-data class LayerSource(val path: String, val x: Int = 0, val y: Int = 0)
+data class LayerSource(val path: String, val x: Int = 0, val y: Int = 0, val maskPath: String? = null)
+
+fun oraMaskPath(index: Int) = "data/mask$index.png"
 
 /** Sources and layers share the same bottom-first order, excluding Android's reserved background if synthetic. */
 data class RasterProject(
@@ -53,7 +57,7 @@ data class RasterLimits(
     }
 
     fun validate(document: RasterDocument) {
-        if (!fits(document.width, document.height, document.layers.size)) fail(ProjectIssue.LIMIT)
+        if (!fits(document.width, document.height, document.planeCount)) fail(ProjectIssue.LIMIT)
         valid(document.active in document.layers.indices)
         val siblings = BooleanArray(LayerNode.MAX_DEPTH + 1)
         for (layer in document.layers) {
@@ -71,7 +75,7 @@ data class RasterLimits(
             val node = layer.node
             valid(node.depth in 0..maxDepth)
             maxDepth = node.depth + if (node.group) 1 else 0
-            supported(node.paint || !layer.alphaLocked)
+            supported(node.paint || (!layer.alphaLocked && !node.hasMask))
             when (node.kind) {
                 LayerKind.Paint, LayerKind.Group -> valid(node.argument == 0)
                 LayerKind.Clone -> valid(document.layers.getOrNull(node.argument)?.node?.paint == true)
@@ -89,7 +93,9 @@ data class RasterLimits(
         for ((index, source) in project.sources.withIndex()) {
             val node = document.layers[index].node
             if (node.group) valid(source.path.isEmpty()) else valid(source.path.isNotEmpty() && paths.add(source.path))
-            if (!node.paint) supported(source.x == 0 && source.y == 0)
+            valid(node.hasMask == (source.maskPath != null))
+            source.maskPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
+            if (!node.paint || node.hasMask) supported(source.x == 0 && source.y == 0)
             supported(source.x in 0 until document.width && source.y in 0 until document.height)
         }
     }

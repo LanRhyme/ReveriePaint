@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_painting_mode">Painting Mode</string>
+    <string name="brush_studio_painting_wash">Wash</string>
+    <string name="brush_studio_painting_buildup">Build-up</string>
+    <string name="brush_studio_painting_mode_desc">Wash composites the whole stroke at once; Build-up stacks every dab</string>
+    <string name="brush_studio_painting_masking_locked">Locked to Wash mode while Dual Brush is active</string>
+    <string name="brush_studio_masking_smudge_hint">Color Smudge engine does not support Dual Brush</string>
+    <string name="brush_studio_engine_picker_title">Select PaintOp Engine</string>
+    <string name="brush_studio_engine_hatching">Hatching</string>
+    <string name="brush_studio_engine_curve">Curve</string>
+    <string name="brush_studio_engine_particle">Particle</string>
+    <string name="brush_studio_engine_grid">Grid</string>
+    <string name="brush_studio_engine_experiment">Experiment</string>
+    <string name="brush_studio_engine_tangent">Tangent Normal</string>
+    <string name="brush_studio_engine_deform">Deform</string>
+    <string name="brush_studio_engine_duplicate">Clone / Duplicate</string>
+    <string name="brush_studio_engine_filter">Filter</string>
+    <string name="brush_studio_engine_pixel">Pixel</string>
+    <string name="brush_studio_engine_smudge">Color Smudge</string>
+    <string name="brush_studio_engine_spray">Spray</string>
+    <string name="brush_studio_engine_sketch">Sketch</string>
+    <string name="brush_studio_engine_hairy">Hairy</string>
+    <string name="brush_studio_engine_marker">Round Marker</string>
+    <string name="brush_gate_direct_paint_engine">Direct-paint engines always paint directly without Wash/Build-up mode</string>
+</resources>
