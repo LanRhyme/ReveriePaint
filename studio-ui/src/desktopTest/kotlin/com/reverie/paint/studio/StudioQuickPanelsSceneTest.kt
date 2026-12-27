@@ -233,6 +233,21 @@ class StudioQuickPanelsSceneTest {
         }
     }
 
+    @Test fun quickLayersProtectsPaperButAllowsTogglingItsVisibility() {
+        val state = ready()
+        val paper = state.document.layers.first().copy(isBackground = true)
+        state.document = state.document.copy(layers = listOf(paper), active = 0)
+        val edits = mutableListOf<LayerEdit>()
+        Panel(280, 350, Res.string.layer_hidden, Res.string.layer_unlock, Res.string.alpha_lock) {
+            StudioQuickLayers(state, {}, edits::add)
+        }.use { panel ->
+            assertTrue(SemanticsProperties.Disabled in panel.control(Res.string.layer_unlock).config)
+            assertTrue(SemanticsProperties.Disabled in panel.control(Res.string.alpha_lock).config)
+            panel.click(panel.control(Res.string.layer_hidden))
+            assertEquals(listOf<LayerEdit>(LayerEdit.Show(0, false)), edits)
+        }
+    }
+
     @Test fun layerButtonsAddressTheVisibleTopmostLayerAndEmitOnlyHostCallbacks() {
         val state = ready()
         val commands = mutableListOf<Command>()

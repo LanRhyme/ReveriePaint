@@ -199,8 +199,8 @@ internal fun StudioLayerPanel(
                     clipped = current.node.alpha == LayerAlpha.Clip,
                     inherited = current.node.alpha == LayerAlpha.Inherit,
                     canMerge = state.available(Command.MergeDown),
-                    canLock = !state.busy,
-                    canLockAlpha = unlocked && current.node.paint,
+                    canLock = !state.busy && !current.isBackground,
+                    canLockAlpha = unlocked && current.supportsPaint,
                     canSetAlpha = unlocked && if (state.layerHeaderInheritAlpha) {
                         active > 0 || current.node.alpha == LayerAlpha.Inherit
                     } else doc.sibling(active, false) != null,
@@ -304,7 +304,7 @@ private fun LayerOptions(
             canImport = state.available(Command.ImportLayer),
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
-            addMask = if (unlocked && layer.node.paint) ({
+            addMask = if (unlocked && layer.supportsPaint) ({
                 edit(LayerEdit.Node(index, NodeAction.AddMask))
             }) else null,
             stampVisible = { edit(LayerEdit.Node(index, stamp, name = stampName)) },
@@ -447,7 +447,7 @@ private fun StudioLayerRow(
                 alphaLocked = layer.alphaLocked,
                 locked = layer.locked,
                 reference = layer.isReference,
-                unlock = if (enabled) ({ edit(LayerEdit.Lock(index, false)) }) else null,
+                unlock = if (enabled && !layer.isBackground) ({ edit(LayerEdit.Lock(index, false)) }) else null,
             )
         }
     }
@@ -572,7 +572,7 @@ private fun StudioLayerDetails(
         ) {
             PaintingLayerOpacityReadout(opacity / 255f, enabled) { apply((it * 255).roundToInt()) }
         }
-        PaintingLayerLabels(layer.colorLabel, enabled) { label ->
+        PaintingLayerLabels(layer.colorLabel, enabled && !layer.isBackground) { label ->
             if (label != layer.colorLabel) edit(LayerEdit.ColorLabel(index, label))
         }
         PaintingLayerDivider()
@@ -610,7 +610,7 @@ private fun StudioLayerDetails(
                 },
             )
         } else {
-            if (layer.node.paint && !layer.isBackground) {
+            if (layer.supportsPaint) {
                 PaintingReferenceLayerToggle(layer.isReference, enabled) {
                     edit(LayerEdit.Reference(index, !layer.isReference))
                 }
@@ -621,7 +621,7 @@ private fun StudioLayerDetails(
                 duplicate = { execute(Command.Duplicate) },
                 rename = rename,
             )
-            if (layer.node.paint) {
+            if (layer.supportsPaint) {
                 PaintingMaskAction(layer.node.hasMask, unlocked) {
                     edit(LayerEdit.Node(index, if (layer.node.hasMask) NodeAction.SelectMask else NodeAction.AddMask))
                     back()
@@ -634,8 +634,8 @@ private fun StudioLayerDetails(
                 canDelete = canDelete,
                 canFlip = state.available(Command.FlipLayerH),
                 canMerge = state.available(Command.MergeDown),
-                canLock = enabled,
-                canLockAlpha = unlocked && layer.node.paint,
+                canLock = enabled && !layer.isBackground,
+                canLockAlpha = unlocked && layer.supportsPaint,
                 clear = { execute(Command.Clear) },
                 delete = remove,
                 flipHorizontal = { execute(Command.FlipLayerH) },
@@ -643,8 +643,8 @@ private fun StudioLayerDetails(
                 merge = { execute(Command.MergeDown) },
                 toggleLock = toggleLock,
                 toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
-                showAlpha = layer.node.paint,
-                showPixelActions = layer.node.paint,
+                showAlpha = layer.supportsPaint,
+                showPixelActions = layer.supportsPaint,
                 hierarchy = hierarchy,
                 selection = selection,
             )

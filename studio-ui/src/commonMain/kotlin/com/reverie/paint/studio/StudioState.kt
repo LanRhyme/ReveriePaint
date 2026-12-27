@@ -173,6 +173,7 @@ data class StudioLayer(
     val isBackground: Boolean = false,
     val colorLabel: Int = 0,
 ) {
+    val supportsPaint get() = node.paint && !isBackground
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
 }
 
@@ -188,8 +189,9 @@ data class StudioDocument(
 ) {
     val current get() = layers.getOrNull(active)
     val referenceLayer get() = layers.firstOrNull { it.isReference }
-    val editable get() = current?.node?.let { it.paint && (!it.maskSelected || it.maskEnabled == true) } == true &&
-        canEdit(active)
+    val editable get() = current?.let {
+        it.supportsPaint && (!it.node.maskSelected || it.node.maskEnabled == true) && canEdit(active)
+    } == true
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
     val independentFrames get() = layers.all { it.node.independent }
 }

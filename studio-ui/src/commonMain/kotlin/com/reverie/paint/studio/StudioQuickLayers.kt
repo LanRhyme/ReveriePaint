@@ -80,7 +80,7 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                     ActionIcon(
                         Icons.Rounded.GridOn,
                         stringResource(if (current.alphaLocked) Res.string.alpha_locked else Res.string.alpha_lock),
-                        enabled = unlocked, selected = current.alphaLocked,
+                        enabled = unlocked && current.supportsPaint, selected = current.alphaLocked,
                     ) { onLayerEdit(LayerEdit.AlphaLock(document.active, !current.alphaLocked)) }
                 }
                 QuickEditor(state, DockItem.LAYERS, Icons.Rounded.Layers,
@@ -127,7 +127,7 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                         ActionIcon(
                             if (layer.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                             stringResource(if (layer.locked) Res.string.layer_unlock else Res.string.layer_locked),
-                            enabled = !state.busy,
+                            enabled = !state.busy && !layer.isBackground,
                         ) { onLayerEdit(LayerEdit.Lock(i, !layer.locked)) }
                     }
                 }

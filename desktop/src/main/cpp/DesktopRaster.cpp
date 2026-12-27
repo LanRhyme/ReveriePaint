@@ -136,6 +136,8 @@ bool DesktopRaster::replace(Document next)
         if ((layer.reference || layer.background) && layer.kind != LayerKind::Paint) return false;
         if (layer.reference && (reference || layer.background)) return false;
         if (layer.background && background) return false;
+        // Older desktop builds allowed unlocking paper. A normal bottom layer has no such flag.
+        if (layer.background) layer.locked = true;
         reference |= layer.reference;
         background |= layer.background;
         if (!layer.uuid.empty()) {
@@ -311,8 +313,8 @@ bool DesktopRaster::editable() const
 {
     if (!hasLayer(m_current.active) || painting()) return false;
     const auto &layer = m_current.layers[m_current.active];
-    return layer.kind == LayerKind::Paint && (!layer.maskSelected || layer.maskEnabled) &&
-           m_current.unlocked(m_current.active, true);
+    return !layer.background && layer.kind == LayerKind::Paint &&
+           (!layer.maskSelected || layer.maskEnabled) && m_current.unlocked(m_current.active, true);
 }
 
 bool DesktopRaster::canInsertLayer() const
@@ -392,7 +394,7 @@ bool DesktopRaster::setLayerVisible(int index, bool visible)
 
 bool DesktopRaster::setLayerLocked(int index, bool locked)
 {
-    if (painting() || !hasLayer(index)) return false;
+    if (painting() || !hasLayer(index) || m_current.layers[index].background) return false;
     if (m_current.layers[index].locked == locked) return true;
     auto next = m_current;
     next.layers[index].locked = locked;
@@ -423,8 +425,9 @@ bool DesktopRaster::setLayerOpacity(int index, int opacity)
 bool DesktopRaster::setLayerAlphaLocked(int index, bool locked)
 {
     if (painting() || !hasLayer(index)) return false;
-    if (m_current.layers[index].kind != LayerKind::Paint) return false;
-    if (m_current.layers[index].alphaLocked == locked) return true;
+    const auto &layer = m_current.layers[index];
+    if (layer.background || layer.kind != LayerKind::Paint) return false;
+    if (layer.alphaLocked == locked) return true;
     auto next = m_current;
     next.layers[index].alphaLocked = locked;
     commit(std::move(next));

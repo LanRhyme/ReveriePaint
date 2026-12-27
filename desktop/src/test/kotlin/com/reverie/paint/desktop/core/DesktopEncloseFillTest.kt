@@ -122,6 +122,37 @@ class DesktopEncloseFillTest {
         }
     }
 
+    @Test fun onlyExplicitPaperIsProtectedEvenIfAnOldFileMarkedItUnlocked() {
+        fun checkPaper(index: Int) {
+            assertTrue(Core.selectLayer(index))
+            val info = Core.info()
+            assertTrue(info.layers[index].locked)
+            val before = pixels(index)
+            assertFalse(Core.setLayerLocked(index, false))
+            assertFalse(Core.setLayerAlphaLocked(index, true))
+            assertFalse(apply(contour = true))
+            assertEquals(info, Core.info())
+            assertContentEquals(before, pixels(index))
+        }
+
+        assertTrue(Core.newDocument(64, 64))
+        checkPaper(0)
+        val white = IntArray(4096) { -1 }
+        val ordinary = plane.copy(name = "Paper", locked = true)
+        assertTrue(Core.replaceDocument(
+            64, 64, listOf(ordinary, plane.copy(isBackground = true)), arrayOf(white, white), 1,
+        ))
+        checkPaper(1)
+        assertTrue(Core.selectLayer(0))
+        assertTrue(Core.setLayerLocked(0, false))
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        assertTrue(apply(contour = true))
+        assertEquals(red, pixels(0)[32 * 64 + 32])
+        assertContentEquals(white, pixels(1))
+        assertTrue(Core.undo())
+        assertContentEquals(white, pixels(0))
+    }
+
     @Test fun invalidCommandsAreAtomicAndTheLiveSelectionClipsTheResult() {
         open()
         assertTrue(Core.setSelection(20, 20, 10, 10))

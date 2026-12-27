@@ -64,6 +64,19 @@ class StudioLayerTreeTest {
         ), 2, false, false, false,
     )
 
+    @Test fun onlyMarkedPaperRejectsPaintEvenIfOlderMetadataOmitsTheLock() {
+        val bottom = item(1, 0).copy(name = "Paper")
+        val paper = item(2, 0).copy(isBackground = true)
+        val state = StudioState()
+        state.document = doc.copy(layers = listOf(bottom, paper), active = 1)
+        assertFalse(state.document.editable)
+        assertFalse(state.available(Command.Clear))
+        assertFalse(state.available(Command.Filters))
+        state.document = state.document.copy(active = 0)
+        assertTrue(state.document.editable)
+        assertTrue(state.available(Command.Clear))
+    }
+
     @Test fun alphaDependenciesDisableFrameIsolationAndMergingWithoutRestrictingStaticRevp() {
         val rows = listOf(item(10, 0), item(11, 0), item(12, 0))
         val state = StudioState()
