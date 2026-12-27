@@ -2,11 +2,13 @@
 #pragma once
 
 #include "DirtyRectList.h"
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Small standalone desktop backend for environments without a desktop build of Krita.
@@ -82,6 +84,19 @@ struct Document {
     DirtyRect selection; // Empty means the entire canvas is editable.
 };
 
+// A cache key for a display projection, never part of Document or History.
+struct FrameView {
+    static constexpr int MaxGhosts = 20;
+    int active = -1;
+    int background = -1;
+    int tint = 0;
+    int count = 0;
+    std::array<std::pair<int, Pixel>, MaxGhosts> ghosts{}; // layer, tint RGB with opacity in alpha
+
+    bool valid(const Document &doc) const;
+    bool operator==(const FrameView &other) const;
+};
+
 struct ToneTable {
     static constexpr int Levels = 256;
     Pixel entries[Levels];
@@ -151,11 +166,14 @@ public:
     void cancelStroke();
     bool fill(int x, int y, Pixel color);
     Pixel pick(int x, int y);
+    Pixel pickFrame(int x, int y, int background) const;
     const Pixel *render();
     bool renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const;
     const uint8_t *renderFrame();
     const uint8_t *renderLayerThumbnail(int index, int width, int height);
-    DirtyRectList beginRenderTiles(bool forceFull);
+    DirtyRectList beginRenderTiles(bool forceFull, const FrameView &view = {});
+    // Only read between beginRenderTiles and the next document operation.
+    const uint8_t *tileFrame() { return m_dirty.count ? renderFrame() : m_frame.data(); }
 private:
     struct History {
         Document state;
@@ -232,7 +250,10 @@ private:
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const DirtyRect *selection = nullptr);
     void commitResize(Document next);
-    void refresh();
+    void refresh(const FrameView &view = {});
+    void compositeLayer(int index, int left, int right, int y);
+    void compositeGhost(int index, Pixel tint, int strength, int left, int right, int y);
+    static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
     template<class Adjust>
     bool renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust) const;
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
@@ -266,6 +287,7 @@ private:
     size_t m_undoBytes = 0;
     DirtyRectList m_dirty; // pending recomposition
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
+    FrameView m_projection;
     std::vector<Pixel> m_composite;
     std::vector<uint8_t> m_frame;
     std::vector<uint8_t> m_thumbnail;

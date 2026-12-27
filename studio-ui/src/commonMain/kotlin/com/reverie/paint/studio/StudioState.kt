@@ -91,6 +91,10 @@ enum class Command(
     RotateRight("rotate_canvas", Res.string.rotate_right, "6"),
     Mirror("flip_canvas", Res.string.mirror, "M"),
     Animation("layer_animation", Res.string.flipbook_open),
+    PreviousFrame("anim_prev_frame", Res.string.flipbook_back, ","),
+    NextFrame("anim_next_frame", Res.string.flipbook_next, "."),
+    OnionSkin("anim_onion", Res.string.onion_toggle),
+    OnionSettings("onion_settings", Res.string.onion_settings),
     Guides("drawing_guides", Res.string.guides_title),
     Navigator("navigator", Res.string.panel_navigator),
     FullScreen("fullscreen", Res.string.full_screen, "F11"),
@@ -223,6 +227,8 @@ class StudioState {
             document.editable && document.current?.alphaLocked == false
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
         Command.Animation -> document.layers.any { it.visible }
+        Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null
+        Command.NextFrame -> flipbook.display.adjacent(document, true) != null
         Command.Deselect -> document.selection != null
         Command.MergeDown -> document.editable &&
             listOf(document.current, document.layers.getOrNull(document.active - 1)).all {

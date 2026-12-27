@@ -6,13 +6,18 @@ import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.DisplayTile
+import com.reverie.paint.studio.FrameDisplay
+import com.reverie.paint.studio.StudioDocument
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 
 /** Engine-thread display cache. Skia copies transfer bytes on install and retains each published bitmap. */
-internal class DesktopTiles {
+internal class DesktopTiles(initial: FrameDisplay) {
+    var settings = initial
+        private set
+    private var projection: DesktopFrameProjection? = null
     private val rectangles = IntArray(32)
     private val transfer = ByteArray((SIDE + 2) * (SIDE + 2) * 4)
     private var frame: List<DisplayTile> = emptyList()
@@ -20,10 +25,24 @@ internal class DesktopTiles {
     private var height = 0
     private var retry = false
 
-    fun update(w: Int = width, h: Int = height, full: Boolean = false): List<DisplayTile>? {
+    fun pick(x: Int, y: Int) = projection?.pick(x, y) ?: Core.pick(x, y)
+
+    fun update(document: StudioDocument, view: FrameDisplay, full: Boolean = false): List<DisplayTile>? {
+        val next = view.projection(document)?.let(::DesktopFrameProjection)
+        val tiles = render(document.width, document.height, full, next)
+        settings = view
+        projection = next
+        return tiles
+    }
+
+    fun preview() = render(width, height, false, projection)
+
+    private fun render(
+        w: Int, h: Int, full: Boolean, view: DesktopFrameProjection?,
+    ): List<DisplayTile>? {
         val rebuild = full || retry || w != width || h != height
         retry = true
-        val count = Core.beginRenderTiles(rectangles, rebuild)
+        val count = view?.begin(rectangles, rebuild) ?: Core.beginRenderTiles(rectangles, rebuild)
         check(count >= 0)
         if (count == 0) {
             retry = false

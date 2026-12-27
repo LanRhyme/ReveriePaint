@@ -15,4 +15,21 @@
     <string name="flipbook_pingpong">Ping-pong</string>
     <string name="flipbook_export">Export animation…</string>
     <string name="flipbook_format">GIF uses white paper, up to 1280 px. ZIP contains full-size PNG frames with alpha.</string>
+    <string name="frame_all">All layers</string>
+    <string name="frame_current">Current frame</string>
+    <string name="onion">Onion skin</string>
+    <string name="onion_toggle">Toggle onion skin</string>
+    <string name="onion_settings">Onion skin settings</string>
+    <string name="onion_previous">Past frames</string>
+    <string name="onion_next">Future frames</string>
+    <string name="onion_tint">Tint strength</string>
+    <string name="onion_decay">Opacity falloff</string>
+    <string name="onion_linear">Linear</string>
+    <string name="onion_smooth">Smooth</string>
+    <string name="onion_constant">Constant</string>
+    <string name="onion_hint">Previous frames tint red, next frames green. Picking ignores both.</string>
+    <string name="frame_hint">Showing one frame. Static exports still include every visible layer.</string>
+    <string name="frame_suspended">Select a visible frame to resume. All visible layers are shown for now.</string>
+    <string name="onion_reset">Reset</string>
+    <string name="onion_apply">Apply and enable</string>
 </resources>

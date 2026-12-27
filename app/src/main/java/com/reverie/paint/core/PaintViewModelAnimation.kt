@@ -26,6 +26,8 @@ import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AudioClip
+import com.reverie.paint.model.ONION_FUTURE_RGB
+import com.reverie.paint.model.ONION_PAST_RGB
 import com.reverie.paint.model.TimelineViewMode
 
 /** 新建动画画布的默认帧率。 */
@@ -42,9 +44,7 @@ enum class ShiftTraceGestureMode {
 }
 
 /** 洋葱皮衰减模式 (线性 / 平滑 / 恒定) */
-enum class OnionDecayMode {
-    LINEAR, SMOOTH, CONSTANT
-}
+typealias OnionDecayMode = com.reverie.paint.model.OnionDecayMode
 
 /** 透光台单个参考帧的相对变换 */
 data class ShiftTransform(
@@ -220,9 +220,9 @@ internal class AnimationState {
      * 核心信息 —— 单色洋葱皮分不清"哪边是之前画的"。
      * 默认沿用 Krita 桌面习惯: 红=过去, 绿=未来。
      */
-    var onionColorBackward by mutableStateOf(0xFFE0555A.toInt())
+    var onionColorBackward by mutableStateOf(0xFF000000.toInt() or ONION_PAST_RGB)
 
-    var onionColorForward by mutableStateOf(0xFF4E9E6A.toInt())
+    var onionColorForward by mutableStateOf(0xFF000000.toInt() or ONION_FUTURE_RGB)
 
     /** 洋葱皮是否开启“仅关键帧”模式 (跳过一拍多重复帧) */
     var onionKeyframesOnly by mutableStateOf(false)

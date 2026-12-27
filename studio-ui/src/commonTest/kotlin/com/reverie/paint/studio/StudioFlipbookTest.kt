@@ -22,6 +22,33 @@ class StudioFlipbookTest {
         assertFalse(FrameSequence.from(document(false, false), false).playable)
     }
 
+    @Test fun onlyVisibleDrawingsBecomeNeighborsAndPinnedPaperCannotBeAGhost() {
+        val doc = document(true, true, false, true, true).copy(active = 3)
+        val display = FrameDisplay(FrameMode.ONION, pin = true)
+        assertEquals(1, display.adjacent(doc, forward = false))
+        assertEquals(4, display.adjacent(doc, forward = true))
+        assertNull(display.adjacent(doc.copy(active = 1), forward = false))
+        assertNull(display.adjacent(doc.copy(active = 4), forward = true))
+        assertEquals(
+            FrameProjection(3, 0, 30, listOf(OnionFrame(1, 160), OnionFrame(4, 160))),
+            display.projection(doc),
+        )
+        assertNull(display.projection(doc.copy(active = 0)))
+        assertNull(display.projection(doc.copy(active = 2)))
+        assertNull(display.projection(document()))
+        assertNull(FrameDisplay().projection(doc))
+        assertEquals(emptyList(), display.copy(mode = FrameMode.CURRENT).projection(doc)?.ghosts)
+    }
+
+    @Test fun fainterReferencesArePaintedBehindNearOnesInBothDirections() {
+        val doc = document(true, true, true, true, true).copy(active = 2)
+        val display = FrameDisplay(FrameMode.ONION, onion = OnionSettings(previous = 2, next = 2))
+        assertEquals(
+            listOf(OnionFrame(0, 80), OnionFrame(4, 80), OnionFrame(1, 160), OnionFrame(3, 160)),
+            display.projection(doc)?.ghosts,
+        )
+    }
+
     @Test fun pingPongExportReflectsThePlaybackSequenceWithNoDoubleHold() {
         val frames = FrameSequence(listOf(2, 4, 5, 6), 1)
         assertEquals(listOf(2, 4, 5, 6), frames.playbackOrder(ONCE))

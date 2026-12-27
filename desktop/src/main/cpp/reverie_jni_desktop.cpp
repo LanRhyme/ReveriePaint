@@ -106,6 +106,23 @@ jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect
     }
     return JNI_TRUE;
 }
+
+jint beginTiles(JNIEnv *env, jintArray out, bool forceFull, const FrameView &view)
+{
+    constexpr int capacity = reverie::DirtyRectList::kCapacity * 4;
+    if (!canvasSize() || !validBuffer(env, out, capacity)) return -1;
+    const auto result = g_core.beginRenderTiles(forceFull, view);
+    jint rects[capacity];
+    for (int i = 0; i < result.count; ++i) {
+        const auto &rect = result.rects[i];
+        rects[i * 4] = rect.x;
+        rects[i * 4 + 1] = rect.y;
+        rects[i * 4 + 2] = rect.w;
+        rects[i * 4 + 3] = rect.h;
+    }
+    if (result.count) env->SetIntArrayRegion(out, 0, result.count * 4, rects);
+    return result.count;
+}
 } // namespace
 
 #define BRIDGE(name) JNICALL Java_com_reverie_paint_desktop_core_ReverieCoreBridge_##name
@@ -467,6 +484,11 @@ JNIEXPORT jint BRIDGE(pick)(JNIEnv *, jobject, jint x, jint y)
     return jint(g_core.pick(x, y));
 }
 
+JNIEXPORT jint BRIDGE(pickFrame)(JNIEnv *, jobject, jint x, jint y, jint background)
+{
+    return jint(g_core.pickFrame(x, y, background));
+}
+
 JNIEXPORT jboolean BRIDGE(readLayer)(JNIEnv *env, jobject, jint index, jintArray pixels)
 {
     const auto &doc = g_core.document();
@@ -517,19 +539,23 @@ JNIEXPORT jboolean BRIDGE(renderLayerThumbnail)(JNIEnv *env, jobject, jint index
 
 JNIEXPORT jint BRIDGE(beginRenderTiles)(JNIEnv *env, jobject, jintArray out, jboolean forceFull)
 {
-    constexpr int capacity = reverie::DirtyRectList::kCapacity * 4;
-    if (!canvasSize() || !validBuffer(env, out, capacity)) return -1;
-    const auto result = g_core.beginRenderTiles(forceFull);
-    jint rects[capacity];
-    for (int i = 0; i < result.count; ++i) {
-        const auto &rect = result.rects[i];
-        rects[i * 4] = rect.x;
-        rects[i * 4 + 1] = rect.y;
-        rects[i * 4 + 2] = rect.w;
-        rects[i * 4 + 3] = rect.h;
+    return beginTiles(env, out, forceFull, {});
+}
+
+JNIEXPORT jint BRIDGE(beginFrameTiles)(JNIEnv *env, jobject, jintArray out, jboolean forceFull, jint active,
+                                      jint background, jint tint, jintArray ghosts)
+{
+    const int length = ghosts ? env->GetArrayLength(ghosts) : -1;
+    if (length < 0 || length > FrameView::MaxGhosts * 2 || length % 2) return -1;
+    FrameView view{active, background, tint, length / 2};
+    if (length) {
+        jint pairs[FrameView::MaxGhosts * 2];
+        env->GetIntArrayRegion(ghosts, 0, length, pairs);
+        if (env->ExceptionCheck()) return -1;
+        for (int i = 0; i < view.count; ++i) view.ghosts[i] = {pairs[2 * i], Pixel(pairs[2 * i + 1])};
     }
-    if (result.count) env->SetIntArrayRegion(out, 0, result.count * 4, rects);
-    return result.count;
+    if (!view.valid(g_core.document())) return -1;
+    return beginTiles(env, out, forceFull, view);
 }
 
 JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, jint left, jint top,
@@ -539,7 +565,7 @@ JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, j
     if (left < 0 || top < 0 || width < 1 || height < 1 ||
         left > doc.width - width || top > doc.height - height ||
         !validBuffer(env, pixels, width * height * 4)) return JNI_FALSE;
-    const auto *frame = reinterpret_cast<const jbyte *>(g_core.renderFrame());
+    const auto *frame = reinterpret_cast<const jbyte *>(g_core.tileFrame());
     for (int y = 0; y < height; ++y) {
         const auto *src = frame + ((top + y) * doc.width + left) * 4;
         env->SetByteArrayRegion(pixels, y * width * 4, width * 4, src);

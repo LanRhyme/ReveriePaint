@@ -29,7 +29,10 @@ import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
 
 @Composable
-internal fun StudioTimeline(state: StudioState, execute: (Command) -> Unit, onLayer: (LayerEdit) -> Unit) {
+internal fun StudioTimeline(
+    state: StudioState, execute: (Command) -> Unit, onLayer: (LayerEdit) -> Unit,
+    onDisplay: (FrameDisplay) -> Unit,
+) {
     val doc = state.document
     val options = state.flipbook
     val sequence = remember(doc.layers, options.pin) { FrameSequence.from(doc, options.pin) }
@@ -58,13 +61,28 @@ internal fun StudioTimeline(state: StudioState, execute: (Command) -> Unit, onLa
             ActionIcon(
                 Icons.Rounded.LibraryAdd, stringResource(Command.Duplicate.title), state.available(Command.Duplicate),
             ) { execute(Command.Duplicate) }
+            ActionIcon(
+                Icons.Rounded.SkipPrevious, stringResource(Command.PreviousFrame.title),
+                state.available(Command.PreviousFrame),
+            ) { execute(Command.PreviousFrame) }
+            ActionIcon(
+                Icons.Rounded.SkipNext, stringResource(Command.NextFrame.title), state.available(Command.NextFrame),
+            ) { execute(Command.NextFrame) }
+            FrameModePicker(options.display, onDisplay)
+            ActionIcon(Icons.Rounded.Tune, stringResource(Command.OnionSettings.title), !state.busy) {
+                execute(Command.OnionSettings)
+            }
+            if (canPin(doc)) PinBackground(options.pin) { onDisplay(options.display.copy(pin = it)) }
             Text(stringResource(Res.string.flipbook_fps, options.fps), color = colors.text, fontSize = 13.sp)
-            if (canPin(doc)) PinBackground(options.pin) { options.pin = it }
         }
-        Text(
-            stringResource(if (sequence.playable) Res.string.flipbook_help else Res.string.flipbook_empty),
-            color = colors.subText, fontSize = 12.sp,
-        )
+        val hint = when {
+            !sequence.playable -> Res.string.flipbook_empty
+            options.display.mode == FrameMode.ALL -> Res.string.flipbook_help
+            doc.active !in sequence.layers -> Res.string.frame_suspended
+            options.display.mode == FrameMode.ONION -> Res.string.onion_hint
+            else -> Res.string.frame_hint
+        }
+        Text(stringResource(hint), color = colors.subText, fontSize = 12.sp)
         LazyRow(
             Modifier.fillMaxWidth().height(82.dp), state = scroll,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -110,7 +128,7 @@ private fun PinBackground(value: Boolean, update: (Boolean) -> Unit) {
 fun FlipbookDialog(
     state: StudioState,
     book: Flipbook,
-    reload: () -> Unit,
+    reload: (Boolean) -> Unit,
     export: () -> Unit,
     dismiss: () -> Unit,
 ) {
@@ -124,10 +142,7 @@ fun FlipbookDialog(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.flipbook), fontWeight = FontWeight.SemiBold, color = colors.text)
                 Spacer(Modifier.weight(1f))
-                if (canPin(doc)) PinBackground(options.pin) {
-                    options.pin = it
-                    reload()
-                }
+                if (canPin(doc)) PinBackground(options.pin, reload)
             }
             Box(
                 Modifier.fillMaxWidth().height(224.dp).background(colors.bg),

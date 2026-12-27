@@ -312,36 +312,13 @@ class TimelineGeometryTest {
 
     // ---------- 洋葱皮衰减曲线与关键帧偏移过滤单测 ----------
 
-    private fun calcDecayOpacity(
-        distance: Int,
-        total: Int,
-        maxOpacity: Int,
-        decayType: Int, // 0: LINEAR, 1: SMOOTH, 2: CONSTANT
-    ): Int {
-        if (total <= 0) return 0
-        return when (decayType) {
-            0 -> {
-                val factor = (total - distance + 1).toFloat() / total.toFloat()
-                kotlin.math.round((maxOpacity * factor.coerceIn(0.15f, 1.0f))).toInt().coerceIn(0, 255)
-            }
-            1 -> {
-                val factor = Math.pow(0.62, (distance - 1).toDouble()).toFloat()
-                kotlin.math.round((maxOpacity * factor)).toInt().coerceIn(0, 255)
-            }
-            2 -> {
-                maxOpacity.coerceIn(0, 255)
-            }
-            else -> maxOpacity
-        }
-    }
-
     @Test
     fun `onion skin linear decay decreases with distance`() {
         val maxOp = 200
         val total = 3
-        val op1 = calcDecayOpacity(1, total, maxOp, 0)
-        val op2 = calcDecayOpacity(2, total, maxOp, 0)
-        val op3 = calcDecayOpacity(3, total, maxOp, 0)
+        val op1 = calcDecayOpacity(1, total, maxOp, OnionDecayMode.LINEAR)
+        val op2 = calcDecayOpacity(2, total, maxOp, OnionDecayMode.LINEAR)
+        val op3 = calcDecayOpacity(3, total, maxOp, OnionDecayMode.LINEAR)
 
         assertEquals(200, op1)
         assertTrue("op1 > op2", op1 > op2)
@@ -352,9 +329,9 @@ class TimelineGeometryTest {
     @Test
     fun `onion skin smooth decay decays exponentially`() {
         val maxOp = 200
-        val op1 = calcDecayOpacity(1, 3, maxOp, 1)
-        val op2 = calcDecayOpacity(2, 3, maxOp, 1)
-        val op3 = calcDecayOpacity(3, 3, maxOp, 1)
+        val op1 = calcDecayOpacity(1, 3, maxOp, OnionDecayMode.SMOOTH)
+        val op2 = calcDecayOpacity(2, 3, maxOp, OnionDecayMode.SMOOTH)
+        val op3 = calcDecayOpacity(3, 3, maxOp, OnionDecayMode.SMOOTH)
 
         assertEquals(200, op1)
         assertEquals(kotlin.math.round(200 * 0.62).toInt(), op2)
@@ -365,7 +342,7 @@ class TimelineGeometryTest {
     fun `onion skin constant decay remains unchanged across all frames`() {
         val maxOp = 180
         for (dist in 1..5) {
-            assertEquals(maxOp, calcDecayOpacity(dist, 5, maxOp, 2))
+            assertEquals(maxOp, calcDecayOpacity(dist, 5, maxOp, OnionDecayMode.CONSTANT))
         }
     }
 
@@ -377,15 +354,10 @@ class TimelineGeometryTest {
         val prevCount = 2
         val nextCount = 2
 
-        // 仅关键帧过滤逻辑
-        val prevKeyframes = keyframeTimes.filter { it < curTime }.takeLast(prevCount)
-        val nextKeyframes = keyframeTimes.filter { it > curTime }.take(nextCount)
-
-        val prevOffsets = prevKeyframes.map { it - curTime }
-        val nextOffsets = nextKeyframes.map { it - curTime }
-
-        assertEquals(listOf(-8, -4), prevOffsets)
-        assertEquals(listOf(4), nextOffsets)
+        val offsets = mutableListOf<Int>()
+        forEachOnionFrame(keyframeTimes, curTime, prevCount, nextCount, 160, OnionDecayMode.LINEAR) { frame, _ ->
+            offsets.add(frame - curTime)
+        }
+        assertEquals(listOf(-8, -4, 4), offsets)
     }
 }
-

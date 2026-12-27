@@ -43,7 +43,7 @@ internal class DesktopSession(
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
         Thread(task, "ReveriePaint-engine").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
-    private val display = DesktopTiles()
+    private val display = DesktopTiles(state.flipbook.display)
     private val layers = DesktopLayers()
     private val samples = StrokeSamples()
     private var selection: SelectionDrag? = null
@@ -161,9 +161,13 @@ internal class DesktopSession(
         workerDocument = doc
         if (!doc.modified && checkpointRevision != null) clearRecovery()
         val checkpointIsCurrent = info.revision == checkpointRevision
-        val tiles = display.update(info.width, info.height, reset)
+        val view = if (reset) display.settings.copy(mode = FrameMode.ALL) else display.settings
+        val tiles = display.update(doc, view, reset)
         publish {
-            if (reset) state.viewport.reset()
+            if (reset) {
+                state.viewport.reset()
+                state.flipbook.display = view
+            }
             if (tiles != null) frames.present(tiles)
             state.document = doc
             state.hasCheckpoint = checkpointIsCurrent
@@ -243,6 +247,17 @@ internal class DesktopSession(
             target = file.takeIf { writable && !restore }
             state.busy = false
             if (!restore) rememberFile(file)
+        }
+    }
+
+    // Apply display-only changes without touching the revision, undo stack or drawing clock.
+    fun showFrames(view: FrameDisplay, done: () -> Unit = {}) = submit(true) {
+        val tiles = display.update(checkNotNull(workerDocument), view)
+        publish {
+            if (tiles != null) frames.present(tiles)
+            state.flipbook.display = view
+            state.busy = false
+            done()
         }
     }
 
@@ -385,6 +400,11 @@ internal class DesktopSession(
 
     fun command(command: Command) = edit(command in expensive) {
         when (command) {
+            Command.PreviousFrame, Command.NextFrame -> {
+                val doc = checkNotNull(workerDocument)
+                val next = display.settings.adjacent(doc, command == Command.NextFrame)
+                next == null || Core.selectLayer(next)
+            }
             Command.SelectAll -> Core.info().run { Core.setSelection(0, 0, width, height) }
             Command.Deselect -> Core.deselect()
             // Availability on the EDT may predate the last pen-up or undo in this queue.
@@ -414,7 +434,7 @@ internal class DesktopSession(
         if (x < 0 || y < 0 || x >= doc.width || y >= doc.height || !x.isFinite() || !y.isFinite()) return
         if (tool == StudioTool.Picker) {
             submit {
-                val picked = Core.pick(x.toInt(), y.toInt())
+                val picked = display.pick(x.toInt(), y.toInt())
                 if (picked ushr 24 != 0) publish { state.selectColor(Color(picked)) }
             }
             return
@@ -616,7 +636,7 @@ internal class DesktopSession(
         private fun preview() {
             if (!needsPreview || previewPending) return
             needsPreview = false
-            val tiles = display.update() ?: return
+            val tiles = display.preview() ?: return
             previewPending = true
             publish {
                 frames.present(tiles)

@@ -15,4 +15,21 @@
     <string name="flipbook_pingpong">往返</string>
     <string name="flipbook_export">导出动画…</string>
     <string name="flipbook_format">GIF 使用白色底纸，长边最多 1280 像素。ZIP 包含原始尺寸、保留透明度的 PNG 帧序列</string>
+    <string name="frame_all">全部图层</string>
+    <string name="frame_current">当前帧</string>
+    <string name="onion">洋葱皮</string>
+    <string name="onion_toggle">切换洋葱皮</string>
+    <string name="onion_settings">洋葱皮设置</string>
+    <string name="onion_previous">前帧数</string>
+    <string name="onion_next">后帧数</string>
+    <string name="onion_tint">着色强度</string>
+    <string name="onion_decay">不透明度衰减</string>
+    <string name="onion_linear">线性</string>
+    <string name="onion_smooth">平滑</string>
+    <string name="onion_constant">恒定</string>
+    <string name="onion_hint">前帧偏红，后帧偏绿，取色时忽略参考帧</string>
+    <string name="frame_hint">只显示当前帧和可选的固定背景，导出静态图片仍包含全部可见图层</string>
+    <string name="frame_suspended">已暂时显示全部可见图层，选中可见帧后恢复逐帧显示</string>
+    <string name="onion_reset">重置</string>
+    <string name="onion_apply">应用并开启</string>
 </resources>

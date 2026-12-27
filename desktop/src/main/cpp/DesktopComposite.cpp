@@ -114,6 +114,68 @@ Pixel DesktopRaster::paintOver(Pixel dst, Pixel src, unsigned alpha) const
     return (dst & 0xff000000u) | (color & 0xffffffu);
 }
 
+bool FrameView::valid(const Document &doc) const
+{
+    const auto visible = [&](int index) {
+        return index >= 0 && index < int(doc.layers.size()) && doc.layers[index].visible;
+    };
+    if (active != doc.active || !visible(active) || tint < 0 || tint > 100 || count < 0 || count > MaxGhosts ||
+        (background != -1 && (background != 0 || active == 0 || !visible(background)))) return false;
+    bool seen[MaxLayers]{};
+    for (int i = 0; i < count; ++i) {
+        const int index = ghosts[i].first;
+        if (!visible(index) || index == active || index == background || seen[index]) return false;
+        seen[index] = true;
+    }
+    return true;
+}
+
+bool FrameView::operator==(const FrameView &other) const
+{
+    return active == other.active && background == other.background && tint == other.tint && count == other.count &&
+           std::equal(ghosts.begin(), ghosts.begin() + count, other.ghosts.begin());
+}
+
+void DesktopRaster::compositeGhost(int index, Pixel tint, int strength, int left, int right, int y)
+{
+    const auto &layer = m_current.layers[index];
+    const auto opacity = PixelAlpha::premultiply(tint >> 24, layer.opacity);
+    if (!opacity) return;
+    auto *row = m_composite.data() + y * m_current.width;
+    for (int x = left; x < right;) {
+        const int end = std::min(right, x + Raster::Side - x % Raster::Side);
+        if (const auto *span = layer.image->span(x, y)) {
+            for (int column = x; column < end; ++column) {
+                const Pixel src = span[column - x];
+                if (!(src >> 24)) continue;
+                const auto channel = [&](int shift) {
+                    const unsigned a = (src >> shift) & 255;
+                    const unsigned b = (tint >> shift) & 255;
+                    return ((a * (100 - strength) + b * strength + 50) / 100) << shift;
+                };
+                const Pixel color = channel(16) | channel(8) | channel(0);
+                row[column] = over(row[column], color, PixelAlpha::premultiply(src >> 24, opacity));
+            }
+        }
+        x = end;
+    }
+}
+
+Pixel DesktopRaster::framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under)
+{
+    const auto dst = paper ? over(0, under, PixelAlpha::premultiply(under >> 24, paper->opacity)) : 0;
+    const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
+    return layer.blendMode == BlendMode::Normal ? over(dst, src, alpha) : blend(dst, src, alpha, layer.blendMode);
+}
+
+Pixel DesktopRaster::pickFrame(int x, int y, int background) const
+{
+    if (!inside(x, y) || painting() || !FrameView{m_current.active, background}.valid(m_current)) return 0;
+    const auto &layer = m_current.layers[m_current.active];
+    const auto *paper = background >= 0 ? &m_current.layers[background] : nullptr;
+    return framePixel(layer, paper, layer.image->pixel(x, y), paper ? paper->image->pixel(x, y) : 0);
+}
+
 bool DesktopRaster::renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const
 {
     if (!out || painting() || !hasLayer(index) || !m_current.layers[index].visible ||
@@ -124,11 +186,7 @@ bool DesktopRaster::renderAnimationRow(int index, int background, int width, int
     const auto &layer = m_current.layers[index];
     const auto *back = background >= 0 ? &m_current.layers[background] : nullptr;
     const auto *base = back ? back->image.get() : nullptr;
-    const auto compose = [&](Pixel src, Pixel under) {
-        const auto dst = back ? over(0, under, PixelAlpha::premultiply(under >> 24, back->opacity)) : 0;
-        const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
-        return layer.blendMode == BlendMode::Normal ? over(dst, src, alpha) : blend(dst, src, alpha, layer.blendMode);
-    };
+    const auto compose = [&](Pixel src, Pixel under) { return framePixel(layer, back, src, under); };
     if (width == m_current.width && height == m_current.height) {
         // The full-frame export path needs no resampling or intermediate raster.
         for (int x = 0; x < width; x += Raster::Side) {

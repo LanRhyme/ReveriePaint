@@ -26,7 +26,8 @@ data class FrameSequence(val layers: List<Int>, val background: Int) {
 
 @Stable
 class FlipbookOptions {
-    var pin by mutableStateOf(false)
+    var display by mutableStateOf(FrameDisplay())
+    val pin get() = display.pin
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
     var fps by mutableIntStateOf(12)
         private set

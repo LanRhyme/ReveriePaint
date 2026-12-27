@@ -38,6 +38,7 @@ internal sealed interface Modal {
     data class Properties(val metadata: RasterMetadata) : Modal
     data object Crop : Modal
     data object Guides : Modal
+    data object Onion : Modal
     data class Size(val canvas: Boolean) : Modal
     data object Shortcuts : Modal
     data object Recent : Modal
@@ -112,6 +113,12 @@ internal class DesktopController(
             Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
             Command.Reference -> if (!state.reference.loading) choose(command, ::loadReference)
             Command.Guides -> modal = Modal.Guides
+            Command.OnionSettings -> modal = Modal.Onion
+            Command.OnionSkin -> {
+                val view = state.flipbook.display
+                val mode = if (view.mode == FrameMode.ONION) FrameMode.ALL else FrameMode.ONION
+                session.showFrames(view.copy(mode = mode))
+            }
             Command.Navigator -> showOverview(navigate = true)
             Command.Recovery -> recoveryCopies()
             Command.Copy, Command.Cut, Command.Paste -> session.transfer(command)

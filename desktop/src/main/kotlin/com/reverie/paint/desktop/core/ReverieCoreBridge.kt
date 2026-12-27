@@ -254,6 +254,9 @@ object ReverieCoreBridge {
     external fun fill(x: Int, y: Int, color: Int): Boolean
     external fun pick(x: Int, y: Int): Int
 
+    /** Sample the active drawing over its optional paper, excluding onion skins. */
+    external fun pickFrame(x: Int, y: Int, background: Int): Int
+
     /** File transfers use straight ARGB, one entry per document pixel. */
     external fun readLayer(index: Int, argb: IntArray): Boolean
     external fun render(argb: IntArray): Boolean
@@ -276,6 +279,15 @@ object ReverieCoreBridge {
      * Complete all tile reads in the same engine dispatch, before the next edit.
      */
     external fun beginRenderTiles(outRects: IntArray, forceFull: Boolean = false): Int
+
+    /**
+     * Same transfer contract as beginRenderTiles. Draw paper (-1 or 0), then up to 20 ghosts
+     * (layer index, ARGB tint with decay opacity), then the active layer including a live stroke.
+     * Tint strength is a percentage. Switching projections invalidates the whole display.
+     */
+    external fun beginFrameTiles(
+        outRects: IntArray, forceFull: Boolean, active: Int, background: Int, tint: Int, ghosts: IntArray,
+    ): Int
 
     /** Premultiplied BGRA, tightly packed. Pass the actual size of partial edge tiles. */
     external fun renderTile(bgra: ByteArray, left: Int, top: Int, width: Int, height: Int): Boolean

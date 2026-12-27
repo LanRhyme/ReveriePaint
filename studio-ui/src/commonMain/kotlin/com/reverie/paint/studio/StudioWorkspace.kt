@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
 
@@ -32,6 +34,7 @@ fun StudioWorkspace(
     onLayerEdit: (LayerEdit) -> Unit,
     modifier: Modifier = Modifier,
     cursors: DockCursors = DockCursors(),
+    onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
     val labels = studioPanelLabels()
     val layout: (Workspace) -> Unit = { state.workspace = it }
@@ -53,18 +56,21 @@ fun StudioWorkspace(
                 DockItem.QUICK_COLOR -> StudioQuickColor(state)
                 DockItem.QUICK_OKLCH -> StudioOklch(state)
                 DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
-                DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit)
+                DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit, onFrameDisplay)
                 DockItem.MIXING -> StudioMixing(state)
                 DockItem.CANVAS -> StudioCanvas(state, input, tiles)
                 else -> Unit
             }
         }
-        StudioStatus(state, onCommand, layout)
+        StudioStatus(state, onCommand, layout, onFrameDisplay)
     }
 }
 
 @Composable
-private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout: (Workspace) -> Unit) {
+private fun StudioStatus(
+    state: StudioState, execute: (Command) -> Unit, layout: (Workspace) -> Unit,
+    onFrameDisplay: (FrameDisplay) -> Unit,
+) {
     val colors = RevoTheme.colors
     val doc = state.document
     val view = state.viewport
@@ -113,7 +119,18 @@ private fun StudioStatus(state: StudioState, execute: (Command) -> Unit, layout:
             label(description, Modifier.weight(1f))
         }
         if (state.hasCheckpoint) label(stringResource(Res.string.recovery_saved))
-        label(stringResource(Res.string.draft_mode))
+        val display = state.flipbook.display
+        if (display.mode == FrameMode.ALL) label(stringResource(Res.string.draft_mode))
+        else {
+            val title = if (display.mode == FrameMode.ONION) Res.string.onion else Res.string.frame_current
+            RevoTextButton(
+                { onFrameDisplay(display.copy(mode = FrameMode.ALL)) }, Modifier.height(30.dp),
+                enabled = !state.busy, primary = true,
+            ) {
+                Text(stringResource(title), fontSize = 12.sp)
+                Icon(Icons.Rounded.Close, stringResource(Res.string.frame_all), Modifier.size(16.dp))
+            }
+        }
         ActionIcon(Icons.Rounded.Remove, stringResource(Res.string.zoom_out)) { execute(Command.ZoomOut) }
         label("${(view.scale * 100).roundToInt()}%")
         ActionIcon(Icons.Rounded.Add, stringResource(Res.string.zoom_in)) { execute(Command.ZoomIn) }

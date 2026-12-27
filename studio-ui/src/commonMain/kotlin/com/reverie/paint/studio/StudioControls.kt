@@ -352,6 +352,7 @@ fun StudioTopBar(
                 listOf(
                     Command.ZoomIn, Command.ZoomOut, Command.ActualSize, Command.Fit, Command.RotateLeft,
                     Command.RotateRight, Command.Mirror, Command.Guides, Command.Navigator,
+                    Command.PreviousFrame, Command.NextFrame, Command.OnionSkin, Command.OnionSettings,
                     Command.FullScreen, Command.Shortcuts,
                 ), onCommand,
             )
@@ -378,5 +379,22 @@ fun StudioTopBar(
             }
             Spacer(Modifier.width(6.dp))
         }
+    }
+}
+
+@Composable
+internal fun StudioIntegerSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String = "",
+    update: (Float) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(112.dp), fontSize = 13.sp, color = RevoTheme.colors.text)
+        RevoSlider(
+            value, { update(it.roundToInt().toFloat()) }, Modifier.weight(1f).padding(end = 12.dp), range,
+        )
+        Text("${value.roundToInt()}$unit", Modifier.width(54.dp), fontSize = 12.sp, color = RevoTheme.colors.text)
     }
 }

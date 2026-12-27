@@ -90,7 +90,7 @@ fun main(args: Array<String>) {
             RevoTheme(RevoStyle(dark = state.dark, accent = Color(0xff94ade2), radius = 14.dp)) {
                 StudioWorkspace(
                     state, controller.title, logo, session, session.drawTiles, controller::execute,
-                    session::layer, cursors = DesktopDockCursors,
+                    session::layer, cursors = DesktopDockCursors, onFrameDisplay = { session.showFrames(it) },
                 )
                 DesktopDialogs(controller)
             }
@@ -151,6 +151,10 @@ internal fun DesktopDialogs(controller: DesktopController) {
             onConfirm = controller::discardSettingsAndClose, onDismissRequest = dismiss, isDestructive = true,
         )
         Modal.Guides -> StudioGuidesDialog(session.state, dismiss)
+        Modal.Onion -> OnionSettingsDialog(session.state.flipbook.display.onion, dismiss) { settings ->
+            dismiss()
+            session.showFrames(session.state.flipbook.display.copy(mode = FrameMode.ONION, onion = settings))
+        }
         Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
         Modal.Reference -> RevoDialogSurface(dismiss, maxWidth = 660.dp) {
             Box(Modifier.fillMaxWidth().height(420.dp)) {
@@ -239,9 +243,11 @@ internal fun DesktopDialogs(controller: DesktopController) {
         )
         is Modal.Preview -> FlipbookDialog(
             session.state, dialog.book,
-            reload = {
+            reload = { pin ->
                 dismiss()
-                controller.execute(Command.Animation)
+                session.showFrames(session.state.flipbook.display.copy(pin = pin)) {
+                    controller.execute(Command.Animation)
+                }
             },
             export = { controller.exportFrames(dialog) },
             dismiss = dismiss,

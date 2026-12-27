@@ -394,6 +394,61 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun onionDrawingSurvivesTilesUndoAndExportWithoutEditingVisibleLayers() {
+        edit {
+            state.color = Color.Blue
+            down(512f, 64f, 1f, StudioTool.Brush)
+            up()
+            command(Command.AddLayer)
+        }
+        val project = directory.resolve("frame.ora")
+        event { session.save(project) }
+        waitForIo()
+        val before = state.document
+        assertFalse(before.modified)
+        val view = FrameDisplay(FrameMode.ONION, onion = OnionSettings(opacity = 255, tint = 100))
+        event { session.showFrames(view) }
+        waitForIo()
+        assertNull(session.error)
+        assertSame(before, state.document)
+        val past = 0xffe0555a.toInt()
+        assertEquals(past, pixel(511, 64))
+        assertEquals(past, pixel(512, 64))
+        edit {
+            state.color = Color.Green
+            down(512f, 64f, 1f, StudioTool.Picker)
+        }
+        assertEquals(Color.Green, state.color)
+        edit {
+            down(512f, 64f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(Color.Green.toArgb(), pixel(512, 64))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertEquals(past, pixel(512, 64))
+        val png = directory.resolve("still.png")
+        event { session.save(png, export = true) }
+        waitForIo()
+        assertEquals(Color.Blue.toArgb(), ImageIO.read(png).getRGB(512, 64))
+        assertEquals(past, pixel(512, 64))
+        edit { controller.execute(Command.PreviousFrame) }
+        assertEquals(0, state.document.active)
+        assertEquals(Color.Blue.toArgb(), pixel(512, 64))
+        edit { controller.execute(Command.NextFrame) }
+        assertEquals(past, pixel(512, 64))
+        event { session.showFrames(view.copy(mode = FrameMode.CURRENT)) }
+        waitForIo()
+        assertEquals(0, pixel(512, 64))
+        assertTrue(state.document.layers.all { it.visible })
+        event { session.open(project) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(FrameMode.ALL, state.flipbook.display.mode)
+        assertEquals(Color.Blue.toArgb(), pixel(512, 64))
+    }
+
+    @Test
     fun flipbookSnapshotsSurviveFurtherRenderingAndExportWithoutMutatingThePainting() {
         edit {
             state.color = Color.Red

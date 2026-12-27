@@ -144,6 +144,7 @@ bool DesktopRaster::replace(Document next)
 void DesktopRaster::close()
 {
     m_current = {};
+    m_projection = {};
     m_undo.clear();
     m_redo.clear();
     m_undoBytes = 0;
@@ -387,41 +388,61 @@ Pixel DesktopRaster::over(Pixel dst, Pixel src, unsigned alpha)
     return (((sum + 127) / 255) << 24) | channel(16) | channel(8) | channel(0);
 }
 
-void DesktopRaster::refresh()
+void DesktopRaster::compositeLayer(int index, int left, int right, int y)
 {
+    const int row = y * m_current.width;
+    const auto &layer = m_current.layers[index];
+    if (!layer.visible || layer.opacity == 0) return;
+    const bool live = painting() && index == m_current.active;
+    const bool warp = live && m_brush == Liquify;
+    for (int x = left; x < right;) {
+        const Pixel *src = layer.image->span(x, y);
+        const int end = std::min(right, x + Raster::Side - x % Raster::Side);
+        Pixel warped[Raster::Side];
+        if (warp) src = liquifySpan(x, y, end - x, src, warped);
+        if (src || (live && !warp)) {
+            for (int column = x; column < end; ++column) {
+                const int at = row + column;
+                Pixel color = src ? src[column - x] : 0;
+                if (live && !warp) {
+                    color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
+                }
+                if (color >> 24) {
+                    const auto alpha = PixelAlpha::premultiply(color >> 24, layer.opacity);
+                    const auto dst = m_composite[at];
+                    m_composite[at] = layer.blendMode == BlendMode::Normal
+                        ? over(dst, color, alpha) : blend(dst, color, alpha, layer.blendMode);
+                }
+            }
+        }
+        x = end;
+    }
+}
+
+void DesktopRaster::refresh(const FrameView &view)
+{
+    // A view change (including a full-document export) invalidates the previous projection.
+    // Within one view the ordinary damage list still limits live strokes to the touched pixels.
+    if (!(view == m_projection)) {
+        markFull();
+        m_projection = view;
+    }
     for (int i = 0; i < m_dirty.count; ++i) {
         const auto &rect = m_dirty.rects[i];
         appendOrCoalesce(m_damage, rect);
         for (int y = rect.y; y < rect.y + rect.h; ++y) {
             const int row = y * m_current.width;
             std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
-            for (int l = 0; l < int(m_current.layers.size()); ++l) {
-                const auto &layer = m_current.layers[l];
-                if (!layer.visible || layer.opacity == 0) continue;
-                const bool live = painting() && l == m_current.active;
-                const bool warp = live && m_brush == Liquify;
-                for (int x = rect.x; x < rect.x + rect.w;) {
-                    const Pixel *src = layer.image->span(x, y);
-                    const int end = std::min(rect.x + rect.w, x + Raster::Side - x % Raster::Side);
-                    Pixel warped[Raster::Side];
-                    if (warp) src = liquifySpan(x, y, end - x, src, warped);
-                    if (src || (live && !warp)) {
-                        for (int column = x; column < end; ++column) {
-                            const int at = row + column;
-                            Pixel color = src ? src[column - x] : 0;
-                            if (live && !warp) {
-                                color = gradient() ? gradientPixel(color, column, y) : strokePixel(color, at);
-                            }
-                            if (color >> 24) {
-                                const auto alpha = PixelAlpha::premultiply(color >> 24, layer.opacity);
-                                const auto dst = m_composite[at];
-                                m_composite[at] = layer.blendMode == BlendMode::Normal
-                                    ? over(dst, color, alpha) : blend(dst, color, alpha, layer.blendMode);
-                            }
-                        }
-                    }
-                    x = end;
+            const int right = rect.x + rect.w;
+            if (view.active < 0) {
+                for (int l = 0; l < int(m_current.layers.size()); ++l) compositeLayer(l, rect.x, right, y);
+            } else {
+                if (view.background >= 0) compositeLayer(view.background, rect.x, right, y);
+                for (int i = 0; i < view.count; ++i) {
+                    const auto [index, tint] = view.ghosts[i];
+                    compositeGhost(index, tint, view.tint, rect.x, right, y);
                 }
+                compositeLayer(view.active, rect.x, right, y);
             }
             for (int x = rect.x; x < rect.x + rect.w; ++x) {
                 const int at = row + x;
@@ -450,9 +471,9 @@ const uint8_t *DesktopRaster::renderFrame()
     return m_frame.data();
 }
 
-DirtyRectList DesktopRaster::beginRenderTiles(bool forceFull)
+DirtyRectList DesktopRaster::beginRenderTiles(bool forceFull, const FrameView &view)
 {
-    refresh();
+    refresh(view);
     DirtyRectList result = m_damage;
     if (forceFull) {
         result = {};

@@ -4,11 +4,15 @@ package com.reverie.paint.desktop
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.GradientColorStop
+import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.studio.BrushTip
 import com.reverie.paint.studio.Command
+import com.reverie.paint.studio.FrameDisplay
+import com.reverie.paint.studio.FrameMode
+import com.reverie.paint.studio.OnionSettings
 import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioGradient
 import com.reverie.paint.studio.StudioState
@@ -24,6 +28,17 @@ class DesktopPreferencesTest {
 
     @AfterTest fun cleanUp() {
         root.deleteRecursively()
+    }
+
+    @Test fun onionTuningPersistsButOpeningAnUnrelatedWorkNeverHidesLayers() {
+        val settings = OnionSettings(3, 0, 112, 98, OnionDecayMode.SMOOTH)
+        val view = FrameDisplay(FrameMode.ONION, true, settings)
+        val prefs = DesktopPreferences(root)
+        prefs.save(StudioState().apply { flipbook.display = view })
+        fun load() = StudioState().also(prefs::restore).flipbook.display
+        assertEquals(view.copy(mode = FrameMode.ALL), load())
+        file.writeText("version=1\nonion_previous=-1\nonion_next=11\nonion_decay=other\nonion_tint=101\n")
+        assertEquals(FrameDisplay(), load())
     }
 
     @Test fun restoresEditorWindowAndRecentFilesWithoutDocumentOrInputState() {

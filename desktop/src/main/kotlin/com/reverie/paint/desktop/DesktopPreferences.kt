@@ -8,11 +8,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.studioPanels
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.FrameDisplay
+import com.reverie.paint.studio.OnionSettings
 import com.reverie.paint.studio.LiquifyOptions
 import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioShortcuts
@@ -99,7 +102,10 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             read("recent_colors").orEmpty().split(',').take(16),
         )
         state.fadeToTransparent = read("gradient_fade")?.toBooleanStrictOrNull() ?: false
-        state.flipbook.pin = read("frames_background")?.toBooleanStrictOrNull() ?: false
+        state.flipbook.display = FrameDisplay(
+            pin = read("frames_background")?.toBooleanStrictOrNull() ?: false,
+            onion = values.restoreOnion(),
+        )
         state.flipbook.setSpeed(read("frames_fps")?.toIntOrNull() ?: 12)
         state.flipbook.mode = com.reverie.paint.model.AnimationPlaybackMode.entries
             .firstOrNull { it.name == read("frames_mode") } ?: state.flipbook.mode
@@ -160,6 +166,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("recent_colors", state.palettes.recent.joinToString(","))
             setProperty("gradient_fade", state.fadeToTransparent.toString())
             setProperty("frames_background", state.flipbook.pin.toString())
+            storeOnion(state.flipbook.display.onion)
             setProperty("frames_fps", state.flipbook.fps.toString())
             setProperty("frames_mode", state.flipbook.mode.name)
             setProperty("mixing_pigment", state.mixing.pigment.toString())
@@ -207,4 +214,26 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             throw IOException(error)
         }
     }
+}
+
+// Keep the tuning across launches, but always open a new document showing all layers.
+private fun Properties.restoreOnion(): OnionSettings {
+    val defaults = OnionSettings()
+    fun value(key: String, max: Int, fallback: Int) =
+        getProperty(key)?.toIntOrNull()?.takeIf { it in 0..max } ?: fallback
+    return OnionSettings(
+        previous = value("onion_previous", OnionSettings.MAX_NEIGHBORS, defaults.previous),
+        next = value("onion_next", OnionSettings.MAX_NEIGHBORS, defaults.next),
+        opacity = value("onion_opacity", 255, defaults.opacity),
+        tint = value("onion_tint", 100, defaults.tint),
+        decay = OnionDecayMode.entries.firstOrNull { it.name == getProperty("onion_decay") } ?: defaults.decay,
+    )
+}
+
+private fun Properties.storeOnion(settings: OnionSettings) {
+    setProperty("onion_previous", settings.previous.toString())
+    setProperty("onion_next", settings.next.toString())
+    setProperty("onion_opacity", settings.opacity.toString())
+    setProperty("onion_tint", settings.tint.toString())
+    setProperty("onion_decay", settings.decay.name)
 }

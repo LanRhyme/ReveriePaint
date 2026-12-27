@@ -7,7 +7,6 @@ package com.reverie.paint.core
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlin.math.roundToInt
 import com.reverie.paint.model.*
 
 internal fun PaintViewModel.animationApplyOnionSkin() {
@@ -29,28 +28,12 @@ internal fun PaintViewModel.animationApplyOnionSkin() {
     val opacities = mutableListOf<Int>()
 
     if (anim.onionKeyframesOnly) {
-        val times = anim.keyframeCache[layer].orEmpty()
-        val prevTimes = times.filter { it < cur }.takeLast(anim.onionPrev)
-        val nextTimes = times.filter { it > cur }.take(anim.onionNext)
-
-        val pCount = prevTimes.size
-        for (i in prevTimes.indices) {
-            val t = prevTimes[i]
-            val off = t - cur
-            val dist = pCount - i
-            val op = calcDecayOpacity(dist, pCount, anim.onionOpacity, anim.onionDecayMode)
-            offsets.add(off)
-            opacities.add(op)
-        }
-
-        val nCount = nextTimes.size
-        for (i in nextTimes.indices) {
-            val t = nextTimes[i]
-            val off = t - cur
-            val dist = i + 1
-            val op = calcDecayOpacity(dist, nCount, anim.onionOpacity, anim.onionDecayMode)
-            offsets.add(off)
-            opacities.add(op)
+        forEachOnionFrame(
+            anim.keyframeCache[layer].orEmpty(), cur, anim.onionPrev, anim.onionNext,
+            anim.onionOpacity, anim.onionDecayMode,
+        ) { time, alpha ->
+            offsets.add(time - cur)
+            opacities.add(alpha)
         }
     } else {
         for (i in 1..anim.onionPrev) {
@@ -72,28 +55,6 @@ internal fun PaintViewModel.animationApplyOnionSkin() {
             anim.onionColorBackward,
             anim.onionColorForward,
         )
-    }
-}
-
-internal fun calcDecayOpacity(
-    distance: Int,
-    total: Int,
-    maxOpacity: Int,
-    mode: OnionDecayMode,
-): Int {
-    if (total <= 0) return 0
-    return when (mode) {
-        OnionDecayMode.LINEAR -> {
-            val factor = (total - distance + 1).toFloat() / total.toFloat()
-            (maxOpacity * factor.coerceIn(0.15f, 1.0f)).roundToInt().coerceIn(0, 255)
-        }
-        OnionDecayMode.SMOOTH -> {
-            val factor = Math.pow(0.62, (distance - 1).toDouble()).toFloat()
-            (maxOpacity * factor).roundToInt().coerceIn(0, 255)
-        }
-        OnionDecayMode.CONSTANT -> {
-            maxOpacity.coerceIn(0, 255)
-        }
     }
 }
 

@@ -32,6 +32,15 @@ class StudioShortcutsTest {
         assertEquals("", back.encode())
     }
 
+    @Test fun oldBindingsKeepTheirPunctuationKeysAfterFrameCommandsAreAdded() {
+        val restored = StudioShortcuts.decode("tool_brush\t,\t.\nundo\tCtrl+U")
+        assertEquals(StudioTool.Brush, restored.owner(","))
+        assertEquals(StudioTool.Brush, restored.owner("."))
+        assertEquals(Command.Undo, restored.owner("Ctrl+U"))
+        assertEquals("", restored.primary(Command.PreviousFrame))
+        assertEquals("", StudioShortcuts.decode(restored.encode()).primary(Command.NextFrame))
+    }
+
     @Test fun mobileAliasesAndInvalidOverridesAreHandledWithoutStealingKeys() {
         val mobile = "#ReveriePaint Shortcuts v1\nundo\tLeftShift + LeftCtrl + U\nplugin_sc:x\tQ"
         val decoded = StudioShortcuts.decode(mobile)

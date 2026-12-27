@@ -5,7 +5,10 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.transfer
 import com.reverie.paint.model.AnimationPlaybackModel
+import com.reverie.paint.model.ONION_FUTURE_RGB
+import com.reverie.paint.model.ONION_PAST_RGB
 import com.reverie.paint.studio.Flipbook
+import com.reverie.paint.studio.FrameProjection
 import com.reverie.paint.studio.FrameSequence
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
@@ -24,4 +27,20 @@ internal fun prepareFlipbook(sequence: FrameSequence): Flipbook {
         image.toComposeImageBitmap()
     }
     return Flipbook(sequence, frames)
+}
+
+/** Pack the JNI inputs when the frame changes. All in-progress stroke batches reuse this plan. */
+internal class DesktopFrameProjection(private val plan: FrameProjection) {
+    private val packed = IntArray(plan.ghosts.size * 2).also { pairs ->
+        plan.ghosts.forEachIndexed { i, frame ->
+            val tint = if (frame.layer < plan.active) ONION_PAST_RGB else ONION_FUTURE_RGB
+            pairs[i * 2] = frame.layer
+            pairs[i * 2 + 1] = (frame.opacity shl 24) or tint
+        }
+    }
+
+    fun begin(rects: IntArray, force: Boolean) =
+        Core.beginFrameTiles(rects, force, plan.active, plan.background, plan.tint, packed)
+
+    fun pick(x: Int, y: Int) = Core.pickFrame(x, y, plan.background)
 }

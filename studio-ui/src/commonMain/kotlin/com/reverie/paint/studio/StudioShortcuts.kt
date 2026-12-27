@@ -128,10 +128,16 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
         fun decode(text: String?): StudioShortcuts {
             if (text.isNullOrBlank()) return Default
             val raw = decodeShortcutScheme(text, catalog::containsKey)
-            val overrides = buildMap {
+            val overrides = buildMap<String, List<String>> {
                 for ((id, keys) in raw) {
                     val valid = keys.mapNotNull { supportedChords[normalizeShortcut(it)] }.distinct()
                     if (keys.isEmpty() || valid.isNotEmpty()) put(id, valid)
+                }
+                // Older schemes could freely use comma and period. Preserve those assignments.
+                for (action in listOf(Command.PreviousFrame, Command.NextFrame)) {
+                    if (action.bindingId !in this && values.any { action.defaults.single() in it }) {
+                        put(action.bindingId, emptyList())
+                    }
                 }
             }
             val result = StudioShortcuts(overrides)
