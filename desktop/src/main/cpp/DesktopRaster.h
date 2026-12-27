@@ -96,7 +96,7 @@ enum class NodeAction {
     Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
     AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove,
-    AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask
+    AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask, SetBackground
 };
 
 // Document history owns the immutable mapping, just like an adjustment's scalar parameters.
@@ -173,6 +173,7 @@ struct Document {
     std::vector<Layer> layers;
     int active = -1;
     int64_t revision = 0;
+    Pixel backgroundColor = 0; // Opaque solid paper only, derived from the committed paint device.
     SelectionRegion selection; // Empty means the entire canvas is editable.
     // Shared immutable snapshots keep strokes and previews independent of the number of saved masks.
     std::shared_ptr<const StoredSelections> selections;

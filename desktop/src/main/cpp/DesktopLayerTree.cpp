@@ -401,6 +401,17 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     if (mapping && action != NodeAction::AddAdjustment && action != NodeAction::AddAdjustmentAbove &&
         action != NodeAction::SetAdjustment) return false;
     if (painting() || !hasLayer(index) || name.size() > MaxNameLength) return false;
+    if (action == NodeAction::SetBackground) {
+        // Only this explicit operation may replace locked paper. A hidden background stays hidden.
+        const Pixel color = Pixel(value);
+        if (!m_current.layers[index].background || !m_current.backgroundColor || (color >> 24) != 255) return false;
+        if (color == m_current.backgroundColor) return true;
+        auto next = m_current;
+        next.layers[index].image = std::make_shared<Raster>(next.width, next.height, color);
+        const size_t cost = size_t(next.width) * next.height * sizeof(Pixel);
+        commit(std::move(next), cost);
+        return true;
+    }
     if (action == NodeAction::FlattenGroup) return flattenGroup(index);
     if (action >= NodeAction::AddMask && action <= NodeAction::RemoveMask) return changeMask(index, action, value);
     if (action == NodeAction::AddAdjustment || action == NodeAction::AddAdjustmentAbove ||

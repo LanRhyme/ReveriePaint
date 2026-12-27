@@ -172,6 +172,7 @@ data class StudioLayer(
     val isReference: Boolean = false,
     val isBackground: Boolean = false,
     val colorLabel: Int = 0,
+    val backgroundColor: Int? = null,
 ) {
     val supportsPaint get() = node.paint && !isBackground
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected

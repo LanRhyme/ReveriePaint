@@ -34,6 +34,32 @@ import top.reverienook.revo.ui.glassBorder
 
 @Composable
 fun PaintingLayerFillColor(color: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    PaintingLayerColorRow(
+        color, stringResource(Res.string.layer_fill_color), stringResource(Res.string.layer_fill_change),
+        enabled, onClick,
+    )
+}
+
+@Composable
+fun PaintingLayerBackgroundColor(
+    color: Color, enabled: Boolean = true, editable: Boolean = enabled, onClick: () -> Unit,
+) {
+    PaintingLayerColorRow(color, stringResource(Res.string.layer_bg_color), color.paletteHex(), enabled, onClick) {
+        // Android keeps this action clickable so a guest can see why the host owns the background.
+        val colors = RevoTheme.colors
+        Text(
+            stringResource(Res.string.layer_bg_pick_color), color = if (editable) colors.accent else colors.subText,
+            fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 88.dp),
+        )
+    }
+}
+
+@Composable
+private fun PaintingLayerColorRow(
+    color: Color, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit,
+    action: @Composable () -> Unit = {},
+) {
     val colors = RevoTheme.colors
     val swatch = RevoSmoothCornerShape(RevoTheme.corners.sm)
     Row(
@@ -46,11 +72,11 @@ fun PaintingLayerFillColor(color: Color, enabled: Boolean = true, onClick: () ->
         Box(Modifier.size(24.dp).clip(swatch).background(color).border(.75.dp, colors.hairline, swatch))
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(Res.string.layer_fill_color), color = colors.text,
-                fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
             )
-            Text(stringResource(Res.string.layer_fill_change), color = colors.subText, fontSize = 11.sp)
+            Text(subtitle, color = colors.subText, fontSize = 11.sp)
         }
+        action()
         Icon(
             painterResource(Res.drawable.ic_chevron), null, Modifier.size(14.dp),
             tint = if (enabled) colors.icon else colors.subText.copy(alpha = .45f),

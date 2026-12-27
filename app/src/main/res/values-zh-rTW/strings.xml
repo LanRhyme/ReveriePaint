@@ -1108,10 +1108,6 @@
     <string name="color_pal_extract_failed">色卡提取失敗</string>
 
     <!-- Painting: Layer System -->
-    <string name="layer_bg_settings_title">背景圖層設定</string>
-    <string name="layer_bg_color">背景顏色</string>
-    <string name="layer_bg_pick_color">點選取色</string>
-    <string name="layer_bg_set_dialog_title">設定背景顏色</string>
     <string name="layer_settings_title">圖層設定</string>
     <string name="layer_filter_adjust_title">調整濾鏡引數</string>
     <string name="layer_filter_adjust_desc">配置或切換此圖層應用的濾鏡效果</string>

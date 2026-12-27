@@ -138,6 +138,36 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `colored paper stays protected and editable after ORA and REVP saves`() {
+        val color = 0xff375691.toInt()
+        for (extension in listOf("ora", "revp")) {
+            val file = File(directory, "paper.$extension")
+            assertTrue(Core.newDocument(5, 3))
+            assertTrue(Core.selectLayer(0))
+            assertTrue(Core.editNode(0, NodeAction.SetBackground, color))
+            for (visible in listOf(true, false)) {
+                assertTrue(Core.setLayerVisible(0, visible))
+                DocumentFiles.save(file)
+                assertTrue(Core.newDocument(1, 1, 0))
+                assertTrue(DocumentFiles.open(file))
+                val info = Core.info()
+                assertEquals(2, info.layers.size)
+                assertEquals(0, info.active)
+                val paper = info.layers.first()
+                assertTrue(paper.isBackground && paper.locked)
+                assertEquals(LayerNode(), paper.node)
+                assertEquals(visible, paper.visible)
+                assertEquals(color, info.backgroundColor)
+                assertContentEquals(IntArray(15) { color }, readPixels(0))
+                assertEquals(if (visible) color else 0, Core.pick(0, 0))
+            }
+            assertTrue(Core.editNode(0, NodeAction.SetBackground, -1))
+            assertTrue(Core.undo())
+            assertEquals(color, Core.info().backgroundColor)
+        }
+    }
+
+    @Test
     fun `REVP accepts the older difference label and protects an altered reserved background`() {
         val input = File(directory, "安卓.revp")
         val normal = "\"opacity\":0.5"

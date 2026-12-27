@@ -127,6 +127,33 @@ bool DesktopRaster::create(int width, int height, Pixel background,
     return replace(std::move(next));
 }
 
+// Legacy paper may contain artwork. Check every pixel, including partial tiles, but reuse the
+// result across strokes and property changes that share the same immutable background device.
+static Pixel solidBackground(const Document &doc, const Document &previous)
+{
+    for (const auto &layer : doc.layers) {
+        if (!layer.background) continue;
+        if (layer.depth || layer.mask || layer.alpha != LayerAlpha::Normal) return 0;
+        const int old = previous.indexOf(layer.id);
+        if (old >= 0) {
+            const auto &prior = previous.layers[old];
+            if (prior.image == layer.image && prior.depth == layer.depth && prior.mask == layer.mask &&
+                prior.alpha == layer.alpha) return previous.backgroundColor;
+        }
+        const Pixel color = layer.image->pixel(0, 0);
+        if ((color >> 24) != 255) return 0;
+        for (int y = 0; y < doc.height; ++y) {
+            for (int x = 0; x < doc.width; x += Raster::Side) {
+                const auto *span = layer.image->span(x, y);
+                const int count = std::min(Raster::Side, doc.width - x);
+                if (!span || !std::all_of(span, span + count, [color](Pixel p) { return p == color; })) return 0;
+            }
+        }
+        return color;
+    }
+    return 0;
+}
+
 bool DesktopRaster::replace(Document next)
 {
     if (!validDimensions(next.width, next.height, int(next.layers.size())) ||
@@ -157,6 +184,7 @@ bool DesktopRaster::replace(Document next)
     int64_t id = m_nextId;
     for (auto &layer : next.layers) layer.id = id++;
     if (!next.validSelections() || !next.resolveNodes()) return false;
+    next.backgroundColor = solidBackground(next, m_current);
     // Prepare everything before replacing any state, so a failed import is non-destructive.
     const int count = next.width * next.height;
     std::vector<Pixel> composite(count);
@@ -227,6 +255,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 {
     // Refresh clone aliases and derived images before touching the old state or its history.
     if (!next.resolveNodes(true)) throw std::logic_error("Invalid layer tree");
+    next.backgroundColor = solidBackground(next, m_current);
     for (const auto &layer : m_current.layers) {
         cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size()) * sizeof(char16_t);
     }

@@ -34,7 +34,8 @@ enum class NodeAction(val code: Int) {
     MoveAbove(8), MoveBelow(9), DeleteBranches(10), AddPaintAbove(11), AddFillAbove(12), SetAlpha(13),
     AddAdjustment(14), AddAdjustmentAbove(15), SetAdjustment(16), FlattenGroup(17),
     StampVisible(18), StampVisibleAbove(19),
-    AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26);
+    AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26),
+    SetBackground(27);
 
     val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }

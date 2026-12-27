@@ -597,9 +597,12 @@ internal class DesktopSession(
             if (change is LayerEdit.FromLayer && current[change.index].node.maskSelected !=
                 snapshot[change.index].node.maskSelected
             ) return@edit true
-            if (change is LayerEdit.Node && change.action in NodeAction.AddMask..NodeAction.RemoveMask &&
-                current[change.index] != snapshot[change.index]
-            ) return@edit true
+            if (change is LayerEdit.Node && current[change.index] != snapshot[change.index]) {
+                val action = change.action
+                if (action in NodeAction.AddMask..NodeAction.RemoveMask || action == NodeAction.SetBackground) {
+                    return@edit true
+                }
+            }
             applyLayerEdit(change)
         }
     }

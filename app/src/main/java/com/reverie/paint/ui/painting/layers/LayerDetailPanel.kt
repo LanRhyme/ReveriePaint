@@ -8,6 +8,7 @@ import com.reverie.paint.studio.PaintingAdjustFilterLayer
 import com.reverie.paint.studio.PaintingBlendModes
 import com.reverie.paint.studio.PaintingLayerCopyAndRename
 import com.reverie.paint.studio.PaintingLayerDivider
+import com.reverie.paint.studio.PaintingLayerBackgroundColor
 import com.reverie.paint.studio.PaintingLayerFillColor
 import com.reverie.paint.studio.PaintingLayerLabels
 import com.reverie.paint.studio.PaintingLayerOpacityReadout
@@ -107,102 +108,16 @@ internal fun LayerDetailPage(
         return
     }
     if (layer?.isBackground == true) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(32.dp)
-                            .clip(Theme.cornerShape(7.dp))
-                            .noRippleClickable(onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chevron),
-                        contentDescription = stringResource(R.string.common_back),
-                        tint = Morandi.icon,
-                        modifier = Modifier.size(18.dp),
-                    )
+        Column(Modifier.fillMaxWidth()) {
+            PaintingLayerHeading(
+                stringResource(R.string.layer_bg_settings_title), stringResource(R.string.common_back), onBack,
+            )
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                var currentColor by remember(layer.id) { mutableIntStateOf(0xFFFFFFFF.toInt()) }
+                var showBgColorPicker by remember(layer.id) { mutableStateOf(false) }
+                PaintingLayerBackgroundColor(Color(currentColor), editable = vm.canEditBackgroundInCollab()) {
+                    if (vm.ensureCollabHostForBackground()) showBgColorPicker = true
                 }
-                Text(
-                    stringResource(R.string.layer_bg_settings_title),
-                    color = Morandi.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
-
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                var currentColor by remember { mutableIntStateOf(0xFFFFFFFF.toInt()) }
-                var showBgColorPicker by remember { mutableStateOf(false) }
-
-                val canEditBg = vm.canEditBackgroundInCollab()
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(Morandi.panelHi)
-                            .noRippleClickable {
-                                if (vm.ensureCollabHostForBackground()) {
-                                    showBgColorPicker = true
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(28.dp)
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(Color(currentColor)),
-                        )
-                        Column {
-                            Text(stringResource(R.string.layer_bg_color), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text(String.format("#%06X", 0xFFFFFF and currentColor), color = Morandi.subText, fontSize = 11.sp)
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.layer_bg_pick_color),
-                            color = if (canEditBg) Morandi.accent else Morandi.subText.copy(alpha = 0.5f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_chevron),
-                            contentDescription = null,
-                            tint = if (canEditBg) Morandi.accent else Morandi.subText.copy(alpha = 0.5f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-
                 if (showBgColorPicker) {
                     CompactColorPickerPopup(
                         title = stringResource(R.string.layer_bg_set_dialog_title),

@@ -486,6 +486,40 @@ private fun LayerOpacity(layer: StudioLayer, index: Int, edit: (LayerEdit) -> Un
 }
 
 @Composable
+private fun StudioLayerColor(
+    state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
+) {
+    val background = layer.isBackground
+    val original = when {
+        background -> layer.backgroundColor ?: return
+        layer.node.kind == LayerKind.Fill -> layer.node.argument
+        else -> return
+    }
+    val color = Color(original)
+    val enabled = !state.busy && (background || state.document.unlocked(index))
+    var picking by remember(layer, index, enabled) { mutableStateOf(false) }
+    if (background) PaintingLayerBackgroundColor(color, enabled) { picking = true }
+    else PaintingLayerFillColor(color, enabled) { picking = true }
+    if (picking) {
+        val title = if (background) Res.string.layer_bg_set_dialog_title else Res.string.layer_fill_select_title
+        StudioColorPicker(
+            state, stringResource(title), color,
+            onConfirm = { chosen ->
+                val argb = chosen.toArgb()
+                val current = state.document
+                if (!state.busy && current.active == index && current.current == layer &&
+                    (background || current.unlocked(index)) && argb != original
+                ) {
+                    val action = if (background) NodeAction.SetBackground else NodeAction.SetFill
+                    edit(LayerEdit.Node(index, action, argb))
+                }
+            },
+            onDismiss = { picking = false },
+        )
+    }
+}
+
+@Composable
 private fun StudioLayerDetails(
     state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
     execute: (Command) -> Unit, back: () -> Unit, blend: () -> Unit, rename: () -> Unit, remove: () -> Unit,
@@ -521,7 +555,8 @@ private fun StudioLayerDetails(
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PaintingLayerHeading(stringResource(Res.string.layer_settings_title), stringResource(Res.string.common_back), back)
+        val title = if (layer.isBackground) Res.string.layer_bg_settings_title else Res.string.layer_settings_title
+        PaintingLayerHeading(stringResource(title), stringResource(Res.string.common_back), back)
         if (layer.node.maskSelected) {
             val visible = layer.node.maskEnabled == true
             PaintingMaskOperations(
@@ -538,26 +573,7 @@ private fun StudioLayerDetails(
             )
             return@Column
         }
-        if (layer.node.kind == LayerKind.Fill) {
-            val color = Color(layer.node.argument)
-            var picking by remember(layer.id, color, unlocked) { mutableStateOf(false) }
-            PaintingLayerFillColor(color, unlocked) { picking = true }
-            if (picking) {
-                StudioColorPicker(
-                    state, stringResource(Res.string.layer_fill_select_title), color,
-                    onConfirm = { chosen ->
-                        val argb = chosen.toArgb()
-                        val current = state.document
-                        if (!state.busy && current.active == index && current.current == layer &&
-                            current.unlocked(index) && argb != layer.node.argument
-                        ) {
-                            edit(LayerEdit.Node(index, NodeAction.SetFill, argb))
-                        }
-                    },
-                    onDismiss = { picking = false },
-                )
-            }
-        }
+        StudioLayerColor(state, layer, index, edit)
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )

@@ -44,6 +44,7 @@ data class DocumentInfo(
     val redoCount: Int,
     val selection: SelectionRect? = null,
     val storedSelectionRevision: Long = 0L,
+    val backgroundColor: Int? = null,
 ) {
     val planeCount get() = layers.size + layers.count { it.node.hasMask }
     val canUndo get() = undoCount > 0
@@ -231,10 +232,16 @@ object ReverieCoreBridge {
     fun info(): DocumentInfo {
         val data = metadata()
         val selection = selectionRect(data)
+        var backgroundColor: Int? = null
         val layers = List((data.size - 11) / 3) { index ->
             val attributes = data[11 + index * 3]
             val flags = attributes.toInt()
-            val argument = data[12 + index * 3].toInt()
+            val value = data[12 + index * 3].toInt()
+            // Keep the derived paper color out of LayerNode. Paint arguments must stay zero in ORA and REVP.
+            val argument = if (flags and BACKGROUND != 0) {
+                backgroundColor = value.takeIf { it ushr 24 == 255 }
+                0
+            } else value
             val kind = LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) }
             val mapping = if (kind == LayerKind.Adjustment) {
                 val filter = checkNotNull(LayerAdjustment.decode(argument))
@@ -256,7 +263,7 @@ object ReverieCoreBridge {
         }
         return DocumentInfo(
             data[0].toInt(), data[1].toInt(), layers, data[2].toInt(), data[3],
-            data[4].toInt(), data[5].toInt(), selection, data.last(),
+            data[4].toInt(), data[5].toInt(), selection, data.last(), backgroundColor,
         )
     }
 

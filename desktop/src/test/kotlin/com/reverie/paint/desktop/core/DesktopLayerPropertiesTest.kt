@@ -21,6 +21,70 @@ class DesktopLayerPropertiesTest {
 
     private fun pixels(vararg alpha: Int) = IntArray(alpha.size) { (alpha[it] shl 24) or 0x445566 }
 
+    @Test fun changingPaperIsOneUndoableStepEvenWithASelectionAndDoesNotUnlockOrRevealIt() {
+        val color = 0xff2375b2.toInt()
+        val black = 0xff000000.toInt()
+        assertTrue(Core.newDocument(65, 3))
+        assertTrue(Core.setSelection(1, 1, 2, 2))
+        val white = Core.info()
+        assertEquals(-1, white.backgroundColor)
+        assertFalse(Core.editNode(-1, NodeAction.SetBackground, color))
+        assertFalse(Core.editNode(1, NodeAction.SetBackground, color))
+        assertFalse(Core.editNode(0, NodeAction.SetBackground, 0x7f123456))
+        assertTrue(Core.editNode(0, NodeAction.SetBackground, -1))
+        assertEquals(white, Core.info())
+        assertTrue(Core.editNode(0, NodeAction.SetBackground, color))
+        val painted = Core.info()
+        assertEquals(1, painted.undoCount)
+        assertEquals(color, painted.backgroundColor)
+        assertEquals(white.layers, painted.layers)
+        assertEquals(white.active, painted.active)
+        assertEquals(white.selection, painted.selection)
+        assertEquals(color, Core.pick(64, 2))
+        assertTrue(Core.undo())
+        assertEquals(-1, Core.info().backgroundColor)
+        assertEquals(-1, Core.pick(0, 0))
+        assertTrue(Core.redo())
+        assertEquals(painted, Core.info())
+        assertTrue(Core.setLayerVisible(0, false))
+        assertTrue(Core.editNode(0, NodeAction.SetBackground, black))
+        assertFalse(Core.info().layers.first().visible)
+        assertEquals(0, Core.pick(0, 0))
+        assertTrue(Core.setLayerVisible(0, true))
+        assertEquals(black, Core.pick(0, 0))
+        assertFalse(Core.setLayerLocked(0, false))
+        assertTrue(Core.selectLayer(0))
+        assertFalse(Core.beginStroke(1f, 1f, 1f, -1, 2f, Core.ROUND))
+    }
+
+    @Test fun onlySolidOpaqueMarkedPaperCanBeRecoloredAndGeometryRefreshesTheCheck() {
+        val action = NodeAction.SetBackground
+        val color = 0xff317793.toInt()
+        val paper = layer.copy(isBackground = true)
+        val ordinary = layer.copy(locked = true)
+        val white = IntArray(65 * 65) { -1 }
+        for ((bottom, pixels) in listOf(
+            ordinary to white,
+            paper to white.copyOf().apply { this[lastIndex] = -2 },
+            paper to IntArray(white.size) { 0x7f112233 },
+        )) {
+            assertTrue(Core.replaceDocument(65, 65, listOf(bottom), arrayOf(pixels), 0))
+            val before = Core.info()
+            assertNull(before.backgroundColor)
+            assertFalse(Core.editNode(0, action, color))
+            assertEquals(before, Core.info())
+            assertContentEquals(pixels, IntArray(pixels.size).also { assertTrue(Core.readLayer(0, it)) })
+        }
+        assertTrue(Core.newDocument(2, 2, color))
+        assertTrue(Core.resizeCanvas(3, 2, 0, 0))
+        assertNull(Core.info().backgroundColor)
+        assertFalse(Core.editNode(0, action, -1))
+        assertEquals(0, Core.pick(2, 1))
+        assertTrue(Core.cropCanvas(0, 0, 2, 2))
+        assertEquals(color, Core.info().backgroundColor)
+        assertTrue(Core.editNode(0, action, -1))
+    }
+
     @Test fun colorLabelIsUndoableMetadataAndSurvivesMovingAndDuplicating() {
         assertTrue(Core.newDocument(3, 2))
         val original = Core.info()

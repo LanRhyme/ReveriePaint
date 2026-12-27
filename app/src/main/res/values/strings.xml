@@ -1735,10 +1735,6 @@
     <string name="color_pal_extract_failed">Failed to extract palette</string>
 
     <!-- Painting: Layer System -->
-    <string name="layer_bg_settings_title">Background Settings</string>
-    <string name="layer_bg_color">Background Color</string>
-    <string name="layer_bg_pick_color">Pick Color</string>
-    <string name="layer_bg_set_dialog_title">Set Background Color</string>
     <string name="layer_settings_title">Layer Settings</string>
     <string name="layer_filter_adjust_title">Adjust Filter Parameters</string>
     <string name="layer_filter_adjust_desc">Configure or change applied filter effect</string>

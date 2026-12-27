@@ -989,6 +989,51 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel() {
+        val paper = StudioLayer(
+            1, "Paper", false, true, 255, isBackground = true, backgroundColor = 0xff123456.toInt(),
+        )
+        val state = StudioState().apply {
+            document = StudioDocument(64, 64, listOf(paper), 0, false, false, false)
+            color = Color.Blue
+            colorTab = StudioColorTab.Palette
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(390, 640) {
+            StudioTheme(state, painting = true) { StudioLayerPanel(state, {}, edits::add, closeQuickDetails = {}) }
+        }.use { panel ->
+            panel.text(runBlocking { getString(Res.string.layer_bg_settings_title) })
+            panel.text("#123456")
+            fun pick() {
+                panel.click(Res.string.layer_bg_color)
+                panel.settleDialog()
+                panel.text(runBlocking { getString(Res.string.layer_bg_set_dialog_title) })
+                val swatch = panel.control { cfg ->
+                    cfg.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("#152031") } == true
+                }.boundsInRoot.center
+                panel.click(swatch.x, swatch.y)
+                panel.text("#152031")
+            }
+            pick()
+            panel.click(Res.string.common_cancel)
+            panel.settleDialog()
+            assertTrue(edits.isEmpty())
+            pick()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(LayerEdit.Node(0, NodeAction.SetBackground, 0xff152031.toInt()), edits.single())
+            assertEquals(Color.Blue, state.color)
+            pick()
+            state.document = state.document.copy(layers = listOf(paper.copy(backgroundColor = null)))
+            panel.settleDialog()
+            val label = runBlocking { getString(Res.string.layer_bg_color) }
+            assertNull(panel.findControl { cfg ->
+                cfg.getOrNull(SemanticsProperties.Text)?.any { it.text == label || it.text == "#152031" } == true
+            })
+            assertEquals(1, edits.size)
+        }
+    }
+
     @Test fun fillLayerPickerPreservesTheBrushAndOnlyConfirmsChangedRgb() {
         val fill = LayerNode(LayerKind.Fill, argument = 0x60123456)
         val layer = StudioLayer(1, "Fill", true, false, 255, node = fill)
