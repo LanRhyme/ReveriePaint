@@ -1,0 +1,23 @@
+<resources>
+    <string name="panel_dock_topbar">Top Bar</string>
+    <string name="panel_dock_toolrail">Tool Rail</string>
+    <string name="panel_dock_sliderrail">Slider Panel</string>
+    <string name="panel_dock_margin_title">Floating Margin</string>
+    <string name="panel_dock_margin_desc">Adjust the margin of floating capsules from screen edges</string>
+    <string name="panel_dock_drag_tip">Drag capsule or tap slot to place</string>
+    <string name="floating_tab_layout">Layout &amp; Size</string>
+    <string name="floating_tab_shortcuts">Top Bar Shortcuts</string>
+    <string name="floating_topbar_shortcuts_count">%1$d shortcut actions added</string>
+    <string name="floating_topbar_browse_actions">Browse all actions</string>
+    <string name="floating_topbar_shortcuts_add_title">Available Shortcuts</string>
+    <string name="floating_topbar_shortcuts_added_title">Added Shortcuts (Order)</string>
+    <string name="floating_topbar_shortcuts_clear_all">Clear All</string>
+    <string name="floating_shared_slot_title">Shared Slot &amp; Stacking</string>
+    <string name="floating_shared_slot_desc">Panels in the same position are arranged parallelly inwards</string>
+    <string name="floating_shared_slot_outer">Outer (Edge)</string>
+    <string name="floating_shared_slot_inner">Inner (Inward)</string>
+    <string name="floating_shared_slot_swap">Swap Inner/Outer</string>
+    <string name="canvas_edit_move_up">Move %1$s up</string>
+    <string name="canvas_edit_move_down">Move %1$s down</string>
+    <string name="canvas_edit_remove">Remove %1$s</string>
+</resources>

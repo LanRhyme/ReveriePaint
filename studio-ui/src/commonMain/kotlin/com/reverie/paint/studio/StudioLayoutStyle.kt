@@ -11,4 +11,11 @@ data class StudioLayoutStyle(
     val floating: FloatingUiConfig = FloatingUiConfig(),
     val status: Boolean = false,
     val pinnedTools: List<String> = defaultToolPins,
-)
+) {
+    fun selectMode(next: WorkspaceMode) = copy(
+        mode = next,
+        floating = floating.copy(enabled = next.legacyFloating(floating.enabled)),
+    )
+
+    fun resetFloating() = copy(floating = FloatingUiConfig(enabled = floating.enabled))
+}

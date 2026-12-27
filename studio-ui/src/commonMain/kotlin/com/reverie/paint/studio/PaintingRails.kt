@@ -43,7 +43,7 @@ internal fun PaintingRails(
         val bars = remember(style, maxWidth, maxHeight, display.sliderHeight) {
             paintingBars(
                 style.mode, style.floating, style.leftHand, maxWidth.value, maxHeight.value,
-                sliderLength = display.sliderHeight,
+                buttons = 5 + style.mode.topBarActions(style.floating).size, sliderLength = display.sliderHeight,
             )
         }
         for ((item, rect) in bars) key(item) {

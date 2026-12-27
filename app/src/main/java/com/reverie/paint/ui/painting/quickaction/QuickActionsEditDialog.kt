@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
+import com.reverie.paint.studio.PaintingAvailableActionChip
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.resolveCustomToolIconFile
 import com.reverie.paint.model.QuickAction
@@ -1301,43 +1302,13 @@ internal fun AvailableActionChip(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = RevoTheme.colors
     val haptic = LocalHapticFeedback.current
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
     val label = titleRes?.let { stringResource(it) }
         ?: QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId
     val iconRes = QuickActionCatalog.resolveDefaultIconRes(actionId) ?: R.drawable.ic_shortcut
-
-    Row(
-        modifier = modifier
-            .clip(PaintCornerShape(RevoTheme.corners.sm))
-            .background(colors.panelHi)
-            .glassBorder(PaintCornerShape(RevoTheme.corners.sm))
-            .revoHover()
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onAdd()
-            }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = colors.subText,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            color = colors.text,
-            fontSize = 11.sp,
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_plus),
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(12.dp),
-        )
+    PaintingAvailableActionChip(label, painterResource(iconRes), modifier) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        onAdd()
     }
 }

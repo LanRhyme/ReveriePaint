@@ -19,7 +19,8 @@ import com.reverie.paint.studio.PaintingTopBarContent
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.QuickAction
-import com.reverie.paint.model.workspace.StudioTopAction
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.model.workspace.topBarActions
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
@@ -97,11 +98,12 @@ fun TopBar(
         )
         .glassBorder(shape)
 
-    val actions = when {
-        embedded -> vm.floatingUiConfig.topBarActionIds.ifEmpty { studioActions }
-        isFloating -> vm.floatingUiConfig.topBarActionIds
-        else -> emptyList()
+    val mode = when {
+        embedded -> WorkspaceMode.STUDIO
+        isFloating -> WorkspaceMode.FLOATING
+        else -> WorkspaceMode.ATTACHED
     }
+    val actions = mode.topBarActions(vm.floatingUiConfig)
     PaintingTopBarContent(
         contentModifier, isVertical, embedded, actions,
         history = { HistoryButtons(vm, onUndo, onRedo) },
@@ -109,8 +111,6 @@ fun TopBar(
         panels = { PanelButtons(vm, onLayers, onSettings, onBack, compact = isVertical) },
     )
 }
-
-internal val studioActions = StudioTopAction.entries.map { it.id }
 
 @Composable
 private fun HistoryButtons(vm: PaintViewModel, onUndo: () -> Unit, onRedo: () -> Unit) {

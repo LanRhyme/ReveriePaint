@@ -250,7 +250,7 @@ class StudioState {
     fun resetLayout() {
         when (style.mode) {
             WorkspaceMode.STUDIO -> if (!workspace.locked) workspace = Workspace.default()
-            WorkspaceMode.FLOATING -> applyStyle(style.copy(floating = StudioLayoutStyle().floating))
+            WorkspaceMode.FLOATING -> applyStyle(style.resetFloating())
             WorkspaceMode.ATTACHED -> applyStyle(style.copy(leftHand = false))
         }
     }

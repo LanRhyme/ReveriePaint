@@ -26,13 +26,6 @@ internal object TopBarActions {
         if (id !in fixedIds && id !in draft && QuickActionCatalog.isSupportedActionId(id)) draft.add(id)
     }
 
-    fun move(draft: MutableList<String>, id: String, offset: Int) {
-        val from = draft.indexOf(id)
-        val to = from + offset
-        if (from !in draft.indices || to !in draft.indices || from == to) return
-        draft.add(to, draft.removeAt(from))
-    }
-
     /** Limit only the scrollable bar. A short bar keeps its original alignment and margin. */
     fun maxLengthDp(
         config: FloatingUiConfig,

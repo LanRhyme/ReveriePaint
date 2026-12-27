@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.StudioFloatingLayout
 import com.reverie.paint.studio.LoupeStyleSetting
 import com.reverie.paint.studio.LoupeOffsetSetting
 import com.reverie.paint.studio.paletteColor
@@ -243,7 +244,7 @@ private fun desktopSearchRows(
     add(LAYOUT, Res.string.settings_layer_row_height, section = workspace)
     add(LAYOUT, Res.string.theme_selection_mask_opacity_title, Res.string.theme_selection_mask_opacity_desc, workspace)
     if (state.style.mode == WorkspaceMode.FLOATING) {
-        add(LAYOUT, Res.string.panel_dock_dialog_title, Res.string.style_floating_hint, workspace)
+        add(LAYOUT, Res.string.panel_dock_dialog_title, Res.string.panel_dock_dialog_tip, workspace)
         add(LAYOUT, Res.string.panel_dock_scale_title, Res.string.panel_dock_scale_desc, workspace)
         add(LAYOUT, Res.string.panel_dock_reset, section = workspace)
     }
@@ -438,11 +439,18 @@ private fun LayoutPreferences(
         options.panels, { options.panels = it },
     )
     Spacer(Modifier.height(8.dp))
+    var editFloating by remember { mutableStateOf(false) }
+    if (editFloating) {
+        StudioFloatingLayout(
+            state.style.floating, { state.applyStyle(state.style.copy(floating = it)) }, { editFloating = false },
+            canvasBackground = options.canvasBackground ?: RevoTheme.colors.bg,
+        )
+    }
     WorkspacePreferences(
         mode = state.style.mode, scale = state.style.floating.scale,
         smallScreen = smallScreen,
-        onSelect = { state.applyStyle(state.style.copy(mode = it)) },
-        onConfigure = onLayouts, configureHint = stringResource(Res.string.style_floating_hint),
+        onSelect = { state.applyStyle(state.style.selectMode(it)) },
+        onConfigure = { editFloating = true },
         onScale = { state.applyStyle(state.style.copy(floating = state.style.floating.copy(scale = it))) },
         onReset = state::resetLayout,
     )

@@ -5,6 +5,7 @@
 package com.reverie.paint.model
 
 import com.reverie.paint.model.workspace.StudioTopAction
+import com.reverie.paint.model.workspace.moveTopBarAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,12 +90,12 @@ class TopBarActionsTest {
     @Test
     fun `reorder uses action identity after earlier moves or removal`() {
         val draft = mutableListOf("cut", "copy", "paste")
-        TopBarActions.move(draft, "copy", -1)
-        TopBarActions.move(draft, "copy", -1)
-        TopBarActions.move(draft, "cut", 1)
+        moveTopBarAction(draft, "copy", -1)
+        moveTopBarAction(draft, "copy", -1)
+        moveTopBarAction(draft, "cut", 1)
         draft.remove("cut")
-        TopBarActions.move(draft, "cut", 1)
-        TopBarActions.move(draft, "paste", 1)
+        moveTopBarAction(draft, "cut", 1)
+        moveTopBarAction(draft, "paste", 1)
         assertEquals(listOf("copy", "paste"), draft)
     }
 

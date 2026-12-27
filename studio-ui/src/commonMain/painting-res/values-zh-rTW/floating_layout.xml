@@ -1,0 +1,23 @@
+<resources>
+    <string name="panel_dock_topbar">頂部欄 (TopBar)</string>
+    <string name="panel_dock_toolrail">工具欄 (Tools)</string>
+    <string name="panel_dock_sliderrail">滑塊面板 (Sliders)</string>
+    <string name="panel_dock_margin_title">懸浮邊距</string>
+    <string name="panel_dock_margin_desc">調整所有懸浮膠囊距離螢幕邊緣的內邊距</string>
+    <string name="panel_dock_drag_tip">拖拽或點選槽位放置膠囊</string>
+    <string name="floating_tab_layout">佈局與尺寸</string>
+    <string name="floating_tab_shortcuts">頂部快捷欄</string>
+    <string name="floating_topbar_shortcuts_count">已新增 %1$d 項快捷動作</string>
+    <string name="floating_topbar_browse_actions">瀏覽全部操作</string>
+    <string name="floating_topbar_shortcuts_add_title">可新增的快捷動作</string>
+    <string name="floating_topbar_shortcuts_added_title">已新增的快捷動作（上下調整順序）</string>
+    <string name="floating_topbar_shortcuts_clear_all">清空全部</string>
+    <string name="floating_shared_slot_title">槽位共享與層級</string>
+    <string name="floating_shared_slot_desc">同位置面板將向畫布內側平行並列排布</string>
+    <string name="floating_shared_slot_outer">外側（貼邊）</string>
+    <string name="floating_shared_slot_inner">內側（並排）</string>
+    <string name="floating_shared_slot_swap">交換內外順序</string>
+    <string name="canvas_edit_move_up">上移%1$s</string>
+    <string name="canvas_edit_move_down">下移%1$s</string>
+    <string name="canvas_edit_remove">移除%1$s</string>
+</resources>

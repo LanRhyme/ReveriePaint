@@ -1,0 +1,23 @@
+<resources>
+    <string name="panel_dock_topbar">トップバー (TopBar)</string>
+    <string name="panel_dock_toolrail">ツールバー (Tools)</string>
+    <string name="panel_dock_sliderrail">スライダーパネル (Sliders)</string>
+    <string name="panel_dock_margin_title">フローティング余白</string>
+    <string name="panel_dock_margin_desc">フローティングバーと画面端との間のマージンを調整</string>
+    <string name="panel_dock_drag_tip">ドラッグまたはスロットをタップして配置</string>
+    <string name="floating_tab_layout">レイアウトとサイズ</string>
+    <string name="floating_tab_shortcuts">トップバーショートカット</string>
+    <string name="floating_topbar_shortcuts_count">%1$d 個のショートカットを追加済み</string>
+    <string name="floating_topbar_browse_actions">すべての操作を見る</string>
+    <string name="floating_topbar_shortcuts_add_title">追加可能なショートカット</string>
+    <string name="floating_topbar_shortcuts_added_title">追加済みのショートカット（上下にドラッグして並べ替え）</string>
+    <string name="floating_topbar_shortcuts_clear_all">すべてクリア</string>
+    <string name="floating_shared_slot_title">スロット共有と重なり</string>
+    <string name="floating_shared_slot_desc">同じ位置にあるパネルはキャンバス内側に向かって並列に配置されます</string>
+    <string name="floating_shared_slot_outer">外側（画面端）</string>
+    <string name="floating_shared_slot_inner">内側（並列）</string>
+    <string name="floating_shared_slot_swap">内外の順序を入れ替え</string>
+    <string name="canvas_edit_move_up">%1$sを上に移動</string>
+    <string name="canvas_edit_move_down">%1$sを下に移動</string>
+    <string name="canvas_edit_remove">%1$sを削除</string>
+</resources>

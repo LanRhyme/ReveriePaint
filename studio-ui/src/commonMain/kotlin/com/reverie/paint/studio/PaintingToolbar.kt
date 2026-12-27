@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.StudioTopAction
 import com.reverie.paint.model.workspace.StudioTopAction.*
+import com.reverie.paint.model.workspace.topBarActions
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -71,6 +72,34 @@ internal val studioButtons = buildMap {
     }
 }
 
+/** IDs match the Android quick-action catalog. Offer only actions with real desktop handlers. */
+internal val topBarButtons = buildMap {
+    put("cut", StudioButton(Command.Cut, Res.drawable.ic_cut))
+    put("copy", StudioButton(Command.Copy, Res.drawable.ic_copy))
+    put("paste", StudioButton(Command.Paste, Res.drawable.ic_paste))
+    putAll(studioButtons)
+    put("brush_size_inc", StudioButton(InkAction.Larger, Res.drawable.ic_plus))
+    put("brush_size_dec", StudioButton(InkAction.Smaller, Res.drawable.ic_minus))
+    put("duplicate_layer", StudioButton(Command.Duplicate, Res.drawable.ic_copy))
+    put("merge_down", StudioButton(Command.MergeDown, Res.drawable.ic_merge_down))
+    put("clear_layer", StudioButton(Command.Clear, Res.drawable.ic_clear_layer))
+    put("pan", StudioButton(StudioTool.Hand, Res.drawable.ic_hand))
+    put("select_all", StudioButton(Command.SelectAll, Res.drawable.ic_select))
+    put("deselect", StudioButton(Command.Deselect, Res.drawable.ic_deselect))
+    put("invert_selection", StudioButton(Command.InvertSelection, Res.drawable.ic_invert_selection))
+    put("save_document", StudioButton(Command.Save, Res.drawable.ic_save))
+    put("save_document_as", StudioButton(Command.SaveAs, Res.drawable.ic_save_as))
+    put("tool_transform", StudioButton(Command.Transform, Res.drawable.ic_tf_standard))
+    put("tool_brush", StudioButton(StudioTool.Brush, Res.drawable.ic_brush))
+    put("tool_eraser", StudioButton(StudioTool.Eraser, Res.drawable.ic_eraser))
+    put("tool_fill", StudioButton(StudioTool.Fill, Res.drawable.ic_fill))
+    put("tool_enclose_fill", StudioButton(StudioTool.EncloseFill, Res.drawable.ic_enclose_fill))
+}
+
+/** Ignore stale plugin IDs and never duplicate a key in the scrollable action list. */
+fun supportedTopBarActions(ids: List<String>): List<String> =
+    ids.map { it.trim() }.filter { it in topBarButtons }.distinct()
+
 @Composable
 internal fun PaintingToolbar(
     state: StudioState,
@@ -99,12 +128,12 @@ internal fun PaintingToolbar(
     }
     PaintingTopBarContent(
         Modifier.fillMaxSize().railBorder(state.studio), vertical, state.studio,
-        if (state.studio) studioButtons.keys.toList() else emptyList(),
+        state.style.mode.topBarActions(state.style.floating),
         history = {
             button(Command.Undo, Res.drawable.ic_undo)
             button(Command.Redo, Res.drawable.ic_redo)
         },
-        button = { id -> studioButtons.getValue(id).let { button(it.action, it.icon) } },
+        button = { id -> topBarButtons[id]?.let { button(it.action, it.icon) } },
         panels = {
             val layers = DockItem.LAYERS
             QuickEditor(

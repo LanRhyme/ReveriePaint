@@ -9,7 +9,7 @@ import com.reverie.paint.R
 import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.workspace.WorkspaceMode
-import com.reverie.paint.ui.painting.studioActions
+import com.reverie.paint.model.workspace.topBarActions
 import com.reverie.paint.ui.theme.Theme
 
 @Composable
@@ -19,11 +19,7 @@ internal fun WorkspaceStylePreview(
     leftHand: Boolean,
     modifier: Modifier,
 ) {
-    val actions = when (mode) {
-        WorkspaceMode.ATTACHED -> emptyList()
-        WorkspaceMode.FLOATING -> config.topBarActionIds
-        WorkspaceMode.STUDIO -> config.topBarActionIds.ifEmpty { studioActions }
-    }
+    val actions = mode.topBarActions(config)
     val top = buildList {
         add(R.drawable.ic_undo)
         add(R.drawable.ic_redo)
