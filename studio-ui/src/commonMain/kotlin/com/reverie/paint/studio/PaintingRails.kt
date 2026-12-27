@@ -2,6 +2,8 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,30 +71,58 @@ internal fun PaintingRails(
         }
         state.overlay?.let { panel ->
             key(panel) {
-                val wide = panel == DockItem.TIMELINE
-                val atLeft = if (floating) style.floating.toolRailPosition.edge == PanelEdge.RIGHT else style.leftHand
-                val anchor = when {
-                    wide -> Alignment.BottomCenter
-                    atLeft -> Alignment.CenterStart
-                    else -> Alignment.CenterEnd
+                val popup = when (panel) {
+                    DockItem.COLOR -> PaintingPopup.Color
+                    DockItem.LAYERS -> PaintingPopup.Layers
+                    DockItem.BRUSH -> PaintingPopup.Brush
+                    else -> null
                 }
-                val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
-                val size = if (wide) Modifier.fillMaxWidth().height(260.dp) else Modifier.width(324.dp).height(520.dp)
-                Column(
-                    Modifier.align(anchor).zIndex(2f).padding(56.dp).then(size)
-                        .shadow(8.dp, shape).clip(shape)
-                        .background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting(),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().background(colors.panelHi).padding(start = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(labels[panel].orEmpty(), Modifier.weight(1f), color = colors.text, fontSize = 13.sp)
-                        ActionIcon(Icons.Rounded.Close, stringResource(Res.string.layout_close)) {
-                            state.showPanel(panel, false)
-                        }
+                if (popup != null) {
+                    val (anchor, padding) = popup.placement(style.floating.takeIf { floating }, style.leftHand)
+                    val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
+                    val size = when (popup) {
+                        PaintingPopup.Brush -> Modifier.fillMaxHeight(.75f)
+                        PaintingPopup.Layers -> Modifier.heightIn(max = maxHeight * .75f)
+                        PaintingPopup.Color -> Modifier.heightIn(max = 480.dp)
                     }
-                    Box(Modifier.weight(1f)) { content(panel, RailFlow(vertical = false, lanes = 1)) }
+                    // Outside input dismisses the popup without leaving a stroke on the underlying canvas.
+                    Box(
+                        Modifier.fillMaxSize().zIndex(1f).clickable(
+                            interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        ) { state.showPanel(panel, false) },
+                    )
+                    Box(
+                        Modifier.align(anchor).zIndex(2f).then(padding).width(popup.width).then(size)
+                            .clip(shape).background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting(),
+                    ) {
+                        content(panel, RailFlow(vertical = false, lanes = 1))
+                    }
+                } else {
+                    val wide = panel == DockItem.TIMELINE
+                    val atLeft = if (floating) style.floating.toolRailPosition.edge == PanelEdge.RIGHT else style.leftHand
+                    val anchor = when {
+                        wide -> Alignment.BottomCenter
+                        atLeft -> Alignment.CenterStart
+                        else -> Alignment.CenterEnd
+                    }
+                    val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
+                    val size = if (wide) Modifier.fillMaxWidth().height(260.dp) else Modifier.width(324.dp).height(520.dp)
+                    Column(
+                        Modifier.align(anchor).zIndex(2f).padding(56.dp).then(size)
+                            .shadow(8.dp, shape).clip(shape)
+                            .background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting(),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().background(colors.panelHi).padding(start = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(labels[panel].orEmpty(), Modifier.weight(1f), color = colors.text, fontSize = 13.sp)
+                            ActionIcon(Icons.Rounded.Close, stringResource(Res.string.layout_close)) {
+                                state.showPanel(panel, false)
+                            }
+                        }
+                        Box(Modifier.weight(1f)) { content(panel, RailFlow(vertical = false, lanes = 1)) }
+                    }
                 }
             }
         }

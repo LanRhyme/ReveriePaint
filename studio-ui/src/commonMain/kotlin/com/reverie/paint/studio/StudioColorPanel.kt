@@ -42,7 +42,7 @@ internal val palette = listOf(
 ).map { Color(it or 0xFF000000.toInt()) }
 
 @Composable
-fun StudioColorPanel(state: StudioState) {
+fun StudioColorPanel(state: StudioState, popup: Boolean = false) {
     var hsv by remember(state.colorModel) { mutableStateOf(Hsv.from(state.color, 0f, state.colorModel)) }
     LaunchedEffect(state.color) {
         if (state.color.toArgb() != hsv.color.toArgb()) hsv = Hsv.from(state.color, hsv.hue, state.colorModel)
@@ -61,10 +61,27 @@ fun StudioColorPanel(state: StudioState) {
         }
     }
     val start = { state.previousColor = state.color }
+    // In the rail popup the wheel and square use the same intrinsic height as on Android.
+    // A short viewport still needs a weighted, scrollable picker so the bottom tabs remain reachable.
+    if (popup) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
+            val field = state.colorTab == StudioColorTab.Wheel || state.colorTab == StudioColorTab.Square
+            ColorPanelContent(state, hsv, ::select, start, hex, { edit = true }, !field || maxHeight < 420.dp)
+        }
+    } else {
+        ColorPanelContent(state, hsv, ::select, start, hex, { edit = true }, embedded = true)
+    }
+}
+
+@Composable
+private fun ColorPanelContent(
+    state: StudioState, hsv: Hsv, select: (Hsv) -> Unit, start: () -> Unit,
+    hex: String, editHex: () -> Unit, embedded: Boolean,
+) {
     val tabs = StudioColorTab.entries
     PaintingColorPanel(
         modifier = Modifier,
-        embedded = true,
+        embedded = embedded,
         selectedTab = state.colorTab.ordinal,
         header = {
             val swap = stringResource(Res.string.palette_swap)
@@ -79,13 +96,13 @@ fun StudioColorPanel(state: StudioState) {
     ) { index ->
         val tab = tabs[index]
         if (tab == StudioColorTab.Wheel || tab == StudioColorTab.Square) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.tool.gradient) GradientMode(state)
                 val square = tab == StudioColorTab.Square
                 val onHue = { hue: Float -> select(hsv.copy(hue = hue)) }
                 val onSatVal = { s: Float, v: Float -> select(hsv.copy(saturation = s, value = v)) }
                 PaintingColorFieldPage(
-                    true, square, hsv.hue, hsv.saturation, hsv.value, state.colorModel,
+                    embedded, square, hsv.hue, hsv.saturation, hsv.value, state.colorModel,
                     onHue, { select(hsv.copy(saturation = it)) }, { select(hsv.copy(value = it)) }, start, {},
                     numberInput = { label, value, max, suffix, commit, dismiss ->
                         ChannelInput(state, label, value, max, suffix, commit, dismiss)
@@ -168,7 +185,7 @@ fun StudioColorPanel(state: StudioState) {
                                 ChannelInput(state, name, value, max, suffix, change, dismiss)
                             },
                         ) {
-                            RevoTextButton({ edit = true }, Modifier.height(30.dp)) { Text(hex) }
+                            RevoTextButton(editHex, Modifier.height(30.dp)) { Text(hex) }
                         }
                     }
                 }

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import com.reverie.paint.studio.PaintingPopup
 import com.reverie.paint.studio.reorderDragGesture
 import com.reverie.paint.studio.PaintingBrushViewMenu
 import com.reverie.paint.studio.PaintingBrushHeaderAction
@@ -581,7 +582,7 @@ fun BrushPanel(
             Column(
                 modifier = if (embedded) Modifier.fillMaxSize() else Modifier
                     .systemHoverIcon(context)
-                    .width(320.dp)
+                    .width(PaintingPopup.Brush.width)
                     .fillMaxHeight(0.75f)
                     .clip(panelShape)
                     .evadablePanelSurface(
@@ -1462,43 +1463,9 @@ fun BrushPanel(
             onApplyOffset = { vm.setBrushPanelOffsetResolved(it) },
         )
 
-        val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
-            val hostPos = vm.floatingUiConfig.toolRailPosition
-            val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
-            when (hostPos.edge) {
-                com.reverie.paint.model.PanelEdge.LEFT -> {
-                    when (hostPos.alignment) {
-                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = mDp, top = 16.dp)
-                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterStart to Modifier.padding(start = mDp)
-                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomStart to Modifier.padding(start = mDp, bottom = 16.dp)
-                    }
-                }
-                com.reverie.paint.model.PanelEdge.RIGHT -> {
-                    when (hostPos.alignment) {
-                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopEnd to Modifier.padding(end = mDp, top = 16.dp)
-                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterEnd to Modifier.padding(end = mDp)
-                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = mDp, bottom = 16.dp)
-                    }
-                }
-                com.reverie.paint.model.PanelEdge.TOP -> {
-                    when (hostPos.alignment) {
-                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = 16.dp, top = mDp)
-                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.TopCenter to Modifier.padding(top = mDp)
-                        com.reverie.paint.model.PanelAlignment.END -> Alignment.TopEnd to Modifier.padding(end = 16.dp, top = mDp)
-                    }
-                }
-                com.reverie.paint.model.PanelEdge.BOTTOM -> {
-                    when (hostPos.alignment) {
-                        com.reverie.paint.model.PanelAlignment.START -> Alignment.BottomStart to Modifier.padding(start = 16.dp, bottom = mDp)
-                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.BottomCenter to Modifier.padding(bottom = mDp)
-                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = 16.dp, bottom = mDp)
-                    }
-                }
-            }
-        } else {
-            (if (vm.leftHandMode) Alignment.CenterEnd else Alignment.CenterStart) to
-                (if (vm.leftHandMode) Modifier.padding(end = 48.dp) else Modifier.padding(start = 48.dp))
-        }
+        val (baseAlign, basePaddingModifier) = PaintingPopup.Brush.placement(
+            vm.floatingUiConfig.takeIf { it.enabled }, vm.leftHandMode,
+        )
 
         Box(
             modifier = modifier.fillMaxSize(),

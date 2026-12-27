@@ -53,7 +53,7 @@ fun StudioWorkspace(
             DockItem.TOP -> PaintingToolbar(state, flow.vertical, title, logo, onCommand, onLayerEdit)
             DockItem.TOOLS -> StudioTools(state, flow)
             DockItem.SLIDERS -> StudioSliders(state, flow, includeColor = true)
-            DockItem.COLOR -> StudioColorPanel(state)
+            DockItem.COLOR -> StudioColorPanel(state, popup = !state.studio)
             DockItem.BRUSH -> StudioBrushPanel(state)
             DockItem.REFERENCE -> StudioOverview(state, tiles) { onCommand(Command.Reference) }
             DockItem.LAYERS -> StudioLayers(state, onCommand, onLayerEdit)

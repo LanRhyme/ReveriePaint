@@ -43,7 +43,7 @@ fun StudioBrushPanel(state: StudioState) {
     val launch = LocalBrushWorkbench.current
     var editing by remember(hasLibrary) { mutableStateOf(false) }
     val preset = state.activePreset
-    var details by remember(preset?.filename) { mutableStateOf(false) }
+    val details = state.presets.detailPreset == preset?.filename
     val openStudio = launch ?: { editing = true }
     when {
         !hasLibrary -> Column(Modifier.fillMaxSize()) {
@@ -55,8 +55,8 @@ fun StudioBrushPanel(state: StudioState) {
             StudioBrushEditor(state)
         }
         editing -> StudioBrushWorkbench(state, onBack = { editing = false })
-        details && preset != null -> StudioBrushProperties(state, preset, { details = false }, openStudio)
-        else -> StudioPresetBrowser(state, openStudio) { details = true }
+        details && preset != null -> StudioBrushProperties(state, preset, { state.presets.detailPreset = null }, openStudio)
+        else -> StudioPresetBrowser(state, openStudio) { state.presets.detailPreset = preset?.filename }
     }
 }
 

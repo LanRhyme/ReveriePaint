@@ -46,6 +46,7 @@ data class StudioPreset(
 /** The host owns the KPP engine. Only present a new selection after it has loaded successfully. */
 class StudioPresets {
     internal val positions = StudioBrushPositions()
+    internal var detailPreset by mutableStateOf<String?>(null)
     var catalog by mutableStateOf(BrushCatalog())
     var importBrushes: ((String, (BrushTransfer) -> Boolean) -> Unit)? = null
     var exportBrushes: ((String, BrushBundleDetails, BrushTransfer) -> Unit)? = null

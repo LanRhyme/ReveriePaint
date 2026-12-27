@@ -28,6 +28,7 @@ import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.DefaultLayerName
 import com.reverie.paint.document.layerSelectionAfterSwipe
 import com.reverie.paint.document.nextLayerNumber
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -145,7 +146,9 @@ internal fun StudioLayerPanel(
                 if (canInsert) {
                     val action = if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment
                     val preset = desktopFilters.getValue(id)
-                    filter(LayerEdit.Node(active, action, preset.encode(), prefix + name, LayerMapping.defaultFor(preset)))
+                    filter(
+                        LayerEdit.Node(active, action, preset.encode(), prefix + name, LayerMapping.defaultFor(preset)),
+                    )
                 }
             },
             inputGuard = {
@@ -171,7 +174,8 @@ internal fun StudioLayerPanel(
         collapsed = expanded
         if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
     }
-    Column(Modifier.fillMaxSize()) {
+    val popup = !state.studio && state.overlay == DockItem.LAYERS
+    Column(if (popup) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
         PaintingLayerToolbar(
             addEnabled = canInsert,
             groupEnabled = !state.busy && doc.canGroup(active, batch, above),
@@ -214,10 +218,10 @@ internal fun StudioLayerPanel(
         )
         Spacer(Modifier.height(4.dp))
         StudioLayerList(
-            doc, rows, !state.busy, list, onEdit, Modifier.weight(1f), batch,
+            doc, rows, !state.busy, list, onEdit, Modifier.weight(1f, fill = !popup), batch,
             toggle = { batch = layerSelectionAfterSwipe(batch, active, it, doc.unlocked(active)) },
         ) { drag, swipe ->
-            LazyColumn(Modifier.fillMaxSize(), state = list) {
+            LazyColumn(Modifier.fillMaxWidth(), state = list) {
                 items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
                     val row = rows[reverse]
                     val index = row.index
