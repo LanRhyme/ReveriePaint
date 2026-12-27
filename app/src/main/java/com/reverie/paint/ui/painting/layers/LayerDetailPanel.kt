@@ -6,6 +6,8 @@ package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.studio.PaintingBlendModes
 import com.reverie.paint.studio.PaintingLayerOperations
+import com.reverie.paint.studio.PaintingLayerHierarchy
+import com.reverie.paint.studio.PaintingMoveToGroupDialog
 import com.reverie.paint.studio.PaintingLayerHeading
 import com.reverie.paint.studio.PaintingLayerBlendRow
 import com.reverie.paint.studio.PaintingLayerOpacity
@@ -1074,8 +1076,8 @@ internal fun LayerDetailPage(
         }
 
         if (showGroupPicker) {
-            MoveToGroupDialog(
-                availableGroups = availableGroups,
+            PaintingMoveToGroupDialog(
+                availableGroups = availableGroups, index = { it.index }, name = { layerDisplayName(it.name) },
                 onSelectGroup = { grpIdx ->
                     vm.moveLayerToGroup(index, grpIdx)
                     showGroupPicker = false
@@ -1329,14 +1331,10 @@ internal fun LayerDetailPage(
                     showPixelActions = !isTextLayer,
                     showAlpha = !isTextLayer && !isVector,
                     hierarchy = {
-                        if ((layer?.depth ?: 0) > 0) {
-                            OpItem(R.drawable.ic_folder_out, stringResource(R.string.layer_op_move_out_group),
-                                enabled = canModifyProps) { vm.moveLayerOut(index) }
-                        }
-                        if (availableGroups.isNotEmpty()) {
-                            OpItem(R.drawable.ic_folder_in, stringResource(R.string.layer_op_move_into_group),
-                                enabled = canModifyProps) { showGroupPicker = true }
-                        }
+                        PaintingLayerHierarchy(
+                            (layer?.depth ?: 0) > 0, availableGroups.isNotEmpty(), canModifyProps,
+                            moveOut = { vm.moveLayerOut(index) }, moveIn = { showGroupPicker = true },
+                        )
                     },
                     selection = {
                         OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_layer),
@@ -1693,16 +1691,10 @@ private fun Layer3DDetailPage(
             OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename)) {
                 onRename(layer.name)
             }
-            if (layer.depth > 0) {
-                OpItem(R.drawable.ic_folder_out, stringResource(R.string.layer_op_move_out_group)) {
-                    vm.moveLayerOut(index)
-                }
-            }
-            if (availableGroups.isNotEmpty()) {
-                OpItem(R.drawable.ic_folder_in, stringResource(R.string.layer_op_move_into_group)) {
-                    showGroupPicker = true
-                }
-            }
+            PaintingLayerHierarchy(
+                layer.depth > 0, availableGroups.isNotEmpty(), true,
+                moveOut = { vm.moveLayerOut(index) }, moveIn = { showGroupPicker = true },
+            )
             OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer.locked) {
                 vm.setLayerLocked(index, !layer.locked)
             }
@@ -1731,8 +1723,8 @@ private fun Layer3DDetailPage(
         }
 
         if (showGroupPicker) {
-            MoveToGroupDialog(
-                availableGroups = availableGroups,
+            PaintingMoveToGroupDialog(
+                availableGroups = availableGroups, index = { it.index }, name = { layerDisplayName(it.name) },
                 onSelectGroup = { grpIdx ->
                     vm.moveLayerToGroup(index, grpIdx)
                     showGroupPicker = false
@@ -1742,64 +1734,3 @@ private fun Layer3DDetailPage(
         }
     }
 }
-
-@Composable
-private fun MoveToGroupDialog(
-    availableGroups: List<PaintViewModel.LayerUiState>,
-    onSelectGroup: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    RevoDialogSurface(
-        onDismissRequest = onDismiss,
-        maxWidth = 360.dp,
-    ) {
-        Text(
-            stringResource(R.string.layer_move_into_group_title),
-            color = Morandi.text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(12.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 280.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            if (availableGroups.isEmpty()) {
-                Text(
-                    stringResource(R.string.layer_no_other_groups),
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                )
-            } else {
-                availableGroups.forEach { grp ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(Theme.cornerShape(10.dp))
-                            .clickable { onSelectGroup(grp.index) }
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_folder),
-                            contentDescription = null,
-                            tint = Morandi.icon,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(layerDisplayName(grp.name), color = Morandi.text, fontSize = 14.sp)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            RevoTextButton(onClick = onDismiss, contentColor = RevoTheme.colors.subText) {
-                Text(stringResource(R.string.common_cancel))
-            }
-        }
-    }
-}
-

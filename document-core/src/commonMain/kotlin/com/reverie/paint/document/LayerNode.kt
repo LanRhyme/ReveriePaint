@@ -19,4 +19,7 @@ data class LayerNode(
 
 enum class NodeAction(val code: Int) {
     Group(0), Ungroup(1), MoveInto(2), MoveOut(3), AddFill(4), SetFill(5), Clone(6), Rasterize(7),
+    MoveAbove(8), MoveBelow(9);
+
+    val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }

@@ -1,0 +1,6 @@
+<resources>
+    <string name="layer_visibility">表示/非表示</string>
+    <string name="layer_hidden_by_group">所属グループが非表示になっています</string>
+    <string name="layer_move_into_group_title">グループへ移動</string>
+    <string name="layer_no_other_groups">現在のキャンバスに他のレイヤーグループがありません</string>
+</resources>

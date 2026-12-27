@@ -2,6 +2,8 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.document.LayerDragTarget
+import com.reverie.paint.document.LayerDropPlacement
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.resources.*
@@ -40,14 +44,18 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     val groupName = stringResource(Res.string.layer_default_group)
     var page by remember(current.id) { mutableStateOf(LayerPage.List) }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
-    var rename by remember(current.id) { mutableStateOf(false) }
+    var renameId by remember { mutableStateOf<Long?>(null) }
     var remove by remember(current.id) { mutableStateOf(false) }
     val deleteTitle = stringResource(Res.string.delete_layer)
     val renameTitle = stringResource(Res.string.rename_layer)
-    if (rename) {
-        NameDialog(state, renameTitle, current.name, { rename = false }, { it.isNotBlank() && it.length <= 1024 }) {
-            onEdit(LayerEdit.Rename(active, it))
-            rename = false
+    val renameIndex = renameId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: -1
+    if (renameIndex in doc.layers.indices) {
+        NameDialog(
+            state, renameTitle, doc.layers[renameIndex].name, { renameId = null },
+            { it.isNotBlank() && it.length <= 1024 },
+        ) {
+            onEdit(LayerEdit.Rename(renameIndex, it))
+            renameId = null
         }
     }
     if (remove) {
@@ -79,7 +87,7 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     if (page == LayerPage.Details) {
         StudioLayerDetails(
             state, current, active, onEdit, execute, { page = LayerPage.List },
-            { blendLayerId = null; page = LayerPage.Blend }, { rename = true }, { remove = true },
+            { blendLayerId = null; page = LayerPage.Blend }, { renameId = current.id }, { remove = true },
         )
         return
     }
@@ -96,7 +104,7 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             groupEnabled = !state.busy && doc.canGroup(active),
             onAdd = { execute(Command.AddLayer) },
             onGroup = { onEdit(LayerEdit.Node(active, NodeAction.Group, name = groupName)) },
-            more = { LayerOptions(state, active, { rename = true }, onEdit, execute) },
+            more = { LayerOptions(state, active, { renameId = current.id }, onEdit, execute) },
             properties = {
                 PaintingLayerButton(
                     painterResource(Res.drawable.ic_merge_down), stringResource(Command.MergeDown.title),
@@ -118,22 +126,28 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             },
         )
         Spacer(Modifier.height(4.dp))
-        LazyColumn(Modifier.weight(1f), state = list) {
-            items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
-                val row = rows[reverse]
-                val index = row.index
-                val id = doc.layers[index].id
-                StudioLayerRow(
-                    doc.layers[index], index, index == active, !state.busy, onEdit,
-                    row, id in collapsed, onCollapse = {
-                        collapsed = if (id in collapsed) collapsed - id else collapsed + id
-                    },
-                    onDetails = { page = LayerPage.Details },
-                    onBlend = {
-                        blendLayerId = doc.layers[index].id
-                        page = LayerPage.Blend
-                    },
-                )
+        StudioLayerList(doc, rows, !state.busy, list, onEdit, Modifier.weight(1f)) { drag ->
+            LazyColumn(Modifier.fillMaxSize(), state = list) {
+                items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
+                    val row = rows[reverse]
+                    val index = row.index
+                    val id = doc.layers[index].id
+                    StudioLayerRow(
+                        doc.layers[index], index, index == active, !state.busy, onEdit,
+                        row, id in collapsed, onCollapse = {
+                            collapsed = if (id in collapsed) collapsed - id else collapsed + id
+                        },
+                        visible = doc.ancestors(index).all { doc.layers[it].visible },
+                        dragging = drag?.source == index,
+                        target = drag?.target,
+                        onRename = { renameId = id },
+                        onDetails = { page = LayerPage.Details },
+                        onBlend = {
+                            blendLayerId = doc.layers[index].id
+                            page = LayerPage.Blend
+                        },
+                    )
+                }
             }
         }
     }
@@ -229,34 +243,46 @@ private fun LayerOptions(
 private fun StudioLayerRow(
     layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
     row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
+    visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit,
     onDetails: () -> Unit, onBlend: () -> Unit,
 ) {
     val colors = RevoTheme.colors
-    Box(Modifier.fillMaxWidth().height(52.dp).clickable(enabled = enabled) {
-        if (selected) onDetails() else edit(LayerEdit.Select(index))
-    }) {
-        LayerSelection(if (selected) colors.accent.copy(.16f) else Color.Transparent, colors.accent, selected)
+    val inside = target?.placement == LayerDropPlacement.INSIDE && target.anchorIndex == index
+    val parent = target?.parentGroupIndex == index && !inside
+    val background = when {
+        dragging -> Color.Transparent
+        parent -> colors.accent.copy(.16f)
+        inside || selected -> colors.accent.copy(.22f)
+        else -> Color.Transparent
+    }
+    val click = { if (selected) onDetails() else edit(LayerEdit.Select(index)) }
+    Box(
+        Modifier.fillMaxWidth().height(52.dp).alpha(if (dragging) .35f else 1f)
+            .then(if (inside) Modifier.border(2.dp, colors.accent) else Modifier)
+            .clickable(enabled = enabled, onClick = click),
+    ) {
+        LayerSelection(background, colors.accent, selected && !dragging)
         PaintingLayerRow(Modifier.fillMaxSize().padding(end = 6.dp)) {
-            ActionIcon(
-                vectorResource(if (layer.visible) Res.drawable.ic_eye else Res.drawable.ic_eye_off),
-                stringResource(if (layer.visible) Res.string.layer_hidden else Res.string.layer_visible), enabled,
-            ) { edit(LayerEdit.Show(index, !layer.visible)) }
-            PaintingLayerGuides(layer.node.depth, row.hasNextSibling, row.openDepths)
+            PaintingLayerVisibility(layer.visible, visible, enabled) { edit(LayerEdit.Show(index, !layer.visible)) }
+            PaintingLayerGuides(layer.node.depth, row.hasNextSibling, row.openDepths, parent)
             PaintingLayerThumbnail(colors.hairline) {
                 if (layer.node.group) PaintingGroupThumbnail()
                 else layer.preview?.let { Image(it, null, Modifier.fillMaxSize()) }
             }
-            if (layer.node.group) PaintingGroupChevron(collapsed, onCollapse)
+            if (layer.node.group) {
+                PaintingGroupChevron(collapsed, onCollapse, if (parent) colors.accent else colors.subText)
+            }
             PaintingLayerCaption(
                 layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
                 selected, Modifier.weight(1f),
+                nameModifier = if (enabled) Modifier.layerNameGesture(layer.id, selected, click, onRename) else Modifier,
             ) {
-                LayerOpacity(layer, index, edit)
                 if (!layer.node.paint && !layer.node.group) {
                     val label = if (layer.node.kind == LayerKind.Fill) Res.string.layer_type_fill
                     else Res.string.layer_clone
                     Text(stringResource(label), fontSize = 10.sp, color = colors.subText, maxLines = 1)
                 }
+                LayerOpacity(layer, index, edit)
                 if (layer.blend != LayerMode.Normal) {
                     LayerAttributeChip(
                         stringResource(layer.blend.title), stringResource(Res.string.style_blend),
@@ -315,6 +341,20 @@ private fun StudioLayerDetails(
     execute: (Command) -> Unit, back: () -> Unit, blend: () -> Unit, rename: () -> Unit, remove: () -> Unit,
 ) {
     val enabled = !state.busy
+    val doc = state.document
+    val unlocked = enabled && doc.unlocked(index)
+    val targets = remember(doc.layers, index) { doc.groupTargets(index) }
+    var groupPicker by remember(layer.id) { mutableStateOf(false) }
+    if (groupPicker) {
+        PaintingMoveToGroupDialog(
+            targets, index = { it }, name = { doc.layers[it].name },
+            onSelectGroup = { target ->
+                groupPicker = false
+                if (unlocked) edit(LayerEdit.Node(index, NodeAction.MoveInto, target))
+            },
+            onDismiss = { groupPicker = false },
+        )
+    }
     var opacity by remember(layer.id, layer.opacity) { mutableIntStateOf(layer.opacity) }
     var input by remember { mutableStateOf(false) }
     val title = stringResource(Res.string.style_layer_opacity)
@@ -359,7 +399,7 @@ private fun StudioLayerDetails(
             canFlip = state.available(Command.FlipLayerH),
             canMerge = state.available(Command.MergeDown),
             canLock = enabled,
-            canLockAlpha = enabled && layer.node.paint,
+            canLockAlpha = unlocked && layer.node.paint,
             clear = { execute(Command.Clear) },
             delete = remove,
             flipHorizontal = { execute(Command.FlipLayerH) },
@@ -367,6 +407,20 @@ private fun StudioLayerDetails(
             merge = { execute(Command.MergeDown) },
             toggleLock = { edit(LayerEdit.Lock(index, !layer.locked)) },
             toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
+            showAlpha = layer.node.paint,
+            showPixelActions = layer.node.paint,
+            hierarchy = {
+                PaintingLayerHierarchy(
+                    layer.node.depth > 0, targets.isNotEmpty(), unlocked,
+                    moveOut = { edit(LayerEdit.Node(index, NodeAction.MoveOut)) },
+                    moveIn = { groupPicker = true },
+                )
+            },
         )
+        if (!layer.node.paint && !layer.node.group) {
+            PaintingLayerAction(
+                painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize), unlocked,
+            ) { edit(LayerEdit.Node(index, NodeAction.Rasterize)) }
+        }
     }
 }

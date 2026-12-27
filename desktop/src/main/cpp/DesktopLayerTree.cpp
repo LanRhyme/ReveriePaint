@@ -200,10 +200,23 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         layers.erase(layers.begin() + index);
         next.active = std::max(0, index - 1);
         break;
+    case NodeAction::MoveAbove:
+    case NodeAction::MoveBelow: {
+        if (!hasLayer(value) || (value >= first && value <= index) ||
+            !m_current.unlocked(m_current.parentOf(value))) return false;
+        // Resolve against the original tree. The anchor may itself contain the dragged branch.
+        const int before = action == NodeAction::MoveAbove ? value + 1 : m_current.firstInBranch(value);
+        const int delta = layers[value].depth - selected.depth;
+        if (!delta && (before == first || before == index + 1)) return true;
+        if (!shiftDepth(next, first, index, delta)) return false;
+        moveBranch(next, first, index, before);
+        break;
+    }
     case NodeAction::MoveInto:
         if (!hasLayer(value) || layers[value].kind != LayerKind::Group ||
-            (value >= first && value <= index) || !m_current.unlocked(value) ||
-            !shiftDepth(next, first, index, layers[value].depth + 1 - selected.depth)) return false;
+            (value >= first && value <= index) || !m_current.unlocked(value)) return false;
+        if (value == index + 1 && parent == value) return true;
+        if (!shiftDepth(next, first, index, layers[value].depth + 1 - selected.depth)) return false;
         moveBranch(next, first, index, value);
         break;
     case NodeAction::MoveOut:

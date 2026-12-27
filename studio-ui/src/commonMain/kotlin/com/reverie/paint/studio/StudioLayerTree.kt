@@ -49,7 +49,7 @@ internal fun StudioDocument.ancestors(index: Int): Sequence<Int> =
 internal fun StudioDocument.unlocked(index: Int): Boolean =
     index == -1 || (index in layers.indices && !layers[index].locked && ancestors(index).none { layers[it].locked })
 
-private fun StudioDocument.branchHeight(index: Int): Int =
+internal fun StudioDocument.branchHeight(index: Int): Int =
     (firstChildOrSelf(index)..index).maxOf { layers[it].node.depth } - layers[index].node.depth
 
 internal fun StudioDocument.canGroup(index: Int): Boolean =

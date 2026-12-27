@@ -11,7 +11,6 @@ import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
-import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AssistedDrawingGeometry
@@ -433,7 +432,7 @@ internal class DesktopSession(
         val id = snapshot.getOrNull(change.index)?.id ?: return
         val targetIndex = when (change) {
             is LayerEdit.Move -> change.to
-            is LayerEdit.Node -> change.value.takeIf { change.action == NodeAction.MoveInto }
+            is LayerEdit.Node -> change.value.takeIf { change.action.targetsLayer }
             else -> null
         }
         val targetId = targetIndex?.let { snapshot.getOrNull(it)?.id ?: return }

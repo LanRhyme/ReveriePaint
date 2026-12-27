@@ -4,17 +4,19 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.document.LayerDragTarget
+import com.reverie.paint.document.LayerDropPlacement
+import com.reverie.paint.document.resolveLayerDropTarget
+import com.reverie.paint.document.resolveDisplayDropSlot
+import com.reverie.paint.studio.PaintingLayerInsertion
 import com.reverie.paint.studio.PaintingLayerToolbar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,7 +25,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import com.reverie.paint.ui.painting.PaintingMenuIcon
@@ -79,11 +80,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -104,7 +103,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.layersHiddenByHiddenGroup
@@ -1207,62 +1205,12 @@ internal fun LayerListView(
                 }
             }
 
-            // Insertion indicator line with start dot and hierarchy indentation
-            val showIndicator = draggingFrom >= 0 && dragOver == null && dragTargetIdx >= 0
-            val targetInfo = if (showIndicator) listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == dragTargetIdx } else null
-            val rawLineY = when {
-                targetInfo != null -> targetInfo.offset.toFloat()
-                showIndicator -> {
-                    val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-                    when {
-                        firstVisible != null && dragTargetIdx <= firstVisible.index -> 0f
-                        lastVisible != null && dragTargetIdx > lastVisible.index -> (lastVisible.offset + lastVisible.size).toFloat()
-                        else -> {
-                            val lastInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == dragTargetIdx - 1 }
-                            lastInfo?.let { (it.offset + it.size).toFloat() }
-                        }
-                    }
-                }
-                else -> null
-            }
-
-            val targetDepth = currentDropTarget?.visualDepth ?: 0
-
-            val animatedLineY = remember { Animatable(0f) }
-            val animatedDepth = remember { Animatable(0f) }
-            var indicatorWasActive by remember { mutableStateOf(false) }
-
-            LaunchedEffect(showIndicator, rawLineY, targetDepth) {
-                if (showIndicator && rawLineY != null) {
-                    if (!indicatorWasActive) {
-                        indicatorWasActive = true
-                        animatedLineY.snapTo(rawLineY)
-                        animatedDepth.snapTo(targetDepth.toFloat())
-                    } else {
-                        launch {
-                            animatedLineY.animateTo(
-                                rawLineY,
-                                animationSpec = spring(
-                                    dampingRatio = 0.85f,
-                                    stiffness = 650f,
-                                ),
-                            )
-                        }
-                        launch {
-                            animatedDepth.animateTo(
-                                targetDepth.toFloat(),
-                                animationSpec = spring(
-                                    dampingRatio = 0.85f,
-                                    stiffness = 550f,
-                                ),
-                            )
-                        }
-                    }
-                } else {
-                    indicatorWasActive = false
-                }
-            }
+            PaintingLayerInsertion(
+                listState,
+                if (draggingFrom >= 0 && dragOver == null) dragTargetIdx else -1,
+                currentDropTarget?.visualDepth ?: 0,
+                Morandi.accent,
+            )
 
             var lastHapticKey by remember { mutableIntStateOf(-1) }
             LaunchedEffect(dragTargetIdx, currentDropTarget?.visualDepth, dragOver) {
@@ -1275,63 +1223,6 @@ internal fun LayerListView(
                 } else if (dragOver != null && lastHapticKey != -999) {
                     lastHapticKey = -999
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-            }
-
-            val lineAlpha by animateFloatAsState(
-                targetValue = if (showIndicator && rawLineY != null) 1f else 0f,
-                animationSpec = tween(120),
-                label = "lineAlpha",
-            )
-
-            if (lineAlpha > 0.01f) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(5f)
-                ) {
-                    val y = animatedLineY.value.coerceIn(0f, size.height)
-                    val dotRadius = 4.5.dp.toPx()
-                    val haloRadius = 7.5.dp.toPx()
-                    val lineStroke = 2.dp.toPx()
-                    val startX = (32 + animatedDepth.value * LAYER_INDENT_STEP_DP).dp.toPx()
-                    val endX = size.width - 10.dp.toPx()
-
-                    // 1. Soft glowing outer beam
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Morandi.accent.copy(alpha = lineAlpha * 0.18f),
-                                Morandi.accent.copy(alpha = lineAlpha * 0.28f),
-                                Morandi.accent.copy(alpha = lineAlpha * 0.18f),
-                                Color.Transparent,
-                            ),
-                            startX = startX,
-                            endX = endX,
-                        ),
-                        start = Offset(startX, y),
-                        end = Offset(endX, y),
-                        strokeWidth = lineStroke * 2.5f,
-                        cap = StrokeCap.Round,
-                    )
-
-                    // 2. Crisp foreground beam (no left dot)
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Morandi.accent.copy(alpha = lineAlpha * 0.95f),
-                                Morandi.accent.copy(alpha = lineAlpha),
-                                Morandi.accent.copy(alpha = lineAlpha * 0.75f),
-                                Morandi.accent.copy(alpha = lineAlpha * 0.20f),
-                            ),
-                            startX = startX,
-                            endX = endX,
-                        ),
-                        start = Offset(startX, y),
-                        end = Offset(endX, y),
-                        strokeWidth = lineStroke,
-                        cap = StrokeCap.Round,
-                    )
                 }
             }
 

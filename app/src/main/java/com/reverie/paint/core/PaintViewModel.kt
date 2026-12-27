@@ -1485,19 +1485,19 @@ class PaintViewModel : ViewModel() {
      * structure change. The UI reads this Compose state instead of calling
      * JNI getters during composition, so updates are always visible. */
     data class LayerUiState(
-        val index: Int,
+        override val index: Int,
         val id: Long = 0L,
         val name: String,
         val visible: Boolean,
-        val locked: Boolean,
+        override val locked: Boolean,
         val alphaLocked: Boolean,
-        val isGroup: Boolean,
+        override val isGroup: Boolean,
         val nodeType: Int = 0, // 0paint/1group/2fill/3adjust/4vector/5clone/10-13四mask
-        val depth: Int,
+        override val depth: Int,
         val colorLabel: Int,
         val clipped: Boolean,
         val alphaInherited: Boolean = false,
-        val isBackground: Boolean,
+        override val isBackground: Boolean,
         val soloed: Boolean,
         val opacity: Double,
         val blendMode: String,
@@ -1515,7 +1515,9 @@ class PaintViewModel : ViewModel() {
         val ownerPeerId: String = "",
         val collabPermission: Int = 0,
         val isReference: Boolean = false,
-    )
+    ) : com.reverie.paint.document.LayerDropRow {
+        override val isMask: Boolean get() = com.reverie.paint.model.LayerNodeType.isMask(nodeType)
+    }
 
     // ---- async render plumbing ----
     // Document size as known by the C++ core (written on the render thread,

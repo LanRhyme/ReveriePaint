@@ -106,4 +106,41 @@ class DesktopLayerTreeTest {
         assertEquals(before, Core.info())
         assertEquals(red, Core.pick(7, 6))
     }
+
+    @Test
+    fun `relative drops move whole branches across parents in a single undo step`() {
+        assertTrue(Core.newDocument(16, 12, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "A"))
+        assertTrue(Core.duplicateLayer(1, "B"))
+        assertFalse(Core.fill(0, 0, blue)) // group is selected
+        assertTrue(Core.selectLayer(2))
+        assertTrue(Core.fill(0, 0, blue))
+        val start = Core.info()
+        val ids = start.layers.map { it.id }
+        assertEquals(blue, Core.pick(1, 1))
+        assertTrue(Core.editNode(1, NodeAction.MoveAbove, 2))
+        val nested = Core.info()
+        assertEquals(listOf(ids[2], ids[0], ids[1], ids[3]), nested.layers.map { it.id })
+        assertEquals(listOf(1, 2, 1, 0), nested.layers.map { it.node.depth })
+        assertEquals(ids[1], nested.layers[nested.active].id)
+        assertEquals(red, Core.pick(1, 1))
+        assertFalse(Core.editNode(3, NodeAction.MoveBelow, 1))
+        assertFalse(Core.editNode(2, NodeAction.MoveAbove, 1))
+        assertFalse(Core.editNode(1, NodeAction.MoveAbove, -1))
+        assertTrue(Core.editNode(2, NodeAction.MoveAbove, 0))
+        assertEquals(nested, Core.info())
+        assertTrue(Core.undo())
+        assertEquals(start.layers, Core.info().layers)
+        assertEquals(blue, Core.pick(1, 1))
+        assertTrue(Core.redo())
+        assertTrue(Core.editNode(2, NodeAction.MoveBelow, 3))
+        assertEquals(start.layers, Core.info().layers)
+        assertEquals(blue, Core.pick(1, 1))
+        assertTrue(Core.setLayerLocked(1, true))
+        val locked = Core.info()
+        assertFalse(Core.editNode(0, NodeAction.MoveAbove, 3))
+        assertFalse(Core.editNode(2, NodeAction.MoveBelow, 0))
+        assertEquals(locked, Core.info())
+    }
 }

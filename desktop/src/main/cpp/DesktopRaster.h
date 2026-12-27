@@ -80,7 +80,7 @@ private:
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
 enum class LayerKind { Paint, Group, Fill, Clone };
-enum class NodeAction { Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize };
+enum class NodeAction { Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow };
 
 struct Layer {
     int64_t id = 0;

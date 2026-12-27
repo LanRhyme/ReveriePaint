@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.ui.geometry.Offset
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import kotlin.test.*
@@ -43,5 +45,42 @@ class StudioLayerTreeTest {
         assertFalse(doc.copy(active = 4).editable)
         assertNull(FrameDisplay(FrameMode.ONION).projection(doc))
         assertNull(FrameDisplay().adjacent(doc, true))
+    }
+
+    @Test fun draggingIntoCollapsedGroupsAndAcrossScrolledBoundariesUsesActualSlots() {
+        val drag = StudioLayerDrag(doc, doc.visibleRows(setOf(14L)), 5, Offset(120f, 20f))
+        drag.pointer = Offset(120f, 75f)
+        drag.update(320f, 400f, 50f, 0f, 14f)
+        assertEquals(LayerEdit.Node(5, NodeAction.MoveInto, 4), drag.operation())
+        assertEquals(-1, drag.slot)
+        drag.pointer = Offset(120f, 96f)
+        drag.update(320f, 400f, 50f, 0f, 14f)
+        assertEquals(LayerEdit.Node(5, NodeAction.MoveBelow, 4), drag.operation())
+        assertEquals(2, drag.slot)
+        drag.pointer = Offset(325f, 96f)
+        drag.update(320f, 400f, 50f, 0f, 14f)
+        assertNull(drag.operation())
+
+        val scrolled = StudioLayerDrag(doc, doc.visibleRows(emptySet()), 0, Offset(120f, 120f))
+        scrolled.pointer = Offset(120f, 39f)
+        scrolled.update(320f, 150f, 50f, -150f, 14f)
+        assertEquals(LayerEdit.Node(0, NodeAction.MoveBelow, 2), scrolled.operation())
+        assertEquals(4, scrolled.slot)
+        scrolled.pointer = Offset(106f, 39f)
+        scrolled.update(320f, 150f, 50f, -150f, 14f)
+        assertEquals(LayerEdit.Node(0, NodeAction.MoveBelow, 3), scrolled.operation())
+    }
+
+    @Test fun droppingOntoOwnDescendantsOrIntoALockedAncestorIsCancelled() {
+        val rows = doc.visibleRows(emptySet())
+        val drag = StudioLayerDrag(doc, rows, 4, Offset(120f, 70f))
+        drag.pointer = Offset(120f, 125f)
+        drag.update(320f, 400f, 50f, 0f, 14f)
+        assertNull(drag.operation())
+        val locked = doc.copy(layers = doc.layers.map { if (it.id == 14L) it.copy(locked = true) else it })
+        val nested = StudioLayerDrag(locked, rows, 5, Offset(120f, 20f))
+        nested.pointer = Offset(120f, 125f)
+        nested.update(320f, 400f, 50f, 0f, 14f)
+        assertNull(nested.operation())
     }
 }

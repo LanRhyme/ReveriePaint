@@ -4,6 +4,11 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.document.LayerDragTarget
+import com.reverie.paint.document.LayerDropPlacement
+import com.reverie.paint.document.findParentGroupIndex
+import com.reverie.paint.document.resolveLayerDropTarget
+import com.reverie.paint.document.resolveDisplayDropSlot
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.LayerNodeType
 import org.junit.Assert.assertEquals

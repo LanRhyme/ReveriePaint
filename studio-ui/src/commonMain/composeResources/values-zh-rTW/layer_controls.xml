@@ -1,0 +1,6 @@
+<resources>
+    <string name="layer_visibility">可見性</string>
+    <string name="layer_hidden_by_group">所在圖層組已隱藏</string>
+    <string name="layer_move_into_group_title">移入圖層組</string>
+    <string name="layer_no_other_groups">當前畫布中暫無其他圖層組</string>
+</resources>

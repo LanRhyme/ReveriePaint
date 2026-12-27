@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.studio.LAYER_TREE_INDENT_DP
+import com.reverie.paint.studio.PaintingLayerVisibility
+import com.reverie.paint.studio.layerNameGesture
 import com.reverie.paint.studio.PaintingLayerGuides
 import com.reverie.paint.studio.PaintingGroupChevron
 import com.reverie.paint.studio.PaintingGroupThumbnail
@@ -31,10 +33,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.runtime.DisposableEffect
 import com.reverie.paint.ui.painting.PaintingMenuIcon
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -77,7 +76,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -799,40 +797,17 @@ internal fun LayerRowContent(
         return
     }
     PaintingLayerRow(modifier) {
-        // 1. Visibility eye switch (ALWAYS at the absolute leftmost edge across ALL rows, filling full row height)
-        Box(
-            modifier = Modifier
-                .width(32.dp)
-                .fillMaxHeight()
-                .background(if (visible) Color.Transparent else Morandi.panel.copy(alpha = 0.35f))
-                .noRippleClickable {
-                    when {
-                        vm.panelIdForGroupRow(index) != null ->
-                            vm.setPanelRowVisible(vm.panelIdForGroupRow(index)!!, !visible)
-                        // 分格蒙版: 眼睛 = setPanelCrop (可见性 + cropEnabled 元数据同写);
-                        // 跨格容器蒙版 (panelId=-1 哨兵) 无元数据, 可见性即裁剪, 走既有 toggle
-                        panelCrop == null || panelCrop.first == -1L -> vm.toggleLayerVisible(index)
-                        else -> vm.setPanelCrop(panelCrop.first, !visible)
-                    }
-                },
-            contentAlignment = Alignment.Center,
+        PaintingLayerVisibility(
+            visible, effectiveVisible, panel = Morandi.panel, icon = Morandi.icon, subText = Morandi.subText,
         ) {
-            Icon(
-                painterResource(if (visible) R.drawable.ic_eye else R.drawable.ic_eye_off),
-                contentDescription = if (visible && !effectiveVisible) {
-                    stringResource(R.string.layer_hidden_by_group)
-                } else {
-                    stringResource(R.string.layer_visibility)
-                },
-                // 自身可见但祖先组隐藏: 眼睛画暗 (Mangar 的图层面板同样处理) ——
-                // 否则用户会盯着一个"亮着的眼睛"找不到画面
-                tint = when {
-                    !effectiveVisible -> Morandi.subText.copy(alpha = 0.30f)
-                    visible -> Morandi.icon
-                    else -> Morandi.subText.copy(alpha = 0.35f)
-                },
-                modifier = Modifier.size(17.dp),
-            )
+            when {
+                vm.panelIdForGroupRow(index) != null ->
+                    vm.setPanelRowVisible(vm.panelIdForGroupRow(index)!!, !visible)
+                // 分格蒙版: 眼睛 = setPanelCrop (可见性 + cropEnabled 元数据同写);
+                // 跨格容器蒙版 (panelId=-1 哨兵) 无元数据, 可见性即裁剪, 走既有 toggle
+                panelCrop == null || panelCrop.first == -1L -> vm.toggleLayerVisible(index)
+                else -> vm.setPanelCrop(panelCrop.first, !visible)
+            }
         }
 
         // 2. Group tree guide lines (depth > 0)
@@ -969,46 +944,13 @@ internal fun LayerRowContent(
         }
 
         // 6. Name, type icon, opacity/blend-mode subtitle
-        var lastNameTapTime by remember(layer.index) { mutableLongStateOf(0L) }
-        var pendingDetailJob by remember(layer.index) { mutableStateOf<Job?>(null) }
-        val coroutineScope = rememberCoroutineScope()
-
-        DisposableEffect(layer.index) {
-            onDispose {
-                pendingDetailJob?.cancel()
-            }
-        }
-
         PaintingLayerCaption(
             name = vm.drawUnitTitleForPanelGroup(layer.index) ?: layerDisplayName(layer.name),
             selected = selected, modifier = Modifier.weight(1f),
             nameModifier = if (onRename != null && !isBg) {
-                Modifier
-                    .clip(Theme.cornerShape(4.dp))
-                    .noRippleClickable {
-                        val now = android.os.SystemClock.uptimeMillis()
-                        if (now - lastNameTapTime < 260L) {
-                            lastNameTapTime = 0L
-                            pendingDetailJob?.cancel()
-                            pendingDetailJob = null
-                            if (vm.ensureCollabLayerPropsEditable(layer.index)) {
-                                onRename(layer.index, layer.name)
-                            }
-                        } else {
-                            lastNameTapTime = now
-                            if (!selected) {
-                                pendingDetailJob?.cancel()
-                                pendingDetailJob = null
-                                onClick()
-                            } else {
-                                pendingDetailJob?.cancel()
-                                pendingDetailJob = coroutineScope.launch {
-                                    delay(200L)
-                                    onClick()
-                                }
-                            }
-                        }
-                    }
+                Modifier.layerNameGesture(layer.id, selected, onClick) {
+                    if (vm.ensureCollabLayerPropsEditable(layer.index)) onRename(layer.index, layer.name)
+                }
             } else Modifier,
             badges = {
                 if (layer.clipped) {

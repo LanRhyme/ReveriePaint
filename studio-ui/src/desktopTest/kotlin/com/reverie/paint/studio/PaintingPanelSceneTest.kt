@@ -134,6 +134,29 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun draggingBelowAnotherLayerCommitsOnReleaseAndLeavingTheListCancels() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(StudioLayer(1, "Paper", true, false, 255), StudioLayer(2, "Ink", true, false, 255)),
+                1, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(320, 400) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            val start = panel.text("Ink").boundsInRoot.center
+            val end = panel.text("Paper").boundsInRoot.center + Offset(0f, 22f)
+            for (outside in listOf(true, false)) {
+                panel.pointer(PointerEventType.Press, start)
+                panel.pointer(PointerEventType.Move, start + Offset(1f, 24f))
+                panel.pointer(PointerEventType.Move, end)
+                assertTrue(edits.isEmpty())
+                panel.pointer(PointerEventType.Release, if (outside) Offset(-55f, end.y) else end)
+                if (outside) assertTrue(edits.isEmpty())
+            }
+            assertEquals(LayerEdit.Node(1, com.reverie.paint.document.NodeAction.MoveBelow, 0), edits.single())
+        }
+    }
+
     @Test fun draggingTheOpacityChipCommitsOnceOnReleaseWithoutSelectingOrMovingTheLayer() {
         val state = StudioState().apply {
             document = StudioDocument(
@@ -213,7 +236,8 @@ class PaintingPanelSceneTest {
         val edits = mutableListOf<LayerEdit>()
         Panel(380, 520) { StudioLayers(state, {}, edits::add) }.use { panel ->
             val point = panel.text("Paper").boundsInRoot.center
-            panel.click(point.x, point.y)
+            // A name click waits for a possible double click. The row itself opens details immediately.
+            panel.click(point.x + 120f, point.y)
             panel.click(Res.string.layer_op_alpha_lock)
             assertEquals(LayerEdit.AlphaLock(0, true), edits.single())
             panel.click(Res.string.style_blend)
