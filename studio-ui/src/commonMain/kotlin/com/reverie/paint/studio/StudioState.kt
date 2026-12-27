@@ -265,6 +265,7 @@ class StudioState {
     var appLanguage by mutableStateOf("")
     var changeLanguage: ((String) -> Unit)? = null
     internal var reopenGeneralSettings = false
+    var maxUndoSteps by mutableIntStateOf(UndoLimits.DEFAULT)
     var autoSaveEnabled by mutableStateOf(true)
     var autoSaveIntervalMinutes by mutableIntStateOf(5)
     var autoSaveMaxSnapshots by mutableIntStateOf(SnapshotLimits.DEFAULT)

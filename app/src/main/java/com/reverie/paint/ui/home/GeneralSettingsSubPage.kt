@@ -6,6 +6,7 @@ package com.reverie.paint.ui.home
 
 import com.reverie.paint.studio.home.AutoSavePreferences
 import com.reverie.paint.studio.home.BasicPreferences
+import com.reverie.paint.studio.home.UndoLimitSetting
 import androidx.activity.compose.LocalActivity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -26,7 +27,6 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.HomeEntryMode
 import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
-import top.reverienook.revo.ui.RevoSettingDropdown
 import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingSwitch
 
@@ -176,20 +176,7 @@ private fun PerformanceSettings(vm: PaintViewModel) {
             )
         }
         searchItem(undo) { title ->
-            val steps = listOf(30, 50, 100, 200)
-            val current = vm.maxUndoSteps
-            RevoSettingDropdown(
-                title = title,
-                icon = { Icon(Icons.Rounded.History, null) },
-                summary = stringResource(R.string.settings_max_undo_steps_sub),
-                options = steps.map {
-                    val unit = if (it == 50) R.plurals.settings_step_recommend else R.plurals.settings_step_unit
-                    pluralStringResource(unit, it, it)
-                },
-                selectedIndex = steps.indexOf(current),
-                placeholder = pluralStringResource(R.plurals.settings_step_unit, current, current),
-                onSelect = { vm.updateMaxUndoSteps(steps[it]) },
-            )
+            UndoLimitSetting(title, vm.maxUndoSteps, vm::updateMaxUndoSteps)
         }
     }
 }

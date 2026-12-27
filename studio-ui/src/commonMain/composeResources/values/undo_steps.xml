@@ -1,0 +1,10 @@
+<resources>
+    <plurals name="settings_step_unit">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <plurals name="settings_step_recommend">
+        <item quantity="one">%1$d (recommended)</item>
+        <item quantity="other">%1$d (recommended)</item>
+    </plurals>
+</resources>

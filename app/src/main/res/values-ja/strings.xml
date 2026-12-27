@@ -326,7 +326,6 @@
     <string name="settings_general">全般</string>
     <string name="settings_general_sub">自動保存設定、取り消し履歴の最大回数、終了時の動作</string>
     <string name="settings_category_basic">基本設定</string>
-    <string name="settings_category_storage_perf">ストレージとパフォーマンス</string>
     <string name="settings_stylus">スタイラスペン設定</string>
     <string name="settings_nav_stylus_sub">専用スタイラスペンの最適化、触覚フィードバック、筆圧検知レベルの調整</string>
     <string name="settings_author_profile">作者プロフィール</string>
@@ -368,14 +367,6 @@
     <string name="settings_schedule_mode_perf_desc">描画スロットリング制限を行わず超低遅延を最優先します（消費電力と発熱が最も高くなります）</string>
     <string name="settings_schedule_mode_balanced_desc">スマートスムーズ描画（最大90fps）。ペンの滑らかさと温度上昇の抑制を両立します</string>
     <string name="settings_schedule_mode_saver_desc">描画フレームレートを制限（最大50〜60fps）しバッチ処理を強化することで、持続的な発熱とバッテリー消費を大幅に抑制します</string>
-    <string name="settings_max_undo_steps">取り消しの最大回数</string>
-    <string name="settings_max_undo_steps_sub">保持する操作履歴の上限。回数を多くするとより多く取り消せますが、メモリを消費します</string>
-    <plurals name="settings_step_unit">
-        <item quantity="other">%d回</item>
-    </plurals>
-    <plurals name="settings_step_recommend">
-        <item quantity="other">%d回 (推奨)</item>
-    </plurals>
     <string name="settings_minute_unit">%d分</string>
     <string name="settings_project_manage">プロジェクト管理</string>
     <string name="settings_prompt_save_exit">終了時に保存を確認</string>

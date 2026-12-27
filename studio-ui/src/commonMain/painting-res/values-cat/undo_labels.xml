@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_category_storage_perf">存储与性能</string>
+    <string name="settings_max_undo_steps">最多倒退几爪</string>
+    <string name="settings_max_undo_steps_sub">留着的历史记录上限，步数越多能倒退得越远喵</string>
+</resources>

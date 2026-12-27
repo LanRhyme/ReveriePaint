@@ -329,8 +329,16 @@ internal class DesktopSession(
         }
     }
 
+    /** Serialized with edits. Changing the bound cannot affect the document revision or the redo chain. */
+    fun updateUndoLimit(steps: Int) {
+        if (disposed) return
+        state.history.dismiss()
+        engine.execute { if (workerDocument != null) Core.setUndoLimit(steps) }
+    }
+
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: (DocumentInfo) -> Unit = {}) {
         if (reset) {
+            Core.setUndoLimit(state.maxUndoSteps)
             checkpointMinutes = 0
             prepareLibrary()
         }

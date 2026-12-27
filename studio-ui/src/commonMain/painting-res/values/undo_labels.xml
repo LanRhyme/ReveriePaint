@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_category_storage_perf">Storage &amp; Performance</string>
+    <string name="settings_max_undo_steps">Max Undo Steps</string>
+    <string name="settings_max_undo_steps_sub">How many actions you can undo</string>
+</resources>

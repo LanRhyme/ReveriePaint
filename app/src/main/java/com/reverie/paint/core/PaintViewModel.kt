@@ -231,7 +231,7 @@ class PaintViewModel : ViewModel() {
     // 无 UI 读者: 保持普通字段, 避免每次自动保存触发 Compose 快照写入
     var isAutoSaving = false
     var lastAutoSaveTimeMs by mutableLongStateOf(0L)
-    var maxUndoSteps by mutableIntStateOf(50)
+    var maxUndoSteps by mutableIntStateOf(UndoLimits.DEFAULT)
     var promptSaveOnExit by mutableStateOf(true)
     var renderScheduleMode by mutableStateOf(com.reverie.paint.model.RenderScheduleMode.PERFORMANCE)
 

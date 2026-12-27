@@ -521,7 +521,6 @@
     <string name="settings_general">General</string>
     <string name="settings_general_sub">Auto-save strategy, undo history limit, and exit preferences</string>
     <string name="settings_category_basic">Preferences</string>
-    <string name="settings_category_storage_perf">Storage &amp; Performance</string>
     <string name="settings_stylus">Stylus and buttons</string>
     <string name="settings_nav_stylus_sub">Pen gestures, volume keys, pressure and feedback</string>
     <string name="settings_author_profile">Creator Profile</string>
@@ -568,16 +567,6 @@
     <string name="settings_schedule_mode_perf_desc">The default mode runs uncapped for the lowest latency, using the most power and generating the most heat</string>
     <string name="settings_schedule_mode_balanced_desc">Smart smooth scheduling (up to 90fps), balanced fluidity and temperature</string>
     <string name="settings_schedule_mode_saver_desc">Capped render rate (up to 50-60fps) with higher batching, significantly reduces heat and battery drain</string>
-    <string name="settings_max_undo_steps">Max Undo Steps</string>
-    <string name="settings_max_undo_steps_sub">How many actions you can undo</string>
-    <plurals name="settings_step_unit">
-        <item quantity="one">%d step</item>
-        <item quantity="other">%d steps</item>
-    </plurals>
-    <plurals name="settings_step_recommend">
-        <item quantity="one">%d (recommended)</item>
-        <item quantity="other">%d (recommended)</item>
-    </plurals>
     <string name="settings_minute_unit">%d min</string>
     <string name="settings_project_manage">Project Management</string>
     <string name="settings_prompt_save_exit">Prompt Save on Exit</string>

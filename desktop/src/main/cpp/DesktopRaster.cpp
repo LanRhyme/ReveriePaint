@@ -227,8 +227,6 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 {
     // Refresh clone aliases and derived images before touching the old state or its history.
     if (!next.resolveNodes(true)) throw std::logic_error("Invalid layer tree");
-    constexpr size_t maxHistoryBytes = 128u * 1024 * 1024;
-    constexpr size_t maxEntries = 128;
     for (const auto &layer : m_current.layers) {
         cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size()) * sizeof(char16_t);
     }
@@ -251,12 +249,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     next.revision = m_nextRevision++;
     m_current = std::move(next);
     m_redo.clear();
-    // One all-layer transformation can exceed the soft limit. Keep its inverse
-    // even then. The document limit bounds the extra data to at most 256 MiB.
-    while (m_undo.size() > 1 && (m_undo.size() > maxEntries || m_undoBytes > maxHistoryBytes)) {
-        m_undoBytes -= m_undo.front().bytes;
-        m_undo.pop_front();
-    }
+    trimUndo();
     // During a stroke only the preview's dirty pixels matter, and it becomes the final frame.
     if (!painting()) markFull();
 }
@@ -275,6 +268,22 @@ void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRe
     next.layers[next.active].target() = std::move(image);
     if (selection) next.selection = *selection;
     commit(std::move(next), bytes, selection != nullptr);
+}
+
+void DesktopRaster::setUndoLimit(int limit)
+{
+    m_undoLimit = size_t(std::clamp(limit, 10, 200));
+    trimUndo();
+}
+
+void DesktopRaster::trimUndo()
+{
+    constexpr size_t maxHistoryBytes = 128u * 1024 * 1024;
+    // Even an all-layer transformation exceeding the soft budget must remain reversible.
+    while (m_undo.size() > 1 && (m_undo.size() > m_undoLimit || m_undoBytes > maxHistoryBytes)) {
+        m_undoBytes -= m_undo.front().bytes;
+        m_undo.pop_front();
+    }
 }
 
 bool DesktopRaster::undo()
@@ -305,6 +314,7 @@ bool DesktopRaster::redo()
     m_current = std::move(m_redo.back().state);
     if (!step.restoreSelection) m_current.selection = std::move(m_undo.back().state.selection);
     m_redo.pop_back();
+    trimUndo();
     markFull();
     return true;
 }

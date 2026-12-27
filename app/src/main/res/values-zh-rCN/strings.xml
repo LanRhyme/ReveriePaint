@@ -512,7 +512,6 @@
     <string name="settings_general">通用设置</string>
     <string name="settings_general_sub">自动保存策略、撤销历史步数与退出偏好</string>
     <string name="settings_category_basic">基础偏好</string>
-    <string name="settings_category_storage_perf">存储与性能</string>
     <string name="settings_stylus">手写笔与按键</string>
     <string name="settings_nav_stylus_sub">手写笔手势、音量键、压感与反馈</string>
     <string name="settings_author_profile">作者档案</string>
@@ -559,14 +558,6 @@
     <string name="settings_schedule_mode_perf_desc">无渲染节流上限，优先超低延迟，功耗与发热最高</string>
     <string name="settings_schedule_mode_balanced_desc">智能平滑调度（上限 90fps），兼顾运笔流畅感与温度控制</string>
     <string name="settings_schedule_mode_saver_desc">限制渲染帧率（上限 50-60fps）并加大合并，显著降低持续发热与耗电</string>
-    <string name="settings_max_undo_steps">最大撤销步数</string>
-    <string name="settings_max_undo_steps_sub">保留的历史操作记录上限，步数越多支持更长撤销链</string>
-    <plurals name="settings_step_unit">
-        <item quantity="other">%d步</item>
-    </plurals>
-    <plurals name="settings_step_recommend">
-        <item quantity="other">%d步 (推荐)</item>
-    </plurals>
     <string name="settings_minute_unit">%d分钟</string>
     <string name="settings_project_manage">项目管理</string>
     <string name="settings_prompt_save_exit">退出时提示保存</string>

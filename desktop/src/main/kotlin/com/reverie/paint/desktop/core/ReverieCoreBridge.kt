@@ -457,6 +457,7 @@ object ReverieCoreBridge {
     /** Paste over the active layer and select the intersection of the pasted image and the canvas. */
     external fun pasteSelection(x: Int, y: Int, width: Int, height: Int, argb: IntArray): Boolean
 
+    external fun setUndoLimit(steps: Int)
     external fun undo(): Boolean
     external fun redo(): Boolean
 

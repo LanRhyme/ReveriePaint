@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.SnapshotLimits
+import com.reverie.paint.model.UndoLimits
+import com.reverie.paint.studio.paintingPlural
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -29,6 +31,23 @@ enum class SettingsLanguage(val code: String, val label: StringResource) {
     companion object {
         fun fromCode(code: String) = entries.firstOrNull { it.code.equals(code.trim(), ignoreCase = true) } ?: System
     }
+}
+
+@Composable
+fun UndoLimitSetting(title: String, current: Int, onChange: (Int) -> Unit) {
+    val steps = UndoLimits.choices
+    RevoSettingDropdown(
+        title = title,
+        icon = { Icon(Icons.Rounded.History, null) },
+        summary = stringResource(Res.string.settings_max_undo_steps_sub),
+        options = steps.map { count ->
+            val unit = if (count == UndoLimits.DEFAULT) Res.plurals.settings_step_recommend else Res.plurals.settings_step_unit
+            paintingPlural(unit, count, count)
+        },
+        selectedIndex = steps.indexOf(current),
+        placeholder = paintingPlural(Res.plurals.settings_step_unit, current, current),
+        onSelect = { onChange(steps[it]) },
+    )
 }
 
 @Composable

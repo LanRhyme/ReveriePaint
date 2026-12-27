@@ -313,6 +313,7 @@ public:
     int redoCount() const { return painting() ? 0 : int(m_redo.size()); }
     bool canUndo() const { return undoCount() > 0; }
     bool canRedo() const { return redoCount() > 0; }
+    void setUndoLimit(int limit);
     bool undo();
     bool redo();
 
@@ -456,6 +457,7 @@ private:
         return !layer.maskSelected && layer.alphaLocked;
     }
     void markFull();
+    void trimUndo();
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
     void commitResize(Document next);
@@ -518,6 +520,7 @@ private:
     int64_t m_nextRevision = 1;
     std::deque<History> m_undo;
     std::deque<History> m_redo;
+    size_t m_undoLimit = 50;
     size_t m_undoBytes = 0;
     DirtyRectList m_dirty; // pending recomposition
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher

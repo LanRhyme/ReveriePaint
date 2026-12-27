@@ -326,7 +326,6 @@
     <string name="settings_general">通用設定</string>
     <string name="settings_general_sub">自動儲存策略、撤銷歷史步數與退出偏好</string>
     <string name="settings_category_basic">基礎偏好</string>
-    <string name="settings_category_storage_perf">儲存與效能</string>
     <string name="settings_stylus">手寫筆設定</string>
     <string name="settings_nav_stylus_sub">專屬手寫筆適配、書寫震動發聲與全域性壓力曲線</string>
     <string name="settings_author_profile">作者檔案</string>
@@ -368,14 +367,6 @@
     <string name="settings_schedule_mode_perf_desc">無渲染節流上限，優先超低延遲，功耗與發熱最高</string>
     <string name="settings_schedule_mode_balanced_desc">智慧平滑排程（上限 90fps），兼顧運筆流暢感與溫度控制</string>
     <string name="settings_schedule_mode_saver_desc">限制渲染幀率（上限 50-60fps）並加大合併，顯著降低持續發熱與耗電</string>
-    <string name="settings_max_undo_steps">最大撤銷步數</string>
-    <string name="settings_max_undo_steps_sub">保留的歷史操作記錄上限，步數越多支援更長撤銷鏈</string>
-    <plurals name="settings_step_unit">
-        <item quantity="other">%d步</item>
-    </plurals>
-    <plurals name="settings_step_recommend">
-        <item quantity="other">%d步 (推薦)</item>
-    </plurals>
     <string name="settings_minute_unit">%d分鐘</string>
     <string name="settings_project_manage">專案管理</string>
     <string name="settings_prompt_save_exit">退出時提示儲存</string>

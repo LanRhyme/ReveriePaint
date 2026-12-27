@@ -203,6 +203,7 @@ private fun desktopSearchRows(
         add(GENERAL, Res.string.settings_auto_save_toast, Res.string.settings_auto_save_toast_sub, auto)
         add(GENERAL, Res.string.settings_auto_save_history, Res.string.settings_auto_save_history_sub, auto)
     }
+    add(GENERAL, Res.string.settings_max_undo_steps, Res.string.settings_max_undo_steps_sub, Res.string.settings_category_storage_perf)
     val appearance = Res.string.theme_category_color_appearance
     add(THEME, Res.string.theme_color_mode_title, Res.string.theme_color_mode_summary, appearance)
     add(THEME, Res.string.theme_contrast_title, Res.string.theme_contrast_summary, appearance)
@@ -370,6 +371,14 @@ private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?) {
             info = stringResource(Res.string.settings_auto_save_recovery_info),
             keepHistoryVisible = true,
         )
+    }
+    val undo = stringResource(Res.string.settings_max_undo_steps)
+    val highlight = LocalSettingsSelection.current?.highlightTitle
+    SettingsSection(stringResource(Res.string.settings_category_storage_perf))
+    RevoSettingGroup {
+        settingsRow(undo, highlight == undo) { title ->
+            UndoLimitSetting(title, state.maxUndoSteps) { state.maxUndoSteps = it }
+        }
     }
 }
 

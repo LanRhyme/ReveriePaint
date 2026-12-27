@@ -94,11 +94,14 @@ class DesktopPreferencesTest {
         val initial = StudioState().also(prefs::restore)
         assertTrue(initial.history.barEnabled)
         assertTrue(initial.history.toastEnabled)
+        assertEquals(50, initial.maxUndoSteps)
+        initial.maxUndoSteps = 200
         initial.history.barEnabled = false
         prefs.save(initial)
         val next = StudioState().also(DesktopPreferences(root)::restore)
         assertFalse(next.history.barEnabled)
         assertTrue(next.history.toastEnabled)
+        assertEquals(200, next.maxUndoSteps)
         next.history.barEnabled = true
         next.history.toastEnabled = false
         prefs.save(next)

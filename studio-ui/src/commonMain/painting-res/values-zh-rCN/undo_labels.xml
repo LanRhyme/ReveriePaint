@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_category_storage_perf">存储与性能</string>
+    <string name="settings_max_undo_steps">最大撤销步数</string>
+    <string name="settings_max_undo_steps_sub">保留的历史操作记录上限，步数越多支持更长撤销链</string>
+</resources>

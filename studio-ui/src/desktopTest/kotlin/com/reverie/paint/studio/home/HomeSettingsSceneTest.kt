@@ -24,6 +24,9 @@ class HomeSettingsSceneTest {
 
     @Test fun paintingSettingsIncludeDisplayAndCursorOptionsInBothLayouts() {
         val pages = mapOf(
+            SettingsSubPage.GENERAL to listOf(
+                Res.string.settings_max_undo_steps, Res.string.settings_max_undo_steps_sub,
+            ),
             SettingsSubPage.LAYOUT to listOf(
                 Res.string.theme_opacity_main_panel, Res.string.layout_quick_slider_style_title,
                 Res.string.settings_layer_row_height, Res.string.theme_selection_mask_opacity_title,

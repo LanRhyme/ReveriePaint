@@ -1,0 +1,8 @@
+<resources>
+    <plurals name="settings_step_unit">
+        <item quantity="other">%1$d步</item>
+    </plurals>
+    <plurals name="settings_step_recommend">
+        <item quantity="other">%1$d步 (推荐)</item>
+    </plurals>
+</resources>

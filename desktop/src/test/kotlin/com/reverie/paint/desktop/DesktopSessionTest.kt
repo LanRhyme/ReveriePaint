@@ -352,6 +352,31 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun changingTheUndoLimitWorksOnTheCurrentAndTheNextDocument() {
+        event { session.create(32, 32, transparent = true) }
+        waitForIo()
+        fun editLayers() = repeat(14) { edit { command(Command.AddLayer) } }
+        fun undoToLimit() {
+            repeat(10) { edit { command(Command.Undo) } }
+            assertFalse(state.document.canUndo)
+            assertTrue(state.document.canRedo)
+            assertEquals(5, state.document.layers.size)
+        }
+        editLayers()
+        val before = state.document
+        edit {
+            state.maxUndoSteps = 10
+            updateUndoLimit(state.maxUndoSteps)
+        }
+        assertSame(before, state.document)
+        undoToLimit()
+        event { session.create(32, 32, transparent = true) }
+        waitForIo()
+        editLayers()
+        undoToLimit()
+    }
+
+    @Test
     fun settingsOpenedFromACanvasKeepTheDocumentAndTheUndoHistory() {
         edit { command(Command.AddLayer) }
         val doc = state.document

@@ -823,6 +823,11 @@ JNIEXPORT jboolean BRIDGE(pasteSelection)(JNIEnv *env, jobject, jint x, jint y, 
     });
 }
 
+JNIEXPORT void BRIDGE(setUndoLimit)(JNIEnv *, jobject, jint limit)
+{
+    g_core.setUndoLimit(limit);
+}
+
 JNIEXPORT jboolean BRIDGE(undo)(JNIEnv *, jobject)
 {
     return edit([] { return g_core.undo(); });

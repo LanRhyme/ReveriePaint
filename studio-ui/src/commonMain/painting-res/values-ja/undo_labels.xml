@@ -1,0 +1,5 @@
+<resources>
+    <string name="settings_category_storage_perf">ストレージとパフォーマンス</string>
+    <string name="settings_max_undo_steps">取り消しの最大回数</string>
+    <string name="settings_max_undo_steps_sub">保持する操作履歴の上限。回数を多くするとより多く取り消せますが、メモリを消費します</string>
+</resources>

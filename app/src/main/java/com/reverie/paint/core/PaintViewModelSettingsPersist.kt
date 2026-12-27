@@ -114,7 +114,7 @@ internal fun PaintViewModel.updateGalleryShowCardMeta(show: Boolean) {
 }
 
 internal fun PaintViewModel.updateMaxUndoSteps(steps: Int) {
-    maxUndoSteps = steps.coerceIn(10, 200)
+    maxUndoSteps = UndoLimits.normalize(steps)
     if (isAppContextReady()) {
         prefs
             .edit()
@@ -514,7 +514,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         )
         autoSaveToastEnabled = prefs.getBoolean("autoSaveToastEnabled", true)
         layerFlashEnabled = prefs.getBoolean("layerFlashEnabled", false)
-        maxUndoSteps = prefs.getInt("maxUndoSteps", 50).coerceIn(10, 200)
+        maxUndoSteps = UndoLimits.normalize(prefs.getInt("maxUndoSteps", UndoLimits.DEFAULT))
         promptSaveOnExit = prefs.getBoolean("promptSaveOnExit", true)
         renderScheduleMode = com.reverie.paint.model.RenderScheduleMode.fromId(
             prefs.getInt("renderScheduleMode", com.reverie.paint.model.RenderScheduleMode.PERFORMANCE.id)
