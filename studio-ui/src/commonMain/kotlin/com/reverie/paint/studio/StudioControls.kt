@@ -81,8 +81,9 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
         onDispose { if (preview.pinned) preview.release() }
     }
     val limits = state.brushLimits
-    val scale = remember(limits, shape) {
-        if (shape) BrushSizeScale(1.0, 100.0) else BrushSizeScale(limits.minimum, limits.effectiveMaximum)
+    val maximum = state.brushMaximum(limits)
+    val scale = remember(limits, shape, maximum) {
+        if (shape) BrushSizeScale(1.0, 100.0) else BrushSizeScale(limits.minimum, maximum)
     }
     val size = if (shape) state.shapeOptions.strokeWidth else state.diameter
     val diameter: @Composable (Modifier) -> Unit = { modifier ->

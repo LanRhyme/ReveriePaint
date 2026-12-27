@@ -1425,8 +1425,6 @@
     <string name="settings_large_brush_guard_desc">Limit stroke density of large brushes to keep fast strokes smooth; turn off to restore the original preset density</string>
     <string name="settings_layer_header_inherit_alpha_title">Layer Header Shortcut for Inherit Alpha</string>
     <string name="settings_layer_header_inherit_alpha_desc">Use inherit alpha for the layer panel header button instead of clipping mask</string>
-    <string name="settings_brush_size_scales_with_canvas_title">Brush Max Size Follows Canvas</string>
-    <string name="settings_brush_size_scales_with_canvas_desc">Automatically set maximum brush size to 1/2 of the canvas longer side</string>
     <string name="settings_fit_canvas_to_edges">Fit canvas to screen edges</string>
     <string name="settings_fit_canvas_to_edges_desc">Fit the whole canvas without extra margins. Floating toolbars stay on top.</string>
     <string name="settings_canvas_rotation_snap_format" translatable="false">±%d°</string>
@@ -2254,7 +2252,6 @@
     <string name="brush_studio_engine_limits">Size Limits</string>
     <string name="brush_studio_engine_min_size">Min Size Limit</string>
     <string name="brush_studio_engine_max_size">Max Size Limit</string>
-    <string name="brush_studio_engine_max_size_by_canvas">Limit follows the canvas size; turn off "Scale with canvas" to set it manually</string>
     <string name="brush_studio_engine_blend_modes">Composite Mode</string>
     <string name="brush_studio_engine_opacity">Opacity</string>
     <string name="brush_studio_engine_flow">Flow</string>

@@ -15,7 +15,6 @@ import com.reverie.paint.model.workspace.*
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.jetbrains.compose.resources.StringResource
-import kotlin.math.roundToInt
 
 enum class StudioTool(
     override val bindingId: String,
@@ -380,13 +379,19 @@ class StudioState {
     var pressureSmoothing by mutableFloatStateOf(0f)
     var speedPressure by mutableStateOf(false)
     var speedPressureInfluence by mutableFloatStateOf(.7f)
-    private var brushDiameter by mutableFloatStateOf(BrushTip.Round.diameter)
+    var brushSizeScalesWithCanvas by mutableStateOf(true)
+    var requestedDiameter by mutableFloatStateOf(BrushTip.Round.diameter)
+        private set
+
+    /** A small document may temporarily cap the tip. Preserve the chosen size across presets and restarts. */
+    fun restoreBrushDiameter(value: Float) {
+        if (value.isFinite()) requestedDiameter = value.coerceIn(1f, MAX_PRESET_DIAMETER.toFloat())
+    }
+
     var diameter: Float
-        get() = brushDiameter
+        get() = limitedDiameter(requestedDiameter)
         set(value) {
-            if (!value.isFinite()) return
-            val limits = brushLimits
-            brushDiameter = value.coerceIn(limits.minimum.toFloat(), limits.effectiveMaximum.toFloat())
+            if (value.isFinite()) requestedDiameter = limitedDiameter(value)
         }
     var opacity by mutableFloatStateOf(1f)
     var color by brushColors::color
@@ -446,7 +451,11 @@ class StudioState {
     var updatePigmentMixing: (Boolean) -> Unit = {}
 
     val ink: Int get() = color.copy(alpha = opacity).toArgb()
-    val diameterText: String get() = diameter.roundToInt().toString() + " px"
+    val diameterText: String
+        get() {
+            val limits = brushLimits
+            return brushPixelNumber(diameter, limits.minimum.toFloat(), brushMaximum(limits).toFloat()) + " px"
+        }
     val cursorDiameter: Float get() = if (tool == StudioTool.Liquify) liquify.size else diameter
 
     internal fun resizeTip(factor: Float) {

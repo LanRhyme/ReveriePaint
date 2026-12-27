@@ -122,7 +122,7 @@ private fun StudioBrushEditor(
                     StudioTab.GENERAL -> {
                         PaintingBrushBasics(
                             state.diameter.toDouble(), state.opacity.toDouble(), preset?.flow?.toDouble(),
-                            state.brushLimits.minimum, state.brushLimits.effectiveMaximum,
+                            state.brushLimits.minimum, state.brushMaximum(),
                             { state.diameter = it.toFloat() },
                             { state.opacity = it.toFloat() },
                             { state.presets.active = preset?.copy(flow = it.toFloat()) },
@@ -253,21 +253,27 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
 @Composable
 internal fun BrushParameter(
     state: StudioState, title: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    suffix: String, property: Boolean = false, decimal: Boolean = false, change: (Float) -> Unit,
+    suffix: String, property: Boolean = false, decimal: Boolean = false,
+    enabled: Boolean = true, change: (Float) -> Unit,
 ) {
     var input by remember { mutableStateOf(false) }
     val scale = if (suffix == "%") 100f else 1f
-    val number = if (decimal) value.toString() else (value * scale).roundToInt().toString()
+    fun format(amount: Float) = when {
+        decimal -> amount.toString()
+        suffix == " px" -> brushPixelNumber(amount, range.start, if (enabled) range.endInclusive else amount)
+        else -> (amount * scale).roundToInt().toString()
+    }
+    val number = format(value)
     val display = if (decimal) brushParameterValue(value.toDouble(), "") else number + suffix
     PaintingBrushParameter(
         title, value.toDouble(), range.start.toDouble(), range.endInclusive.toDouble(), display,
-        { input = true }, { change(it.toFloat()) },
+        { input = true }, { change(it.toFloat()) }, enabled = enabled,
         valuePillBg = if (property) RevoTheme.colors.panel else RevoTheme.colors.panelHi,
         labelFontSize = if (property) 12.sp else 13.sp,
     )
-    if (input) {
-        val low = if (decimal) range.start else (range.start * scale).roundToInt()
-        val high = if (decimal) range.endInclusive else (range.endInclusive * scale).roundToInt()
+    if (input && enabled) {
+        val low = format(range.start)
+        val high = format(range.endInclusive)
         NameDialog(
             state, "$title ($low–$high$suffix)", number, { input = false },
             { text -> text.toFloatOrNull()?.let { it / scale in range } == true },

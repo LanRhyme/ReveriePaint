@@ -1265,10 +1265,55 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun canvasBrushLimitIsCapturedOnPressForPenAndEraserAndIsNeverBakedIntoTheDocument() {
+        event {
+            state.diameter = 130f
+            session.create(160, 112, transparent = true)
+        }
+        waitForIo()
+        assertEquals(80f, state.diameter)
+        edit {
+            down(80f, 56f, .5f, StudioTool.Brush)
+            state.brushSizeScalesWithCanvas = false
+            up()
+        }
+        // At half pressure the round tip has a radius of 23 px (40 * .575).
+        assertTrue(pixel(96, 56) ushr 24 > 80)
+        assertEquals(0, pixel(108, 56))
+        assertEquals(130f, state.diameter)
+        edit {
+            down(80f, 56f, 1f, StudioTool.Brush)
+            up()
+        }
+        val painted = state.document
+        event { state.brushSizeScalesWithCanvas = true }
+        assertSame(painted, state.document)
+        assertEquals(state.ink, pixel(130, 56))
+        edit {
+            down(80f, 56f, 1f, StudioTool.Eraser)
+            up()
+        }
+        assertEquals(0, pixel(115, 56))
+        assertEquals(state.ink, pixel(130, 56))
+        repeat(3) { edit { command(Command.Undo) } }
+        assertFalse(state.document.modified)
+        event { session.create(640, 480, transparent = true) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(130f, state.diameter)
+        assertFalse(state.document.modified)
+    }
+
+    @Test
     fun importedTipIsCapturedBeforeScratchpadWorkIsQueued() {
         val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 90f)
         val batch = StampImport.prepare(listOf(tip))
         lateinit var pad: DesktopScratchpad
+        event {
+            state.diameter = 88f
+            session.create(64, 64, transparent = true)
+        }
+        waitForIo()
         val before = state.document
         val position = Offset(48f, 48f)
         val point = PointerInputChange(
@@ -1276,7 +1321,7 @@ class DesktopSessionTest {
         )
         event {
             assertTrue(preferences.stampStore.install(state.stamps, batch))
-            state.diameter = 32f
+            assertEquals(32f, state.diameter)
             state.opacity = 1f
             pad = session.brushPreview()
             assertTrue(pad.begin(point, IntSize(96, 96), Color.Red, 1f))
@@ -1298,6 +1343,8 @@ class DesktopSessionTest {
             event {
                 val pixels = assertNotNull(pad.image).toPixelMap()
                 assertTrue(pixels[48, 40].alpha > .8f)
+                // Use the document's effective diameter, independent of the pad's own bounds.
+                assertTrue(pixels[48, 28].alpha < .2f)
                 assertTrue(pixels[48, 56].alpha < .2f)
                 pad.undo()
             }

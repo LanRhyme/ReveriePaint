@@ -70,6 +70,19 @@ fun PaintingLayerHeaderSwitch(enabled: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
+fun PaintingBrushCanvasLimitSwitch(enabled: Boolean, ceiling: Int? = null, change: (Boolean) -> Unit) {
+    val hint = if (ceiling == null) {
+        stringResource(Res.string.settings_brush_size_scales_with_canvas_desc)
+    } else {
+        stringResource(Res.string.settings_brush_size_scales_with_canvas_ceiling, ceiling)
+    }
+    StudioSwitchItem(
+        stringResource(Res.string.settings_brush_size_scales_with_canvas_title), enabled,
+        subtitle = hint, onCheckedChange = change,
+    )
+}
+
+@Composable
 fun PaintingUndoBarSwitch(enabled: Boolean, change: (Boolean) -> Unit) {
     StudioSwitchItem(
         stringResource(Res.string.settings_undo_scrub_bar_title), enabled,

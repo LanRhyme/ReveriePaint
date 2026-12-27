@@ -1,0 +1,6 @@
+<resources>
+    <string name="settings_brush_size_scales_with_canvas_title">筆刷上限跟隨畫布</string>
+    <string name="settings_brush_size_scales_with_canvas_desc">筆刷最大尺寸自動設定為畫布長邊的 1/2</string>
+    <string name="settings_brush_size_scales_with_canvas_ceiling">筆刷上限為畫布長邊的一半，最高 %1$d px</string>
+    <string name="brush_studio_engine_max_size_by_canvas">在「檢視顯示」中關閉「筆刷上限跟隨畫布」後即可手動設定</string>
+</resources>

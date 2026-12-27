@@ -1,0 +1,6 @@
+<resources>
+    <string name="settings_brush_size_scales_with_canvas_title">ブラシ最大サイズをキャンバスに連動</string>
+    <string name="settings_brush_size_scales_with_canvas_desc">ブラシの最大サイズをキャンバス長辺の1/2に自動設定します</string>
+    <string name="settings_brush_size_scales_with_canvas_ceiling">ブラシの最大サイズをキャンバス長辺の半分に設定します（上限 %1$d px）</string>
+    <string name="brush_studio_engine_max_size_by_canvas">「ブラシ最大サイズをキャンバスに連動」をオフにすると手動で設定できます</string>
+</resources>

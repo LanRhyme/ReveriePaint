@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.model
 
-internal object CanvasBrushLimits {
+object CanvasBrushLimits {
     const val INFINITE_MAX = 1000.0
 
     fun minimum(configured: Double, infinite: Boolean): Double =
@@ -32,32 +32,5 @@ internal object CanvasBrushLimits {
         val limit = if (followCanvas) maxOf(width, height) / 2.0 else maxSize
         val sized = limit.coerceAtLeast(minimum(minSize, infinite).coerceAtLeast(0.5) + 0.1)
         return if (infinite) sized.coerceAtMost(INFINITE_MAX) else sized
-    }
-}
-
-/** Main-thread only. The active preset keeps its requested size while the canvas limits its display. */
-internal class CanvasBrushSizeMemory {
-    private var original: Double? = null
-    private var temporaryId: String? = null
-    private var temporaryEpoch = 0L
-    private var temporaryMax = 0.0
-
-    inline fun limitTemporary(id: String, epoch: Long, requested: Double, maximum: () -> Double): Double {
-        if (temporaryId != id || temporaryEpoch != epoch) {
-            temporaryMax = maximum()
-            temporaryId = id
-            temporaryEpoch = epoch
-        }
-        return requested.coerceAtMost(temporaryMax)
-    }
-
-    fun requested(displayed: Double): Double = original ?: displayed
-
-    fun bind(requested: Double, displayed: Double) {
-        original = requested.takeIf { it > displayed }
-    }
-
-    fun clear() {
-        original = null
     }
 }

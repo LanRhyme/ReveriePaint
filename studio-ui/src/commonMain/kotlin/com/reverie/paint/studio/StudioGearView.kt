@@ -57,6 +57,10 @@ internal fun StudioGearView(state: StudioState, back: () -> Unit, layout: () -> 
             PaintingUndoBarSwitch(state.history.barEnabled, state.history::updateBarEnabled)
             SettingsInnerDivider()
             PaintingLayerFlashSwitch(state.layerFlash.enabled) { state.layerFlash.enabled = it }
+            SettingsInnerDivider()
+            PaintingBrushCanvasLimitSwitch(state.brushSizeScalesWithCanvas, MAX_PRESET_DIAMETER.toInt()) {
+                state.brushSizeScalesWithCanvas = it
+            }
         }
         SettingsCard {
             PaintingSettingNavRow(

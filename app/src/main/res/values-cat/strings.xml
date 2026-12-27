@@ -884,8 +884,6 @@
     <string name="settings_panel_pinning_desc">图层和画笔面板可以钉住，也能在画布上拖着走喵</string>
     <string name="settings_layer_header_inherit_alpha_title">图层顶部快捷为继承透明度</string>
     <string name="settings_layer_header_inherit_alpha_desc">开启后图层面板顶部的快捷按钮换成继承透明度，关掉就是剪切蒙版喵</string>
-    <string name="settings_brush_size_scales_with_canvas_title">笔刷上限跟随画布</string>
-    <string name="settings_brush_size_scales_with_canvas_desc">笔刷最大尺寸自动定成画布长边的一半喵~</string>
     <string name="settings_fit_canvas_to_edges">适应画布时贴边喵</string>
     <string name="settings_fit_canvas_to_edges_desc">等比显示整张画，收起多余留白，悬浮工具栏还在画布上面喵</string>
     <string name="settings_undo_toast">撤销提示</string>
@@ -1535,7 +1533,6 @@
     <string name="brush_studio_engine_limits">尺寸上下限限制</string>
     <string name="brush_studio_engine_min_size">最小尺寸限制</string>
     <string name="brush_studio_engine_max_size">最大尺寸限制</string>
-    <string name="brush_studio_engine_max_size_by_canvas">尺寸上限由画布决定，关掉「跟随画布缩放」就能手动设置喵</string>
     <string name="brush_studio_engine_blend_modes">混合模式 (Composite Mode)</string>
     <string name="brush_studio_engine_opacity">不透明度 (Opacity)</string>
     <string name="brush_studio_engine_flow">流量 (Flow)</string>

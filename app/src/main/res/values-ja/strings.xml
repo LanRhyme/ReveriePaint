@@ -845,8 +845,6 @@
     <string name="settings_panel_pinning_desc">レイヤーパネルやブラシパネルを固定し、キャンバス上で自由にドラッグ移動できるようにします</string>
     <string name="settings_layer_header_inherit_alpha_title">レイヤー上部ショートカットを「透明度を継承」にする</string>
     <string name="settings_layer_header_inherit_alpha_desc">有効にするとレイヤーパネル上部のショートカットが「クリッピングマスク」から「透明度を継承」に切り替わります</string>
-    <string name="settings_brush_size_scales_with_canvas_title">ブラシ最大サイズをキャンバスに連動</string>
-    <string name="settings_brush_size_scales_with_canvas_desc">ブラシの最大サイズをキャンバス長辺の1/2に自動設定します</string>
     <string name="settings_fit_canvas_to_edges">キャンバスを画面の端まで表示</string>
     <string name="settings_fit_canvas_to_edges_desc">縦横比を保ち、余白を最小限にしてキャンバス全体を表示します。フローティングツールバーは手前に表示されます</string>
     <string name="settings_undo_toast">取り消し操作の通知</string>
@@ -1487,7 +1485,6 @@
     <string name="brush_studio_engine_limits">サイズの上下限制限</string>
     <string name="brush_studio_engine_min_size">最小サイズ制限</string>
     <string name="brush_studio_engine_max_size">最大サイズ制限</string>
-    <string name="brush_studio_engine_max_size_by_canvas">サイズ上限はキャンバスサイズにより制限されます。「キャンバス連動拡大縮小」を無効にすると手動設定できます</string>
     <string name="brush_studio_engine_blend_modes">合成モード (Composite Mode)</string>
     <string name="brush_studio_engine_opacity">不透明度</string>
     <string name="brush_studio_engine_flow">流量</string>

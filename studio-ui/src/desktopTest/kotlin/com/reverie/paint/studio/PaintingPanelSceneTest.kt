@@ -1462,6 +1462,7 @@ class PaintingPanelSceneTest {
             presets.active = StudioPreset(id, .64f, 0f, .1f)
             presets.importThumbnail = { _, choose -> choose(digest) }
             presets.customThumbnail = { loaded = it; null }
+            document = document.copy(width = 151, height = 90)
         }
         Panel(820, 960) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
@@ -1471,6 +1472,12 @@ class PaintingPanelSceneTest {
             assertTrue(panel.text("Krita").boundsInRoot.width > 0f)
             val locked = runBlocking { getString(Res.string.brush_studio_prop_builtin_locked) }
             assertTrue(panel.text(locked).boundsInRoot.width > 0f)
+            val limit = runBlocking { getString(Res.string.brush_studio_engine_max_size_by_canvas) }
+            assertTrue(panel.text(limit).boundsInRoot.width > 0f)
+            assertFalse(SemanticsActions.OnClick in panel.text("75.5 px").config)
+            state.brushSizeScalesWithCanvas = false
+            panel.settleBrushTab()
+            assertTrue(SemanticsActions.OnClick in panel.text("512 px").config)
             panel.click(Res.string.brush_studio_import_thumbnail)
             assertEquals(digest, state.presets.catalog.icons[id])
             assertEquals(digest, loaded)

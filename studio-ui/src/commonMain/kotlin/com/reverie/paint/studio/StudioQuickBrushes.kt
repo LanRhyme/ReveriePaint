@@ -26,7 +26,7 @@ import top.reverienook.revo.ui.RevoTheme
 internal fun StudioState.chooseQuickBrush(next: BrushTip) {
     val resetSize = next != tip || stamps.selectedId != null || presets.active != null
     leavePreset()
-    if (resetSize) diameter = next.diameter
+    if (resetSize) restoreBrushDiameter(next.diameter)
     stamps.select(null)
     tip = next
     tool = StudioTool.Brush

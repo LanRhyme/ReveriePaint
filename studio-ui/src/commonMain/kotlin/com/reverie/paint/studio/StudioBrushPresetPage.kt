@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCredits
 import com.reverie.paint.studio.resources.*
@@ -74,10 +75,19 @@ internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () ->
     val limits = state.brushLimits
     PaintingBrushSizeLimits(
         minimum = BrushValue(limits.minimum) { manager.setSizeLimits(id, minimum = it) },
-        maximum = BrushValue(limits.effectiveMaximum) { manager.setSizeLimits(id, maximum = it) },
+        maximum = BrushValue(state.brushMaximum(limits)) { manager.setSizeLimits(id, maximum = it) },
         ceiling = MAX_PRESET_DIAMETER,
-    ) { title, binding, min, max, _ ->
-        BrushParameter(state, title, binding.value.toFloat(), min.toFloat()..max.toFloat(), " px") {
+        canEditMaximum = !state.brushSizeScalesWithCanvas,
+        note = {
+            if (state.brushSizeScalesWithCanvas) {
+                Text(
+                    stringResource(Res.string.brush_studio_engine_max_size_by_canvas),
+                    color = RevoTheme.colors.subText, fontSize = 10.sp,
+                )
+            }
+        },
+    ) { title, binding, min, max, enabled ->
+        BrushParameter(state, title, binding.value.toFloat(), min.toFloat()..max.toFloat(), " px", enabled = enabled) {
             binding.change(it.toDouble())
         }
     }

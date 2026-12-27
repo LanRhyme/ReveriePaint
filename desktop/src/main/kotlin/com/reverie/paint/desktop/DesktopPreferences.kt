@@ -345,7 +345,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         )
         initialBrushPending = read("tip") == null && read("diameter") == null && state.presets.active == null
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
-        state.diameter = read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter
+        state.brushSizeScalesWithCanvas = read("brush_size_scales_with_canvas")?.toBooleanStrictOrNull() ?: true
+        state.restoreBrushDiameter(read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter)
         state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in .01f..1f } ?: state.opacity
         read("color")?.toIntOrNull()?.let { state.color = Color(it) }
         (read("previous_color") ?: read("previousColor"))?.toIntOrNull()?.let { state.previousColor = Color(it) }
@@ -473,12 +474,14 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("frames_mode", state.flipbook.mode.name)
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
+            setProperty("brush_size_scales_with_canvas", state.brushSizeScalesWithCanvas.toString())
             // Closing at Home before creating a document must not commit the fallback round brush.
             val uninitialized = initialBrushPending && state.presets.names.isEmpty() && state.activePreset == null &&
-                state.tip == BrushTip.Round && state.diameter == BrushTip.Round.diameter && state.stamps.selectedId == null
+                state.tip == BrushTip.Round && state.requestedDiameter == BrushTip.Round.diameter &&
+                state.stamps.selectedId == null
             if (!uninitialized) {
                 setProperty("tip", state.tip.name)
-                setProperty("diameter", state.diameter.toString())
+                setProperty("diameter", state.requestedDiameter.toString())
             }
             storeRasterSurface(state.rasterSurface)
             setProperty("brush_panel_view_mode", state.presets.mode.prefValue)

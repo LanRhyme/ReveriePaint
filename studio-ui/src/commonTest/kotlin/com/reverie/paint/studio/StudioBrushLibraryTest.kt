@@ -76,6 +76,7 @@ class StudioBrushLibraryTest {
     }
 
     @Test fun sizeLimitsClampEditingShortcutsAndCopiesAndAreClearedIndependently() {
+        state.brushSizeScalesWithCanvas = false
         library.select(factory)
         val snapshot = BrushWorkbenchSnapshot(state)
         manager.setSizeLimits(factory, minimum = 25.0)

@@ -66,6 +66,7 @@ internal fun StudioState.captureSettingsBackup(
         "layerRowHeightDp" to appearance.layerHeight,
         "layerHeaderInheritAlpha" to layerHeaderInheritAlpha,
         "layerFlashEnabled" to layerFlash.enabled,
+        "brush_size_scales_with_canvas" to brushSizeScalesWithCanvas,
         // Android stores these under settings/layout (BackupPreferenceKeys).
         "brushCursorMode" to appearance.cursor.brushMode,
         "eraserCursorMode" to appearance.cursor.eraserMode,
@@ -151,6 +152,7 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     }
     HomeShaderPreset.entries.find { it.key == values["home_shader_preset"] }?.let { appearance.homeShaderPreset = it }
     (values["home_shader_follow_artwork"] as? Boolean)?.let { appearance.homeShaderFollowArtwork = it }
+    (values["brush_size_scales_with_canvas"] as? Boolean)?.let { brushSizeScalesWithCanvas = it }
     val cursor = appearance.cursor
     appearance.cursor = cursor.copy(
         brushMode = (values["brushCursorMode"] as? Int)?.takeIf { it in 0..3 } ?: cursor.brushMode,
@@ -212,6 +214,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "uiCornerScale", "uiOpacity", "popupPanelOpacity", "paintingUiScale", "quickSliderHeightDp",
             "layerFlashEnabled",
             "quick_slider_style", "layerRowHeightDp", "layerHeaderInheritAlpha", "selection_mask_opacity",
+            "brush_size_scales_with_canvas",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
         if (values.keys.none { it in supported } && sizes.isEmpty()) return

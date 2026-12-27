@@ -147,6 +147,25 @@ class DesktopSettingsBackupTest {
         assertEquals(state.palettes.users, restored.palettes.users)
     }
 
+    @Test fun savingOnASmallCanvasDoesNotReplaceTheChosenBrushSize() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        assertTrue(state.brushSizeScalesWithCanvas)
+        state.diameter = 310f
+        state.document = state.document.copy(width = 240, height = 320)
+        assertEquals(160f, state.diameter)
+        prefs.save(state)
+        val next = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(310f, next.diameter)
+        assertTrue(next.brushSizeScalesWithCanvas)
+        state.brushSizeScalesWithCanvas = false
+        val plan = PreparedSettingsBackup(state.captureSettingsBackup(emptyList()))
+        plan.apply(setOf(SETTINGS_LAYOUT), next, prefs)
+        assertFalse(next.brushSizeScalesWithCanvas)
+        prefs.save(next)
+        assertFalse(StudioState().also(DesktopPreferences(root)::restore).brushSizeScalesWithCanvas)
+    }
+
     @Test fun standaloneAndroidOpeningWavePreferenceRestoresInTheLayoutCategory() {
         val backup = SettingsBackup(settings = mapOf("canvasOpenWaveEnabled" to false))
         val state = StudioState()

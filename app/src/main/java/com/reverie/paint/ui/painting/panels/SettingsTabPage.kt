@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.studio.PaintingPanelScroll
+import com.reverie.paint.studio.PaintingBrushCanvasLimitSwitch
 import com.reverie.paint.studio.PaintingPanelSettingRow
 import com.reverie.paint.studio.PaintingSettingNavRow
 import com.reverie.paint.studio.PaintingSpeedPressure
@@ -381,30 +382,8 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        // 笔刷上限跟随画布
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_brush_size_scales_with_canvas_title),
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_brush_size_scales_with_canvas_desc),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.brushSizeScalesWithCanvas,
-                                onCheckedChange = { vm.updateBrushSizeScalesWithCanvas(it) },
-                            )
+                        PaintingBrushCanvasLimitSwitch(vm.brushSizeScalesWithCanvas) {
+                            vm.updateBrushSizeScalesWithCanvas(it)
                         }
                     }
                 }

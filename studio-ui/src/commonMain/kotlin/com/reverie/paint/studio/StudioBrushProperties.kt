@@ -57,7 +57,7 @@ internal fun StudioBrushProperties(
         BrushSectionCard(stringResource(Res.string.brush_group_basic)) {
             PaintingBrushBasicParameters(
                 state.diameter.toDouble(), state.opacity.toDouble(), preset.flow.toDouble(),
-                state.brushLimits.minimum, state.brushLimits.effectiveMaximum,
+                state.brushLimits.minimum, state.brushMaximum(),
                 { state.diameter = it.toFloat() },
                 { state.opacity = it.toFloat() },
                 { flow -> update { it.copy(flow = flow.toFloat()) } },

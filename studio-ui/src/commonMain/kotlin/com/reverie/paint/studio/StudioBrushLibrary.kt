@@ -122,13 +122,14 @@ internal class StudioBrushLibrary(val state: StudioState) {
     fun setSizeLimits(id: String, minimum: Double? = null, maximum: Double? = null) {
         if (state.busy || state.activePreset?.filename != id) return
         if (minimum != null && minimum !in 1.0..50.0) return
-        if (maximum != null && maximum !in 50.0..MAX_PRESET_DIAMETER) return
+        if (maximum != null && (state.brushSizeScalesWithCanvas || maximum !in 50.0..MAX_PRESET_DIAMETER)) return
         val old = state.brushLimits
         val next = old.copy(minimum = minimum ?: old.minimum, maximum = maximum ?: old.maximum)
         if (old == next) return
         val updates = if (next == catalog.baseLimits(id)) catalog.sizeLimits - id else catalog.sizeLimits + (id to next)
         catalog = catalog.copy(sizeLimits = updates)
-        state.diameter = state.diameter.coerceIn(next.minimum.toFloat(), next.effectiveMaximum.toFloat())
+        val ceiling = if (state.brushSizeScalesWithCanvas) MAX_PRESET_DIAMETER else next.effectiveMaximum
+        state.restoreBrushDiameter(state.requestedDiameter.coerceIn(next.minimum.toFloat(), ceiling.toFloat()))
     }
 
     fun setIcon(id: String, digest: String) {

@@ -3,6 +3,8 @@ package com.reverie.paint.studio
 
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushSizeLimits
+import com.reverie.paint.model.CanvasBrushLimits
+import kotlin.math.roundToInt
 
 /** Keep Android's higher ceiling in the bundle even when the host renderer caps dabs at 512 px. */
 internal const val MAX_PRESET_DIAMETER = 512.0
@@ -16,18 +18,40 @@ internal val StudioState.brushLimits: BrushSizeLimits
         return presets.catalog.sizeLimits[id] ?: presets.catalog.baseLimits(id)
     }
 
+/** Both the cursor and the engine receive document pixels. Viewport zoom is applied by the display only. */
+internal fun StudioState.brushMaximum(limits: BrushSizeLimits = brushLimits): Double {
+    if (!brushSizeScalesWithCanvas) return limits.effectiveMaximum
+    val doc = document
+    if (doc.width <= 0 || doc.height <= 0) return limits.effectiveMaximum
+    return CanvasBrushLimits.maximum(
+        doc.width, doc.height, infinite = false, followCanvas = true, limits.minimum, limits.maximum,
+    ).coerceAtMost(MAX_PRESET_DIAMETER)
+}
+
+// An odd long side can produce a half-pixel cap. Never suggest 76 px for a 75.5 px field.
+internal fun brushPixelNumber(value: Float, low: Float, high: Float): String {
+    val whole = value.roundToInt()
+    val edge = value <= low || value >= high || whole < low || whole > high
+    return if (edge && value != whole.toFloat()) value.toString() else whole.toString()
+}
+
+internal fun StudioState.limitedDiameter(value: Float): Float {
+    val limits = brushLimits
+    return value.coerceIn(limits.minimum.toFloat(), brushMaximum(limits).toFloat())
+}
+
 /** A preset's settings are independent of the current tool and of the open drawing. */
 data class StudioPresetSettings(val preset: StudioPreset, val size: Float, val opacity: Float) {
     val filename get() = preset.filename
 
     fun applyTo(state: StudioState) {
         state.presets.active = preset
-        state.diameter = size
+        state.restoreBrushDiameter(size)
         state.opacity = opacity
     }
 }
 
-internal fun StudioState.currentSettings() = activePreset?.let { StudioPresetSettings(it, diameter, opacity) }
+internal fun StudioState.currentSettings() = activePreset?.let { StudioPresetSettings(it, requestedDiameter, opacity) }
 
 internal fun StudioState.presetModified(filename: String) =
     filename in presets.catalog.sizeLimits || presetEdits(filename) != null
@@ -41,7 +65,7 @@ internal fun StudioState.presetEdits(filename: String): StudioPresetSettings? {
 fun StudioState.rememberPresetEdits() {
     val preset = presets.active ?: return
     if (presets.defaults?.filename != preset.filename) return
-    val settings = StudioPresetSettings(preset, diameter, opacity)
+    val settings = StudioPresetSettings(preset, requestedDiameter, opacity)
     if (settings == presets.defaults) presets.edits.remove(preset.filename)
     else presets.edits[preset.filename] = settings
 }
@@ -57,7 +81,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val preset = state.activePreset
     private val credits = state.presets.catalog.copies[preset?.filename]?.credits
     private val limits = state.presets.catalog.sizeLimits[preset?.filename]
-    private val diameter = state.diameter
+    private val diameter = state.requestedDiameter
     private val opacity = state.opacity
     private val smoothing = state.smoothing
     private val pressureSmoothing = state.pressureSmoothing
@@ -68,7 +92,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val surface = state.rasterSurface.takeIf { state.canEditRasterSurface }
 
     fun changed(state: StudioState): Boolean =
-        preset != state.activePreset || diameter != state.diameter || opacity != state.opacity ||
+        preset != state.activePreset || diameter != state.requestedDiameter || opacity != state.opacity ||
             smoothing != state.smoothing || tip != state.autoTip ||
             (surface != null && surface != state.rasterSurface) ||
             credits != state.presets.catalog.copies[preset?.filename]?.credits ||
@@ -89,7 +113,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
                 sizeLimits = if (limits == null) catalog.sizeLimits - id else catalog.sizeLimits + (id to limits),
             )
         }
-        state.diameter = diameter
+        state.restoreBrushDiameter(diameter)
         state.opacity = opacity
         state.smoothing = smoothing
         state.pressureSmoothing = pressureSmoothing
