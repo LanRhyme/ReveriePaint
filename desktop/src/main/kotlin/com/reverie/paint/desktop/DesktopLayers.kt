@@ -30,7 +30,7 @@ internal class DesktopLayers {
         val layers = info.layers.mapIndexed { index, layer ->
             val before = last[layer.id]?.preview
             val invalid = changed && (!stroke || index == info.active || !layer.node.paint)
-            val preview = if (layer.node.group) null else if (before == null || invalid) {
+            val preview = if (layer.node.group || layer.node.adjustment) null else if (before == null || invalid) {
                 thumbnail(index)
             } else before
             StudioLayer(

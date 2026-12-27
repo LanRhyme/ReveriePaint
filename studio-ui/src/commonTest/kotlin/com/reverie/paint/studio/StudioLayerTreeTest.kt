@@ -37,6 +37,16 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun flattenRequiresChildrenWithoutLocksOrExternalReferences() {
+        assertFalse(doc.canFlatten(4))
+        assertFalse(doc.canFlatten(2))
+        val stack = doc.layers.dropLast(1)
+        assertTrue(doc.copy(layers = stack).canFlatten(4))
+        val locked = stack.mapIndexed { index, row -> if (index == 2) row.copy(locked = true) else row }
+        assertFalse(doc.copy(layers = locked).canFlatten(4))
+        assertFalse(doc.copy(layers = listOf(item(1, 0, LayerKind.Group))).canFlatten(0))
+    }
+
     @Test fun foldingSkipsWholeBranchesAndRetainsTheDocumentIndex() {
         assertEquals(listOf(5, 4, 0), doc.visibleRows(setOf(14L)).map { it.index })
         assertEquals(listOf(5, 4, 3, 1, 0), doc.visibleRows(setOf(13L)).map { it.index })

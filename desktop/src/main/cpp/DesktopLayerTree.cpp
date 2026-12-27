@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "DesktopRaster.h"
+#include "DesktopAdjustment.h"
+#include "DesktopPreview.h"
 #include <algorithm>
 
 namespace reverie::desktop {
@@ -42,6 +43,7 @@ bool Document::resolveNodes(bool editing)
     hasGroups = false;
     structured = false;
     hasClips = false;
+    hasAdjustments = false;
     for (int i = int(layers.size()) - 1; i >= 0; --i) {
         auto &layer = layers[i];
         if (layer.depth < 0 || layer.depth > maxDepth || layer.depth > MaxDepth ||
@@ -58,11 +60,17 @@ bool Document::resolveNodes(bool editing)
             layer.image = layers[source].image;
             break;
         }
+        case LayerKind::Adjustment:
+            if (!Adjustment(layer.argument).valid()) return false;
+            Adjustment(layer.argument).prepare(layer);
+            hasAdjustments = true;
+            [[fallthrough]];
         case LayerKind::Group:
         case LayerKind::Fill:
             hasGroups |= layer.kind == LayerKind::Group;
             if (!layer.image || !layer.image->fits(width, height)) {
-                layer.image = std::make_shared<Raster>(width, height, layer.fill);
+                layer.image = std::make_shared<Raster>(width, height,
+                    layer.kind == LayerKind::Fill ? layer.argument : 0);
             }
             break;
         default:
@@ -255,9 +263,110 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
     return true;
 }
 
+// Build a detached stack for both the modal preview and commit. All source devices
+// are shared read-only. Discarding a preview never changes active layer, history or damage.
+bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction action, int value) const
+{
+    if (painting() || !hasLayer(index) || !Adjustment(Pixel(value)).valid()) return false;
+    const auto &selected = m_current.layers[index];
+    if (action == NodeAction::SetAdjustment) {
+        if (selected.kind != LayerKind::Adjustment || !m_current.unlocked(index)) return false;
+        next = m_current;
+        next.active = index;
+    } else {
+        if (action != NodeAction::AddAdjustment && action != NodeAction::AddAdjustmentAbove) return false;
+        const bool group = selected.kind == LayerKind::Group;
+        if (action == NodeAction::AddAdjustmentAbove && !group) return false;
+        const bool child = group && action == NodeAction::AddAdjustment;
+        if (!m_current.unlocked(child ? index : m_current.parentOf(index)) ||
+            (child && selected.depth >= MaxDepth) ||
+            !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
+        next = m_current;
+        next.active = index + int(!child);
+        Layer layer;
+        layer.id = m_nextId;
+        layer.kind = LayerKind::Adjustment;
+        layer.depth = selected.depth + int(child);
+        next.layers.insert(next.layers.begin() + next.active, std::move(layer));
+    }
+    next.layers[next.active].argument = Pixel(value);
+    next.layers[next.active].adjustmentLut.reset();
+    return next.resolveNodes();
+}
+
+bool DesktopRaster::renderAdjustmentRow(const Document &preview, int width, int height, int y, uint8_t *out) const
+{
+    return renderPreviewRow(width, height, y, out, [](Pixel p, int, int) { return p; }, &preview);
+}
+
+bool DesktopRaster::flattenGroup(int index)
+{
+    const auto &group = m_current.layers[index];
+    if (group.kind != LayerKind::Group || !m_current.unlocked(index)) return false;
+    const int first = m_current.firstInBranch(index);
+    if (first == index) return false;
+    // Refuse to leave dangling references to any source removed with the children.
+    for (int i = 0; i < int(m_current.layers.size()); ++i) {
+        const auto &layer = m_current.layers[i];
+        if (i >= first && i < index) {
+            if (layer.locked) return false;
+        } else if (layer.kind == LayerKind::Clone) {
+            const int source = m_current.indexOf(layer.sourceId);
+            if (source >= first && source < index) return false;
+        }
+    }
+
+    // Render only the children. Keep the group's visibility, opacity, blend and alpha
+    // on the replacement paint layer so the surrounding stack applies them exactly once.
+    Document children;
+    children.width = m_current.width;
+    children.height = m_current.height;
+    children.layers.assign(m_current.layers.begin() + first, m_current.layers.begin() + index);
+    for (auto &child : children.layers) {
+        child.depth -= group.depth + 1;
+        if (child.kind == LayerKind::Clone) {
+            // Its read-only device is already resolved, including for an external source.
+            child.kind = LayerKind::Paint;
+            child.sourceId = 0;
+        }
+    }
+    if (!children.resolveNodes()) return false;
+    auto image = std::make_shared<Raster>(children.width, children.height);
+    Pixel row[MaxSide];
+    for (int y = 0; y < children.height; ++y) {
+        std::fill_n(row, children.width, 0u);
+        for (int x = 0; x < children.width; x += Raster::Side) {
+            const int end = std::min(x + Raster::Side, children.width);
+            compositeStack<Raster::Side>(children, row + x, end - x, y, [&](int i, Pixel *target) {
+                compositeLayer(first + i, x, end, y, target);
+            });
+        }
+        image->putRow(y, row);
+    }
+    auto next = m_current;
+    next.layers[index].kind = LayerKind::Paint;
+    next.layers[index].image = std::move(image);
+    next.layers.erase(next.layers.begin() + first, next.layers.begin() + index);
+    next.active = first;
+    commit(std::move(next), size_t(index - first) * children.width * children.height * sizeof(Pixel));
+    return true;
+}
+
 bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16string name)
 {
     if (painting() || !hasLayer(index) || name.size() > MaxNameLength) return false;
+    if (action == NodeAction::FlattenGroup) return flattenGroup(index);
+    if (action == NodeAction::AddAdjustment || action == NodeAction::AddAdjustmentAbove ||
+        action == NodeAction::SetAdjustment) {
+        Document next;
+        if (!prepareAdjustment(next, index, action, value)) return false;
+        const bool add = action != NodeAction::SetAdjustment;
+        if (add) next.layers[next.active].name = std::move(name);
+        else if (m_current.layers[index].argument == Pixel(value)) return true;
+        commit(std::move(next), 0);
+        if (add) ++m_nextId;
+        return true;
+    }
     if (action == NodeAction::Group) return editBranches(index, &index, 1, action, true, std::move(name));
     if (action == NodeAction::MoveAbove || action == NodeAction::MoveBelow || action == NodeAction::MoveInto) {
         return editBranches(value, &index, 1, action, false, {});
@@ -297,7 +406,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             node.image = std::make_shared<Raster>(next.width, next.height);
         } else if (action == NodeAction::AddFill || action == NodeAction::AddFillAbove) {
             node.kind = LayerKind::Fill;
-            node.fill = Pixel(value);
+            node.argument = Pixel(value);
             if (!above && group && ++node.depth > MaxDepth) return false;
         } else {
             if (selected.kind != LayerKind::Paint) return false;
@@ -319,8 +428,8 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         break;
     case NodeAction::SetFill:
         if (selected.kind != LayerKind::Fill) return false;
-        if (selected.fill == Pixel(value)) return true;
-        layers[index].fill = Pixel(value);
+        if (selected.argument == Pixel(value)) return true;
+        layers[index].argument = Pixel(value);
         layers[index].image.reset();
         cost = size_t(next.width) * next.height * sizeof(Pixel);
         break;
@@ -328,7 +437,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         if (selected.kind != LayerKind::Clone && selected.kind != LayerKind::Fill) return false;
         layers[index].kind = LayerKind::Paint;
         layers[index].sourceId = 0;
-        layers[index].fill = 0;
+        layers[index].argument = 0;
         break;
     default:
         return false;

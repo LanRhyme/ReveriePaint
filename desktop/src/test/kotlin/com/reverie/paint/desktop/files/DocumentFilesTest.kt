@@ -4,6 +4,7 @@ package com.reverie.paint.desktop.files
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
@@ -203,6 +204,46 @@ class DocumentFilesTest {
             assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
             assertEquals(layers.lastIndex, Core.info().active)
         }
+    }
+
+    @Test
+    fun `ORA restores editable adjustment parameters and refuses conflicting data or lossy exports`() {
+        val filter = LayerAdjustment.Temperature.encode(listOf(10, -20))
+        assertTrue(Core.newDocument(2, 2, 0))
+        assertTrue(Core.fill(0, 0, 0xff808080.toInt()))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "Layers"))
+        assertTrue(Core.editNode(1, NodeAction.AddAdjustment, filter, "Temperature"))
+        val original = Core.info().layers.map { it.copy(id = 0) }
+        val file = File(directory, "filter.ora")
+        DocumentFiles.save(file)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(original, Core.info().layers.map { it.copy(id = 0) })
+        assertEquals(0xff80946c.toInt(), Core.pick(0, 0))
+        assertTrue(Core.editNode(1, NodeAction.SetAdjustment, LayerAdjustment.Invert.encode()))
+        assertEquals(0xff7f7f7f.toInt(), Core.pick(0, 0))
+        assertContentEquals(IntArray(4) { 0xff808080.toInt() }, readPixels(0))
+        DocumentFiles.save(file)
+        val revp = File(directory, "filter.revp")
+        val psd = File(directory, "filter.psd")
+        assertFailsWith<IOException> { DocumentFiles.save(revp) }
+        assertFailsWith<IOException> { DocumentFiles.export(psd) }
+        assertFalse(revp.exists() || psd.exists())
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        val xml = entries.getValue("stack.xml").decodeToString()
+        val attribute = "reverie:adjustment=\"06640000\""
+        assertTrue(attribute in xml)
+        for (invalid in listOf(
+            xml.replace("06640000", "06640001"),
+            xml.replace(attribute, "$attribute reverie:fill-argb=\"ff112233\""),
+        )) {
+            file.archive(*(entries + ("stack.xml" to invalid.toByteArray())).toList().toTypedArray())
+            assertReject(file)
+        }
+        file.archive(*(entries + ("data/layer1.png" to png(2, 2, -1))).toList().toTypedArray())
+        assertReject(file)
     }
 
     @Test

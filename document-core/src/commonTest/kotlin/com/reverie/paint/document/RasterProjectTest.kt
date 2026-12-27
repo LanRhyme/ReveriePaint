@@ -11,6 +11,40 @@ class RasterProjectTest {
     private val limits = RasterLimits(8192, 16_777_216, 128, 67_108_864, 1024, setOf("normal", "multiply"))
 
     @Test
+    fun `all adjustment parameter bounds round trip and invalid data cannot enter a project`() {
+        for (filter in LayerAdjustment.entries) {
+            for (values in listOf(filter.defaults, filter.ranges.map { it.first }, filter.ranges.map { it.last })) {
+                val code = filter.encode(values)
+                assertEquals(filter, LayerAdjustment.decode(code))
+                assertEquals(values, filter.values(code))
+            }
+        }
+        assertFailsWith<IllegalArgumentException> { LayerAdjustment.Threshold.encode(listOf(0)) }
+        assertFailsWith<IllegalArgumentException> { LayerAdjustment.Balance.encode(listOf(0, 0)) }
+        for (code in listOf(0, -1, 0x06010001, 0x11210000, 0x0100ffff)) {
+            val node = LayerNode(LayerKind.Adjustment, argument = code)
+            val layer = RasterLayer("Filter", true, 255, node = node)
+            assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+                limits.validate(RasterDocument(1, 1, listOf(layer), 0))
+            }.issue)
+        }
+    }
+
+    @Test
+    fun `black and white points remain ordered while adjusting levels`() {
+        val levels = LayerAdjustment.Levels
+        val before = listOf(60, 120, 50)
+        assertEquals(listOf(254, 255, 50), levels.change(before, 0, 260))
+        assertEquals(listOf(0, 1, 50), levels.change(before, 1, 0))
+        assertEquals(listOf(60, 120, 150), levels.change(before, 2, 200))
+        assertEquals(50, levels.stepsPerUnit(2))
+        assertEquals(10, LayerAdjustment.Exposure.stepsPerUnit(0))
+        assertEquals(listOf(60, 120, 50), before)
+        assertFailsWith<IllegalArgumentException> { levels.encode(listOf(16, 16, 50)) }
+        assertEquals(null, LayerAdjustment.decode(0x0e101032))
+    }
+
+    @Test
     fun `canvas constraints include total storage and reject overflow`() {
         assertTrue(limits.fits(4096, 4096, 4))
         assertFalse(limits.fits(4096, 4096, 5))

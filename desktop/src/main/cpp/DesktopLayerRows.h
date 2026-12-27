@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "DesktopRaster.h"
+#include "DesktopAdjustment.h"
 #include <algorithm>
 
 namespace reverie::desktop {
 // Children are emitted before their group in bottom-first order. Isolate each group's
 // projection and each clipping chain so a hidden base cannot leak the layers above it.
 template<int Capacity, class Draw>
-void DesktopRaster::compositeStack(Pixel *dst, int count, Draw draw) const
+void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, int y, Draw draw) const
 {
-    const auto &layers = m_current.layers;
-    if (!m_current.hasGroups && !m_current.hasClips) {
+    const auto &layers = doc.layers;
+    if (!doc.hasGroups && !doc.hasClips && !doc.hasAdjustments) {
         for (int i = 0; i < int(layers.size()); ++i) draw(i, dst);
         return;
     }
@@ -20,7 +20,9 @@ void DesktopRaster::compositeStack(Pixel *dst, int count, Draw draw) const
     const auto apply = [&](const Layer &layer, Pixel *target, const Pixel *source) {
         if (!layer.visible || !layer.opacity) return;
         for (int x = 0; x < count; ++x) {
-            if (source[x] >> 24) target[x] = layerPixel(target[x], source[x], layer);
+            if (!(source[x] >> 24)) continue;
+            const Pixel color = layer.kind == LayerKind::Adjustment ? source[x] | 0xff000000u : source[x];
+            target[x] = layerPixel(target[x], color, layer);
         }
     };
     int depth = 0;
@@ -33,7 +35,20 @@ void DesktopRaster::compositeStack(Pixel *dst, int count, Draw draw) const
         const bool base = layer.clipEnd >= 0;
         Pixel *target = base || layer.clipBase >= 0 ? clips[layer.depth] : stack;
         if (base) std::fill_n(target, count, 0u);
-        if (layer.kind != LayerKind::Group) {
+        if (layer.kind == LayerKind::Adjustment) {
+            // Sample only this group's already-composited siblings. A clipped adjustment
+            // operates on the isolated chain. A base defers its opacity until the chain closes.
+            if (layer.visible && layer.opacity) {
+                const Adjustment filter(layer.argument);
+                const bool replace = base || (layer.opacity == 255 && layer.blendMode == BlendMode::Normal);
+                for (int x = 0; x < count; ++x) {
+                    const Pixel input = base ? stack[x] : target[x];
+                    if (!(input >> 24)) continue;
+                    const Pixel output = filter.apply(input, layer, y);
+                    target[x] = replace ? output : layerPixel(input, output | 0xff000000u, layer);
+                }
+            }
+        } else if (layer.kind != LayerKind::Group) {
             draw(i, target);
         } else if (depth > layer.depth) {
             const Pixel *source = rows[--depth];

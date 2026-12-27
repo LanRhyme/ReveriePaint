@@ -98,3 +98,41 @@ fun <T> PaintingMoveToGroupDialog(
         }
     }
 }
+
+/** A group is merged in isolation. Its children are never merged down into the next sibling. */
+@Composable
+fun PaintingGroupOperations(
+    locked: Boolean,
+    canDuplicate: Boolean,
+    canRename: Boolean,
+    canDelete: Boolean,
+    canMerge: Boolean,
+    canLock: Boolean,
+    duplicate: () -> Unit,
+    rename: () -> Unit,
+    delete: () -> Unit,
+    merge: () -> Unit,
+    toggleLock: () -> Unit,
+    mask: @Composable () -> Unit = {},
+    extra: @Composable () -> Unit = {},
+) {
+    PaintingLayerAction(
+        painterResource(Res.drawable.ic_copy), stringResource(Res.string.layer_op_duplicate_group),
+        canDuplicate, duplicate,
+    )
+    PaintingLayerAction(
+        painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), canRename, rename,
+    )
+    mask()
+    PaintingLayerAction(
+        painterResource(Res.drawable.ic_trash), stringResource(Res.string.layer_op_delete_group), canDelete, delete,
+    )
+    PaintingLayerAction(
+        painterResource(Res.drawable.ic_merge_down), stringResource(Res.string.layer_op_merge_group), canMerge, merge,
+    )
+    extra()
+    PaintingLayerToggle(
+        painterResource(Res.drawable.ic_lock), stringResource(Res.string.layer_op_lock_group),
+        locked, canLock, toggleLock,
+    )
+}

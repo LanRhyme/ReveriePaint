@@ -1,0 +1,7 @@
+<resources>
+    <string name="layer_op_duplicate_group">给图层组变个分身</string>
+    <string name="layer_op_rename">改个名</string>
+    <string name="layer_op_delete_group">拍飞图层组</string>
+    <string name="layer_op_merge_group">合并图层组</string>
+    <string name="layer_op_lock_group">锁住图层组</string>
+</resources>

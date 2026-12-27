@@ -3,6 +3,8 @@ package com.reverie.paint.desktop.core
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import kotlin.test.AfterTest
@@ -19,6 +21,54 @@ class DesktopLayerTreeTest {
 
     @AfterTest
     fun close() = Core.closeDocument()
+
+    @Test
+    fun `flatten keeps isolated adjustment and clipping effects and applies group opacity once`() {
+        assertTrue(Core.newDocument(129, 1, 0))
+        assertTrue(Core.fill(0, 0, blue))
+        val source = IntArray(129) { if (it == 64) 0 else red }
+        assertTrue(Core.importLayer("Shape", source, 129, 1, 0, 0))
+        assertTrue(Core.editNode(1, NodeAction.Group, name = "Group"))
+        assertTrue(Core.editNode(2, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode(), "Invert"))
+        assertTrue(Core.editNode(2, NodeAction.SetAlpha, LayerAlpha.Clip.code))
+        assertTrue(Core.setLayerOpacity(3, 128))
+        val original = Core.info()
+        val expected = IntArray(129).also { assertTrue(Core.render(it)) }
+        assertTrue(Core.editNode(3, NodeAction.FlattenGroup))
+        val flat = Core.info()
+        assertEquals(1, flat.active)
+        assertEquals(2, flat.layers.size)
+        assertEquals(original.layers[3].copy(node = LayerNode()), flat.layers[1])
+        assertContentEquals(expected, IntArray(129).also { assertTrue(Core.render(it)) })
+        val flattened = IntArray(129).also { assertTrue(Core.readLayer(1, it)) }
+        assertEquals(0xff00ffff.toInt(), flattened[0])
+        assertEquals(0, flattened[64])
+        assertEquals(0xff00ffff.toInt(), flattened[128])
+        assertTrue(Core.undo())
+        assertEquals(original.layers, Core.info().layers)
+        assertTrue(Core.redo())
+        assertEquals(flat.layers, Core.info().layers)
+    }
+
+    @Test
+    fun `flatten protects locked children and external clones but resolves clones of outside sources`() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.editNode(0, NodeAction.Clone, name = "Copy"))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "Source"))
+        val before = Core.info()
+        assertFalse(Core.editNode(1, NodeAction.FlattenGroup))
+        assertEquals(before, Core.info())
+        assertTrue(Core.editNode(2, NodeAction.Group, name = "Clones"))
+        assertTrue(Core.setLayerLocked(2, true))
+        assertFalse(Core.editNode(3, NodeAction.FlattenGroup))
+        assertTrue(Core.setLayerLocked(2, false))
+        assertTrue(Core.editNode(3, NodeAction.FlattenGroup))
+        assertTrue(Core.setLayerVisible(1, false))
+        assertEquals(red, Core.pick(0, 0))
+        assertTrue(Core.editNode(1, NodeAction.FlattenGroup))
+        assertTrue(Core.info().layers.all { it.node.paint })
+    }
 
     @Test
     fun `empty expanded groups accept children while collapsed groups insert siblings`() {

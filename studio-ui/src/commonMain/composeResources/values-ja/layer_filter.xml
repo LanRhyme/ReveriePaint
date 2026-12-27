@@ -1,0 +1,36 @@
+<resources>
+    <string name="layer_type_filter">フィルタレイヤー</string>
+    <string name="layer_filter_layer">フィルタレイヤー</string>
+    <string name="layer_filter_adjust_title">フィルタパラメーターの調整</string>
+    <string name="layer_filter_adjust_desc">このレイヤーに適用されているフィルタ効果の設定または切り替え</string>
+    <string name="filter_name_color_balance">色のバランス</string>
+    <string name="filter_name_invert">階調の反転（ネガ効果）</string>
+    <string name="filter_name_desaturate">彩度を下げる（グレースケール化）</string>
+    <string name="filter_name_temp_tint">色温度と色合い</string>
+    <string name="filter_name_threshold">2階調化（しきい値）</string>
+    <string name="filter_name_posterize">ポスタリゼーション</string>
+    <string name="filter_param_invert_amt">反転の強さ</string>
+    <string name="filter_param_desaturate_amt">脱色の強さ</string>
+    <string name="filter_param_temp">色温度</string>
+    <string name="filter_param_tint">色合い</string>
+    <string name="filter_param_threshold">しきい値</string>
+    <string name="filter_param_posterize_levels">階調数</string>
+    <string name="filter_param_cr">シアン - レッド</string>
+    <string name="filter_param_mg">マゼンタ - グリーン</string>
+    <string name="filter_param_yb">イエロー - ブルー</string>
+    <string name="filter_name_exposure">露光量とガンマ</string>
+    <string name="filter_name_levels">レベル補正</string>
+    <string name="filter_name_scanline">走査線 / レトロ CRT</string>
+    <string name="filter_name_shadow_highlight">シャドウ・ハイライト</string>
+    <string name="filter_name_vibrance">自然な彩度</string>
+    <string name="filter_param_exposure">露出</string>
+    <string name="filter_param_gamma">ガンマ補正</string>
+    <string name="filter_param_highlight_reduce">ハイライト抑制</string>
+    <string name="filter_param_level_black">入力シャドウ</string>
+    <string name="filter_param_level_gamma">中間調ガンマ</string>
+    <string name="filter_param_level_white">入力ハイライト</string>
+    <string name="filter_param_scanline_intensity">ラスター強度</string>
+    <string name="filter_param_scanline_spacing">スキャンライン間隔</string>
+    <string name="filter_param_shadow_boost">シャドウブースト</string>
+    <string name="filter_param_vibrance">自然な彩度</string>
+</resources>

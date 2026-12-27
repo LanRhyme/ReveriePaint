@@ -190,7 +190,7 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
             const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
             const int depth = (attrs[i] >> DepthShift) & 31;
             const int alpha = attrs[i] >> AlphaShift;
-            if (kind > LayerKind::Clone || blend >= BlendMode::Count || depth > MaxDepth ||
+            if (kind > LayerKind::Adjustment || blend >= BlendMode::Count || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
             auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
@@ -210,7 +210,8 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
             env->DeleteLocalRef(plane);
             next.layers.push_back({0, std::move(text), (attrs[i] & Visible) != 0, (attrs[i] & Locked) != 0,
                                    attrs[i] & 255, std::move(image), blend, (attrs[i] & AlphaLocked) != 0,
-                                   kind, depth, kind == LayerKind::Fill ? Pixel(args[i]) : 0,
+                                   kind, depth, (kind == LayerKind::Fill || kind == LayerKind::Adjustment)
+                                       ? Pixel(args[i]) : 0,
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
         }
         return g_core.replace(std::move(next));
@@ -231,7 +232,7 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (layer.alphaLocked ? AlphaLocked : 0) | (int(layer.blendMode) << BlendShift) |
                           (int(layer.kind) << KindShift) | (layer.depth << DepthShift) |
                           (int(layer.alpha) << AlphaShift);
-        values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.fill);
+        values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
     }
     auto array = env->NewLongArray(count);
     if (array) env->SetLongArrayRegion(array, 0, count, values);
@@ -370,6 +371,20 @@ JNIEXPORT jboolean BRIDGE(flipLayer)(JNIEnv *, jobject, jboolean horizontal)
 JNIEXPORT jboolean BRIDGE(filterLayer)(JNIEnv *, jobject, jint filter)
 {
     return edit([&] { return g_core.filterLayer(filter); });
+}
+
+JNIEXPORT jbyteArray BRIDGE(renderAdjustmentPreview)(JNIEnv *env, jobject, jint width, jint height,
+                                                     jint index, jint action, jint value, jboolean original)
+{
+    Document preview;
+    if (!original && !edit([&] { return g_core.prepareAdjustment(preview, index, NodeAction(action), value); })) {
+        return nullptr;
+    }
+    const auto &doc = original ? g_core.document() : preview;
+    if (doc.layers.empty() || g_core.painting()) return nullptr;
+    return renderPreview(env, width, height, [&](int y, uint8_t *row) {
+        return g_core.renderAdjustmentRow(doc, width, height, y, row);
+    });
 }
 
 JNIEXPORT jbyteArray BRIDGE(renderTonePreview)(JNIEnv *env, jobject, jint width, jint height, jintArray table,

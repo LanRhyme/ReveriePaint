@@ -1,0 +1,7 @@
+<resources>
+    <string name="layer_op_duplicate_group">复制图层组</string>
+    <string name="layer_op_rename">重命名</string>
+    <string name="layer_op_delete_group">删除图层组</string>
+    <string name="layer_op_merge_group">合并图层组</string>
+    <string name="layer_op_lock_group">锁定图层组</string>
+</resources>

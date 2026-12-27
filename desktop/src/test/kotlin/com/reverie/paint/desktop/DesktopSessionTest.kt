@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.DrawingGuideConfig
@@ -537,6 +538,56 @@ class DesktopSessionTest {
         assertEquals(filtered, pixel(3, 4))
         edit { command(Command.Undo) }
         assertEquals(original, pixel(3, 4))
+    }
+
+    @Test
+    fun filterLayerPreviewAndCommitUseTheSameSettledDocument() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color(0xff335566)
+            down(3f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        val initial = state.document
+        event { controller.openLayerFilter(0, NodeAction.AddAdjustment) }
+        waitForIo()
+        val editor = assertIs<Modal.FilterLayer>(controller.modal)
+        val plan = LayerEdit.Node(editor.index, editor.action, LayerAdjustment.Invert.encode(), "Invert")
+        event {
+            editor.preview.request(LayerFilterPreview(plan, true))
+            editor.preview.request(LayerFilterPreview(plan, false))
+        }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            var ready = false
+            event { ready = !editor.preview.rendering || session.error != null }
+            if (ready) break
+            Thread.sleep(5)
+        }
+        assertNull(session.error)
+        val result = assertNotNull(editor.preview.image).toPixelMap()[3, 4].toArgb()
+        assertEquals(0xffccaa99.toInt(), result)
+        assertEquals(0xff335566.toInt(), pixel(3, 4))
+        assertEquals(initial, state.document)
+        event {
+            controller.modal = null
+            session.applyFilterLayer(editor.preview.original, plan)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(editor.preview.image)
+        assertEquals(result, pixel(3, 4))
+        assertTrue(state.document.structured)
+        assertEquals(LayerKind.Adjustment, state.document.current?.node?.kind)
+        assertNull(state.document.current?.preview)
+        event { session.applyFilterLayer(initial, plan) }
+        waitForIo()
+        assertNotNull(session.error)
+        event { session.error = null }
+        edit { command(Command.Undo) }
+        assertEquals(0xff335566.toInt(), pixel(3, 4))
+        assertEquals(1, state.document.layers.size)
     }
 
     @Test

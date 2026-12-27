@@ -8,19 +8,21 @@ namespace reverie::desktop {
 // A read-only view of the full layer stack. The active-layer sampler may
 // provide color even where the original layer has no tile at this coordinate.
 template<class Adjust>
-bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust) const
+bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust,
+                                     const Document *preview) const
 {
     if (!out || width < 1 || width > MaxThumbnailSide ||
         height < 1 || height > MaxThumbnailSide || y < 0 || y >= height) return false;
     // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
+    const auto &doc = preview ? *preview : m_current;
     const int row = (2 * y + 1) * m_current.height / (2 * height);
     int cols[MaxThumbnailSide];
     Pixel pixels[MaxThumbnailSide]{};
     for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
-    compositeStack<MaxThumbnailSide>(pixels, width, [&](int i, Pixel *target) {
-        const auto &layer = m_current.layers[i];
+    compositeStack<MaxThumbnailSide>(doc, pixels, width, row, [&](int i, Pixel *target) {
+        const auto &layer = doc.layers[i];
         if (!layer.visible || !layer.opacity) return;
-        const bool active = i == m_current.active || layer.sourceId == m_current.layers[m_current.active].id;
+        const bool active = !preview && (i == doc.active || layer.sourceId == doc.layers[doc.active].id);
         Pixel source[Raster::Side];
         const Pixel *span = nullptr;
         int first = 0, end = 0;

@@ -14,7 +14,7 @@ private val commonAttributes = setOf(
 )
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
-    "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of",
+    "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of", "reverie:adjustment",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -77,13 +77,19 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
 private fun Element.layerNode(depth: Int, group: Boolean, clone: (String) -> Unit): LayerNode {
     val fill = hasAttributeNS(EXTENSION, "fill-argb")
     val linked = hasAttributeNS(EXTENSION, "clone-of")
-    valid(!(fill && linked) && !(group && (fill || linked)))
+    val adjustment = hasAttributeNS(EXTENSION, "adjustment")
+    valid(listOf(fill, linked, group, adjustment).count { it } <= 1)
     return when {
         group -> LayerNode(LayerKind.Group, depth)
         fill -> {
             val color = getAttributeNS(EXTENSION, "fill-argb")
             valid(color.length == 8 && color.all { it.digitToIntOrNull(16) != null })
             LayerNode(LayerKind.Fill, depth, color.toUInt(16).toInt())
+        }
+        adjustment -> {
+            val code = getAttributeNS(EXTENSION, "adjustment")
+            valid(code.length == 8 && code.all { it.digitToIntOrNull(16) != null })
+            LayerNode(LayerKind.Adjustment, depth, code.toUInt(16).toInt())
         }
         linked -> {
             clone(getAttributeNS(EXTENSION, "clone-of"))
@@ -131,7 +137,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         if (metadata.author != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null ||
             info.layers.any { it.alphaLocked || it.node.alpha != LayerAlpha.Normal ||
-                it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone }
+                it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
@@ -173,6 +179,9 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
                     val color = node.argument.toUInt().toString(16).padStart(8, '0')
                     setAttributeNS(EXTENSION, "reverie:fill-argb", color)
                 }
+                LayerKind.Adjustment -> setAttributeNS(
+                    EXTENSION, "reverie:adjustment", node.argument.toString(16).padStart(8, '0'),
+                )
                 LayerKind.Clone -> setAttributeNS(EXTENSION, "reverie:clone-of", ORA.layerPath(node.argument))
                 LayerKind.Paint -> Unit
             }

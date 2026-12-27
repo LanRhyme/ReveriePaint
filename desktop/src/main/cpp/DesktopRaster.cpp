@@ -449,8 +449,12 @@ void DesktopRaster::refresh(const FrameView &view)
     // Frame isolation, onion skins and uncommitted strokes use the same devices
     // but have their own transient projection, independent of the image graph.
 #ifdef REVERIE_KRITA
-    const bool useGraph = view.active < 0 && !painting();
+    // Adjustment stacks need the lower sibling projection at each step. Use the same
+    // device-backed compositor as live strokes and previews, including Krita blend ops.
+    const bool useGraph = view.active < 0 && !painting() && !m_current.hasAdjustments;
     if (useGraph && m_dirty.count) syncGraph();
+    // Do not retain a second copy of the pre-filter projection during long editing sessions.
+    if (m_current.hasAdjustments && m_graph) m_graph.reset();
 #else
     constexpr bool useGraph = false;
 #endif
@@ -466,10 +470,12 @@ void DesktopRaster::refresh(const FrameView &view)
             const int right = rect.x + rect.w;
             Pixel *out = m_composite.data() + row + rect.x;
             if (!useGraph && view.active < 0) {
-                const int stride = (m_current.hasGroups || m_current.hasClips) ? Raster::Side : rect.w;
+                const int stride = (m_current.hasGroups || m_current.hasClips || m_current.hasAdjustments)
+                    ? Raster::Side : rect.w;
                 for (int x = rect.x; x < right; x += stride) {
                     const int end = std::min(x + stride, right);
-                    compositeStack<Raster::Side>(out + (x - rect.x), end - x, [&](int index, Pixel *target) {
+                    compositeStack<Raster::Side>(m_current, out + (x - rect.x), end - x, y,
+                                                [&](int index, Pixel *target) {
                         compositeLayer(index, x, end, y, target);
                     });
                 }

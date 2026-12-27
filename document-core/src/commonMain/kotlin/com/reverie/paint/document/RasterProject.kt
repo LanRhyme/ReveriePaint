@@ -75,6 +75,7 @@ data class RasterLimits(
             when (node.kind) {
                 LayerKind.Paint, LayerKind.Group -> valid(node.argument == 0)
                 LayerKind.Clone -> valid(document.layers.getOrNull(node.argument)?.node?.paint == true)
+                LayerKind.Adjustment -> supported(LayerAdjustment.decode(node.argument) != null)
                 LayerKind.Fill -> Unit
             }
         }

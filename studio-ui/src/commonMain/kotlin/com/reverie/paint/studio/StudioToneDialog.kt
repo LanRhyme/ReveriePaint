@@ -91,6 +91,16 @@ fun StudioToneDialog(
         }
     }
 
+    ToneEditorDialog(
+        state, stringResource(Res.string.tones_title), preview, original, { original = it }, { apply(tone) }, dismiss,
+    ) { Controls() }
+}
+
+@Composable
+internal fun ToneEditorDialog(
+    state: StudioState, title: String, preview: ImageBitmap?, original: Boolean, compare: (Boolean) -> Unit,
+    apply: () -> Unit, dismiss: () -> Unit, controls: @Composable () -> Unit,
+) {
     RevoDialogSurface(dismiss, maxWidth = 846.dp) {
         Row(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -98,10 +108,10 @@ fun StudioToneDialog(
         ) {
             ActionIcon(Icons.Rounded.Close, stringResource(Res.string.cancel), onClick = dismiss)
             Text(
-                stringResource(Res.string.tones_title), Modifier.weight(1f), color = RevoTheme.colors.text,
+                title, Modifier.weight(1f), color = RevoTheme.colors.text,
                 fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            RevoTextButton({ apply(tone) }, primary = true, enabled = !state.busy) {
+            RevoTextButton(apply, primary = true, enabled = !state.busy) {
                 Text(stringResource(Res.string.tones_apply))
             }
         }
@@ -111,19 +121,19 @@ fun StudioToneDialog(
             val height = maxHeight.coerceAtMost(458.dp)
             if (maxWidth >= 584.dp) {
                 Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    TonePreview(preview, original, { original = it }, Modifier.weight(1.08f).fillMaxHeight())
+                    TonePreview(preview, original, compare, Modifier.weight(1.08f).fillMaxHeight())
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         verticalArrangement = spacing,
-                    ) { Controls() }
+                    ) { controls() }
                 }
             } else {
                 Column(
                     Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = spacing,
                 ) {
-                    TonePreview(preview, original, { original = it }, Modifier.fillMaxWidth().height(218.dp))
-                    Controls()
+                    TonePreview(preview, original, compare, Modifier.fillMaxWidth().height(218.dp))
+                    controls()
                 }
             }
         }

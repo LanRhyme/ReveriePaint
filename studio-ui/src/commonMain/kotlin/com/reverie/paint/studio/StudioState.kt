@@ -328,7 +328,7 @@ class StudioState {
             document.editable && document.current?.alphaLocked == false
         Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
-        Command.Copy -> document.current?.node?.group == false
+        Command.Copy -> document.current?.node?.let { !it.group && !it.adjustment } == true
         Command.OnionSettings, Command.OnionSkin, Command.Animation ->
             document.independentFrames && document.layers.any { it.visible }
         Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null

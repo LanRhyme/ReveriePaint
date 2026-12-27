@@ -209,6 +209,7 @@ private fun LayerOptions(
     rename: () -> Unit, remove: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val filter = LocalLayerFilter.current
     Box {
         PaintingLayerButton(
             painterResource(Res.drawable.ic_layers), stringResource(Res.string.layer_more_types), !state.busy, open,
@@ -278,6 +279,12 @@ private fun LayerOptions(
                 fill, enabled = canInsert,
                 onClick = { apply(LayerEdit.Node(index, addFill, ink, name)) },
             )
+            if (filter != null) {
+                PaintingAddFilterLayer(enabled = canInsert) {
+                    open = false
+                    filter(index, if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment)
+                }
+            }
             if (layer.node.paint) {
                 RevoDropdownMenuItem(
                     clone, enabled = doc.unlocked(doc.parent(index)),
@@ -290,7 +297,7 @@ private fun LayerOptions(
                     onClick = { apply(LayerEdit.Node(index, NodeAction.SetFill, ink)) },
                 )
             }
-            if (!layer.node.group && !layer.node.paint) {
+            if (layer.node.rasterizable) {
                 RevoDropdownMenuItem(
                     stringResource(Res.string.layer_op_rasterize), enabled = unlocked,
                     onClick = { apply(LayerEdit.Node(index, NodeAction.Rasterize)) },
@@ -328,7 +335,8 @@ private fun StudioLayerRow(
             PaintingLayerVisibility(layer.visible, visible, enabled) { edit(LayerEdit.Show(index, !layer.visible)) }
             PaintingLayerGuides(layer.node.depth, row.hasNextSibling, row.openDepths, parent)
             PaintingLayerThumbnail(colors.hairline) {
-                if (layer.node.group) PaintingGroupThumbnail()
+                if (layer.node.adjustment) PaintingFilterIcon(thumbnail = true)
+                else if (layer.node.group) PaintingGroupThumbnail()
                 else layer.preview?.let { Image(it, null, Modifier.fillMaxSize()) }
             }
             if (layer.node.group) {
@@ -338,6 +346,7 @@ private fun StudioLayerRow(
                 layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
                 selected, Modifier.weight(1f),
                 badges = {
+                    if (layer.node.adjustment) PaintingFilterIcon(thumbnail = false)
                     PaintingLayerAlphaBadge(
                         layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
                     )
@@ -346,7 +355,7 @@ private fun StudioLayerRow(
                     Modifier.layerNameGesture(layer.id, selected, onClick, onRename)
                 } else Modifier,
             ) {
-                if (!layer.node.paint && !layer.node.group) {
+                if (layer.node.rasterizable) {
                     val label = if (layer.node.kind == LayerKind.Fill) Res.string.layer_type_fill
                     else Res.string.layer_clone
                     Text(stringResource(label), fontSize = 10.sp, color = colors.subText, maxLines = 1)
@@ -461,35 +470,59 @@ private fun StudioLayerDetails(
             painterResource(Res.drawable.ic_eye), stringResource(Res.string.layer_visible), layer.visible, enabled,
         ) { edit(LayerEdit.Show(index, !layer.visible)) }
         StudioInnerDivider()
-        PaintingLayerAction(
-            painterResource(Res.drawable.ic_rename), stringResource(Res.string.rename_layer), enabled, rename,
-        )
-        PaintingLayerOperations(
-            locked = layer.locked,
-            alphaLocked = layer.alphaLocked,
-            canClear = state.available(Command.Clear),
-            canDelete = enabled && state.document.canDelete(index),
-            canFlip = state.available(Command.FlipLayerH),
-            canMerge = state.available(Command.MergeDown),
-            canLock = enabled,
-            canLockAlpha = unlocked && layer.node.paint,
-            clear = { execute(Command.Clear) },
-            delete = remove,
-            flipHorizontal = { execute(Command.FlipLayerH) },
-            flipVertical = { execute(Command.FlipLayerV) },
-            merge = { execute(Command.MergeDown) },
-            toggleLock = { edit(LayerEdit.Lock(index, !layer.locked)) },
-            toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
-            showAlpha = layer.node.paint,
-            showPixelActions = layer.node.paint,
-            hierarchy = {
-                PaintingLayerHierarchy(
-                    layer.node.depth > 0, targets.isNotEmpty(), unlocked,
-                    moveOut = { edit(LayerEdit.Node(index, NodeAction.MoveOut)) },
-                    moveIn = { groupPicker = true },
-                )
-            },
-        )
+        val filter = LocalLayerFilter.current
+        if (layer.node.adjustment && filter != null) {
+            PaintingAdjustFilterLayer(enabled = unlocked) { filter(index, NodeAction.SetAdjustment) }
+        }
+        val hierarchy: @Composable () -> Unit = {
+            PaintingLayerHierarchy(
+                layer.node.depth > 0, targets.isNotEmpty(), unlocked,
+                moveOut = { edit(LayerEdit.Node(index, NodeAction.MoveOut)) },
+                moveIn = { groupPicker = true },
+            )
+        }
+        val toggleLock = { edit(LayerEdit.Lock(index, !layer.locked)) }
+        val canDelete = enabled && doc.canDelete(index)
+        if (layer.node.group) {
+            PaintingGroupOperations(
+                locked = layer.locked,
+                canDuplicate = enabled && state.available(Command.Duplicate),
+                canRename = enabled,
+                canDelete = canDelete,
+                canMerge = enabled && doc.canFlatten(index),
+                canLock = enabled,
+                duplicate = { execute(Command.Duplicate); back() },
+                rename = rename,
+                delete = remove,
+                merge = { edit(LayerEdit.Node(index, NodeAction.FlattenGroup)); back() },
+                toggleLock = toggleLock,
+                extra = hierarchy,
+            )
+        } else {
+            PaintingLayerAction(
+                painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), enabled, rename,
+            )
+            PaintingLayerOperations(
+                locked = layer.locked,
+                alphaLocked = layer.alphaLocked,
+                canClear = state.available(Command.Clear),
+                canDelete = canDelete,
+                canFlip = state.available(Command.FlipLayerH),
+                canMerge = state.available(Command.MergeDown),
+                canLock = enabled,
+                canLockAlpha = unlocked && layer.node.paint,
+                clear = { execute(Command.Clear) },
+                delete = remove,
+                flipHorizontal = { execute(Command.FlipLayerH) },
+                flipVertical = { execute(Command.FlipLayerV) },
+                merge = { execute(Command.MergeDown) },
+                toggleLock = toggleLock,
+                toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
+                showAlpha = layer.node.paint,
+                showPixelActions = layer.node.paint,
+                hierarchy = hierarchy,
+            )
+        }
         PaintingLayerAlphaToggles(
             layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
             enabled = unlocked && (index > 0 || layer.node.alpha == LayerAlpha.Inherit),
@@ -497,7 +530,7 @@ private fun StudioLayerDetails(
             toggleClip = { edit(doc.toggleAlpha(index, LayerAlpha.Clip)) },
             toggleInherit = { edit(doc.toggleAlpha(index, LayerAlpha.Inherit)) },
         )
-        if (!layer.node.paint && !layer.node.group) {
+        if (layer.node.rasterizable) {
             PaintingLayerAction(
                 painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize), unlocked,
             ) { edit(LayerEdit.Node(index, NodeAction.Rasterize)) }

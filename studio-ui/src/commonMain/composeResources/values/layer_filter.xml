@@ -1,0 +1,36 @@
+<resources>
+    <string name="layer_type_filter">Filter Layer</string>
+    <string name="layer_filter_layer">Filter Layer</string>
+    <string name="layer_filter_adjust_title">Adjust Filter Parameters</string>
+    <string name="layer_filter_adjust_desc">Configure or change applied filter effect</string>
+    <string name="filter_name_color_balance">Color Balance</string>
+    <string name="filter_name_invert">Invert (Negative)</string>
+    <string name="filter_name_desaturate">Desaturate (Grayscale)</string>
+    <string name="filter_name_temp_tint">Temperature &amp; Tint</string>
+    <string name="filter_name_threshold">Threshold (Binarize)</string>
+    <string name="filter_name_posterize">Posterize</string>
+    <string name="filter_param_invert_amt">Invert Amount</string>
+    <string name="filter_param_desaturate_amt">Desaturate Amount</string>
+    <string name="filter_param_temp">Temperature</string>
+    <string name="filter_param_tint">Tint</string>
+    <string name="filter_param_threshold">Threshold</string>
+    <string name="filter_param_posterize_levels">Posterize Levels</string>
+    <string name="filter_param_cr">Cyan - Red</string>
+    <string name="filter_param_mg">Magenta - Green</string>
+    <string name="filter_param_yb">Yellow - Blue</string>
+    <string name="filter_name_exposure">Exposure &amp; Gamma</string>
+    <string name="filter_name_levels">Levels</string>
+    <string name="filter_name_scanline">Scanlines (CRT)</string>
+    <string name="filter_name_shadow_highlight">Shadows &amp; Highlights</string>
+    <string name="filter_name_vibrance">Vibrance</string>
+    <string name="filter_param_exposure">Exposure</string>
+    <string name="filter_param_gamma">Gamma Correction</string>
+    <string name="filter_param_highlight_reduce">Highlight Reduction</string>
+    <string name="filter_param_level_black">Input Black</string>
+    <string name="filter_param_level_gamma">Midtone Gamma</string>
+    <string name="filter_param_level_white">Input White</string>
+    <string name="filter_param_scanline_intensity">Raster Intensity</string>
+    <string name="filter_param_scanline_spacing">Scanline Spacing</string>
+    <string name="filter_param_shadow_boost">Shadow Boost</string>
+    <string name="filter_param_vibrance">Vibrance</string>
+</resources>

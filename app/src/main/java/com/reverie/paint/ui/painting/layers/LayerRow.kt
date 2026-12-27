@@ -12,6 +12,7 @@ import com.reverie.paint.studio.PaintingGroupChevron
 import com.reverie.paint.studio.PaintingGroupThumbnail
 import com.reverie.paint.studio.PaintingLayerCaption
 import com.reverie.paint.studio.PaintingLayerAlphaBadge
+import com.reverie.paint.studio.PaintingFilterIcon
 import com.reverie.paint.studio.LayerOpacityChip
 import com.reverie.paint.studio.LayerOpacityScrub
 import com.reverie.paint.studio.LayerRowPressGate
@@ -825,19 +826,7 @@ internal fun LayerRowContent(
             val isFilter = layer.nodeType == 3
             val isMask = com.reverie.paint.model.LayerNodeType.isMask(layer.nodeType)
             if (isFilter) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Morandi.accent.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_image_adjust),
-                        contentDescription = stringResource(R.string.layer_filter_layer),
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                PaintingFilterIcon(thumbnail = true, Morandi.accent)
             } else if (isMask) {
                 val thumb = vm.thumbFor(layer)
                 if (thumb != null && !thumb.isRecycled) {
@@ -963,12 +952,7 @@ internal fun LayerRowContent(
                         modifier = Modifier.size(12.dp),
                     )
                 } else if (layer.nodeType == 3) {
-                    Icon(
-                        painterResource(R.drawable.ic_image_adjust),
-                        contentDescription = stringResource(R.string.layer_filter_layer),
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(12.dp),
-                    )
+                    PaintingFilterIcon(thumbnail = false, Morandi.accent)
                 } else if (layer.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR) {
                     Icon(
                         painterResource(R.drawable.ic_shape_bezier),

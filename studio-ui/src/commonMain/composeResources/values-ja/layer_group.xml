@@ -1,0 +1,7 @@
+<resources>
+    <string name="layer_op_duplicate_group">レイヤーグループを複製</string>
+    <string name="layer_op_rename">名前変更</string>
+    <string name="layer_op_delete_group">グループを削除</string>
+    <string name="layer_op_merge_group">グループを統合</string>
+    <string name="layer_op_lock_group">グループをロック</string>
+</resources>

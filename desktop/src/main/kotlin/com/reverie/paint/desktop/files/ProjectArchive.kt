@@ -123,6 +123,8 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                             if (index in cloneSources) originals[index] = pixels
                             if (target != null) target[index] = pixels
                         }
+                        // A filter has no paint pixels. Its source is the live lower stack.
+                        LayerKind.Adjustment -> valid(pixels.all { it == 0 })
                         LayerKind.Fill -> valid(pixels.all { it == node.argument })
                         LayerKind.Clone -> valid(pixels.contentEquals(originals[node.argument]))
                         LayerKind.Group -> Unit

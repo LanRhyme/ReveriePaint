@@ -5,12 +5,16 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
+import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.BrushPanelViewMode
@@ -57,6 +61,11 @@ class PaintingPanelSceneTest {
                 buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
                 button = if (type == PointerEventType.Move) null else PointerButton.Primary,
             )
+            render()
+        }
+
+        fun hover(point: Offset) {
+            scene.sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse, timeMillis = time)
             render()
         }
 
@@ -256,6 +265,86 @@ class PaintingPanelSceneTest {
             assertEquals(state.color, state.sphereBase)
             panel.click(Res.string.color_harmony_subtab_wheel)
             assertFalse(state.shadingSphere)
+        }
+    }
+
+    @Test fun groupDetailsFlattenTheWholeBranchInsteadOfTheAdjacentLayer() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(
+                    StudioLayer(1, "Ink", true, false, 255, node = LayerNode(depth = 1)),
+                    StudioLayer(2, "Stack", true, false, 255, node = LayerNode(LayerKind.Group)),
+                ), 1, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(380, 840) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            val point = panel.text("Stack").boundsInRoot.center
+            panel.click(point.x + 120f, point.y)
+            panel.click(Res.string.layer_op_merge_group)
+            assertEquals(LayerEdit.Node(1, NodeAction.FlattenGroup), edits.single())
+        }
+    }
+
+    @Test fun adjustmentDialogPreviewsExistingValuesAndAppliesOnlyWhenRequested() {
+        val orig = LayerAdjustment.Temperature.encode(listOf(-20, 31))
+        val filter = LayerNode(LayerKind.Adjustment, argument = orig)
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(
+                    StudioLayer(1, "Ink", true, false, 255),
+                    StudioLayer(2, "Result", true, false, 255, node = filter),
+                ), 1, false, false, false,
+            )
+        }
+        val previews = mutableListOf<LayerFilterPreview>()
+        val applied = mutableListOf<LayerEdit.Node>()
+        Panel(900, 840) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioLayerFilterDialog(
+                    state, 1, NodeAction.SetAdjustment, null, previews::add, applied::add, {},
+                )
+            }
+        }.use { panel ->
+            panel.settleBrushTab()
+            assertEquals(orig, previews.last().node.value)
+            panel.click(Res.string.tones_original)
+            assertTrue(previews.last().original)
+            panel.click(Res.string.tones_reset)
+            assertFalse(previews.last().original)
+            assertEquals(LayerAdjustment.Temperature.encode(), previews.last().node.value)
+            assertTrue(applied.isEmpty())
+            panel.settleBrushTab()
+            val at = panel.text(runBlocking { getString(Res.string.tones_apply) }).boundsInRoot.center
+            panel.hover(at)
+            panel.click(at.x, at.y)
+            assertEquals(previews.last().node, applied.single())
+        }
+    }
+
+    @Test fun adjustmentLayerDetailsOpenTheEditorAndProtectPaintOnlyActions() {
+        val filter = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf(
+                    StudioLayer(1, "Ink", true, false, 255),
+                    StudioLayer(2, "Result", true, false, 255, node = filter),
+                ), 1, false, false, false,
+            )
+        }
+        for (command in listOf(Command.Copy, Command.Tone, Command.MergeDown, Command.Animation)) {
+            assertFalse(state.available(command))
+        }
+        val actions = mutableListOf<Pair<Int, NodeAction>>()
+        Panel(380, 840) {
+            CompositionLocalProvider(LocalLayerFilter provides { index, action -> actions.add(index to action) }) {
+                StudioLayers(state, {}, {})
+            }
+        }.use { panel ->
+            val point = panel.text("Result").boundsInRoot.center
+            panel.click(point.x + 120f, point.y)
+            panel.click(Res.string.layer_filter_adjust_title)
+            assertEquals(listOf(1 to NodeAction.SetAdjustment), actions)
         }
     }
 

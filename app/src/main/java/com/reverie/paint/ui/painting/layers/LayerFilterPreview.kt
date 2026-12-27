@@ -7,6 +7,7 @@ package com.reverie.paint.ui.painting.layers
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.model.AdjustmentConfigCodec
+import com.reverie.paint.studio.PaintingFilterParameter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -33,7 +34,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -51,7 +51,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -102,7 +101,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -471,71 +469,6 @@ internal fun dispatchFilterPreview(
 
 
 @Composable
-internal fun FilterParamSelectRow(
-    def: FilterParamDef,
-    valueText: String,
-    isSelected: Boolean,
-    onSelect: () -> Unit,
-    onEditValue: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bg = if (isSelected) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent
-    val dotColor = if (isSelected) Morandi.accent else Morandi.subText.copy(alpha = 0.4f)
-    val textColor = if (isSelected) Morandi.accentHi else Morandi.text
-    val fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(Theme.cornerShape(8.dp))
-            .background(bg)
-            .clickable(onClick = onSelect)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Text(
-                text = if (def.nameRes != 0) stringResource(def.nameRes) else def.name,
-                color = textColor,
-                fontSize = 13.sp,
-                fontWeight = fontWeight,
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .clip(Theme.cornerShape(6.dp))
-                .background(if (isSelected) Morandi.panelHi else Morandi.panel)
-                .border(
-                    width = 0.8.dp,
-                    color = if (isSelected) Morandi.accent.copy(alpha = 0.6f) else Morandi.border,
-                    shape = Theme.cornerShape(6.dp)
-                )
-                .clickable(onClick = onEditValue)
-                .padding(horizontal = 10.dp, vertical = 3.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = valueText,
-                color = if (isSelected) Morandi.accentHi else Morandi.subText,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun FilterAdjustControls(
     st: FilterAdjustState,
     filterId: Int,
@@ -577,10 +510,10 @@ internal fun FilterAdjustControls(
                 val defs = filterParamDefinitions(filterId)
                 if (defs.isNotEmpty()) {
                     defs.forEachIndexed { idx, p ->
-                        FilterParamSelectRow(
-                            def = p,
-                            valueText = p.format(p.getter(st)),
-                            isSelected = activeParamIndex == idx,
+                        PaintingFilterParameter(
+                            label = if (p.nameRes != 0) stringResource(p.nameRes) else p.name,
+                            value = p.format(p.getter(st)),
+                            selected = activeParamIndex == idx,
                             onSelect = { onSelectParam(idx) },
                             onEditValue = { onEditParamValue(idx) },
                         )

@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.core
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerAdjustment.*
+import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction.*
+import kotlin.test.*
+
+class DesktopAdjustmentLayerTest {
+    private val red = 0xffff0000.toInt()
+    private val blue = 0xff0000ff.toInt()
+    private val cyan = 0xff00ffff.toInt()
+
+    @AfterTest
+    fun close() = Core.closeDocument()
+
+    @Test
+    fun previewAndUndoDoNotChangeSourcePixelsOrConsumeHistory() {
+        assertTrue(Core.newDocument(1, 1, 0))
+        assertTrue(Core.fill(0, 0, red))
+        val original = Core.info()
+        fun preview(from: Int, compare: Boolean) = Core.renderAdjustmentPreview(
+            1, 1, 0, AddAdjustment.code, from, compare,
+        )
+        assertContentEquals(byteArrayOf(-1, -1, 0, -1), preview(Invert.encode(), false))
+        assertContentEquals(byteArrayOf(0, 0, -1, -1), preview(Invert.encode(), true))
+        assertEquals(original, Core.info())
+        assertTrue(Core.editNode(0, AddAdjustment, Invert.encode(), "Invert"))
+        assertEquals(cyan, Core.pick(0, 0))
+        assertFalse(Core.fill(0, 0, blue))
+        assertFalse(Core.mergeDown(1))
+        assertFalse(Core.editNode(1, Rasterize))
+        assertTrue(Core.editNode(1, SetAdjustment, Desaturate.encode()))
+        assertEquals(0xff4c4c4c.toInt(), Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertEquals(cyan, Core.pick(0, 0))
+        val before = Core.info()
+        val adjusted = Core.renderAdjustmentPreview(1, 1, 1, SetAdjustment.code, Threshold.encode(), false)
+        assertContentEquals(byteArrayOf(0, 0, 0, -1), adjusted)
+        assertEquals(before, Core.info())
+        assertTrue(Core.redo())
+        assertTrue(Core.removeLayer(1))
+        assertEquals(red, Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertEquals(0xff4c4c4c.toInt(), Core.pick(0, 0))
+    }
+
+    @Test
+    fun allModesPreserveAlphaAndKeepUpWithUnderlyingEditsAcrossTiles() {
+        val width = 129
+        val source = IntArray(width) { if (it == 64) 0 else 0x80804020.toInt() }
+        assertTrue(Core.newDocument(width, 1, 0))
+        assertTrue(Core.importLayer("Shape", source, width, 1, 0, 0))
+        assertTrue(Core.editNode(1, AddAdjustment, Invert.encode(), "Filter"))
+        val cases = mapOf(
+            Invert.encode() to 0x807fbfdf.toInt(),
+            Balance.encode(listOf(100, -100, 0)) to 0x80ff0020.toInt(),
+            Temperature.encode(listOf(20, -10)) to 0x808f4a07.toInt(),
+            Threshold.encode(listOf(1)) to 0x80ffffff.toInt(),
+            Posterize.encode(listOf(2)) to 0x80ff0000.toInt(),
+            Desaturate.encode() to 0x804f4f4f.toInt(),
+            Levels.encode(listOf(32, 160, 100)) to 0x80dc7f00.toInt(),
+            Exposure.encode(listOf(10, 50)) to 0x80ff8040.toInt(),
+            Shadows.encode() to 0x80904824.toInt(),
+            Vibrance.encode() to 0x80843e1b.toInt(),
+            Scanlines.encode() to 0x80613018.toInt(),
+        )
+        for ((code, expected) in cases) {
+            assertTrue(Core.editNode(2, SetAdjustment, code))
+            assertEquals(expected, Core.pick(0, 0), "filter $code")
+            assertEquals(0, Core.pick(64, 0))
+            assertEquals(expected, Core.pick(width - 1, 0))
+        }
+        assertContentEquals(source, IntArray(width).also { assertTrue(Core.readLayer(1, it)) })
+        assertTrue(Core.editNode(2, SetAdjustment, Invert.encode()))
+        assertTrue(Core.selectLayer(1))
+        assertTrue(Core.beginStroke(.5f, .5f, 1f, red, 8f, Core.ROUND))
+        assertEquals(cyan, Core.pick(0, 0))
+        assertTrue(Core.endStroke())
+        assertEquals(cyan, Core.pick(0, 0))
+        assertTrue(Core.setLayerVisible(2, false))
+        assertEquals(red, Core.pick(0, 0))
+        assertTrue(Core.setLayerVisible(2, true))
+        assertTrue(Core.setLayerOpacity(2, 128))
+        assertEquals(0xff7f8080.toInt(), Core.pick(0, 0))
+    }
+
+    @Test
+    fun adjustmentUsesOnlyItsGroupOrClippingChain() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.importLayer("Shape", intArrayOf(red, 0), 2, 1, 0, 0))
+        assertTrue(Core.editNode(1, Group, name = "Stack"))
+        assertTrue(Core.editNode(2, AddAdjustment, Invert.encode(), "Inner"))
+        assertEquals(cyan, Core.pick(0, 0))
+        assertEquals(blue, Core.pick(1, 0))
+        assertTrue(Core.editNode(3, AddAdjustmentAbove, Invert.encode(), "Outer"))
+        assertEquals(red, Core.pick(0, 0))
+        assertEquals(0xffffff00.toInt(), Core.pick(1, 0))
+        assertTrue(Core.editNode(4, SetAlpha, LayerAlpha.Clip.code))
+        assertEquals(red, Core.pick(0, 0))
+        assertEquals(blue, Core.pick(1, 0))
+        assertTrue(Core.setLayerLocked(3, true))
+        assertFalse(Core.editNode(2, SetAdjustment, Posterize.encode()))
+    }
+
+    @Test
+    fun scanlinesUseDocumentRowsWhenPreviewIsDownsampled() {
+        assertTrue(Core.newDocument(1, 8, 0))
+        assertTrue(Core.fill(0, 0, -1))
+        val filter = Scanlines.encode(listOf(3, 100))
+        val preview = Core.renderAdjustmentPreview(1, 4, 0, AddAdjustment.code, filter, false)
+        // The sampled rows are 1, 3, 5 and 7. Only row 3 is darkened.
+        assertContentEquals(
+            byteArrayOf(-1, -1, -1, -1, 102, 102, 102, -1, -1, -1, -1, -1, -1, -1, -1, -1),
+            preview,
+        )
+        assertTrue(Core.editNode(0, AddAdjustment, filter))
+        for (y in 0..7) assertEquals(if (y % 3 == 0) 0xff666666.toInt() else -1, Core.pick(0, y))
+    }
+
+    @Test
+    fun gammaTablesStayIndependentThroughPreviewDuplicationAndUndo() {
+        assertTrue(Core.newDocument(1, 1, 0))
+        assertTrue(Core.fill(0, 0, 0xff402010.toInt()))
+        val exposure = Exposure.encode(listOf(10, 50))
+        assertTrue(Core.editNode(0, AddAdjustment, exposure))
+        assertEquals(0xff804020.toInt(), Core.pick(0, 0))
+        assertTrue(Core.duplicateLayer(1, "Copy"))
+        assertEquals(0xffff8040.toInt(), Core.pick(0, 0))
+        val levels = Levels.encode(listOf(32, 160, 100))
+        val preview = Core.renderAdjustmentPreview(1, 1, 2, SetAdjustment.code, levels, false)
+        assertContentEquals(byteArrayOf(0, 127, -36, -1), preview)
+        assertEquals(0xffff8040.toInt(), Core.pick(0, 0))
+        assertTrue(Core.editNode(2, SetAdjustment, levels))
+        assertEquals(0xffdc7f00.toInt(), Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertEquals(0xffff8040.toInt(), Core.pick(0, 0))
+        assertTrue(Core.redo())
+        assertEquals(0xffdc7f00.toInt(), Core.pick(0, 0))
+    }
+
+    @Test
+    fun invalidCodesAndPlacementAreRejectedAtomically() {
+        assertTrue(Core.newDocument(2, 2, 0))
+        val original = Core.info()
+        for (invalid in listOf(
+            -1, 0, 0x0100ffff, 0x06010001, 0x10000000, 0x11210000,
+            0x0e101032, 0x18000000, 0x1b64fa00, 0x1cfe0000, 0x22000000,
+        )) {
+            assertFalse(Core.editNode(0, AddAdjustment, invalid))
+            assertNull(Core.renderAdjustmentPreview(1, 1, 0, AddAdjustment.code, invalid, false))
+            val node = LayerNode(LayerKind.Adjustment, argument = invalid)
+            val layer = LayerInfo(0, "X", true, 255, node = node)
+            assertFalse(Core.replaceDocument(1, 1, listOf(layer), arrayOf(intArrayOf()), 0))
+        }
+        assertFalse(Core.editNode(0, SetAdjustment, Invert.encode()))
+        assertFalse(Core.editNode(0, AddAdjustmentAbove, Invert.encode()))
+        assertEquals(original, Core.info())
+    }
+}

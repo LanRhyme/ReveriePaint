@@ -491,7 +491,9 @@ internal class DesktopSession(
             val current = workerDocument?.layers ?: return@edit true
             if (current.getOrNull(change.index)?.id != id) return@edit true
             if (targetIndex != null && current.getOrNull(targetIndex)?.id != targetId) return@edit true
-            if (change is LayerEdit.Branches && current != snapshot) return@edit true
+            val subtree = change is LayerEdit.Branches ||
+                (change is LayerEdit.Node && change.action == NodeAction.FlattenGroup)
+            if (subtree && current != snapshot) return@edit true
             applyLayerEdit(change)
         }
     }
@@ -515,6 +517,15 @@ internal class DesktopSession(
             is LayerEdit.Move -> Core.moveLayer(i, change.to)
             is LayerEdit.Remove -> Core.removeLayer(i)
         }
+    }
+
+    fun filterPreview(onFailure: (Throwable) -> Unit) =
+        DesktopEditPreview<LayerFilterPreview>(state.document, engine, ::publish, onFailure) { w, h, plan ->
+            with(plan.node) { Core.renderAdjustmentPreview(w, h, index, action.code, value, plan.original) }
+        }
+
+    fun applyFilterLayer(original: StudioDocument, node: LayerEdit.Node) = edit(true) {
+        workerDocument == original && applyLayerEdit(node)
     }
 
     fun tonePreview(onFailure: (Throwable) -> Unit) =

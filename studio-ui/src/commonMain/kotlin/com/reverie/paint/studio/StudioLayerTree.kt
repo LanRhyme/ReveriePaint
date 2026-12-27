@@ -57,6 +57,16 @@ internal fun StudioDocument.canDeleteSelection(indices: Set<Int>): Boolean {
     }
 }
 
+internal fun StudioDocument.canFlatten(index: Int): Boolean {
+    if (index !in layers.indices || !layers[index].node.group || !unlocked(index)) return false
+    val children = firstChildOrSelf(index) until index
+    if (children.isEmpty()) return false
+    return layers.indices.none { i ->
+        val node = layers[i].node
+        if (i in children) layers[i].locked else node.kind == LayerKind.Clone && node.argument in children
+    }
+}
+
 internal fun StudioDocument.canGroup(index: Int, indices: Set<Int> = setOf(index), above: Boolean = true): Boolean {
     if (index !in layers.indices || indices.any { it !in layers.indices || !unlocked(it) }) return false
     // A selected parent already contains its selected descendants. Only the outermost roots gain a level.

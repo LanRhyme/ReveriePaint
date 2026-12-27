@@ -11,6 +11,7 @@ import com.reverie.paint.document.resolveDisplayDropSlot
 import com.reverie.paint.studio.PaintingLayerInsertion
 import com.reverie.paint.studio.PaintingLayerToolbar
 import com.reverie.paint.studio.PaintingLayerPropertyButtons
+import com.reverie.paint.studio.PaintingAddFilterLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -678,15 +679,11 @@ internal fun LayerListView(
                                     vm.addVectorLayer()
                                 },
                             )
-                            RevoDropdownMenuItem(
-                                text = stringResource(R.string.layer_type_filter),
-                                leadingIcon = { PaintingMenuIcon(R.drawable.ic_image_adjust) },
-                                onClick = {
-                                    showNewLayerMenu = false
-                                    vm.clearLayerSelection()
-                                    onOpenCreateFilter()
-                                },
-                            )
+                            PaintingAddFilterLayer {
+                                showNewLayerMenu = false
+                                vm.clearLayerSelection()
+                                onOpenCreateFilter()
+                            }
                             RevoDropdownMenuItem(
                                 text = stringResource(R.string.layer_type_stroke),
                                 leadingIcon = { PaintingMenuIcon(R.drawable.ic_shape_stroke) },

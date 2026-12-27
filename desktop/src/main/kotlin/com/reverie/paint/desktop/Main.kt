@@ -115,6 +115,7 @@ fun main(args: Array<String>) {
                         CompositionLocalProvider(
                             LocalBrushWorkbench provides controller::openBrushStudio,
                             LocalPaletteHost provides palettes,
+                            LocalLayerFilter provides controller::openLayerFilter,
                         ) {
                             StudioWorkspace(
                                 state, controller.title, logo, session, session.drawTiles, controller::execute,
@@ -241,6 +242,17 @@ internal fun DesktopDialogs(controller: DesktopController) {
                 apply = {
                     dismiss()
                     session.transform(preview.original, it)
+                },
+                dismiss = dismiss,
+            )
+        }
+        is Modal.FilterLayer -> {
+            val preview = dialog.preview
+            StudioLayerFilterDialog(
+                session.state, dialog.index, dialog.action, preview.image, preview::request,
+                apply = {
+                    dismiss()
+                    session.applyFilterLayer(preview.original, it)
                 },
                 dismiss = dismiss,
             )

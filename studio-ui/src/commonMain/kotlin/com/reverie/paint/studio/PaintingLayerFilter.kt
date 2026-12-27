@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSmoothCornerShape
+import top.reverienook.revo.ui.RevoTheme
+
+@Composable
+fun PaintingAddFilterLayer(enabled: Boolean = true, add: () -> Unit) {
+    RevoDropdownMenuItem(
+        text = stringResource(Res.string.layer_type_filter), enabled = enabled,
+        leadingIcon = { Icon(painterResource(Res.drawable.ic_image_adjust), null, Modifier.size(18.dp)) },
+        onClick = add,
+    )
+}
+
+@Composable
+fun PaintingFilterIcon(thumbnail: Boolean, accent: Color = RevoTheme.colors.accent) {
+    val modifier = if (thumbnail) Modifier.fillMaxSize().background(accent.copy(alpha = .15f)) else Modifier
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(Res.drawable.ic_image_adjust), stringResource(Res.string.layer_filter_layer),
+            modifier = Modifier.size(if (thumbnail) 20.dp else 12.dp), tint = accent,
+        )
+    }
+}
+
+@Composable
+fun PaintingAdjustFilterLayer(enabled: Boolean = true, configure: () -> Unit) {
+    val colors = RevoTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+            .clip(RevoSmoothCornerShape(RevoTheme.corners.md)).background(colors.accent.copy(alpha = .15f))
+            .clickable(enabled = enabled, onClick = configure).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(painterResource(Res.drawable.ic_image_adjust), null, Modifier.size(20.dp), tint = colors.icon)
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(Res.string.layer_filter_adjust_title), color = colors.text,
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            )
+            Text(stringResource(Res.string.layer_filter_adjust_desc), color = colors.subText, fontSize = 11.sp)
+        }
+        Icon(painterResource(Res.drawable.ic_chevron), null, Modifier.size(14.dp), tint = colors.icon)
+    }
+}
+
+@Composable
+fun PaintingFilterParameter(
+    label: String, value: String, selected: Boolean, onSelect: () -> Unit, onEditValue: () -> Unit,
+) {
+    val colors = RevoTheme.colors
+    val shape = RevoSmoothCornerShape(RevoTheme.corners.xs)
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+            .background(if (selected) colors.accent.copy(alpha = .14f) else Color.Transparent)
+            .clickable(onClick = onSelect).padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(8.dp).clip(CircleShape)
+                .background(if (selected) colors.accent else colors.subText.copy(alpha = .4f)),
+        )
+        Text(
+            label, Modifier.weight(1f), color = if (selected) colors.accentHi else colors.text,
+            fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        Text(
+            value,
+            modifier = Modifier.clip(shape).background(if (selected) colors.panelHi else colors.panel)
+                .border(.8.dp, if (selected) colors.accent.copy(alpha = .6f) else colors.border, shape)
+                .clickable(onClick = onEditValue).padding(horizontal = 10.dp, vertical = 3.dp),
+            color = if (selected) colors.accentHi else colors.subText,
+            fontSize = 12.sp, fontWeight = FontWeight.Medium,
+        )
+    }
+}

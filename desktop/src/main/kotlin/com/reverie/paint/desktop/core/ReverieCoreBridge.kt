@@ -212,6 +212,10 @@ object ReverieCoreBridge {
      * Read-only, nearest-neighbor preview of the complete projection as premultiplied BGRA.
      * Each side must be 1..512. Null means the current layer cannot be edited or the input is invalid.
      */
+    external fun renderAdjustmentPreview(
+        width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean,
+    ): ByteArray?
+
     external fun renderTonePreview(
         width: Int, height: Int, table: IntArray, luminance: Boolean, opacity: Int,
     ): ByteArray?

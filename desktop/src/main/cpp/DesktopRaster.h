@@ -79,11 +79,12 @@ private:
 };
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
-enum class LayerKind { Paint, Group, Fill, Clone };
+enum class LayerKind { Paint, Group, Fill, Clone, Adjustment };
 enum class LayerAlpha { Normal, Clip, Inherit };
 enum class NodeAction {
     Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
-    DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha
+    DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
+    AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup
 };
 
 struct Layer {
@@ -97,12 +98,14 @@ struct Layer {
     bool alphaLocked = false;
     LayerKind kind = LayerKind::Paint;
     int depth = 0;
-    Pixel fill = 0;
+    Pixel argument = 0; // Fill color or packed adjustment parameters.
     int64_t sourceId = 0; // Stable paint layer ID, never an array position in a live document.
     LayerAlpha alpha = LayerAlpha::Normal;
     // Derived at commit. Clipped siblings reference their base, which records the end of the chain.
     int clipBase = -1;
     int clipEnd = -1;
+    // Shared by the preview, committed layer and history snapshots for unchanged gamma controls.
+    std::shared_ptr<const std::array<uint8_t, 256>> adjustmentLut = {};
 };
 
 struct Document {
@@ -114,6 +117,7 @@ struct Document {
     DirtyRect selection; // Empty means the entire canvas is editable.
     bool hasGroups = false;
     bool hasClips = false;
+    bool hasAdjustments = false;
     bool structured = false;
 
     int indexOf(int64_t id) const;
@@ -164,6 +168,8 @@ public:
     bool moveLayer(int from, int to);
     bool editBranches(int anchor, const int *indices, int count, NodeAction action,
                       bool aboveGroup, std::u16string name);
+    bool prepareAdjustment(Document &next, int index, NodeAction action, int value) const;
+    bool renderAdjustmentRow(const Document &preview, int width, int height, int y, uint8_t *out) const;
     bool changeNode(int index, NodeAction action, int value, std::u16string name);
     bool selectLayer(int index);
     bool setLayerVisible(int index, bool visible);
@@ -306,6 +312,7 @@ private:
     void clearDocument();
     bool editable() const;
     bool canInsertLayer() const;
+    bool flattenGroup(int index);
     void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection);
     bool alphaLocked() const { return m_current.layers[m_current.active].alphaLocked; }
     void markFull();
@@ -315,12 +322,13 @@ private:
     void refresh(const FrameView &view = {});
     void compositeLayer(int index, int left, int right, int y, Pixel *out);
     template<int Capacity, class Draw>
-    void compositeStack(Pixel *dst, int count, Draw draw) const;
+    void compositeStack(const Document &doc, Pixel *dst, int count, int y, Draw draw) const;
     void compositeGhost(int index, Pixel tint, int strength, int left, int right, int y);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
     template<class Adjust>
-    bool renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust) const;
+    bool renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust,
+                          const Document *preview = nullptr) const;
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
     struct Transform;

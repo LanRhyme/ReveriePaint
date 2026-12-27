@@ -1,0 +1,36 @@
+<resources>
+    <string name="layer_type_filter">濾鏡圖層</string>
+    <string name="layer_filter_layer">濾鏡圖層</string>
+    <string name="layer_filter_adjust_title">調整濾鏡引數</string>
+    <string name="layer_filter_adjust_desc">配置或切換此圖層應用的濾鏡效果</string>
+    <string name="filter_name_color_balance">色彩平衡</string>
+    <string name="filter_name_invert">反相 (底片效果)</string>
+    <string name="filter_name_desaturate">去色 (灰度化)</string>
+    <string name="filter_name_temp_tint">色溫與色調</string>
+    <string name="filter_name_threshold">閾值 (黑白二值化)</string>
+    <string name="filter_name_posterize">色調分離</string>
+    <string name="filter_param_invert_amt">反相強度</string>
+    <string name="filter_param_desaturate_amt">去色強度</string>
+    <string name="filter_param_temp">色溫</string>
+    <string name="filter_param_tint">色調</string>
+    <string name="filter_param_threshold">黑白閾值</string>
+    <string name="filter_param_posterize_levels">分離層數</string>
+    <string name="filter_param_cr">青 - 紅</string>
+    <string name="filter_param_mg">洋紅 - 綠</string>
+    <string name="filter_param_yb">黃 - 藍</string>
+    <string name="filter_name_exposure">曝光度與伽馬</string>
+    <string name="filter_name_levels">色階</string>
+    <string name="filter_name_scanline">掃描線與 CRT 風格</string>
+    <string name="filter_name_shadow_highlight">陰影與高光</string>
+    <string name="filter_name_vibrance">自然飽和度 (Vibrance)</string>
+    <string name="filter_param_exposure">曝光值</string>
+    <string name="filter_param_gamma">伽馬校正</string>
+    <string name="filter_param_highlight_reduce">高光抑制</string>
+    <string name="filter_param_level_black">輸入黑場</string>
+    <string name="filter_param_level_gamma">中間調 Gamma</string>
+    <string name="filter_param_level_white">輸入白場</string>
+    <string name="filter_param_scanline_intensity">光柵濃度</string>
+    <string name="filter_param_scanline_spacing">掃描線間距</string>
+    <string name="filter_param_shadow_boost">暗部提亮</string>
+    <string name="filter_param_vibrance">自然飽和度</string>
+</resources>

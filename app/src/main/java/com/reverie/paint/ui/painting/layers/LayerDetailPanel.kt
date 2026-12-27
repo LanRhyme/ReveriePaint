@@ -4,10 +4,12 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import com.reverie.paint.studio.PaintingAdjustFilterLayer
 import com.reverie.paint.studio.PaintingBlendModes
 import com.reverie.paint.studio.PaintingLayerOperations
 import com.reverie.paint.studio.PaintingLayerAlphaToggles
 import com.reverie.paint.studio.PaintingLayerHierarchy
+import com.reverie.paint.studio.PaintingGroupOperations
 import com.reverie.paint.studio.PaintingMoveToGroupDialog
 import com.reverie.paint.studio.PaintingLayerHeading
 import com.reverie.paint.studio.PaintingLayerBlendRow
@@ -517,47 +519,9 @@ internal fun LayerDetailPage(
         }
 
         if (isFilterLayer) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.accent.copy(alpha = 0.15f))
-                        .noRippleClickable {
-                            val json = vm.snapshotAdjustmentConfig(index)
-                            val cfg = AdjustmentConfigCodec.decodeJson(json)
-                            if (cfg != null) {
-                                onOpenFilterAdjust(cfg.type, filterNameOf(cfg.type, context))
-                            } else {
-                                onOpenFilters()
-                            }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_image_adjust),
-                        contentDescription = null,
-                        tint = Morandi.icon,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column {
-                        Text(stringResource(R.string.layer_filter_adjust_title), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.layer_filter_adjust_desc), color = Morandi.subText, fontSize = 11.sp)
-                    }
-                }
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    tint = Morandi.icon,
-                    modifier = Modifier.size(14.dp),
-                )
+            PaintingAdjustFilterLayer {
+                val cfg = AdjustmentConfigCodec.decodeJson(vm.snapshotAdjustmentConfig(index))
+                if (cfg != null) onOpenFilterAdjust(cfg.type, filterNameOf(cfg.type, context)) else onOpenFilters()
             }
         }
 
@@ -1176,51 +1140,53 @@ internal fun LayerDetailPage(
         if (layer?.isGroup == true) {
             // Group-specific page
             Column {
-                OpItem(
-                    R.drawable.ic_copy,
-                    stringResource(R.string.layer_op_duplicate_group),
-                    enabled = !isBg && canCopyInCollab && !vm.isCopyingLayer &&
+                PaintingGroupOperations(
+                    locked = layer.locked || isBg,
+                    canDuplicate = !isBg && canCopyInCollab && !vm.isCopyingLayer &&
                         index != vm.panelRootGroupIdx && index != vm.panelCrossContainerIdx,
-                ) {
-                    vm.copyLayer(index)
-                    onBack()
-                }
-                OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
-                if (!isBg) {
-                    if (attachedMaskIdx == null) {
-                        OpItem(R.drawable.ic_mask_add, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
-                            vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
-                            onBack()
+                    canRename = canModifyProps,
+                    canDelete = !isBg && !layer.locked && canDelete,
+                    canMerge = !isBg && canDelete && canCopyInCollab,
+                    canLock = !isBg && canToggleLock,
+                    duplicate = { vm.copyLayer(index); onBack() },
+                    rename = { onRename(name) },
+                    delete = { vm.removeLayer(index); onBack() },
+                    merge = { vm.flattenGroup(index); onBack() },
+                    toggleLock = { vm.setLayerLocked(index, !layer.locked) },
+                    mask = {
+                        if (!isBg && attachedMaskIdx == null) {
+                            OpItem(
+                                R.drawable.ic_mask_add, stringResource(R.string.layer_op_add_mask),
+                                enabled = canModifyProps,
+                            ) {
+                                vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
+                                onBack()
+                            }
+                        } else if (!isBg && attachedMaskIdx != null) {
+                            OpItem(
+                                R.drawable.ic_mask, stringResource(R.string.layer_op_edit_mask),
+                                enabled = canModifyProps,
+                            ) {
+                                vm.setCurrentLayer(attachedMaskIdx)
+                                onBack()
+                            }
                         }
-                    } else {
-                        OpItem(R.drawable.ic_mask, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
-                            vm.setCurrentLayer(attachedMaskIdx)
-                            onBack()
+                    },
+                    extra = {
+                        OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_group)) {
+                            triggerSelectFromLayer()
                         }
-                    }
-                }
-                OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_delete_group), enabled = !isBg && layer?.locked != true && canDelete) {
-                    vm.removeLayer(index)
-                    onBack()
-                }
-                OpItem(R.drawable.ic_merge_down, stringResource(R.string.layer_op_merge_group), enabled = !isBg && canDelete && canCopyInCollab) {
-                    vm.flattenGroup(index)
-                    onBack()
-                }
-                OpItem(R.drawable.ic_select, stringResource(R.string.layer_op_select_from_group)) {
-                    triggerSelectFromLayer()
-                }
-                OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_group), layer?.locked == true || isBg, enabled = !isBg && canToggleLock) {
-                    vm.setLayerLocked(index, !(layer?.locked == true))
-                }
-                PaintingLayerAlphaToggles(
-                    layer?.clipped == true, layer?.alphaInherited == true, !isBg && canModifyProps,
-                    toggleClip = { vm.setLayerClipped(index, layer?.clipped != true) },
-                    toggleInherit = { vm.setLayerAlphaInherited(index, layer?.alphaInherited != true) },
+                    },
                 )
-                OpToggle(R.drawable.ic_sliders, stringResource(R.string.layer_op_pass_through), layer?.passThrough == true, enabled = canModifyProps) {
-                    vm.setGroupPassThrough(index, layer?.passThrough != true)
-                }
+                PaintingLayerAlphaToggles(
+                    layer.clipped, layer.alphaInherited, !isBg && canModifyProps,
+                    toggleClip = { vm.setLayerClipped(index, !layer.clipped) },
+                    toggleInherit = { vm.setLayerAlphaInherited(index, !layer.alphaInherited) },
+                )
+                OpToggle(
+                    R.drawable.ic_sliders, stringResource(R.string.layer_op_pass_through), layer.passThrough,
+                    enabled = canModifyProps,
+                ) { vm.setGroupPassThrough(index, !layer.passThrough) }
             }
         } else if (isMaskLayer) {
             // Mask operations list

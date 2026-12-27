@@ -178,14 +178,15 @@ Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
         return result;
     }();
     const Pixel alpha = dst & 0xff000000u;
-    if (layer.alpha != LayerAlpha::Normal) {
+    const bool preserve = layer.alpha != LayerAlpha::Normal || layer.kind == LayerKind::Adjustment;
+    if (preserve) {
         if (!alpha) return 0;
         dst |= 0xff000000u;
     }
     ops[int(layer.blendMode)]->composite(reinterpret_cast<quint8 *>(&dst), 4,
                                          reinterpret_cast<const quint8 *>(&src), 4,
                                          nullptr, 0, 1, 1, layer.opacity / 255.f);
-    return layer.alpha == LayerAlpha::Normal ? dst : (dst & 0xffffffu) | alpha;
+    return preserve ? (dst & 0xffffffu) | alpha : dst;
 }
 
 void DesktopRaster::project(DirtyRect rect)
