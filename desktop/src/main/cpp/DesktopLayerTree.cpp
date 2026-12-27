@@ -44,6 +44,7 @@ bool Document::resolveNodes(bool editing)
     structured = false;
     hasClips = false;
     hasAdjustments = false;
+    filterMargin = 0;
     for (int i = int(layers.size()) - 1; i >= 0; --i) {
         auto &layer = layers[i];
         if (layer.depth < 0 || layer.depth > maxDepth || layer.depth > MaxDepth ||
@@ -64,6 +65,9 @@ bool Document::resolveNodes(bool editing)
             if (!Adjustment(layer.argument).valid()) return false;
             Adjustment(layer.argument).prepare(layer);
             hasAdjustments = true;
+            if (layer.visible && layer.opacity) {
+                filterMargin = std::min(MaxSide, filterMargin + Adjustment(layer.argument).margin());
+            }
             [[fallthrough]];
         case LayerKind::Group:
         case LayerKind::Fill:
@@ -300,9 +304,9 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
     return next.resolveNodes();
 }
 
-bool DesktopRaster::renderAdjustmentRow(const Document &preview, int width, int height, int y, uint8_t *out) const
+bool DesktopRaster::renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const
 {
-    return renderPreviewRow(width, height, y, out, [](Pixel p, int, int) { return p; }, &preview);
+    return renderPreviewRow(area, width, height, y, out, [](Pixel p, int, int) { return p; }, &preview);
 }
 
 bool DesktopRaster::flattenGroup(int index)
@@ -339,7 +343,12 @@ bool DesktopRaster::flattenGroup(int index)
     if (!children.resolveNodes()) return false;
     auto image = std::make_shared<Raster>(children.width, children.height);
     Pixel row[MaxSide];
+    if (children.filterMargin) projectArea(children, first, {0, 0, children.width, children.height});
     for (int y = 0; y < children.height; ++y) {
+        if (children.filterMargin) {
+            image->putRow(y, m_filterArea.pixels.data() + y * children.width);
+            continue;
+        }
         std::fill_n(row, children.width, 0u);
         for (int x = 0; x < children.width; x += Raster::Side) {
             const int end = std::min(x + Raster::Side, children.width);

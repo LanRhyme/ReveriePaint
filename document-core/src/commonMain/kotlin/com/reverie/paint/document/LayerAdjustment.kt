@@ -6,24 +6,50 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     Hsv(0, listOf(-180..180, 0..100, 0..100, 0..100), listOf(0, 50, 50, 50)),
     Hsl(35, Hsv.ranges, Hsv.defaults),
     Balance(1, List(3) { -100..100 }, listOf(0, 0, 0)),
+    Gaussian(2, listOf(1..100), listOf(8)),
+    MotionBlur(3, listOf(0..360, 1..100), listOf(0, 12)),
+    Sharpen(4, listOf(1..50), listOf(10)),
+    Mosaic(5, listOf(2..64), listOf(10)),
     Invert(6, listOf(1..100), listOf(100)),
     Lineart(7, listOf(0..255, 0..1), listOf(240, 0)),
+    Edges(8, listOf(5..50, 0..2), listOf(20, 0)),
+    Emboss(9, listOf(5..100, 0..360, 0..1), listOf(20, 45, 1)),
     Noise(10, listOf(1..100), listOf(20)),
+    Glitch(11, listOf(1..40), listOf(8)),
     Desaturate(12, listOf(1..100), listOf(100)),
     Levels(14, listOf(0..254, 1..255, 5..150), listOf(0, 255, 50)),
     Temperature(15, List(2) { -100..100 }, listOf(0, 0)),
     Threshold(16, listOf(1..255), listOf(128)),
     Posterize(17, listOf(2..32), listOf(4)),
+    Bloom(18, listOf(1..30, 1..60, 0..255), listOf(15, 16, 40)),
+    DropShadow(19, listOf(1..40, 0..50, 0..360, 0..100), listOf(10, 12, 45, 60)),
     Luminosity(20, listOf(0..1), listOf(0)),
+    OilPaint(21, listOf(1..5), listOf(3)),
+    RadialBlur(22, listOf(1..50), listOf(15)),
+    Halftone(23, listOf(4..24), listOf(10)),
     Exposure(24, listOf(-30..30, 10..150), listOf(0, 50)),
+    EdgeGlow(25, listOf(5..50, 1..30, 0..3), listOf(25, 8, 0)),
+    Defocus(26, listOf(1..30), listOf(8)),
     Shadows(27, List(2) { 0..100 }, listOf(30, 30)),
     Vibrance(28, listOf(-100..100), listOf(40)),
+    ColorToAlpha(29, listOf(0..100, 0..50, 0..3), listOf(20, 15, 0)),
+    Ripple(31, listOf(1..30, 1..50), listOf(10, 12)),
+    Twirl(32, listOf(-360..360, 20..400), listOf(90, 150)),
+    SurfaceBlur(33, listOf(1..6, 5..80), listOf(6, 25)),
     Scanlines(34, listOf(2..12, 0..100), listOf(4, 40));
+
+    /** These filters share the Android QImage kernels in the desktop Krita build. */
+    val requiresQt: Boolean get() = when (this) {
+        Gaussian, MotionBlur, Sharpen, Mosaic, Edges, Emboss, Glitch, Bloom, DropShadow, OilPaint,
+        RadialBlur, Halftone, EdgeGlow, Defocus, ColorToAlpha, Ripple, Twirl, SurfaceBlur -> true
+        else -> false
+    }
 
     /** Gamma is stored in fiftieths and exposure in tenths of a stop. */
     fun stepsPerUnit(index: Int): Int = when {
         (this == Hsv || this == Hsl) && index > 0 -> 50
-        this == Exposure && index == 0 -> 10
+        index == 0 && (this == Exposure || this == Sharpen || this == Edges ||
+            this == Emboss || this == Bloom || this == EdgeGlow) -> 10
         (this == Exposure && index == 1) || (this == Levels && index == 2) -> 50
         else -> 1
     }
@@ -43,12 +69,14 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     /** One canonical representation in ORA, native requests and the UI mirror. */
     fun encode(values: List<Int> = defaults): Int {
         require(valid(values))
-        if (this == Hsv || this == Hsl) {
-            // Four controls fit in 29 bits using radix 101 (a 0.02 step on each multiplier).
-            // Prefixes 010 / 011 leave existing one-byte-per-control records untouched.
-            var packed = values[0] + 180
-            for (i in 1..3) packed = packed * 101 + values[i]
-            return (if (this == Hsv) HSV else HSL) or packed
+        if (compact) {
+            // Preserve HSV/HSL codes. Larger angles and four-field controls need mixed radix.
+            var packed = 0
+            for (i in ranges.indices) {
+                val range = ranges[i]
+                packed = packed * (range.last - range.first + 1) + values[i] - range.first
+            }
+            return prefix or packed
         }
         var result = id shl 24
         for (i in ranges.indices) {
@@ -58,25 +86,42 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     }
 
     fun values(code: Int): List<Int> {
-        if (this == Hsv || this == Hsl) {
-            val n = code and PAYLOAD
-            return listOf(n / (101 * 101 * 101) - 180, n / (101 * 101) % 101, n / 101 % 101, n % 101)
+        if (compact) {
+            var n = code xor prefix
+            val decoded = MutableList(ranges.size) { 0 }
+            for (i in ranges.indices.reversed()) {
+                val range = ranges[i]
+                val radix = range.last - range.first + 1
+                decoded[i] = range.first + if (i == 0) n else n % radix
+                n /= radix
+            }
+            return decoded
         }
         return ranges.indices.map { i ->
             ((code ushr (16 - i * 8)) and 255) + minOf(0, ranges[i].first)
         }
     }
 
+    private val compact get() = ranges.size > 3 || ranges.any { it.last - it.first > 255 }
+    private val prefix: Int get() = when (this) {
+        Hsv -> HSV
+        Hsl -> HSL
+        DropShadow -> SHADOW
+        else -> id shl 24
+    }
+
     companion object {
+        private const val SHADOW = 0x30000000
         private const val HSV = 0x40000000
         private const val HSL = 0x60000000
         private const val PAYLOAD = 0x1fffffff
 
         fun decode(code: Int): LayerAdjustment? {
-            val type = when (code and PAYLOAD.inv()) {
-                HSV -> Hsv
-                HSL -> Hsl
-                else -> entries.firstOrNull { it.id == code ushr 24 && it != Hsv && it != Hsl } ?: return null
+            val type = when {
+                code and PAYLOAD.inv() == HSV -> Hsv
+                code and PAYLOAD.inv() == HSL -> Hsl
+                code ushr 27 == SHADOW ushr 27 -> DropShadow
+                else -> entries.firstOrNull { it.prefix == (code and -0x1000000) } ?: return null
             }
             val values = type.values(code)
             if (!type.valid(values)) return null

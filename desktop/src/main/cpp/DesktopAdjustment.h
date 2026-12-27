@@ -21,7 +21,31 @@ struct Adjustment {
             c = (n / 101) % 101;
             b = (n / (101 * 101)) % 101;
             a = n / (101 * 101 * 101) - 180;
-        } else if (type == 0 || type == 35) {
+        } else if ((value >> 27) == 6) {
+            // Drop shadow packs radius, distance, angle and opacity into 27 bits.
+            int n = value & 0x07ffffffu;
+            type = 19;
+            d = n % 101;
+            c = (n / 101) % 361;
+            b = (n / (101 * 361)) % 51;
+            a = n / (101 * 361 * 51) + 1;
+        } else if (type == 3 || type == 9 || type == 32) {
+            // Angles that need more than eight bits, see LayerAdjustment.compact.
+            int n = value & 0xffffffu;
+            if (type == 3) {
+                a = n / 100;
+                b = n % 100 + 1;
+                c = 0;
+            } else if (type == 9) {
+                a = n / 722 + 5;
+                b = n / 2 % 361;
+                c = n % 2;
+            } else {
+                a = n / 381 - 360;
+                b = n % 381 + 20;
+                c = 0;
+            }
+        } else if (type == 0 || type == 35 || type == 19) {
             type = -1;
         }
     }
@@ -29,6 +53,26 @@ struct Adjustment {
     bool valid() const
     {
         switch (type) {
+#ifdef REVERIE_KRITA
+        case 2: return a >= 1 && a <= 100 && !b && !c;
+        case 3: return a <= 360;
+        case 4:
+        case 22: return a >= 1 && a <= 50 && !b && !c;
+        case 5: return a >= 2 && a <= 64 && !b && !c;
+        case 8: return a >= 5 && a <= 50 && b <= 2 && !c;
+        case 9: return a <= 100;
+        case 11: return a >= 1 && a <= 40 && !b && !c;
+        case 18: return a >= 1 && a <= 30 && b >= 1 && b <= 60;
+        case 19: return a <= 40;
+        case 21: return a >= 1 && a <= 5 && !b && !c;
+        case 23: return a >= 4 && a <= 24 && !b && !c;
+        case 25: return a >= 5 && a <= 50 && b >= 1 && b <= 30 && c <= 3;
+        case 26: return a >= 1 && a <= 30 && !b && !c;
+        case 29: return a <= 100 && b <= 50 && c <= 3;
+        case 31: return a >= 1 && a <= 30 && b >= 1 && b <= 50 && !c;
+        case 32: return a <= 360;
+        case 33: return a >= 1 && a <= 6 && b >= 5 && b <= 80 && !c;
+#endif
         case 0:
         case 35: return a <= 180;
         case 7: return b <= 1 && !c;
@@ -48,6 +92,13 @@ struct Adjustment {
         default: return false;
         }
     }
+
+#ifdef REVERIE_KRITA
+    int margin() const;
+    void applyArea(Pixel *pixels, int width, int height, double scale) const;
+#else
+    int margin() const { return 0; }
+#endif
 
     // Gamma is in steps of 0.02. Compute this table once when a filter configuration changes.
     void prepare(Layer &layer) const

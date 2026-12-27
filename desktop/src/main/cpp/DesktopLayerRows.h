@@ -7,7 +7,8 @@ namespace reverie::desktop {
 // Children are emitted before their group in bottom-first order. Isolate each group's
 // projection and each clipping chain so a hidden base cannot leak the layers above it.
 template<int Capacity, class Draw>
-void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols, Draw draw) const
+void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, int y, int left,
+                                   const int *cols, Draw draw, LayerArea *area) const
 {
     const auto &layers = doc.layers;
     if (!doc.hasGroups && !doc.hasClips && !doc.hasAdjustments) {
@@ -15,8 +16,22 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         return;
     }
 
-    Pixel rows[MaxDepth][Capacity];
-    Pixel clips[MaxDepth + 1][Capacity];
+    // Ordinary layers keep the allocation-free span path. A spatial kernel needs an entire
+    // rectangle of underlying siblings, with exactly the same group and clipping semantics.
+    Pixel rows[MaxDepth][Capacity ? Capacity : 1];
+    Pixel clips[MaxDepth + 1][Capacity ? Capacity : 1];
+    auto groupRow = [&](int level) -> Pixel * {
+        if constexpr (Capacity) return rows[level];
+        auto &v = area->groups[level];
+        v.resize(count);
+        return v.data();
+    };
+    auto clipRow = [&](int level) -> Pixel * {
+        if constexpr (Capacity) return clips[level];
+        auto &v = area->clips[level];
+        v.resize(count);
+        return v.data();
+    };
     // Adjustments replace the projection instead of painting another source over it.
     // Mix the premultiplied contributions if a channel mapping also changes opacity.
     const auto mix = [&](Pixel input, Pixel output, const Layer &layer) {
@@ -39,29 +54,55 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
     int depth = 0;
     for (int i = 0; i < int(layers.size()); ++i) {
         const auto &layer = layers[i];
-        while (depth < layer.depth) std::fill_n(rows[depth++], count, 0u);
-        Pixel *stack = layer.depth ? rows[layer.depth - 1] : dst;
+        while (depth < layer.depth) std::fill_n(groupRow(depth++), count, 0u);
+        Pixel *stack = layer.depth ? groupRow(layer.depth - 1) : dst;
         // Paint a clipping base at full strength, then preserve its alpha while drawing
         // the clipped siblings. Apply base opacity and blend to the combined row only once.
         const bool base = layer.clipEnd >= 0;
-        Pixel *target = base || layer.clipBase >= 0 ? clips[layer.depth] : stack;
+        Pixel *target = base || layer.clipBase >= 0 ? clipRow(layer.depth) : stack;
         if (base) std::fill_n(target, count, 0u);
         if (layer.kind == LayerKind::Adjustment) {
             // Sample only this group's already-composited siblings. A clipped adjustment
             // operates on the isolated chain. A base defers its opacity until the chain closes.
             if (layer.visible && layer.opacity) {
                 const Adjustment filter(layer.argument);
-                for (int x = 0; x < count; ++x) {
-                    const Pixel input = base ? stack[x] : target[x];
-                    if (!(input >> 24)) continue;
-                    const Pixel output = filter.apply(input, layer, cols ? cols[x] : left + x, y);
-                    target[x] = base ? output : mix(input, output, layer);
+                const Pixel *source = base ? stack : target;
+#ifdef REVERIE_KRITA
+                if constexpr (!Capacity) {
+                    if (filter.margin()) {
+                        auto &tmp = area->scratch;
+                        tmp.assign(source, source + count);
+                        filter.applyArea(tmp.data(), area->rect.w, area->rect.h, area->scale);
+                        for (int x = 0; x < count; ++x) {
+                            const Pixel effect = layer.alpha == LayerAlpha::Normal
+                                ? tmp[x] : (tmp[x] & 0xffffffu) | (source[x] & 0xff000000u);
+                            target[x] = base ? effect : mix(source[x], effect, layer);
+                        }
+                    }
+                }
+#endif
+                if (Capacity || !filter.margin()) {
+                    for (int x = 0; x < count; ++x) {
+                        const Pixel input = source[x];
+                        if (!(input >> 24)) continue;
+                        int col = left + x, row = y;
+                        if constexpr (!Capacity) {
+                            col = area->rect.x + x % area->rect.w;
+                            row = area->rect.y + x / area->rect.w;
+                            if (cols) {
+                                col = cols[col];
+                                row = (2 * row + 1) * doc.height / (2 * area->rect.h);
+                            }
+                        } else if (cols) col = cols[x];
+                        const Pixel output = filter.apply(input, layer, col, row);
+                        target[x] = base ? output : mix(input, output, layer);
+                    }
                 }
             }
         } else if (layer.kind != LayerKind::Group) {
             draw(i, target);
         } else if (depth > layer.depth) {
-            const Pixel *source = rows[--depth];
+            const Pixel *source = groupRow(--depth);
             if (base) std::copy_n(source, count, target);
             else apply(layer, target, source);
         }

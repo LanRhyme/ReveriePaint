@@ -118,6 +118,7 @@ struct Document {
     bool hasGroups = false;
     bool hasClips = false;
     bool hasAdjustments = false;
+    int filterMargin = 0;
     bool structured = false;
 
     int indexOf(int64_t id) const;
@@ -154,6 +155,15 @@ struct LayerTransform {
     bool valid() const;
 };
 
+// Reuse buffers while painting. Isolated groups and clip rows are allocated only when encountered.
+struct LayerArea {
+    DirtyRect rect;
+    double scale = 1;
+    std::vector<Pixel> pixels, scratch;
+    std::array<std::vector<Pixel>, MaxDepth> groups;
+    std::array<std::vector<Pixel>, MaxDepth + 1> clips;
+};
+
 class DesktopRaster {
 public:
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
@@ -175,7 +185,7 @@ public:
     bool editBranches(int anchor, const int *indices, int count, NodeAction action,
                       bool aboveGroup, std::u16string name);
     bool prepareAdjustment(Document &next, int index, NodeAction action, int value, bool original = false) const;
-    bool renderAdjustmentRow(const Document &preview, int width, int height, int y, uint8_t *out) const;
+    bool renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
     bool changeNode(int index, NodeAction action, int value, std::u16string name);
     bool selectLayer(int index);
     bool setLayerVisible(int index, bool visible);
@@ -189,9 +199,9 @@ public:
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
     bool filterLayer(int filter);
-    bool renderTonePreviewRow(int width, int height, int y, const ToneTable &tone, uint8_t *out) const;
+    bool renderTonePreviewRow(LayerArea &area, int width, int height, int y, const ToneTable &tone, uint8_t *out) const;
     bool applyTone(const ToneTable &tone);
-    bool renderTransformPreviewRow(int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
+    bool renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
     bool applyTransform(const LayerTransform &transform);
     bool rotateCanvas(bool clockwise);
     bool cropCanvas(int x, int y, int width, int height);
@@ -330,12 +340,13 @@ private:
     void refresh(const FrameView &view = {});
     void compositeLayer(int index, int left, int right, int y, Pixel *out);
     template<int Capacity, class Draw>
-    void compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols, Draw draw) const;
+    void compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols,
+                        Draw draw, LayerArea *area = nullptr) const;
     void compositeGhost(int index, Pixel tint, int strength, int left, int right, int y);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
     template<class Adjust>
-    bool renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust,
+    bool renderPreviewRow(LayerArea &area, int width, int height, int y, uint8_t *out, Adjust adjust,
                           const Document *preview = nullptr) const;
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
@@ -382,6 +393,8 @@ private:
     DirtyRectList m_dirty; // pending recomposition
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
     FrameView m_projection;
+    LayerArea m_filterArea;
+    void projectArea(const Document &doc, int first, DirtyRect rect);
     std::vector<Pixel> m_composite;
     std::vector<uint8_t> m_frame;
     std::vector<uint8_t> m_thumbnail;

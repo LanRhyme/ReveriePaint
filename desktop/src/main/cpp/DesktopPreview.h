@@ -8,18 +8,18 @@ namespace reverie::desktop {
 // A read-only view of the full layer stack. The active-layer sampler may
 // provide color even where the original layer has no tile at this coordinate.
 template<class Adjust>
-bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out, Adjust adjust,
+bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int y, uint8_t *out, Adjust adjust,
                                      const Document *preview) const
 {
     if (!out || width < 1 || width > MaxThumbnailSide ||
         height < 1 || height > MaxThumbnailSide || y < 0 || y >= height) return false;
     // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
     const auto &doc = preview ? *preview : m_current;
-    const int row = (2 * y + 1) * m_current.height / (2 * height);
+    const auto sourceRow = [&](int line) { return (2 * line + 1) * doc.height / (2 * height); };
     int cols[MaxThumbnailSide];
     Pixel pixels[MaxThumbnailSide]{};
     for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
-    compositeStack<MaxThumbnailSide>(doc, pixels, width, row, 0, cols, [&](int i, Pixel *target) {
+    const auto draw = [&](int i, Pixel *target, int row) {
         const auto &layer = doc.layers[i];
         if (!layer.visible || !layer.opacity) return;
         const bool active = !preview && (i == doc.active || layer.sourceId == doc.layers[doc.active].id);
@@ -44,9 +44,28 @@ bool DesktopRaster::renderPreviewRow(int width, int height, int y, uint8_t *out,
             if (!(src >> 24)) continue;
             target[x] = layer.clipEnd >= 0 ? src : layerPixel(target[x], src, layer);
         }
-    });
+    };
+    const Pixel *line = pixels;
+    if (doc.filterMargin) {
+        // Compute the sampled projection once per request, not once per row. Tone and transform
+        // previews also run through any effects above the active paint layer.
+        if (!y) {
+            area.rect = {0, 0, width, height};
+            area.scale = std::min({1.0, double(width) / doc.width, double(height) / doc.height});
+            area.pixels.assign(width * height, 0);
+            compositeStack<0>(doc, area.pixels.data(), width * height, 0, 0, cols, [&](int i, Pixel *target) {
+                for (int r = 0; r < height; ++r) draw(i, target + r * width, sourceRow(r));
+            }, &area);
+        }
+        if (area.pixels.size() != size_t(width * height)) return false;
+        line = area.pixels.data() + y * width;
+    } else {
+        compositeStack<MaxThumbnailSide>(doc, pixels, width, sourceRow(y), 0, cols, [&](int i, Pixel *target) {
+            draw(i, target, sourceRow(y));
+        });
+    }
     for (int x = 0; x < width; ++x) {
-        const auto color = pixels[x];
+        const auto color = line[x];
         const unsigned alpha = color >> 24;
         out[4 * x] = PixelAlpha::premultiply(color & 255, alpha);
         out[4 * x + 1] = PixelAlpha::premultiply((color >> 8) & 255, alpha);

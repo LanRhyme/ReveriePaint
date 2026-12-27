@@ -41,6 +41,7 @@ internal fun StudioDocument.toggleAlpha(index: Int, mode: LayerAlpha): LayerEdit
 private enum class LayerPage { List, Details, Blend, Filters }
 
 private val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
+private val portableFilters = desktopFilters.filterValues { !it.requiresQt }
 
 private val desktopModes = LayerMode.entries.associateBy { if (it == LayerMode.Difference) "difference" else it.id }
 
@@ -137,7 +138,7 @@ internal fun StudioLayerPanel(
     val filter = LocalLayerFilter.current
     if (page == LayerPage.Filters && filter != null) {
         PaintingFilterLibrary(
-            available = desktopFilters.keys,
+            available = if (state.kritaAvailable) desktopFilters.keys else portableFilters.keys,
             onBack = { page = LayerPage.List },
             onSelectFilter = { id, _ ->
                 val action = if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment

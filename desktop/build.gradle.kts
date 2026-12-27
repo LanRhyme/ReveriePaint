@@ -68,6 +68,7 @@ val buildDesktopNative by tasks.registering(Exec::class) {
     inputs.dir(cpp)
     if (kritaBuild != null) {
         inputs.files(fileTree(kritaBuild.resolve("bin")) { include("libkrita*.so.*.*.*", "krita*.so") })
+        inputs.files(rootProject.fileTree("app/src/main/cpp") { include("ReverieCoreFilterKernels.*") })
         inputs.file(rootProject.file("app/src/main/cpp/ReverieBrushResourcePool.cpp"))
         inputs.file(rootProject.file("app/src/main/cpp/ReverieMaskingBrushRenderer.cpp"))
         val cache = providers.fileContents(layout.file(provider { kritaBuild.resolve("CMakeCache.txt") })).asText

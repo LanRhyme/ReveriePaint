@@ -15,6 +15,8 @@ target_compile_definitions(reverie_desktop PRIVATE REVERIE_KRITA)
 target_compile_options(reverie_desktop PRIVATE -fno-operator-names)
 target_sources(reverie_desktop PRIVATE DesktopKritaColor.cpp DesktopKritaDocument.cpp DesktopKritaPresets.cpp
     DesktopKritaDynamics.cpp DesktopKritaOptions.cpp
+    DesktopSpatialFilters.cpp
+    ../../../../app/src/main/cpp/ReverieCoreFilterKernels.cpp
     ../../../../app/src/main/cpp/ReverieBrushResourcePool.cpp)
 target_include_directories(reverie_desktop SYSTEM PRIVATE "${KRITA_BUILD}" "${source}/libs"
     "${source}/plugins/paintops/libpaintop" "${KRITA_BUILD}/plugins/paintops/libpaintop")

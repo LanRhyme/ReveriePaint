@@ -168,6 +168,7 @@ void DesktopRaster::close()
 void DesktopRaster::clearDocument()
 {
     m_scratch.reset();
+    m_filterArea = {};
 #ifdef REVERIE_KRITA
     m_preset.reset();
     m_preview.reset();
@@ -439,6 +440,19 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
     }
 }
 
+void DesktopRaster::projectArea(const Document &doc, int first, DirtyRect rect)
+{
+    auto &area = m_filterArea;
+    area.rect = rect;
+    area.pixels.assign(rect.w * rect.h, 0);
+    compositeStack<0>(doc, area.pixels.data(), rect.w * rect.h, rect.y, rect.x, nullptr,
+                      [&](int index, Pixel *target) {
+        for (int dy = 0; dy < rect.h; ++dy) {
+            compositeLayer(first + index, rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w);
+        }
+    }, &area);
+}
+
 void DesktopRaster::refresh(const FrameView &view)
 {
     // A view change (including a full-document export) invalidates the previous projection.
@@ -459,18 +473,34 @@ void DesktopRaster::refresh(const FrameView &view)
 #else
     constexpr bool useGraph = false;
 #endif
-    for (int i = 0; i < m_dirty.count; ++i) {
-        const auto &rect = m_dirty.rects[i];
+    // A stroke changes output on both sides of the touched rectangle. Expand once more to
+    // supply every kernel with the source halo it needs. Publish only the inner rectangle.
+    const int margin = view.active < 0 ? m_current.filterMargin : 0;
+    if (!margin && !m_filterArea.pixels.empty()) m_filterArea = {};
+    const auto expand = [&](DirtyRect r) {
+        const int x = std::max(0, r.x - margin), y = std::max(0, r.y - margin);
+        return DirtyRect{x, y, std::min(m_current.width, r.x + r.w + margin) - x,
+                        std::min(m_current.height, r.y + r.h + margin) - y};
+    };
+    DirtyRectList pending;
+    for (int i = 0; i < m_dirty.count; ++i) appendOrCoalesce(pending, expand(m_dirty.rects[i]));
+    for (int i = 0; i < pending.count; ++i) {
+        const auto &rect = pending.rects[i];
+        if (margin) projectArea(m_current, 0, expand(rect));
         appendOrCoalesce(m_damage, rect);
 #ifdef REVERIE_KRITA
         if (useGraph) project(rect);
 #endif
         for (int y = rect.y; y < rect.y + rect.h; ++y) {
             const int row = y * m_current.width;
-            if (!useGraph) std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
+            if (!useGraph && !margin) std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
             const int right = rect.x + rect.w;
             Pixel *out = m_composite.data() + row + rect.x;
-            if (!useGraph && view.active < 0) {
+            if (margin) {
+                const auto &area = m_filterArea.rect;
+                const int src = (y - area.y) * area.w + rect.x - area.x;
+                std::copy_n(m_filterArea.pixels.data() + src, rect.w, out);
+            } else if (!useGraph && view.active < 0) {
                 const int stride = (m_current.hasGroups || m_current.hasClips || m_current.hasAdjustments)
                     ? Raster::Side : rect.w;
                 for (int x = rect.x; x < right; x += stride) {

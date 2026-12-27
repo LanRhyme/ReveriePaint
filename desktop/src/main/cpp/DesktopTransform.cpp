@@ -223,12 +223,12 @@ struct DesktopRaster::Transform {
     }
 };
 
-bool DesktopRaster::renderTransformPreviewRow(int w, int h, int y, const LayerTransform &t, uint8_t *out) const
+bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &t, uint8_t *out) const
 {
     if (!editable() || alphaLocked() || !t.valid()) return false;
     const Transform plan(editBounds(), m_current.width, m_current.height, t);
     const auto &image = *m_current.layers[m_current.active].image;
-    return renderPreviewRow(w, h, y, out, [&](Pixel before, int col, int row) {
+    return renderPreviewRow(area, w, h, y, out, [&](Pixel before, int col, int row) {
         return plan.compose(image, before, col, row);
     });
 }

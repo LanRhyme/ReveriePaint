@@ -40,6 +40,39 @@ private val LayerAdjustment.fields get() = when (this) {
         Res.string.filter_param_hue, Res.string.filter_param_sat,
         Res.string.filter_param_bright, Res.string.filter_param_contrast,
     )
+    Gaussian -> listOf(Res.string.filter_param_blur_radius)
+    MotionBlur -> listOf(Res.string.filter_param_motion_angle, Res.string.filter_param_motion_dist)
+    Sharpen -> listOf(Res.string.filter_param_sharpen_amt)
+    Mosaic -> listOf(Res.string.filter_param_mosaic_size)
+    Edges -> listOf(Res.string.filter_param_sobel_strength)
+    Emboss -> listOf(Res.string.filter_param_emboss_depth, Res.string.filter_param_emboss_angle)
+    Glitch -> listOf(Res.string.filter_param_glitch_offset)
+    Bloom -> listOf(
+        Res.string.filter_param_bloom_intensity,
+        Res.string.filter_param_bloom_radius,
+        Res.string.filter_param_bloom_thresh,
+    )
+    DropShadow -> listOf(
+        Res.string.filter_param_shadow_radius,
+        Res.string.filter_param_shadow_dist,
+        Res.string.filter_param_shadow_angle,
+        Res.string.filter_param_shadow_opacity,
+    )
+    OilPaint -> listOf(Res.string.filter_param_oil_radius)
+    RadialBlur -> listOf(Res.string.filter_param_radial_blur_amt)
+    Halftone -> listOf(Res.string.filter_param_halftone_size)
+    EdgeGlow -> listOf(
+        Res.string.filter_param_edge_glow_strength,
+        Res.string.filter_param_edge_glow_radius,
+    )
+    Defocus -> listOf(Res.string.filter_param_defocus_radius)
+    ColorToAlpha -> listOf(Res.string.filter_param_color_to_alpha_tol, Res.string.filter_param_color_to_alpha_smooth)
+    Ripple -> listOf(Res.string.filter_param_ripple_amp, Res.string.filter_param_ripple_freq)
+    Twirl -> listOf(Res.string.filter_param_twirl_angle, Res.string.filter_param_twirl_radius)
+    SurfaceBlur -> listOf(
+        Res.string.filter_param_surface_blur_radius,
+        Res.string.filter_param_surface_blur_thresh,
+    )
     Lineart -> listOf(Res.string.filter_param_lineart_thresh)
     Luminosity -> emptyList()
     Noise -> listOf(Res.string.filter_param_noise_amt)
@@ -68,6 +101,17 @@ private fun LayerAdjustment.label(index: Int, value: Int): String {
     val unit = when (this) {
         Invert, Desaturate, Shadows, Vibrance, Noise -> "%"
         LayerAdjustment.Hsv, LayerAdjustment.Hsl -> if (index == 0) "°" else ""
+        Gaussian, Mosaic, Glitch, OilPaint, Halftone, Defocus -> "px"
+        MotionBlur, Twirl -> if (index == 0) "°" else "px"
+        Emboss -> if (index == 1) "°" else ""
+        Bloom, EdgeGlow -> if (index == 1) "px" else ""
+        DropShadow -> when (index) {
+            2 -> "°"
+            3 -> "%"
+            else -> "px"
+        }
+        ColorToAlpha -> if (index == 0) "%" else ""
+        SurfaceBlur, Ripple -> if (index == 0) "px" else ""
         Scanlines -> if (index == 0) "px" else "%"
         Exposure -> if (index == 0) " EV" else ""
         else -> ""
@@ -108,7 +152,7 @@ fun StudioLayerFilterDialog(
     val span = range.last - range.first
     val label = labels.getOrNull(selected)
     val display = label?.let { filter.label(selected, values[selected]) }
-    val single = labels.size == 1 && filter != Lineart
+    val single = labels.size == 1 && values.size == 1
     val dock = RevoSmoothCornerShape(RevoTheme.corners.panel)
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -169,6 +213,18 @@ fun StudioLayerFilterDialog(
                                 labels[i], filter.label(i, values[i]), i == selected, onSelect = { selected = i },
                                 onEditValue = { selected = i; input = true },
                             )
+                        }
+                        if (filter == ColorToAlpha) {
+                            PaintingKeyColor(keyingColors[values.last()]) {
+                                values = filter.change(values, values.lastIndex, keyingColors.indexOf(it))
+                                original = false
+                            }
+                        }
+                        if (filter == Edges || filter == Emboss || filter == EdgeGlow) {
+                            PaintingFilterMode(filter.id, values.last()) {
+                                values = filter.change(values, values.lastIndex, it)
+                                original = false
+                            }
                         }
                         if (filter == Luminosity || filter == Lineart) {
                             PaintingFilterAlphaOption(filter.id, values.last() == 1) { checked ->

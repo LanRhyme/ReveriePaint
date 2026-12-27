@@ -22,7 +22,7 @@ class RasterProjectTest {
         assertFailsWith<IllegalArgumentException> { LayerAdjustment.Threshold.encode(listOf(0)) }
         assertFailsWith<IllegalArgumentException> { LayerAdjustment.Balance.encode(listOf(0, 0)) }
         val invalid = listOf(
-            0, -1, 0x06010001, 0x11210000, 0x0100ffff,
+            0, -1, 0x03ffffff, 0x09ffffff, 0x13000000, 0x37ffffff, 0x20ffffff, 0x06010001, 0x11210000, 0x0100ffff,
             0x07000200, 0x0a650000, 0x14020000, 0x23000000, 0x5fffffff, 0x7fffffff,
         )
         for (code in invalid) {

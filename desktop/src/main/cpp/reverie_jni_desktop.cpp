@@ -85,11 +85,12 @@ template<class Render>
 jbyteArray renderPreview(JNIEnv *env, int width, int height, Render render)
 {
     if (width < 1 || width > MaxThumbnailSide || height < 1 || height > MaxThumbnailSide) return nullptr;
-    // Only the JVM result needs a full buffer. Never pin managed memory during compositing.
+    // Only neighborhood filters need an intermediate image. Never pin JVM memory during compositing.
+    LayerArea area;
     uint8_t row[MaxThumbnailSide * 4];
     jbyteArray result = nullptr;
     for (int y = 0; y < height; ++y) {
-        if (!render(y, row)) return nullptr;
+        if (!edit([&] { return render(area, y, row); })) return nullptr;
         if (!result) {
             result = env->NewByteArray(width * height * 4);
             if (!result) return nullptr;
@@ -385,8 +386,8 @@ JNIEXPORT jbyteArray BRIDGE(renderAdjustmentPreview)(JNIEnv *env, jobject, jint 
     if (!edit([&] { return g_core.prepareAdjustment(preview, index, NodeAction(action), value, original); })) {
         return nullptr;
     }
-    return renderPreview(env, width, height, [&](int y, uint8_t *row) {
-        return g_core.renderAdjustmentRow(preview, width, height, y, row);
+    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderAdjustmentRow(area, preview, width, height, y, row);
     });
 }
 
@@ -395,8 +396,8 @@ JNIEXPORT jbyteArray BRIDGE(renderTonePreview)(JNIEnv *env, jobject, jint width,
 {
     ToneTable tone;
     if (!readTone(env, table, luminance, opacity, tone)) return nullptr;
-    return renderPreview(env, width, height, [&](int y, uint8_t *row) {
-        return g_core.renderTonePreviewRow(width, height, y, tone, row);
+    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderTonePreviewRow(area, width, height, y, tone, row);
     });
 }
 
@@ -411,8 +412,8 @@ JNIEXPORT jbyteArray BRIDGE(renderTransformPreview)(JNIEnv *env, jobject, jint w
                                                    jboolean nearest)
 {
     const LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE};
-    return renderPreview(env, width, height, [&](int y, uint8_t *row) {
-        return g_core.renderTransformPreviewRow(width, height, y, transform, row);
+    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderTransformPreviewRow(area, width, height, y, transform, row);
     });
 }
 
@@ -783,7 +784,11 @@ JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, j
     if (left < 0 || top < 0 || width < 1 || height < 1 ||
         left > doc.width - width || top > doc.height - height ||
         !validBuffer(env, pixels, width * height * 4)) return JNI_FALSE;
-    const auto *frame = reinterpret_cast<const jbyte *>(g_core.tileFrame());
+    const jbyte *frame = nullptr;
+    if (!edit([&] {
+        frame = reinterpret_cast<const jbyte *>(g_core.tileFrame());
+        return frame != nullptr;
+    })) return JNI_FALSE;
     for (int y = 0; y < height; ++y) {
         const auto *src = frame + ((top + y) * doc.width + left) * 4;
         env->SetByteArrayRegion(pixels, y * width * 4, width * 4, src);

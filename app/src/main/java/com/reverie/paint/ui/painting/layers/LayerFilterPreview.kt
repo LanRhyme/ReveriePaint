@@ -8,6 +8,8 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.model.AdjustmentConfigCodec
 import com.reverie.paint.studio.PaintingFilterAlphaOption
+import com.reverie.paint.studio.PaintingFilterMode
+import com.reverie.paint.studio.PaintingKeyColor
 import com.reverie.paint.studio.PaintingFilterParameter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -32,11 +34,9 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -48,10 +48,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -84,9 +82,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -120,7 +116,6 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -527,125 +522,25 @@ internal fun FilterAdjustControls(
                         st.lineartWhiteLine = it
                         sendDiscretePreview()
                     }
-                    8 -> { // Sobel
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.filter_edge_extract_mode), color = Morandi.text, fontSize = 12.sp)
-                            val sobelModes = listOf(
-                                stringResource(R.string.sobel_mode_white_bg_black_line),
-                                stringResource(R.string.sobel_mode_black_bg_color),
-                                stringResource(R.string.sobel_mode_transparent_lineart)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(Morandi.panelHi)
-                                    .clickable {
-                                        st.sobelMode = (st.sobelMode + 1) % 3
-                                        sendDiscretePreview()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    sobelModes.getOrElse(st.sobelMode) { sobelModes[0] },
-                                    color = Morandi.accent,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
+                    8 -> PaintingFilterMode(filterId, st.sobelMode) {
+                        st.sobelMode = it
+                        sendDiscretePreview()
                     }
-                    9 -> { // Emboss / 浮雕
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.filter_emboss_preserve_color_label), color = Morandi.text, fontSize = 12.sp)
-                            Box(
-                                modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(if (st.embossPreserveColor) Morandi.accent else Morandi.panelHi)
-                                    .clickable {
-                                        st.embossPreserveColor = !st.embossPreserveColor
-                                        sendDiscretePreview()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    if (st.embossPreserveColor) stringResource(R.string.filter_emboss_preserve_color) else stringResource(R.string.filter_emboss_classic_gray),
-                                    color = if (st.embossPreserveColor) Morandi.onAccent else Morandi.subText,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
+                    9 -> PaintingFilterMode(filterId, if (st.embossPreserveColor) 1 else 0) {
+                        st.embossPreserveColor = it == 1
+                        sendDiscretePreview()
                     }
                     20 -> PaintingFilterAlphaOption(filterId, st.lumOpacityInvert) {
                         st.lumOpacityInvert = it
                         sendDiscretePreview()
                     }
-                    25 -> { // Edge Glow
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.filter_neon_color_mode), color = Morandi.text, fontSize = 12.sp)
-                            val hueNames = listOf(
-                                stringResource(R.string.neon_mode_enhanced),
-                                stringResource(R.string.neon_mode_cyber),
-                                stringResource(R.string.neon_mode_purple),
-                                stringResource(R.string.neon_mode_gold)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(Morandi.panelHi)
-                                    .clickable {
-                                        st.edgeGlowHue = (st.edgeGlowHue + 1) % 4
-                                        sendDiscretePreview()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    hueNames.getOrElse(st.edgeGlowHue) { hueNames[0] },
-                                    color = Morandi.accent,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
+                    25 -> PaintingFilterMode(filterId, st.edgeGlowHue) {
+                        st.edgeGlowHue = it
+                        sendDiscretePreview()
                     }
-                    29 -> { // Color to Alpha
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.filter_target_keying_color), color = Morandi.text, fontSize = 12.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    stringResource(R.string.color_white_short) to 0xFFFFFF,
-                                    stringResource(R.string.color_black_short) to 0x000000,
-                                    stringResource(R.string.color_green_short) to 0x00FF00,
-                                    stringResource(R.string.color_blue_short) to 0x0000FF
-                                ).forEach { (lbl, col) ->
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(Theme.cornerShape(6.dp))
-                                            .background(if (st.colorToAlphaTarget == col) Morandi.accent else Morandi.panelHi)
-                                            .clickable {
-                                                st.colorToAlphaTarget = col
-                                                sendDiscretePreview()
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(lbl, color = if (st.colorToAlphaTarget == col) Morandi.onAccent else Morandi.text, fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
+                    29 -> PaintingKeyColor(st.colorToAlphaTarget) {
+                        st.colorToAlphaTarget = it
+                        sendDiscretePreview()
                     }
                     else -> {
                         if (defs.isEmpty()) {

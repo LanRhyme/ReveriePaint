@@ -207,7 +207,7 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun `ORA retains hue, channel and grain filters with the same projection`() {
+    fun `ORA retains hue, channel, spatial and grain filters with the same projection`() {
         assertTrue(Core.newDocument(2, 1, 0))
         assertTrue(Core.fill(0, 0, 0xffff4040.toInt()))
         val codes = listOf(
@@ -216,7 +216,11 @@ class DocumentFilesTest {
             LayerAdjustment.Noise.encode(listOf(21)),
             LayerAdjustment.Luminosity.encode(),
             LayerAdjustment.Lineart.encode(listOf(255, 1)),
-        )
+        ) + if (Core.hasKritaBrushes()) listOf(
+            LayerAdjustment.Twirl.encode(listOf(-298, 311)),
+            LayerAdjustment.Emboss.encode(listOf(22, 359, 1)),
+            LayerAdjustment.DropShadow.encode(listOf(18, 11, 291, 60)),
+        ) else emptyList()
         for ((i, code) in codes.withIndex()) {
             assertTrue(Core.editNode(i, NodeAction.AddAdjustment, code, "Filter #$i"))
         }

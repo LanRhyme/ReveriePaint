@@ -79,12 +79,12 @@ bool DesktopRaster::applyTone(const ToneTable &tone)
     return true;
 }
 
-bool DesktopRaster::renderTonePreviewRow(int width, int height, int y, const ToneTable &tone, uint8_t *out) const
+bool DesktopRaster::renderTonePreviewRow(LayerArea &area, int width, int height, int y, const ToneTable &tone, uint8_t *out) const
 {
     if (!editable() || !tone.valid()) return false;
     const auto rect = editBounds();
     const bool locked = alphaLocked();
-    return renderPreviewRow(width, height, y, out, [&](Pixel src, int col, int row) {
+    return renderPreviewRow(area, width, height, y, out, [&](Pixel src, int col, int row) {
         if (col < rect.x || col >= rect.x + rect.w || row < rect.y || row >= rect.y + rect.h) return src;
         return adjust(src, tone, locked);
     });

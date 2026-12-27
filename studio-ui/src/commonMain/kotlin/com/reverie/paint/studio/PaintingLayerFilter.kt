@@ -112,3 +112,66 @@ fun PaintingFilterAlphaOption(filterId: Int, checked: Boolean, update: (Boolean)
         )
     }
 }
+
+@Composable
+fun PaintingFilterMode(filterId: Int, selected: Int, update: (Int) -> Unit) {
+    val (label, choices) = when (filterId) {
+        8 -> Res.string.filter_edge_extract_mode to listOf(
+            Res.string.sobel_mode_white_bg_black_line, Res.string.sobel_mode_black_bg_color,
+            Res.string.sobel_mode_transparent_lineart,
+        )
+        9 -> Res.string.filter_emboss_preserve_color_label to listOf(
+            Res.string.filter_emboss_classic_gray, Res.string.filter_emboss_preserve_color,
+        )
+        25 -> Res.string.filter_neon_color_mode to listOf(
+            Res.string.neon_mode_enhanced, Res.string.neon_mode_cyber,
+            Res.string.neon_mode_purple, Res.string.neon_mode_gold,
+        )
+        else -> return
+    }
+    val colors = RevoTheme.colors
+    val highlighted = filterId == 9 && selected == 1
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), Modifier.weight(1f), color = colors.text, fontSize = 12.sp)
+        Text(
+            stringResource(choices.getOrElse(selected) { choices.first() }), fontSize = 11.sp,
+            color = if (highlighted) colors.onAccent else if (filterId == 9) colors.subText else colors.accent,
+            modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                .background(if (highlighted) colors.accent else colors.panelHi)
+                .clickable { update((selected + 1) % choices.size) }.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+// Persisted in ORA by index. Keep the order in sync with DesktopSpatialFilters.cpp.
+internal val keyingColors = listOf(0xffffff, 0x000000, 0x00ff00, 0x0000ff)
+
+@Composable
+fun PaintingKeyColor(selected: Int, update: (Int) -> Unit) {
+    val palette = RevoTheme.colors
+    val names = listOf(
+        Res.string.color_white_short, Res.string.color_black_short,
+        Res.string.color_green_short, Res.string.color_blue_short,
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(Res.string.filter_target_keying_color), Modifier.weight(1f),
+            color = palette.text, fontSize = 12.sp,
+        )
+        keyingColors.forEachIndexed { index, color ->
+            Text(
+                stringResource(names[index]), fontSize = 11.sp,
+                color = if (selected == color) palette.onAccent else palette.text,
+                modifier = Modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                    .background(if (selected == color) palette.accent else palette.panelHi)
+                    .clickable { update(color) }.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
