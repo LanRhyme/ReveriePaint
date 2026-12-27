@@ -22,6 +22,7 @@ import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerDragTarget
 import com.reverie.paint.document.LayerDropPlacement
 import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.DefaultLayerName
@@ -136,12 +137,16 @@ internal fun StudioLayerPanel(
     }
     val filter = LocalLayerFilter.current
     if (page == LayerPage.Filters && filter != null) {
+        val prefix = stringResource(Res.string.layer_tag_filter_prefix)
         PaintingFilterLibrary(
             available = if (state.kritaAvailable) desktopFilters.keys else portableFilters.keys,
             onBack = { page = LayerPage.List },
-            onSelectFilter = { id, _ ->
-                val action = if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment
-                if (canInsert) filter(active, action, desktopFilters.getValue(id))
+            onSelectFilter = { id, name ->
+                if (canInsert) {
+                    val action = if (above) NodeAction.AddAdjustmentAbove else NodeAction.AddAdjustment
+                    val preset = desktopFilters.getValue(id)
+                    filter(LayerEdit.Node(active, action, preset.encode(), prefix + name, LayerMapping.defaultFor(preset)))
+                }
             },
             inputGuard = {
                 DisposableEffect(state) {
@@ -549,7 +554,9 @@ private fun StudioLayerDetails(
         StudioInnerDivider()
         val filter = LocalLayerFilter.current
         if (layer.node.adjustment && filter != null) {
-            PaintingAdjustFilterLayer(enabled = unlocked) { filter(index, NodeAction.SetAdjustment, null) }
+            PaintingAdjustFilterLayer(enabled = unlocked) {
+                filter(LayerEdit.Node(index, NodeAction.SetAdjustment))
+            }
         }
         val hierarchy: @Composable () -> Unit = {
             PaintingLayerHierarchy(

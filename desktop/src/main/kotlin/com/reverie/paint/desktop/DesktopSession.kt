@@ -584,8 +584,12 @@ internal class DesktopSession(
             }
         }
 
-    fun applyFilterLayer(original: StudioDocument, node: LayerEdit.Node) = edit(true) {
-        workerDocument == original && applyLayerEdit(node)
+    fun applyFilterLayer(original: StudioDocument, node: LayerEdit.Node, done: () -> Unit = {}) = submit(true) {
+        val applied = workerDocument == original && applyLayerEdit(node)
+        refresh {
+            state.busy = false
+            if (applied) done() else error = SessionError(Res.string.engine_rejected)
+        }
     }
 
     fun tonePreview(onFailure: (Throwable) -> Unit) =

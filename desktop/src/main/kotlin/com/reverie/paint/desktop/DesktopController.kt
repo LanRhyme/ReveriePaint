@@ -15,7 +15,6 @@ import com.reverie.paint.desktop.files.readReference
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
-import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.GradientColorStop
@@ -50,8 +49,7 @@ internal sealed interface Modal {
         val preview: DesktopEditPreview<*>
     }
     class FilterLayer(
-        override val preview: DesktopEditPreview<LayerFilterPreview>, val index: Int, val action: NodeAction,
-        val selectedFilter: LayerAdjustment?,
+        override val preview: DesktopEditPreview<LayerFilterPreview>, val index: Int,
     ) : Adjustment
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
     class Transform(override val preview: DesktopEditPreview<StudioTransform>) : Adjustment
@@ -251,12 +249,22 @@ internal class DesktopController(
         }
     }
 
-    fun openLayerFilter(index: Int, action: NodeAction, selectedFilter: LayerAdjustment? = null) {
+    fun openLayerFilter(request: LayerEdit.Node) {
         if (blocked || state.busy) return
-        val target = state.document.layers.getOrNull(index) ?: return
+        val target = state.document.layers.getOrNull(request.index) ?: return
+        fun show(index: Int) {
+            if (!blocked && state.document.layers.getOrNull(index)?.node?.adjustment == true) {
+                modal = Modal.FilterLayer(session.filterPreview(::previewFailure), index)
+            }
+        }
         session.settled {
-            if (!blocked && state.document.layers.getOrNull(index) == target) {
-                modal = Modal.FilterLayer(session.filterPreview(::previewFailure), index, action, selectedFilter)
+            if (blocked || state.document.layers.getOrNull(request.index) != target) return@settled
+            when (request.action) {
+                NodeAction.SetAdjustment -> show(request.index)
+                // Android creates a default layer first. Cancel restores it, and editing is a separate undo step.
+                NodeAction.AddAdjustment, NodeAction.AddAdjustmentAbove ->
+                    session.applyFilterLayer(state.document, request) { show(state.document.active) }
+                else -> Unit
             }
         }
     }

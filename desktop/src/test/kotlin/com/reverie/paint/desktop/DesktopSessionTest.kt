@@ -651,10 +651,20 @@ class DesktopSessionTest {
             up()
         }
         val initial = state.document
-        event { controller.openLayerFilter(0, NodeAction.AddAdjustment) }
+        val partial = LayerAdjustment.Invert.encode(listOf(50))
+        event { controller.openLayerFilter(LayerEdit.Node(0, NodeAction.AddAdjustment, partial, "Invert")) }
+        waitForIo()
+        val created = state.document
+        val beforeEdit = pixel(3, 4)
+        assertNotEquals(0xff335566.toInt(), beforeEdit)
+        assertEquals(2, created.layers.size)
+        assertEquals(partial, created.current?.node?.argument)
+        event { controller.modal = null }
+        assertEquals(created, state.document)
+        event { controller.openLayerFilter(LayerEdit.Node(created.active, NodeAction.SetAdjustment)) }
         waitForIo()
         val editor = assertIs<Modal.FilterLayer>(controller.modal)
-        val plan = LayerEdit.Node(editor.index, editor.action, LayerAdjustment.Invert.encode(), "Invert")
+        val plan = LayerEdit.Node(editor.index, NodeAction.SetAdjustment, LayerAdjustment.Invert.encode())
         event {
             editor.preview.request(LayerFilterPreview(plan, true))
             editor.preview.request(LayerFilterPreview(plan, false))
@@ -669,8 +679,8 @@ class DesktopSessionTest {
         assertNull(session.error)
         val result = assertNotNull(editor.preview.image).toPixelMap()[3, 4].toArgb()
         assertEquals(0xffccaa99.toInt(), result)
-        assertEquals(0xff335566.toInt(), pixel(3, 4))
-        assertEquals(initial, state.document)
+        assertEquals(beforeEdit, pixel(3, 4))
+        assertEquals(created, state.document)
         event {
             controller.modal = null
             session.applyFilterLayer(editor.preview.original, plan)
@@ -687,8 +697,15 @@ class DesktopSessionTest {
         assertNotNull(session.error)
         event { session.error = null }
         edit { command(Command.Undo) }
+        assertEquals(beforeEdit, pixel(3, 4))
+        assertEquals(partial, state.document.current?.node?.argument)
+        edit { command(Command.Undo) }
         assertEquals(0xff335566.toInt(), pixel(3, 4))
         assertEquals(1, state.document.layers.size)
+        edit { command(Command.Redo) }
+        assertEquals(beforeEdit, pixel(3, 4))
+        edit { command(Command.Redo) }
+        assertEquals(result, pixel(3, 4))
     }
 
     @Test

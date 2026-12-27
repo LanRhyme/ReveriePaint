@@ -32,7 +32,7 @@ import top.reverienook.revo.ui.glassBorder
 import kotlin.math.roundToInt
 
 /** A layer panel can live in a dock, popup or quick window. All open the same host-owned modal. */
-val LocalLayerFilter = staticCompositionLocalOf<((Int, NodeAction, LayerAdjustment?) -> Unit)?> { null }
+val LocalLayerFilter = staticCompositionLocalOf<((LayerEdit.Node) -> Unit)?> { null }
 
 data class LayerFilterPreview(val node: LayerEdit.Node, val original: Boolean)
 
@@ -124,27 +124,19 @@ private fun LayerAdjustment.label(index: Int, value: Int): String {
 
 @Composable
 fun StudioLayerFilterDialog(
-    state: StudioState, index: Int, action: NodeAction, preview: ImageBitmap?,
+    state: StudioState, index: Int, preview: ImageBitmap?,
     request: (LayerFilterPreview) -> Unit, apply: (LayerEdit.Node) -> Unit, dismiss: () -> Unit,
-    selectedFilter: LayerAdjustment? = null,
 ) {
     val node = state.document.layers.getOrNull(index)?.node ?: return
-    val editing = action == NodeAction.SetAdjustment
-    val filter = remember(node, action, selectedFilter) {
-        if (editing) checkNotNull(LayerAdjustment.decode(node.argument)) else selectedFilter ?: Invert
-    }
-    var values by remember(node, filter) {
-        mutableStateOf(if (editing) filter.values(node.argument) else filter.defaults)
-    }
+    if (!node.adjustment) return
+    val filter = LayerAdjustment.decode(node.argument) ?: return
+    var values by remember(node) { mutableStateOf(filter.values(node.argument)) }
     var original by remember { mutableStateOf(false) }
     var selected by remember(filter) { mutableIntStateOf(0) }
     var input by remember(filter) { mutableStateOf(false) }
     val title = stringResource(filter.title)
-    val name = if (editing) "" else stringResource(Res.string.layer_tag_filter_prefix) + title
-    var mapping by remember(node, filter) {
-        mutableStateOf(if (editing) node.mapping else LayerMapping.defaultFor(filter))
-    }
-    val edit = LayerEdit.Node(index, action, filter.encode(values), name, mapping)
+    var mapping by remember(node) { mutableStateOf(node.mapping) }
+    val edit = LayerEdit.Node(index, NodeAction.SetAdjustment, filter.encode(values), mapping = mapping)
     val send by rememberUpdatedState(request)
     LaunchedEffect(edit, original) { send(LayerFilterPreview(edit, original)) }
 

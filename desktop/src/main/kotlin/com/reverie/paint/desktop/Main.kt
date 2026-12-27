@@ -253,12 +253,12 @@ internal fun DesktopDialogs(controller: DesktopController) {
         is Modal.FilterLayer -> {
             val preview = dialog.preview
             StudioLayerFilterDialog(
-                session.state, dialog.index, dialog.action, preview.image, preview::request,
+                session.state, dialog.index, preview.image, preview::request,
                 apply = {
                     dismiss()
                     session.applyFilterLayer(preview.original, it)
                 },
-                dismiss = dismiss, selectedFilter = dialog.selectedFilter,
+                dismiss = dismiss,
             )
         }
         is Modal.Tone -> {
