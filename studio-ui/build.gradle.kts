@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+
 plugins {
     kotlin("multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -41,9 +44,44 @@ kotlin {
     }
 }
 
+// "cat" is an app language without CLDR plural rules. Generate ordinary string entries from the same
+// localized <item quantity="other"> values, retaining Compose formatting and one translation source.
+val catPlurals = tasks.register("prepareCatPlurals") {
+    val xml = fileTree("src/commonMain/composeResources/values-cat") { include("*.xml") }
+    val target = layout.buildDirectory.file("generated/catPlurals/values/cat_plurals.xml")
+    inputs.files(xml).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(target)
+    doLast {
+        val parser = DocumentBuilderFactory.newInstance().apply {
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }.newDocumentBuilder()
+        val entries = sortedMapOf<String, String>()
+        for (file in xml) {
+            val groups = parser.parse(file).getElementsByTagName("plurals")
+            for (index in 0 until groups.length) {
+                val group = groups.item(index) as Element
+                val name = group.getAttribute("name")
+                val items = group.getElementsByTagName("item")
+                val other = (0 until items.length).map { items.item(it) as Element }
+                    .single { it.getAttribute("quantity") == "other" }
+                val text = other.textContent.replace("&", "&amp;").replace("<", "&lt;")
+                check(entries.put(name, text) == null) { "Duplicate cat plural $name" }
+            }
+        }
+        val output = target.get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(buildString {
+            appendLine("<resources>")
+            entries.forEach { (name, text) -> appendLine("""    <string name="cat_plural_$name">$text</string>""") }
+            appendLine("</resources>")
+        })
+    }
+}
+
 // Keep the vectors available to Android-only pages through R.drawable, without two source copies.
 val paintingResources = tasks.register<Sync>("preparePaintingResources") {
     from("src/commonMain/composeResources", "src/commonMain/painting-res")
+    from(catPlurals) { into("values") }
     into(layout.buildDirectory.dir("generated/paintingResources"))
     duplicatesStrategy = DuplicatesStrategy.FAIL
 }

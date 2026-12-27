@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import kotlin.time.Clock
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -428,7 +428,7 @@ fun GalleryMetadata(
 
 @Composable
 fun gallerySubtitle(strokes: Int, modified: Long): String? {
-    if (strokes > 0) return pluralStringResource(Res.plurals.gallery_stroke_count, strokes, strokes)
+    if (strokes > 0) return paintingPlural(Res.plurals.gallery_stroke_count, strokes, strokes)
     if (modified <= 0L) return null
     val minutes = (Clock.System.now().toEpochMilliseconds() - modified).coerceAtLeast(0L) / 60_000L
     return when {

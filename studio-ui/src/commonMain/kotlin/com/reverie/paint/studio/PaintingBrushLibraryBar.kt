@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -145,7 +144,7 @@ fun PaintingBrushLibraryBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        pluralStringResource(Res.plurals.brush_presets_count, count, count),
+                        paintingPlural(Res.plurals.brush_presets_count, count, count),
                         color = colors.subText, fontSize = 11.5.sp, modifier = Modifier.padding(start = 8.dp),
                     )
                     if (canLocate) {

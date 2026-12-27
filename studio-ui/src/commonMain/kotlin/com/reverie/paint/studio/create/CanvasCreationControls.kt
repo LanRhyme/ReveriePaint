@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.create
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -30,7 +31,6 @@ import com.reverie.paint.studio.NumberInputSpec
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import top.reverienook.revo.ui.*
 
 @Composable
@@ -113,7 +113,7 @@ fun PaperCanvasPreview(
             )
             Text(
                 if (infinite) stringResource(Res.string.create_initial_frame)
-                else pluralStringResource(Res.plurals.create_max_layers_desc, maxLayers, maxLayers),
+                else paintingPlural(Res.plurals.create_max_layers_desc, maxLayers, maxLayers),
                 color = if (!infinite && maxLayers < 10) colors.warning else colors.subText,
                 fontSize = 12.sp,
             )
@@ -453,7 +453,7 @@ private fun CanvasPresetCard(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = if (item.isInfinite) stringResource(Res.string.create_initial_frame)
-                else pluralStringResource(Res.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
+                else paintingPlural(Res.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
                 color = colors.subText,
                 fontSize = 11.sp
             )

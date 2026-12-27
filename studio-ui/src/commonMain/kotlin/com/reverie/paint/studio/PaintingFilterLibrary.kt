@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -75,7 +74,7 @@ fun PaintingFilterLibrary(
                     )
                 }
                 val title = category?.let { stringResource(it.nameRes) } ?: if (count > 1) {
-                    pluralStringResource(Res.plurals.filter_library_multi_layers, count, count)
+                    paintingPlural(Res.plurals.filter_library_multi_layers, count, count)
                 } else stringResource(Res.string.filter_library_title)
                 Text(
                     title, Modifier.weight(1f), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -106,7 +105,7 @@ fun PaintingFilterLibrary(
                             val size = group.filters.size
                             FilterLibraryRow(
                                 stringResource(group.nameRes),
-                                pluralStringResource(Res.plurals.filter_count_format, size, size),
+                                paintingPlural(Res.plurals.filter_count_format, size, size),
                                 group.iconRes,
                             ) {
                                 category = group

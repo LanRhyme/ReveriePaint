@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.history.HistorySessionState
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTheme
@@ -110,8 +109,8 @@ fun PaintingUndoScrubBar(
                 val basePos = if (dragStartPos >= 0) dragStartPos else history.position
                 val delta = displayPos - basePos
                 val bubbleText = when {
-                    delta < 0 -> pluralStringResource(Res.plurals.undo_bar_bubble_undo, -delta, -delta)
-                    delta > 0 -> pluralStringResource(Res.plurals.undo_bar_bubble_redo, delta, delta)
+                    delta < 0 -> paintingPlural(Res.plurals.undo_bar_bubble_undo, -delta, -delta)
+                    delta > 0 -> paintingPlural(Res.plurals.undo_bar_bubble_redo, delta, delta)
                     else -> stringResource(Res.string.undo_bar_bubble_current)
                 }
 

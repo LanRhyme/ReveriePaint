@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.create
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -78,7 +78,7 @@ fun PresetActions(
                     )
                     Text(
                         if (infinite) "$width × $height px"
-                        else pluralStringResource(Res.plurals.create_preset_stat_format, maxLayers, ppi, maxLayers),
+                        else paintingPlural(Res.plurals.create_preset_stat_format, maxLayers, ppi, maxLayers),
                         color = colors.subText,
                         fontSize = 11.sp,
                     )

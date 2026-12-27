@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,7 +31,6 @@ import com.reverie.paint.studio.resources.*
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -417,7 +417,7 @@ private fun GalleryTile(
                 fan, ring, folderHover, selected, selecting, colors,
             )
             GalleryMetadata(
-                item.name, colors, null, pluralStringResource(Res.plurals.gallery_stack_artworks_count, count, count),
+                item.name, colors, null, paintingPlural(Res.plurals.gallery_stack_artworks_count, count, count),
                 onTitleClick, onLongClick, showDetails, dense,
             )
             return@Column

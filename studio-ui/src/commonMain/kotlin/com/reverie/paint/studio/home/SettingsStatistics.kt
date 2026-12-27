@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +29,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoSettingCard
@@ -106,19 +106,19 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary, languageTag: Strin
         ),
         Triple(
             Res.drawable.ic_image, stringResource(Res.string.stats_total_canvases),
-            pluralStringResource(Res.plurals.stats_canvases_unit, stats.totalCanvases, stats.totalCanvases),
+            paintingPlural(Res.plurals.stats_canvases_unit, stats.totalCanvases, stats.totalCanvases),
         ),
         Triple(
             Res.drawable.ic_share, stringResource(Res.string.stats_total_exports),
-            pluralStringResource(Res.plurals.stats_times_unit, stats.totalExports, stats.totalExports),
+            paintingPlural(Res.plurals.stats_times_unit, stats.totalExports, stats.totalExports),
         ),
         Triple(
             Res.drawable.ic_star, stringResource(Res.string.stats_current_streak),
-            pluralStringResource(Res.plurals.stats_days_unit, stats.currentStreakDays, stats.currentStreakDays),
+            paintingPlural(Res.plurals.stats_days_unit, stats.currentStreakDays, stats.currentStreakDays),
         ),
         Triple(
             Res.drawable.ic_chart_bar, stringResource(Res.string.stats_active_days_year),
-            pluralStringResource(Res.plurals.stats_days_unit, stats.activeDaysPastYear, stats.activeDaysPastYear),
+            paintingPlural(Res.plurals.stats_days_unit, stats.activeDaysPastYear, stats.activeDaysPastYear),
         ),
     )
 
@@ -219,7 +219,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary, languageTag: String
                         tint = colors.accent,
                         modifier = Modifier.size(12.dp),
                     )
-                    val streak = pluralStringResource(
+                    val streak = paintingPlural(
                         Res.plurals.stats_days_unit,
                         stats.longestStreakDays,
                         stats.longestStreakDays,
@@ -483,7 +483,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                         fontWeight = FontWeight.Medium,
                                     )
                                     Text(
-                                        text = pluralStringResource(Res.plurals.stats_canvases_unit, count, count),
+                                        text = paintingPlural(Res.plurals.stats_canvases_unit, count, count),
                                         color = colors.subText,
                                         fontSize = 11.sp,
                                     )
@@ -561,7 +561,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = pluralStringResource(Res.plurals.stats_times_unit, count, count),
+                                    text = paintingPlural(Res.plurals.stats_times_unit, count, count),
                                     color = colors.accent,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -198,7 +199,7 @@ fun EaselSpotlightCard(
                         }
                         if (heroProject.layers > 0) {
                             val layers = heroProject.layers
-                            add(pluralStringResource(Res.plurals.home_hero_layers_count, layers, layers))
+                            add(paintingPlural(Res.plurals.home_hero_layers_count, layers, layers))
                         }
                         if (heroProject.seconds > 0L) {
                             add(formatDuration(heroProject.seconds))

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -21,7 +22,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -207,7 +207,7 @@ fun GalleryDetailsDialog(
                     if (isFolder) {
                         DetailRow(
                             label = stringResource(Res.string.gallery_details_stack_count),
-                            value = pluralStringResource(Res.plurals.gallery_stack_artworks_count, count, count),
+                            value = paintingPlural(Res.plurals.gallery_stack_artworks_count, count, count),
                             colors = colors,
                         )
                         DetailDivider(rowDividerColor)

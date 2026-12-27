@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -28,7 +29,6 @@ import com.reverie.paint.model.MarkdownBlock
 import com.reverie.paint.model.ProjectContributor
 import com.reverie.paint.studio.resources.*
 import kotlin.math.sin
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -119,7 +119,7 @@ internal fun ContributorsDialog(data: AboutData, open: (String) -> Unit, onDismi
         val subtitle = when {
             list.isNullOrEmpty() -> null
             list.all { it.contributions == null } -> stringResource(Res.string.contributors_credits)
-            else -> pluralStringResource(Res.plurals.contributors_total, list.size, list.size)
+            else -> paintingPlural(Res.plurals.contributors_total, list.size, list.size)
         }
         AboutHeader(stringResource(Res.string.contributors_title), subtitle, onDismiss)
         Spacer(Modifier.height(16.dp))
@@ -221,7 +221,7 @@ private fun ContributorBubble(
         )
         person.contributions?.let {
             Text(
-                pluralStringResource(Res.plurals.contributors_count, it, it),
+                paintingPlural(Res.plurals.contributors_count, it, it),
                 fontSize = 10.sp, color = colors.subText, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

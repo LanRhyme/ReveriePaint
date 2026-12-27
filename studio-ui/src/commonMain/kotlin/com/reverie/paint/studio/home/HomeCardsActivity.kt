@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -284,7 +285,7 @@ fun HomeActivityCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = pluralStringResource(
+                        text = paintingPlural(
                                 Res.plurals.home_heatmap_recent_weeks, weeksCount, weeksCount, activeDaysInWindow,
                             ) + " · $summary",
                         color = colors.subText,

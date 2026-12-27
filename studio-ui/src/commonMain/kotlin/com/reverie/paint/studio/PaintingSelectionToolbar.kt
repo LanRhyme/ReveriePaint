@@ -19,7 +19,6 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
 
@@ -213,7 +212,7 @@ fun PaintingSelectionDrawingBar(
                 compact = true, showLabel = labels, onClick = onUndo,
             )
             Text(
-                pluralStringResource(unit, count, count), modifier = item,
+                paintingPlural(unit, count, count), modifier = item,
                 color = RevoTheme.colors.subText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             PaintingToolActionButton(

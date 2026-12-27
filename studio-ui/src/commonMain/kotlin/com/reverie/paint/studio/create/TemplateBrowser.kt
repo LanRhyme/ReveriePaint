@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.create
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,7 +35,6 @@ import com.reverie.paint.model.TemplateCategories
 import com.reverie.paint.model.TemplateEdit
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -364,7 +364,7 @@ fun TemplateBrowser(
     if (showBatchDeleteConfirm) {
         TemplateConfirmDialog(
             title = stringResource(Res.string.template_batch_delete),
-            message = pluralStringResource(
+            message = paintingPlural(
                 Res.plurals.template_batch_delete_confirm, selectedIds.size, selectedIds.size,
             ),
             confirmText = stringResource(Res.string.common_delete),
@@ -600,7 +600,7 @@ private fun TemplateCardItem(
                 val size = "${template.width}×${template.height}"
                 val layers = template.layerCount
                 val detail = if (layers > 0) {
-                    val label = pluralStringResource(Res.plurals.template_layer_count_format, layers, layers)
+                    val label = paintingPlural(Res.plurals.template_layer_count_format, layers, layers)
                     "$size • $label"
                 } else size
                 Text(

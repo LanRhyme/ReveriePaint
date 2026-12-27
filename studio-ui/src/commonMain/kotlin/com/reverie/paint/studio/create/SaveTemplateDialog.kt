@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.create
 
+import com.reverie.paint.studio.paintingPlural
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -15,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.TemplateCategories
 import com.reverie.paint.studio.resources.*
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -72,7 +72,7 @@ fun SaveTemplateDialog(
             val descLabel = stringResource(Res.string.template_save_desc_label)
             RevoTextInput(description, { description = it }, "", label = descLabel)
             Text(
-                "$width × $height • $dpi DPI • " + pluralStringResource(Res.plurals.export_layer_count, layers, layers),
+                "$width × $height • $dpi DPI • " + paintingPlural(Res.plurals.export_layer_count, layers, layers),
                 color = colors.subText, fontSize = 11.sp,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
