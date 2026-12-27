@@ -12,7 +12,8 @@ class KritaMaskTipsTest {
     @Test fun bundledTipsHaveBoundedThumbnailsAndDoNotResolveArbitraryPaths() {
         val available = Core.hasKritaBrushes()
         val tips = DesktopNativeLibrary.maskTips
-        assertEquals(available, tips.isNotEmpty())
+        assertTrue(tips.isNotEmpty())
+        assertEquals(available, tips.any { it.endsWith(".gih") })
         runBlocking {
             assertNull(desktopMaskTipThumbnail("../patterns/01_canvas.png"))
             for (name in tips) {

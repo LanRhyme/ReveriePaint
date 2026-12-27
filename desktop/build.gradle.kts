@@ -95,6 +95,19 @@ val kritaResources = rootProject.fileTree(kritaAssets) {
     include("paintoppresets/*.kpp", "paintoppresets/*.myb", "paintoppresets/*_prev.png", "brushes/*", "patterns/*")
 }
 
+// Static raster assets also work without Qt. Animated GIH pipes still require Krita.
+val portableImages = rootProject.fileTree(kritaAssets) {
+    include("brushes/*.png", "brushes/*.gbr", "brushes/*.svg", "patterns/*.pat", "patterns/*.png")
+}
+val portableBrushIndex = tasks.register("portableBrushIndex") {
+    inputs.files(portableImages).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(layout.buildDirectory.file("generated/brushes/portable-images.txt"))
+    doLast {
+        val names = inputs.files.map { "${it.parentFile.name}/${it.name}" }.sorted()
+        outputs.files.singleFile.writeText(names.joinToString("\n"))
+    }
+}
+
 val stageKritaRuntime = kritaBuild?.let { build ->
     tasks.register<Exec>("stageKritaRuntime") {
         dependsOn(buildDesktopNative)
@@ -129,6 +142,9 @@ tasks.processResources {
     if (stageKritaRuntime != null) {
         from(stageKritaRuntime) { into("krita") }
         from(kritaResources) { into("krita") }
+    } else {
+        from(portableBrushIndex) { into("krita") }
+        from(portableImages) { into("krita") }
     }
     dependsOn(buildDesktopNative)
     from(nativeOut.file(libraryName))

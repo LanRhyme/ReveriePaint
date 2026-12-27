@@ -341,7 +341,9 @@ internal class DesktopSession(
             else ::desktopMaskTipThumbnail
             state.presets.patterns = DesktopNativeLibrary.patterns
             state.presets.customPatterns = patterns
-            state.rasterSurface = state.rasterSurface.withAvailableAssets(patterns.keys, tips.keys)
+            state.rasterSurface = state.rasterSurface.withAvailableAssets(
+                patterns.keys + DesktopNativeLibrary.patterns, tips.keys + DesktopNativeLibrary.maskTips,
+            )
             state.presets.patternThumbnail = if (brushAssets != null) brushAssets.patterns::thumbnail
             else ::desktopPatternThumbnail
             state.presets.defaults = (restored ?: first)?.defaults

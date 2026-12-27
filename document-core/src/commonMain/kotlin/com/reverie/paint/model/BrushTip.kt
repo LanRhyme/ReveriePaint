@@ -11,7 +11,9 @@ fun brushTipDisplayName(asset: String): String =
         .replace("M_", "").replace('_', ' ')
 
 /** GIMP brushes and the first frame of an animated pipe. Grayscale tips use inverted alpha on Android. */
-fun decodeBrushTip(bytes: ByteArray, pipe: Boolean, maxEdge: Int): BrushPatternPixels? {
+fun decodeBrushTip(
+    bytes: ByteArray, pipe: Boolean, maxEdge: Int, grayscaleAsMask: Boolean = false,
+): BrushPatternPixels? {
     if (maxEdge < 1) return null
     var offset = 0
     if (pipe) {
@@ -46,7 +48,8 @@ fun decodeBrushTip(bytes: ByteArray, pipe: Boolean, maxEdge: Int): BrushPatternP
         var i = start + y * step * width * channels
         for (x in 0 until w) {
             argb[y * w + x] = if (channels == 1) {
-                ((255 - channel(i)) shl 24) or 0x00ffffff
+                // A grayscale GBR stores coverage directly. Keep the white, inverted Android preview as default.
+                if (grayscaleAsMask) channel(i) shl 24 else ((255 - channel(i)) shl 24) or 0x00ffffff
             } else {
                 (channel(i + 3) shl 24) or (channel(i) shl 16) or (channel(i + 1) shl 8) or channel(i + 2)
             }

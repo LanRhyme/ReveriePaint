@@ -15,6 +15,8 @@ class BrushTipTest {
         assertEquals(2, image.width)
         assertEquals(1, image.height)
         assertContentEquals(intArrayOf(-1, 0x00ffffff), image.argb)
+        val mask = assertNotNull(decodeBrushTip(gray, false, 3, grayscaleAsMask = true))
+        assertContentEquals(intArrayOf(0, 80 shl 24, 255 shl 24), mask.argb)
         val color = gbr(4, 1, 0xaa, 0xbb, 0xcc, 0x44)
         val pipe = "Brush tip\n2 rank0:2 sel0:random\n".encodeToByteArray() + color + gray
         val first = assertNotNull(decodeBrushTip(pipe, true, 192))

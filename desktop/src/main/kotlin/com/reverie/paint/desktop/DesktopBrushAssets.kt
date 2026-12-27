@@ -158,7 +158,11 @@ internal class DesktopBrushAssetStore(
         }
     }
 
-    fun image(name: String): BufferedImage = decode(archivePng(name))
+    fun image(name: String): BufferedImage {
+        if (runtimeName.matches(name)) return decode(archivePng(name))
+        val image = if (pattern) bundledPatternImage(name, IMPORT_PATTERN_EDGE) else bundledTipImage(name, IMPORT_PATTERN_EDGE)
+        return image ?: fail(FileError.DAMAGED)
+    }
 
     private fun decode(bytes: ByteArray, edge: Int = IMPORT_PATTERN_EDGE) = fileIO(FileError.DAMAGED) {
         MemoryCacheImageInputStream(bytes.inputStream()).use { input ->

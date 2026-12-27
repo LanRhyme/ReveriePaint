@@ -8,13 +8,10 @@ import kotlin.test.*
 
 class DesktopPatternsTest {
     @Test fun previewsOnlyDecodeBundledKritaPatternsAndStayWithinThumbnailBounds() {
-        val available = Core.hasKritaBrushes()
+        Core.hasKritaBrushes()
         val patterns = DesktopNativeLibrary.patterns
-        assertEquals(available, patterns.isNotEmpty())
-        if (available) {
-            assertTrue(patterns.any { it.endsWith(".pat") })
-            assertTrue(patterns.any { it.endsWith(".png") })
-        }
+        assertTrue(patterns.any { it.endsWith(".pat") })
+        assertTrue(patterns.any { it.endsWith(".png") })
         runBlocking {
             assertNull(desktopPatternThumbnail("../brushes/ink.png"))
             for (filename in patterns) {

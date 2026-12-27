@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioState
@@ -25,6 +26,31 @@ class DesktopRasterSurfaceTest {
     @AfterTest fun close() {
         Core.closeDocument()
         root.deleteRecursively()
+    }
+
+    @Test fun allBundledBrushImagesWorkWithoutACustomLibraryOrQt() {
+        if (Core.hasKritaBrushes()) return
+        assertTrue(Core.newDocument(96, 96, 0))
+        val renderer = DesktopRasterSurface(store)
+        val pixels = IntArray(96 * 96)
+        val empty = mutableListOf<String>()
+        fun checkAsset(name: String, surface: RasterSurface) {
+            val key = try {
+                renderer.prepare(surface)
+            } catch (e: IOException) {
+                fail("Cannot decode $name", e)
+            }
+            assertTrue(Core.beginStroke(48f, 48f, 1f, -1, 96f, Core.ROUND, surface = key), name)
+            assertTrue(Core.render(pixels))
+            if (pixels.none { it != 0 }) empty.add(name)
+            Core.cancelStroke()
+        }
+        val tips = DesktopNativeLibrary.maskTips
+        val patterns = DesktopNativeLibrary.patterns
+        assertTrue(tips.isNotEmpty() && patterns.isNotEmpty())
+        for (name in tips) checkAsset(name, RasterSurface(masking = true, maskTip = name))
+        for (name in patterns) checkAsset(name, RasterSurface(texture = true, pattern = name))
+        assertEquals(emptyList(), empty)
     }
 
     @Test fun portableStoreRejectsEmptyTipsAndRechecksTheImageWhenRead() {

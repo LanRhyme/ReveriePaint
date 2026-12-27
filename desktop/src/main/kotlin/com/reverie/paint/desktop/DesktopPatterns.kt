@@ -21,12 +21,15 @@ internal suspend fun desktopPatternThumbnail(filename: String): ImageBitmap? = w
     builtinPattern(filename, PREVIEW_EDGE)
 }
 
-internal fun builtinPattern(filename: String, edge: Int = IMPORT_PATTERN_EDGE): ImageBitmap? {
+internal fun builtinPattern(filename: String, edge: Int = IMPORT_PATTERN_EDGE): ImageBitmap? =
+    bundledPatternImage(filename, edge)?.toComposeImageBitmap()
+
+internal fun bundledPatternImage(filename: String, edge: Int): BufferedImage? {
     if (filename !in DesktopNativeLibrary.patterns) return null
     val path = "/krita/patterns/$filename"
     return try {
         DesktopNativeLibrary::class.java.getResourceAsStream(path)?.use { stream ->
-            val image = if (filename.endsWith(".pat")) {
+            if (filename.endsWith(".pat")) {
                 val pattern = decodeBrushPattern(stream.readBytes(), edge) ?: return@use null
                 BufferedImage(pattern.width, pattern.height, BufferedImage.TYPE_INT_ARGB).apply {
                     setRGB(0, 0, width, height, pattern.argb, 0, width)
@@ -37,7 +40,6 @@ internal fun builtinPattern(filename: String, edge: Int = IMPORT_PATTERN_EDGE): 
                         .thumbnail(edge)
                 }
             }
-            image.toComposeImageBitmap()
         }
     } catch (_: IOException) {
         null

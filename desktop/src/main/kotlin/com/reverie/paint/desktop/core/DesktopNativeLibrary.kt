@@ -34,6 +34,9 @@ internal object DesktopNativeLibrary {
         private set
 
     fun load(owner: Class<*>) {
+        owner.getResourceAsStream("/krita/portable-images.txt")?.bufferedReader()?.use {
+            indexImages(it.readLines())
+        }
         val filename = System.mapLibraryName(NAME)
         val source = owner.getResourceAsStream("/$filename")
         if (source == null) {
@@ -88,12 +91,17 @@ internal object DesktopNativeLibrary {
             }
         }
         maskTipDirectory = directory.resolve("brushes")
-        maskTips = entries.filter { it.startsWith("brushes/") }.map { it.substringAfter('/') }
-            .filter(::isBrushTipAsset).distinct().sorted()
+        indexImages(entries)
         presets = entries.filter { it.startsWith("paintoppresets/") }.map { it.substringAfter('/') }
         patternDirectory = directory.resolve("patterns")
+    }
+
+    private fun indexImages(entries: List<String>) {
+        maskTips = entries.filter { it.startsWith("brushes/") }.map { it.substringAfter('/') }
+            .filter(::isBrushTipAsset).distinct().sorted()
         patterns = entries.filter { it.startsWith("patterns/") }.map { it.substringAfter('/') }
-            .filter { it.endsWith(".pat") || it.endsWith(".png") }.sorted()
+            .filter { name -> name.none { it.isISOControl() || it == '/' || it == '\\' } }
+            .filter { it.endsWith(".pat") || it.endsWith(".png") }.distinct().sorted()
     }
 
     internal fun localAppData(configured: String?, home: String, encoding: Charset): Path {
