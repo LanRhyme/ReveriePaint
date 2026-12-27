@@ -39,6 +39,7 @@ import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioColorTab
 import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.studio.StudioShortcuts
+import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.io.ByteArrayOutputStream
@@ -252,6 +253,15 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.pressureSmoothing = unit("pressure_smoothing", 0.0).toFloat()
         state.pressureCurve.restore(read("pressure_curve"))
         state.selectionMode = read("sel_mode")?.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
+        val defaults = SelectionOptions()
+        state.selectionOptions = SelectionOptions(
+            tolerance = read("sel_tol")?.toIntOrNull() ?: defaults.tolerance,
+            sampleLayers = read("sel_sample")?.toIntOrNull() ?: defaults.sampleLayers,
+            closeGap = read("sel_close_gap")?.toIntOrNull() ?: defaults.closeGap,
+            expand = read("sel_expand")?.toIntOrNull() ?: defaults.expand,
+            smooth = read("sel_smooth")?.toIntOrNull() ?: defaults.smooth,
+            feather = read("sel_feather")?.toIntOrNull() ?: defaults.feather,
+        ).normalized()
         state.lasso.mode = read("lasso_sub_mode")?.toIntOrNull() ?: 0
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.gradient = values.restoreGradient(state.tool)
@@ -354,6 +364,14 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             gallery.forEachIndexed { i, entry -> setProperty("gallery_$i", entry.path) }
             setProperty("tool", state.tool.name)
             setProperty("sel_mode", state.selectionMode.toString())
+            with(state.selectionOptions) {
+                setProperty("sel_tol", tolerance.toString())
+                setProperty("sel_sample", sampleLayers.toString())
+                setProperty("sel_close_gap", closeGap.toString())
+                setProperty("sel_expand", expand.toString())
+                setProperty("sel_smooth", smooth.toString())
+                setProperty("sel_feather", feather.toString())
+            }
             setProperty("lasso_sub_mode", state.lasso.mode.toString())
             setProperty("shortcuts", state.shortcuts.encode())
             setProperty("shortcut_auto_repeat", state.shortcutBehavior.autoRepeat.toString())

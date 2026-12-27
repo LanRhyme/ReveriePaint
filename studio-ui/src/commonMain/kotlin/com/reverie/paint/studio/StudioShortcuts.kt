@@ -9,6 +9,7 @@ import com.reverie.paint.model.mergeShortcutScheme
 import com.reverie.paint.model.decodeShortcutScheme
 import com.reverie.paint.model.encodeShortcutBindings
 import com.reverie.paint.model.normalizeShortcut
+import com.reverie.paint.model.toolShortcutDefaults
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 
@@ -83,6 +84,17 @@ private val supportedChords = buildMap {
     }
 }
 
+internal fun desktopShortcut(key: String) = supportedChords.getValue(normalizeShortcut(key))
+
+internal fun desktopToolKeys(id: String) = toolShortcutDefaults(id).map(::desktopShortcut)
+
+private fun canonicalAction(id: String) = when (id) {
+    "tool_linear_gradient" -> "tool_gradient"
+    "canvas_crop" -> "tool_crop"
+    "flip_canvas_v" -> "flip_canvas_vertical"
+    else -> id
+}
+
 /**
  * Immutable bindings. All changes are staged in the dialog until Apply.
  * A command may explicitly have no keys. Only changed commands need a persisted entry.
@@ -103,7 +115,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
 
     /** Stage a partial import. Unknown mobile actions stay out of the desktop registry. */
     internal fun merge(text: String): StudioShortcuts? {
-        val input = supported(decodeShortcutScheme(text, catalog::containsKey))
+        val input = readBindings(text)
         if (input.isEmpty()) return null
         return validated(mergeShortcutScheme(overrides, input))
     }
@@ -157,6 +169,10 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
 
         internal fun preset(preset: ShortcutPreset) = presets.getValue(preset)
 
+        private fun readBindings(text: String) = supported(
+            decodeShortcutScheme(text) { canonicalAction(it) in catalog }.mapKeys { canonicalAction(it.key) },
+        )
+
         private fun supported(raw: Map<String, List<String>>) = buildMap {
             for ((id, keys) in raw) {
                 if (id !in catalog) continue
@@ -172,12 +188,17 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
 
         fun decode(text: String?): StudioShortcuts {
             if (text.isNullOrBlank()) return Default
-            val overrides = supported(decodeShortcutScheme(text, catalog::containsKey)).toMutableMap()
-            // Older schemes could freely use comma and period. Preserve those assignments.
-            for (action in listOf(Command.PreviousFrame, Command.NextFrame)) {
-                if (action.bindingId !in overrides && overrides.values.any { action.defaults.single() in it }) {
-                    overrides[action.bindingId] = emptyList()
-                }
+            val overrides = readBindings(text).toMutableMap()
+            // A user binding saved by an older desktop build wins over newly assigned defaults.
+            // Keep the other key of a two-key action (e.g. Ctrl+T) if only its new key is taken.
+            val claimed = overrides.values.flatten().toSet()
+            for (action in listOf(
+                Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.Transform, Command.Crop,
+                StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
+            )) {
+                if (action.bindingId in overrides) continue
+                val remaining = action.defaults - claimed
+                if (remaining != action.defaults) overrides[action.bindingId] = remaining
             }
             // A damaged settings file must never route a key to an ambiguous action.
             return validated(overrides) ?: Default

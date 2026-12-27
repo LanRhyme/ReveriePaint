@@ -51,11 +51,11 @@ class SelectionDragTest {
             assertTrue(state.available(Command.Cut))
             assertTrue(state.available(Command.Clear))
             assertTrue(state.available(Command.Filters))
-            assertFalse(state.available(Command.Transform))
-            assertFalse(state.available(Command.ResizeImage))
-            assertFalse(state.available(Command.ResizeCanvas))
-            assertFalse(state.available(Command.FlipLayerH))
-            assertFalse(state.available(Command.FlipLayerV))
+            assertTrue(state.available(Command.Transform))
+            assertTrue(state.available(Command.ResizeImage))
+            assertTrue(state.available(Command.ResizeCanvas))
+            assertTrue(state.available(Command.FlipLayerH))
+            assertTrue(state.available(Command.FlipLayerV))
         }
     }
 }

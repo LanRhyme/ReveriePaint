@@ -42,6 +42,7 @@ fun StudioWorkspace(
     cursors: DockCursors = DockCursors(),
     onLasso: ((IntArray, StudioDocument) -> Unit)? = null,
     onSavedSelection: ((SavedSelectionEdit) -> Unit)? = null,
+    onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
     val panels = state.appearance.panels
@@ -76,8 +77,9 @@ fun StudioWorkspace(
                     }
                     StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden)
                 }
-                if (state.tool.selects) StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null)
-                else if (!status) CanvasOptions(state, onFrameDisplay)
+                if (state.tool.selects) {
+                    StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
+                } else if (!status) CanvasOptions(state, onFrameDisplay)
                 SavedSelectionHud(state, onSavedSelection) { onCommand(Command.Deselect) }
                 StudioHistoryHud(state)
             }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.studio.home.StudioAppearance
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
@@ -23,26 +22,31 @@ enum class StudioTool(
     override val title: StringResource,
     vararg keys: String,
 ) : StudioAction {
-    Brush("tool_brush", Res.string.tool_brush, "B"),
-    Eraser("tool_eraser", Res.string.tool_eraser, "E"),
-    Fill("tool_fill", Res.string.tool_fill, "F"),
-    LinearGradient("tool_linear_gradient", Res.string.tool_linear_gradient, "G"),
-    RadialGradient("tool_radial_gradient", Res.string.tool_radial_gradient, "Shift+G"),
-    Picker("tool_picker", Res.string.tool_picker, "I"),
-    Line("tool_line", Res.string.tool_line, "L"),
+    Brush("tool_brush", Res.string.tool_brush),
+    Eraser("tool_eraser", Res.string.tool_eraser),
+    Fill("tool_fill", Res.string.tool_fill),
+    LinearGradient("tool_gradient", Res.string.tool_linear_gradient),
+    RadialGradient("tool_radial_gradient", Res.string.tool_radial_gradient),
+    Picker("tool_picker", Res.string.tool_picker),
+    Line("tool_line", Res.string.tool_line),
     Rectangle("tool_rectangle", Res.string.tool_rectangle, "R"),
     Ellipse("tool_ellipse", Res.string.tool_ellipse, "O"),
-    Select("tool_select_rect", Res.string.tool_select, "S"),
+    Select("tool_select_rect", Res.string.tool_select),
     SelectEllipse("tool_select_ellipse", Res.string.tool_select_ellipse),
-    Lasso("tool_lasso", Res.string.tool_lasso, "Shift+L"),
-    Move("tool_move", Res.string.tool_move, "V"),
-    Liquify("tool_liquify", Res.string.tool_liquify, "W"),
-    Hand("tool_pan", Res.string.tool_hand, "H"),
+    SelectPolygon("tool_select_polygon", Res.string.tool_select_polygon),
+    Lasso("tool_lasso", Res.string.tool_lasso),
+    MagicWand("tool_magicwand", Res.string.tool_magicwand),
+    SelectSimilar("tool_select_similar", Res.string.tool_select_similar),
+    Move("tool_move", Res.string.tool_move),
+    Liquify("tool_liquify", Res.string.tool_liquify),
+    Hand("tool_pan", Res.string.tool_hand),
     ;
 
-    override val defaults = keys.toList()
+    override val defaults = if (keys.isEmpty()) desktopToolKeys(bindingId) else keys.toList()
     val gradient get() = this == LinearGradient || this == RadialGradient
-    val selects get() = this == Select || this == SelectEllipse || this == Lasso
+    val colorSelects get() = this == MagicWand || this == SelectSimilar
+    val selects get() = this == Select || this == SelectEllipse || this == SelectPolygon ||
+        this == Lasso || colorSelects
 }
 
 enum class BrushTip(val title: StringResource, val diameter: Float) {
@@ -106,7 +110,7 @@ enum class Command(
     Paste("paste", Res.string.paste, "Ctrl+V"),
     Duplicate("layer_duplicate", Res.string.layer_duplicate, "Ctrl+J"),
     MergeDown("layer_merge_down", Res.string.layer_merge_down, "Ctrl+E"),
-    Transform("tool_transform", Res.string.transform_title, "Ctrl+T"),
+    Transform("tool_transform", Res.string.transform_title),
     FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
     Filters("filters", Res.string.canvas_action_filters),
@@ -116,7 +120,7 @@ enum class Command(
     Blur("filter_blur", Res.string.filter_blur),
     CanvasCW("image_rotate_cw", Res.string.canvas_cw),
     CanvasCCW("image_rotate_ccw", Res.string.canvas_ccw),
-    Crop("canvas_crop", Res.string.canvas_crop),
+    Crop("tool_crop", Res.string.canvas_crop),
     ResizeImage("resize_image", Res.string.resize_image),
     ResizeCanvas("resize_canvas", Res.string.resize_canvas),
     ZoomIn("zoom_in", Res.string.zoom_in, "Ctrl+="),
@@ -125,8 +129,8 @@ enum class Command(
     ActualSize("zoom_100", Res.string.actual_size, "Ctrl+1"),
     RotateLeft("rotate_canvas_ccw", Res.string.rotate_left, "4"),
     RotateRight("rotate_canvas", Res.string.rotate_right, "6"),
-    Mirror("flip_canvas", Res.string.mirror, "M"),
-    FlipVertical("flip_canvas_v", Res.string.flip_canvas_vertical),
+    Mirror("flip_canvas", Res.string.mirror),
+    FlipVertical("flip_canvas_vertical", Res.string.flip_canvas_vertical),
     LockView("lock_view", Res.string.lock_view),
     Animation("layer_animation", Res.string.flipbook_open),
     PreviousFrame("anim_prev_frame", Res.string.flipbook_back, ","),
@@ -141,7 +145,11 @@ enum class Command(
     Shortcuts("shortcut_editor", Res.string.shortcuts, "F1"),
     ;
 
-    override val defaults = keys.toList()
+    override val defaults = when {
+        bindingId.startsWith("tool_") -> desktopToolKeys(bindingId)
+        bindingId == "flip_canvas" -> listOf(desktopShortcut(MIRROR_CANVAS_SHORTCUT))
+        else -> keys.toList()
+    }
 }
 
 typealias LayerMode = com.reverie.paint.document.LayerBlend
@@ -172,7 +180,6 @@ data class StudioDocument(
     val selection: CanvasArea? = null,
 ) {
     val current get() = layers.getOrNull(active)
-    val shapedSelection get() = selection != null && selection.shape != SelectionShape.Rectangle
     val editable get() = current?.node?.let { it.paint && (!it.maskSelected || it.maskEnabled == true) } == true &&
         canEdit(active)
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
@@ -334,7 +341,16 @@ class StudioState {
     val lasso = LassoDraft()
     val savedSelections = StudioSavedSelections()
     var selectionMode by mutableIntStateOf(0)
+    var selectionPropsOpen by mutableStateOf(false)
+    private var colorSelection by mutableStateOf(SelectionOptions())
+    var selectionOptions: SelectionOptions
+        get() = colorSelection
+        set(value) { colorSelection = value.normalized() }
+    internal val toleranceDrag = SelectionToleranceDrag()
+    fun cancelSelectionTolerance() = toleranceDrag.cancel(this)
     var selectionPreview by mutableStateOf<CanvasArea?>(null)
+    // An empty subtract/intersect preview must also hide the previously committed outline.
+    var colorPreviewVisible by mutableStateOf(false)
     var hasCheckpoint by mutableStateOf(false)
     var handHeld by mutableStateOf(false)
     val viewport = StudioViewport()
@@ -372,8 +388,8 @@ class StudioState {
         Command.Undo -> document.canUndo || lasso.count > 0 || selectionMoveOrigin != null
         Command.Redo -> document.canRedo
         Command.Transform, Command.FlipLayerH, Command.FlipLayerV ->
-            !document.shapedSelection && document.editable && document.current?.targetAlphaLocked == false
-        Command.ResizeImage, Command.ResizeCanvas -> document.width > 0 && !document.shapedSelection
+            document.editable && document.current?.targetAlphaLocked == false
+        Command.ResizeImage, Command.ResizeCanvas -> document.width > 0
         Command.Clear, Command.Cut ->
             document.editable && document.current?.targetAlphaLocked == false
         Command.Filters -> document.editable && document.current?.node?.maskSelected == false

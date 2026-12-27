@@ -20,5 +20,5 @@
     <string name="transform_invalid">平移 ±32768 px，缩放绝对值 1–1600%，角度 ±180°</string>
     <string name="transform_outside">变换区域完全在画布外，请移回画布再应用</string>
     <string name="transform_clip">超出画布的部分将被裁掉</string>
-    <string name="transform_bounds">应用后将选择变换区域的矩形外框</string>
+    <string name="transform_bounds">选区轮廓和羽化边缘将随像素一起变换</string>
 </resources>

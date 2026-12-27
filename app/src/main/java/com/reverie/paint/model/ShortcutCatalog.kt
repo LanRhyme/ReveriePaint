@@ -185,35 +185,35 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
 }
 
 /** 可绑定为快捷键的「真实工具」（视图类浮窗/开关工具走 PANELS 分类）。 */
-private val SHORTCUT_TOOL_SPECS: List<Pair<Tool, List<String>>> = listOf(
+private val SHORTCUT_TOOL_SPECS: List<Tool> = listOf(
     // 笔刷族
-    Tool.BRUSH to listOf("B"),
-    Tool.ERASER to listOf("E"),
-    Tool.SMUDGE to listOf("S"),
+    Tool.BRUSH,
+    Tool.ERASER,
+    Tool.SMUDGE,
     // 填充
-    Tool.FILL to listOf("G"),
-    Tool.ENCLOSE_FILL to emptyList(),
-    Tool.GRADIENT to listOf("LeftShift + G"),
+    Tool.FILL,
+    Tool.ENCLOSE_FILL,
+    Tool.GRADIENT,
     // 形状
-    Tool.SHAPES to emptyList(),
+    Tool.SHAPES,
     // 选区工具
-    Tool.SELECT_RECT to listOf("M"),
-    Tool.SELECT_ELLIPSE to emptyList(),
-    Tool.SELECT_POLYGON to emptyList(),
-    Tool.LASSO to listOf("L"),
-    Tool.MAGICWAND to listOf("W"),
-    Tool.SELECT_SIMILAR to emptyList(),
+    Tool.SELECT_RECT,
+    Tool.SELECT_ELLIPSE,
+    Tool.SELECT_POLYGON,
+    Tool.LASSO,
+    Tool.MAGICWAND,
+    Tool.SELECT_SIMILAR,
     // 变换
-    Tool.TRANSFORM to listOf("V", "LeftCtrl + T"),
-    Tool.CROP to listOf("C"),
+    Tool.TRANSFORM,
+    Tool.CROP,
     // 其他
-    Tool.PICKER to listOf("I"),
-    Tool.TEXT to listOf("T"),
-    Tool.LIQUIFY to emptyList(),
-    Tool.MEASURE to emptyList(),
-    Tool.PAN to listOf("H"),
-    Tool.PANEL to emptyList(),
-    Tool.ZOOM to listOf("Z"),
+    Tool.PICKER,
+    Tool.TEXT,
+    Tool.LIQUIFY,
+    Tool.MEASURE,
+    Tool.PAN,
+    Tool.PANEL,
+    Tool.ZOOM,
 )
 
 private fun toolSectionOf(tool: Tool): ShortcutSection = when (tool.group) {
@@ -234,13 +234,14 @@ private val TEMPORARY_HOLD_TOOL_GROUPS: Set<ToolGroup> = setOf(
     ToolGroup.VIEW,
 )
 
-private val TOOL_SHORTCUTS: List<ShortcutDefinition> = SHORTCUT_TOOL_SPECS.map { (tool, keys) ->
+private val TOOL_SHORTCUTS: List<ShortcutDefinition> = SHORTCUT_TOOL_SPECS.map { tool ->
+    val id = "tool_${tool.id}"
     ShortcutDefinition(
-        id = "tool_${tool.id}",
+        id = id,
         category = ShortcutCategory.TOOLS,
         section = toolSectionOf(tool),
         nameRes = toolShortcutNameRes(tool),
-        defaultKeys = keys,
+        defaultKeys = toolShortcutDefaults(id),
         holdTemporary = tool.group in TEMPORARY_HOLD_TOOL_GROUPS,
     )
 } + ShortcutDefinition(
@@ -315,7 +316,7 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
     add(def("rotate_reset", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
         R.string.shortcut_def_rotate_reset))
     add(def("flip_canvas", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
-        R.string.shortcut_def_flip_canvas, "LeftShift + H"))
+        R.string.shortcut_def_flip_canvas, MIRROR_CANVAS_SHORTCUT))
     add(def("flip_canvas_vertical", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
         R.string.shortcut_def_flip_canvas_vertical))
 

@@ -15,6 +15,36 @@ class StudioShortcutsTest {
         }
     }
 
+    @Test fun drawingAndSelectionCommandsFollowTheSharedAndroidDefaults() {
+        val defaults = StudioShortcuts.Default
+        assertEquals(StudioTool.Fill, defaults.owner("G"))
+        assertEquals(StudioTool.LinearGradient, defaults.owner("Shift+G"))
+        assertEquals(StudioTool.Select, defaults.owner("M"))
+        assertEquals(StudioTool.MagicWand, defaults.owner("W"))
+        assertEquals(StudioTool.Lasso, defaults.owner("L"))
+        assertEquals(Command.Crop, defaults.owner("C"))
+        assertEquals(Command.Mirror, defaults.owner("Shift+H"))
+        assertEquals(listOf("V", "Ctrl+T"), defaults.keys(Command.Transform))
+        val photoshop = StudioShortcuts.preset(com.reverie.paint.model.ShortcutPreset.PHOTOSHOP)
+        assertEquals(StudioTool.LinearGradient, photoshop.owner("G"))
+    }
+
+    @Test fun existingCustomKeysKeepPriorityAndOldDesktopIdsRoundTripToTheAndroidNames() {
+        val old = "tool_liquify\tW\ntool_move\tV\ncanvas_crop\tShift+C\ntool_linear_gradient\tF\nflip_canvas_v\tShift+M"
+        val restored = StudioShortcuts.decode(old)
+        assertEquals(StudioTool.Liquify, restored.owner("W"))
+        assertEquals(StudioTool.Move, restored.owner("V"))
+        assertEquals(listOf("Ctrl+T"), restored.keys(Command.Transform))
+        assertEquals(Command.Crop, restored.owner("Shift+C"))
+        assertEquals(Command.FlipVertical, restored.owner("Shift+M"))
+        assertEquals(StudioTool.LinearGradient, restored.owner("F"))
+        assertTrue(restored.keys(StudioTool.MagicWand).isEmpty())
+        val saved = restored.encode()
+        assertTrue("tool_gradient\tF" in saved)
+        assertTrue("tool_crop\tShift+C" in saved)
+        assertEquals(saved, StudioShortcuts.decode(saved).encode())
+    }
+
     @Test fun explicitTransferKeepsTheOtherKeyAndPersistsUnbinding() {
         val initial = StudioShortcuts.Default
         assertFailsWith<IllegalArgumentException> { initial.assign(StudioTool.Brush, 1, "Ctrl+Y") }

@@ -20,5 +20,5 @@
     <string name="transform_invalid">Move ±32768 px, scale ±1–1600%, rotate ±180°.</string>
     <string name="transform_outside">Move the frame back onto the canvas to apply.</string>
     <string name="transform_clip">Anything outside the canvas will be cropped.</string>
-    <string name="transform_bounds">New selection follows the transformed bounds.</string>
+    <string name="transform_bounds">The selection moves with the transformed pixels.</string>
 </resources>

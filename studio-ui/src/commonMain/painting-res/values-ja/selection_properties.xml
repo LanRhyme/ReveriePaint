@@ -1,0 +1,14 @@
+<resources>
+    <string name="tool_select_polygon">多角形選択</string>
+    <string name="tool_magicwand">自動選択</string>
+    <string name="tool_select_similar">近似色選択</string>
+    <string name="color_num_dialog_title">%1$s の値を設定</string>
+    <string name="selection_current_layer">現在のレイヤー</string>
+    <string name="selection_all_layers">すべてのレイヤー</string>
+    <string name="selection_tolerance">許容値</string>
+    <string name="selection_close_gap">隙間閉じ</string>
+    <string name="selection_feather">ぼかし</string>
+    <string name="selection_expand_contract">領域拡縮</string>
+    <string name="selection_smooth">滑らかに</string>
+    <string name="color_num_dialog_range">有効範囲: %1$s ～ %2$s%3$s</string>
+</resources>

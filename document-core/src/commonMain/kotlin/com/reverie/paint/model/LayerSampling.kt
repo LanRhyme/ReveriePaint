@@ -2,7 +2,7 @@
 package com.reverie.paint.model
 
 /** Only [base] belongs in global tool preferences. The reference belongs to the document. */
-internal data class LayerSampling(val base: Int = ALL, val useReference: Boolean = false) {
+data class LayerSampling(val base: Int = ALL, val useReference: Boolean = false) {
     val mode: Int get() = if (useReference) REFERENCE else base
 
     fun select(source: Int, hasReference: Boolean): LayerSampling = when (source) {

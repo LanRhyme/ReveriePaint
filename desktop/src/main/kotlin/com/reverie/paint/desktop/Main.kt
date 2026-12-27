@@ -130,6 +130,7 @@ fun main(args: Array<String>) {
                                 onFrameDisplay = { session.showFrames(it) },
                                 onLasso = session::selectLasso,
                                 onSavedSelection = session::editSavedSelection,
+                                onSelectionModifiers = session::applySelectionModifiers,
                             )
                         }
                     }

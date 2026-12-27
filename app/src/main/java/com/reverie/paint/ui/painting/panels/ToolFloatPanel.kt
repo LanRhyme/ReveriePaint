@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -45,7 +44,6 @@ import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
-import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
 import com.reverie.paint.ui.painting.clampFloatingDragOffset
@@ -60,7 +58,7 @@ import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.core.*
-import top.reverienook.revo.ui.RevoSlider
+import com.reverie.paint.studio.PaintingToolFloatSlider
 import com.reverie.paint.studio.PaintingToolFloatPanel
 
 /**
@@ -316,59 +314,10 @@ fun ToolFloatSlider(
     logScale: Boolean = false,
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    val span = maxOf(0.001f, range.endInclusive - range.start)
-    val logMin = kotlin.math.ln(range.start.coerceAtLeast(1e-3f))
-    val logSpan = (kotlin.math.ln(range.endInclusive.coerceAtLeast(range.start + 1e-3f)) - logMin)
-        .coerceAtLeast(1e-6f)
-    fun fractionOf(v: Float): Float = if (logScale) {
-        ((kotlin.math.ln(v.coerceIn(range.start, range.endInclusive).coerceAtLeast(1e-3f)) - logMin) / logSpan)
-            .coerceIn(0f, 1f)
-    } else {
-        ((v - range.start) / span).coerceIn(0f, 1f)
-    }
-    fun valueOf(f: Float): Float = if (logScale) {
-        kotlin.math.exp(logMin + f * logSpan).coerceIn(range.start, range.endInclusive)
-    } else {
-        range.start + f * span
-    }
-
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = label,
-            color = Morandi.subText,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Normal,
-            maxLines = 1,
-            softWrap = false,
-            modifier = if (labelWidth != null) Modifier.widthIn(min = labelWidth) else Modifier,
-        )
-        RevoSlider(
-            value = fractionOf(value),
-            onValueChange = { frac -> onValue(valueOf(frac)) },
-            onValueChangeFinished = onRelease,
-            modifier = Modifier.weight(1f).height(20.dp),
-        )
-        Box(
-            modifier = Modifier
-                .widthIn(min = 36.dp)
-                .clip(Theme.cornerShape(4.dp))
-                .background(Morandi.panelHi.copy(alpha = 0.7f))
-                .noRippleClickable { showDialog = true }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                valueText,
-                color = Morandi.text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
+    PaintingToolFloatSlider(
+        label, valueText, range, value, onValue, modifier, labelWidth, onRelease, logScale,
+        onEdit = { showDialog = true },
+    )
 
     if (showDialog) {
         val suffix = when {

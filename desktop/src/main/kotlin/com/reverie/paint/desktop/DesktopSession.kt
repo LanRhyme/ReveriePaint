@@ -65,6 +65,7 @@ internal class DesktopSession(
     private val samples = StrokeSamples()
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
+    private var colorSelection: DesktopColorSelection? = null
     private var selectionModeOnDown = 0
     private var copyOnDrag = false
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
@@ -96,7 +97,7 @@ internal class DesktopSession(
     var target by mutableStateOf<File?>(null)
         private set
 
-    val drawing get() = stroke != null || selection != null
+    val drawing get() = stroke != null || selection != null || colorSelection != null
 
     // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
     // can skip disposal altogether. In both cases drain the same engine queue
@@ -717,6 +718,14 @@ internal class DesktopSession(
         }
     }
 
+    fun applySelectionModifiers(options: SelectionOptions) {
+        val original = state.document
+        if (error != null) return
+        edit(true) {
+            original == workerDocument && Core.applySelectionModifiers(options.expand, options.smooth, options.feather)
+        }
+    }
+
     fun editSavedSelection(action: SavedSelectionEdit) {
         if (error != null || state.lasso.active || state.selectionMoveOrigin != null) return
         val original = state.document
@@ -757,6 +766,23 @@ internal class DesktopSession(
                 val picked = display.pick(x.toInt(), y.toInt())
                 if (picked ushr 24 != 0) publish { state.selectColor(Color(picked)) }
             }
+            return
+        }
+        if (tool.colorSelects) {
+            lateinit var gesture: DesktopColorSelection
+            gesture = DesktopColorSelection(
+                engine, x.toInt(), y.toInt(), tool == StudioTool.SelectSimilar,
+                state.selectionOptions, state.selectionMode,
+            ) { area ->
+                publish {
+                    if (colorSelection === gesture) {
+                        state.selectionPreview = area
+                        state.colorPreviewVisible = true
+                    }
+                }
+            }
+            colorSelection = gesture
+            gesture.start()
             return
         }
         if (tool.selects || tool == StudioTool.Move) {
@@ -865,6 +891,7 @@ internal class DesktopSession(
 
     override fun move(x: Float, y: Float, pressure: Float, time: Long) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
+        colorSelection?.update(state.selectionOptions.tolerance)
         selection?.let { state.selectionPreview = it.preview(x, y) }
         val current = stroke ?: return
         if (current.direct) {
@@ -875,11 +902,19 @@ internal class DesktopSession(
 
     override fun up() = finish(false)
     override fun cancel() {
+        state.cancelSelectionTolerance()
         state.finishSelectionMove()
         finish(true)
     }
 
     private fun finish(cancel: Boolean) {
+        colorSelection?.let { gesture ->
+            colorSelection = null
+            state.selectionPreview = null
+            state.colorPreviewVisible = false
+            edit(operation = gesture.finish(cancel, state.selectionOptions.tolerance))
+            return
+        }
         val drag = selection
         if (drag != null) {
             selection = null

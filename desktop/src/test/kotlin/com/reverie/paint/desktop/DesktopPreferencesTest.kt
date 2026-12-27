@@ -25,6 +25,7 @@ import com.reverie.paint.studio.WarpMode
 import com.reverie.paint.studio.StudioColorTab
 import com.reverie.paint.studio.StudioGradient
 import com.reverie.paint.studio.StudioLayoutStyle
+import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.io.IOException
@@ -35,6 +36,26 @@ import kotlin.test.*
 class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
+
+    @Test fun colorSelectionRestoresAllModifiersButNeverATemporaryReference() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        assertEquals(SelectionOptions(), state.selectionOptions)
+        state.tool = StudioTool.SelectSimilar
+        state.selectionOptions = SelectionOptions(
+            tolerance = 38, sampleLayers = 0, closeGap = 3, expand = -4, smooth = 5, feather = 9,
+        )
+        prefs.save(state)
+        val next = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(state.selectionOptions, next.selectionOptions)
+        assertEquals(state.tool, next.tool)
+        file.appendText("\nsel_sample=2\nsel_tol=1000\nsel_feather=-42\nsel_expand=oops\n")
+        val repaired = StudioState().also(DesktopPreferences(root)::restore).selectionOptions
+        assertTrue(repaired.sampleLayers in 0..1)
+        assertEquals(100, repaired.tolerance)
+        assertEquals(0, repaired.feather)
+        assertEquals(0, repaired.expand)
+    }
 
     @Test fun historyControlsDefaultToEnabledAndPersistIndependently() {
         val prefs = DesktopPreferences(root)

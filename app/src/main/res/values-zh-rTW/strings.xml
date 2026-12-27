@@ -442,10 +442,7 @@
     <string name="tool_shapes">形狀</string>
     <string name="tool_select_rect">矩形選擇</string>
     <string name="tool_select_ellipse">橢圓選擇</string>
-    <string name="tool_select_polygon">多邊形選擇</string>
     <string name="tool_lasso">套索選擇</string>
-    <string name="tool_magicwand">連續選擇</string>
-    <string name="tool_select_similar">相似色選擇</string>
     <string name="tool_select">選區</string>
     <string name="tool_transform">變換</string>
     <string name="tool_crop">裁剪</string>
@@ -1069,7 +1066,6 @@
     <string name="color_tab_palette">色卡</string>
     <string name="color_tab_slider">滑塊</string>
     <string name="color_num_title">數值</string>
-    <string name="color_num_dialog_title">設定 %s 數值</string>
     <string name="color_num_range_int">有效範圍: %1$d ~ %2$d%3$s</string>
     <string name="color_num_range_float">有效範圍: %1$s ~ %2$s%3$s</string>
     <string name="color_hex_dialog_title">輸入十六進位制色值</string>
@@ -1273,19 +1269,12 @@
     <string name="selection_complete_sel">完成選區</string>
     <string name="selection_undo_point">撤銷點</string>
     <string name="selection_discard">放棄</string>
-    <string name="selection_current_layer">當前圖層</string>
     <string name="layer_reference">參考圖層</string>
     <string name="fill_sample_reference_short">參考</string>
     <string name="layer_op_reference">設為參考圖層</string>
     <string name="layer_reference_set">填色時會自動參考「%1$s」</string>
     <string name="layer_reference_required">請先在普通圖層或向量圖層的詳細資料中開啟「設為參考圖層」</string>
     <string name="layer_reference_failed">無法變更參考圖層</string>
-    <string name="selection_all_layers">全部圖層</string>
-    <string name="selection_tolerance">容差</string>
-    <string name="selection_close_gap">空隙</string>
-    <string name="selection_feather">羽化</string>
-    <string name="selection_expand_contract">擴縮</string>
-    <string name="selection_smooth">平滑</string>
     <string name="canvas_toast_color_picked">已吸取顏色</string>
     <string name="canvas_toast_fit_reset">畫布已平滑滿屏復位</string>
     <string name="canvas_toast_group_not_drawable">圖層組不可直接繪製，請選擇組內圖層</string>
@@ -1698,7 +1687,6 @@
     <string name="brush_studio_tip_softness">柔和度 (Softness)</string>
 
     <!-- Color Components & Sliders -->
-    <string name="color_num_dialog_range">有效範圍: %1$s ~ %2$s%3$s</string>
     <string name="color_hex_paste">從剪貼簿貼上</string>
     <string name="color_hex_pasted">已貼上 #%s</string>
     <string name="color_hex_no_valid">剪貼簿無有效色值</string>

@@ -183,6 +183,10 @@ internal class DesktopController(
                 state.savedSelections.open = false
                 return true
             }
+            if (state.tool.colorSelects && state.selectionPropsOpen) {
+                state.selectionPropsOpen = false
+                return true
+            }
             state.overlay?.let {
                 state.showPanel(it, false)
                 return true

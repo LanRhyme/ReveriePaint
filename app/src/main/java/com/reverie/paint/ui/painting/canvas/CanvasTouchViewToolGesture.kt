@@ -18,16 +18,16 @@ import com.reverie.paint.core.plugin.PluginStrokeParamApply
 import com.reverie.paint.core.plugin.PluginStrokePhase
 import com.reverie.paint.core.plugin.PluginStrokeSession
 import com.reverie.paint.core.plugin.PluginStrokeSnapshot
-import com.reverie.paint.core.stylus.FrontBufferProbe
 import com.reverie.paint.core.stylus.UniversalKalmanPredictor
 import com.reverie.paint.model.*
 import com.reverie.paint.model.plugin.PluginManifest
+import com.reverie.paint.studio.draggedTolerance
+import com.reverie.paint.studio.startsToleranceDrag
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
@@ -1607,8 +1607,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
             val sx = event.getX(idx)
             val sy = event.getY(idx)
             if (!liveToleranceAdjusting) {
-                val dist = hypot(sx - tapToolDownScreenPos.x, sy - tapToolDownScreenPos.y)
-                if (dist >= 12f * density) {
+                if (startsToleranceDrag(sx - tapToolDownScreenPos.x, sy - tapToolDownScreenPos.y, density)) {
                     val activeTool = effTool()
                     liveToleranceAdjusting = true
                     strokeTool = activeTool
@@ -1620,9 +1619,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                     v.beginLiveTolerancePreview(activeTool, firstDocPos.x, firstDocPos.y, liveToleranceBase)
                 }
             } else {
-                val dpPerUnit = 2.5f * density
-                val deltaUnits = ((sx - liveToleranceAnchorScreenX) / dpPerUnit).roundToInt()
-                val newTol = (liveToleranceBase + deltaUnits).coerceIn(1, 100)
+                val newTol = draggedTolerance(liveToleranceBase, sx - liveToleranceAnchorScreenX, density)
                 if (newTol != liveToleranceCurrent) {
                     liveToleranceCurrent = newTol
                     v.updateLiveTolerancePreview(newTol)

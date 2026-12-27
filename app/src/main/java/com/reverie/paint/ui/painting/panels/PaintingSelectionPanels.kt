@@ -5,16 +5,11 @@
 package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.model.LassoSubMode
-import com.reverie.paint.model.SELECTION_SMOOTH_RANGE
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import com.reverie.paint.ui.theme.Motion
-import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.material3.Text
@@ -34,6 +29,9 @@ import com.reverie.paint.model.Tool
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.studio.PaintingSelectionDrawingBar
+import com.reverie.paint.studio.PaintingSelectionPanel
+import com.reverie.paint.studio.PaintingToleranceHud
+import com.reverie.paint.studio.SelectionOptions
 
 /**
  * Painting page: full-bleed canvas with touch painting + gestures,
@@ -123,6 +121,17 @@ internal fun SelectionMenuItem(
     }
 }
 
+/** Keep per-gesture tolerance changes from recomposing the painting page. */
+@Composable
+internal fun LiveToleranceHud(vm: PaintViewModel, enabled: Boolean, modifier: Modifier = Modifier) {
+    PaintingToleranceHud(
+        visible = vm.liveToleranceHudVisible && enabled,
+        value = vm.liveToleranceValue,
+        fillLabel = if (vm.liveToleranceTool == Tool.FILL) stringResource(R.string.fill_tolerance) else null,
+        modifier = modifier,
+    )
+}
+
 // While editing a path, keep undo, progress and completion in the same footprint.
 @Composable
 internal fun SelectionFloatPanel(
@@ -139,113 +148,47 @@ internal fun SelectionFloatPanel(
     onPolyCancel: () -> Unit = {},
 ) {
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val lassoEditing = tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()
-            val polygonEditing = tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty()
-            if (lassoEditing || polygonEditing) {
-                val segments = lassoEditing && vm.lassoSubMode != LassoSubMode.POLYLINE
-                val count = when {
-                    polygonEditing -> polyPoints.size
-                    segments -> vm.lassoSegmentCounts.size
-                    else -> vm.lassoMultiPoints.size
-                }
-                PaintingSelectionDrawingBar(
-                    count = count,
-                    segments = segments,
-                    polygon = polygonEditing,
-                    canFinish = !lassoEditing || vm.lassoMultiPoints.size >= 3,
-                    onUndo = { if (polygonEditing) onPolyUndo() else vm.undoLassoPoint() },
-                    onCancel = { if (polygonEditing) onPolyCancel() else vm.cancelLassoMulti() },
-                    onFinish = { if (polygonEditing) onPolyFinish() else vm.finishLassoMulti() },
-                )
-                return@Column
+        val lassoEditing = tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()
+        val polygonEditing = tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty()
+        if (lassoEditing || polygonEditing) {
+            val segments = lassoEditing && vm.lassoSubMode != LassoSubMode.POLYLINE
+            val count = when {
+                polygonEditing -> polyPoints.size
+                segments -> vm.lassoSegmentCounts.size
+                else -> vm.lassoMultiPoints.size
             }
-
-            // Expandable Modifiers Drawer for Magic Wand / Similar Color (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
-            if (propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR)) {
-                val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
-                    .coerceAtLeast(220).dp
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.width(minOf(420.dp, maxDrawerW)).padding(vertical = 4.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            ToolFloatSlider(
-                                label = stringResource(R.string.selection_tolerance),
-                                valueText = "${vm.selectionTolerance}",
-                                range = 1f..100f,
-                                value = vm.selectionTolerance.toFloat().coerceIn(1f, 100f),
-                                onValue = { vm.updateSelectionTolerance(it.toInt()) },
-                                labelWidth = 56.dp,
-                            )
-                        }
-                        ToolBubbleDropdown(
-                            items = layerSampleOptions(),
-                            selected = vm.selectionSampleLayers,
-                            onSelect = { vm.updateSelectionSampleLayers(it) },
-                            active = true,
-                        )
-                    }
-
-                    if (tool == Tool.MAGICWAND) {
-                        ToolFloatSlider(
-                            label = stringResource(R.string.selection_close_gap),
-                            valueText = "${vm.selectionCloseGap}px",
-                            range = 0f..16f,
-                            value = vm.selectionCloseGap.toFloat().coerceIn(0f, 16f),
-                            onValue = { vm.updateSelectionCloseGap(it.toInt()) },
-                            labelWidth = 56.dp,
-                        )
-                    }
-
-                    // 拖动只更新参数显示, 松手时保存并基于原始选区基准非破坏应用
-                    ToolFloatSlider(
-                        label = stringResource(R.string.selection_feather),
-                        valueText = "${vm.selectionFeatherRadius}px",
-                        range = 0f..32f,
-                        value = vm.selectionFeatherRadius.toFloat().coerceIn(0f, 32f),
-                        onValue = { vm.updateSelectionFeather(it.roundToInt(), persist = false) },
-                        onRelease = {
-                            vm.saveToolOptions()
-                            vm.applySelectionModifiers()
-                        },
-                        labelWidth = 56.dp,
-                    )
-                    ToolFloatSlider(
-                        label = stringResource(R.string.selection_expand_contract),
-                        valueText = if (vm.selectionExpand > 0) "+${vm.selectionExpand}px" else "${vm.selectionExpand}px",
-                        range = -64f..64f,
-                        value = vm.selectionExpand.toFloat().coerceIn(-64f, 64f),
-                        onValue = { vm.updateSelectionExpand(it.roundToInt(), persist = false) },
-                        onRelease = {
-                            vm.saveToolOptions()
-                            vm.applySelectionModifiers()
-                        },
-                        labelWidth = 56.dp,
-                    )
-                    ToolFloatSlider(
-                        label = stringResource(R.string.selection_smooth),
-                        valueText = "${vm.selectionSmoothRadius}px",
-                        range = 0f..SELECTION_SMOOTH_RANGE.last.toFloat(),
-                        value = vm.selectionSmoothRadius.toFloat(),
-                        onValue = { vm.updateSelectionSmooth(it.roundToInt(), persist = false) },
-                        onRelease = {
-                            vm.saveToolOptions()
-                            vm.applySelectionModifiers()
-                        },
-                        labelWidth = 56.dp,
-                    )
-                }
+            PaintingSelectionDrawingBar(
+                count = count,
+                segments = segments,
+                polygon = polygonEditing,
+                canFinish = if (polygonEditing) polyPoints.size >= 3 else vm.lassoMultiPoints.size >= 3,
+                onUndo = { if (polygonEditing) onPolyUndo() else vm.undoLassoPoint() },
+                onCancel = { if (polygonEditing) onPolyCancel() else vm.cancelLassoMulti() },
+                onFinish = { if (polygonEditing) onPolyFinish() else vm.finishLassoMulti() },
+            )
+        } else {
+            val showProps = propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR)
+            PaintingSelectionPanel(
+                options = if (showProps) SelectionOptions(
+                    tolerance = vm.selectionTolerance, sampleLayers = vm.selectionSampleLayers,
+                    closeGap = vm.selectionCloseGap, expand = vm.selectionExpand,
+                    smooth = vm.selectionSmoothRadius, feather = vm.selectionFeatherRadius,
+                ) else null,
+                contiguous = tool == Tool.MAGICWAND,
+                allowReference = true,
+                onTolerance = vm::updateSelectionTolerance,
+                onSample = vm::updateSelectionSampleLayers,
+                onGap = vm::updateSelectionCloseGap,
+                onFeather = { vm.updateSelectionFeather(it, persist = false) },
+                onExpand = { vm.updateSelectionExpand(it, persist = false) },
+                onSmooth = { vm.updateSelectionSmooth(it, persist = false) },
+                onApply = {
+                    vm.saveToolOptions()
+                    vm.applySelectionModifiers()
+                },
+            ) {
+                SelectionToolbar(vm, tool, propsOpen, onToggleProps)
             }
-
-            SelectionToolbar(vm, tool, propsOpen, onToggleProps)
         }
     }
 }

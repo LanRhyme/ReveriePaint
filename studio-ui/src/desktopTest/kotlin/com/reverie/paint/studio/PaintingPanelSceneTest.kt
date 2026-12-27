@@ -108,6 +108,101 @@ class PaintingPanelSceneTest {
         override fun close() = scene.close()
     }
 
+    @Test fun selectionPropertiesExposeOnlyAvailableSourcesAndCommitModifiersEvenWhenEmpty() {
+        for (width in listOf(288, 860)) {
+            val state = StudioState()
+            state.tool = StudioTool.MagicWand
+            val applied = mutableListOf<SelectionOptions>()
+            Panel(width, 480) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    StudioSelectionPanel(state, {}, null, false) { applied += it }
+                }
+            }.use { panel ->
+                panel.click(Res.string.selection_props)
+                assertTrue(state.selectionPropsOpen)
+                panel.text(runBlocking { getString(Res.string.selection_tolerance) })
+                panel.text(runBlocking { getString(Res.string.selection_close_gap) })
+                panel.click(Res.string.selection_all_layers)
+                val reference = runBlocking { getString(Res.string.layer_reference) }
+                assertNull(panel.findControl { config ->
+                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == reference } == true
+                })
+                panel.click(Res.string.selection_current_layer)
+                assertEquals(0, state.selectionOptions.sampleLayers)
+                val feather = panel.text(runBlocking { getString(Res.string.selection_feather) }).boundsInRoot
+                val start = Offset(feather.right + 22f, feather.center.y)
+                panel.pointer(PointerEventType.Press, start)
+                panel.pointer(PointerEventType.Move, start.copy(x = start.x + 38f))
+                assertTrue(applied.isEmpty())
+                panel.pointer(PointerEventType.Release, start.copy(x = start.x + 38f))
+                assertEquals(state.selectionOptions, applied.single())
+                assertTrue(applied.single().feather > 0)
+                val gap = runBlocking { getString(Res.string.selection_close_gap) }
+                state.tool = StudioTool.SelectSimilar
+                panel.hover(Offset.Zero)
+                assertNull(panel.findControl { config ->
+                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == gap } == true
+                })
+                panel.text(runBlocking { getString(Res.string.selection_smooth) })
+                panel.text(runBlocking { getString(Res.string.selection_expand_contract) })
+                panel.click(Res.string.selection_collapse)
+                assertFalse(state.selectionPropsOpen)
+            }
+        }
+    }
+
+    @Test fun selectionToleranceHudAndKeypad() {
+        val state = StudioState()
+        state.tool = StudioTool.MagicWand
+        state.selectionPropsOpen = true
+        val applied = mutableListOf<SelectionOptions>()
+        Panel(850, 740) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioSelectionPanel(state, {}, null, false) { applied += it }
+            }
+        }.use { panel ->
+            state.toleranceDrag.begin(Offset(100f, 50f), 24)
+            state.toleranceDrag.move(Offset(125f, 50f), 1f, state)
+            state.toleranceDrag.move(Offset(140f, 50f), 1f, state)
+            panel.hover(Offset.Zero)
+            panel.text("30%")
+            state.cancelSelectionTolerance()
+            panel.hover(Offset.Zero)
+            val value = panel.text("4px").boundsInRoot.center
+            panel.click(value.x, value.y)
+            panel.text(runBlocking {
+                getString(Res.string.color_num_dialog_title, getString(Res.string.selection_close_gap))
+            })
+            val num = panel.text("6").boundsInRoot.center
+            panel.click(num.x, num.y)
+            panel.click(Res.string.confirm)
+            assertEquals(6, state.selectionOptions.closeGap)
+            assertTrue(applied.isEmpty())
+        }
+    }
+
+    @Test fun selectionPolygonUsesVertexCounterAndOnlyFinishesAfterThreePoints() {
+        val state = StudioState()
+        state.tool = StudioTool.SelectPolygon
+        state.document = StudioDocument(200, 200, emptyList(), -1, false, false, false)
+        val commits = mutableListOf<List<Int>>()
+        state.lasso.addVertex(state.document, Offset(10f, 10f))
+        state.lasso.addVertex(state.document, Offset(120f, 10f))
+        Panel(460, 300) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioSelectionPanel(state, {}, { points, _ -> commits += points.toList() }, false)
+            }
+        }.use { panel ->
+            panel.text(runBlocking { getPluralString(Res.plurals.selection_count_vertices, 2, 2) })
+            panel.click(Res.string.common_done)
+            assertTrue(commits.isEmpty())
+            state.lasso.addVertex(state.document, Offset(80f, 90f))
+            panel.hover(Offset.Zero)
+            panel.click(Res.string.common_done)
+            assertEquals(listOf(10, 10, 120, 10, 80, 90), commits.single())
+        }
+    }
+
     @Test fun selectionBarPreservesModeAndClipboardActionsWhenFoldedAndWhenWide() {
         for (width in listOf(284, 960)) {
             var mode = -1

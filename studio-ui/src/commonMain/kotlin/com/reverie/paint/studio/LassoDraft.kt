@@ -66,6 +66,17 @@ class LassoDraft {
         if (mode == LassoSubMode.HYBRID) append(point)
     }
 
+    /** Polygon selection takes vertices at pointer down. Only the Finish command closes it. */
+    internal fun addVertex(original: StudioDocument, point: Offset): Boolean {
+        if (document !== original) clear()
+        if (drawing || !point.isFinite || used >= SelectionShape.MAX_POINTS * 2) return false
+        if (point.x < 0f || point.y < 0f || point.x >= original.width || point.y >= original.height) return false
+        document = original
+        append(point)
+        commitSegment()
+        return true
+    }
+
     private fun append(point: Offset) {
         val doc = document ?: return
         if (used >= SelectionShape.MAX_POINTS * 2) {
@@ -99,6 +110,10 @@ class LassoDraft {
         }
         if (overflow) return cancelStroke()
         if (closeToStart(end)) return finish(current, submit)
+        commitSegment()
+    }
+
+    private fun commitSegment() {
         segments.add(committed)
         committed = used
         count = segments.size
@@ -163,19 +178,26 @@ class LassoDraft {
     }
 }
 
-/** Intercept multi-part lassos only. Other gestures keep their original canvas input and timing. */
+/** The polygon tool always records single vertices, independently of the saved lasso mode. */
 internal class LassoInput(
     private val state: StudioState,
     private val input: CanvasInput,
     private val submit: (IntArray, StudioDocument) -> Unit,
 ) : CanvasInput by input {
     private var captured = false
+    private var pendingVertex = false
 
     override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
-        captured = tool == StudioTool.Lasso && state.lasso.mode != LassoSubMode.FREEHAND
+        captured = tool == StudioTool.SelectPolygon ||
+            (tool == StudioTool.Lasso && state.lasso.mode != LassoSubMode.FREEHAND)
         if (!captured) return input.down(x, y, pressure, tool, time, density)
         if (state.busy) return
-        state.lasso.start(state.document, Offset(x, y), time, density / state.viewport.scale.coerceAtLeast(.01f), submit)
+        if (tool == StudioTool.SelectPolygon) {
+            pendingVertex = state.lasso.addVertex(state.document, Offset(x, y))
+        } else {
+            val pixelsPerDp = density / state.viewport.scale.coerceAtLeast(.01f)
+            state.lasso.start(state.document, Offset(x, y), time, pixelsPerDp, submit)
+        }
     }
 
     override fun move(x: Float, y: Float, pressure: Float, time: Long) {
@@ -184,11 +206,17 @@ internal class LassoInput(
 
     override fun up() {
         if (captured) state.lasso.release(state.document, submit) else input.up()
+        pendingVertex = false
         captured = false
     }
 
     override fun cancel() {
-        if (captured) state.lasso.cancelStroke() else input.cancel()
+        when {
+            pendingVertex -> state.lasso.undo()
+            captured -> state.lasso.cancelStroke()
+            else -> input.cancel()
+        }
+        pendingVertex = false
         captured = false
     }
 }

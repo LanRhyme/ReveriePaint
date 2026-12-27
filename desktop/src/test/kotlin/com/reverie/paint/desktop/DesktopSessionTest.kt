@@ -1392,6 +1392,53 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun colorSelectionCommitsTheLastToleranceAndCancellationPreservesTheOriginal() {
+        event { session.create(64, 32, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color.Red
+            down(4f, 2f, 1f, StudioTool.Select)
+            move(14f, 10f, 1f)
+            up()
+        }
+        val block = state.document.selection
+        edit { down(6f, 3f, 1f, StudioTool.Fill) }
+        edit { command(Command.Deselect) }
+        edit {
+            state.selectionOptions = SelectionOptions(closeGap = 0, sampleLayers = 0)
+            down(7f, 5f, 1f, StudioTool.MagicWand)
+            repeat(40) {
+                state.selectionOptions = state.selectionOptions.copy(tolerance = 60 - it)
+                move(8f + it, 5f, 1f)
+            }
+            up()
+        }
+        assertEquals(block, state.document.selection)
+        assertFalse(state.colorPreviewVisible)
+        edit {
+            down(31f, 12f, 1f, StudioTool.SelectSimilar)
+            cancel()
+        }
+        assertEquals(block, state.document.selection)
+        assertNull(state.selectionPreview)
+        event { session.applySelectionModifiers(state.selectionOptions.copy(expand = 1)) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(assertNotNull(block).width + 2, state.document.selection?.width)
+        event { session.applySelectionModifiers(state.selectionOptions) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(block, state.document.selection)
+        edit {
+            down(31f, 12f, 1f, StudioTool.SelectSimilar)
+            up()
+        }
+        assertIs<SelectionShape.Compound>(state.document.selection?.shape)
+        edit { command(Command.Clear) }
+        assertEquals(Color.Red.toArgb(), pixel(7, 5))
+    }
+
+    @Test
     fun shapeSelectionDragsClipPixelsAndCancelOrReplaceWithoutLeavingStaleTools() {
         event { session.create(64, 32, transparent = true) }
         waitForIo()
@@ -1425,7 +1472,18 @@ class DesktopSessionTest {
         val lasso = CanvasArea(6, 3, 14, 13, SelectionShape.Lasso(listOf(0, 0, 14, 0, 14, 13)))
         assertEquals(lasso, state.document.selection)
         event { controller.execute(Command.Transform) }
-        assertNull(controller.modal)
+        waitForIo()
+        val transform = assertIs<Modal.Transform>(controller.modal)
+        event {
+            controller.modal = null
+            session.transform(transform.preview.original, StudioTransform(tx = 30f))
+        }
+        waitForIo()
+        assertEquals(lasso.copy(x = 36), state.document.selection)
+        assertEquals(0, pixel(17, 9))
+        assertEquals(Color.Red.toArgb(), pixel(47, 9))
+        assertEquals(Color.Red.toArgb(), pixel(14, 15))
+        edit { command(Command.Undo) }
         assertEquals(lasso, state.document.selection)
         edit { command(Command.Clear) }
         assertEquals(0, pixel(17, 9))
