@@ -61,7 +61,9 @@ fun PaintingLayerVisibility(
     ) {
         Icon(
             painterResource(if (visible) Res.drawable.ic_eye else Res.drawable.ic_eye_off),
-            stringResource(if (visible && !effectiveVisible) Res.string.layer_hidden_by_group else Res.string.layer_visibility),
+            stringResource(
+                if (visible && !effectiveVisible) Res.string.layer_hidden_by_group else Res.string.layer_visibility,
+            ),
             tint = when {
                 !effectiveVisible -> subText.copy(alpha = .30f)
                 visible -> icon

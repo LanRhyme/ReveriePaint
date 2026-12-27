@@ -285,6 +285,22 @@ JNIEXPORT jboolean BRIDGE(moveLayer)(JNIEnv *, jobject, jint from, jint to)
     return edit([&] { return g_core.moveLayer(from, to); });
 }
 
+JNIEXPORT jboolean BRIDGE(changeBranches)(JNIEnv *env, jobject, jint anchor, jintArray indices,
+                                           jint action, jboolean aboveGroup, jstring name)
+{
+    if (!indices) return JNI_FALSE;
+    const int count = env->GetArrayLength(indices);
+    if (count > MaxLayers) return JNI_FALSE;
+    jint rows[MaxLayers];
+    if (count) env->GetIntArrayRegion(indices, 0, count, rows);
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    return edit([&] {
+        std::u16string text;
+        return readName(env, name, text) &&
+            g_core.editBranches(anchor, rows, count, NodeAction(action), aboveGroup, std::move(text));
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(changeNode)(JNIEnv *env, jobject, jint index, jint action, jint value, jstring name)
 {
     return edit([&] {

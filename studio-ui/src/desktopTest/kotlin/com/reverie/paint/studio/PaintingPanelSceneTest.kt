@@ -135,6 +135,34 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun swipingRightSelectsWithoutMovingAndGroupUsesOnlyMarkedRows() {
+        val state = StudioState().apply {
+            document = StudioDocument(
+                64, 64, listOf("Base", "Paper", "Ink").mapIndexed { i, name ->
+                    StudioLayer(i + 1L, name, true, false, 255)
+                }, 2, false, false, false,
+            )
+        }
+        val edits = mutableListOf<LayerEdit>()
+        Panel(340, 400) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            panel.click(Res.string.layer_add_group)
+            assertTrue(assertIs<LayerEdit.Branches>(edits.single()).indices.isEmpty())
+            edits.clear()
+            for (name in listOf("Paper", "Ink")) {
+                val start = panel.text(name).boundsInRoot.center
+                val end = start + Offset(58f, 0f)
+                panel.pointer(PointerEventType.Press, start)
+                panel.pointer(PointerEventType.Move, end)
+                panel.pointer(PointerEventType.Release, end)
+            }
+            assertTrue(edits.isEmpty())
+            panel.click(Res.string.layer_add_group)
+            val change = assertIs<LayerEdit.Branches>(edits.single())
+            assertEquals(com.reverie.paint.document.NodeAction.Group, change.action)
+            assertEquals(listOf(1, 2), change.indices)
+        }
+    }
+
     @Test fun draggingBelowAnotherLayerCommitsOnReleaseAndLeavingTheListCancels() {
         val state = StudioState().apply {
             document = StudioDocument(

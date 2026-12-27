@@ -7,6 +7,8 @@ package com.reverie.paint.core
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import com.reverie.paint.R
+import com.reverie.paint.document.DefaultLayerName
+import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.model.LayerCollabPermission
 import com.reverie.paint.model.LayerGroupInsertion
 import com.reverie.paint.model.LayerMaskType
@@ -106,59 +108,35 @@ internal fun PaintViewModel.notifyLayerChanged(
 
 internal fun PaintViewModel.generateDefaultLayerName(): String {
     val base = getString(R.string.layer_default_paint_layer_base).ifBlank { "Paint Layer" }
-    val existing = layers.map { it.name }
-    var idx = 1
-    val regex = Regex("""^(?:${Regex.escape(base)}|颜料图层|Paint Layer)\s*(\d+)$""", RegexOption.IGNORE_CASE)
-    for (name in existing) {
-        val match = regex.find(name.trim())
-        if (match != null) {
-            val num = match.groupValues[1].toIntOrNull() ?: 0
-            if (num >= idx) idx = num + 1
-        }
-    }
+    val idx = nextLayerNumber(layers.map { it.name }, base)
     return getString(R.string.layer_default_paint_layer, idx).ifBlank { "$base $idx" }
 }
 
 private fun PaintViewModel.generateIndexedLayerName(
     @StringRes baseRes: Int,
     @StringRes indexedRes: Int,
-    legacyBaseZh: String,
-    legacyBaseEn: String,
+    type: DefaultLayerName,
 ): String {
-    val base = getString(baseRes).ifBlank { legacyBaseEn }
-    val existing = layers.map { it.name }
-    var idx = 1
-    val regex = Regex(
-        """^(?:${Regex.escape(base)}|${Regex.escape(legacyBaseZh)}|${Regex.escape(legacyBaseEn)})\s*(\d+)?$""",
-        RegexOption.IGNORE_CASE,
-    )
-    var hasPlain = false
-    for (name in existing) {
-        val match = regex.find(name.trim())
-        if (match != null) {
-            val numStr = match.groupValues[1]
-            if (numStr.isEmpty()) {
-                hasPlain = true
-            } else {
-                val num = numStr.toIntOrNull() ?: 0
-                if (num >= idx) idx = num + 1
-            }
-        }
-    }
-    return if (!hasPlain && idx == 1) base else getString(indexedRes, idx).ifBlank { "$base $idx" }
+    val base = getString(baseRes).ifBlank { type.legacyEn }
+    val idx = nextLayerNumber(layers.map { it.name }, base, type)
+    return if (idx == 0) base else getString(indexedRes, idx).ifBlank { "$base $idx" }
 }
 
 internal fun PaintViewModel.generateDefaultFillLayerName(): String =
-    generateIndexedLayerName(R.string.layer_default_fill, R.string.layer_default_fill_indexed, "填充图层", "Fill Layer")
+    generateIndexedLayerName(R.string.layer_default_fill, R.string.layer_default_fill_indexed, DefaultLayerName.Fill)
 
 internal fun PaintViewModel.generateDefaultFilterLayerName(): String =
-    generateIndexedLayerName(R.string.layer_default_filter, R.string.layer_default_filter_indexed, "滤镜图层", "Filter Layer")
+    generateIndexedLayerName(
+        R.string.layer_default_filter, R.string.layer_default_filter_indexed, DefaultLayerName.Filter,
+    )
 
 internal fun PaintViewModel.generateDefaultStrokeLayerName(): String =
-    generateIndexedLayerName(R.string.layer_default_stroke, R.string.layer_default_stroke_indexed, "描边图层", "Stroke Layer")
+    generateIndexedLayerName(
+        R.string.layer_default_stroke, R.string.layer_default_stroke_indexed, DefaultLayerName.Stroke,
+    )
 
 internal fun PaintViewModel.generateDefaultGroupName(): String =
-    generateIndexedLayerName(R.string.layer_default_group, R.string.layer_default_group_indexed, "图层组", "Group")
+    generateIndexedLayerName(R.string.layer_default_group, R.string.layer_default_group_indexed, DefaultLayerName.Group)
 
 /** 主线程截取选中组的状态，避免排队时的切层或展开操作影响本次新建。 */
 internal fun PaintViewModel.newLayerInsertion(groupingIds: Set<Long> = emptySet()): LayerGroupInsertion {

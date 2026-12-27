@@ -11,7 +11,9 @@ import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
@@ -476,6 +478,7 @@ internal class DesktopSession(
             val current = workerDocument?.layers ?: return@edit true
             if (current.getOrNull(change.index)?.id != id) return@edit true
             if (targetIndex != null && current.getOrNull(targetIndex)?.id != targetId) return@edit true
+            if (change is LayerEdit.Branches && current != snapshot) return@edit true
             applyLayerEdit(change)
         }
     }
@@ -483,7 +486,12 @@ internal class DesktopSession(
     private fun applyLayerEdit(change: LayerEdit): Boolean {
         val i = change.index
         return when (change) {
-            is LayerEdit.Node -> Core.editNode(i, change.action, change.value, change.name)
+            is LayerEdit.Branches ->
+                Core.editBranches(i, change.indices.toIntArray(), change.action, change.aboveGroup, change.name)
+            is LayerEdit.Node -> {
+                val label = if (change.action == NodeAction.AddPaintAbove) nextPaintName() else change.name
+                Core.editNode(i, change.action, change.value, label)
+            }
             is LayerEdit.Select -> Core.selectLayer(i)
             is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
             is LayerEdit.AlphaLock -> Core.setLayerAlphaLocked(i, change.locked)
@@ -538,6 +546,12 @@ internal class DesktopSession(
         }
     }
 
+    private fun nextPaintName(): String {
+        val base = layerLabel
+        val number = nextLayerNumber(Core.info().layers.map { it.name }, base)
+        return "$base $number"
+    }
+
     fun command(command: Command) = edit(command in expensive) {
         when (command) {
             Command.PreviousFrame, Command.NextFrame -> {
@@ -550,7 +564,7 @@ internal class DesktopSession(
             // Availability on the EDT may predate the last pen-up or undo in this queue.
             Command.Undo -> workerDocument?.canUndo != true || Core.undo()
             Command.Redo -> workerDocument?.canRedo != true || Core.redo()
-            Command.AddLayer -> Core.addLayer("$layerLabel ${Core.info().layers.size + 1}")
+            Command.AddLayer -> Core.addLayer(nextPaintName())
             Command.Clear -> Core.clearLayer()
             Command.Duplicate -> {
                 val info = Core.info()

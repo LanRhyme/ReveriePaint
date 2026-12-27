@@ -21,7 +21,10 @@ import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.document.LayerDragTarget
 import com.reverie.paint.document.LayerDropPlacement
 import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.DefaultLayerName
+import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -41,7 +44,18 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     val list = rememberLazyListState()
     var collapsed by remember { mutableStateOf(emptySet<Long>()) }
     val rows = remember(doc.layers, collapsed) { doc.visibleRows(collapsed) }
-    val groupName = stringResource(Res.string.layer_default_group)
+    val groupBase = stringResource(Res.string.layer_default_group)
+    val number = remember(doc.layers, groupBase) {
+        nextLayerNumber(doc.layers.map { it.name }, groupBase, DefaultLayerName.Group)
+    }
+    val groupName = if (number == 0) groupBase else stringResource(Res.string.layer_default_group_indexed, number)
+    val above = current.node.group && current.id in collapsed
+    val insertionParent = if (current.node.group && !above) active else doc.parent(active)
+    val canInsert = !state.busy && doc.unlocked(insertionParent) &&
+        (insertionParent < 0 || doc.layers[insertionParent].node.depth < LayerNode.MAX_DEPTH)
+    var batch by remember(doc.layers) { mutableStateOf(emptySet<Int>()) }
+    var askBatch by remember(doc.layers) { mutableStateOf(false) }
+    val batchTitle = stringResource(Res.string.layer_batch_delete)
     var page by remember(current.id) { mutableStateOf(LayerPage.List) }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var renameId by remember { mutableStateOf<Long?>(null) }
@@ -57,6 +71,16 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             onEdit(LayerEdit.Rename(renameIndex, it))
             renameId = null
         }
+    }
+    if (askBatch && batch.isNotEmpty()) {
+        RevoConfirmDialog(
+            batchTitle, batch.sortedDescending().joinToString("\n") { doc.layers[it].name },
+            deleteTitle, stringResource(Res.string.cancel),
+            onConfirm = {
+                askBatch = false
+                onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.DeleteBranches))
+            }, onDismissRequest = { askBatch = false }, isDestructive = true,
+        )
     }
     if (remove) {
         RevoConfirmDialog(
@@ -100,12 +124,22 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
     }
     Column(Modifier.fillMaxSize()) {
         PaintingLayerToolbar(
-            addEnabled = !state.busy && doc.unlocked(doc.parent(active)),
-            groupEnabled = !state.busy && doc.canGroup(active),
-            onAdd = { execute(Command.AddLayer) },
-            onGroup = { onEdit(LayerEdit.Node(active, NodeAction.Group, name = groupName)) },
-            more = { LayerOptions(state, active, { renameId = current.id }, onEdit, execute) },
+            addEnabled = canInsert,
+            groupEnabled = !state.busy && doc.canGroup(active, batch, above),
+            batchDelete = batch.isNotEmpty(),
+            onAdd = {
+                if (above) onEdit(LayerEdit.Node(active, NodeAction.AddPaintAbove))
+                else execute(Command.AddLayer)
+            },
+            onGroup = { onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.Group, above, groupName)) },
+            more = { LayerOptions(state, active, above, canInsert, { renameId = current.id }, onEdit, execute) },
             properties = {
+                if (batch.isNotEmpty()) {
+                    val canDelete = !state.busy && doc.canDeleteSelection(batch)
+                    PaintingLayerButton(
+                        painterResource(Res.drawable.ic_trash), batchTitle, enabled = canDelete, active = canDelete,
+                    ) { askBatch = true }
+                }
                 PaintingLayerButton(
                     painterResource(Res.drawable.ic_merge_down), stringResource(Command.MergeDown.title),
                     enabled = state.available(Command.MergeDown),
@@ -126,7 +160,10 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
             },
         )
         Spacer(Modifier.height(4.dp))
-        StudioLayerList(doc, rows, !state.busy, list, onEdit, Modifier.weight(1f)) { drag ->
+        StudioLayerList(
+            doc, rows, !state.busy, list, onEdit, Modifier.weight(1f), batch,
+            toggle = { batch = if (it in batch) batch - it else batch + it },
+        ) { drag ->
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
                     val row = rows[reverse]
@@ -138,10 +175,15 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
                             collapsed = if (id in collapsed) collapsed - id else collapsed + id
                         },
                         visible = doc.ancestors(index).all { doc.layers[it].visible },
-                        dragging = drag?.source == index,
+                        dragging = drag?.contains(index) == true,
+                        marked = index in batch,
+                        onClick = {
+                            if (batch.isEmpty() && index == active) page = LayerPage.Details
+                            batch = emptySet()
+                            if (index != active) onEdit(LayerEdit.Select(index))
+                        },
                         target = drag?.target,
                         onRename = { renameId = id },
-                        onDetails = { page = LayerPage.Details },
                         onBlend = {
                             blendLayerId = doc.layers[index].id
                             page = LayerPage.Blend
@@ -155,7 +197,8 @@ fun StudioLayers(state: StudioState, execute: (Command) -> Unit, onEdit: (LayerE
 
 @Composable
 private fun LayerOptions(
-    state: StudioState, index: Int, rename: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
+    state: StudioState, index: Int, above: Boolean, canInsert: Boolean,
+    rename: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -176,7 +219,12 @@ private fun LayerOptions(
             RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
             val doc = state.document
             val layer = doc.layers[index]
-            val name = stringResource(Res.string.layer_default_fill)
+            val fill = stringResource(Res.string.layer_default_fill)
+            val number = remember(doc.layers, fill) {
+                nextLayerNumber(doc.layers.map { it.name }, fill, DefaultLayerName.Fill)
+            }
+            val name = if (number == 0) fill else stringResource(Res.string.layer_default_fill_indexed, number)
+            val addFill = if (above) NodeAction.AddFillAbove else NodeAction.AddFill
             val clone = stringResource(Res.string.layer_clone)
             val ink = state.color.toArgb()
             val unlocked = doc.unlocked(index)
@@ -214,8 +262,8 @@ private fun LayerOptions(
                 )
             }
             RevoDropdownMenuItem(
-                name, enabled = if (layer.node.group) unlocked else doc.unlocked(doc.parent(index)),
-                onClick = { apply(LayerEdit.Node(index, NodeAction.AddFill, ink, name)) },
+                fill, enabled = canInsert,
+                onClick = { apply(LayerEdit.Node(index, addFill, ink, name)) },
             )
             if (layer.node.paint) {
                 RevoDropdownMenuItem(
@@ -244,7 +292,7 @@ private fun StudioLayerRow(
     layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
     row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
     visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit,
-    onDetails: () -> Unit, onBlend: () -> Unit,
+    marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit,
 ) {
     val colors = RevoTheme.colors
     val inside = target?.placement == LayerDropPlacement.INSIDE && target.anchorIndex == index
@@ -252,14 +300,15 @@ private fun StudioLayerRow(
     val background = when {
         dragging -> Color.Transparent
         parent -> colors.accent.copy(.16f)
-        inside || selected -> colors.accent.copy(.22f)
+        inside -> colors.accent.copy(.22f)
+        marked -> colors.accent.copy(.14f)
+        selected -> colors.accent.copy(.22f)
         else -> Color.Transparent
     }
-    val click = { if (selected) onDetails() else edit(LayerEdit.Select(index)) }
     Box(
         Modifier.fillMaxWidth().height(52.dp).alpha(if (dragging) .35f else 1f)
             .then(if (inside) Modifier.border(2.dp, colors.accent) else Modifier)
-            .clickable(enabled = enabled, onClick = click),
+            .clickable(enabled = enabled, onClick = onClick),
     ) {
         LayerSelection(background, colors.accent, selected && !dragging)
         PaintingLayerRow(Modifier.fillMaxSize().padding(end = 6.dp)) {
@@ -275,7 +324,9 @@ private fun StudioLayerRow(
             PaintingLayerCaption(
                 layer.name.ifBlank { stringResource(Res.string.layer_name) + " " + (index + 1) },
                 selected, Modifier.weight(1f),
-                nameModifier = if (enabled) Modifier.layerNameGesture(layer.id, selected, click, onRename) else Modifier,
+                nameModifier = if (enabled) {
+                    Modifier.layerNameGesture(layer.id, selected, onClick, onRename)
+                } else Modifier,
             ) {
                 if (!layer.node.paint && !layer.node.group) {
                     val label = if (layer.node.kind == LayerKind.Fill) Res.string.layer_type_fill

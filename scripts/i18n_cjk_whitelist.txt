@@ -9,8 +9,8 @@ core/TypographyEngine.kt|legacy persisted font-family aliases
 core/UndoActionFormatter.kt|localized undo labels emitted by the native engine
 model/UpdateModels.kt|release-note language markers and parsing regex
 document-core/src/commonMain/kotlin/com/reverie/paint/model/ShortcutBindings.kt|legacy persisted shortcut binding labels
-core/TemplateManager.kt|legacy persisted template category keys
-model/CanvasTemplate.kt|legacy persisted template category default
+document-core/src/commonMain/kotlin/com/reverie/paint/model/TemplateCatalog.kt|legacy persisted template category keys from TemplateManager and CanvasTemplate
+document-core/src/commonMain/kotlin/com/reverie/paint/document/LayerNames.kt|legacy localized layer-name matching moved from PaintViewModelLayers
 core/PaintViewModelLayers.kt|legacy localized layer-name matching
 core/PaintViewModelPanels.kt|comic-panel structural layer names
 core/PaintViewModelStoryboard.kt|legacy storyboard layer-name matching

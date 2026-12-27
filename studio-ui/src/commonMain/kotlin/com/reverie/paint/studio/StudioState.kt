@@ -175,6 +175,10 @@ sealed interface LayerEdit {
     data class Node(
         override val index: Int, val action: NodeAction, val value: Int = 0, val name: String = "",
     ) : LayerEdit
+    data class Branches(
+        override val index: Int, val indices: List<Int>, val action: NodeAction,
+        val aboveGroup: Boolean = false, val name: String = "",
+    ) : LayerEdit
     data class Select(override val index: Int) : LayerEdit
     data class Show(override val index: Int, val visible: Boolean) : LayerEdit
     data class Lock(override val index: Int, val locked: Boolean) : LayerEdit

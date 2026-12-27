@@ -155,7 +155,8 @@ fun resolveLayerDropTarget(
 
     if (matchIndex < 0) {
         // 估算最近行
-        val estVisual = ((fingerY - listTop) / rowHeightPx.coerceAtLeast(1f)).toInt().coerceIn(0, remainingRows.size - 1)
+        val estVisual = ((fingerY - listTop) / rowHeightPx.coerceAtLeast(1f)).toInt()
+            .coerceIn(0, remainingRows.lastIndex)
         matchIndex = estVisual
     }
 

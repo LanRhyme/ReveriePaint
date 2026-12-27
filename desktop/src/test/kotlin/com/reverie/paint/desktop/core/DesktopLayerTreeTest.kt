@@ -21,6 +21,64 @@ class DesktopLayerTreeTest {
     fun close() = Core.closeDocument()
 
     @Test
+    fun `empty expanded groups accept children while collapsed groups insert siblings`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        assertTrue(Core.editBranches(0, intArrayOf(), NodeAction.Group, name = "Empty"))
+        assertEquals(listOf(0, 0), Core.info().layers.map { it.node.depth })
+        assertTrue(Core.editBranches(1, intArrayOf(), NodeAction.Group, name = "Nested"))
+        assertTrue(Core.addLayer("Ink"))
+        assertEquals(listOf(0, 2, 1, 0), Core.info().layers.map { it.node.depth })
+        assertTrue(Core.editNode(2, NodeAction.AddPaintAbove, name = "Outside"))
+        assertTrue(Core.editNode(4, NodeAction.AddFillAbove, red, "Fill"))
+        assertEquals(listOf(0, 2, 1, 1, 0, 0), Core.info().layers.map { it.node.depth })
+        assertEquals(red, Core.pick(0, 0))
+        assertTrue(Core.editBranches(4, intArrayOf(), NodeAction.Group, aboveGroup = true, name = "Sibling"))
+        assertEquals("Sibling", Core.info().layers[5].name)
+        assertFalse(Core.editNode(0, NodeAction.AddPaintAbove))
+    }
+
+    @Test
+    fun `batch grouping movement and deletion preserve tree order and undo as single edits`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        for (name in listOf("A", "B", "C")) assertTrue(Core.addLayer(name))
+        val initial = Core.info().layers
+        assertTrue(Core.editBranches(3, intArrayOf(3, 1), NodeAction.Group, name = "AC"))
+        val grouped = Core.info().layers
+        assertEquals(listOf("B", "A", "C", "AC"), grouped.drop(1).map { it.name })
+        assertEquals(listOf(0, 0, 1, 1, 0), grouped.map { it.node.depth })
+        assertTrue(Core.undo())
+        assertEquals(initial, Core.info().layers)
+        assertTrue(Core.redo())
+        assertFalse(Core.editBranches(3, intArrayOf(4, 1), NodeAction.MoveBelow))
+        assertFalse(Core.editBranches(4, intArrayOf(-1), NodeAction.DeleteBranches))
+        assertFalse(Core.editBranches(4, intArrayOf(4, 1, 0), NodeAction.DeleteBranches))
+        assertEquals(grouped, Core.info().layers)
+        assertTrue(Core.editBranches(0, intArrayOf(3, 1), NodeAction.MoveBelow))
+        assertEquals(listOf("B", "C"), Core.info().layers.take(2).map { it.name })
+        assertTrue(Core.undo())
+        assertEquals(grouped, Core.info().layers)
+        assertTrue(Core.editBranches(4, intArrayOf(2, 4, 1), NodeAction.DeleteBranches))
+        assertEquals(initial.take(1), Core.info().layers)
+        assertTrue(Core.undo())
+        assertEquals(grouped, Core.info().layers)
+    }
+
+    @Test
+    fun `batch deletion rejects orphan clones and locked descendants without changing any rows`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        assertTrue(Core.editNode(0, NodeAction.Clone, name = "Linked"))
+        assertTrue(Core.addLayer("Separate"))
+        assertTrue(Core.editNode(2, NodeAction.Group, name = "Folder"))
+        assertTrue(Core.setLayerLocked(2, true))
+        val original = Core.info().layers
+        assertFalse(Core.editBranches(0, intArrayOf(0), NodeAction.DeleteBranches))
+        assertFalse(Core.editBranches(3, intArrayOf(1, 3), NodeAction.DeleteBranches))
+        assertEquals(original, Core.info().layers)
+        assertTrue(Core.editBranches(0, intArrayOf(0, 1), NodeAction.DeleteBranches))
+        assertEquals(original.drop(2), Core.info().layers)
+    }
+
+    @Test
     fun `groups isolate opacity in both live previews and committed layers and protect descendants`() {
         assertTrue(Core.newDocument(137, 73, 0))
         assertTrue(Core.fill(0, 0, red))

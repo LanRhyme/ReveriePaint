@@ -168,6 +168,14 @@ object ReverieCoreBridge {
         )
     }
 
+    fun editBranches(
+        anchor: Int, indices: IntArray, action: NodeAction, aboveGroup: Boolean = false, name: String = "",
+    ) = changeBranches(anchor, indices, action.code, aboveGroup, name)
+
+    private external fun changeBranches(
+        anchor: Int, indices: IntArray, action: Int, aboveGroup: Boolean, name: String,
+    ): Boolean
+
     fun editNode(index: Int, action: NodeAction, value: Int = 0, name: String = "") =
         changeNode(index, action.code, value, name)
 

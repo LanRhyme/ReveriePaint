@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -25,17 +26,20 @@ private data class DropRow(override val index: Int, val layer: StudioLayer) : La
 
 /** Keep the original list until release, even when a whole expanded subtree is dragged. */
 internal class StudioLayerDrag(
-    private val doc: StudioDocument, rows: List<LayerTreeRow>, val source: Int, private val start: Offset,
+    private val doc: StudioDocument, rows: List<LayerTreeRow>, private val source: Int, private val start: Offset,
+    private val sources: Set<Int> = setOf(source),
 ) {
     private val layers = doc.layers.mapIndexed(::DropRow)
-    private val branch = doc.firstChildOrSelf(source)..source
+    private val branch = doc.selectedBranches(sources)
+    fun contains(index: Int) = index in branch
     private val display = rows.map { layers[it.index] }
     private val remaining = display.filterNot { it.index in branch }
     private val slots = display.mapIndexed { slot, row -> row.index to slot }.toMap()
     private var bounds = emptyMap<Int, Pair<Float, Float>>()
     private var boundsTop = Float.NaN
     private var boundsHeight = Float.NaN
-    private val maxDepth = LayerNode.MAX_DEPTH - doc.branchHeight(source)
+    private val maxDepth = LayerNode.MAX_DEPTH - sources.maxOf { doc.branchHeight(it) }
+    private val unlocked = sources.all(doc::unlocked)
 
     var pointer by mutableStateOf(start)
     var target by mutableStateOf<LayerDragTarget?>(null)
@@ -46,7 +50,7 @@ internal class StudioLayerDrag(
     fun update(width: Float, height: Float, rowHeight: Float, top: Float, indent: Float) {
         target = null
         if (width <= 0f || rowHeight <= 0f || pointer.x !in 0f..width ||
-            pointer.y !in 0f..height || !doc.unlocked(source)
+            pointer.y !in 0f..height || !unlocked
         ) return
         // The list has fixed-height rows. Include offscreen rows at their scrolled positions,
         // otherwise a drop at the top of the viewport can accidentally move to the top of the tree.
@@ -71,31 +75,37 @@ internal class StudioLayerDrag(
             LayerDropPlacement.ABOVE -> anchor + 1
             LayerDropPlacement.BELOW -> doc.firstChildOrSelf(anchor)
         }
-        if (result.visualDepth == layers[source].depth && before in branch.first..source + 1) return
+        if (sources.size == 1 && result.visualDepth == layers[source].depth &&
+            before in doc.firstChildOrSelf(source)..source + 1
+        ) return
         target = result
     }
 
-    fun operation(): LayerEdit.Node? {
+    fun operation(): LayerEdit? {
         val drop = target ?: return null
         val action = when (drop.placement) {
             LayerDropPlacement.ABOVE -> NodeAction.MoveAbove
             LayerDropPlacement.BELOW -> NodeAction.MoveBelow
             LayerDropPlacement.INSIDE -> NodeAction.MoveInto
         }
-        return LayerEdit.Node(source, action, drop.anchorIndex)
+        return if (sources.size == 1) LayerEdit.Node(source, action, drop.anchorIndex)
+        else LayerEdit.Branches(drop.anchorIndex, sources.sorted(), action)
     }
 }
 
 @Composable
 internal fun StudioLayerList(
     doc: StudioDocument, rows: List<LayerTreeRow>, enabled: Boolean, list: LazyListState,
-    edit: (LayerEdit) -> Unit, modifier: Modifier, content: @Composable BoxScope.(StudioLayerDrag?) -> Unit,
+    edit: (LayerEdit) -> Unit, modifier: Modifier, batch: Set<Int>, toggle: (Int) -> Unit,
+    content: @Composable BoxScope.(StudioLayerDrag?) -> Unit,
 ) {
     val density = LocalDensity.current
     val indent = with(density) { LAYER_TREE_INDENT_DP.dp.toPx() }
     val edge = with(density) { 28.dp.toPx() }
     var drag by remember(doc.layers, rows, enabled) { mutableStateOf<StudioLayerDrag?>(null) }
     val currentEdit by rememberUpdatedState(edit)
+    val currentBatch by rememberUpdatedState(batch)
+    val currentToggle by rememberUpdatedState(toggle)
     fun update(item: StudioLayerDrag) {
         val layout = list.layoutInfo
         val first = layout.visibleItemsInfo.firstOrNull() ?: return
@@ -120,20 +130,35 @@ internal fun StudioLayerList(
         }
     }
     Box(modifier.pointerInput(doc.layers, rows, enabled, density) {
-        if (!enabled || rows.size < 2) return@pointerInput
+        if (!enabled || rows.isEmpty()) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (down.type != PointerType.Mouse || down.position.x < 32.dp.toPx()) return@awaitEachGesture
+            if (down.type != PointerType.Mouse || !currentEvent.buttons.isPrimaryPressed ||
+                down.position.x < 32.dp.toPx()
+            ) return@awaitEachGesture
             val row = list.layoutInfo.visibleItemsInfo.firstOrNull {
                 down.position.y >= it.offset && down.position.y < it.offset + it.size
             } ?: return@awaitEachGesture
             val source = rows.getOrNull(row.index)?.index ?: return@awaitEachGesture
             if (!doc.unlocked(source) || row.key != doc.layers[source].id) return@awaitEachGesture
+            val sources = if (source in currentBatch) currentBatch else setOf(source)
+            var selecting = false
             try {
                 while (true) {
                     val event = awaitPointerEvent()
                     val point = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
                     if (point.isConsumed) break
+                    val delta = point.position - down.position
+                    if (selecting) {
+                        point.consume()
+                        if (!point.pressed) {
+                            if (delta.x >= 36.dp.toPx() && point.position.x <= size.width &&
+                                point.position.y in 0f..size.height.toFloat()
+                            ) currentToggle(source)
+                            break
+                        }
+                        continue
+                    }
                     if (!point.pressed) {
                         drag?.let {
                             it.pointer = point.position
@@ -143,11 +168,13 @@ internal fun StudioLayerList(
                         }
                         break
                     }
-                    if (drag == null && (point.position - down.position).getDistance() < viewConfiguration.touchSlop) {
+                    if (drag == null && delta.getDistance() < viewConfiguration.touchSlop) continue
+                    point.consume()
+                    if (drag == null && delta.x > kotlin.math.abs(delta.y)) {
+                        selecting = true
                         continue
                     }
-                    val item = drag ?: StudioLayerDrag(doc, rows, source, down.position).also { drag = it }
-                    point.consume()
+                    val item = drag ?: StudioLayerDrag(doc, rows, source, down.position, sources).also { drag = it }
                     item.pointer = point.position
                     update(item)
                 }

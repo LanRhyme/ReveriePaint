@@ -3,4 +3,7 @@
     <string name="layer_hidden_by_group">Hidden by parent group</string>
     <string name="layer_move_into_group_title">Move into Group</string>
     <string name="layer_no_other_groups">No other layer groups in canvas</string>
+    <string name="layer_default_group_indexed">Group %1$d</string>
+    <string name="layer_default_fill_indexed">Fill Layer %1$d</string>
+    <string name="layer_batch_delete">Delete Selected Layers</string>
 </resources>

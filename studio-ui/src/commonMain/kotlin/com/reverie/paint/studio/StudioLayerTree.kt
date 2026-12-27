@@ -33,15 +33,7 @@ internal fun StudioDocument.sibling(index: Int, up: Boolean): Int? {
     return next?.takeIf { layers[it].node.depth == depth }
 }
 
-internal fun StudioDocument.canDelete(index: Int): Boolean {
-    if (index !in layers.indices || !unlocked(index)) return false
-    val first = firstChildOrSelf(index)
-    if (index - first + 1 >= layers.size || (first..index).any { layers[it].locked }) return false
-    return layers.indices.none {
-        val node = layers[it].node
-        it !in first..index && node.kind == LayerKind.Clone && node.argument in first..index
-    }
-}
+internal fun StudioDocument.canDelete(index: Int): Boolean = canDeleteSelection(setOf(index))
 
 internal fun StudioDocument.ancestors(index: Int): Sequence<Int> =
     generateSequence(parent(index)) { parent(it) }.takeWhile { it >= 0 }
@@ -52,8 +44,32 @@ internal fun StudioDocument.unlocked(index: Int): Boolean =
 internal fun StudioDocument.branchHeight(index: Int): Int =
     (firstChildOrSelf(index)..index).maxOf { layers[it].node.depth } - layers[index].node.depth
 
-internal fun StudioDocument.canGroup(index: Int): Boolean =
-    index in layers.indices && unlocked(index) && layers[index].node.depth + branchHeight(index) < LayerNode.MAX_DEPTH
+internal fun StudioDocument.selectedBranches(indices: Set<Int>): Set<Int> =
+    indices.flatMapTo(mutableSetOf()) { firstChildOrSelf(it)..it }
+
+internal fun StudioDocument.canDeleteSelection(indices: Set<Int>): Boolean {
+    if (indices.isEmpty() || indices.any { it !in layers.indices || !unlocked(it) }) return false
+    val branch = selectedBranches(indices)
+    return branch.size < layers.size && layers.indices.none {
+        val node = layers[it].node
+        if (it in branch) layers[it].locked else node.kind == LayerKind.Clone && node.argument in branch
+    }
+}
+
+internal fun StudioDocument.canGroup(index: Int, indices: Set<Int> = setOf(index), above: Boolean = true): Boolean {
+    if (index !in layers.indices || indices.any { it !in layers.indices || !unlocked(it) }) return false
+    // A selected parent already contains its selected descendants. Only the outermost roots gain a level.
+    val roots = indices.filter { ancestors(it).none(indices::contains) }
+    val covering = roots.firstOrNull { index in firstChildOrSelf(it)..it }
+    val parent = when {
+        covering != null -> parent(covering)
+        layers[index].node.group && !above -> index
+        else -> parent(index)
+    }
+    val depth = if (parent < 0) 0 else layers[parent].node.depth + 1
+    return unlocked(parent) && depth <= LayerNode.MAX_DEPTH &&
+        roots.all { depth + branchHeight(it) < LayerNode.MAX_DEPTH }
+}
 
 internal fun StudioDocument.groupTargets(index: Int): List<Int> {
     val branch = firstChildOrSelf(index)..index

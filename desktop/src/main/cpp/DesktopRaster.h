@@ -80,7 +80,10 @@ private:
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
 enum class LayerKind { Paint, Group, Fill, Clone };
-enum class NodeAction { Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow };
+enum class NodeAction {
+    Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
+    DeleteBranches, AddPaintAbove, AddFillAbove
+};
 
 struct Layer {
     int64_t id = 0;
@@ -153,6 +156,8 @@ public:
     bool importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read);
     bool removeLayer(int index);
     bool moveLayer(int from, int to);
+    bool editBranches(int anchor, const int *indices, int count, NodeAction action,
+                      bool aboveGroup, std::u16string name);
     bool changeNode(int index, NodeAction action, int value, std::u16string name);
     bool selectLayer(int index);
     bool setLayerVisible(int index, bool visible);

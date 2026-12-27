@@ -3,4 +3,7 @@
     <string name="layer_hidden_by_group">所在图层组已隐藏</string>
     <string name="layer_move_into_group_title">移入图层组</string>
     <string name="layer_no_other_groups">当前画布中暂无其他图层组</string>
+    <string name="layer_default_group_indexed">图层组 %1$d</string>
+    <string name="layer_default_fill_indexed">填充图层 %1$d</string>
+    <string name="layer_batch_delete">批量删除选中图层</string>
 </resources>

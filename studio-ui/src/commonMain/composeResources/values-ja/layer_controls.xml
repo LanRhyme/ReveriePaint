@@ -3,4 +3,7 @@
     <string name="layer_hidden_by_group">所属グループが非表示になっています</string>
     <string name="layer_move_into_group_title">グループへ移動</string>
     <string name="layer_no_other_groups">現在のキャンバスに他のレイヤーグループがありません</string>
+    <string name="layer_default_group_indexed">グループ %1$d</string>
+    <string name="layer_default_fill_indexed">塗りつぶしレイヤー %1$d</string>
+    <string name="layer_batch_delete">選択したレイヤーを一括削除</string>
 </resources>

@@ -98,25 +98,7 @@ void moveBranch(Document &doc, int first, int last, int before)
 
 bool DesktopRaster::removeLayer(int index)
 {
-    if (painting() || !hasLayer(index) || !m_current.unlocked(index)) return false;
-    const int first = m_current.firstInBranch(index);
-    const int count = index - first + 1;
-    if (count == int(m_current.layers.size())) return false;
-    for (int i = 0; i < int(m_current.layers.size()); ++i) {
-        const auto &layer = m_current.layers[i];
-        if (i >= first && i <= index) {
-            if (layer.locked) return false;
-        } else if (layer.kind == LayerKind::Clone) {
-            const int source = m_current.indexOf(layer.sourceId);
-            if (source >= first && source <= index) return false;
-        }
-    }
-    auto next = m_current;
-    next.layers.erase(next.layers.begin() + first, next.layers.begin() + index + 1);
-    if (next.active > index) next.active -= count;
-    else if (next.active >= first) next.active = std::min(first, int(next.layers.size()) - 1);
-    commit(std::move(next), size_t(count) * m_current.width * m_current.height * sizeof(Pixel));
-    return true;
+    return editBranches(index, &index, 1, NodeAction::DeleteBranches, false, {});
 }
 
 bool DesktopRaster::moveLayer(int from, int to)
@@ -156,36 +138,132 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name)
     return true;
 }
 
+// Insert the complete set at one boundary of the original tree. Remove only after validation,
+// so overlapping selections, a locked ancestor or a surviving clone can never leave a partial edit.
+bool DesktopRaster::editBranches(int anchor, const int *indices, int count, NodeAction action,
+                                 bool aboveGroup, std::u16string name)
+{
+    const int size = int(m_current.layers.size());
+    const bool group = action == NodeAction::Group;
+    const bool remove = action == NodeAction::DeleteBranches;
+    const bool inside = action == NodeAction::MoveInto;
+    if (painting() || !hasLayer(anchor) || count < 0 || count > size || (!count && !group) ||
+        name.size() > MaxNameLength || (count && !indices)) return false;
+    if (!group && !remove && !inside && action != NodeAction::MoveAbove && action != NodeAction::MoveBelow) return false;
+    if (group && !validDimensions(m_current.width, m_current.height, size + 1)) return false;
+    const auto &layers = m_current.layers;
+    std::array<bool, MaxLayers> chosen{};
+    for (int k = 0; k < count; ++k) {
+        if (!hasLayer(indices[k]) || !m_current.unlocked(indices[k])) return false;
+        chosen[indices[k]] = true;
+    }
+    // Visit parents before their children. A selected parent owns its subtree exactly once.
+    std::array<int, MaxLayers> roots;
+    roots.fill(-1);
+    for (int i = size - 1; i >= 0; --i) {
+        if (!chosen[i] || roots[i] >= 0) continue;
+        for (int j = m_current.firstInBranch(i); j <= i; ++j) {
+            if (remove && layers[j].locked) return false;
+            roots[j] = i;
+        }
+    }
+    int before = -1;
+    int depth = 0;
+    if (!remove) {
+        if (roots[anchor] >= 0) {
+            if (!group) return false;
+            anchor = roots[anchor];
+            aboveGroup = true;
+        }
+        const bool child = inside || (group && !aboveGroup && layers[anchor].kind == LayerKind::Group);
+        if (child && layers[anchor].kind != LayerKind::Group) return false;
+        if (!m_current.unlocked(child ? anchor : m_current.parentOf(anchor))) return false;
+        depth = layers[anchor].depth + int(child);
+        if (depth > MaxDepth) return false;
+        before = child ? anchor : (action == NodeAction::MoveBelow ? m_current.firstInBranch(anchor) : anchor + 1);
+    }
+
+    auto next = m_current;
+    next.layers.clear();
+    for (int i = 0; i <= size; ++i) {
+        if (i == before) {
+            for (int j = 0; j < size; ++j) {
+                if (roots[j] < 0) continue;
+                auto layer = layers[j];
+                layer.depth += depth + int(group) - layers[roots[j]].depth;
+                if (layer.depth > MaxDepth) return false;
+                next.layers.push_back(std::move(layer));
+            }
+            if (group) {
+                Layer node;
+                node.id = m_nextId;
+                node.kind = LayerKind::Group;
+                node.name = std::move(name);
+                node.depth = depth;
+                next.layers.push_back(std::move(node));
+            }
+        }
+        if (i == size || roots[i] >= 0) continue;
+        if (remove && layers[i].kind == LayerKind::Clone) {
+            int source = m_current.indexOf(layers[i].sourceId);
+            if (source < 0 || roots[source] >= 0) return false;
+        }
+        next.layers.push_back(layers[i]);
+    }
+    if (next.layers.empty()) return false;
+    if (!group && !remove && std::equal(layers.begin(), layers.end(), next.layers.begin(),
+        [](const Layer &a, const Layer &b) { return a.id == b.id && a.depth == b.depth; })) return true;
+    // Moving an inactive row selects it. For a multi-row move keep the active row if it moved too.
+    int selected = m_current.active;
+    if (!group && !remove && roots[selected] < 0) selected = indices[0];
+    next.active = next.indexOf(group ? m_nextId : layers[selected].id);
+    if (next.active < 0) {
+        int below = 0;
+        for (int i = 0; i < m_current.active; ++i) if (roots[i] < 0) ++below;
+        next.active = std::min(below, int(next.layers.size()) - 1);
+    }
+    const size_t removed = remove ? size - next.layers.size() : 0;
+    commit(std::move(next), removed * m_current.width * m_current.height * sizeof(Pixel));
+    if (group) ++m_nextId;
+    return true;
+}
+
 bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16string name)
 {
     if (painting() || !hasLayer(index) || name.size() > MaxNameLength) return false;
+    if (action == NodeAction::Group) return editBranches(index, &index, 1, action, true, std::move(name));
+    if (action == NodeAction::MoveAbove || action == NodeAction::MoveBelow || action == NodeAction::MoveInto) {
+        return editBranches(value, &index, 1, action, false, {});
+    }
     const auto &selected = m_current.layers[index];
     const int first = m_current.firstInBranch(index);
     const bool group = selected.kind == LayerKind::Group;
-    const bool adding = action == NodeAction::Group || action == NodeAction::AddFill || action == NodeAction::Clone;
+    const bool above = action == NodeAction::AddPaintAbove || action == NodeAction::AddFillAbove;
+    if (above && !group) return false;
+    const bool adding = above || action == NodeAction::AddFill || action == NodeAction::Clone;
     if (adding && !validDimensions(m_current.width, m_current.height, int(m_current.layers.size()) + 1)) return false;
     const int parent = m_current.parentOf(index);
-    const bool sibling = action == NodeAction::Clone || (action == NodeAction::AddFill && !group);
+    const bool sibling = above || action == NodeAction::Clone || (action == NodeAction::AddFill && !group);
     if (!m_current.unlocked(sibling ? parent : index)) return false;
     auto next = m_current;
     auto &layers = next.layers;
     next.active = index;
     size_t cost = 0;
     switch (action) {
-    case NodeAction::Group:
     case NodeAction::AddFill:
+    case NodeAction::AddFillAbove:
+    case NodeAction::AddPaintAbove:
     case NodeAction::Clone: {
         Layer node;
         node.name = std::move(name);
         node.id = m_nextId;
         node.depth = selected.depth;
-        if (action == NodeAction::Group) {
-            if (!shiftDepth(next, first, index, 1)) return false;
-            node.kind = LayerKind::Group;
-        } else if (action == NodeAction::AddFill) {
+        if (action == NodeAction::AddPaintAbove) {
+            node.image = std::make_shared<Raster>(next.width, next.height);
+        } else if (action == NodeAction::AddFill || action == NodeAction::AddFillAbove) {
             node.kind = LayerKind::Fill;
             node.fill = Pixel(value);
-            if (group && ++node.depth > MaxDepth) return false;
+            if (!above && group && ++node.depth > MaxDepth) return false;
         } else {
             if (selected.kind != LayerKind::Paint) return false;
             node.kind = LayerKind::Clone;
@@ -199,25 +277,6 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         if (!group || layers.size() == 1 || !shiftDepth(next, first, index - 1, -1)) return false;
         layers.erase(layers.begin() + index);
         next.active = std::max(0, index - 1);
-        break;
-    case NodeAction::MoveAbove:
-    case NodeAction::MoveBelow: {
-        if (!hasLayer(value) || (value >= first && value <= index) ||
-            !m_current.unlocked(m_current.parentOf(value))) return false;
-        // Resolve against the original tree. The anchor may itself contain the dragged branch.
-        const int before = action == NodeAction::MoveAbove ? value + 1 : m_current.firstInBranch(value);
-        const int delta = layers[value].depth - selected.depth;
-        if (!delta && (before == first || before == index + 1)) return true;
-        if (!shiftDepth(next, first, index, delta)) return false;
-        moveBranch(next, first, index, before);
-        break;
-    }
-    case NodeAction::MoveInto:
-        if (!hasLayer(value) || layers[value].kind != LayerKind::Group ||
-            (value >= first && value <= index) || !m_current.unlocked(value)) return false;
-        if (value == index + 1 && parent == value) return true;
-        if (!shiftDepth(next, first, index, layers[value].depth + 1 - selected.depth)) return false;
-        moveBranch(next, first, index, value);
         break;
     case NodeAction::MoveOut:
         if (parent < 0 || !shiftDepth(next, first, index, -1)) return false;
