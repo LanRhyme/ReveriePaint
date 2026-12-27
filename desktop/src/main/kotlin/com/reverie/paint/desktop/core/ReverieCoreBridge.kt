@@ -9,6 +9,10 @@ import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.isSavedSelectionName
+import com.reverie.paint.document.isSelectionLabel
+
+typealias StoredSelectionInfo = com.reverie.paint.document.RasterSelection
 
 data class LayerInfo(
     val id: Long,
@@ -35,6 +39,7 @@ data class DocumentInfo(
     val undoCount: Int,
     val redoCount: Int,
     val selection: SelectionRect? = null,
+    val storedSelectionRevision: Long = 0L,
 ) {
     val planeCount get() = layers.size + layers.count { it.node.hasMask }
     val canUndo get() = undoCount > 0
@@ -50,6 +55,7 @@ object ReverieCoreBridge {
     const val MAX_PIXELS = 16_777_216
     const val MAX_LAYERS = 128
     const val MAX_TOTAL_PIXELS = 67_108_864
+    const val MAX_STORED_SELECTIONS = com.reverie.paint.document.MAX_STORED_SELECTIONS
     const val MAX_NAME_LENGTH = 1024
     const val MAX_BATCH = 256
     const val MAX_THUMBNAIL_SIDE = 512
@@ -146,7 +152,15 @@ object ReverieCoreBridge {
         pixels: Array<IntArray>,
         active: Int,
         masks: Array<IntArray?>? = null,
+        selections: List<StoredSelectionInfo> = emptyList(),
+        selectionMasks: Array<ByteArray> = emptyArray(),
     ): Boolean {
+        if (selections.size > MAX_STORED_SELECTIONS || selectionMasks.size != selections.size) return false
+        for (item in selections) {
+            if (!isSelectionLabel(item.id, MAX_NAME_LENGTH) || !isSavedSelectionName(item.name, MAX_NAME_LENGTH)) {
+                return false
+            }
+        }
         if (layers.size !in 1..MAX_LAYERS || layers.size != pixels.size || active !in layers.indices) return false
         val flags = IntArray(layers.size) { index ->
             val layer = layers[index]
@@ -167,12 +181,18 @@ object ReverieCoreBridge {
             if (layers.none { it.node.mapping != null }) null else Array(layers.size) {
                 layers[it].node.mapping?.packet()
             },
+            Array(selections.size * 2) { i ->
+                val item = selections[i / 2]
+                if (i % 2 == 0) item.id else item.name
+            },
+            selectionMasks,
         )
     }
 
     private external fun replace(
         width: Int, height: Int, names: Array<String>, flags: IntArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
+        selectionLabels: Array<String>, selectionMasks: Array<ByteArray>,
     ): Boolean
 
     fun info(): DocumentInfo {
@@ -187,7 +207,7 @@ object ReverieCoreBridge {
             }
             SelectionRect(data[6].toInt(), data[7].toInt(), data[8].toInt(), data[9].toInt(), shape)
         } else null
-        val layers = List((data.size - 10) / 3) { index ->
+        val layers = List((data.size - 11) / 3) { index ->
             val flags = data[11 + index * 3].toInt()
             val argument = data[12 + index * 3].toInt()
             val kind = LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) }
@@ -209,7 +229,7 @@ object ReverieCoreBridge {
         }
         return DocumentInfo(
             data[0].toInt(), data[1].toInt(), layers, data[2].toInt(), data[3],
-            data[4].toInt(), data[5].toInt(), selection,
+            data[4].toInt(), data[5].toInt(), selection, data.last(),
         )
     }
 
@@ -328,6 +348,32 @@ object ReverieCoreBridge {
     private external fun selectionOutline(): IntArray?
     external fun deselect(): Boolean
     external fun invertSelection(): Boolean
+
+    /** IDs, not indices, identify items across queued document edits and list refreshes. */
+    fun storedSelections(): List<StoredSelectionInfo> {
+        val fields = storedSelectionFields()
+        return List(fields.size / 2) { StoredSelectionInfo(fields[it * 2], fields[it * 2 + 1]) }
+    }
+
+    private external fun storedSelectionFields(): Array<String>
+
+    /** Row-major, full-canvas binary mask (0 or 255). The caller owns the transfer buffer. */
+    external fun storedSelectionMask(id: String): ByteArray?
+
+    /** 64 x 64 straight ARGB using the same sampling and checkerboard as Android. */
+    external fun storedSelectionThumbnail(id: String): IntArray?
+
+    fun saveSelection(id: String, name: String): Boolean =
+        isSelectionLabel(id, MAX_NAME_LENGTH) && isSavedSelectionName(name, MAX_NAME_LENGTH) &&
+            writeSelection(id, name, true)
+
+    fun renameSelection(id: String, name: String): Boolean =
+        isSavedSelectionName(name, MAX_NAME_LENGTH) && writeSelection(id, name, false)
+
+    private external fun writeSelection(id: String, name: String, create: Boolean): Boolean
+    external fun updateSelection(id: String): Boolean
+    external fun deleteSelection(id: String): Boolean
+    external fun loadSelection(id: String, mode: Int): Boolean
 
     /** Copy or cut into a new sibling without flattening, committing both layers in a single undo step. */
     external fun copySelectionToNewLayer(cut: Boolean, name: String): Boolean

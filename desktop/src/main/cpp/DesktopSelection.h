@@ -3,10 +3,13 @@
 #include "DirtyRectList.h"
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace reverie::desktop {
 constexpr int MaxLassoPoints = 8192;
+constexpr int MaxStoredSelections = 64;
+constexpr int SelectionThumbnailSide = 64;
 // Cap the JNI contour transfer at 1 MiB, including separators between loops.
 constexpr int MaxContourPairs = 131072;
 
@@ -35,4 +38,15 @@ struct SelectionRegion : DirtyRect {
         return (shape->bits[at / 64] >> (at % 64)) & 1;
     }
 };
+
+struct StoredSelection {
+    std::u16string id;
+    std::u16string name;
+    SelectionRegion region;
+
+    bool importMask(int width, int height, const uint8_t *pixels);
+    void maskRow(int width, int y, uint8_t *out) const;
+    void thumbnail(int width, int height, uint32_t *out) const;
+};
+using StoredSelections = std::vector<StoredSelection>;
 } // namespace reverie::desktop

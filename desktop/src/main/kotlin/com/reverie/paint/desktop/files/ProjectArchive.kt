@@ -20,7 +20,9 @@ import com.reverie.paint.document.canUseRevpBackground
 import com.reverie.paint.document.oraMaskPath
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readPsd
+import com.reverie.paint.document.selectionPath
 import java.awt.image.BufferedImage
+import java.awt.image.DataBuffer
 import java.awt.image.DataBufferInt
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -39,17 +41,22 @@ internal val archiveCodec = ProjectArchiveCodec(
 
 internal data class OpenedDocument(val writable: Boolean, val metadata: RasterMetadata)
 
+private class ProjectTransfer(val document: RasterDocument) {
+    val pixels = Array(document.layers.size) { IntArray(0) }
+    val masks = arrayOfNulls<IntArray>(document.layers.size)
+    val selectionMasks = Array(document.selections.size) { ByteArray(0) }
+}
+
 /** Close the source before replacing the document, so any I/O failure leaves the engine untouched. */
 internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
-    val (document, pixels, result) = archiveCodec.open(file).use { zip ->
+    val (data, result) = archiveCodec.open(file).use { zip ->
         val project = archiveCodec.readManifest(zip, format)
         supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
-        val target = Array(project.document.layers.size) { IntArray(0) }
-        val masks = arrayOfNulls<IntArray>(target.size)
-        val editable = LayerReader(zip, format, project).read(target, masks)
-        Triple(project.document, target to masks, OpenedDocument(editable, project.metadata))
+        val data = ProjectTransfer(project.document)
+        val editable = LayerReader(zip, format, project).read(data)
+        data to OpenedDocument(editable, project.metadata)
     }
-    installDocument(document, pixels.first, pixels.second)
+    installDocument(data.document, data.pixels, data.masks, data.selectionMasks)
     if (result.metadata.pigmentMixing == true) transfer(Core.setPigmentMixing(true))
     return result
 }
@@ -68,11 +75,14 @@ internal fun importPsd(file: File): Int? {
 
 private fun installDocument(
     document: RasterDocument, pixels: Array<IntArray>, masks: Array<IntArray?>? = null,
+    selectionMasks: Array<ByteArray> = emptyArray(),
 ) {
     val layers = document.layers.map {
         LayerInfo(0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
-    transfer(Core.replaceDocument(document.width, document.height, layers, pixels, document.active, masks))
+    transfer(Core.replaceDocument(
+        document.width, document.height, layers, pixels, document.active, masks, document.selections, selectionMasks,
+    ))
 }
 
 internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = archiveCodec.open(file).use { zip ->
@@ -89,8 +99,9 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
     private val revp = format == RasterFormat.REVP
 
     /** With no transfer target, verify that replacing an existing archive will not destroy unreadable data. */
-    fun read(target: Array<IntArray>?, masks: Array<IntArray?>? = null): Boolean {
-        checkCanvas(width, height, project.document.planeCount)
+    fun read(target: ProjectTransfer?): Boolean {
+        val selections = project.document.selections
+        checkCanvas(width, height, project.document.planeCount, if (target == null) 0 else selections.size)
         var writable = project.editable
         if (project.syntheticPaper) {
             layerInput(RasterFormat.REVP.layerPath(0)).use {
@@ -115,7 +126,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                     // A damaged or undersized mask must not hide part of a layer on import.
                     valid(input.checkPng(width, height))
                     val pixels = decodeLayer(input, 0, 0)
-                    if (masks != null) masks[index] = pixels
+                    if (target != null) target.masks[index] = pixels
                 }
             }
             layerInput(source.path).use { input ->
@@ -144,7 +155,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                     when (node.kind) {
                         LayerKind.Paint -> {
                             if (index in cloneSources) originals[index] = pixels
-                            if (target != null) target[index] = pixels
+                            if (target != null) target.pixels[index] = pixels
                         }
                         // A filter has no paint pixels. Its source is the live lower stack.
                         LayerKind.Adjustment -> valid(pixels.all { it == 0 })
@@ -153,6 +164,18 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                         LayerKind.Group -> Unit
                     }
                 }
+            }
+        }
+        // Overwrite checks must inspect every sample too. An eight-bit PNG may carry a soft mask.
+        for (index in selections.indices) {
+            layerInput(selectionPath(index)).use { input ->
+                writable = input.checkPng(width, height, selectionMask = true) && writable
+                val raster = readImage(input, true, width, height).raster
+                supported(raster.numBands == 1 && raster.transferType == DataBuffer.TYPE_BYTE)
+                // getRGB performs a gray-to-sRGB conversion and can round 254 up to white.
+                val mask = raster.getDataElements(0, 0, width, height, null) as ByteArray
+                checkSelectionMask(mask, width * height)
+                if (target != null) target.selectionMasks[index] = mask
             }
         }
         return writable
@@ -179,7 +202,7 @@ internal fun writeProject(
     val layers = info.layers.map {
         RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
     }
-    val document = RasterDocument(info.width, info.height, layers, info.active)
+    val document = RasterDocument(info.width, info.height, layers, info.active, Core.storedSelections())
     val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)
     val argb = (image.raster.dataBuffer as DataBufferInt).data
     val revp = format == RasterFormat.REVP
@@ -207,6 +230,26 @@ internal fun writeProject(
     transfer(Core.render(argb))
     zip.png(format.preview, image)
     zip.png(format.thumbnail, image.thumbnail(if (revp) 400 else 256))
+    if (document.selections.isNotEmpty()) {
+        val gray = BufferedImage(info.width, info.height, BufferedImage.TYPE_BYTE_GRAY)
+        document.selections.forEachIndexed { index, selection ->
+            val mask = Core.storedSelectionMask(selection.id) ?: fail(FileError.TRANSFER)
+            checkSelectionMask(mask, info.width * info.height)
+            gray.raster.setDataElements(0, 0, info.width, info.height, mask)
+            zip.png(selectionPath(index), gray)
+        }
+    }
+}
+
+private fun checkSelectionMask(mask: ByteArray, area: Int) {
+    valid(mask.size == area)
+    var nonempty = false
+    for (sample in mask) {
+        if (sample == 0.toByte()) continue
+        supported(sample == (-1).toByte())
+        nonempty = true
+    }
+    valid(nonempty)
 }
 
 private fun ZipOutputStream.png(name: String, image: BufferedImage) {

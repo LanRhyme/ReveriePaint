@@ -12,7 +12,10 @@ data class RasterLayer(
     val node: LayerNode = LayerNode(),
 )
 
-data class RasterDocument(val width: Int, val height: Int, val layers: List<RasterLayer>, val active: Int) {
+data class RasterDocument(
+    val width: Int, val height: Int, val layers: List<RasterLayer>, val active: Int,
+    val selections: List<RasterSelection> = emptyList(),
+) {
     val planeCount get() = layers.size + layers.count { it.node.hasMask }
 }
 
@@ -58,6 +61,7 @@ data class RasterLimits(
 
     fun validate(document: RasterDocument) {
         if (!fits(document.width, document.height, document.planeCount)) fail(ProjectIssue.LIMIT)
+        validateSelections(document)
         valid(document.active in document.layers.indices)
         val siblings = BooleanArray(LayerNode.MAX_DEPTH + 1)
         for (layer in document.layers) {

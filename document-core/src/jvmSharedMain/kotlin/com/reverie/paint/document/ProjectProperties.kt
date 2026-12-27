@@ -18,7 +18,7 @@ internal val revpStatsFields = setOf(
 )
 internal val oraImageAttributes = setOf(
     "version", "w", "h", "xmlns:reverie", "xres", "yres",
-    "reverie:pigment-mixing",
+    "reverie:pigment-mixing", ORA_SELECTIONS,
     "reverie:created-time", "reverie:stroke-count", "reverie:elapsed-seconds", "reverie:author",
 )
 

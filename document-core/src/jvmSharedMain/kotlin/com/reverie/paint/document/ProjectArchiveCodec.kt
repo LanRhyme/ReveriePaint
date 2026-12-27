@@ -15,7 +15,8 @@ const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 
 /** Bounded, static raster subset. Pixel codecs and engine transactions are supplied by the host. */
 class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXml) {
-    private val maxEntries = limits.maxLayers + 16
+    private val baseEntries = limits.maxLayers + 16
+    private val maxEntries = baseEntries + MAX_STORED_SELECTIONS
 
     fun open(file: File): ZipFile = openBoundedZip(file, maxEntries)
 
@@ -42,6 +43,8 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.ORA -> readOra(zip)
         }
         limits.validate(project)
+        val selections = project.document.selections
+        if (zip.size() > baseEntries + selections.size) fail(ProjectIssue.LIMIT)
         val known = mutableSetOf("mimetype", format.preview, format.thumbnail)
         when (format) {
             RasterFormat.REVP -> known.addAll(listOf(RevpManifest.ENTRY, "layers.xml"))
@@ -50,8 +53,9 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         val paths = project.sources.mapNotNullTo(mutableSetOf()) { it.path.takeIf(String::isNotEmpty) }
         project.sources.mapNotNullTo(paths) { it.maskPath }
         if (project.syntheticPaper) paths.add(format.layerPath(0))
+        for (index in selections.indices) valid(paths.add(selectionPath(index)))
         valid(files.containsAll(paths) && paths.none { it in known })
-        // No silent flattening of animations, selections, vector ink, masks or scripts.
+        // Reject undeclared data, including unreferenced masks or selection payloads.
         supported(files.all { it in paths || it in known })
         // Our writer does not reproduce ZIP comments, which can contain author or license details.
         return if (hasComments) project.copy(editable = false) else project

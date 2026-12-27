@@ -95,11 +95,11 @@ internal fun checkFileSize(file: File) {
     if (file.length() > MAX_FILE_SIZE) fail(FileError.LIMIT)
 }
 
-internal fun checkCanvas(width: Int, height: Int, count: Int = 1) {
+internal fun checkCanvas(width: Int, height: Int, count: Int = 1, selectionCount: Int = 0) {
     val pixels = width.toLong() * height
     if (!archiveCodec.limits.fits(width, height, count)) fail(FileError.LIMIT)
-    // Reserve space for decoded layers, PNG bytes, the decoder and a transient ARGB frame.
-    if (pixels * (count * 4L + 20) > Runtime.getRuntime().maxMemory() * 3 / 4) fail(FileError.LIMIT)
+    // Reserve space for decoded layers and byte masks, PNG bytes, the decoder and a transient ARGB frame.
+    if (pixels * (count * 4L + selectionCount + 20) > Runtime.getRuntime().maxMemory() * 3 / 4) fail(FileError.LIMIT)
 }
 
 internal fun transfer(ok: Boolean) {

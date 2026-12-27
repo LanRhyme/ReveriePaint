@@ -68,6 +68,35 @@ bool readName(JNIEnv *env, jstring name, std::u16string &out)
     return true;
 }
 
+bool importSelections(JNIEnv *env, jobjectArray labels, jobjectArray masks, Document &next)
+{
+    if (!labels || !masks) return false;
+    const int count = env->GetArrayLength(masks);
+    if (count > MaxStoredSelections || env->GetArrayLength(labels) != 2 * count) return false;
+    if (!count) return true;
+    if (!validDimensions(next.width, next.height, count)) return false;
+    auto items = std::make_shared<StoredSelections>(count);
+    const int size = next.width * next.height;
+    std::vector<uint8_t> pixels(size);
+    const auto read = [&](int index, std::u16string &out) {
+        auto value = static_cast<jstring>(env->GetObjectArrayElement(labels, index));
+        if (!value || !readName(env, value, out)) return false;
+        env->DeleteLocalRef(value);
+        return true;
+    };
+    for (int i = 0; i < count; ++i) {
+        auto &item = (*items)[i];
+        if (!read(2 * i, item.id) || !read(2 * i + 1, item.name)) return false;
+        auto mask = static_cast<jbyteArray>(env->GetObjectArrayElement(masks, i));
+        if (!mask || env->GetArrayLength(mask) != size) return false;
+        env->GetByteArrayRegion(mask, 0, size, reinterpret_cast<jbyte *>(pixels.data()));
+        env->DeleteLocalRef(mask);
+        if (env->ExceptionCheck() || !item.importMask(next.width, next.height, pixels.data())) return false;
+    }
+    next.selections = std::move(items);
+    return true;
+}
+
 int canvasSize()
 {
     const auto &doc = g_core.document();
@@ -199,7 +228,8 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 
 JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                    jintArray flags, jobjectArray pixels, jint active, jintArray arguments,
-                                   jobjectArray masks, jobjectArray mappings)
+                                   jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
+                                   jobjectArray selectionMasks)
 {
     if (!names || !flags || !pixels || !arguments) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
@@ -219,7 +249,9 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
         if (env->ExceptionCheck()) return false;
         int planes = count;
         for (int i = 0; i < count; ++i) if (attrs[i] & Mask) ++planes;
-        if (!validDimensions(w, h, planes)) return false;
+        if (!validDimensions(w, h, planes) || !importSelections(env, selectionLabels, selectionMasks, next)) {
+            return false;
+        }
         for (int i = 0; i < count; ++i) {
             const auto kind = LayerKind((attrs[i] >> KindShift) & 15);
             const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
@@ -273,7 +305,7 @@ JNIEXPORT jboolean BRIDGE(replace)(JNIEnv *env, jobject, jint w, jint h, jobject
 JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
 {
     const auto &doc = g_core.document();
-    jlong values[10 + MaxLayers * 3] = {
+    jlong values[11 + MaxLayers * 3] = {
         doc.width, doc.height, doc.active, doc.revision, g_core.undoCount(), g_core.redoCount(),
         doc.selection.x, doc.selection.y, doc.selection.w, doc.selection.h
     };
@@ -288,6 +320,7 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (layer.maskSelected ? MaskSelected : 0);
         values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
     }
+    values[count++] = doc.storedSelectionRevision;
     auto array = env->NewLongArray(count);
     if (array) env->SetLongArrayRegion(array, 0, count, values);
     return array;
@@ -576,6 +609,104 @@ JNIEXPORT jintArray BRIDGE(selectionOutline)(JNIEnv *env, jobject)
 JNIEXPORT jboolean BRIDGE(deselect)(JNIEnv *, jobject)
 {
     return g_core.deselect();
+}
+
+JNIEXPORT jobjectArray BRIDGE(storedSelectionFields)(JNIEnv *env, jobject)
+{
+    const auto &items = g_core.document().selections;
+    auto type = env->FindClass("java/lang/String");
+    if (!type) return nullptr;
+    auto fields = env->NewObjectArray(items ? jsize(items->size() * 2) : 0, type, nullptr);
+    if (!fields || !items) return fields;
+    int index = 0;
+    jchar buffer[MaxNameLength];
+    for (const auto &item : *items) {
+        for (const auto *text : {&item.id, &item.name}) {
+            std::copy(text->begin(), text->end(), buffer);
+            auto value = env->NewString(buffer, jsize(text->size()));
+            if (!value) return nullptr;
+            env->SetObjectArrayElement(fields, index++, value);
+            env->DeleteLocalRef(value);
+            if (env->ExceptionCheck()) return nullptr;
+        }
+    }
+    return fields;
+}
+
+JNIEXPORT jbyteArray BRIDGE(storedSelectionMask)(JNIEnv *env, jobject, jstring id)
+{
+    jbyteArray result = nullptr;
+    const bool ok = edit([&] {
+        std::u16string key;
+        if (!readName(env, id, key)) return false;
+        const auto &doc = g_core.document();
+        const auto *item = doc.findSelection(key);
+        if (!item) return false;
+        result = env->NewByteArray(canvasSize());
+        if (!result) return false;
+        uint8_t row[MaxSide];
+        for (int y = 0; y < doc.height; ++y) {
+            item->maskRow(doc.width, y, row);
+            env->SetByteArrayRegion(result, y * doc.width, doc.width, reinterpret_cast<const jbyte *>(row));
+            if (env->ExceptionCheck()) return false;
+        }
+        return true;
+    });
+    return ok ? result : nullptr;
+}
+
+JNIEXPORT jintArray BRIDGE(storedSelectionThumbnail)(JNIEnv *env, jobject, jstring id)
+{
+    jintArray result = nullptr;
+    const bool ok = edit([&] {
+        std::u16string key;
+        if (!readName(env, id, key)) return false;
+        const auto &doc = g_core.document();
+        const auto *item = doc.findSelection(key);
+        if (!item) return false;
+        constexpr int size = SelectionThumbnailSide * SelectionThumbnailSide;
+        Pixel buffer[size];
+        item->thumbnail(doc.width, doc.height, buffer);
+        result = env->NewIntArray(size);
+        if (!result) return false;
+        env->SetIntArrayRegion(result, 0, size, reinterpret_cast<const jint *>(buffer));
+        return !env->ExceptionCheck();
+    });
+    return ok ? result : nullptr;
+}
+
+JNIEXPORT jboolean BRIDGE(writeSelection)(JNIEnv *env, jobject, jstring id, jstring name, jboolean create)
+{
+    return edit([&] {
+        std::u16string key, text;
+        if (!readName(env, id, key) || !readName(env, name, text)) return false;
+        return create ? g_core.saveSelection(std::move(key), std::move(text))
+                      : g_core.renameSelection(key, std::move(text));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(updateSelection)(JNIEnv *env, jobject, jstring id)
+{
+    return edit([&] {
+        std::u16string key;
+        return readName(env, id, key) && g_core.updateSelection(key);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(deleteSelection)(JNIEnv *env, jobject, jstring id)
+{
+    return edit([&] {
+        std::u16string key;
+        return readName(env, id, key) && g_core.deleteSelection(key);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(loadSelection)(JNIEnv *env, jobject, jstring id, jint mode)
+{
+    return edit([&] {
+        std::u16string key;
+        return readName(env, id, key) && g_core.loadSelection(key, mode);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(invertSelection)(JNIEnv *, jobject)

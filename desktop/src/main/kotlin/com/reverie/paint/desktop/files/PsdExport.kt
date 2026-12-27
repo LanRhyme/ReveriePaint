@@ -19,7 +19,9 @@ internal fun exportPsd(file: File, dpi: Int? = null) = fileIO(FileError.WRITE) {
     if (!file.extension.equals("psd", ignoreCase = true)) fail(FileError.EXTENSION)
     checkPsdTarget(file)
     val info = Core.info()
-    if (info.layers.any { LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node) != true }) {
+    if (Core.storedSelections().isNotEmpty() ||
+        info.layers.any { LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node) != true }
+    ) {
         fail(FileError.PSD_FEATURES)
     }
     checkCanvas(info.width, info.height, info.layers.size)

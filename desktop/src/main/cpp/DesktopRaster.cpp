@@ -140,7 +140,7 @@ bool DesktopRaster::replace(Document next)
     }
     int64_t id = m_nextId;
     for (auto &layer : next.layers) layer.id = id++;
-    if (!next.resolveNodes()) return false;
+    if (!next.validSelections() || !next.resolveNodes()) return false;
     // Prepare everything before replacing any state, so a failed import is non-destructive.
     const int count = next.width * next.height;
     std::vector<Pixel> composite(count);
@@ -151,6 +151,7 @@ bool DesktopRaster::replace(Document next)
     auto stamp = std::unique_ptr<Stamp>(new Stamp);
     m_nextId = id;
     next.revision = m_nextRevision++;
+    next.storedSelectionRevision = next.selections ? next.revision : 0;
     next.selection = {};
     clearDocument();
     m_current = std::move(next);
@@ -213,9 +214,13 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     for (const auto &layer : m_current.layers) {
         cost += sizeof(Layer) + layer.name.size() * sizeof(char16_t);
     }
+    cost += m_current.selectionChangeCost(next);
     if (restoreSelection && m_current.selection.shape) {
         const auto &shape = *m_current.selection.shape;
         cost += shape.bits.size() * sizeof(uint64_t) + shape.outline.size() * sizeof(int32_t);
+    }
+    if (next.selections != m_current.selections || next.width != m_current.width || next.height != m_current.height) {
+        next.storedSelectionRevision = m_nextRevision;
     }
     // Allocate the history slot first. Moving the existing document then cannot fail.
     m_undo.emplace_back();

@@ -60,39 +60,9 @@ bool traceContours(const SelectionRegion &region, std::vector<int32_t> &outline)
     return !outline.empty();
 }
 
-// Android's selectShape / selectLasso wire values.
-enum SelectionMode { Replace, Add, Subtract, Intersect };
-
-// An empty editing clip permits all pixels, but as a set for a boolean operation it contains
-// none. Publish only after building both mask and contours.
-bool combine(SelectionRegion &current, const SelectionRegion &incoming, int mode)
+template<class Selected>
+bool buildMask(SelectionRegion &current, int x0, int y0, int x1, int y1, Selected selected, bool changed = true)
 {
-    if (mode < Replace || mode > Intersect) return false;
-    if (mode == Replace || dirtyRectEmpty(current)) {
-        if (mode == Replace || mode == Add) current = incoming;
-        return true;
-    }
-    const auto selected = [&](int x, int y) {
-        const bool in = incoming.contains(x, y);
-        if (mode == Add) return in || current.contains(x, y);
-        return current.contains(x, y) && (mode == Intersect ? in : !in);
-    };
-    int x0 = current.x, y0 = current.y, x1 = x0 + current.w, y1 = y0 + current.h;
-    if (mode == Add) {
-        x0 = std::min(x0, incoming.x);
-        y0 = std::min(y0, incoming.y);
-        x1 = std::max(x1, incoming.x + incoming.w);
-        y1 = std::max(y1, incoming.y + incoming.h);
-    } else if (mode == Intersect) {
-        x0 = std::max(x0, incoming.x);
-        y0 = std::max(y0, incoming.y);
-        x1 = std::min(x1, incoming.x + incoming.w);
-        y1 = std::min(y1, incoming.y + incoming.h);
-    }
-    // Avoid re-tracing an unchanged ellipse or lasso as a pixel staircase. Only intersections
-    // can remove selected pixels outside our scan window.
-    bool changed = mode == Intersect && (x0 != current.x || y0 != current.y ||
-                                          x1 != current.x + current.w || y1 != current.y + current.h);
     int left = x1, top = y1, right = x0, bottom = y0, count = 0;
     for (int y = y0; y < y1; ++y) {
         for (int x = x0; x < x1; ++x) {
@@ -126,7 +96,106 @@ bool combine(SelectionRegion &current, const SelectionRegion &incoming, int mode
     current = std::move(result);
     return true;
 }
+
+// Android's selectShape / selectLasso wire values.
+enum SelectionMode { Replace, Add, Subtract, Intersect };
+
+// An empty editing clip permits all pixels, but as a set for a boolean operation it contains
+// none. Publish only after building both mask and contours.
+bool combine(SelectionRegion &current, const SelectionRegion &incoming, int mode)
+{
+    if (mode < Replace || mode > Intersect) return false;
+    if (mode == Replace || dirtyRectEmpty(current)) {
+        if (mode == Replace || mode == Add) current = incoming;
+        return true;
+    }
+    const auto selected = [&](int x, int y) {
+        const bool in = incoming.contains(x, y);
+        if (mode == Add) return in || current.contains(x, y);
+        return current.contains(x, y) && (mode == Intersect ? in : !in);
+    };
+    int x0 = current.x, y0 = current.y, x1 = x0 + current.w, y1 = y0 + current.h;
+    if (mode == Add) {
+        x0 = std::min(x0, incoming.x);
+        y0 = std::min(y0, incoming.y);
+        x1 = std::max(x1, incoming.x + incoming.w);
+        y1 = std::max(y1, incoming.y + incoming.h);
+    } else if (mode == Intersect) {
+        x0 = std::max(x0, incoming.x);
+        y0 = std::max(y0, incoming.y);
+        x1 = std::min(x1, incoming.x + incoming.w);
+        y1 = std::min(y1, incoming.y + incoming.h);
+    }
+    // Avoid re-tracing an unchanged ellipse or lasso as a pixel staircase. Only intersections
+    // can remove selected pixels outside our scan window.
+    bool changed = mode == Intersect && (x0 != current.x || y0 != current.y ||
+                                          x1 != current.x + current.w || y1 != current.y + current.h);
+    return buildMask(current, x0, y0, x1, y1, selected, changed);
+}
 } // namespace
+
+bool StoredSelection::importMask(int width, int height, const uint8_t *pixels)
+{
+    if (!pixels || !validDimensions(width, height, 1)) return false;
+    const auto end = pixels + width * height;
+    if (std::any_of(pixels, end, [](uint8_t v) { return v != 0 && v != 255; })) return false;
+    return buildMask(region, 0, 0, width, height, [&](int x, int y) {
+        return pixels[y * width + x] != 0;
+    }) && !dirtyRectEmpty(region);
+}
+
+bool Document::mapSelections(const std::function<bool(const SelectionRegion &, int, int)> &selected)
+{
+    if (!selections) return true;
+    if (!validDimensions(width, height, int(selections->size()))) return false;
+    auto mapped = std::make_shared<StoredSelections>(*selections);
+    bool changed = false;
+    for (auto &item : *mapped) {
+        // Preserve exact curves and the thumbnail cache when a symmetric mask maps onto itself.
+        auto &old = item.region;
+        auto result = old;
+        const bool clipped = old.x + old.w > width || old.y + old.h > height;
+        if (!buildMask(result, 0, 0, width, height, [&](int x, int y) {
+            return selected(old, x, y);
+        }, clipped) || dirtyRectEmpty(result)) return false;
+        if (result.x != old.x || result.y != old.y || result.w != old.w || result.h != old.h ||
+            result.shape != old.shape) {
+            old = std::move(result);
+            changed = true;
+        }
+    }
+    if (changed) selections = std::move(mapped);
+    return true;
+}
+
+bool DesktopRaster::commitSelections(StoredSelections items)
+{
+    auto next = m_current;
+    if (items.empty()) next.selections.reset();
+    else next.selections = std::make_shared<StoredSelections>(std::move(items));
+    if (!next.validSelections()) return false;
+    // A self-intersecting lasso may have few vertices yet rasterize to thousands of islands.
+    // Archives store only coverage. Refuse a new mask if the loader could not rebuild its contour.
+    if (next.selections) {
+        for (const auto &item : *next.selections) {
+            const auto &shape = item.region.shape;
+            if (!shape || shape->outline.empty() || shape->outline.front() < 0) continue;
+            const auto *old = m_current.findSelection(item.id);
+            if (old && old->region.shape == shape) continue;
+            std::vector<int32_t> outline;
+            if (!traceContours(item.region, outline)) return false;
+        }
+    }
+    // Named masks are project data. Loading an item changes only the live editing clip.
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::loadSelection(const std::u16string &id, int mode)
+{
+    const auto *item = m_current.findSelection(id);
+    return !painting() && item && combine(m_current.selection, item->region, mode);
+}
 
 DirtyRect DesktopRaster::editBounds() const
 {

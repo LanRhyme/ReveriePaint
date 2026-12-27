@@ -10,9 +10,11 @@ private const val MAX_IMAGE_METADATA = 2 * 1024 * 1024
 
 /**
  * ImageIO decodes only the first frame of APNG and can return a raster despite a missing IEND
- * or a broken checksum. Only our full-size RGBA8 layers without extra metadata can be replaced.
+ * or a broken checksum. Only full-size RGBA8 layers and grayscale8 selections without metadata can be replaced.
  */
-internal fun ImageInputStream.checkPng(width: Int = 0, height: Int = 0, reservedPaper: Boolean = false): Boolean {
+internal fun ImageInputStream.checkPng(
+    width: Int = 0, height: Int = 0, reservedPaper: Boolean = false, selectionMask: Boolean = false,
+): Boolean {
     valid(readLong() == 0x89504e470d0a1a0auL.toLong())
     val buffer = ByteArray(32 * 1024)
     val type = ByteArray(4)
@@ -29,6 +31,7 @@ internal fun ImageInputStream.checkPng(width: Int = 0, height: Int = 0, reserved
         valid(tag.all { it in 'a'..'z' || it in 'A'..'Z' })
         valid((tag == "IHDR") == (chunks++ == 0))
         if (chunks > 32768) fail(FileError.LIMIT)
+        if (selectionMask) supported(tag != "tRNS" && tag != "PLTE")
         when (tag) {
             "IHDR" -> valid(length == 13)
             "IEND" -> valid(length == 0)
@@ -65,7 +68,11 @@ internal fun ImageInputStream.checkPng(width: Int = 0, height: Int = 0, reserved
             val fullSize8 = w == width && h == height && bits == 8
             // A gray sample of 254 may round to sRGB white in getRGB. Only accept native RGB(A) paper.
             if (reservedPaper) supported(fullSize8 && (colorType == 2 || colorType == 6))
-            replaceable = fullSize8 && colorType == 6
+            if (selectionMask) {
+                valid(w == width && h == height)
+                supported(bits == 8 && colorType == 0)
+            }
+            replaceable = fullSize8 && colorType == (if (selectionMask) 0 else 6)
         }
     } while (tag != "IEND")
     valid(read() == -1)

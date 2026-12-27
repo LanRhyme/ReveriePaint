@@ -73,7 +73,7 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
         layers[index] = layer.copy(node = layer.node.copy(argument = source))
     }
     val active = if (selected == -1) layers.lastIndex else selected
-    val document = RasterDocument(image.int("w"), image.int("h"), layers, active)
+    val document = RasterDocument(image.int("w"), image.int("h"), layers, active, image.readSelections())
     return RasterProject(document, sources, editable, metadata = metadata)
 }
 
@@ -151,13 +151,14 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
         if (metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
-            metadata.strokeCount != null || metadata.elapsedSeconds != null ||
+            metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.alphaLocked || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
                 it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
         putStats(metadata)
+        putSelections(info.selections)
         child("stack") { writeStack(info, info.layers.lastIndex, 0) }
     })
 }

@@ -187,6 +187,10 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     auto next = m_current;
     next.width = width;
     next.height = height;
+    // Named masks are binary. Preserve hard edges even when the painting is resampled smoothly.
+    if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
+        return mask.contains(nearestCenter(x, m_current.width, width), nearestCenter(y, m_current.height, height));
+    })) return false;
     if (nearest) {
         for (auto &layer : next.layers) {
             if (layer.kind == LayerKind::Paint) layer.image = scaleNearest(*layer.image, width, height);
@@ -223,6 +227,9 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     auto next = m_current;
     next.width = width;
     next.height = height;
+    if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
+        return mask.contains(x - offsetX, y - offsetY);
+    })) return false;
     next.selection = translateAndClip(m_current.selection, width, height, offsetX, offsetY);
     const DirtyRect old{0, 0, m_current.width, m_current.height};
     const auto overlap = translateAndClip(old, width, height, offsetX, offsetY);

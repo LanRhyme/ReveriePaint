@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.core
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.SelectionShape
+import kotlin.test.*
+
+class DesktopStoredSelectionTest {
+    private val item = StoredSelectionInfo("a", "Mask 🎨")
+    private val other = item.copy(id = "b")
+    private val layer = LayerInfo(1, "Layer", true, 255)
+
+    @AfterTest fun close() = Core.closeDocument()
+
+    private fun mask(w: Int, h: Int, selected: (Int, Int) -> Boolean): ByteArray =
+        ByteArray(w * h) { if (selected(it % w, it / w)) -1 else 0 }
+
+    private fun stored(id: String = item.id) = assertNotNull(Core.storedSelectionMask(id))
+
+    @Test fun savedMaskKeepsHolesAndIndependentBuffersAndUsesAndroidThumbnailSampling() {
+        assertTrue(Core.newDocument(8, 8, 0))
+        assertTrue(Core.setSelection(1, 1, 6, 6))
+        assertTrue(Core.setSelection(3, 3, 2, 2, 2))
+        val ring = mask(8, 8) { x, y -> x in 1..6 && y in 1..6 && !(x in 3..4 && y in 3..4) }
+        val shape = Core.info().selection
+        assertTrue(Core.saveSelection(item.id, item.name))
+        assertEquals(listOf(item), Core.storedSelections())
+        assertTrue(Core.invertSelection())
+        assertContentEquals(ring, stored())
+        stored().fill(0)
+        assertContentEquals(ring, stored())
+        val thumbnail = assertNotNull(Core.storedSelectionThumbnail(item.id))
+        assertContentEquals(IntArray(64 * 64) { index ->
+            val x = index % 64
+            val y = index / 64
+            when {
+                ring[y / 8 * 8 + x / 8].toInt() != 0 -> 0xffd8d2c6.toInt()
+                (x / 6 + y / 6) % 2 == 1 -> 0xff2a2d32.toInt()
+                else -> 0xff222428.toInt()
+            }
+        }, thumbnail)
+        val before = Core.info()
+        assertTrue(Core.loadSelection(item.id, 0))
+        assertEquals(before.copy(selection = shape), Core.info())
+        assertTrue(Core.fill(2, 2, -1))
+        val painted = IntArray(64)
+        assertTrue(Core.readLayer(0, painted))
+        assertContentEquals(IntArray(64) { ring[it].toInt() }, painted)
+        assertEquals(before.storedSelectionRevision, Core.info().storedSelectionRevision)
+        assertTrue(Core.undo())
+        assertEquals(before.storedSelectionRevision, Core.info().storedSelectionRevision)
+        assertNull(Core.storedSelectionThumbnail("missing"))
+        assertNull(Core.storedSelectionMask("missing"))
+    }
+
+    @Test fun metadataEditsAreUndoableByStableIdWhileLoadIsTransientAndPreservesRedo() {
+        assertTrue(Core.newDocument(8, 4, 0))
+        val blank = Core.info()
+        assertTrue(Core.setSelection(0, 0, 4, 2))
+        assertTrue(Core.saveSelection(item.id, item.name))
+        val first = Core.info()
+        assertNotEquals(blank.revision, first.revision)
+        assertNotEquals(blank.storedSelectionRevision, first.storedSelectionRevision)
+        assertTrue(Core.saveSelection(other.id, other.name))
+        assertTrue(Core.renameSelection(other.id, "Second"))
+        val renamed = Core.info()
+        assertTrue(Core.renameSelection(other.id, "Second"))
+        assertTrue(Core.updateSelection(other.id))
+        assertEquals(renamed, Core.info())
+        assertTrue(Core.setSelection(2, 0, 4, 2))
+        val live = Core.info().selection
+        assertTrue(Core.updateSelection(other.id))
+        val updated = Core.info()
+        assertNotEquals(renamed.storedSelectionRevision, updated.storedSelectionRevision)
+        assertContentEquals(mask(8, 4) { x, y -> x in 2..5 && y < 2 }, stored(other.id))
+        assertTrue(Core.deleteSelection(item.id))
+        assertFalse(Core.renameSelection(item.id, "Wrong"))
+        assertEquals(listOf(other.copy(name = "Second")), Core.storedSelections())
+        assertTrue(Core.undo())
+        assertEquals(updated.copy(redoCount = 1), Core.info())
+        assertTrue(Core.loadSelection(item.id, 1))
+        assertEquals(SelectionRect(0, 0, 6, 2), Core.info().selection)
+        assertTrue(Core.loadSelection(other.id, 2))
+        assertEquals(SelectionRect(0, 0, 2, 2), Core.info().selection)
+        assertTrue(Core.loadSelection(other.id, 3))
+        assertNull(Core.info().selection)
+        assertTrue(Core.loadSelection(other.id, 0))
+        assertEquals(updated.copy(redoCount = 1), Core.info())
+        assertTrue(Core.redo())
+        assertEquals(listOf(other.copy(name = "Second")), Core.storedSelections())
+        assertTrue(Core.undo())
+        assertTrue(Core.undo())
+        assertEquals(renamed.copy(selection = live, redoCount = 2), Core.info())
+        assertContentEquals(stored(), stored(other.id))
+        assertTrue(Core.undo())
+        assertEquals(listOf(item, other), Core.storedSelections())
+        assertTrue(Core.undo())
+        assertEquals(first.copy(selection = live, redoCount = 4), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(blank.copy(selection = live, redoCount = 5), Core.info())
+        assertTrue(Core.storedSelections().isEmpty())
+    }
+
+    @Test fun importRejectsPartialCoverageDuplicateIdsAndMalformedEntriesWithoutReplacingTheDocument() {
+        val first = mask(4, 3) { x, y -> x == y }
+        val second = mask(4, 3) { x, _ -> x > 1 }
+        fun replace(ids: List<StoredSelectionInfo>, vararg masks: ByteArray) = Core.replaceDocument(
+            4, 3, listOf(layer), arrayOf(IntArray(12)), 0,
+            selections = ids, selectionMasks = arrayOf(*masks),
+        )
+        val names = listOf(item, other)
+        assertTrue(replace(names, first.copyOf(), second))
+        assertEquals(names, Core.storedSelections())
+        assertContentEquals(first, stored())
+        assertTrue(Core.loadSelection(item.id, 0))
+        assertIs<SelectionShape.Compound>(Core.info().selection?.shape)
+        assertTrue(Core.addLayer("Before"))
+        val original = Core.info()
+        val transient = "__transient_transform_stash_pre__123"
+        assertFalse(Core.renameSelection(item.id, transient))
+        assertFalse(Core.saveSelection("third", transient))
+        assertFalse(replace(listOf(item.copy(name = transient)), first))
+        assertFalse(replace(names, first))
+        assertFalse(replace(listOf(item, item), first, second))
+        assertFalse(replace(names, first, ByteArray(12)))
+        assertFalse(replace(names, first, first.copyOf(11)))
+        assertFalse(replace(names, first, first.copyOf(13)))
+        assertFalse(replace(names, first, first.copyOf().apply { this[5] = 1 }))
+        for (bad in listOf("", "   ", "A\u0000B", "\uD800", "\uDDFF", "\uFFFE", "x".repeat(Core.MAX_NAME_LENGTH + 1))) {
+            assertFalse(replace(listOf(item.copy(name = bad)), first))
+            assertFalse(Core.saveSelection(bad, "New"))
+            assertFalse(Core.renameSelection(item.id, bad))
+        }
+        assertFalse(Core.replaceDocument(
+            512, 512, listOf(layer), arrayOf(IntArray(512 * 512)), 0,
+            selections = listOf(item), selectionMasks = arrayOf(mask(512, 512) { x, y -> (x + y) % 2 == 0 }),
+        ))
+        assertEquals(original, Core.info())
+        assertEquals(names, Core.storedSelections())
+        val expected = second.copyOf()
+        second.fill(0)
+        assertContentEquals(expected, stored(other.id))
+        assertTrue(Core.replaceDocument(4, 3, listOf(layer), arrayOf(IntArray(12)), 0))
+        assertTrue(Core.storedSelections().isEmpty())
+        assertNull(Core.storedSelectionMask(item.id))
+        assertFalse(Core.info().canUndo)
+    }
+
+    @Test fun aLassoThatWouldExceedTheArchiveContourLimitCannotBeSavedOrReplaceAnExistingMask() {
+        assertTrue(Core.newDocument(512, 512, 0))
+        assertTrue(Core.setSelection(5, 6, 20, 20))
+        assertTrue(Core.saveSelection(item.id, item.name))
+        val original = stored()
+        // Both combs belong to one polygon. Even-odd fill creates a checkerboard of single pixels.
+        val points = buildList {
+            for (transpose in listOf(false, true)) {
+                fun vertex(x: Int, y: Int) {
+                    add(if (transpose) y else x)
+                    add(if (transpose) x else y)
+                }
+                vertex(0, 0)
+                vertex(512, 0)
+                for (x in 511 downTo 1 step 2) {
+                    vertex(x, 1)
+                    vertex(x, 512)
+                    vertex(x - 1, 512)
+                    vertex(x - 1, 1)
+                }
+                vertex(0, 0)
+            }
+        }
+        assertTrue(Core.selectLasso(points.toIntArray()))
+        val before = Core.info()
+        assertFalse(Core.saveSelection(other.id, other.name))
+        assertFalse(Core.updateSelection(item.id))
+        assertEquals(before, Core.info())
+        assertContentEquals(original, stored())
+    }
+
+    @Test fun canvasTransformsRemapEveryStoredMaskOrRejectAnEditWhichWouldEraseOne() {
+        assertTrue(Core.newDocument(6, 4, 0))
+        assertTrue(Core.setSelection(1, 1, 2, 1))
+        assertTrue(Core.saveSelection(item.id, item.name))
+        assertTrue(Core.setSelection(4, 2, 1, 1))
+        assertTrue(Core.saveSelection(other.id, other.name))
+        assertTrue(Core.deselect())
+        val before = Core.info()
+        val a = stored()
+        val b = stored(other.id)
+        assertFalse(Core.cropCanvas(0, 0, 4, 4))
+        assertFalse(Core.resizeCanvas(3, 4, 0, 0))
+        assertFalse(Core.resizeImage(1, 1, true))
+        assertEquals(before, Core.info())
+        assertContentEquals(a, stored())
+        assertContentEquals(b, stored(other.id))
+        assertTrue(Core.rotateCanvas(true))
+        val rotated = Core.info()
+        assertNotEquals(before.storedSelectionRevision, rotated.storedSelectionRevision)
+        assertContentEquals(mask(4, 6) { x, y -> x == 2 && y in 1..2 }, stored())
+        assertContentEquals(mask(4, 6) { x, y -> x == 1 && y == 4 }, stored(other.id))
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertContentEquals(a, stored())
+        assertTrue(Core.redo())
+        assertEquals(rotated, Core.info())
+        assertTrue(Core.rotateCanvas(false))
+        assertContentEquals(a, stored())
+        assertTrue(Core.cropCanvas(1, 1, 4, 2))
+        assertContentEquals(mask(4, 2) { x, y -> x <= 1 && y == 0 }, stored())
+        assertContentEquals(mask(4, 2) { x, y -> x == 3 && y == 1 }, stored(other.id))
+        assertTrue(Core.resizeCanvas(6, 4, 1, 1))
+        assertContentEquals(a, stored())
+        assertContentEquals(b, stored(other.id))
+        for (nearest in listOf(false, true)) {
+            assertTrue(Core.resizeImage(12, 8, nearest))
+            assertContentEquals(mask(12, 8) { x, y -> x in 2..5 && y in 2..3 }, stored())
+            assertContentEquals(mask(12, 8) { x, y -> x in 8..9 && y in 4..5 }, stored(other.id))
+            assertTrue(Core.undo())
+        }
+    }
+
+    @Test fun storageAndPixelLimitsAreEnforcedWithoutInterruptingAStrokeOrDroppingOtherMasks() {
+        assertTrue(Core.newDocument(8, 8, 0))
+        assertFalse(Core.saveSelection(item.id, item.name))
+        assertTrue(Core.selectEllipse(0, 0, 8, 8))
+        assertTrue(Core.saveSelection(item.id, item.name))
+        assertFalse(Core.saveSelection(item.id, "Duplicate"))
+        assertFalse(Core.loadSelection(item.id, 4))
+        assertFalse(Core.loadSelection("missing", 0))
+        val original = Core.info()
+        assertTrue(Core.beginStroke(3f, 3f, 1f, -1, 1f, Core.ROUND))
+        assertFalse(Core.loadSelection(item.id, 0))
+        assertFalse(Core.saveSelection(other.id, other.name))
+        assertFalse(Core.renameSelection(item.id, "Changed"))
+        assertFalse(Core.updateSelection(item.id))
+        assertFalse(Core.deleteSelection(item.id))
+        assertFalse(Core.replaceDocument(
+            1, 1, listOf(layer), arrayOf(intArrayOf(0)), 0,
+            selections = listOf(item), selectionMasks = arrayOf(byteArrayOf(127)),
+        ))
+        assertTrue(Core.moveStroke(floatArrayOf(4f, 4f, 1f), 1))
+        Core.cancelStroke()
+        assertEquals(original, Core.info())
+        assertTrue(Core.rotateCanvas(true))
+        assertEquals(original.storedSelectionRevision, Core.info().storedSelectionRevision)
+        assertTrue(Core.loadSelection(item.id, 0))
+        assertEquals(SelectionShape.Ellipse, Core.info().selection?.shape)
+        for (i in 1 until Core.MAX_STORED_SELECTIONS) assertTrue(Core.saveSelection("mask$i", "Mask"))
+        assertFalse(Core.saveSelection(other.id, other.name))
+        assertTrue(Core.deselect())
+        val full = Core.info()
+        assertFalse(Core.resizeImage(1025, 1024, true))
+        assertEquals(full, Core.info())
+        assertEquals(Core.MAX_STORED_SELECTIONS, Core.storedSelections().size)
+        assertTrue(Core.newDocument(1025, 1024, 0))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        repeat(63) { assertTrue(Core.saveSelection("s$it", "S")) }
+        assertFalse(Core.saveSelection("last", "S"))
+        Core.closeDocument()
+        assertTrue(Core.storedSelections().isEmpty())
+    }
+}

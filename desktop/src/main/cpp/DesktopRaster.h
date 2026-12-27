@@ -148,6 +148,13 @@ struct Document {
     int active = -1;
     int64_t revision = 0;
     SelectionRegion selection; // Empty means the entire canvas is editable.
+    // Shared immutable snapshots keep strokes and previews independent of the number of saved masks.
+    std::shared_ptr<const StoredSelections> selections;
+    int64_t storedSelectionRevision = 0;
+    const StoredSelection *findSelection(const std::u16string &id) const;
+    bool validSelections() const;
+    size_t selectionChangeCost(const Document &next) const;
+    bool mapSelections(const std::function<bool(const SelectionRegion &, int, int)> &selected);
     bool hasGroups = false;
     bool hasClips = false;
     bool hasAdjustments = false;
@@ -258,6 +265,11 @@ public:
     bool selectEllipse(int x, int y, int width, int height, int mode = 0);
     bool selectLasso(std::vector<int32_t> points, int mode = 0);
     bool invertSelection();
+    bool saveSelection(std::u16string id, std::u16string name);
+    bool renameSelection(const std::u16string &id, std::u16string name);
+    bool updateSelection(const std::u16string &id);
+    bool deleteSelection(const std::u16string &id);
+    bool loadSelection(const std::u16string &id, int mode);
     bool copySelectionToNewLayer(bool cut, std::u16string name);
     bool deselect();
     bool moveSelection(int dx, int dy, bool copy = false);
@@ -378,6 +390,7 @@ private:
     bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
     void clearDocument();
+    bool commitSelections(StoredSelections items);
     bool editable() const;
     bool changeMask(int index, NodeAction action, int value);
     bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;

@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.w3c.dom.Element
+
+internal const val STORED_SELECTIONS = "storedSelections"
+internal const val ORA_SELECTIONS = "reverie:stored-selections"
+
+internal fun JSONObject.readSelections(): List<RasterSelection> {
+    if (!has(STORED_SELECTIONS)) return emptyList()
+    val list = optJSONArray(STORED_SELECTIONS) ?: fail(ProjectIssue.DAMAGED)
+    if (list.length() > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
+    return List(list.length()) { index ->
+        val item = list.optJSONObject(index) ?: fail(ProjectIssue.DAMAGED)
+        val id = item.opt("id") as? String ?: fail(ProjectIssue.DAMAGED)
+        val name = item.opt("name") as? String ?: fail(ProjectIssue.DAMAGED)
+        val file = item.opt("file") as? String ?: fail(ProjectIssue.DAMAGED)
+        supported(item.length() == 3 && !file.endsWith(".tiles"))
+        valid(file == selectionPath(index))
+        RasterSelection(id, name)
+    }
+}
+
+internal fun JSONObject.putSelections(selections: List<RasterSelection>) {
+    if (selections.isEmpty()) return
+    put(STORED_SELECTIONS, JSONArray().apply {
+        selections.forEachIndexed { index, selection ->
+            put(JSONObject().apply {
+                put("id", selection.id)
+                put("name", selection.name)
+                put("file", selectionPath(index))
+            })
+        }
+    })
+}
+
+/** Like reverie:author, the ORA extension stores the same JSON as REVP, outside the layer tree. */
+internal fun Element.readSelections(): List<RasterSelection> {
+    val local = ORA_SELECTIONS.substringAfter(':')
+    if (!hasAttributeNS(EXTENSION, local)) {
+        supported(!hasAttribute(ORA_SELECTIONS))
+        return emptyList()
+    }
+    val json = parseProjectJson(getAttributeNS(EXTENSION, local))
+    supported(json.length() == 1 && json.has(STORED_SELECTIONS))
+    return json.readSelections()
+}
+
+internal fun Element.putSelections(selections: List<RasterSelection>) {
+    if (selections.isEmpty()) return
+    val value = JSONObject().apply { putSelections(selections) }
+    setAttributeNS(EXTENSION, ORA_SELECTIONS, value.toString())
+}

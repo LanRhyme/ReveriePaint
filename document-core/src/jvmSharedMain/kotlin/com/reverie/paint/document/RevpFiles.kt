@@ -64,7 +64,7 @@ private fun checkStaticProject(meta: JSONObject) {
         "RGB", "RGB 8-bit", "RGB 8-bit (sRGB)",
     ))
     supported(!meta.flag("isCollab") && !meta.has("reference_layer_uuid"))
-    for (name in listOf("active3DLayers", "activeTextLayers", "assets", "storedSelections")) {
+    for (name in listOf("active3DLayers", "activeTextLayers", "assets")) {
         supported(meta.emptyList(name))
     }
     if (meta.has("layer_comps")) supported(meta.getJSONObject("layer_comps").emptyList("items"))
@@ -163,7 +163,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val metadata = manifest.properties()
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
-    val fields = if (existingPaper) desktopFields + EXISTING_PAPER else desktopFields
+    val selections = meta.readSelections()
+    val fields = buildSet {
+        addAll(desktopFields)
+        if (existingPaper) add(EXISTING_PAPER)
+        if (selections.isNotEmpty()) add(STORED_SELECTIONS)
+    }
     var editable = desktop && keys - revpStatsFields == fields && metadata.completeFor(meta) &&
         tree != null && !tree.hasAttributes()
     val layers = List(list.length()) { i ->
@@ -190,7 +195,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     }
     val synthetic = !existingPaper && reservedPaper(meta, nodes, layers, selected, editable)
     val start = synthetic.bit()
-    val document = RasterDocument(meta.int("width"), meta.int("height"), layers.drop(start), selected - start)
+    val document = RasterDocument(
+        meta.int("width"), meta.int("height"), layers.drop(start), selected - start, selections,
+    )
     if (existingPaper) valid(document.canUseRevpBackground() && nodes?.first()?.hasAttribute("uuid") == false)
     return RasterProject(
         document,
@@ -218,6 +225,7 @@ internal fun ProjectArchiveCodec.writeRevp(
         put("colorDepth", 8)
         put("createdTime", metadata.createdTime ?: now)
         putStats(metadata)
+        putSelections(info.selections)
         put("modifiedTime", now)
         if (useExistingPaper) put(EXISTING_PAPER, true)
         put("selectedLayerIndex", selected)

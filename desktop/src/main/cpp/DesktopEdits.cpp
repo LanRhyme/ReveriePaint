@@ -196,6 +196,10 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
     if (painting() || m_current.layers.empty()) return false;
     auto next = m_current;
     std::swap(next.width, next.height);
+    if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
+        return clockwise ? mask.contains(y, m_current.height - 1 - x)
+                         : mask.contains(m_current.width - 1 - y, x);
+    })) return false;
     for (auto &layer : next.layers) {
         if (layer.kind != LayerKind::Paint) continue;
         const auto rotate = [&](const Raster &plane) {
@@ -220,6 +224,9 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     auto next = m_current;
     next.width = width;
     next.height = height;
+    if (!next.mapSelections([&](const SelectionRegion &mask, int col, int row) {
+        return mask.contains(x + col, y + row);
+    })) return false;
     for (auto &layer : next.layers) {
         if (layer.kind != LayerKind::Paint) continue;
         const auto crop = [&](const Raster &plane) {
