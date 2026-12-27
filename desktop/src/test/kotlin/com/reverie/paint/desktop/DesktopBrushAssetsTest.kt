@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.PresetDynamics
+import com.reverie.paint.studio.brushPatternItems
+import java.awt.image.BufferedImage
+import java.io.DataOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import kotlin.io.path.createTempDirectory
+import kotlin.test.*
+import kotlinx.coroutines.runBlocking
+
+class DesktopBrushAssetsTest {
+    private val directory = createTempDirectory("brush-assets").toFile()
+    private val first = directory.resolve("first").also { it.mkdir() }
+    private val next = directory.resolve("next").also { it.mkdir() }
+    private val store = DesktopBrushAssetStore(directory, "patterns", true) { first.toPath() }
+
+    @AfterTest fun close() {
+        Core.closeDocument()
+        directory.deleteRecursively()
+    }
+
+    private fun sample(name: String, inverse: Boolean = false) = directory.resolve(name).also { file ->
+        val image = BufferedImage(36, 28, BufferedImage.TYPE_INT_RGB)
+        for (x in 0 until image.width) for (y in 0 until image.height) {
+            image.setRGB(x, y, if (((x + y) % 8 < 4) xor inverse) 0 else -1)
+        }
+        assertTrue(ImageIO.write(image, file.extension, file))
+    }
+
+    @Test fun importedArtworkSurvivesRestartAndNeverReplacesAnotherPattern() {
+        val name = "纹理 🎨.png"
+        val asset = store.install(sample(name))
+        assertEquals("纹理 🎨", asset.label)
+        assertEquals(asset, store.install(sample("copy.png")))
+        val other = store.install(sample(name, true))
+        assertNotEquals(asset.filename, other.filename)
+        val jpeg = store.install(sample("paper.jpg"))
+        assertEquals("paper", jpeg.label)
+        assertTrue(jpeg.filename.endsWith(".png"))
+        val restored = DesktopBrushAssetStore(directory, "patterns", true) { next.toPath() }
+        val assets = restored.restore()
+        assertEquals(3, assets.size)
+        assertEquals(asset.label, assets[asset.filename])
+        assertContentEquals(first.resolve(asset.filename).readBytes(), next.resolve(asset.filename).readBytes())
+        val items = brushPatternItems(listOf("stock.png", asset.filename, "stock.png"), assets)
+        assertEquals(4, items.size)
+        assertTrue(items.take(3).all { it.isCustom })
+        assertFalse(items.last().isCustom)
+        runBlocking { assertNotNull(restored.thumbnail(asset.filename)) }
+    }
+
+    @Test fun badInputsAndMissingLibraryItemsDoNotOverrideTheFactoryPreset() {
+        val source = sample("a.png")
+        val asset = store.install(source)
+        val bad = source.also { it.writeText("invalid") }
+        assertFailsWith<IOException> { store.install(bad) }
+        assertEquals(1, store.restore().size)
+        directory.resolve("patterns").listFiles()!!.single().writeText("invalid")
+        assertTrue(store.restore().isEmpty())
+        val config = "mask=-1\n@Pattern=01_canvas.png\n@MaskTip=auto\n@Texture=0"
+        val edits = PresetDynamics.restore("mask=-1\n@Pattern=${asset.filename}\n@MaskTip=missing.png\n@Texture=1")
+        assertEquals("mask=-1\n@Texture=1", PresetDynamics.load(config, edits, emptySet(), emptySet()).encoded)
+        assertFailsWith<IOException> { store.install(sample("a.png")) }
+        val path = directory.resolve("patterns").listFiles()!!.single().toPath()
+        Files.delete(path)
+        if (!System.getProperty("os.name").startsWith("Windows")) {
+            Files.createSymbolicLink(path, source.toPath())
+            assertTrue(store.restore().isEmpty())
+        }
+    }
+
+    @Test fun gimpPatternIncludesStraightAlphaAndRejectsTruncatedPayloads() {
+        val file = directory.resolve("test.pat")
+        DataOutputStream(file.outputStream()).use { data ->
+            listOf(26, 1, 2, 1, 2, 0x47504154).forEach { data.writeInt(it) }
+            data.write(byteArrayOf(65, 0, 32, 64, -1, -1))
+        }
+        val name = store.install(file).filename
+        val decoded = ImageIO.read(first.resolve(name))
+        assertEquals(0x40202020, decoded.getRGB(0, 0))
+        assertEquals(-1, decoded.getRGB(1, 0))
+        file.writeBytes(file.readBytes().copyOf(29))
+        assertFailsWith<IOException> { store.install(file) }
+    }
+
+    @Test fun kritaResolvesLateImportsInTheActiveDocumentAndIsolatedPreviews() {
+        if (!Core.hasKritaBrushes()) return
+        assertTrue(Core.newDocument(128, 64, 0))
+        val name = "b)_Basic-6_Details.kpp"
+        assertNotNull(Core.loadKritaPreset(name))
+        val assets = DesktopBrushAssets(directory)
+        val source = sample("stripe.png")
+        val texture = assets.patterns.install(source)
+        val tip = assets.tips.install(source)
+        val base = assertNotNull(Core.renderPresetPreview(name, floatArrayOf(), ""))
+        for (config in listOf(
+            "mask=0\n@Texture=1\n@Pattern=${texture.filename}\n@TextureMode=0",
+            "mask=1\n@MaskTip=${tip.filename}\n@MaskMode=multiply",
+            "mask=0\n@Tip=${tip.filename}",
+        )) {
+            val restored = PresetDynamics.load(
+                Core.presetDynamics(), PresetDynamics.restore(config),
+                assets.patterns.restore().keys, assets.tips.restore().keys,
+            )
+            assertContains(restored.encoded, "rp_")
+            assertTrue(Core.setPresetDynamics(restored.encoded), config)
+            val pixels = assertNotNull(Core.renderPresetPreview(name, floatArrayOf(), restored.encoded), config)
+            assertFalse(base.contentEquals(pixels), config)
+            assertTrue(Core.beginPresetStroke(26f, 32f, 1f, -1, 28f, 1f, 0f, .16f, false, floatArrayOf()))
+            assertTrue(Core.moveStroke(floatArrayOf(48f, 32f, 1f, 90f, 32f, 1f), 2))
+            assertTrue(Core.endStroke())
+            assertTrue(Core.undo(), config)
+        }
+    }
+}

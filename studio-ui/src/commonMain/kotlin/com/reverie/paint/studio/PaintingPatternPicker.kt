@@ -46,15 +46,40 @@ internal fun StudioPatternPicker(
     onSelect: (String) -> Unit,
     dismiss: () -> Unit,
 ) {
-    val items = remember(library.patterns) { library.patterns.map { BrushPatternItem(it) } }
-    PaintingPatternPicker(items, selected, onSelect, dismiss) {
+    val label = stringResource(Res.string.brush_studio_pattern_import)
+    val importer = library.importPattern
+    val items = remember(library.patterns, library.customPatterns) {
+        brushPatternItems(library.patterns, library.customPatterns)
+    }
+    val onImport: (() -> Unit)? = importer?.let { choose ->
+        {
+            dismiss()
+            choose(label, onSelect)
+        }
+    }
+    PaintingPatternPicker(items, selected, onSelect, dismiss, onImport) {
         StudioPatternThumb(library, it.filename)
     }
 }
 
 @Composable
 internal fun StudioPatternThumb(library: StudioPresets, filename: String) {
-    PaintingPatternThumbnail(filename, BrushPatternItem(filename).name, library.patternThumbnail)
+    PaintingPatternThumbnail(filename, library.patternItem(filename).name, library.patternThumbnail)
+}
+
+internal fun StudioPresets.patternItem(filename: String) =
+    customPatterns[filename]?.let { BrushPatternItem(filename, it, isCustom = true) } ?: BrushPatternItem(filename)
+
+/** Both hosts show imported files first and keep a single selection key per resource. */
+fun brushPatternItems(builtins: List<String>, custom: Map<String, String>): List<BrushPatternItem> = buildList {
+    val seen = mutableSetOf<String>()
+    fun supported(name: String) = name.substringAfterLast('.').lowercase() in listOf("pat", "png", "jpg", "jpeg")
+    custom.forEach { (file, label) ->
+        if (supported(file) && seen.add(file)) add(BrushPatternItem(file, label, isCustom = true))
+    }
+    for (file in builtins.sorted()) {
+        if (supported(file) && seen.add(file)) add(BrushPatternItem(file))
+    }
 }
 
 @Composable
@@ -88,6 +113,8 @@ fun PaintingPatternPicker(
     onImport: (() -> Unit)? = null,
     textMain: Color = RevoTheme.colors.text,
     textSub: Color = RevoTheme.colors.subText,
+    title: String = stringResource(Res.string.brush_studio_pattern_title),
+    importLabel: String = stringResource(Res.string.brush_studio_pattern_import),
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -106,7 +133,7 @@ fun PaintingPatternPicker(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(Res.string.brush_studio_pattern_title),
+                        title,
                         color = textMain,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -125,7 +152,7 @@ fun PaintingPatternPicker(
                         ) {
                             Icon(painterResource(Res.drawable.ic_plus), null, Modifier.size(13.dp), textMain)
                             Text(
-                                stringResource(Res.string.brush_studio_pattern_import),
+                                importLabel,
                                 color = textMain,
                                 fontSize = 11.5.sp,
                             )

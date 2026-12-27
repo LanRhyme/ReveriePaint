@@ -45,6 +45,7 @@ internal class DesktopSession(
     private val recovery: RecoveryStore = RecoveryStore(),
     private val tipMask: (String) -> ByteArray? = { null },
     private val creationStats: DesktopCreationStats? = null,
+    private val brushAssets: DesktopBrushAssets? = null,
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
@@ -216,7 +217,9 @@ internal class DesktopSession(
         state.rememberPresetEdits()
         val saved = state.presets.edits[filename]
         submit(true) {
-            val result = loadDesktopPreset(filename, saved?.preset)
+            val result = loadDesktopPreset(
+                filename, saved?.preset, state.presets.customPatterns.keys, state.presets.customMaskTips.keys,
+            )
             if (result != null) {
                 appliedDynamics = null
                 creationStats?.recordBrush(result.preset.name)
@@ -255,14 +258,22 @@ internal class DesktopSession(
         val krita = Core.hasKritaBrushes()
         val names = Core.presetNames
         val saved = state.presets.active
-        val restored = saved?.let { loadDesktopPreset(it.filename, it) }
+        val patterns = brushAssets?.patterns?.restore().orEmpty()
+        val tips = brushAssets?.tips?.restore().orEmpty()
+        val restored = saved?.let { loadDesktopPreset(it.filename, it, patterns.keys, tips.keys) }
         appliedDynamics = null
         libraryReady = true
         publish {
             state.kritaAvailable = krita
             state.presets.names = names
+            state.presets.maskTips = DesktopNativeLibrary.maskTips
+            state.presets.customMaskTips = tips
+            state.presets.maskTipThumbnail = if (brushAssets != null) brushAssets.tips::thumbnail
+            else ::desktopMaskTipThumbnail
             state.presets.patterns = DesktopNativeLibrary.patterns
-            state.presets.patternThumbnail = ::desktopPatternThumbnail
+            state.presets.customPatterns = patterns
+            state.presets.patternThumbnail = if (brushAssets != null) brushAssets.patterns::thumbnail
+            else ::desktopPatternThumbnail
             state.presets.defaults = restored?.defaults
             state.presets.active = restored?.preset
             if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
@@ -932,6 +943,7 @@ internal class DesktopSession(
         frames.present(emptyList())
         state.presets.select = {}
         state.presets.thumbnail = { null }
+        state.presets.maskTipThumbnail = { null }
         state.presets.patternThumbnail = { null }
         state.presets.stroke = { _, _ -> null }
         state.mixing.dispatch = null

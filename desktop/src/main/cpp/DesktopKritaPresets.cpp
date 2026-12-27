@@ -243,8 +243,13 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     // Eraser presets can request COMPOSITE_ERASE even with the regular brush tool.
     const auto op = s->effectivePaintOpCompositeOp();
     if (alphaLocked() && op == QStringLiteral("erase")) return false;
+    bool gradientTip = false;
     if (auto *bs = dynamic_cast<KisBrushBasedPaintOpSettings *>(s.data())) {
-        s->setPaintOpAngle(angle < 0 ? angle + 360 : angle);
+        const auto tip = bs->brush();
+        if (!tip) return false;
+        gradientTip = tip->brushApplication() == GRADIENTMAP;
+        const auto offset = s->getDouble("ReverieRotation", 0.);
+        s->setPaintOpAngle(std::fmod(angle + qBound(0., offset, 360.) + 360., 360.));
         if (spacing > 0) {
             if (bs->autoSpacingActive()) bs->setAutoSpacing(true, spacing);
             else bs->setSpacing(spacing);
@@ -261,9 +266,9 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     selection->pixelSelection()->select(QRect(bounds.x, bounds.y, bounds.w, bounds.h));
     selection->updateProjection();
     const auto finalOp = op.isEmpty() ? QStringLiteral("normal") : op;
-    // Gradient textures sample canvas resources even when no Qt canvas is present.
+    // Gradient textures and tips sample canvas resources even when no Qt canvas is present.
     // Keep the resources on this stroke's clone so previews cannot change the live brush.
-    if (s->getBool("Texture/Pattern/Enabled") && s->getInt("Texture/Pattern/TexturingMode") == 3) {
+    if (gradientTip || (s->getBool("Texture/Pattern/Enabled") && s->getInt("Texture/Pattern/TexturingMode") == 3)) {
         KoLocalStrokeCanvasResourcesSP resources(new KoLocalStrokeCanvasResources());
         const KoColor foreground(QColor::fromRgb(color), target->colorSpace());
         const KoColor background(Qt::white, target->colorSpace());

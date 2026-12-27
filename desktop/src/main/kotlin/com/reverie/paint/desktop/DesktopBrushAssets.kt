@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.reverie.paint.desktop.core.DesktopNativeLibrary
+import com.reverie.paint.desktop.files.*
+import com.reverie.paint.model.IMPORT_PATTERN_EDGE
+import com.reverie.paint.model.decodeBrushPattern
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.security.MessageDigest
+import java.util.HexFormat
+import javax.imageio.stream.MemoryCacheImageInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal data class ImportedBrushAsset(val filename: String, val label: String)
+
+/**
+ * Store only normalized PNGs. The engine sees an immutable, content-addressed filename,
+ * never the source path or user-supplied filename. Keep the label with the persistent copy.
+ */
+internal class DesktopBrushAssets(directory: File) {
+    val patterns = DesktopBrushAssetStore(directory, "patterns", true) { DesktopNativeLibrary.patternDirectory }
+    val tips = DesktopBrushAssetStore(directory, "brushes", false) { DesktopNativeLibrary.maskTipDirectory }
+}
+
+internal class DesktopBrushAssetStore(
+    directory: File, kind: String, private val pattern: Boolean, private val runtime: () -> Path?,
+) {
+    private val folder = directory.resolve(kind)
+    private val guard = directory.resolve("$kind.lock")
+    val extensions = if (pattern) listOf("png", "jpg", "jpeg", "pat") else listOf("png", "jpg", "jpeg")
+
+    fun restore(): Map<String, String> {
+        val target = runtime() ?: return emptyMap()
+        if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) return emptyMap()
+        val result = linkedMapOf<String, String>()
+        for (file in folder.listFiles().orEmpty().sortedBy { it.name }) {
+            val match = stored.matchEntire(file.name) ?: continue
+            val (digest, label) = match.destructured
+            try {
+                val bytes = fileIO(FileError.DAMAGED) {
+                    val png = readCopy(file.toPath())
+                    valid(hash(png) == digest)
+                    MemoryCacheImageInputStream(png.inputStream()).use { input ->
+                        input.checkPng()
+                        withImageReader(input, true, IMPORT_PATTERN_EDGE, IMPORT_PATTERN_EDGE) { _, _, _ -> Unit }
+                    }
+                    png
+                }
+                val name = stage(target, digest, bytes)
+                result[name] = label
+            } catch (_: IOException) {
+                // A missing, truncated or modified asset must not disable the rest of the library.
+            }
+        }
+        return result
+    }
+
+    fun install(source: File): ImportedBrushAsset {
+        val target = runtime() ?: fail(FileError.FEATURES)
+        val bytes = fileIO(FileError.DAMAGED) {
+            checkFileSize(source)
+            if (source.extension.lowercase() !in extensions) fail(FileError.EXTENSION)
+            val image = when (source.extension.lowercase()) {
+                "pat" -> {
+                    val data = source.inputStream().use { it.readNBytes(MAX_PAT_BYTES + 1) }
+                    if (data.size > MAX_PAT_BYTES) fail(FileError.LIMIT)
+                    val pat = decodeBrushPattern(data, IMPORT_PATTERN_EDGE) ?: fail(FileError.DAMAGED)
+                    BufferedImage(pat.width, pat.height, BufferedImage.TYPE_INT_ARGB).apply {
+                        setRGB(0, 0, width, height, pat.argb, 0, width)
+                    }
+                }
+                "png", "jpg", "jpeg" -> readRaster(source, source.extension.equals("png", true), IMPORT_PATTERN_EDGE)
+                else -> fail(FileError.EXTENSION)
+            }
+            // Strip source metadata and color models unsupported by headless Krita.
+            val argb = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
+            val row = IntArray(image.width)
+            for (y in 0 until image.height) {
+                image.getRGB(0, y, image.width, 1, row, 0, image.width)
+                argb.setRGB(0, y, image.width, 1, row, 0, image.width)
+            }
+            ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
+        }
+        val digest = hash(bytes)
+        val label = source.nameWithoutExtension.filterNot { it.isISOControl() || it == '\\' }
+            .trim().take(48).removeSuffixIfSurrogate().ifBlank { "image" }
+        return fileIO(FileError.WRITE) {
+            Files.createDirectories(folder.toPath())
+            if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) fail(FileError.WRITE)
+            var selected: ImportedBrushAsset? = null
+            withLibraryLock(guard) {
+                val old = (folder.listFiles() ?: fail(FileError.WRITE)).firstOrNull {
+                    it.name.startsWith("${digest}_") && stored.matches(it.name)
+                }
+                if (old != null && !readCopy(old.toPath()).contentEquals(bytes)) fail(FileError.CHANGED)
+                val name = stage(target, digest, bytes)
+                if (old == null) atomicWrite(folder.resolve("${digest}_$label.png")) { it.write(bytes) }
+                selected = ImportedBrushAsset(name, old?.nameWithoutExtension?.substringAfter('_') ?: label)
+            }
+            checkNotNull(selected)
+        }
+    }
+
+    suspend fun thumbnail(filename: String): ImageBitmap? {
+        if (!runtimeName.matches(filename)) {
+            return if (pattern) desktopPatternThumbnail(filename) else desktopMaskTipThumbnail(filename)
+        }
+        val path = runtime()?.resolve(filename) ?: return null
+        return withContext(Dispatchers.IO) {
+            try {
+                readRaster(path.toFile(), png = true, maxEdge = PREVIEW_EDGE).toComposeImageBitmap()
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
+
+    private fun stage(target: Path, digest: String, png: ByteArray): String {
+        val name = "rp_${if (pattern) "p" else "b"}_$digest.png"
+        val file = target.resolve(name)
+        if (Files.exists(file, NOFOLLOW_LINKS)) {
+            if (!readCopy(file).contentEquals(png)) fail(FileError.CHANGED)
+        } else {
+            // The native pool also probes late additions in its private extraction directory.
+            Files.newOutputStream(file, CREATE_NEW).use { stream ->
+                file.toFile().deleteOnExit()
+                stream.write(png)
+            }
+        }
+        return name
+    }
+
+    private fun readCopy(path: Path): ByteArray {
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) fail(FileError.DAMAGED)
+        return Files.newInputStream(path, NOFOLLOW_LINKS).use {
+            val bytes = it.readNBytes(MAX_PNG_BYTES + 1)
+            if (bytes.size > MAX_PNG_BYTES) fail(FileError.LIMIT)
+            bytes
+        }
+    }
+
+    private fun hash(png: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png))
+
+    private fun String.removeSuffixIfSurrogate() = if (lastOrNull()?.isHighSurrogate() == true) dropLast(1) else this
+
+    companion object {
+        private const val MAX_PAT_BYTES = 4096 * 4096 * 4 + 65536
+        private const val MAX_PNG_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5
+        private val stored = Regex("""([a-f0-9]{64})_([^/\\\p{Cc}]{1,48})\.png""")
+        private val runtimeName = Regex("""rp_[pb]_[a-f0-9]{64}\.png""")
+    }
+}

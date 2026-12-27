@@ -73,15 +73,26 @@ internal fun StudioBrushProperties(
             }
         }
         if (preset.spacing > 0f) {
-            BrushSectionCard(stringResource(Res.string.brush_group_geometry)) {
+            fun number(key: PresetField): BrushValue<Double>? {
+                val initial = preset.dynamics[key]?.toDoubleOrNull() ?: return null
+                return BrushValue(initial) { value ->
+                    update { it.copy(dynamics = it.dynamics.withField(key, value.toFloat().toString())) }
+                }
+            }
+            val degrees = if (preset.angle < 0f) preset.angle + 360f else preset.angle
+            PaintingBrushTipProperties(
+                BrushValue(preset.spacing.toDouble()) { step -> update { it.copy(spacing = step.toFloat()) } },
+                number(PresetField.TipRatio),
+                BrushValue(degrees.toDouble()) { value ->
+                    update { it.copy(angle = (if (value > 180) value - 360 else value).toFloat()) }
+                },
+                number(PresetField.TipRotation), number(PresetField.TipSharpness), number(PresetField.TipScatter),
+                if (preset.dynamics[PresetField.Tip] == "auto") number(PresetField.TipFade) else null,
+                spacingRange = .05..2.0,
+            ) { title, binding, min, max, unit ->
                 BrushParameter(
-                    state, stringResource(Res.string.tip_spacing_editor), preset.spacing,
-                    StudioStamps.SPACING, "%", property = true,
-                ) { step -> update { it.copy(spacing = step) } }
-                val degrees = if (preset.angle < 0f) preset.angle + 360f else preset.angle
-                BrushParameter(
-                    state, stringResource(Res.string.tip_angle_editor), degrees, 0f..360f, "°", property = true,
-                ) { value -> update { it.copy(angle = if (value > 180f) value - 360f else value) } }
+                    state, title, binding.value.toFloat(), min.toFloat()..max.toFloat(), unit, property = true,
+                ) { binding.change(it.toDouble()) }
             }
         }
     }

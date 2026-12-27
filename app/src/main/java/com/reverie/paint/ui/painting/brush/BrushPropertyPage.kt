@@ -17,6 +17,8 @@ import com.reverie.paint.studio.BRUSH_BLEND_IDS
 import com.reverie.paint.studio.BrushBlendModePickerDialog
 import com.reverie.paint.studio.BrushBlendModeSelectorRow
 import com.reverie.paint.studio.BrushSectionCard
+import com.reverie.paint.studio.BrushValue
+import com.reverie.paint.studio.PaintingBrushTipProperties
 import com.reverie.paint.studio.PaintingBrushBasicParameters
 import com.reverie.paint.studio.PaintingBrushProperties
 import com.reverie.paint.ui.painting.TextInputGuard
@@ -86,68 +88,19 @@ fun BrushPropertyPage(
             )
         }
 
-        // Card 2: 笔尖几何
-        BrushSectionCard(title = stringResource(R.string.brush_group_geometry)) {
-            // 量程与引擎/Krita 对齐: 间距有 2% 下限且可 >100% (Krita setSpacing/autoSpacingCoeff),
-            // 圆度 0 会让 MaskGenerator 的 effectiveSrcHeight 归零, 柔和度有效区间是 0.1..1.0
+        PaintingBrushTipProperties(
+            BrushValue(vm.brushSpacing, vm::updateBrushSpacing),
+            BrushValue(vm.brushRatio, vm::updateBrushRatio),
+            BrushValue(vm.brushAngle, vm::updateBrushAngle),
+            BrushValue(vm.brushRotation, vm::updateBrushRotation),
+            BrushValue(vm.brushSharpness, vm::updateBrushSharpness),
+            BrushValue(vm.brushScatter, vm::updateBrushScatter),
+            BrushValue(vm.brushFade, vm::updateBrushFade),
+        ) { title, binding, min, max, unit ->
             ModernParamSlider(
-                label = stringResource(R.string.brush_param_spacing),
-                value = vm.brushSpacing,
-                min = 0.02,
-                max = 2.5,
-                unit = ParamUnit.PERCENT,
-            ) { vm.updateBrushSpacing(it) }
-
-            ModernParamSlider(
-                label = stringResource(R.string.brush_param_ratio),
-                value = vm.brushRatio,
-                min = 0.05,
-                max = 1.0,
-                unit = ParamUnit.PERCENT,
-            ) { vm.updateBrushRatio(it) }
-
-            ModernParamSlider(
-                label = stringResource(R.string.brush_param_angle),
-                value = vm.brushAngle,
-                min = 0.0,
-                max = 360.0,
-                unit = ParamUnit.DEGREE,
-            ) { vm.updateBrushAngle(it) }
-
-            ModernParamSlider(
-                label = stringResource(R.string.brush_param_rotation),
-                value = vm.brushRotation,
-                min = 0.0,
-                max = 360.0,
-                unit = ParamUnit.DEGREE,
-            ) { vm.updateBrushRotation(it) }
-
-            ModernParamSlider(
-                label = stringResource(R.string.brush_param_sharpness),
-                value = vm.brushSharpness,
-                min = 0.0,
-                max = 1.0,
-                unit = ParamUnit.PERCENT,
-            ) { vm.updateBrushSharpness(it) }
-        }
-
-        // Card 3: 动态表现
-        BrushSectionCard(title = stringResource(R.string.brush_group_dynamics)) {
-            ModernParamSlider(
-                label = stringResource(R.string.brush_param_scatter),
-                value = vm.brushScatter,
-                min = 0.0,
-                max = 1.0,
-                unit = ParamUnit.PERCENT,
-            ) { vm.updateBrushScatter(it) }
-
-            ModernParamSlider(
-                label = stringResource(R.string.brush_param_fade),
-                value = vm.brushFade,
-                min = 0.0,
-                max = 1.0,
-                unit = ParamUnit.PERCENT,
-            ) { vm.updateBrushFade(it) }
+                title, binding.value, min, max, if (unit == "°") ParamUnit.DEGREE else ParamUnit.PERCENT,
+                onChange = binding.change,
+            )
         }
     }
 

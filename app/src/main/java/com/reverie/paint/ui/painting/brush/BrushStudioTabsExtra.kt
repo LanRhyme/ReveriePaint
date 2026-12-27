@@ -21,8 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -36,7 +34,7 @@ import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 
-private val androidValueSlider: BrushValueSlider = { title, binding, min, max, unit ->
+internal val androidValueSlider: BrushValueSlider = { title, binding, min, max, unit ->
     StudioSliderItem(
         title, binding.value.coerceIn(min, max), min, max, isPercent = unit == "%", unit = unit,
         textMain = RevoTheme.colors.text, textSub = RevoTheme.colors.subText, onChange = binding.change,
@@ -271,138 +269,23 @@ internal fun MaskingTabContent(
     }
 
     if (vm.brushMaskingEnabled) {
-        StudioGroupCard(stringResource(R.string.brush_studio_masking_tip_section)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val previewInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .pressScale(previewInteraction)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(RevoTheme.colors.panelHi)
-                        .clickable(interactionSource = previewInteraction, indication = null) { onOpenMaskingTipPicker() }
-                        .padding(2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CheckerboardBackground(
-                        modifier = Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)),
-                    )
-                    if (maskTip?.bitmap != null) {
-                        Image(bitmap = maskTip.bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp))
-                    } else {
-                        TipThumb(vm.brushMaskingTipAsset, maskTip?.name)
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = maskTip?.name ?: stringResource(R.string.brush_studio_masking_tip_default),
-                        color = textMain,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (vm.brushMaskingTipAsset.isNotBlank()) {
-                            vm.brushMaskingTipAsset
-                        } else {
-                            stringResource(R.string.brush_studio_tip_preset_default)
-                        },
-                        color = textSub,
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val chooseInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .pressScale(chooseInteraction)
-                        .clip(PaintCornerShape(RevoTheme.corners.sm))
-                        .background(RevoTheme.colors.panelHi)
-                        .clickable(interactionSource = chooseInteraction, indication = null) { onOpenMaskingTipPicker() }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                ) {
-                    Text(stringResource(R.string.brush_studio_masking_tip_choose), color = textMain, fontSize = 11.5.sp)
-                }
-            }
-
-            if (vm.brushMaskingTipAsset.isBlank()) {
-                StudioInnerDivider()
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_tip_section_title),
-                    options = listOf(
-                        0 to stringResource(R.string.brush_studio_tip_round),
-                        1 to stringResource(R.string.brush_studio_tip_square),
-                    ),
-                    selected = vm.brushMaskingTipShape,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushMaskingTipShape(it) },
-                )
-            }
-
-            StudioInnerDivider()
-
-            PaintingMaskBlend(BrushValue(vm.brushMaskingCompositeOp, vm::updateBrushMaskingCompositeOp))
-        }
-
-        PaintingMaskGeometry(
-            maskingSizeRatio = BrushValue(vm.brushMaskingSizeRatio, vm::updateBrushMaskingSizeRatio),
-            maskingSpacing = BrushValue(vm.brushMaskingSpacing, vm::updateBrushMaskingSpacing),
-            maskingAngle = BrushValue(vm.brushMaskingAngle, vm::updateBrushMaskingAngle),
-            maskingScatter = BrushValue(vm.brushMaskingScatter, vm::updateBrushMaskingScatter),
-            slider = androidValueSlider,
-            softness = {
-                val isAutoMaskingTip = vm.brushMaskingTipAsset.isBlank()
-                StudioGated(
-                    if (isAutoMaskingTip) null else stringResource(R.string.brush_gate_auto_tip_only),
-                    textSub,
-                ) {
-                    StudioSliderItem(
-                        label = stringResource(
-                            if (isAutoMaskingTip) R.string.brush_studio_masking_fade
-                            else R.string.brush_studio_masking_softness,
-                        ),
-                        value = vm.brushMaskingSoftness,
-                        min = 0.0,
-                        max = 1.0,
-                        isPercent = true,
-                        textMain = textMain,
-                        textSub = textSub,
-                    ) { vm.updateBrushMaskingSoftness(it) }
-                }
-            },
-            extras = {
-                StudioSegmentedRow(
-                    label = stringResource(R.string.brush_studio_scatter_axes),
-                    options = listOf(
-                        1 to stringResource(R.string.brush_studio_scatter_both),
-                        0 to stringResource(R.string.brush_studio_scatter_normal),
-                    ),
-                    selected = if (vm.brushMaskingScatterBothAxes) 1 else 0,
-                    textMain = textMain,
-                    textSub = textSub,
-                    onSelect = { vm.updateBrushMaskingScatterBothAxes(it == 1) },
-                )
-
-                StudioInnerDivider()
-
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_tip_flip_x),
-                    checked = vm.brushMaskingFlipX,
-                    textMain = textMain,
-                ) { vm.updateBrushMaskingFlipX(it) }
-                StudioSwitchItem(
-                    label = stringResource(R.string.brush_studio_tip_flip_y),
-                    checked = vm.brushMaskingFlipY,
-                    textMain = textMain,
-                ) { vm.updateBrushMaskingFlipY(it) }
-            },
+        PaintingMaskTip(
+            vm.brushMaskingTipAsset, maskTip?.name,
+            BrushValue(vm.brushMaskingTipShape, vm::updateBrushMaskingTipShape),
+            BrushValue(vm.brushMaskingCompositeOp, vm::updateBrushMaskingCompositeOp),
+            onOpenMaskingTipPicker, textMain, textSub,
+        ) { TipThumb(vm.brushMaskingTipAsset, maskTip?.name) }
+        PaintingMaskParameters(
+            vm.brushMaskingTipAsset.isBlank(),
+            BrushValue(vm.brushMaskingSizeRatio, vm::updateBrushMaskingSizeRatio),
+            BrushValue(vm.brushMaskingSpacing, vm::updateBrushMaskingSpacing),
+            BrushValue(vm.brushMaskingAngle, vm::updateBrushMaskingAngle),
+            BrushValue(vm.brushMaskingScatter, vm::updateBrushMaskingScatter),
+            BrushValue(vm.brushMaskingSoftness, vm::updateBrushMaskingSoftness),
+            BrushValue(vm.brushMaskingScatterBothAxes, vm::updateBrushMaskingScatterBothAxes),
+            BrushValue(vm.brushMaskingFlipX, vm::updateBrushMaskingFlipX),
+            BrushValue(vm.brushMaskingFlipY, vm::updateBrushMaskingFlipY),
+            androidValueSlider, textMain, textSub,
         )
     }
 }

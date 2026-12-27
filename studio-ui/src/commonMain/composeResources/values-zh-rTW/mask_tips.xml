@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_tip_section_title">當前筆尖貼圖與選擇</string>
+    <string name="brush_studio_tip_round">圓形筆尖 (Round)</string>
+    <string name="brush_studio_tip_square">方形筆尖 (Square)</string>
+    <string name="brush_studio_tip_flip_x">水平隨機翻轉 (Flip X)</string>
+    <string name="brush_studio_tip_flip_y">垂直隨機翻轉 (Flip Y)</string>
+    <string name="brush_studio_tip_library_title">筆尖貼相簿</string>
+    <string name="brush_studio_tip_import_btn">匯入筆尖</string>
+    <string name="brush_studio_tip_preset_default">預設預設筆尖</string>
+    <string name="brush_studio_prop_auto_vector">生成式向量筆尖</string>
+    <string name="brush_studio_masking_tip_default">預設圓形筆尖</string>
+    <string name="brush_studio_masking_tip_choose">更換掩膜筆尖</string>
+    <string name="brush_studio_masking_fade">實心率 (Solid Core)</string>
+    <string name="brush_studio_masking_softness">柔和度 (Softness)</string>
+    <string name="brush_gate_auto_tip_only">圖片筆尖不支援（僅作用於引數化筆尖）</string>
+    <string name="brush_studio_scatter_axes">散佈軸向</string>
+    <string name="brush_studio_scatter_both">雙軸擴散</string>
+    <string name="brush_studio_scatter_normal">僅沿法線</string>
+</resources>

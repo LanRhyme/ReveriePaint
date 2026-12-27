@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.model
 
+/** Match Android image import and keep texture previews within the same per-tip budget. */
+const val IMPORT_PATTERN_EDGE = 2048
+
 /** Straight-alpha ARGB for Android Bitmap and desktop BufferedImage. */
 class BrushPatternPixels internal constructor(val width: Int, val height: Int, val argb: IntArray)
 

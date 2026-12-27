@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_tip_section_title">現在のブラシ先端と選択</string>
+    <string name="brush_studio_tip_round">丸型先端 (Round)</string>
+    <string name="brush_studio_tip_square">角型先端 (Square)</string>
+    <string name="brush_studio_tip_flip_x">ランダム左右反転 (Flip X)</string>
+    <string name="brush_studio_tip_flip_y">ランダム上下反転 (Flip Y)</string>
+    <string name="brush_studio_tip_library_title">ブラシ先端ライブラリ</string>
+    <string name="brush_studio_tip_import_btn">先端をインポート</string>
+    <string name="brush_studio_tip_preset_default">プリセット標準先端</string>
+    <string name="brush_studio_prop_auto_vector">プロシージャルベクター先端</string>
+    <string name="brush_studio_masking_tip_default">デフォルト丸型先端</string>
+    <string name="brush_studio_masking_tip_choose">マスク先端を変更</string>
+    <string name="brush_studio_masking_fade">コア硬度 (Solid Core)</string>
+    <string name="brush_studio_masking_softness">ブラシ端の柔らかさ</string>
+    <string name="brush_gate_auto_tip_only">画像ブラシ先端は非対応です (パラメータ定義ブラシ先端のみ)</string>
+    <string name="brush_studio_scatter_axes">散布軸</string>
+    <string name="brush_studio_scatter_both">両軸に散布</string>
+    <string name="brush_studio_scatter_normal">法線方向のみ</string>
+</resources>

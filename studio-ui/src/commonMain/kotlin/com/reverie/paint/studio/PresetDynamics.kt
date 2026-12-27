@@ -5,6 +5,8 @@ import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 
+internal const val TIP_LIGHTNESS_OPTION = "LightnessStrength"
+
 internal val presetSensors = listOf(
     BrushSensor.PRESSURE, BrushSensor.DRAWING_ANGLE, BrushSensor.FADE, BrushSensor.DISTANCE,
     BrushSensor.FUZZY, BrushSensor.FUZZY_STROKE,
@@ -62,7 +64,11 @@ data class PresetDynamics private constructor(
 
     fun withMask(enabled: Boolean) = if (masking == null) this else copy(masking = enabled)
 
-    private fun curveTab(key: String) = if (key in dynamicsKeys) StudioTab.DYNAMICS else StudioTab.COLOR
+    private fun curveTab(key: String) = when (key) {
+        TIP_LIGHTNESS_OPTION -> StudioTab.TIP
+        in dynamicsKeys -> StudioTab.DYNAMICS
+        else -> StudioTab.COLOR
+    }
 
     internal fun hasEdits(tab: StudioTab) =
         (tab == StudioTab.MASKING && maskEdit != null) ||
@@ -109,6 +115,7 @@ data class PresetDynamics private constructor(
             native: String?,
             saved: PresetDynamics? = null,
             availablePatterns: Collection<String>? = null,
+            availableMaskTips: Collection<String>? = null,
         ): PresetDynamics {
             val defaults = restore(native)
             val options = defaults.options.mapValues { (key, value) -> saved?.edits?.get(key) ?: value }
@@ -116,7 +123,13 @@ data class PresetDynamics private constructor(
             val fields = defaults.fields.mapValues { (key, value) ->
                 val edit = saved?.overrides?.get(key) ?: return@mapValues value
                 // Keep embedded factory patterns. Only overrides require a file in the current bundle.
-                if (key == PresetField.Pattern && availablePatterns != null && edit !in availablePatterns) value else edit
+                when (key) {
+                    PresetField.Pattern -> if (availablePatterns == null || edit in availablePatterns) edit else value
+                    PresetField.Tip, PresetField.MaskTip -> {
+                        if (edit == "auto" || availableMaskTips == null || edit in availableMaskTips) edit else value
+                    }
+                    else -> edit
+                }
             }
             return PresetDynamics(options, mask, defaults.options, defaults.masking, fields, defaults.fields)
         }
@@ -124,7 +137,8 @@ data class PresetDynamics private constructor(
 }
 
 private fun DynamicOptionConfig.isSupported(): Boolean =
-    (optionKey in dynamicsKeys || optionKey in colorDynamicsKeys || optionKey in smudgeDynamicsKeys) &&
+    (optionKey == TIP_LIGHTNESS_OPTION || optionKey in dynamicsKeys || optionKey in colorDynamicsKeys ||
+        optionKey in smudgeDynamicsKeys) &&
         presetSensors.any { it.id == sensorId } &&
         strength in 0f..1f && points.size in 2..64 &&
         (1 until points.size).all { points[it - 1].x < points[it].x }

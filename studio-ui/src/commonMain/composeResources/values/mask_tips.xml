@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_scatter_axes">Scatter Axes</string>
+    <string name="brush_studio_scatter_both">Both Axes</string>
+    <string name="brush_studio_scatter_normal">Normal Only</string>
+    <string name="brush_studio_tip_section_title">Current Tip &amp; Selection</string>
+    <string name="brush_studio_tip_round">Round Tip</string>
+    <string name="brush_studio_tip_square">Square Tip</string>
+    <string name="brush_studio_tip_flip_x">Random Flip X</string>
+    <string name="brush_studio_tip_flip_y">Random Flip Y</string>
+    <string name="brush_studio_tip_library_title">Brush Tip Library</string>
+    <string name="brush_studio_tip_import_btn">Import Tip</string>
+    <string name="brush_studio_tip_preset_default">Preset Default Tip</string>
+    <string name="brush_studio_prop_auto_vector">Procedural Vector Tip</string>
+    <string name="brush_studio_masking_tip_default">Default Round Tip</string>
+    <string name="brush_studio_masking_tip_choose">Choose Mask Tip</string>
+    <string name="brush_studio_masking_fade">Fade</string>
+    <string name="brush_studio_masking_softness">Softness</string>
+    <string name="brush_gate_auto_tip_only">Not supported by image tips (parametric tips only)</string>
+</resources>

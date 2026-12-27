@@ -123,7 +123,9 @@ private fun StudioBrushEditor(
                         }
                         if (preset != null) StudioPresetGeneral(state, preset)
                     }
-                    StudioTab.TIP -> {
+                    StudioTab.TIP -> if (preset != null && preset.dynamics[PresetField.Tip] != null) {
+                        PresetDynamicsEditor(state, preset, tab)
+                    } else {
                         if (preset != null && preset.spacing > 0f) {
                             TipGeometry(
                                 state, 1f, 0, preset.angle, preset.spacing,
@@ -194,7 +196,7 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
             },
             render = curve,
         )
-        StudioTab.COLOR, StudioTab.MASKING, StudioTab.TEXTURE, StudioTab.PRESET ->
+        StudioTab.TIP, StudioTab.COLOR, StudioTab.MASKING, StudioTab.TEXTURE, StudioTab.PRESET ->
             StudioBrushSurface(state, config, tab, ::update, curve)
         else -> return
     }

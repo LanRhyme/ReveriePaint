@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.model.isBrushTipAsset
 import java.io.IOException
 import java.nio.charset.Charset
 import java.nio.file.FileAlreadyExistsException
@@ -18,6 +19,15 @@ internal object DesktopNativeLibrary {
     private const val WINDOWS_DLL = "reverie_desktop.dll"
 
     var presets: List<String> = emptyList()
+        private set
+
+    var maskTipDirectory: Path? = null
+        private set
+    var maskTips: List<String> = emptyList()
+        private set
+
+    // The headless resource pool probes this private directory for files added after indexing.
+    var patternDirectory: Path? = null
         private set
 
     var patterns: List<String> = emptyList()
@@ -77,7 +87,11 @@ internal object DesktopNativeLibrary {
                 Files.copy(it, file)
             }
         }
+        maskTipDirectory = directory.resolve("brushes")
+        maskTips = entries.filter { it.startsWith("brushes/") }.map { it.substringAfter('/') }
+            .filter(::isBrushTipAsset).distinct().sorted()
         presets = entries.filter { it.startsWith("paintoppresets/") }.map { it.substringAfter('/') }
+        patternDirectory = directory.resolve("patterns")
         patterns = entries.filter { it.startsWith("patterns/") }.map { it.substringAfter('/') }
             .filter { it.endsWith(".pat") || it.endsWith(".png") }.sorted()
     }

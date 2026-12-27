@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_param_spacing">Spacing</string>
+    <string name="brush_param_angle">Angle</string>
+    <string name="brush_param_rotation">Rotation</string>
+    <string name="brush_param_scatter">Scatter</string>
+    <string name="brush_param_fade">Edge Sharpness</string>
+    <string name="brush_param_ratio">Ratio</string>
+    <string name="brush_param_sharpness">Sharpness</string>
+    <string name="brush_studio_tip_mask_type">Feather Profile</string>
+    <string name="brush_studio_tip_mask_default">Default</string>
+    <string name="brush_studio_tip_mask_gauss">Gaussian</string>
+    <string name="brush_studio_tip_mask_soft">Soft</string>
+    <string name="brush_studio_tip_density">Density</string>
+    <string name="brush_studio_tip_randomness">Randomness</string>
+    <string name="brush_studio_tip_antialias_enable">Anti-alias Edges</string>
+    <string name="brush_studio_tip_application">Tip Application</string>
+    <string name="brush_studio_tip_app_alphamask">Alpha Mask</string>
+    <string name="brush_studio_tip_app_imagestamp">Image Stamp</string>
+    <string name="brush_studio_tip_app_lightness">Lightness Map</string>
+    <string name="brush_studio_tip_app_gradient">Gradient Map</string>
+    <string name="brush_studio_lightness_strength">Lightness Strength</string>
+    <string name="brush_studio_sharpness_section">Sharpness &amp; Pixel Alignment</string>
+    <string name="brush_studio_sharpness_softness">Sharpness Softness</string>
+    <string name="brush_studio_tip_browse">Browse Tip Library</string>
+    <string name="brush_studio_tip_spikes">Spikes</string>
+    <string name="brush_studio_tip_default">Default Tip</string>
+    <string name="brush_studio_geo_aspect_ratio">Aspect Ratio</string>
+    <string name="brush_studio_geo_base_angle">Base Angle</string>
+    <string name="brush_studio_geo_offset_angle">Offset Angle</string>
+    <string name="brush_studio_geo_angle_jitter">Angle Jitter</string>
+    <string name="brush_studio_engine_sharpness">Sharpness</string>
+    <string name="brush_studio_tip_fade">Fade</string>
+    <string name="brush_studio_tip_softness">Softness</string>
+    <string name="brush_studio_tip_softness_hint" formatted="false">100% keeps original edge; lower values soften (requires Fade &lt; 100%)</string>
+    <string name="brush_group_dynamics">Dynamics &amp; Scatter</string>
+    <string name="brush_studio_dyn_lightness">Lightness Dynamics</string>
+</resources>

@@ -64,7 +64,7 @@ fun main(args: Array<String>) {
         val session = remember {
             DesktopSession(
                 state, layer, background, copy, tipMask = preferences.stampStore::mask,
-                creationStats = preferences.creationStats,
+                creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
             ) { file ->
                 preferences.rememberProject(file)
             }

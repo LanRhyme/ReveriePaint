@@ -13,7 +13,7 @@ namespace {
 const QStringList options = {
     "Size", "Opacity", "Flow", "Rotation", "Spacing", "Scatter", "Ratio",
     "Softness", "Sharpness", "Darken", "h", "s", "v",
-    "SmudgeRate", "ColorRate", "SmudgeRadius", "PaintThickness"
+    "SmudgeRate", "ColorRate", "SmudgeRadius", "PaintThickness", "LightnessStrength"
 };
 const QStringList sensors = {"pressure", "drawingangle", "fade", "distance", "fuzzy", "fuzzystroke"};
 
@@ -24,6 +24,10 @@ bool supportsMask(const KisPaintOpSettings &settings)
 
 bool supports(const KisPaintOpSettings &settings, const QString &key)
 {
+    // KisBrushOp exposes this option even when an older preset omits its default sensor.
+    if (key == "LightnessStrength") {
+        return settings.getString("paintop") == "paintbrush" && !settings.getString("brush_definition").isEmpty();
+    }
     return settings.hasProperty(key + "Sensor") || settings.hasProperty(key + "UseCurve") ||
            settings.hasProperty("Pressure" + key);
 }
@@ -131,7 +135,7 @@ KisPaintOpPresetSP withPresetDynamics(const KisPaintOpPresetSP &source, const st
     if (config.empty() || config == u"mask=-1") return source;
     if (config.size() > 32768) return {};
     const auto rows = QString::fromStdU16String(config).split('\n');
-    if (rows.size() > options.size() + 33) return {};
+    if (rows.size() > options.size() + 64) return {};
     auto preset = qSharedPointerDynamicCast<KisPaintOpPreset>(source->clone());
     if (!preset || !preset->settings()) return {};
     auto settings = preset->settings();

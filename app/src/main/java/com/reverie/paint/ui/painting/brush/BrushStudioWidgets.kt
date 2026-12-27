@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,31 +54,9 @@ internal fun studioGateReason(vm: PaintViewModel, id: com.reverie.paint.core.bru
     )
 }
 
-/** W-16：不适用时整组控件变灰、拦截触摸，并在上方显示原因；reason 为 null 时原样显示 */
 @Composable
 internal fun StudioGated(reason: String?, textSub: Color, content: @Composable () -> Unit) {
-    if (reason == null) {
-        content()
-        return
-    }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(reason, color = textSub, fontSize = 11.sp, modifier = Modifier.padding(vertical = 2.dp))
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = 0.38f }) { content() }
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                                    .changes.forEach { it.consume() }
-                            }
-                        }
-                    },
-            )
-        }
-    }
+    com.reverie.paint.studio.PaintingBrushGate(reason, textSub, content)
 }
 
 @Composable

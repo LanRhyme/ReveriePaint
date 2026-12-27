@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_param_spacing">描点間隔</string>
+    <string name="brush_param_angle">角度</string>
+    <string name="brush_param_rotation">回転</string>
+    <string name="brush_param_scatter">描点の散らばり</string>
+    <string name="brush_param_fade">エッジの硬さ</string>
+    <string name="brush_param_ratio">比率</string>
+    <string name="brush_param_sharpness">ブラシ端の硬さ</string>
+    <string name="brush_studio_tip_browse">先端ライブラリを参照</string>
+    <string name="brush_studio_tip_spikes">突起数 (Spikes)</string>
+    <string name="brush_studio_tip_default">デフォルト先端</string>
+    <string name="brush_studio_geo_aspect_ratio">アスペクト比</string>
+    <string name="brush_studio_geo_base_angle">先端基準角</string>
+    <string name="brush_studio_geo_offset_angle">オフセット角度</string>
+    <string name="brush_studio_geo_angle_jitter">角度ジッター (Jitter)</string>
+    <string name="brush_studio_engine_sharpness">ブラシ端の硬さ</string>
+    <string name="brush_studio_tip_fade">減衰</string>
+    <string name="brush_studio_tip_softness">ブラシ端の柔らかさ</string>
+    <string name="brush_group_dynamics">ダイナミクス・散布</string>
+    <string name="brush_studio_tip_mask_type">エッジぼかし方式</string>
+    <string name="brush_studio_tip_mask_default">デフォルト</string>
+    <string name="brush_studio_tip_mask_gauss">ガウス</string>
+    <string name="brush_studio_tip_mask_soft">ソフト</string>
+    <string name="brush_studio_tip_density">先端密度 (Density)</string>
+    <string name="brush_studio_tip_randomness">ノイズ乱数 (Randomness)</string>
+    <string name="brush_studio_tip_antialias_enable">アンチエイリアス</string>
+    <string name="brush_studio_tip_application">画像チップ適用モード</string>
+    <string name="brush_studio_tip_app_alphamask">アルファマスク</string>
+    <string name="brush_studio_tip_app_imagestamp">カラーチップ</string>
+    <string name="brush_studio_tip_app_lightness">明度マップ</string>
+    <string name="brush_studio_tip_app_gradient">グラデーションマップ</string>
+    <string name="brush_studio_lightness_strength">明度マップ強度</string>
+    <string name="brush_studio_sharpness_section">シャープネス・ピクセル整列</string>
+    <string name="brush_studio_sharpness_softness">エッジ柔軟性トレランス</string>
+    <string name="brush_studio_tip_softness_hint" formatted="false">100% で元の輪郭を維持し、値が小さいほど縁が柔らかくなります（フェード 100% 未満で有効）</string>
+    <string name="brush_studio_dyn_lightness">明度強度連動</string>
+</resources>

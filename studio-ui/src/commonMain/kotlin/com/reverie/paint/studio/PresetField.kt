@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.isBrushTipAsset
+
 /** Typed limits for the scalar rows in the desktop preset protocol. Keep keys stable in saved overrides. */
 internal enum class PresetField(
     private val low: Float = 0f, private val high: Float = 1f, private val integral: Boolean = false,
@@ -13,7 +15,13 @@ internal enum class PresetField(
     SmudgeNew(integral = true), SmudgeLength, ColorRate, SmudgeRadius(0f, 3f), PaintThickness,
     ThicknessMode(1f, 2f, true),
     Precision(1f, 5f, true), AutoPrecision(integral = true),
-    MaskMode, MaskRatio(.1f, 3f), MaskSpacing(.02f, 1.5f), MaskAngle(0f, 360f), MaskScatter;
+    Tip, TipShape(integral = true), TipFade, TipFlipX(integral = true), TipFlipY(integral = true),
+    TipMask(0f, 2f, true), TipSpikes(2f, 20f, true), TipSoftness(.1f, 1f), TipDensity, TipRandomness,
+    TipAntiAlias(integral = true), TipApplication(0f, 3f, true), TipLightness, TipRatio(.05f, 1f),
+    TipRotation(0f, 360f), TipJitter, TipScatter, TipSharpness, TipSharpnessSoftness(0f, 100f, true),
+    MaskMode, MaskRatio(.1f, 3f), MaskSpacing(.02f, 1.5f), MaskAngle(0f, 360f), MaskScatter,
+    MaskTip, MaskShape(integral = true), MaskFade, MaskAxisX(integral = true),
+    MaskFlipX(integral = true), MaskFlipY(integral = true);
 
     val tab: StudioTab
         get() = when (this) {
@@ -23,12 +31,17 @@ internal enum class PresetField(
             SmudgeMode, SmearAlpha, SmudgeOverlay, SmudgeNew, SmudgeLength, ColorRate,
             SmudgeRadius, PaintThickness, ThicknessMode -> StudioTab.COLOR
             Precision, AutoPrecision -> StudioTab.PRESET
-            MaskMode, MaskRatio, MaskSpacing, MaskAngle, MaskScatter -> StudioTab.MASKING
+            Tip, TipShape, TipFade, TipFlipX, TipFlipY, TipMask, TipSpikes, TipSoftness, TipDensity, TipRandomness,
+            TipAntiAlias, TipApplication, TipLightness, TipRatio, TipRotation, TipJitter,
+            TipScatter, TipSharpness, TipSharpnessSoftness -> StudioTab.TIP
+            MaskMode, MaskRatio, MaskSpacing, MaskAngle, MaskScatter,
+            MaskTip, MaskShape, MaskFade, MaskAxisX, MaskFlipX, MaskFlipY -> StudioTab.MASKING
         }
 
     fun accepts(value: String): Boolean = when (this) {
         Composite -> findBrushBlendEntry(value)?.let { !it.isBrushUnsupported && it.id == value } == true
         MaskMode -> value in maskBlendIds
+        Tip, MaskTip -> value == "auto" || isBrushTipAsset(value)
         Pattern -> value.length in 1..255 && value.none { it.isISOControl() || it == '/' || it == '\\' } &&
             (value.endsWith(".pat") || value.endsWith(".png"))
         else -> {

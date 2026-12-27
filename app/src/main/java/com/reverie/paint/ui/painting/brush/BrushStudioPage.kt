@@ -416,8 +416,6 @@ fun BrushStudioPage(
                     importTipLauncher.launch(arrayOf("*/*"))
                 },
                 onDismiss = { showTipPickerModal = false },
-                cardBg = cardBg,
-                borderCol = borderCol,
                 textMain = textMain,
                 textSub = textSub,
             )
@@ -436,8 +434,7 @@ fun BrushStudioPage(
                     importTipLauncher.launch(arrayOf("*/*"))
                 },
                 onDismiss = { showMaskingTipPickerModal = false },
-                cardBg = cardBg,
-                borderCol = borderCol,
+                automatic = true,
                 textMain = textMain,
                 textSub = textSub,
             )

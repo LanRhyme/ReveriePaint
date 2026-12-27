@@ -58,7 +58,13 @@ class StudioPresets {
     var stroke: suspend (String, StudioPresetSettings?) -> ImageBitmap? = { _, _ -> null }
     var select: (String) -> Unit = {}
     var thumbnail: suspend (String) -> ImageBitmap? = { null }
+    var maskTips by mutableStateOf<List<String>>(emptyList())
+    var customMaskTips by mutableStateOf<Map<String, String>>(emptyMap())
+    var importMaskTip: ((String, (String) -> Unit) -> Unit)? = null
+    var maskTipThumbnail: suspend (String) -> ImageBitmap? = { null }
     var patterns by mutableStateOf<List<String>>(emptyList())
+    var customPatterns by mutableStateOf<Map<String, String>>(emptyMap())
+    var importPattern: ((String, (String) -> Unit) -> Unit)? = null
     var patternThumbnail: suspend (String) -> ImageBitmap? = { null }
 }
 

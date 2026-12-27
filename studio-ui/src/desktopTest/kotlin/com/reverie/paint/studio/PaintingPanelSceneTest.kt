@@ -526,6 +526,93 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun tipGridKeepsImportedLabelsAndSelectsTheUnderlyingFile() {
+        val tips = brushTipItems(listOf("A_Chalk.gbr"), mapOf("rp_b_42.png" to "Custom tip"))
+        val chosen = mutableListOf<String>()
+        val loaded = mutableListOf<String>()
+        Panel(480, 380) {
+            Column {
+                PaintingPatternGrid(tips, "A_Chalk.gbr", chosen::add, allowCustom = true) { item ->
+                    PaintingPatternThumbnail(item.filename, item.name) {
+                        loaded += it
+                        null
+                    }
+                }
+            }
+        }.use { panel ->
+            assertEquals(tips.map { it.filename }.toSet(), loaded.toSet())
+            panel.click(Res.string.brush_studio_tip_filter_custom)
+            val custom = panel.text("Custom tip").boundsInRoot.center
+            panel.click(custom.x, custom.y)
+            panel.click(Res.string.brush_studio_tip_filter_builtin)
+            val builtin = panel.text("Chalk").boundsInRoot.center
+            panel.click(builtin.x, builtin.y)
+            assertEquals(listOf("rp_b_42.png", "A_Chalk.gbr"), chosen)
+        }
+    }
+
+    @Test fun workbenchEditsPrimaryTipWithoutReplacingTheActivePreset() {
+        val state = StudioState().apply {
+            kritaAvailable = true
+            presets.customMaskTips = mapOf("rp_b_42.png" to "Custom tip")
+            val options = PresetDynamics.load(
+                "mask=-1\n@Tip=rp_b_42.png\n@TipShape=0\n@TipMask=0\n@TipFlipX=0\n@TipFlipY=0\n" +
+                    "@TipApplication=0\n@TipRatio=1\n@TipAntiAlias=1\nLightnessStrength|0|pressure|1|0,0;1,1;",
+            )
+            presets.active = StudioPreset("Basic_circle.kpp", .8f, -45f, .1f, options)
+        }
+        Panel(860, 1540) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_tip)
+            panel.settleBrushTab()
+            assertTrue(panel.text("Custom tip").boundsInRoot.width > 0)
+            panel.click(Res.string.brush_studio_dyn_lightness)
+            assertTrue(state.activePreset?.dynamics?.options?.get("LightnessStrength")?.enabled == true)
+            panel.click(Res.string.brush_studio_tip_app_gradient)
+            assertEquals("3", state.activePreset?.dynamics?.get(PresetField.TipApplication))
+            panel.click(Res.string.brush_studio_prop_auto_vector)
+            panel.click(Res.string.brush_studio_tip_mask_gauss)
+            panel.click(Res.string.brush_studio_tip_square)
+            panel.click(Res.string.brush_studio_tip_antialias_enable)
+            panel.click(Res.string.brush_studio_tip_flip_y)
+            val active = assertNotNull(state.activePreset)
+            assertEquals("Basic_circle.kpp", active.filename)
+            assertEquals(-45f, active.angle)
+            assertEquals(.1f, active.spacing)
+            assertEquals("auto", active.dynamics[PresetField.Tip])
+            assertEquals("1", active.dynamics[PresetField.TipMask])
+            assertEquals("1", active.dynamics[PresetField.TipShape])
+            assertEquals("0", active.dynamics[PresetField.TipAntiAlias])
+            assertEquals("0", active.dynamics[PresetField.TipFlipX])
+            assertEquals("1", active.dynamics[PresetField.TipFlipY])
+        }
+    }
+
+    @Test fun maskingWorkbenchEditsTheSecondaryShapeAndMirrorsOnlyTheRequestedAxis() {
+        val state = StudioState().apply {
+            kritaAvailable = true
+            val options = PresetDynamics.load(
+                "mask=1\n@MaskTip=auto\n@MaskShape=0\n@MaskMode=multiply\n@MaskFlipX=0\n@MaskFlipY=0\n@MaskAxisX=1",
+            )
+            presets.active = StudioPreset("Basic_circle.kpp", .8f, 0f, .1f, options)
+        }
+        Panel(860, 1200) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_tip_square)
+            panel.click(Res.string.brush_studio_tip_flip_x)
+            panel.click(Res.string.brush_studio_scatter_normal)
+            val applied = assertNotNull(state.activePreset).dynamics
+            assertEquals("1", applied[PresetField.MaskShape])
+            assertEquals("1", applied[PresetField.MaskFlipX])
+            assertEquals("0", applied[PresetField.MaskFlipY])
+            assertEquals("0", applied[PresetField.MaskAxisX])
+        }
+    }
+
     @Test fun workbenchGeneralEditsEraserAndCanReturnToGlobalStabilization() {
         val state = StudioState().apply {
             kritaAvailable = true

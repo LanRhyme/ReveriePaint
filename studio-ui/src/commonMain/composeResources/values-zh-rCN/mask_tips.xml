@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_studio_scatter_axes">散布轴向</string>
+    <string name="brush_studio_scatter_both">双轴扩散</string>
+    <string name="brush_studio_scatter_normal">仅沿法线</string>
+    <string name="brush_studio_tip_section_title">当前笔尖贴图与选择</string>
+    <string name="brush_studio_tip_round">圆形笔尖 (Round)</string>
+    <string name="brush_studio_tip_square">方形笔尖 (Square)</string>
+    <string name="brush_studio_tip_flip_x">水平随机翻转 (Flip X)</string>
+    <string name="brush_studio_tip_flip_y">垂直随机翻转 (Flip Y)</string>
+    <string name="brush_studio_tip_library_title">笔尖贴图库</string>
+    <string name="brush_studio_tip_import_btn">导入笔尖</string>
+    <string name="brush_studio_tip_preset_default">预设默认笔尖</string>
+    <string name="brush_studio_prop_auto_vector">生成式矢量笔尖</string>
+    <string name="brush_studio_masking_tip_default">默认圆形笔尖</string>
+    <string name="brush_studio_masking_tip_choose">更换掩膜笔尖</string>
+    <string name="brush_studio_masking_fade">硬度 (Fade)</string>
+    <string name="brush_studio_masking_softness">柔和度 (Softness)</string>
+    <string name="brush_gate_auto_tip_only">图片笔尖不支持（仅作用于参数化笔尖）</string>
+</resources>

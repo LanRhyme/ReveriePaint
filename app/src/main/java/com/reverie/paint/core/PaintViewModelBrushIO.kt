@@ -4,6 +4,8 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.model.IMPORT_PATTERN_EDGE
+
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -262,7 +264,7 @@ internal fun importedBrushGroups(
                 val ref = store.register(bytes, com.reverie.paint.core.brushstore.ResourceStore.Kind.PATTERN, "$baseName.pat")
                 cleanName = ref.file
             } else {
-                val bmp = ImageImportHelper.decodeUriSafely(appContext, uri, maxDimension = 2048) ?: return null
+                val bmp = ImageImportHelper.decodeUriSafely(appContext, uri, maxDimension = IMPORT_PATTERN_EDGE) ?: return null
                 val pngBytes = try {
                     val baos = java.io.ByteArrayOutputStream()
                     check(bmp.compress(Bitmap.CompressFormat.PNG, 100, baos))

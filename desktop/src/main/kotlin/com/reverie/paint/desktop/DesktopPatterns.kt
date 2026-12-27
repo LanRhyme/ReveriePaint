@@ -13,7 +13,7 @@ import javax.imageio.stream.MemoryCacheImageInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val PREVIEW_EDGE = 192
+internal const val PREVIEW_EDGE = 192
 
 /** Only allow assets in the validated Krita bundle. No files or engine calls on the event thread. */
 internal suspend fun desktopPatternThumbnail(filename: String): ImageBitmap? = withContext(Dispatchers.IO) {

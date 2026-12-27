@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopKritaOptions.h"
+#include "DesktopKritaInternal.h"
+#include "ReverieBrushResourcePool.h"
 
 #include <KisCurveOptionData.h>
 #include <KisEmbeddedTextureData.h>
@@ -7,6 +9,8 @@
 #include <KisResourcesInterface.h>
 #include <KoColorSpace.h>
 #include <KoColorSpaceRegistry.h>
+#include <kis_brush.h>
+#include <kis_brush_based_paintop_settings.h>
 #include <kis_paintop_preset.h>
 #include <kis_paintop_settings.h>
 #include <QDomDocument>
@@ -16,6 +20,7 @@
 namespace reverie::desktop {
 namespace {
 using Settings = KisPaintOpSettings;
+const QString mainDefinition = "brush_definition";
 const QString definition = "MaskingBrush/Preset/brush_definition";
 const QStringList maskModes = {
     "multiply", "darken", "overlay", "dodge", "burn", "linear_dodge", "linear_burn",
@@ -59,16 +64,42 @@ const Scalar precision[] = {
     {"Precision", "KisPrecisionOption/precisionLevel", 5, Scalar::Integer, 1, 5},
     {"AutoPrecision", "KisPrecisionOption/AutoPrecisionEnabled", 0, Scalar::Flag},
 };
+const Scalar primaryTip[] = {
+    {"TipMask", nullptr, 0, Scalar::Integer, 0, 2},
+    {"TipShape", nullptr, 0, Scalar::Integer},
+    {"TipSpikes", nullptr, 2, Scalar::Integer, 2, 20},
+    {"TipFade", nullptr, 1},
+    {"TipSoftness", "SoftnessValue", 1, Scalar::Real, .1, 1},
+    {"TipDensity", nullptr, 1},
+    {"TipRandomness", nullptr},
+    {"TipAntiAlias", nullptr, 1, Scalar::Integer},
+    {"TipApplication", nullptr, 0, Scalar::Integer, 0, 3},
+    {"TipLightness", "LightnessStrengthValue", 1},
+    {"TipRatio", nullptr, 1, Scalar::Real, .05, 1},
+    {"TipRotation", "ReverieRotation", 0, Scalar::Real, 0, 360},
+    {"TipJitter", nullptr},
+    {"TipScatter", "ScatterValue"},
+    {"TipSharpness", "SharpnessValue"},
+    {"TipSharpnessSoftness", "Sharpness/softness", 0, Scalar::Integer, 0, 100},
+};
 const Scalar mask[] = {
     {"MaskRatio", "MaskingBrush/MasterSizeCoeff", 1, Scalar::Real, .1, 3},
     {"MaskSpacing", nullptr, .1, Scalar::Real, .02, 1.5},
     {"MaskAngle", nullptr, 0, Scalar::Real, 0, 360},
     {"MaskScatter", "MaskingBrush/Preset/ScatterValue"},
+    {"MaskAxisX", "MaskingBrush/Preset/Scattering/AxisX", 1, Scalar::Flag},
+    {"MaskShape", nullptr, 0, Scalar::Integer},
+    {"MaskFade", nullptr, 1},
 };
 
 bool textured(const QString &id)
 {
     return id == "paintbrush" || id == "colorsmudge";
+}
+
+bool hasPrimaryTip(const Settings &s)
+{
+    return dynamic_cast<const KisBrushBasedPaintOpSettings *>(&s) && !s.getString(mainDefinition).isEmpty();
 }
 
 template<typename Action>
@@ -80,20 +111,88 @@ void forEachField(const KisPaintOpPresetSP &preset, Action action)
         for (const auto &item : precision) action(item);
     }
     if (id == "colorsmudge") for (const auto &item : smudge) action(item);
+    if (hasPrimaryTip(*preset->settings())) for (const auto &item : primaryTip) action(item);
     if (!preset->settings()->getString(definition).isEmpty()) for (const auto &item : mask) action(item);
+}
+
+// Android's mergedJitterSpec adds a fuzzy sensor without replacing an existing angle curve.
+double angleJitter(const Settings &s)
+{
+    KisCurveOptionData rotation{KoID("Rotation")};
+    if (rotation.read(&s) && rotation.isChecked && rotation.useCurve) {
+        for (const auto *sensor : rotation.sensors()) {
+            if (sensor->isActive && sensor->id.id() == "fuzzy") return qBound(0., rotation.strengthValue, 1.);
+        }
+    }
+    return 0.;
+}
+
+bool setAngleJitter(Settings &s, double value)
+{
+    KisCurveOptionData rotation{KoID("Rotation")};
+    if (!rotation.read(&s)) return false;
+    KisSensorData *fuzzy = nullptr;
+    bool others = false;
+    for (auto *sensor : rotation.sensors()) {
+        if (sensor->id.id() == "fuzzy") fuzzy = sensor;
+        else if (sensor->isActive) {
+            if (rotation.isChecked && rotation.useCurve) others = true;
+            else sensor->isActive = false;
+        }
+    }
+    if (!fuzzy) return false;
+    if (value > 0) {
+        if (!rotation.isChecked || !rotation.useCurve) {
+            rotation.useSameCurve = false;
+            fuzzy->curve = "0,0;1,1;";
+        }
+        fuzzy->isActive = true;
+        rotation.isChecked = rotation.useCurve = true;
+        rotation.strengthValue = value;
+    } else if (rotation.isChecked && rotation.useCurve && fuzzy->isActive) {
+        if (others) fuzzy->isActive = false;
+        else rotation.isChecked = false;
+    } else return true;
+    rotation.write(&s);
+    return true;
 }
 
 double readField(const Settings &s, const Scalar &field)
 {
     const QString name(field.name);
     if (field.type == Scalar::Flag) return s.getBool(field.property, field.initial != 0);
+    if (name == "TipJitter") return angleJitter(s);
+    if (name == "TipScatter" && !s.getBool("PressureScatter")) return 0;
+    if (name == "TipSharpness" && !s.getBool("PressureSharpness")) return 0;
+    if (name == "TipSoftness" && !s.getBool("PressureSoftness")) return 1;
+    if (name == "TipLightness" && !s.getBool("PressureLightnessStrength")) return 1;
     if (!field.property) {
         QDomDocument doc;
-        if (!doc.setContent(s.getString(definition))) return field.initial;
+        const auto &key = name.startsWith("Tip") ? mainDefinition : definition;
+        if (!doc.setContent(s.getString(key))) return field.initial;
         const auto root = doc.documentElement();
+        const auto generator = root.firstChildElement("MaskGenerator");
+        if (name.endsWith("Shape")) return generator.attribute("type", "circle") == "circle" ? 0 : 1;
+        if (name.endsWith("Fade")) return qBound(0., generator.attribute("hfade", "1").toDouble(), 1.);
+        if (name == "TipMask") {
+            const auto id = generator.attribute("id");
+            return id == "soft" ? 2 : id == "gauss" ? 1 : 0;
+        }
+        if (name == "TipRatio") {
+            const double ratio = generator.isNull() ?
+                (s.getBool("PressureRatio") ? s.getDouble("RatioValue", 1.) : 1.) :
+                generator.attribute("ratio", "1").toDouble();
+            return qBound(.05, ratio, 1.);
+        }
+        if (name == "TipSpikes") return qBound(2, generator.attribute("spikes", "2").toInt(), 20);
+        if (name == "TipAntiAlias") return generator.attribute("antialiasEdges", "1").toInt() == 1;
+        if (name == "TipDensity") return qBound(0., root.attribute("density", "1").toDouble(), 1.);
+        if (name == "TipRandomness") return qBound(0., root.attribute("randomness").toDouble(), 1.);
+        if (name == "TipApplication") return qBound(0, root.attribute("brushApplication").toInt(), 3);
         if (name == "MaskAngle") return std::fmod(root.attribute("angle").toDouble() * 180 / M_PI + 360., 360.);
         return root.attribute("spacing", "0.1").toDouble();
     }
+    if (name == "MaskScatter" && !s.getBool("MaskingBrush/Preset/PressureScatter", false)) return 0;
     double value = s.getDouble(field.property, field.initial);
     if (name == "SmudgeRadius" && s.getInt("SmudgeRadiusVersion", 1) < 2) value /= 100.;
     if (name == "ThicknessMode" && value != 1) value = 2;
@@ -107,22 +206,66 @@ bool writeField(Settings &s, const Scalar &field, const QString &text)
     const double value = text.toDouble(&ok);
     if (!ok || !std::isfinite(value) || value < field.min || value > field.max) return false;
     if (field.type != Scalar::Real && QString::number(int(value)) != text) return false;
+    if (name == "TipJitter") return setAngleJitter(s, value);
     if (field.type == Scalar::Flag) s.setProperty(field.property, value == 1);
-    else if (field.type == Scalar::Integer) s.setProperty(field.property, int(value));
+    else if (field.property && field.type == Scalar::Integer) s.setProperty(field.property, int(value));
     else if (field.property) s.setProperty(field.property, value);
     else {
         QDomDocument doc;
-        if (!doc.setContent(s.getString(definition))) return false;
+        const auto &key = name.startsWith("Tip") ? mainDefinition : definition;
+        if (!doc.setContent(s.getString(key))) return false;
         auto root = doc.documentElement();
+        const bool automatic = root.attribute("type") == "auto_brush";
         if (name == "MaskAngle") root.setAttribute("angle", value * M_PI / 180.);
-        else {
+        else if (name == "MaskSpacing") {
             root.setAttribute("spacing", value);
             root.setAttribute("useAutoSpacing", 0);
+        } else if (name == "TipApplication") {
+            if (automatic) return true;
+            root.removeAttribute("ColorAsMask");
+            root.setAttribute("brushApplication", int(value));
+        } else if (!automatic) {
+            // Bitmaps use the Ratio option. Keep generated shape parameters dormant until switched back.
+            if (name == "TipRatio") {
+                s.setProperty("RatioValue", value);
+                s.setProperty("PressureRatio", true);
+            }
+            return true;
+        } else {
+            auto generator = root.firstChildElement("MaskGenerator");
+            if (generator.isNull()) return false;
+            if (name.endsWith("Shape")) generator.setAttribute("type", value == 1 ? "rct" : "circle");
+            else if (name.endsWith("Fade")) {
+                generator.setAttribute("hfade", value);
+                generator.setAttribute("vfade", value);
+            } else if (name == "TipMask") {
+                generator.setAttribute("id", value == 2 ? "soft" : value == 1 ? "gauss" : "default");
+            } else if (name == "TipSpikes") generator.setAttribute("spikes", int(value));
+            else if (name == "TipRatio") generator.setAttribute("ratio", value);
+            else if (name == "TipAntiAlias") generator.setAttribute("antialiasEdges", int(value));
+            else if (name == "TipDensity") root.setAttribute("density", value);
+            else if (name == "TipRandomness") root.setAttribute("randomness", value);
+            else return false;
         }
-        s.setProperty(definition, doc.toString(-1));
+        s.setProperty(key, doc.toString(-1));
+    }
+    if (name == "TipScatter") s.setProperty("PressureScatter", value > 0 || s.getBool("ScatterUseCurve"));
+    if (name == "TipSoftness") s.setProperty("PressureSoftness", true);
+    if (name == "TipLightness") s.setProperty("PressureLightnessStrength", true);
+    if (name == "TipSharpness") {
+        s.setProperty("PressureSharpness", value > 0 || s.getBool("SharpnessUseCurve"));
+        s.setProperty("Sharpness/alignoutline", value > 0);
     }
     if (name == "MaskRatio") s.setProperty("MaskingBrush/UseMasterSize", true);
-    if (name == "MaskScatter") s.setProperty("MaskingBrush/Preset/PressureScatter", value > 0.);
+    if (name == "MaskScatter") {
+        s.setProperty("MaskingBrush/Preset/PressureScatter", value > 0.);
+        if (value > 0.) {
+            s.setProperty("MaskingBrush/Preset/ScatterUseCurve", true);
+            s.setProperty("MaskingBrush/Preset/ScatterSensor", QStringLiteral("<params id=\"fuzzy\"/>"));
+            s.setProperty("MaskingBrush/Preset/Scattering/AxisY", true);
+        }
+    }
+    if (name == "MaskAxisX") s.setProperty("MaskingBrush/Preset/Scattering/AxisY", true);
     if (name == "SmudgeRadius") s.setProperty("SmudgeRadiusVersion", 2);
     if (name == "TextureStrength") s.setProperty("Pressure" + textureStrength, true);
     if (name == "SmudgeLength" || name == "ColorRate" || name == "SmudgeRadius" || name == "PaintThickness") {
@@ -132,10 +275,124 @@ bool writeField(Settings &s, const Scalar &field, const QString &text)
     return true;
 }
 
+// The resource pool also indexes by stem and deduplicates identical tips. A hit may therefore
+// carry a different filename (oil_knife.gbr vs oil_knife.png). Resolve collisions against an
+// empty index so the filename and checksum both describe the exact asset chosen in the picker.
+KisBrushSP resolveBrushTip(Settings &s, const QString &name)
+{
+    const auto folder = kritaRoot() + "/brushes";
+    const QFileInfo file(folder + '/' + name);
+    if (!file.isFile() || file.isSymLink()) return {};
+    auto resources = s.resourcesInterface();
+    if (!resources) return {};
+    auto brush = resources->source<KisBrush>(ResourceType::Brushes).bestMatch({}, name, {});
+    if (brush && brush->valid() && QFileInfo(brush->filename()).fileName() == name) return brush;
+    auto *pool = dynamic_cast<ReverieBrushResourcePool *>(resources.data());
+    if (!pool) return {};
+    auto lookup = QSharedPointer<ReverieBrushResourcePool>::create();
+    lookup->setSelfWeak(lookup);
+    lookup->indexBrushDir(folder);
+    auto exact = lookup->findBrushBySignature({}, name);
+    if (!exact || !exact->valid() || QFileInfo(exact->filename()).fileName() != name) return {};
+    pool->addResource(ResourceType::Brushes, exact, {name}, exact->md5Sum());
+    return exact;
+}
+
+// Build a new tip definition so a bitmap never inherits the old tip's md5 or generator.
+// Other properties (including opacity, flow and size dynamics) belong to the preset.
+bool setBrushTip(Settings &s, const QString &name, bool secondary)
+{
+    const auto &key = secondary ? definition : mainDefinition;
+    QDomDocument original;
+    if (!original.setContent(s.getString(key))) return false;
+    const auto old = original.documentElement();
+    if (old.tagName() != "Brush") return false;
+    QDomDocument doc;
+    auto tip = doc.createElement("Brush");
+    doc.appendChild(tip);
+    for (const auto *key : {"angle", "spacing", "useAutoSpacing", "autoSpacingCoeff", "scale"}) {
+        if (old.hasAttribute(key)) tip.setAttribute(key, old.attribute(key));
+    }
+    tip.setAttribute("BrushVersion", 2);
+    const int mode = old.attribute("brushApplication").toInt();
+    tip.setAttribute("brushApplication", secondary || name == "auto" ? 0 : qBound(0, mode, 3));
+    if (name == "auto") {
+        tip.setAttribute("type", "auto_brush");
+        auto generator = doc.createElement("MaskGenerator");
+        generator.setAttribute("id", "default");
+        generator.setAttribute("type", "circle");
+        const double diameter = s.paintOpSize() * (secondary ? s.getDouble("MaskingBrush/MasterSizeCoeff", 1.) : 1.);
+        generator.setAttribute("diameter", qBound(1., diameter, 1536.));
+        generator.setAttribute("hfade", 1);
+        generator.setAttribute("vfade", 1);
+        generator.setAttribute("spikes", 2);
+        const double ratio = !secondary && s.getBool("PressureRatio") ? s.getDouble("RatioValue", 1.) : 1.;
+        generator.setAttribute("ratio", qBound(.05, ratio, 1.));
+        generator.setAttribute("antialiasEdges", 1);
+        tip.appendChild(generator);
+    } else {
+        const bool png = name.endsWith(".png");
+        const bool svg = name.endsWith(".svg");
+        if (name.size() > 255 || name.contains('/') || name.contains('\\') ||
+            (!png && !svg && !name.endsWith(".gbr") && !name.endsWith(".gih"))) return false;
+        for (const auto ch : name) if (ch.category() == QChar::Other_Control) return false;
+        const auto brush = resolveBrushTip(s, name);
+        if (!brush) return false;
+        tip.setAttribute("type", png ? "png_brush" : svg ? "svg_brush" : "gbr_brush");
+        tip.setAttribute("filename", name);
+        const auto generator = old.firstChildElement("MaskGenerator");
+        if (!secondary && !generator.isNull()) {
+            const double ratio = qBound(.05, generator.attribute("ratio", "1").toDouble(), 1.);
+            if (ratio != 1.) {
+                s.setProperty("RatioValue", ratio);
+                s.setProperty("PressureRatio", true);
+            }
+        }
+        if (!brush->md5Sum().isEmpty()) tip.setAttribute("md5sum", brush->md5Sum());
+    }
+    s.setProperty(key, doc.toString(-1));
+    if (secondary) s.setProperty("MaskingBrush/UseMasterSize", true);
+    return true;
+}
+
+bool tipMirror(const Settings &s, const QString &prefix, bool horizontal)
+{
+    return s.getBool(prefix + "PressureMirror", false) &&
+        s.getBool(prefix + (horizontal ? "HorizontalMirrorEnabled" : "VerticalMirrorEnabled"), false);
+}
+
+bool applyTip(Settings &s, QMap<QString, QString> &edits, bool secondary)
+{
+    const QString tip = secondary ? "MaskTip" : "Tip";
+    if (edits.contains(tip) && !setBrushTip(s, edits.take(tip), secondary)) return false;
+    const QString flip = secondary ? "MaskFlip" : "TipFlip";
+    if (!edits.contains(flip + 'X') && !edits.contains(flip + 'Y')) return true;
+    const QString prefix = secondary ? "MaskingBrush/Preset/" : "";
+    bool x = tipMirror(s, prefix, true);
+    bool y = tipMirror(s, prefix, false);
+    auto read = [&](const QString &key, bool &flag) {
+        if (!edits.contains(key)) return true;
+        const auto value = edits.take(key);
+        if (value != "0" && value != "1") return false;
+        flag = value == "1";
+        return true;
+    };
+    if (!read(flip + 'X', x) || !read(flip + 'Y', y)) return false;
+    s.setProperty(prefix + "HorizontalMirrorEnabled", x);
+    s.setProperty(prefix + "VerticalMirrorEnabled", y);
+    s.setProperty(prefix + "PressureMirror", x || y);
+    if (x || y) {
+        s.setProperty(prefix + "MirrorUseCurve", true);
+        s.setProperty(prefix + "MirrorSensor", QStringLiteral("<params id=\"fuzzy\"/>"));
+    }
+    return true;
+}
+
 bool setPattern(Settings &settings, const QString &name)
 {
     if (name.isEmpty() || name.size() > 255 || name.contains('/') || name.contains('\\') ||
-        name.contains(QChar::Null) || (!name.endsWith(".png") && !name.endsWith(".pat"))) return false;
+        name.contains('%') || name.contains(QChar::Null) ||
+        (!name.endsWith(".png") && !name.endsWith(".pat"))) return false;
     auto resources = settings.resourcesInterface();
     if (!resources) return false;
     const auto result = resources->source<KoPattern>(ResourceType::Patterns).bestMatch({}, name, {});
@@ -197,7 +454,22 @@ void appendBrushOptions(QString &result, const KisPaintOpPresetSP &preset)
         }
         append("TextureMinimum", QString::number(min));
     }
-    if (!s.getString(definition).isEmpty()) append("MaskMode", s.maskingBrushCompositeOp());
+    auto appendTip = [&](bool secondary) {
+        const QString flip = secondary ? "MaskFlip" : "TipFlip";
+        const QString prefix = secondary ? "MaskingBrush/Preset/" : "";
+        QDomDocument doc;
+        if (!doc.setContent(s.getString(secondary ? definition : mainDefinition))) return;
+        const auto tip = doc.documentElement();
+        const auto asset = QFileInfo(tip.attribute("filename")).fileName();
+        append(secondary ? "MaskTip" : "Tip", tip.attribute("type") == "auto_brush" ? QStringLiteral("auto") : asset);
+        append(flip + 'X', tipMirror(s, prefix, true) ? "1" : "0");
+        append(flip + 'Y', tipMirror(s, prefix, false) ? "1" : "0");
+    };
+    if (hasPrimaryTip(s)) appendTip(false);
+    if (!s.getString(definition).isEmpty()) {
+        append("MaskMode", s.maskingBrushCompositeOp());
+        appendTip(true);
+    }
 }
 
 bool applyBrushOptions(const KisPaintOpPresetSP &preset, const QMap<QString, QString> &edits)
@@ -216,6 +488,8 @@ bool applyBrushOptions(const KisPaintOpPresetSP &preset, const QMap<QString, QSt
         if (value != "0" && value != "1") return false;
         s.setEraserMode(value == "1");
     }
+    if (hasPrimaryTip(s) && !applyTip(s, pending, false)) return false;
+    if (!s.getString(definition).isEmpty() && !applyTip(s, pending, true)) return false;
     bool valid = true;
     forEachField(preset, [&](const Scalar &field) {
         if (pending.contains(field.name) && !writeField(s, field, pending.take(field.name))) valid = false;

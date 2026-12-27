@@ -14,7 +14,12 @@ import org.jetbrains.skia.Image
 
 internal data class LoadedPreset(val preset: StudioPreset, val defaults: StudioPresetSettings)
 
-internal fun loadDesktopPreset(filename: String, saved: StudioPreset? = null): LoadedPreset? {
+internal fun loadDesktopPreset(
+    filename: String,
+    saved: StudioPreset? = null,
+    customPatterns: Set<String> = emptySet(),
+    customTips: Set<String> = emptySet(),
+): LoadedPreset? {
     if (filename !in Core.presetNames) return null
     val settings = Core.loadKritaPreset(filename) ?: return null
     if (settings.size < 5 || settings.any { !it.isFinite() }) return null
@@ -28,7 +33,10 @@ internal fun loadDesktopPreset(filename: String, saved: StudioPreset? = null): L
     val defaults = StudioPresetSettings(preset, settings[0].coerceIn(1f, 512f), settings[1].coerceIn(.01f, 1f))
     val restored = previous?.copy(
         spacing = if (spacing > 0f && previous.spacing > 0f) previous.spacing else spacing,
-        dynamics = PresetDynamics.load(native, previous.dynamics, DesktopNativeLibrary.patterns),
+        dynamics = PresetDynamics.load(
+            native, previous.dynamics,
+            DesktopNativeLibrary.patterns + customPatterns, DesktopNativeLibrary.maskTips + customTips,
+        ),
     )
     return LoadedPreset(restored ?: preset, defaults)
 }

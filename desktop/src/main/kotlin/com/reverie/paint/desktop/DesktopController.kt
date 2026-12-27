@@ -339,7 +339,29 @@ internal class DesktopController(
         }
     }
 
+    init {
+        state.presets.importPattern = { title, selected ->
+            importBrushAsset(title, prefs.brushAssets.patterns, selected)
+        }
+        state.presets.importMaskTip = { title, selected ->
+            importBrushAsset(title, prefs.brushAssets.tips, selected)
+        }
+    }
+
+    private fun importBrushAsset(title: String, store: DesktopBrushAssetStore, selected: (String) -> Unit) {
+        val library = state.presets
+        val preset = state.activePreset?.filename ?: return
+        assetFile(title, store.extensions, false, store::install) { asset ->
+            val entry = asset.filename to asset.label
+            if (store === prefs.brushAssets.patterns) library.customPatterns = library.customPatterns + entry
+            else library.customMaskTips = library.customMaskTips + entry
+            if (state.activePreset?.filename == preset) selected(asset.filename)
+        }
+    }
+
     fun dispose() {
+        state.presets.importPattern = null
+        state.presets.importMaskTip = null
         modal = null
         tasks.cancel()
     }

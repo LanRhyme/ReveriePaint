@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="brush_param_spacing">间距</string>
+    <string name="brush_param_angle">角度</string>
+    <string name="brush_param_rotation">旋转</string>
+    <string name="brush_param_scatter">散布</string>
+    <string name="brush_param_fade">边缘锐度</string>
+    <string name="brush_param_ratio">比例</string>
+    <string name="brush_param_sharpness">锐度</string>
+    <string name="brush_studio_tip_browse">浏览笔尖库</string>
+    <string name="brush_studio_tip_spikes">星角数 (Spikes)</string>
+    <string name="brush_studio_tip_default">默认笔尖</string>
+    <string name="brush_studio_geo_aspect_ratio">圆度比例 (Aspect Ratio)</string>
+    <string name="brush_studio_geo_base_angle">笔尖基础角度</string>
+    <string name="brush_studio_geo_offset_angle">附加旋转偏角</string>
+    <string name="brush_studio_geo_angle_jitter">角度随机抖动 (Jitter)</string>
+    <string name="brush_studio_engine_sharpness">边缘锐度 (Sharpness)</string>
+    <string name="brush_studio_tip_fade">实心率 (Fade)</string>
+    <string name="brush_studio_tip_softness">柔和度 (Softness)</string>
+    <string name="brush_group_dynamics">动态表现</string>
+    <string name="brush_studio_tip_mask_type">边缘羽化算法</string>
+    <string name="brush_studio_tip_mask_default">默认</string>
+    <string name="brush_studio_tip_mask_gauss">高斯</string>
+    <string name="brush_studio_tip_mask_soft">柔和</string>
+    <string name="brush_studio_tip_density">笔尖密度 (Density)</string>
+    <string name="brush_studio_tip_randomness">噪点随机度 (Randomness)</string>
+    <string name="brush_studio_tip_antialias_enable">边缘抗锯齿</string>
+    <string name="brush_studio_tip_application">贴图应用模式</string>
+    <string name="brush_studio_tip_app_alphamask">Alpha 蒙版</string>
+    <string name="brush_studio_tip_app_imagestamp">彩色图章</string>
+    <string name="brush_studio_tip_app_lightness">亮度映射</string>
+    <string name="brush_studio_tip_app_gradient">渐变映射</string>
+    <string name="brush_studio_lightness_strength">明度映射强度</string>
+    <string name="brush_studio_sharpness_section">锐度与像素对齐</string>
+    <string name="brush_studio_sharpness_softness">边缘柔化容差</string>
+    <string name="brush_studio_tip_softness_hint" formatted="false">100% 保持原样不软乎，数值越小边缘越毛茸茸（需要硬度低于 100% 喵）</string>
+    <string name="brush_studio_dyn_lightness">明度强度动态</string>
+</resources>
