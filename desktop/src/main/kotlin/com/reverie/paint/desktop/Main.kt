@@ -104,47 +104,52 @@ fun main(args: Array<String>) {
             }
             val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
             StudioTheme(state, painting = paintingSurface) {
-                when {
-                    controller.modal == Modal.New -> CreateProjectPage(controller)
-                    controller.settingsOverCanvas -> DesktopSettings(
-                        controller, initialPage = controller.settingsStart,
-                    ) { controller.settingsOverCanvas = false }
-                    !controller.painting -> DesktopHome(controller)
-                    controller.brushStudio -> DesktopBrushWorkbench(session) { controller.brushStudio = false }
-                    else -> {
-                        val extract = stringResource(Res.string.palettes_extract)
-                        val palettes = remember(controller, extract) {
-                            PaletteHost(
-                                { controller.paletteFile(extract, extract = true) }, controller::copyPaletteCodes,
-                            )
+                Box(Modifier.fillMaxSize()) {
+                    DesktopWaveStage(controller.waveCapture) {
+                        when {
+                            controller.modal == Modal.New -> CreateProjectPage(controller)
+                            controller.settingsOverCanvas -> DesktopSettings(
+                                controller, initialPage = controller.settingsStart,
+                            ) { controller.settingsOverCanvas = false }
+                            !controller.painting -> DesktopHome(controller)
+                            controller.brushStudio -> DesktopBrushWorkbench(session) { controller.brushStudio = false }
+                            else -> {
+                                val extract = stringResource(Res.string.palettes_extract)
+                                val palettes = remember(controller, extract) {
+                                    PaletteHost(
+                                        { controller.paletteFile(extract, extract = true) },
+                                        controller::copyPaletteCodes,
+                                    )
+                                }
+                                CompositionLocalProvider(
+                                    LocalBrushWorkbench provides controller::openBrushStudio,
+                                    LocalPaletteHost provides palettes,
+                                    LocalStudioGear provides remember(controller) { controller.gearHost() },
+                                    LocalLayerFilter provides controller::openLayerFilter,
+                                    LocalLayerRowAction provides session::runLayerRowAction,
+                                ) {
+                                    val hud = state.performanceHudEnabled
+                                    StudioWorkspace(
+                                        state, controller.title, logo, session, session.drawTiles, controller::execute,
+                                        session::layer, cursors = DesktopDockCursors,
+                                        canvasOverlay = if (hud) {
+                                            { placement -> DesktopPerformanceHud(placement, session::monitorTiles) }
+                                        } else null,
+                                        onFrameDisplay = { session.showFrames(it) },
+                                        onLasso = session::selectLasso,
+                                        onSavedSelection = session::editSavedSelection,
+                                        onSelectionModifiers = session::applySelectionModifiers,
+                                    )
+                                    StudioGuideOverlay(state)
+                                }
+                            }
                         }
-                        CompositionLocalProvider(
-                            LocalBrushWorkbench provides controller::openBrushStudio,
-                            LocalPaletteHost provides palettes,
-                            LocalStudioGear provides remember(controller) { controller.gearHost() },
-                            LocalLayerFilter provides controller::openLayerFilter,
-                            LocalLayerRowAction provides session::runLayerRowAction,
-                        ) {
-                            val wave = session.openingWave
-                            val hud = state.performanceHudEnabled
-                            StudioWorkspace(
-                                state, controller.title, logo, session, session.drawTiles, controller::execute,
-                                session::layer, cursors = DesktopDockCursors,
-                                canvasOverlay = if (hud || wave != null) {
-                                    { placement ->
-                                        if (wave != null) {
-                                            DesktopCanvasWave(wave, state.dark, session::finishOpeningWave)
-                                        }
-                                        if (hud) DesktopPerformanceHud(placement, session::monitorTiles)
-                                    }
-                                } else null,
-                                onFrameDisplay = { session.showFrames(it) },
-                                onLasso = session::selectLasso,
-                                onSavedSelection = session::editSavedSelection,
-                                onSelectionModifiers = session::applySelectionModifiers,
-                            )
-                            StudioGuideOverlay(state)
-                        }
+                    }
+                    session.openingWave?.let { wave ->
+                        DesktopCanvasWave(
+                            wave, state.dark, gathering = !controller.painting && !wave.returning,
+                            finish = session::finishOpeningWave,
+                        )
                     }
                 }
                 DesktopDialogs(controller)

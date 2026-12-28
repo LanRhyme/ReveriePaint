@@ -25,7 +25,7 @@ class DesktopGalleryScanTest {
             // This test advances the scene clock manually. A wall-clock stagger must not invalidate
             // the grid from DefaultExecutor while the test is measuring the next batch.
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
-                HomeGallery(batch, { null }, {}, {}, {}, grid = grid, folders = folders)
+                HomeGallery(batch, { null }, { _, _ -> }, {}, {}, grid = grid, folders = folders)
             }
         }
         var frame = 0L

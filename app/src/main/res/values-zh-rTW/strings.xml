@@ -448,7 +448,6 @@
     <string name="project_creating_canvas">正在建立畫布...</string>
     <string name="project_preparing_replay">正在準備回放...</string>
     <string name="project_importing_progress">正在匯入作品...</string>
-    <string name="project_loading_progress">正在載入作品...</string>
 
     <string name="layer_default_background">背景</string>
     <string name="layer_default_paint_layer">顏料圖層 %d</string>

@@ -10,22 +10,9 @@ import android.os.Build
 import android.provider.Settings
 import android.view.RoundedCorner
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -34,24 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -62,11 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.GalleryWaveTransitionHost
 import com.reverie.paint.core.Page
@@ -83,7 +55,8 @@ import com.reverie.paint.model.WaveParticle
 import com.reverie.paint.model.WaveRect
 import com.reverie.paint.model.WaveRgb
 import com.reverie.paint.model.WaveSize
-import com.reverie.paint.studio.drawWaveHighlights
+import com.reverie.paint.studio.WaveLoadingHint
+import com.reverie.paint.studio.drawWaveFrame
 import com.reverie.paint.studio.drawWaveParticles
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
@@ -96,7 +69,6 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import com.reverie.paint.core.isCurrentlyDark
-import top.reverienook.revo.ui.glassBorder
 
 private enum class WavePhase {
     IDLE,
@@ -265,16 +237,10 @@ fun DistortionWaveStage(
                             incoming = controller.incomingPyramid,
                         )
                     } else {
-                        drawFallbackWaveFrame(
-                            wPx = wPx,
-                            hPx = hPx,
-                            density = density,
-                            phase = phase,
-                            front = front,
-                            style = style,
-                            palette = palette,
-                            outgoing = controller.outgoingPyramid,
-                            clipPathScratch = controller.clipPathScratch,
+                        drawWaveFrame(
+                            wPx, hPx, density, front, style, palette,
+                            controller.outgoingPyramid?.sharp?.takeIf { !it.isRecycled }?.asImageBitmap(),
+                            controller.clipPathScratch,
                         )
                     }
 
@@ -287,40 +253,11 @@ fun DistortionWaveStage(
                 }
 
                 // 大工程加载超时 (>0.6s) 时底部淡入轻量莫兰迪毛玻璃小胶囊, 就绪放波即刻消散
-                AnimatedVisibility(
-                    visible = phase == WavePhase.GATHERING && controller.showSlowLoadPill,
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(140)),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 32.dp),
+                WaveLoadingHint(
+                    phase == WavePhase.GATHERING && controller.showSlowLoadPill,
+                    Morandi.panelHi, Morandi.accent, Morandi.text,
                 ) {
-                    val pillShape = RoundedCornerShape(999.dp)
-                    Row(
-                        modifier = Modifier
-                            .shadow(10.dp, pillShape, clip = false)
-                            .clip(pillShape)
-                            .background(Morandi.panelHi.copy(alpha = 0.92f))
-                            .glassBorder(pillShape)
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            color = Morandi.accent,
-                            strokeWidth = 2.2.dp,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = vm.blockingLoadingMessage.ifBlank {
-                                stringResource(R.string.project_loading_progress)
-                            },
-                            color = Morandi.text,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    vm.blockingLoadingMessage.ifBlank { stringResource(R.string.project_loading_progress) }
                 }
             }
         }
@@ -421,114 +358,6 @@ private fun DrawScope.drawAgslWaveFrame(
             palette = palette,
         )
     }
-}
-
-/**
- * Android 6–12 (API 23–32) 纯 Compose Canvas 降级渲染:
- * 保留卡片蓄力光晕、圆角卡片 -> 圆形扩散揭幕遮罩、莫兰迪流光波带、屏幕边缘微光与微粒。
- */
-private fun DrawScope.drawFallbackWaveFrame(
-    wPx: Float,
-    hPx: Float,
-    density: Float,
-    phase: WavePhase,
-    front: WaveFront,
-    style: DistortionWaveStyle,
-    palette: DistortionWavePalette,
-    outgoing: WaveSnapshotPyramid?,
-    clipPathScratch: Path,
-) {
-    val dstSize = IntSize(wPx.toInt().coerceAtLeast(1), hPx.toInt().coerceAtLeast(1))
-    val outBmp = outgoing?.sharp?.takeIf { !it.isRecycled }
-    val oxPx = front.originX * density
-    val oyPx = front.originY * density
-    val halfWPx = (front.boxHalfX + front.radius) * density
-    val halfHPx = (front.boxHalfY + front.radius) * density
-    val cornerPx = front.radius * density
-
-    val aheadColor = with(palette.ahead) { Color(r, g, b) }
-
-    when (phase) {
-        WavePhase.GATHERING -> {
-            if (outBmp != null) {
-                drawImage(image = outBmp.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dstSize)
-            }
-            if (front.glow > 0.005f) {
-                val cardHalfW = (front.cardHalfX + front.cardCornerRadius) * density
-                val cardHalfH = (front.cardHalfY + front.cardCornerRadius) * density
-                val auraExpand = (front.radius - front.cardCornerRadius + 10f).coerceAtLeast(4f) * density
-                val cardR = front.cardCornerRadius * density
-                // 裁剪卡片内部保持画面清晰, 柔和莫兰迪光晕贴合卡片外缘呼吸
-                clipPathScratch.reset()
-                clipPathScratch.addRoundRect(
-                    RoundRect(
-                        rect = Rect(
-                            front.cardCenterX * density - cardHalfW,
-                            front.cardCenterY * density - cardHalfH,
-                            front.cardCenterX * density + cardHalfW,
-                            front.cardCenterY * density + cardHalfH,
-                        ),
-                        cornerRadius = CornerRadius(cardR, cardR),
-                    ),
-                )
-                clipPath(clipPathScratch, clipOp = ClipOp.Difference) {
-                    val glowAlpha = (front.glow * 0.65f).coerceIn(0f, 0.7f)
-                    drawRoundRect(
-                        color = aheadColor.copy(alpha = glowAlpha),
-                        topLeft = Offset(
-                            front.cardCenterX * density - cardHalfW - auraExpand * 0.45f,
-                            front.cardCenterY * density - cardHalfH - auraExpand * 0.45f,
-                        ),
-                        size = Size(
-                            (cardHalfW + auraExpand * 0.45f) * 2f,
-                            (cardHalfH + auraExpand * 0.45f) * 2f,
-                        ),
-                        cornerRadius = CornerRadius(cardR + auraExpand * 0.35f),
-                        style = Stroke(width = (14f * density).coerceAtLeast(6f)),
-                    )
-                }
-            }
-        }
-
-        WavePhase.SWEEPING -> {
-            if (!front.hasCleared && outBmp != null) {
-                clipPathScratch.reset()
-                clipPathScratch.addRoundRect(
-                    RoundRect(
-                        rect = Rect(oxPx - halfWPx, oyPx - halfHPx, oxPx + halfWPx, oyPx + halfHPx),
-                        cornerRadius = CornerRadius(cornerPx, cornerPx),
-                    ),
-                )
-                clipPath(clipPathScratch, clipOp = ClipOp.Difference) {
-                    drawImage(image = outBmp.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dstSize)
-                }
-            }
-        }
-
-        WavePhase.RETURNING -> {
-            if (!front.hasCleared && outBmp != null) {
-                clipPathScratch.reset()
-                clipPathScratch.addRoundRect(
-                    RoundRect(
-                        rect = Rect(oxPx - halfWPx, oyPx - halfHPx, oxPx + halfWPx, oyPx + halfHPx),
-                        cornerRadius = CornerRadius(cornerPx, cornerPx),
-                    ),
-                )
-                clipPath(clipPathScratch, clipOp = ClipOp.Intersect) {
-                    drawImage(
-                        image = outBmp.asImageBitmap(),
-                        dstOffset = IntOffset.Zero,
-                        dstSize = dstSize,
-                        alpha = front.outgoingCoverMul.coerceIn(0f, 1f),
-                    )
-                }
-            }
-        }
-
-        WavePhase.IDLE -> Unit
-    }
-
-    drawWaveHighlights(front, style, palette, density)
 }
 
 private fun resolveScreenCornerRadiusDp(view: android.view.View, density: Float): Float {

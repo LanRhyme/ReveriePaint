@@ -105,10 +105,14 @@ class GallerySceneTest {
         val folders = GalleryFolders()
         folders.create("Series", artworks.take(40).map { it.key }.toSet())
         var visible by mutableStateOf(true)
+        val measured = mutableSetOf<String>()
         lateinit var grid: LazyGridState
         val scene = ImageComposeScene(720, 540) {
             grid = rememberGalleryGridState(folders.current)
-            if (visible) HomeGallery(artworks, { null }, {}, {}, {}, folders = folders, grid = grid)
+            if (visible) HomeGallery(
+                artworks, { null }, { _, _ -> }, {}, {}, folders = folders, grid = grid,
+                onReturnBounds = { key, rect -> if (!rect.isEmpty) measured.add(key) },
+            )
         }
         var time = 0L
         fun render() {
@@ -133,8 +137,11 @@ class GallerySceneTest {
             assertTrue(child > root)
             visible = false
             render()
+            measured.clear()
             visible = true
             render()
+            assertTrue(measured.isNotEmpty())
+            assertTrue(measured.all { it.removePrefix("p").toInt() < 40 })
             assertEquals(child, grid.firstVisibleItemIndex)
             folders.up()
             render()
@@ -174,7 +181,10 @@ class GallerySceneTest {
             filesOnly = stringResource(Res.string.gallery_select_files_only)
             duplicate = stringResource(Res.string.home_draft_duplicate)
             HomeGallery(
-                artworks, { null }, { result = it.key }, { result = "create" }, { result = "import" },
+                artworks, { null }, { item, bounds ->
+                    assertFalse(assertNotNull(bounds).isEmpty)
+                    result = item.key
+                }, { result = "create" }, { result = "import" },
                 folders = folders,
                 files = GalleryFileActions(
                     rename = { _, _, _ -> fail("Unexpected rename") },

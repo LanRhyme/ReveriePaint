@@ -654,7 +654,6 @@
     <string name="project_creating_canvas">正在创建画布...</string>
     <string name="project_preparing_replay">正在准备回放...</string>
     <string name="project_importing_progress">正在导入作品...</string>
-    <string name="project_loading_progress">正在加载作品...</string>
     <string name="project_share_chooser_single">分享作品: %s</string>
     <string name="project_share_failed">分享失败: %s</string>
     <plurals name="project_share_chooser_batch">

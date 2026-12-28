@@ -92,6 +92,7 @@ private suspend fun AwaitPointerEventScope.modifiedClick(down: PointerInputChang
 internal fun Modifier.galleryDragItem(
     drag: GalleryDrag, entry: GalleryEntry, enabled: Boolean,
     selecting: Boolean, selected: Boolean,
+    onBounds: ((String, Rect) -> Unit)? = null,
     onModifiedClick: ((range: Boolean, additive: Boolean) -> Unit)?,
     onSwipe: (String, Boolean) -> Unit, onDrop: () -> Unit,
 ): Modifier {
@@ -114,7 +115,7 @@ internal fun Modifier.galleryDragItem(
         coords = it
         val bounds = it.boundsInRoot()
         drag.cards[key] = bounds
-        if (folder != null) drag.folders[folder] = bounds
+        if (folder != null) drag.folders[folder] = bounds else onBounds?.invoke(key, bounds)
     }
     if (!enabled) return card
     return card.pointerInput(drag, key, selecting) {

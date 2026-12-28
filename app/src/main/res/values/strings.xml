@@ -663,7 +663,6 @@
     <string name="project_creating_canvas">Creating canvas...</string>
     <string name="project_preparing_replay">Preparing replay...</string>
     <string name="project_importing_progress">Importing artwork...</string>
-    <string name="project_loading_progress">Loading artwork...</string>
     <string name="project_share_chooser_single">Share Artwork: %s</string>
     <string name="project_share_failed">Share failed: %s</string>
     <plurals name="project_share_chooser_batch">

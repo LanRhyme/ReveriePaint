@@ -705,6 +705,38 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun onlySuccessfulCardOpensSupplyAnAnchorForTheReturnTrip() {
+        val rect = androidx.compose.ui.geometry.Rect(18f, 34f, 240f, 288f)
+        val file = directory.resolve("work.png")
+        ImageIO.write(BufferedImage(96, 64, BufferedImage.TYPE_INT_ARGB), "png", file)
+        event { session.returnHome() }
+        waitForIo()
+        event { controller.open(directory.resolve("unavailable.ora"), rect) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertNull(session.openingWave)
+        assertFalse(controller.painting)
+        event {
+            session.error = null
+            controller.open(file, rect)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(rect, assertNotNull(session.openingWave).card)
+        event { controller.execute(Command.Home) }
+        waitForIo()
+        val back = assertNotNull(session.openingWave)
+        assertTrue(back.returning)
+        assertEquals(rect, back.card)
+        val moved = rect.translate(30f, 40f)
+        event { back.track(file.absolutePath, moved) }
+        assertEquals(moved, back.card)
+        event { session.create(128, 64) }
+        waitForIo()
+        assertNull(assertNotNull(session.openingWave).card)
+    }
+
+    @Test
     fun canvasWaveBelongsToOneOpenedDocumentAndEndsAtTheFirstDab() {
         val first = assertNotNull(session.openingWave)
         val image = directory.resolve("test.png")

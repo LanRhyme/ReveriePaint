@@ -47,7 +47,10 @@ class HomeDashboardSceneTest {
         val scene = ImageComposeScene(1440, 960) {
             HomeDashboard(
                 artworks = artworks.value, thumbnail = { null }, registerBack = { back = it },
-                onOpen = { opened = it.key }, onNew = { created = true },
+                onOpen = { item, bounds ->
+                    assertFalse(assertNotNull(bounds).isEmpty)
+                    opened = item.key
+                }, onNew = { created = true },
                 onQuickCreate = { w, h -> size = w to h },
                 onQuickAnimation = { w, h -> animation = w to h },
                 onGallery = {}, onSettings = {}, onRecovery = {},

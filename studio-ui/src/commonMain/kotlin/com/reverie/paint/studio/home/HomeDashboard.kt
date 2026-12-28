@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
@@ -70,7 +71,7 @@ private fun dashboardDuration(seconds: Long): String {
 fun HomeDashboard(
     artworks: List<HomeArtwork>,
     thumbnail: @Composable (HomeArtwork) -> androidx.compose.ui.graphics.ImageBitmap?,
-    onOpen: (HomeArtwork) -> Unit,
+    onOpen: (HomeArtwork, Rect?) -> Unit,
     onNew: () -> Unit,
     onQuickCreate: (Int, Int) -> Unit,
     onGallery: () -> Unit,
@@ -94,6 +95,7 @@ fun HomeDashboard(
     selectedHero: String? = null,
     onSelectHero: ((String) -> Unit)? = null,
     registerBack: ((() -> Unit)?) -> Unit = {},
+    onHeroBounds: ((String, Rect) -> Unit)? = null,
     dashboard: DashboardArtworks<HomeArtwork> = remember(artworks) { dashboardArtworks(artworks) },
 ) {
     val colors = homePalette()
@@ -133,6 +135,9 @@ fun HomeDashboard(
         val phone = maxWidth < 600.dp
         HomeDashboardLayout(
             colors, cards, Builtin(HomeCardId.CONTINUE_ARTWORK), editing,
+            onBounds = { key, rect ->
+                if (key.id == HomeCardId.CONTINUE_ARTWORK && hero != null) onHeroBounds?.invoke(hero.key, rect)
+            },
             onStartEditing = { editing = true },
             onMove = { from, target -> onLayoutChange(layout.moveTo(from, target)) },
             onHide = { onLayoutChange(layout.toggleVisibility(it)) },
@@ -164,7 +169,7 @@ fun HomeDashboard(
                                 if (onSelectHero != null) onSelectHero(it.key) else selected = it.key
                             }
                         },
-                        onContinueProject = { item, _ -> if (!editing) onOpen(item) },
+                        onContinueProject = { item, bounds -> if (!editing) onOpen(item, bounds) },
                         onStartNew = { if (!editing) onNew() },
                         formatDuration = ::dashboardDuration,
                     )

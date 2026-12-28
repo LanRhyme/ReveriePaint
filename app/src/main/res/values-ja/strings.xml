@@ -448,7 +448,6 @@
     <string name="project_creating_canvas">キャンバスを作成中...</string>
     <string name="project_preparing_replay">タイムラプス再生を準備中...</string>
     <string name="project_importing_progress">作品をインポート中...</string>
-    <string name="project_loading_progress">作品を読み込み中...</string>
 
     <string name="layer_default_background">背景</string>
     <string name="layer_default_paint_layer">ペイントレイヤー %d</string>

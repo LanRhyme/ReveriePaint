@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -104,7 +105,7 @@ private data class GalleryFrame(
 fun HomeGallery(
     artworks: List<HomeArtwork>,
     thumbnail: @Composable (HomeArtwork) -> ImageBitmap?,
-    onOpen: (HomeArtwork) -> Unit,
+    onOpen: (HomeArtwork, Rect?) -> Unit,
     onNew: () -> Unit,
     onImport: () -> Unit,
     modifier: Modifier = Modifier,
@@ -120,6 +121,7 @@ fun HomeGallery(
     grid: LazyGridState = rememberGalleryGridState(folders.current),
     hasCustomBg: Boolean = false,
     onSelectionModeChange: (Boolean) -> Unit = {},
+    onReturnBounds: ((String, Rect) -> Unit)? = null,
 ) {
     val colors = homePalette()
     val current = folders.current
@@ -245,7 +247,7 @@ fun HomeGallery(
                             )
                             stopSearching()
                             folders.enter(entry.folder)
-                        } else onOpen(item)
+                        } else onOpen(item, frame.drag.cards[item.key])
                     }
                     val isCover = folders.covers[frame.drag.parent] == item.key
                     val canRename = entry.folder != null || files != null
@@ -257,6 +259,7 @@ fun HomeGallery(
                         ).galleryDragItem(
                             frame.drag, entry, active && menu == null && dialog == null, selecting,
                             item.key in selection,
+                            onBounds = if (active) onReturnBounds else null,
                             onModifiedClick = if (onForget != null) ::select else null,
                             onSwipe = { key, add ->
                                 if (key in keys && (key in selected.keys) != add) selected = selected.toggle(key)
@@ -277,7 +280,8 @@ fun HomeGallery(
                     ) {
                         GalleryTile(
                             entry, colors, thumbnail, preferences.showMeta, layout.denseCard, selecting,
-                            item.key in selection, rememberGalleryEntrance(entrance, item.key, index),
+                            item.key in selection,
+                            rememberGalleryEntrance(entrance, item.key, index, skipAnimation = onReturnBounds != null),
                             onClick = { if (selecting) select() else openEntry() },
                             onTitleClick = {
                                 when {

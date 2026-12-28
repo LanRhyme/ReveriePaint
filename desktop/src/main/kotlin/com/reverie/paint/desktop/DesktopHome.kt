@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -156,7 +157,9 @@ internal fun DesktopHome(controller: DesktopController) {
     val copySuffix = stringResource(Res.string.project_default_copy_name, "")
     val scope = rememberCoroutineScope()
     val profile = state.authorProfiles.active.profile
-    val open: (HomeArtwork) -> Unit = { controller.open(File(it.key)) }
+    val open: (HomeArtwork, Rect?) -> Unit = { item, rect -> controller.open(File(item.key), rect) }
+    val returning = controller.session.openingWave?.takeIf { it.returning }
+    val track = remember(returning) { returning?.let { it::track } }
     val create = { controller.execute(Command.New) }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -198,7 +201,7 @@ internal fun DesktopHome(controller: DesktopController) {
             when (tab) {
                 0 -> HomeDashboard(
                     artworks, thumbnail, open, create,
-                    dashboard = dashboard, registerBack = { controller.dashboardBack = it },
+                    onHeroBounds = track, dashboard = dashboard, registerBack = { controller.dashboardBack = it },
                     selectedHero = hero?.key, onSelectHero = { appearance.homeHeroKey = it },
                     onQuickCreate = { width, height -> controller.session.create(width, height) },
                     onGallery = { controller.tab = 1 }, onSettings = { controller.tab = 2 },
@@ -249,7 +252,7 @@ internal fun DesktopHome(controller: DesktopController) {
                 )
                 1 -> HomeGallery(
                     artworks, thumbnail, open, create, onImport = importGallery,
-                    onRefresh = { generation++ }, onForget = prefs::forgetProjects,
+                    onReturnBounds = track, onRefresh = { generation++ }, onForget = prefs::forgetProjects,
                     preferences = prefs.galleryOptions, folders = prefs.galleryFolders, grid = grid,
                     hasCustomBg = prefs.wallpaper.image != null, onSelectionModeChange = { selecting = it },
                     files = remember(controller, copySuffix) {
