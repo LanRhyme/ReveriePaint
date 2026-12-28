@@ -205,10 +205,12 @@ internal class DesktopController(
             execute(command)
             return true
         }
+        // Key-up must still release any tool held before the editor took focus.
+        if (state.editingText && event.type == KeyEventType.KeyDown) return false
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
             (state.cancelZoomContact() || state.cancelOverlayDrag())
         ) return true
-        if (state.lasso.active && !state.editingText && event.type == KeyEventType.KeyDown) {
+        if (state.lasso.active && event.type == KeyEventType.KeyDown) {
             when (event.key) {
                 Key.Escape -> state.lasso.clear()
                 Key.Enter, Key.NumPadEnter -> state.lasso.finish(state.document, session::selectLasso)
@@ -218,7 +220,7 @@ internal class DesktopController(
             }
             return true
         }
-        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing && !state.editingText) {
+        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing) {
             if (state.guidePanelOpen) {
                 state.guidePanelOpen = false
                 return true

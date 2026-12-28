@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.workspace.*
-import com.reverie.paint.studio.home.revo
+import com.reverie.paint.model.PresetSlider
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -70,99 +70,18 @@ internal fun ActionIcon(
     }
 }
 
-internal fun quickSliderPercent(value: Float): String {
-    val percent = value * 100f
-    if (percent >= 10f) return "${percent.roundToInt()}%"
-    val tenths = (percent * 10f).roundToInt()
-    return "${tenths / 10}.${tenths % 10}%"
-}
-
 @Composable
 fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = false) {
     val sliders = state.appearance.panels
     val orientation = if (flow.vertical) Orientation.Vertical else Orientation.Horizontal
-    val owner = state.tool
-    val preview = state.toolPreview
-    val liquify = owner == StudioTool.Liquify
-    val shape = owner.shapeType != null
     val triple = flow.lanes >= 3
     val useFlow = !triple && state.flowSecondary
-    DisposableEffect(preview, owner, triple, useFlow) {
-        onDispose { if (preview.pinned) preview.release() }
-    }
-    val limits = state.brushLimits
-    val maximum = state.brushMaximum(limits)
-    val scale = remember(limits, shape, maximum) {
-        if (shape) BrushSizeScale(1.0, 100.0) else BrushSizeScale(limits.minimum, maximum)
-    }
-    val size = if (shape) state.shapeOptions.strokeWidth else state.cursorDiameter
     val diameter: @Composable (Modifier) -> Unit = { modifier ->
-        key(owner) {
-            val text = when {
-                liquify -> state.liquify.sizeText
-                shape -> state.shapeWidthText
-                else -> state.diameterText
-            }
-            RevoQuickSlider(
-                if (liquify) state.liquify.position else scale.fraction(size.toDouble()),
-                {
-                    if (owner == state.tool) {
-                        if (liquify) state.liquify = state.liquify.adjusted(it)
-                        else if (shape) {
-                            state.shapeOptions = state.shapeOptions.copy(strokeWidth = scale.size(it).toFloat())
-                        } else state.diameter = scale.size(it).toFloat()
-                        preview.show(size = true, pinned = true)
-                    }
-                },
-                stringResource(if (shape) Res.string.shape_stroke_width else Res.string.brush_size),
-                text, modifier = modifier, orientation = orientation,
-                tooltip = { visible ->
-                    PaintingQuickSliderTooltip(
-                        visible, !flow.vertical, state.style.leftHand, text, sliders.floatingOpacity,
-                        if (visible) size * state.viewport.scale * .5f else null,
-                    )
-                },
-                style = sliders.sliderStyle.revo(), tapered = true,
-                onInteractionEnd = { _, _ -> if (owner == state.tool && preview.size) preview.release() },
-            )
-        }
+        StudioQuickSlider(state, PresetSlider.SIZE, modifier, orientation)
     }
     val percent: @Composable (Modifier, Boolean) -> Unit = { modifier, isFlow ->
-        key(owner, isFlow) {
-            val value = when {
-                isFlow -> state.brushFlow
-                liquify -> state.liquify.strength
-                else -> state.toolOpacity.toFloat()
-            }
-            val title = when {
-                isFlow -> Res.string.tool_rail_flow
-                liquify -> Res.string.liquify_strength
-                else -> Res.string.tool_rail_opacity
-            }
-            val text = quickSliderPercent(value)
-            RevoQuickSlider(
-                value, {
-                    if (owner == state.tool && (triple || isFlow == state.flowSecondary)) {
-                        when {
-                            isFlow -> state.brushFlow = it
-                            liquify -> state.liquify = state.liquify.copy(strength = it.coerceAtLeast(.05f))
-                            else -> state.updateToolOpacity(owner, it.toDouble())
-                        }
-                        if (isFlow || !liquify) preview.show(size = false, pinned = true, flow = isFlow)
-                    }
-                },
-                stringResource(title), text, modifier = modifier, orientation = orientation,
-                style = sliders.sliderStyle.revo(),
-                tooltip = { visible ->
-                    PaintingQuickSliderTooltip(
-                        visible, !flow.vertical, state.style.leftHand, text, sliders.floatingOpacity,
-                    )
-                },
-                onInteractionEnd = { _, _ ->
-                    if (owner == state.tool && !preview.size && preview.flow == isFlow) preview.release()
-                },
-            )
-        }
+        val slider = if (isFlow) PresetSlider.FLOW else PresetSlider.OPACITY
+        StudioQuickSlider(state, slider, modifier, orientation)
     }
     @Composable
     fun secondary(modifier: Modifier) {

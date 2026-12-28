@@ -35,7 +35,7 @@ internal fun StudioState.updateToolOpacity(owner: StudioTool, value: Double) {
     when (target) {
         OpacityTarget.FILL -> sampling.fill = sampling.fill.copy(opacity = next)
         OpacityTarget.GRADIENT -> gradient = gradient.copy(opacity = next.toFloat())
-        OpacityTarget.BRUSH -> opacity = next.toFloat().coerceAtLeast(.01f)
+        OpacityTarget.BRUSH -> opacity = next.toFloat()
     }
 }
 

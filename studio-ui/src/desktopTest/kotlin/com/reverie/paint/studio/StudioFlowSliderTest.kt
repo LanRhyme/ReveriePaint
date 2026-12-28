@@ -40,10 +40,10 @@ class StudioFlowSliderTest {
         assertTrue(state.flowSecondary)
         state.quickSliderMode = 0
         assertFalse(state.flowSecondary)
-        assertEquals("0.0%", quickSliderPercent(0f))
-        assertEquals("4.6%", quickSliderPercent(.046f))
-        assertEquals("10%", quickSliderPercent(.1f))
-        assertEquals("100%", quickSliderPercent(1f))
+        assertEquals("0.0%", quickSliderPercent(0.0))
+        assertEquals("4.6%", quickSliderPercent(.046))
+        assertEquals("10%", quickSliderPercent(.1))
+        assertEquals("100%", quickSliderPercent(1.0))
     }
 
     @Test fun trackOriginIsIndependentOfFontMetricsButRespectsFontScaling() {
