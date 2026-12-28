@@ -4209,7 +4209,6 @@
     <string name="collab_toast_autocreate_personal_group">已为你搭好专属图层组「%1$s」喵</string>
     <string name="canvas_info_runtime_memory">运行内存</string>
     <string name="canvas_memory_summary_fmt">%1$s / %2$s 空闲</string>
-    <string name="canvas_memory_dialog_title">运行内存详情</string>
     <string name="canvas_memory_status_normal">充裕</string>
     <string name="canvas_memory_status_elevated">偏高</string>
     <string name="canvas_memory_status_critical">紧张</string>
@@ -4219,12 +4218,9 @@
     <string name="canvas_memory_row_history">撤销历史占用</string>
     <string name="canvas_memory_row_swap">磁盘缓存换出</string>
     <string name="canvas_memory_btn_release">立即释放缓存</string>
-    <string name="canvas_memory_btn_clear_history">清空历史记录</string>
     <string name="canvas_memory_release_hint">清缓存只会整理可重建缓冲并把闲置瓦片暂存到磁盘，不会动到画布内容和撤销历史喵</string>
     <string name="canvas_memory_toast_released">缓存清好啦，当前占用 %1$s（省出约 %2$s）喵</string>
     <string name="canvas_memory_toast_released_simple">可回收缓存都清掉啦，当前占用 %1$s 喵</string>
-    <string name="canvas_memory_clear_history_title">确认清空历史记录 喵？</string>
-    <string name="canvas_memory_clear_history_desc">清空后就没法撤销或重做之前的操作啦，但当前画布内容不受影响，要继续吗 喵？</string>
     <string name="canvas_memory_toast_history_cleared">历史记录清干净啦，当前占用 %1$s 喵</string>
     <string name="auto_save_emergency_display_name">%1$s（差点走丢抢救）</string>
     <string name="settings_changelog_title">更新日志</string>

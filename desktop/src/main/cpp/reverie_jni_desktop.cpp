@@ -841,6 +841,11 @@ JNIEXPORT void BRIDGE(setUndoLimit)(JNIEnv *, jobject, jint limit)
     g_core.setUndoLimit(limit);
 }
 
+JNIEXPORT jboolean BRIDGE(clearUndoHistory)(JNIEnv *, jobject, jint expectedUndo, jint expectedRedo)
+{
+    return edit([&] { return g_core.clearUndoHistory(expectedUndo, expectedRedo); });
+}
+
 JNIEXPORT jboolean BRIDGE(undo)(JNIEnv *, jobject)
 {
     return edit([] { return g_core.undo(); });

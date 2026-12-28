@@ -373,6 +373,44 @@ internal class DesktopSession(
         }
     }
 
+    fun inspectHistory(ready: (DesktopHistory.Snapshot) -> Unit) = submit(exclusive = true) {
+        val doc = checkNotNull(workerDocument)
+        val info = Core.info()
+        val snapshot = DesktopHistory.Snapshot(doc, info.undoCount, info.redoCount)
+        publish {
+            state.busy = false
+            ready(snapshot)
+        }
+    }
+
+    fun canClearHistory(snapshot: DesktopHistory.Snapshot) =
+        !disposed && !state.busy && !drawing && error == null && !history.pending &&
+            !state.lasso.active && state.selectionMoveOrigin == null && state.selectionPreview == null &&
+            !state.colorPreviewVisible && (snapshot.undo > 0 || snapshot.redo > 0) &&
+            state.document == snapshot.document
+
+    fun clearUndoHistory(snapshot: DesktopHistory.Snapshot, done: (DesktopHistory.Snapshot?) -> Unit) {
+        if (!canClearHistory(snapshot)) return
+        submit(exclusive = true) {
+            // An edit or a reopen can give an identical-looking document a different history.
+            val next = snapshot.document.copy(canUndo = false, canRedo = false)
+            val cleared = !inStroke && workerDocument === snapshot.document &&
+                Core.clearUndoHistory(snapshot.undo, snapshot.redo)
+            if (cleared) workerDocument = next
+            publish {
+                state.busy = false
+                if (cleared) {
+                    history.reset()
+                    state.document = next
+                    done(DesktopHistory.Snapshot(next, 0, 0))
+                } else {
+                    error = SessionError(Res.string.engine_rejected)
+                    done(null)
+                }
+            }
+        }
+    }
+
     /** Serialized with edits. Changing the bound cannot affect the document revision or the redo chain. */
     fun updateUndoLimit(steps: Int) {
         if (disposed) return

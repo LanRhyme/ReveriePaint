@@ -24,6 +24,7 @@ internal fun DesktopController.gearHost() = StudioGearHost(
             done(GearInfo(metadata, created.orEmpty(), jvmHeapUsage()))
         }
     },
+    openMemory = ::openMemory,
     edit = session::layer,
     export = ::exportFromGear,
     settings = { page ->

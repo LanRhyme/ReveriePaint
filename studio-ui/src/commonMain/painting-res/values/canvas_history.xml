@@ -1,0 +1,8 @@
+<resources>
+    <string name="canvas_memory_dialog_title">Runtime Memory</string>
+    <string name="canvas_memory_btn_clear_history">Clear History</string>
+    <string name="canvas_memory_clear_history_title">Clear Undo History?</string>
+    <string name="canvas_memory_clear_history_desc">You will no longer be able to undo or redo previous steps, while current artwork remains intact. Continue?</string>
+    <string name="canvas_history_undo_steps">Available undo steps</string>
+    <string name="canvas_history_redo_steps">Available redo steps</string>
+</resources>

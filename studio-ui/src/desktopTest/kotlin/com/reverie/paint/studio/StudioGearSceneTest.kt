@@ -4,6 +4,8 @@
 package com.reverie.paint.studio
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.Color
@@ -70,15 +72,28 @@ class StudioGearSceneTest {
             val commands = mutableListOf<Command>()
             val exports = mutableListOf<String>()
             val settings = mutableListOf<SettingsSubPage>()
+            val memory = mutableStateOf(false)
+            val hasHistory = mutableStateOf(true)
+            var clears = 0
             val host = StudioGearHost(
                 { done -> done(GearInfo(RasterMetadata(227, 2, 18, 123), "2026/04/01", "10 / 15 MiB")) },
-                edits::add, exports::add, settings::add,
+                edits::add, exports::add, settings::add, { memory.value = true },
             )
             val height = if (mode == WorkspaceMode.FLOATING) 420 else 700
             val scene = ImageComposeScene(780, height, coroutineContext = Dispatchers.Unconfined) {
                 StudioTheme(state, painting = true) {
                     CompositionLocalProvider(LocalStudioGear provides host) {
                         WorkspaceMenu(state, commands::add, "Canvas", ColorPainter(Color.Blue))
+                        if (memory.value) {
+                            val font = if (mode == WorkspaceMode.FLOATING) 1.6f else 1f
+                            CompositionLocalProvider(LocalDensity provides Density(1f, font)) {
+                                StudioMemoryDialog(
+                                    "10 / 15 MiB", if (hasHistory.value) 11 else 0, 0, hasHistory.value,
+                                    onDismiss = { memory.value = false },
+                                    onClear = { clears++; hasHistory.value = false },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -136,6 +151,23 @@ class StudioGearSceneTest {
                 render()
                 click(Res.string.layout_menu)
                 find("640 × 480 (227 PPI)")
+                click(Res.string.gear_jvm_heap)
+                find("11")
+                click(Res.string.canvas_memory_btn_clear_history)
+                click(Res.string.common_cancel)
+                assertEquals(0, clears)
+                click(Res.string.canvas_memory_btn_clear_history)
+                click(Res.string.canvas_memory_btn_clear_history)
+                assertEquals(1, clears)
+                val clearLabel = runBlocking { getString(Res.string.canvas_memory_btn_clear_history) }
+                if (mode == WorkspaceMode.FLOATING) {
+                    val close = runBlocking { getString(Res.string.common_close) }
+                    assertTrue(find(clearLabel).boundsInRoot.bottom <= find(close).boundsInRoot.top)
+                }
+                val button = generateSequence(find(clearLabel)) { it.parent }
+                assertTrue(button.any { SemanticsProperties.Disabled in it.config })
+                click(Res.string.common_close)
+                click(Res.string.layout_menu)
                 click(Res.string.canvas_action_stamp)
                 assertEquals(NodeAction.StampVisible, (edits.single() as LayerEdit.Node).action)
                 click(Res.string.layout_menu)

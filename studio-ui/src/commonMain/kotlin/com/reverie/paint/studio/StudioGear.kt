@@ -33,6 +33,7 @@ class StudioGearHost(
     val edit: (LayerEdit) -> Unit,
     val export: (String) -> Unit,
     val settings: (SettingsSubPage) -> Unit,
+    val openMemory: () -> Unit,
 )
 
 val LocalStudioGear = staticCompositionLocalOf<StudioGearHost?> { null }
@@ -112,7 +113,10 @@ internal fun StudioGearPanel(
             ActionIcon(Icons.Rounded.MoreVert, stringResource(Res.string.plugin_more_actions), onClick = more)
         }) { page ->
             when (page) {
-                SettingsTab.CANVAS -> StudioCanvasPage(state, info, ::run) { change ->
+                SettingsTab.CANVAS -> StudioCanvasPage(state, info, ::run, openMemory = {
+                    dismiss()
+                    host.openMemory()
+                }) { change ->
                     dismiss()
                     host.edit(change)
                 }
@@ -143,7 +147,8 @@ private fun drawingDuration(seconds: Long): String {
 
 @Composable
 private fun StudioCanvasPage(
-    state: StudioState, info: GearInfo?, execute: (Command) -> Unit, edit: (LayerEdit) -> Unit,
+    state: StudioState, info: GearInfo?, execute: (Command) -> Unit,
+    openMemory: () -> Unit, edit: (LayerEdit) -> Unit,
 ) {
     val doc = state.document
     @Composable
@@ -160,6 +165,7 @@ private fun StudioCanvasPage(
             info?.created.orEmpty(), size, stats?.strokeCount ?: 0, doc.layers.size,
             stats?.elapsedSeconds?.let { drawingDuration(it) }.orEmpty(),
             stringResource(Res.string.gear_jvm_heap), info?.heap.orEmpty(),
+            openMemory = openMemory.takeIf { info != null && !state.busy },
         )
         PaintingCanvasGroup(stringResource(Res.string.canvas_group_project)) {
             action(Res.drawable.ic_save, Res.string.common_save, Command.Save)

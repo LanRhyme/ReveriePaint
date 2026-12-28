@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.studio.CanvasActionTile
 import com.reverie.paint.studio.PaintingCanvasSpecs
+import com.reverie.paint.studio.PaintingClearHistoryConfirm
 import com.reverie.paint.studio.PaintingCanvasGroup
 import com.reverie.paint.studio.PaintingPanelScroll
 import com.reverie.paint.core.*
@@ -50,7 +51,6 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -115,17 +115,11 @@ internal fun CanvasTabPage(
     }
 
     if (showClearHistoryConfirm) {
-        RevoConfirmDialog(
-            title = stringResource(R.string.canvas_memory_clear_history_title),
-            message = stringResource(R.string.canvas_memory_clear_history_desc),
-            confirmText = stringResource(R.string.canvas_memory_btn_clear_history),
-            isDestructive = true,
-            confirmEnabled = !isReleasingMem && memSnapshot.canClearHistory && !vm.isHistoryBlockedByTransform,
-            cancelText = stringResource(R.string.common_cancel),
-            icon = { Icon(painterResource(R.drawable.ic_alert_triangle), null, Modifier.size(20.dp)) },
-            onDismissRequest = { showClearHistoryConfirm = false },
+        PaintingClearHistoryConfirm(
+            enabled = !isReleasingMem && memSnapshot.canClearHistory && !vm.isHistoryBlockedByTransform,
+            onDismiss = { showClearHistoryConfirm = false },
             onConfirm = {
-                if (isReleasingMem || vm.isHistoryBlockedByTransform) return@RevoConfirmDialog
+                if (isReleasingMem || vm.isHistoryBlockedByTransform) return@PaintingClearHistoryConfirm
                 showClearHistoryConfirm = false
                 isReleasingMem = true
                 vm.manualClearUndoHistory { after ->

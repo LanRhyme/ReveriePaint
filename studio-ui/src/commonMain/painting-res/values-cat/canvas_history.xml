@@ -1,0 +1,8 @@
+<resources>
+    <string name="canvas_memory_dialog_title">运行内存详情</string>
+    <string name="canvas_memory_btn_clear_history">清空历史记录</string>
+    <string name="canvas_memory_clear_history_title">确认清空历史记录 喵？</string>
+    <string name="canvas_memory_clear_history_desc">清空后就没法撤销或重做之前的操作啦，但当前画布内容不受影响，要继续吗 喵？</string>
+    <string name="canvas_history_undo_steps">可以撤销几爪</string>
+    <string name="canvas_history_redo_steps">可以重做几爪</string>
+</resources>

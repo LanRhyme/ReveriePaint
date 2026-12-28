@@ -4208,7 +4208,6 @@
     <string name="collab_toast_autocreate_personal_group">已為您新增專屬圖層群組「%1$s」</string>
     <string name="canvas_info_runtime_memory">運行記憶體</string>
     <string name="canvas_memory_summary_fmt">%1$s / %2$s 可用</string>
-    <string name="canvas_memory_dialog_title">運行記憶體詳情</string>
     <string name="canvas_memory_status_normal">充裕</string>
     <string name="canvas_memory_status_elevated">偏高</string>
     <string name="canvas_memory_status_critical">緊張</string>
@@ -4218,12 +4217,9 @@
     <string name="canvas_memory_row_history">復原歷史佔用</string>
     <string name="canvas_memory_row_swap">磁碟快取換出</string>
     <string name="canvas_memory_btn_release">立即釋放快取</string>
-    <string name="canvas_memory_btn_clear_history">清空歷史紀錄</string>
     <string name="canvas_memory_release_hint">釋放快取僅清理可重建緩衝並將閒置瓦片換出至磁碟，不會影響畫布內容與復原歷史</string>
     <string name="canvas_memory_toast_released">已釋放快取，目前佔用 %1$s（回收約 %2$s）</string>
     <string name="canvas_memory_toast_released_simple">已釋放可回收快取，目前佔用 %1$s</string>
-    <string name="canvas_memory_clear_history_title">確認清空歷史紀錄</string>
-    <string name="canvas_memory_clear_history_desc">清空後將無法復原或重做先前的操作，但目前畫布內容不受影響，是否繼續？</string>
     <string name="canvas_memory_toast_history_cleared">已清空歷史紀錄，目前佔用 %1$s</string>
     <string name="auto_save_emergency_display_name">%1$s（崩潰搶救）</string>
     <string name="settings_changelog_title">更新日誌</string>

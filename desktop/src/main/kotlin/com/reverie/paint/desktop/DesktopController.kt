@@ -40,6 +40,7 @@ internal sealed interface Modal {
     data object New : Modal
     data class SaveTemplate(val dpi: Int) : Modal
     data class Properties(val metadata: RasterMetadata) : Modal
+    class Memory(val history: DesktopHistory.Snapshot) : Modal
     data object Crop : Modal
     data object Guides : Modal
     data object Onion : Modal
@@ -125,6 +126,18 @@ internal class DesktopController(
         state.applyStyle(style)
         tab = startTab
         prefs.workspaceSetupCompleted = true
+    }
+
+    fun openMemory() {
+        if (!painting || blocked || session.drawing || state.busy) return
+        session.inspectHistory { if (!blocked && painting) modal = Modal.Memory(it) }
+    }
+
+    fun clearUndoHistory(prompt: Modal.Memory) {
+        if (modal !== prompt || choosing) return
+        session.clearUndoHistory(prompt.history) { after ->
+            if (modal === prompt) modal = after?.let { Modal.Memory(it) }
+        }
     }
 
     fun openTemplates() {

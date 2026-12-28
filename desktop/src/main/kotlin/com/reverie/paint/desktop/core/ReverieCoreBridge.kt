@@ -465,6 +465,7 @@ object ReverieCoreBridge {
     external fun pasteSelection(x: Int, y: Int, width: Int, height: Int, argb: IntArray): Boolean
 
     external fun setUndoLimit(steps: Int)
+    external fun clearUndoHistory(expectedUndo: Int, expectedRedo: Int): Boolean
     external fun undo(): Boolean
     external fun redo(): Boolean
 

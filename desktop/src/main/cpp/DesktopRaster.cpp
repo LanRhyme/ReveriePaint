@@ -229,9 +229,7 @@ void DesktopRaster::clearDocument()
     m_pigmentMixing = false;
     m_current = {};
     m_projection = {};
-    m_undo.clear();
-    m_redo.clear();
-    m_undoBytes = 0;
+    resetUndoHistory();
     m_dirty = {};
     m_damage = {};
     m_brush = -1;
@@ -300,6 +298,22 @@ void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRe
     next.layers[next.active].target() = std::move(image);
     if (selection) next.selection = *selection;
     commit(std::move(next), bytes, selection != nullptr);
+}
+
+void DesktopRaster::resetUndoHistory()
+{
+    m_undo.clear();
+    m_redo.clear();
+    m_undoBytes = 0;
+}
+
+bool DesktopRaster::clearUndoHistory(int expectedUndo, int expectedRedo)
+{
+    if (painting() || m_selectionPreview || m_current.layers.empty() || (!canUndo() && !canRedo()) ||
+        undoCount() != expectedUndo || redoCount() != expectedRedo) return false;
+    // History owns whole document snapshots, including layer metadata, masks and saved selections.
+    resetUndoHistory();
+    return true;
 }
 
 void DesktopRaster::setUndoLimit(int limit)

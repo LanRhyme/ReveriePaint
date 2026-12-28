@@ -4,7 +4,6 @@ package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -32,12 +30,13 @@ import com.reverie.paint.R
 import com.reverie.paint.model.MemoryPressureLevel
 import com.reverie.paint.model.RuntimeMemoryPolicy.formatBytes
 import com.reverie.paint.model.RuntimeMemorySnapshot
+import com.reverie.paint.studio.PaintingMemoryActions
+import com.reverie.paint.studio.PaintingMemoryRow as MemoryRow
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.blendColors
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoIconButton
-import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -99,32 +98,10 @@ internal fun RuntimeMemoryDialog(
             )
         }
         Spacer(Modifier.height(14.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val stacked = maxWidth < 264.dp * LocalDensity.current.fontScale
-            val actions: @Composable (Modifier) -> Unit = { modifier ->
-                RevoTextButton(
-                    onClick = onRequestClearHistory,
-                    modifier = modifier,
-                    contentColor = if (canClearHistory) colors.error else colors.subText,
-                    enabled = canClearHistory && !isBusy,
-                ) {
-                    Text(stringResource(R.string.canvas_memory_btn_clear_history), fontSize = 13.sp)
-                }
-                RevoTextButton(
-                    onClick = onReleaseCache,
-                    modifier = modifier,
-                    primary = true,
-                    enabled = !isBusy,
-                ) {
-                    Text(stringResource(R.string.canvas_memory_btn_release), fontSize = 13.sp)
-                }
-            }
-            if (stacked) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { actions(Modifier.weight(1f)) }
-            }
-        }
+        PaintingMemoryActions(
+            canClearHistory, isBusy, onRequestClearHistory,
+            stringResource(R.string.canvas_memory_btn_release), onReleaseCache,
+        )
     }
 }
 
@@ -177,18 +154,5 @@ private fun MemorySummary(snapshot: RuntimeMemorySnapshot, status: String, tint:
                 drawStopIndicator = {},
             )
         }
-    }
-}
-
-@Composable
-private fun MemoryRow(label: String, value: String) {
-    val colors = RevoTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, modifier = Modifier.weight(1f), color = colors.subText, fontSize = 13.sp)
-        Text(value, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }

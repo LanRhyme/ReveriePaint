@@ -124,6 +124,97 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun clearHistoryRespectsModalAndSelectionTransactionsAndKeepsTheSaveBoundary() {
+        fun inspect(): Modal.Memory {
+            event { controller.gearHost().openMemory() }
+            waitForIo()
+            return assertIs<Modal.Memory>(controller.modal)
+        }
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit { command(Command.AddLayer) }
+        edit { command(Command.Undo) }
+        val original = state.document
+        val oldSession = state.history.session
+        val ink = pixel(32, 36)
+        assertTrue(original.modified && original.canUndo && original.canRedo)
+        val prompt = inspect()
+        assertEquals(1, prompt.history.undo)
+        assertEquals(1, prompt.history.redo)
+        event {
+            state.beginSelectionMove(copy = true)
+            assertFalse(session.canClearHistory(prompt.history))
+            controller.clearUndoHistory(prompt)
+            state.finishSelectionMove()
+            controller.modal = Modal.Crop
+            controller.clearUndoHistory(prompt)
+            controller.modal = null
+            session.down(70f, 36f, 1f, StudioTool.Brush)
+            assertFalse(session.canClearHistory(prompt.history))
+            session.cancel()
+        }
+        edit {}
+        assertEquals(original, state.document)
+        val fresh = inspect()
+        event {
+            controller.clearUndoHistory(prompt)
+            assertFalse(state.busy)
+            controller.clearUndoHistory(fresh)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNotSame(oldSession, state.history.session)
+        val after = assertIs<Modal.Memory>(controller.modal)
+        assertEquals(0, after.history.undo)
+        assertEquals(0, after.history.redo)
+        assertFalse(session.canClearHistory(after.history))
+        assertEquals(original.copy(canUndo = false, canRedo = false), state.document)
+        assertEquals(ink, pixel(32, 36))
+        event { controller.modal = null }
+        edit { command(Command.AddLayer) }
+        edit { command(Command.Undo) }
+        assertTrue(state.document.modified)
+        assertFalse(state.document.canUndo)
+        event { session.create(32, 32, transparent = true) }
+        waitForIo()
+        edit { command(Command.AddLayer) }
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        val redoOnly = inspect()
+        event { controller.clearUndoHistory(redoOnly) }
+        waitForIo()
+        assertFalse(state.document.modified)
+        assertFalse(state.document.canRedo)
+    }
+
+    @Test
+    fun staleHistoryConfirmationCannotClearANewerEditEvenAtTheSameStackDepth() {
+        event { session.create(16, 16, transparent = true) }
+        waitForIo()
+        event { session.updateUndoLimit(10) }
+        repeat(10) { step -> edit { layer(LayerEdit.Rename(0, "Step $step")) } }
+        event { controller.openMemory() }
+        waitForIo()
+        val prompt = assertIs<Modal.Memory>(controller.modal)
+        assertEquals(10, prompt.history.undo)
+        event {
+            // A command already queued by the host replaces the oldest step before the clear reaches JNI.
+            session.layer(LayerEdit.Rename(0, "Keep this edit"))
+            controller.clearUndoHistory(prompt)
+        }
+        waitForIo()
+        assertNotNull(session.error)
+        assertNull(controller.modal)
+        assertTrue(state.document.canUndo)
+        assertEquals("Keep this edit", state.document.current?.name)
+        event { session.error = null }
+        edit { command(Command.Undo) }
+        assertEquals("Step 9", state.document.current?.name)
+    }
+
+    @Test
     fun layerFlashUsesOnlyTheConfirmedLayerAndNeverChangesTheProjection() {
         edit {
             state.color = Color.Red

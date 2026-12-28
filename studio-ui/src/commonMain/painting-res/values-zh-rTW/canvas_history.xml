@@ -1,0 +1,8 @@
+<resources>
+    <string name="canvas_memory_dialog_title">運行記憶體詳情</string>
+    <string name="canvas_memory_btn_clear_history">清空歷史紀錄</string>
+    <string name="canvas_memory_clear_history_title">確認清空歷史紀錄</string>
+    <string name="canvas_memory_clear_history_desc">清空後將無法復原或重做先前的操作，但目前畫布內容不受影響，是否繼續？</string>
+    <string name="canvas_history_undo_steps">可撤銷步數</string>
+    <string name="canvas_history_redo_steps">可重做步數</string>
+</resources>

@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.history.HistorySessionState
+import com.reverie.paint.studio.StudioDocument
 import com.reverie.paint.studio.StudioHistory
 import kotlin.time.TimeSource
 
@@ -17,6 +18,10 @@ internal class DesktopHistory(
     private val start = TimeSource.Monotonic.markNow()
     private val now get() = start.elapsedNow().inWholeMilliseconds
     private var queued = 0
+    val pending get() = queued > 0 || model.session.busy
+
+    /** The worker's immutable document is also the identity of the state the user agreed to clear. */
+    class Snapshot(val document: StudioDocument, val undo: Int, val redo: Int)
 
     fun reset() {
         queued = 0

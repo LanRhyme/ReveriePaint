@@ -212,6 +212,11 @@ internal fun DesktopDialogs(controller: DesktopController) {
             stringResource(Res.string.settings_close), stringResource(Res.string.cancel),
             onConfirm = controller::discardSettingsAndClose, onDismissRequest = dismiss, isDestructive = true,
         )
+        is Modal.Memory -> StudioMemoryDialog(
+            jvmHeapUsage(), dialog.history.undo, dialog.history.redo,
+            session.canClearHistory(dialog.history) && !controller.choosing,
+            onDismiss = dismiss, onClear = { controller.clearUndoHistory(dialog) }, busy = session.state.busy,
+        )
         Modal.Guides -> StudioGuidesDialog(session.state, dismiss)
         Modal.Onion -> OnionSettingsDialog(session.state.flipbook.display.onion, dismiss) { settings ->
             dismiss()

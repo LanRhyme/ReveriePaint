@@ -4886,7 +4886,6 @@
     <!-- Runtime Memory Strings -->
     <string name="canvas_info_runtime_memory">Runtime Memory</string>
     <string name="canvas_memory_summary_fmt">%1$s / %2$s free</string>
-    <string name="canvas_memory_dialog_title">Runtime Memory</string>
     <string name="canvas_memory_status_normal">Normal</string>
     <string name="canvas_memory_status_elevated">Elevated</string>
     <string name="canvas_memory_status_critical">Tight</string>
@@ -4898,12 +4897,9 @@
     <string name="canvas_memory_row_playback">Animation cache</string>
     <string name="canvas_memory_row_swap">Disk Swap</string>
     <string name="canvas_memory_btn_release">Release Cache</string>
-    <string name="canvas_memory_btn_clear_history">Clear History</string>
     <string name="canvas_memory_release_hint">Releasing the cache keeps your artwork and undo history intact.</string>
     <string name="canvas_memory_toast_released">Cache released, now %1$s (freed ~%2$s)</string>
     <string name="canvas_memory_toast_released_simple">Reclaimable cache released, now %1$s</string>
-    <string name="canvas_memory_clear_history_title">Clear Undo History?</string>
-    <string name="canvas_memory_clear_history_desc">You will no longer be able to undo or redo previous steps, while current artwork remains intact. Continue?</string>
     <string name="canvas_memory_toast_history_cleared">History cleared, now %1$s</string>
 
     <!-- Collab UX Upgrades -->

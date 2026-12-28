@@ -315,6 +315,7 @@ public:
     bool canUndo() const { return undoCount() > 0; }
     bool canRedo() const { return redoCount() > 0; }
     void setUndoLimit(int limit);
+    bool clearUndoHistory(int expectedUndo, int expectedRedo);
     bool undo();
     bool redo();
 
@@ -474,6 +475,7 @@ private:
         return !layer.maskSelected && layer.alphaLocked;
     }
     void markFull();
+    void resetUndoHistory();
     void trimUndo();
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
