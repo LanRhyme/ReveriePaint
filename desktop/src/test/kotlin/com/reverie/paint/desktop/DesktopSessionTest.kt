@@ -1507,7 +1507,11 @@ class DesktopSessionTest {
         assertNull(controller.modal)
     }
 
-    @Test fun perspectivePreviewUsesAbsoluteCornersAndAppliesOnlyOnce() {
+    @Test fun perspectivePreviewUsesAbsoluteCornersAndAppliesOnlyOnce() = advancedPreviewUsesAbsolutePoints(false)
+
+    @Test fun meshPreviewUsesAbsolutePointsAndAppliesOnlyOnce() = advancedPreviewUsesAbsolutePoints(true)
+
+    private fun advancedPreviewUsesAbsolutePoints(mesh: Boolean) {
         event { session.create(36, 24, transparent = true) }
         waitForIo()
         edit {
@@ -1519,8 +1523,14 @@ class DesktopSessionTest {
         val color = pixel(7, 5)
         assertEquals(0xffff5500.toInt(), color)
         val editor = openTransform(listOf(0))
-        assertTrue(editor.editor.allowPerspective)
-        val plan = StudioTransform(
+        assertTrue(editor.editor.allowAdvanced)
+        val plan = if (mesh) {
+            val grid = StudioMesh.from(editor.editor.source)
+            StudioTransform(
+                nearest = true,
+                mesh = StudioMesh(List(16) { i -> grid[i] + Offset(15f, 3f) }),
+            )
+        } else StudioTransform(
             nearest = true,
             quad = StudioQuad(Offset(18f, 4f), Offset(26f, 4f), Offset(30f, 16f), Offset(14f, 16f)),
         )
@@ -4023,7 +4033,7 @@ class DesktopSessionTest {
         for (operation in listOf(Command.CopySelectionHere, Command.CutSelectionHere)) {
             val source = if (operation == Command.CopySelectionHere) red else 0
             val cancelled = openTransform(listOf(0), operation)
-            assertEquals(operation != Command.CopySelectionHere, cancelled.editor.allowPerspective)
+            assertEquals(operation != Command.CopySelectionHere, cancelled.editor.allowAdvanced)
             event { cancelled.editor.requestPreview(plan) }
             waitForEditPreview(cancelled.preview)
             val preview = assertNotNull(cancelled.preview.image).toPixelMap()

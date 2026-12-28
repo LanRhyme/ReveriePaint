@@ -8,6 +8,7 @@
     <string name="transform_mode_standard">標準</string>
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">パースグリッド</string>
+    <string name="transform_mode_distort">ゆがみ</string>
     <string name="transform_flip_h">水平方向</string>
     <string name="transform_flip_v">垂直方向</string>
     <string name="transform_flip">反転</string>

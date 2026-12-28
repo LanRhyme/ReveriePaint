@@ -964,6 +964,7 @@ internal class DesktopSession(
                         Core.renderLayersTransform(
                             w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
                             quad = quad?.toFloatArray(),
+                            mesh = mesh?.toFloatArray(),
                         )
                     }
                 }
@@ -990,6 +991,7 @@ internal class DesktopSession(
             Core.applyLayersTransform(
                 targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
                 quad = quad?.toFloatArray(),
+                mesh = mesh?.toFloatArray(),
             )
         }
     }

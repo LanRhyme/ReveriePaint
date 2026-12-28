@@ -32,14 +32,14 @@ class StudioCanvasTransform(
     val requestPreview: (StudioTransform) -> Unit,
     val apply: (StudioTransform) -> Unit,
     val dismiss: () -> Unit,
-    val allowPerspective: Boolean = true,
+    val allowAdvanced: Boolean = true,
 ) : StudioCanvasEdit(preview) {
     internal val draft = TransformDraft()
     internal var details by mutableStateOf(false)
     internal var activeHandle by mutableIntStateOf(-1)
 
     internal fun canApply(state: StudioState) = activeHandle < 0 && state.available(Command.Transform) &&
-        (allowPerspective || draft.value.quad == null) && draft.valid && draft.value.intersects(state.document, source)
+        (allowAdvanced || draft.value.affine) && draft.valid && draft.value.intersects(state.document, source)
 
     fun key(state: StudioState, event: KeyEvent): Boolean {
         if (details) return false
@@ -105,7 +105,7 @@ internal fun CanvasTransformOverlay(
             drawTransformHandles(frame, editor.activeHandle, accent)
         }
         StudioTransformPanel(
-            draft, editor.source, editor.allowPerspective, editor.canApply(state),
+            draft, editor.source, editor.allowAdvanced, editor.canApply(state),
             { editor.details = true }, editor.dismiss,
             { if (editor.canApply(state)) editor.apply(draft.value) },
             Modifier.padding(horizontal = 8.dp).padding(bottom = bottom.dp),

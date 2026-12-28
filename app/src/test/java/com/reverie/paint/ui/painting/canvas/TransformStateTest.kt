@@ -5,7 +5,7 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.ui.geometry.Rect
-import com.reverie.paint.core.MlsWarp
+import com.reverie.paint.studio.MlsWarp
 import com.reverie.paint.model.TransformMode
 import com.reverie.paint.core.TransformState
 import org.junit.Assert.assertEquals

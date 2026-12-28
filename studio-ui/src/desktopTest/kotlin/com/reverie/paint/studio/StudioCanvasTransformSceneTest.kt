@@ -34,7 +34,7 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioCanvasTransformSceneTest {
-    private class Editor(allowPerspective: Boolean = true) : AutoCloseable {
+    private class Editor(allowAdvanced: Boolean = true) : AutoCloseable {
         private val size = IntSize(1000, 700)
         val state = StudioState().apply {
             val layer = StudioLayer(3L, "Test", true, false, 255)
@@ -63,7 +63,7 @@ class StudioCanvasTransformSceneTest {
         val editor = StudioCanvasTransform(
             CanvasArea(74, 62, 160, 110), { image }, { requests += it },
             { commits += it; visible = false }, { cancelled = true; visible = false },
-            allowPerspective = allowPerspective,
+            allowAdvanced = allowAdvanced,
         )
         val draft get() = editor.draft
         val frame get() = CanvasTransformFrame(state.viewport, editor.source, draft.value, size, 1f)
@@ -303,10 +303,39 @@ class StudioCanvasTransformSceneTest {
         assertEquals(quad, ui.commits.single().quad)
     }
 
-    @Test fun copyingInPlaceOffersOnlyTheAffineModes() = Editor(allowPerspective = false).use { ui ->
+    @Test fun meshDragKeepsOtherPointsFixedAcrossPreviewAndLocalUndo() = Editor().use { ui ->
+        ui.chooseModeItem(Res.string.transform_mode_standard, Res.string.transform_mode_distort)
+        assertEquals(TransformMode.DISTORT, ui.draft.mode)
+        val original = assertNotNull(ui.draft.value.mesh)
+        val start = ui.state.viewport.docToScreen(original[5])
+        val target = original[5] + Offset(23f, -13f)
+        val end = ui.state.viewport.docToScreen(target)
+        fun drag() {
+            ui.pointer(Press, start)
+            ui.pointer(Move, (start + end) / 2f)
+            ui.publish()
+            ui.pointer(Move, end)
+            ui.pointer(Release, end)
+        }
+        drag()
+        val changed = assertNotNull(ui.draft.value.mesh)
+        assertEquals(target.x, changed[5].x, .001f)
+        assertEquals(target.y, changed[5].y, .001f)
+        for (i in 0..15) if (i != 5) assertEquals(original[i], changed[i])
+        assertEquals(changed, ui.requests.last().mesh)
+        ui.undoGesture()
+        assertEquals(original, ui.draft.value.mesh)
+        assertTrue(ui.commits.isEmpty())
+        drag()
+        ui.click(Res.string.common_done)
+        assertEquals(changed, ui.commits.single().mesh)
+    }
+
+    @Test fun copyingInPlaceOffersOnlyTheAffineModes() = Editor(allowAdvanced = false).use { ui ->
         ui.click(Res.string.transform_mode_standard)
         assertNotNull(ui.find(Res.string.transform_mode_free))
         assertNull(ui.find(Res.string.transform_mode_perspective))
+        assertNull(ui.find(Res.string.transform_mode_distort))
     }
 
     @Test fun stretchingAnEdgeInStandardModeKeepsTheNextCornerProportional() = Editor().use { ui ->

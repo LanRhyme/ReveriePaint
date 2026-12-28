@@ -185,17 +185,29 @@ fun DrawScope.drawPaintingTransformControls(
     drawLine(ink, tip, tip + Offset(-wing, wing), thick, StrokeCap.Round)
 }
 
-/** Four round handles in screen units. The perspective frame has no edge grips, pivot or knob. */
-internal fun DrawScope.drawPerspectiveHandles(points: List<Offset>, active: Int, accent: Color) {
-    val radius = 8.dp.toPx()
+/** Perspective and distort modes both have round grips without edge controls, pivot or knob. */
+internal fun DrawScope.drawTransformPointHandles(frame: TransformFrame, active: Int, accent: Color) {
+    val mesh = frame.mesh
+    val count = if (mesh == null) 4 else StudioMesh.COUNT
     val shadow = Stroke(1.6.dp.toPx())
     val rim = Stroke(1.1.dp.toPx())
-    for (i in points.indices) {
+    for (i in 0 until count) {
         val selected = i == active
-        val p = points[i]
+        val corner = i == 0 || i == 3 || i == 12 || i == 15
+        val radius = when {
+            mesh == null -> 8.dp
+            corner -> 7.5.dp
+            else -> 5.5.dp
+        }.toPx()
+        val color = when {
+            mesh == null && selected -> accent.copy(alpha = .95f)
+            mesh == null || corner || selected -> accent.copy(alpha = .85f)
+            else -> Color(0xAAAAB3C2)
+        }
+        val p = if (mesh == null) frame.corners[i] else frame.screen(mesh[i])
         drawCircle(if (selected) Color(0x80D8DEE8) else Color(0x55C8CFD8), radius, p)
         drawCircle(Color(0x44181B22), radius, p, style = shadow)
-        drawCircle(accent.copy(alpha = if (selected) .95f else .85f), radius, p, style = rim)
-        drawCircle(Color(0xDCE8ECF2), 2.5.dp.toPx(), p)
+        drawCircle(color, radius, p, style = rim)
+        drawCircle(Color(0xDCE8ECF2), if (mesh == null || corner) 2.5.dp.toPx() else 1.8.dp.toPx(), p)
     }
 }

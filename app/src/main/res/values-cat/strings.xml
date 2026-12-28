@@ -1187,7 +1187,6 @@
     <string name="layer_stroke_rasterize_confirm">把当前图层的描边固化成普通像素吗 喵？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_distort">扭曲</string>
     <string name="crop_apply">应用裁剪</string>
     <string name="liquify_push">推拉</string>
     <string name="liquify_bloat">膨胀</string>

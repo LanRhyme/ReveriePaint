@@ -8,6 +8,7 @@
     <string name="transform_mode_standard">標準</string>
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">透視</string>
+    <string name="transform_mode_distort">扭曲</string>
     <string name="transform_flip_h">水平翻轉</string>
     <string name="transform_flip_v">垂直翻轉</string>
     <string name="transform_flip">翻轉</string>

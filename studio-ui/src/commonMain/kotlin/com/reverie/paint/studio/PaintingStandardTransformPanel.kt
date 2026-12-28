@@ -78,7 +78,7 @@ fun PaintingTransformFinishActions(
 internal fun StudioTransformPanel(
     draft: TransformDraft,
     source: CanvasArea,
-    allowPerspective: Boolean,
+    allowAdvanced: Boolean,
     canApply: Boolean,
     onDetails: () -> Unit,
     onCancel: () -> Unit,
@@ -123,11 +123,15 @@ internal fun StudioTransformPanel(
                         PaintingToolItem(
                             TransformMode.FREE, Res.drawable.ic_tf_free, stringResource(Res.string.transform_mode_free),
                         ),
-                        if (allowPerspective) PaintingToolItem(
+                        if (allowAdvanced) PaintingToolItem(
                             TransformMode.PERSPECTIVE, Res.drawable.ic_tf_perspective,
                             stringResource(Res.string.transform_mode_perspective),
                         ) else null,
-                        if (draft.value.quad == null) PaintingToolItem(
+                        if (allowAdvanced) PaintingToolItem(
+                            TransformMode.DISTORT, Res.drawable.ic_tf_distort,
+                            stringResource(Res.string.transform_mode_distort),
+                        ) else null,
+                        if (draft.value.affine) PaintingToolItem(
                             null, Res.drawable.ic_sliders, stringResource(Res.string.transform_numeric),
                         ) else null,
                     ),

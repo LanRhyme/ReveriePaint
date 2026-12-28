@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -38,18 +39,24 @@ internal fun Modifier.transformOutline(viewport: StudioViewport, edit: StudioCan
     }
 }
 
-/** Replay the composited canvas through Android's luminance threshold only along the four edges. */
+/** Replay the composited canvas through Android's luminance threshold along the outer contour. */
 internal class StudioFrameContrast(private val layer: GraphicsLayer) {
     private val threshold = Paint().apply {
         colorFilter = ColorFilter.colorMatrix(ColorMatrix(crosshairContrastMatrix()))
     }
     private val mask = Path()
+    private val inner = Path()
+    private val weights = DoubleArray(StudioMesh.COUNT)
+    private var source: CanvasArea? = null
+    private lateinit var original: StudioMesh
 
     fun draw(scope: DrawScope, frame: TransformFrame, active: Int, content: DrawScope.() -> Unit) = with(scope) {
         layer.record(block = content)
         drawLayer(layer)
         mask.reset()
-        for (i in 0..3) {
+        if (frame.mesh != null) {
+            grid(frame, frame.mesh)
+        } else for (i in 0..3) {
             val a = frame.corners[frame.outlineCorner(i)]
             val b = frame.corners[frame.outlineCorner((i + 1) % 4)]
             val selected = !frame.perspective && active == frame.outlineEdge(i) + 4
@@ -58,6 +65,27 @@ internal class StudioFrameContrast(private val layer: GraphicsLayer) {
         if (!mask.isEmpty) clipPath(mask) {
             drawContext.canvas.withSaveLayer(mask.getBounds(), threshold) { drawLayer(layer) }
         }
+    }
+
+    private fun DrawScope.grid(frame: TransformFrame, mesh: StudioMesh) {
+        if (source != frame.source) {
+            source = frame.source
+            original = StudioMesh.from(frame.source)
+        }
+        inner.reset()
+        var last = Offset.Zero
+        val radius = .5.dp.toPx()
+        mesh.trace(frame.source, original, weights) { border, first, point ->
+            val p = frame.screen(point)
+            when {
+                border -> if (!first) edge(last, p, radius)
+                first -> inner.moveTo(p.x, p.y)
+                else -> inner.lineTo(p.x, p.y)
+            }
+            last = p
+        }
+        drawPath(inner, Color(0x38181B22), style = Stroke(1.6.dp.toPx()))
+        drawPath(inner, Color(0x66AAB3C2), style = Stroke(.9.dp.toPx()))
     }
 
     // Use a consistent winding so adjoining strips overlap even after a view or layer flip.

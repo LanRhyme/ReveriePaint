@@ -316,9 +316,7 @@ internal fun Modifier.transformGestures(
             val handle = frame.hit(start)
             val uniform = if (viewport == null) draft.locked else draft.mode == TransformMode.STANDARD
             down.consume()
-            onHandle(if (handle == TransformFrame.Handle.Rotate) {
-                frame.controls.rotationHandle
-            } else handle.ordinal)
+            onHandle(frame.activeIndex(handle))
             draft.beginGesture()
             var last = initial
             var released = false
@@ -347,6 +345,6 @@ internal fun Modifier.transformGestures(
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTransformHandles(
     frame: TransformFrame, active: Int, accent: Color,
 ) {
-    if (frame.perspective) drawPerspectiveHandles(frame.corners, active, accent)
+    if (frame.perspective || frame.mesh != null) drawTransformPointHandles(frame, active, accent)
     else drawPaintingTransformControls(frame.controls, active, accent)
 }

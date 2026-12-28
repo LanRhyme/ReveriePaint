@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.TransformMode
 import com.reverie.paint.core.TransformState
-import com.reverie.paint.core.MlsWarp
+import com.reverie.paint.studio.MlsWarp
 import com.reverie.paint.core.tfHandles
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.Tool
