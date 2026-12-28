@@ -84,6 +84,7 @@ internal class DesktopController(
     val state = session.state
     var nextSelectionName: String? = null
     val localBackups = DesktopLocalBackups(this, tasks)
+    val gradientMaps = DesktopGradientMaps(this, tasks)
     val painting get() = state.document.width > 0
     val setupRequired get() = !prefs.workspaceSetupCompleted && !painting && !settingsOverCanvas
     val startTab get() = if (state.homeEntry == 0) 0 else 1
@@ -108,7 +109,10 @@ internal class DesktopController(
     var modal: Modal?
         get() = activeModal
         set(value) {
-            if (activeModal !== value) (activeModal as? Modal.Adjustment)?.preview?.close()
+            if (activeModal !== value) {
+                gradientMaps.finishReplace(false)
+                (activeModal as? Modal.Adjustment)?.preview?.close()
+            }
             if (value != null) {
                 state.layerOpacity.cancel()
                 state.cancelShortcutInput()
@@ -505,6 +509,7 @@ internal class DesktopController(
     }
 
     init {
+        state.gradientSwatches.actions = gradientMaps
         installBrushExchange()
         state.sampling.patterns = prefs.fillPatterns.library(state.presets) {
             val title = org.jetbrains.compose.resources.getString(Res.string.pattern_import)

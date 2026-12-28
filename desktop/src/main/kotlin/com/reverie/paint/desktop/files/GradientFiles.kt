@@ -14,7 +14,10 @@ private const val MAX_GGR_BYTES = 256 * 1024
 private val ggrWhitespace = Regex("[ \t]+")
 
 @Throws(IOException::class)
-internal fun readGradient(file: File): List<GradientColorStop> = fileIO(FileError.DAMAGED) {
+internal fun readGradient(file: File): List<GradientColorStop> = readNamedGradient(file).stops
+
+@Throws(IOException::class)
+internal fun readNamedGradient(file: File): GradientGgrCodec.Decoded = fileIO(FileError.DAMAGED) {
     if (!file.extension.equals("ggr", ignoreCase = true)) fail(FileError.EXTENSION)
     checkFileSize(file)
     if (file.length() > MAX_GGR_BYTES) fail(FileError.LIMIT)
@@ -22,11 +25,14 @@ internal fun readGradient(file: File): List<GradientColorStop> = fileIO(FileErro
     if (bytes.size > MAX_GGR_BYTES) fail(FileError.LIMIT)
     val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
     valid(text.none { it.isISOControl() && it !in "\t\r\n" })
-    decodeGradient(text.trimEnd())
+    val decoded = decodeGradient(text.trimEnd())
+    val name = decoded.name.ifBlank { file.nameWithoutExtension.trim() }
+    valid(name.none { it.isISOControl() })
+    decoded.copy(name = name)
 }
 
 /** Validate even the fields discarded by the shared endpoint-only mapping. */
-private fun decodeGradient(text: String): List<GradientColorStop> {
+private fun decodeGradient(text: String): GradientGgrCodec.Decoded {
     val lines = text.lineSequence().take(MAX_STOPS + 3).toList()
     valid(lines.first().trim() == "GIMP Gradient")
     val countIndex = if (lines.getOrNull(1)?.startsWith("Name: ") == true) 2 else 1
@@ -47,9 +53,9 @@ private fun decodeGradient(text: String): List<GradientColorStop> {
         valid(unsigned(fields[11]) <= 5 && unsigned(fields[12]) <= 2)
         if (fields.size == 15) valid(unsigned(fields[13]) <= 4 && unsigned(fields[14]) <= 4)
     }
-    val stops = GradientGgrCodec.decode(text)?.stops ?: fail(FileError.DAMAGED)
-    valid(stops.size == count + 1 && validStops(stops))
-    return stops
+    val decoded = GradientGgrCodec.decode(text) ?: fail(FileError.DAMAGED)
+    valid(decoded.stops.size == count + 1 && validStops(decoded.stops))
+    return decoded
 }
 
 private fun unsigned(field: String): Int {
@@ -78,10 +84,14 @@ private fun exportStops(stops: List<GradientColorStop>): List<GradientColorStop>
 internal fun canExportGradient(stops: List<GradientColorStop>): Boolean = exportStops(stops) != null
 
 @Throws(IOException::class)
-internal fun writeGradient(file: File, stops: List<GradientColorStop>) = fileIO(FileError.WRITE) {
+internal fun writeGradient(
+    file: File,
+    stops: List<GradientColorStop>,
+    name: String = file.nameWithoutExtension,
+    destination: FileVersion? = null,
+) = fileIO(FileError.WRITE) {
     if (!file.extension.equals("ggr", ignoreCase = true)) fail(FileError.EXTENSION)
     val full = exportStops(stops) ?: fail(FileError.LIMIT)
-    val name = file.nameWithoutExtension
     if (name.any { it.isISOControl() }) fail(FileError.WRITE)
     var text = GradientGgrCodec.encode(name, full)
     // Six decimal places can shrink a minimum-width segment by one float step.
@@ -96,5 +106,6 @@ internal fun writeGradient(file: File, stops: List<GradientColorStop>) = fileIO(
     }
     decodeGradient(text.trimEnd())
     val bytes = text.encodeToByteArray(throwOnInvalidSequence = true)
-    atomicWrite(file) { it.write(bytes) }
+    if (bytes.size > MAX_GGR_BYTES) fail(FileError.LIMIT)
+    atomicWrite(file, destination) { it.write(bytes) }
 }

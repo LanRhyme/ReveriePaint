@@ -30,14 +30,41 @@ class GradientFilesTest {
     @Test
     fun `partial Android gradients add matching end colors only when exported for GIMP`() {
         file.writeText(GradientGgrCodec.encode("Android", stops))
+        assertEquals(GradientGgrCodec.Decoded("Android", stops), readNamedGradient(file))
         assertEquals(stops, readGradient(file))
         assertTrue(canExportGradient(stops))
         writeGradient(file, stops)
         val expected = listOf(stops.first().copy(position = 0f)) + stops + stops.last().copy(position = 1f)
         assertEquals(GradientGgrCodec.encode("晨雾☀", expected), file.readText())
+        assertEquals("晨雾☀", readNamedGradient(file).name)
         assertEquals(expected, readGradient(file))
         writeGradient(file, readGradient(file))
         assertEquals(expected, readGradient(file))
+    }
+
+    @Test
+    fun `swatch name survives a different export filename and falls back to the trimmed stem only when blank`() {
+        val target = File(directory, "  作品.v2  .ggr")
+        writeGradient(target, stops, name = "  夏日 雨后🌦  ")
+        assertEquals("Name: 夏日 雨后🌦", target.readLines()[1])
+        assertEquals(GradientGgrCodec.Decoded("夏日 雨后🌦", readGradient(target)), readNamedGradient(target))
+        for (header in listOf("", "Name:    \r\n")) {
+            target.writeText("\uFEFFGIMP Gradient\r\n${header}1\r\n$row")
+            assertEquals(GradientGgrCodec.Decoded("作品.v2", readGradient(target)), readNamedGradient(target))
+        }
+    }
+
+    @Test
+    fun `invalid or oversized swatch names leave the existing file intact`() {
+        writeGradient(file, stops)
+        val original = file.readText()
+        for (name in listOf("x\ry", "x\ny", "x\r\n1\n$row", "x\u0000y", "x\u0085y")) {
+            assertEquals(FileError.WRITE, assertFailsWith<FileFailure> { writeGradient(file, stops, name) }.issue)
+        }
+        val oversized = "雨".repeat(90_000)
+        assertEquals(FileError.LIMIT, assertFailsWith<FileFailure> { writeGradient(file, stops, oversized) }.issue)
+        assertEquals(original, file.readText())
+        assertEquals(listOf(file), directory.listFiles()?.toList())
     }
 
     @Test
@@ -111,6 +138,8 @@ class GradientFilesTest {
         invalid("GIMP Gradient\n1\n$row\n$row")
         invalid("GIMP Gradient\n2\n$row\n$row")
         invalid("GIMP Gradient\nName: x\u0000y\n1\n$row")
+        invalid("GIMP Gradient\nName: x\ty\n1\n$row")
+        invalid("GIMP Gradient\nName: x\nName: y\n1\n$row")
         invalid("GIMP Palette\n1\n$row")
         file.writeBytes("GIMP Gradient\nName: ".toByteArray() + 0xc0.toByte() + "\n1\n$row".toByteArray())
         assertFailsWith<FileFailure> { readGradient(file) }
@@ -146,6 +175,7 @@ class GradientFilesTest {
 
     private fun invalid(text: String) {
         file.writeText(text)
-        assertFailsWith<FileFailure> { readGradient(file) }
+        val expected = assertFailsWith<FileFailure> { readGradient(file) }.issue
+        assertEquals(expected, assertFailsWith<FileFailure> { readNamedGradient(file) }.issue)
     }
 }

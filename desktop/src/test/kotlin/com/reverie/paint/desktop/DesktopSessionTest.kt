@@ -19,6 +19,7 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.DrawingGuideConfig
@@ -39,6 +40,8 @@ import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_files_copied
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
 import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.readNamedGradient
+import com.reverie.paint.desktop.files.writeGradient
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.RecoveryStore
 import kotlinx.coroutines.runBlocking
@@ -1760,6 +1763,80 @@ class DesktopSessionTest {
         assertTrue(state.document.layers.first().visible)
         edit { command(Command.Redo) }
         assertEquals(LayerKind.Paint, state.document.layers.single().node.kind)
+    }
+
+    @Test
+    fun gradientSwatchesPreserveFilterPreviewWhenImportFailsOrExportIsCancelled() {
+        val fill = state.gradient
+        val ramp = listOf(GradientColorStop(0f, -1), GradientColorStop(1f, 0xff2277aa.toInt()))
+        val folder = directory.resolve("library").apply { mkdir() }
+        val file = folder.resolve("fallback.ggr")
+        writeGradient(file, ramp, "Ink")
+        event {
+            val filter = LayerAdjustment.GradientMap
+            controller.openLayerFilter(
+                LayerEdit.Node(0, NodeAction.AddAdjustment, filter.encode(), "Map", LayerMapping.defaultFor(filter)),
+            )
+        }
+        waitForIo()
+        val editor = assertIs<Modal.FilterLayer>(controller.modal)
+        val document = state.document
+        val maps = controller.gradientMaps
+        val library = state.gradientSwatches
+        assertSame(maps, library.actions)
+        event { maps.importFrom(file, "Default") }
+        waitForIo()
+        val swatch = library.items.single()
+        assertEquals("Ink", swatch.name)
+        assertEquals(ramp, swatch.stops)
+        assertEquals(fill, state.gradient)
+        assertEquals(document, state.document)
+        assertSame(editor, controller.modal)
+        file.writeText("invalid")
+        event { maps.importFrom(file, "Default") }
+        waitForIo()
+        assertEquals(listOf(swatch), library.items)
+        assertNull(session.error)
+        event { maps.export(file, "Blue", ramp) }
+        assertEquals(file, maps.replace?.file)
+        event { maps.finishReplace(false) }
+        assertEquals("invalid", file.readText())
+        event { maps.export(file, "Blue", ramp) }
+        file.writeText("replaced by another instance")
+        event { maps.finishReplace(true) }
+        waitForIo()
+        assertEquals("replaced by another instance", file.readText())
+        event { maps.export(file, "Blue", ramp); maps.finishReplace(true) }
+        waitForIo()
+        assertEquals("Blue", readNamedGradient(file).name)
+        assertSame(editor, controller.modal)
+        event { maps.save("Copy", ramp) }
+        waitForIo()
+        event { maps.delete(swatch.id) }
+        waitForIo()
+        assertEquals("Copy", library.items.single().name)
+        event {
+            maps.export(file, "Unconfirmed", ramp)
+            controller.modal = null
+        }
+        assertNull(maps.replace)
+        assertEquals("Blue", readNamedGradient(file).name)
+        assertEquals(fill, state.gradient)
+        assertEquals(document, state.document)
+        val reopened = StudioState()
+        DesktopPreferences(directory).restore(reopened)
+        assertEquals(library.items, reopened.gradientSwatches.items)
+        assertNull(session.error)
+    }
+
+    @Test
+    fun gradientSwatchSuggestionsCannotEscapeTheChosenDirectory() {
+        assertEquals("_CON.ggr", suggestedSwatchFile("CON"))
+        assertEquals("gradient.ggr", suggestedSwatchFile("..."))
+        assertEquals("Ink__Blue.ggr", suggestedSwatchFile("Ink/:Blue"))
+        val name = suggestedSwatchFile("../red\\blue")
+        assertEquals(name, File(name).name)
+        assertFalse(name.contains('\\'))
     }
 
     @Test

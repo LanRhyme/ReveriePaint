@@ -349,15 +349,10 @@ internal fun DesktopDialogs(controller: DesktopController) {
                 controller.save(done = dialog.proceed)
             },
         )
-        is Modal.Replace -> RevoConfirmDialog(
-            stringResource(Res.string.replace_file), dialog.file.path,
-            stringResource(Res.string.confirm), stringResource(Res.string.cancel),
-            onConfirm = {
-                dismiss()
-                dialog.write()
-            },
-            onDismissRequest = dismiss, isDestructive = true,
-        )
+        is Modal.Replace -> ReplaceFilePrompt(dialog.file) { confirmed ->
+            dismiss()
+            if (confirmed) dialog.write()
+        }
         is Modal.Preview -> FlipbookDialog(
             session.state, dialog.book,
             reload = { pin ->
@@ -399,6 +394,18 @@ internal fun DesktopDialogs(controller: DesktopController) {
             )
         }
     }
+    controller.gradientMaps.replace?.let { prompt ->
+        ReplaceFilePrompt(prompt.file, controller.gradientMaps::finishReplace)
+    }
+}
+
+@Composable
+private fun ReplaceFilePrompt(file: File, done: (Boolean) -> Unit) {
+    RevoConfirmDialog(
+        stringResource(Res.string.replace_file), file.path,
+        stringResource(Res.string.confirm), stringResource(Res.string.cancel),
+        onConfirm = { done(true) }, onDismissRequest = { done(false) }, isDestructive = true,
+    )
 }
 
 private class FileDropTarget(private val controller: DesktopController) : DropTarget() {

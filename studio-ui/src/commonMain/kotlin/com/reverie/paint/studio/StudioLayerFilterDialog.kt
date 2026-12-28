@@ -222,7 +222,10 @@ internal fun StudioFilterEditor(
                     editSingle = if (single) ({ input = true }) else null,
                     controls = if (single) null else ({
                         mapping?.let { controls ->
-                            LayerMappingControls(controls) { mapping = it; original = false }
+                            LayerMappingControls(controls, state.gradientSwatches) {
+                                mapping = it
+                                original = false
+                            }
                         }
                         for (i in labels.indices) {
                             PaintingFilterParameter(
@@ -323,7 +326,9 @@ internal fun Modifier.filterPreviewGesture(
 }
 
 @Composable
-private fun LayerMappingControls(mapping: LayerMapping, update: (LayerMapping) -> Unit) {
+private fun LayerMappingControls(
+    mapping: LayerMapping, swatches: StudioGradientSwatches, update: (LayerMapping) -> Unit,
+) {
     when (mapping) {
         is LayerMapping.Curves -> {
             val points = remember(mapping) {
@@ -340,7 +345,7 @@ private fun LayerMappingControls(mapping: LayerMapping, update: (LayerMapping) -
                 update(valid)
             }
         }
-        is LayerMapping.Gradient -> PaintingGradientMap(mapping.stops, mapping.reverse) { stops, reverse ->
+        is LayerMapping.Gradient -> StudioGradientMapEditor(swatches, mapping.stops, mapping.reverse) { stops, reverse ->
             update(LayerMapping.Gradient(stops, reverse))
         }
     }

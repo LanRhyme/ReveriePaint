@@ -78,7 +78,7 @@ fun StudioToneDialog(
                 original = false
             }
         }
-        ToneFields(tone.adjustment) {
+        ToneFields(tone.adjustment, state.gradientSwatches) {
             drafts[mode] = it
             original = false
         }
@@ -166,10 +166,14 @@ private fun TonePreview(preview: ImageBitmap?, original: Boolean, compare: (Bool
 }
 
 @Composable
-private fun ToneFields(adjustment: Adjustment, update: (Adjustment) -> Unit) {
+private fun ToneFields(
+    adjustment: Adjustment, swatches: StudioGradientSwatches, update: (Adjustment) -> Unit,
+) {
     when (val a = adjustment) {
         is Curves -> PaintingLayerCurves(a.channels) { update(a.copy(channels = it)) }
-        is GradientMap -> ToneMap(a, update)
+        is GradientMap -> StudioGradientMapEditor(swatches, a.stops, a.reverse) { stops, reversed ->
+            update(GradientMap(stops, reversed))
+        }
         is Levels -> {
             ToneSlider(Res.string.tones_black, a.black, 0f..254f) { update(a.copy(black = minOf(it, a.white - 1))) }
             ToneSlider(Res.string.tones_white, a.white, 1f..255f) { update(a.copy(white = maxOf(it, a.black + 1))) }
@@ -224,9 +228,4 @@ private fun ToneSlider(
             Modifier.semantics { contentDescription = label }, valueRange = range,
         )
     }
-}
-
-@Composable
-private fun ToneMap(map: GradientMap, update: (Adjustment) -> Unit) {
-    PaintingGradientMap(map.stops, map.reverse) { stops, reversed -> update(GradientMap(stops, reversed)) }
 }

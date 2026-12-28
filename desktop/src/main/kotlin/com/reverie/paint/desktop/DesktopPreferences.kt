@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.gradient_map_swatch_import_failed
 import com.reverie.paint.studio.home.GalleryFolders
 import com.reverie.paint.studio.home.GalleryPreferences
 import com.reverie.paint.studio.create.CanvasPresetItem
@@ -107,6 +109,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     val wallpaper = DesktopWallpaper(configDirectory)
     val backupPlanStore = DesktopBackupPlanStore(configDirectory)
     val paletteStore = DesktopPaletteStore(configDirectory)
+    val gradientMapStore = DesktopGradientMapStore(configDirectory)
     val resourcePacks = DesktopResourcePacks(configDirectory)
     var resourcePackLoadError by mutableStateOf(false)
         private set
@@ -196,6 +199,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
 
     fun restore(state: StudioState) {
         paletteStore.restore(state.palettes)
+        try {
+            state.gradientSwatches.items = gradientMapStore.read()
+        } catch (_: IOException) {
+            // A later update must re-read the file under the lock before replacing it.
+            state.gradientSwatches.report(Res.string.gradient_map_swatch_import_failed)
+        }
         try {
             state.resourcePacks = resourcePacks.restore()
             resourcePackLoadError = false
