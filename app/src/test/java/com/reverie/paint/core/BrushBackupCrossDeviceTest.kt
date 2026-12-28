@@ -9,6 +9,7 @@ import com.reverie.paint.core.backup.BrushBackupMerge
 import com.reverie.paint.core.backup.ConflictResolution
 import com.reverie.paint.core.backup.LocalBackupEngine
 import com.reverie.paint.core.backup.RestoreOptions
+import com.reverie.paint.core.brushstore.AtomicFiles
 import com.reverie.paint.core.brushstore.BrushIdPrefs
 import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushImportPipeline
@@ -55,6 +56,7 @@ class BrushBackupCrossDeviceTest {
     }
 
     @After fun tearDown() {
+        AtomicFiles.flushPending()
         tmp.deleteRecursively()
         BrushStoreBootstrap.resetForTest()
     }
@@ -86,6 +88,8 @@ class BrushBackupCrossDeviceTest {
             "custom_groups" to JSONArray(listOf("水彩")).toString(),
         )
         val out = ByteArrayOutputStream()
+        // 与 Context 入口保持一致，文件级入口直接读取异步写入的 identity.json。
+        AtomicFiles.flushPending()
         LocalBackupEngine.createBackup(a, prefs, BackupCategory.values().toSet(), out, groupsMap = groups)
         return out.toByteArray() to id
     }
@@ -97,6 +101,8 @@ class BrushBackupCrossDeviceTest {
 
     /** 模拟 App 里的恢复流程：先写 pending → 引擎恢复（带两个偏好 applier）→ 重开 identity → reconcileDisk */
     private fun restoreOnto(b: DeviceB, bytes: ByteArray): com.reverie.paint.core.backup.RestoreOutcome {
+        // 设备 B 的既有笔刷也是通过异步导入建立的，先让本机数据落盘。
+        AtomicFiles.flushPending()
         BrushStoreBootstrap.beginReconcilePending(b.filesDir)
         val outcome = LocalBackupEngine.restoreBackup(
             filesDir = b.filesDir,
