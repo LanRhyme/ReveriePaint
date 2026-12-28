@@ -239,6 +239,7 @@ struct LayerTransform {
     bool nearest;
     SelectionTransform selectionMode = SelectionTransform::None;
     std::optional<std::array<float, 8>> quad = {}; // TL, TR, BR, BL in document coordinates
+    std::optional<std::array<float, 32>> mesh = {}; // 4x4 row-major document coordinates
     bool valid() const;
 };
 
@@ -264,7 +265,13 @@ struct PixelFilter {
 };
 
 class DesktopRaster {
+    struct Transform;
 public:
+    struct TransformPreview {
+        TransformSources sources{};
+        std::shared_ptr<Transform> plan;
+    };
+
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
     bool replace(Document next);
     void close();
@@ -320,7 +327,7 @@ public:
     bool renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
     bool applyTransform(const LayerTransform &transform);
     DirtyRect transformBounds(const int *indices, int count, SelectionTransform mode) const;
-    bool renderLayersTransformRow(LayerArea &area, TransformSources &sources, const int *indices, int count,
+    bool renderLayersTransformRow(LayerArea &area, TransformPreview &preview, const int *indices, int count,
                                   DirtyRect bounds, const LayerTransform &t, int w, int h, int y, uint8_t *out) const;
     bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
     bool rotateCanvas(bool clockwise);
@@ -605,7 +612,6 @@ private:
                           const Document *preview = nullptr) const;
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
-    struct Transform;
     bool transformSources(TransformSources &sources, const int *indices, int count, SelectionTransform mode) const;
     bool commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;

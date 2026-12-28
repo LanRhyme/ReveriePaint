@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace reverie::desktop {
 namespace {
@@ -41,11 +42,10 @@ void clipHalfPlane(Corner *points, int &count, Distance distance, Intersect inte
     std::copy_n(output, count, points);
 }
 
-// Clip a convex quad to [0,width] x [0,height]. Used for both the canvas
+// Clip a convex polygon to [0,width] x [0,height]. Used for both the canvas
 // intersection and the fractional coverage of rotated boundary pixels.
-int clipToBox(Corner *points, double width, double height)
+int clipToBox(Corner *points, double width, double height, int count = 4)
 {
-    int count = 4;
     const auto clip = [&](bool vertical, double boundary, int sign) {
         const auto distance = [&](Corner p) { return sign * ((vertical ? p.x : p.y) - boundary); };
         clipHalfPlane(points, count, distance, [&](Corner a, Corner b, double t) {
@@ -200,6 +200,204 @@ struct Perspective {
     }
 };
 
+// Same 4x4 controls and rigid moving least squares (alpha = 1) as Android MlsWarp.evaluate.
+struct MlsGrid {
+    std::array<Corner, 16> original, moved;
+
+    MlsGrid(DirtyRect bounds, const std::array<float, 32> &points)
+    {
+        for (int i = 0; i < 16; ++i) {
+            original[i] = {bounds.x + bounds.w * ((i % 4) / 3.f), bounds.y + bounds.h * ((i / 4) / 3.f)};
+            moved[i] = {points[i * 2], points[i * 2 + 1]};
+        }
+    }
+
+    bool translation(Corner delta) const
+    {
+        // Allow for the float rounding of thirds when adding the drag offset in Kotlin.
+        for (int i = 0; i < 16; ++i) {
+            const auto error = moved[i] - original[i] - delta;
+            if (std::abs(error.x) > 1.5e-7 * (1 + original[i].x + std::abs(moved[i].x)) ||
+                std::abs(error.y) > 1.5e-7 * (1 + original[i].y + std::abs(moved[i].y))) return false;
+        }
+        return true;
+    }
+
+    Corner evaluate(float x, float y) const
+    {
+        double weights[16], sum = 0;
+        Corner p{}, q{};
+        for (int i = 0; i < 16; ++i) {
+            const float dx = float(original[i].x) - x, dy = float(original[i].y) - y;
+            const double d2 = dx * dx + dy * dy;
+            if (d2 < 1e-6) return moved[i];
+            const double w = weights[i] = 1 / d2;
+            sum += w;
+            p.x += w * original[i].x;
+            p.y += w * original[i].y;
+            q.x += w * moved[i].x;
+            q.y += w * moved[i].y;
+        }
+        p = {p.x / sum, p.y / sum};
+        q = {q.x / sum, q.y / sum};
+        double c = 0, s = 0;
+        for (int i = 0; i < 16; ++i) {
+            const auto a = original[i] - p, b = moved[i] - q;
+            c += weights[i] * (a.x * b.x + a.y * b.y);
+            s += weights[i] * cross(a, b);
+        }
+        const double length = std::hypot(c, s);
+        c = length > 1e-8 ? c / length : 1;
+        s = length > 1e-8 ? s / length : 0;
+        return {float(c * (x - p.x) - s * (y - p.y) + q.x), float(c * (y - p.y) + s * (x - p.x) + q.y)};
+    }
+};
+
+bool validMesh(const std::array<float, 32> &points)
+{
+    for (float value : points) if (!(std::abs(value) <= 1048576)) return false;
+    // Folding is allowed. A fully collapsed set of handles has no well-defined surface.
+    const Corner origin{points[0], points[1]};
+    Corner axis{};
+    for (int i = 2; i < 32; i += 2) {
+        const auto v = Corner{points[i], points[i + 1]} - origin;
+        if (std::abs(cross(axis, v)) > 1e-6) return true;
+        if (std::hypot(v.x, v.y) > std::hypot(axis.x, axis.y)) axis = v;
+    }
+    return false;
+}
+
+// Preserve the exact 21x21 ink grid even if a soft selection extends past the handles.
+// Additional strips sample its transparent margins without enlarging the control rectangle.
+std::vector<double> meshAxis(int start, int length, int source, int extent)
+{
+    std::vector<double> result;
+    const auto append = [&](int left, int right, int steps) {
+        if (left < right) {
+            for (int i = 0; i < steps; ++i) result.push_back(left + double(i) * (right - left) / steps);
+        }
+    };
+    append(source, start, 7);
+    append(start, start + length, 21);
+    append(start + length, source + extent, 7);
+    result.push_back(source + extent);
+    return result;
+}
+
+class MeshWarp {
+    // Each cell has two inverse affine maps. The vertices are sorted by y only after
+    // deriving the maps, so a fold can reverse the winding without losing its texture.
+    struct Triangle {
+        Corner top, middle, bottom;
+        Plane u, v;
+
+        std::pair<int, int> span(double y, int width) const
+        {
+            if (y < top.y || y > bottom.y) return {};
+            const auto at = [y](Corner a, Corner b) {
+                return a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y));
+            };
+            const double x = at(top, bottom);
+            const double z = y < middle.y || middle.y == bottom.y ? at(top, middle) : at(middle, bottom);
+            // Inclusive shared edges avoid cracks. The later triangle owns ties.
+            return {std::max(0, int(std::ceil(std::min(x, z) - .5 - 1e-9))),
+                    std::min(width, int(std::floor(std::max(x, z) - .5 + 1e-9)) + 1)};
+        }
+    };
+
+    static constexpr int BandHeight = 32;
+    std::vector<Triangle> m_triangles;
+    std::vector<std::vector<int>> m_bands;
+    mutable std::vector<int> m_owner, m_next;
+    mutable int m_row = -1;
+
+    void add(Corner a, Corner b, Corner c, Corner source, Corner step, int width, int height)
+    {
+        const auto ab = b - a, ac = c - a;
+        const double det = cross(ab, ac);
+        if (std::abs(det) < 1e-10) return;
+        Corner clipped[12] = {a, b, c};
+        const auto rect = polygonBounds(clipped, clipToBox(clipped, width, height, 3), width, height);
+        if (dirtyRectEmpty(rect)) return;
+        target = dirtyRectUnited(target, rect);
+        const auto plane = [a](double dx, double dy, double base) {
+            return Plane{dx, dy, base - dx * a.x - dy * a.y};
+        };
+        const auto u = plane(ac.y * step.x / det, -ac.x * step.x / det, source.x);
+        const auto v = plane(-ab.y * step.y / det, ab.x * step.y / det, source.y);
+        if (a.y > b.y) std::swap(a, b);
+        if (b.y > c.y) std::swap(b, c);
+        if (a.y > b.y) std::swap(a, b);
+        const int id = int(m_triangles.size());
+        m_triangles.push_back({a, b, c, u, v});
+        for (int i = rect.y / BandHeight; i <= (rect.y + rect.h - 1) / BandHeight; ++i) {
+            m_bands[i].push_back(id);
+        }
+    }
+
+    // Walk back-to-front once per sampled row. Path compression skips pixels already
+    // claimed by a later triangle, even if hundreds of large folds cover the entire canvas.
+    int nextFree(int x) const
+    {
+        while (m_next[x] != x) {
+            m_next[x] = m_next[m_next[x]];
+            x = m_next[x];
+        }
+        return x;
+    }
+
+    void prepare(int y) const
+    {
+        m_row = y;
+        const int end = target.x + target.w;
+        std::fill(m_owner.begin() + target.x, m_owner.begin() + end, -1);
+        std::iota(m_next.begin() + target.x, m_next.begin() + end + 1, target.x);
+        const auto &band = m_bands[y / BandHeight];
+        for (auto it = band.rbegin(); it != band.rend(); ++it) {
+            const auto [left, right] = m_triangles[*it].span(y + .5, end);
+            if (left >= right) continue;
+            for (int x = nextFree(std::max(left, target.x)); x < right; x = m_next[x]) {
+                m_owner[x] = *it;
+                m_next[x] = nextFree(x + 1);
+            }
+        }
+    }
+
+public:
+    DirtyRect target;
+
+    MeshWarp(const MlsGrid &grid, DirtyRect bounds, DirtyRect source, int width, int height)
+        : m_bands((height + BandHeight - 1) / BandHeight), m_owner(width), m_next(width + 1)
+    {
+        const auto xs = meshAxis(bounds.x, bounds.w, source.x, source.w);
+        const auto ys = meshAxis(bounds.y, bounds.h, source.y, source.h);
+        std::vector<Corner> above(xs.size()), row(xs.size());
+        m_triangles.reserve(2 * (xs.size() - 1) * (ys.size() - 1));
+        for (size_t j = 0; j < ys.size(); ++j) {
+            for (size_t i = 0; i < xs.size(); ++i) {
+                row[i] = grid.evaluate(float(xs[i]), float(ys[j]));
+                if (!i || !j) continue;
+                const Corner tr{xs[i] - source.x, ys[j - 1] - source.y};
+                const Corner bl{xs[i - 1] - source.x, ys[j] - source.y};
+                add(row[i - 1], row[i], above[i - 1], bl, tr - bl, width, height);
+                add(above[i], above[i - 1], row[i], tr, bl - tr, width, height);
+            }
+            above.swap(row);
+        }
+    }
+
+    bool map(int x, int y, double &u, double &v) const
+    {
+        if (m_row != y) prepare(y);
+        if (m_owner[x] < 0) return false;
+        const auto &triangle = m_triangles[m_owner[x]];
+        const Corner p{x + .5, y + .5};
+        u = triangle.u.at(p);
+        v = triangle.v.at(p);
+        return true;
+    }
+};
+
 bool contains(DirtyRect r, int x, int y)
 {
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -295,6 +493,7 @@ Pixel smooth(const Raster &image, const SelectionRegion &rect, double u, double 
 
 bool LayerTransform::valid() const
 {
+    if (mesh) return !quad && selectionMode != SelectionTransform::Copy && validMesh(*mesh);
     if (quad) {
         for (auto value : *quad) if (!(std::abs(value) <= 1048576)) return false;
         if (selectionMode == SelectionTransform::Copy || !Quad(*quad).convex()) return false;
@@ -309,12 +508,25 @@ struct DesktopRaster::Transform {
     double cx, cy, cosine, sine, sx, sy, halfWidth, halfHeight, reach;
     bool nearest, identity = false, copy, translate = false;
     std::optional<Perspective> perspective;
+    std::optional<MeshWarp> mesh;
 
     Transform(const SelectionRegion &rect, DirtyRect bounds, int width, int height, LayerTransform t)
         : source(rect), sx(t.scaleX), sy(t.scaleY), nearest(t.nearest),
           copy(t.selectionMode == SelectionTransform::Copy)
     {
-        if (t.quad) {
+        if (t.mesh) {
+            const MlsGrid grid(bounds, *t.mesh);
+            const auto delta = grid.moved[0] - grid.original[0];
+            if (!grid.translation(delta)) {
+                mesh.emplace(grid, bounds, rect, width, height);
+                target = mesh->target;
+                return;
+            }
+            sx = sy = 1;
+            t.rotation = 0;
+            t.tx = float(delta.x);
+            t.ty = float(delta.y);
+        } else if (t.quad) {
             const Quad q(*t.quad);
             if (!q.translation(bounds)) {
                 perspective.emplace(q, bounds, rect);
@@ -385,7 +597,13 @@ struct DesktopRaster::Transform {
         const auto base = copy ? before : selectionBlend(before, 0, source.coverage(x, y));
         if (!contains(target, x, y)) return base;
         double u, v;
-        if (perspective) {
+        if (mesh) {
+            if (!mesh->map(x, y, u, v)) return base;
+            if (!nearest) {
+                const Pixel sample = smooth(image, source, u, v, 1, 1, 1, mapped);
+                return over(base, sample, sample >> 24);
+            }
+        } else if (perspective) {
             const Corner center{x + .5, y + .5};
             if (!perspective->map(center, u, v)) return base;
             if (!nearest) {
@@ -470,10 +688,11 @@ DirtyRect DesktopRaster::transformBounds(const int *indices, int count, Selectio
     return {left, top, right - left, bottom - top};
 }
 
-bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformSources &sources, const int *indices, int count,
+bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformPreview &preview, const int *indices, int count,
                                               DirtyRect bounds, const LayerTransform &t, int w, int h, int y,
                                               uint8_t *out) const
 {
+    auto &sources = preview.sources;
     if (!y) {
         const auto rect = editBounds();
         // The caller obtained these bounds at tool entry. Don't scan all the pixels on every drag.
@@ -486,10 +705,12 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformSources &
             const int source = m_current.indexOf(layer.sourceId);
             if (source >= 0 && !m_current.layers[source].maskSelected) sources[i] = sources[source];
         }
+        const auto &region = m_current.selection;
+        preview.plan = std::make_shared<Transform>(dirtyRectEmpty(region) ? SelectionRegion(bounds) : region,
+                                                   bounds, m_current.width, m_current.height, t);
     }
-    const auto &region = m_current.selection;
-    const Transform plan(dirtyRectEmpty(region) ? SelectionRegion(bounds) : region, bounds,
-                         m_current.width, m_current.height, t);
+    if (!preview.plan) return false;
+    const auto &plan = *preview.plan;
     const Raster *image = nullptr;
     const auto select = [&](int index) {
         image = sources[index];
@@ -534,7 +755,7 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
     const Transform plan(selected ? region : SelectionRegion(bounds), bounds, m_current.width, m_current.height, t);
     const bool clearSelection = t.selectionMode != SelectionTransform::None;
     if (plan.identity) {
-        if (clearSelection) commitSelection({});
+        if (clearSelection && !t.mesh) commitSelection({});
         return true;
     }
     SelectionRegion to = plan.target;

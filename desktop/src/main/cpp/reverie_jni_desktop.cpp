@@ -80,11 +80,12 @@ bool readTransformBounds(JNIEnv *env, jintArray bounds, reverie::DirtyRect &rect
     return true;
 }
 
-bool readTransformQuad(JNIEnv *env, jfloatArray quad, LayerTransform &out)
+template<size_t N>
+bool readTransformPoints(JNIEnv *env, jfloatArray points, std::optional<std::array<float, N>> &out)
 {
-    if (!quad) return true;
-    if (env->GetArrayLength(quad) != 8) return false;
-    env->GetFloatArrayRegion(quad, 0, 8, out.quad.emplace().data());
+    if (!points) return true;
+    if (env->GetArrayLength(points) != jsize(N)) return false;
+    env->GetFloatArrayRegion(points, 0, jsize(N), out.emplace().data());
     return !env->ExceptionCheck();
 }
 
@@ -728,7 +729,7 @@ JNIEXPORT jintArray BRIDGE(transformBounds)(JNIEnv *env, jobject, jintArray indi
 JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint width, jint height, jintArray indices,
                                                   jintArray bounds, jfloat tx, jfloat ty, jfloat scaleX,
                                                   jfloat scaleY, jfloat rotation, jboolean nearest, jint selectionMode,
-                                                  jfloatArray quad)
+                                                  jfloatArray quad, jfloatArray mesh)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
@@ -736,16 +737,18 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
     if (count < 1 || !readTransformBounds(env, bounds, rect)) return nullptr;
     LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE,
                              static_cast<SelectionTransform>(selectionMode)};
-    if (!readTransformQuad(env, quad, transform)) return nullptr;
-    TransformSources sources{};
+    if (!readTransformPoints(env, quad, transform.quad) || !readTransformPoints(env, mesh, transform.mesh))
+        return nullptr;
+    DesktopRaster::TransformPreview preview;
     return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
-        return g_core.renderLayersTransformRow(area, sources, rows, count, rect, transform, width, height, y, row);
+        return g_core.renderLayersTransformRow(area, preview, rows, count, rect, transform, width, height, y, row);
     });
 }
 
 JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray indices, jintArray bounds,
                                                jfloat tx, jfloat ty, jfloat scaleX, jfloat scaleY,
-                                               jfloat rotation, jboolean nearest, jint selectionMode, jfloatArray quad)
+                                               jfloat rotation, jboolean nearest, jint selectionMode,
+                                               jfloatArray quad, jfloatArray mesh)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
@@ -753,7 +756,8 @@ JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray 
     if (count < 1 || !readTransformBounds(env, bounds, rect)) return JNI_FALSE;
     LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE,
                              static_cast<SelectionTransform>(selectionMode)};
-    if (!readTransformQuad(env, quad, transform)) return JNI_FALSE;
+    if (!readTransformPoints(env, quad, transform.quad) || !readTransformPoints(env, mesh, transform.mesh))
+        return JNI_FALSE;
     return edit([&] { return g_core.applyLayersTransform(rows, count, rect, transform); });
 }
 
