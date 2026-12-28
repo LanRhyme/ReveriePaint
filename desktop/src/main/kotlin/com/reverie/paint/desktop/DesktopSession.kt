@@ -1134,7 +1134,7 @@ internal class DesktopSession(
             val pending = resume
             if (pending == null) return state.quickShape.drag(x, y)
             val distance = kotlin.math.hypot(x - pending.x, y - pending.y) * state.viewport.scale
-            if (distance < 5f * pending.density) return
+            if (distance < 2f * pending.density) return
             // A tap accepts without leaving a dot. A new stroke keeps the original down and pressure.
             state.quickShape.accept()
             down(pending.x, pending.y, pending.pressure, StudioTool.Brush, pending.time, pending.density)

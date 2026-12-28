@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.FloatingRailSlots
@@ -88,7 +89,7 @@ fun StudioWorkspace(
                     canvasOverlay(Modifier.align(Alignment.TopEnd).padding(padding))
                 }
                 when {
-                    state.quickShape.active -> StudioQuickShapePanel(state)
+                    state.quickShape.active -> Unit
                     state.tool.selects ->
                         StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)
@@ -101,6 +102,7 @@ fun StudioWorkspace(
                 SavedSelectionHud(state, onSavedSelection) { onCommand(Command.Deselect) }
                 StudioSamplingHud(state)
                 StudioHistoryHud(state)
+                if (state.studio) StudioQuickShapeOverlay(state)
             }
             else -> Unit
         }
@@ -111,9 +113,14 @@ fun StudioWorkspace(
             Box(Modifier.weight(1f)) {
                 DockWorkspace(
                     state.workspace, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
-                    cursors = cursors, canvasOnly = !state.studio, panels = panels, content = panel,
+                    modifier = if (!state.studio && state.quickShape.active) Modifier.zIndex(1900f) else Modifier,
+                    cursors = cursors, canvasOnly = !state.studio, raiseCanvas = state.quickShape.active,
+                    panels = panels, content = panel,
                 )
-                if (!state.studio) PaintingRails(state, labels, panel)
+                if (!state.studio) {
+                    PaintingRails(state, labels, panel)
+                    StudioQuickShapeOverlay(state)
+                }
                 val notices = remember { RevoSnackbarHostState() }
                 val saved = stringResource(Res.string.recovery_saved)
                 LaunchedEffect(state, saved) {

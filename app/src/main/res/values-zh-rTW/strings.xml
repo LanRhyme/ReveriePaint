@@ -2837,7 +2837,6 @@
     <string name="quick_shape_relaxed_hint">容許矩形輕微歪斜、圓鈍角及圓弧抖動；圓弧仍需單獨開啟</string>
     <string name="quick_shape_box_handles_hint">在矩形四角和四邊中點調整尺寸，保留獨立旋轉點</string>
     <string name="quick_shape_contour_setting_hint">編輯矩形時，按住按鈕並用另一根手指或筆拖動控制點</string>
-    <string name="quick_shape_hold_contour">按住調整輪廓</string>
     <string name="quick_shape_conversions">四邊形轉換</string>
     <string name="quick_shape_conversions_hint">編輯時顯示轉為平行四邊形、矩形和正方形的按鈕</string>
 

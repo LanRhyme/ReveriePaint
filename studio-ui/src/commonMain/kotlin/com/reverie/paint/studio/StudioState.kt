@@ -572,6 +572,12 @@ class StudioViewport {
         applyGesture(wheel.step(view, delta, sensitivity, x - width / 2f, y - height / 2f) ?: return)
     }
 
+    // The shape editor keeps two-finger pan available when zoom is locked, as on Android.
+    internal fun applyShapeGesture(pinch: com.reverie.paint.model.QuickShapeViewportGesture) {
+        view = view.copy(zoom = if (locked) view.zoom else pinch.zoom, panX = pinch.panX, panY = pinch.panY)
+        refresh()
+    }
+
     internal fun applyGesture(next: CanvasViewportTransform) {
         if (locked || view == next) return
         view = next

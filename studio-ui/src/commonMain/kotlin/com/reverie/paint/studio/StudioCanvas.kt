@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.geometry.isSpecified
 import com.reverie.paint.model.CanvasDecorGeometry
+import com.reverie.paint.model.QuickShapeViewportGesture
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.studio.home.canvasBackdrop
@@ -95,6 +96,7 @@ fun StudioCanvas(
     val selectionPath = remember { SelectionPath() }
     val draftPath = remember { Path() }
     val accent = RevoTheme.colors.accent
+    val panelColor = RevoTheme.colors.panel
     val flash = rememberStudioLayerFlash(state, accent)
     if (state.lasso.active) SideEffect { state.lasso.invalidateIfChanged(state.document) }
     val options = state.appearance.cursor
@@ -175,7 +177,7 @@ fun StudioCanvas(
             }
             state.lasso.draw(this, draftPath, state, selectionMask, accent)
         }
-        if (state.quickShape.active) drawQuickShapeHandles(state, accent)
+        if (state.quickShape.active) drawQuickShapeHandles(state, accent, panelColor)
         if (measureText != null && state.measure.start.isSpecified) {
             val measure = state.measure
             val a = viewport.docToScreen(measure.start)
@@ -251,6 +253,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         var last = Offset.Zero
         var pressure = 1f
         var adjusting = false
+        val pinch = QuickShapeViewportGesture()
+        var navigatingShape = false
         var pickOffset = Offset.Unspecified
         fun mapPoint(point: Offset) {
             val sample = if (pickOffset.isSpecified) (point + pickOffset).also { state.sampling.samplePoint = it }
@@ -266,6 +270,33 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent()
+                    val draft = state.quickShape
+                    if (draft.stage == ShapeStage.Editing || navigatingShape) {
+                        val first = event.changes.firstOrNull { it.pressed }
+                        val second = event.changes.firstOrNull { it.pressed && it.id != first?.id }
+                        if (first != null && second != null && draft.active) {
+                            draft.interruptEdit()
+                            navigatingShape = true
+                            val view = viewport.view
+                            if (pinch.update(
+                                    first.id.value, first.position.x, first.position.y,
+                                    second.id.value, second.position.x, second.position.y,
+                                    viewport.width, viewport.height, view.zoom, view.panX, view.panY, viewport.locked,
+                                )
+                            ) viewport.applyShapeGesture(pinch)
+                        } else pinch.reset()
+                        if (navigatingShape) {
+                            if (first == null) {
+                                navigatingShape = false
+                                if (gesture == Gesture.Draw && draft.active) input.up()
+                                gesture = Gesture.None
+                                state.keyboard.up()
+                                cursor.clear()
+                            }
+                            event.changes.forEach { it.consume() }
+                            continue
+                        }
+                    }
                     if ((gesture == Gesture.Rotate || gesture == Gesture.Zoom) && !state.keyboard.contact) {
                         gesture = Gesture.None
                         rotation = null
@@ -365,6 +396,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 val value = if (fill) state.sampling.fill.tolerance else state.selectionOptions.tolerance
                                 state.toleranceDrag.begin(point, value, fill)
                             }
+                            state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
                             input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density)
                             Gesture.Draw
                         }
@@ -372,7 +404,11 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     if (gesture == Gesture.Zoom && (point != last || change.changedToUp()) &&
                         zoom?.update(point, change.uptimeMillis, change.changedToUp()) != true
                     ) zoom = null
-                    if (point != last) {
+                    val extraContact = draft.active && draft.stage == ShapeStage.Holding &&
+                        event.changes.any { it.pressed && it.id != pointer }
+                    val constrained = event.keyboardModifiers.isShiftPressed || extraContact
+                    val modifierChanged = draft.active && draft.constrained != constrained
+                    if (point != last || modifierChanged) {
                         if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
                         if (gesture == Gesture.Rotate) {
                             val options = state.appearance.gestures
@@ -383,7 +419,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         if (gesture == Gesture.Draw) {
                             mapPoint(point)
                             if (adjusting) state.toleranceDrag.move(point, density, state)
-                            state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
+                            draft.constrained = constrained
                             input.move(doc[0], doc[1], pressure, change.uptimeMillis)
                         }
                         last = point

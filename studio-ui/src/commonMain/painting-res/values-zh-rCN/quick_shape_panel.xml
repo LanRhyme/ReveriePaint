@@ -37,5 +37,6 @@
     <string name="quick_shape_hint_generic">拖动控制点调整形状，拖动画面移动整体</string>
     <string name="quick_shape_contour_straight">直线</string>
     <string name="quick_shape_contour_curved">曲线</string>
-    <string name="quick_shape_reshape_shift">拖动控制点调整大小，按住 Shift 拖动可调整轮廓</string>
+    <string name="quick_shape_hold_contour">按住调整轮廓</string>
+    <string name="quick_shape_confirm">确定</string>
 </resources>

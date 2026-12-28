@@ -5,11 +5,17 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.QuickShapeResult
+import com.reverie.paint.model.QuickShapeType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -124,6 +130,38 @@ class PaintingPanelSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun quickShapeActionsStayInTheTopBarAndSquareIsAvailableBeforeExpanding() {
+        val state = StudioState()
+        val draft = state.quickShape
+        val center = Point2D(120f, 112f)
+        val shape = QuickShapeResult(QuickShapeType.RECTANGLE, emptyList(), center, 35f, 20f)
+        var kept: Boolean? = null
+        draft.begin(shape, center, QuickShapeOptions(), {}, { kept = it })
+        val name = runBlocking { getString(Res.string.quick_shape_rectangle) }
+        val holding = runBlocking { getString(Res.string.quick_shape_drag_hint, name) }
+        val ready = runBlocking { getString(Res.string.quick_shape_edit_action, name) }
+        Panel(420, 510) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                Box(Modifier.fillMaxSize()) { StudioQuickShapePanel(state, 48.dp) }
+            }
+        }.use { panel ->
+            assertTrue(panel.text(holding).boundsInRoot.center.y in 48f..100f)
+            draft.up()
+            panel.settleDialog()
+            val edit = panel.text(ready).boundsInRoot.center
+            assertTrue(edit.y in 48f..100f)
+            panel.click(edit.x, edit.y)
+            assertEquals(ShapeStage.Editing, draft.stage)
+            panel.click(Res.string.quick_shape_to_square)
+            assertEquals(35f, assertNotNull(draft.shape).radiusY)
+            panel.click(Res.string.selection_props)
+            panel.click(Res.string.quick_shape_to_parallelogram)
+            assertEquals(QuickShapeType.QUADRILATERAL, draft.shape?.type)
+            panel.click(Res.string.common_done)
+            assertEquals(false, kept)
+        }
     }
 
     @Test fun encloseFillChangesSourceAndTargetIndependentlyAndAcceptsLargerGaps() {

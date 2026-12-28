@@ -37,5 +37,6 @@
     <string name="quick_shape_hint_line">端点をドラッグして方向を変更、それ以外の場所をドラッグして線全体を移動</string>
     <string name="quick_shape_hint_quad">四隅をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
     <string name="quick_shape_hint_triangle">頂点をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
-    <string name="quick_shape_reshape_shift">ハンドルをドラッグしてサイズを調整します。Shift を押しながらドラッグすると輪郭を変形できます</string>
+    <string name="quick_shape_hold_contour">長押しで輪郭を調整</string>
+    <string name="quick_shape_confirm">確認</string>
 </resources>

@@ -3,6 +3,8 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.QuickShapeReplay
+import com.reverie.paint.model.QuickShapeMorph
+import com.reverie.paint.studio.ShapePreviewTarget
 import com.reverie.paint.model.QuickShapeResult
 
 internal fun interface BrushStart {
@@ -18,20 +20,30 @@ internal class DesktopShapeReplay(
     private val recognized: QuickShapeResult,
     private val pressure: Boolean,
 ) {
-    @Volatile private var latest: QuickShapeResult? = null
-    private var rendered: QuickShapeResult? = null
+    @Volatile private var latest: ShapePreviewTarget? = null
+    private var rendered: ShapePreviewTarget? = null
+    private var interpolating: ShapePreviewTarget? = null
+    private var morph: QuickShapeMorph? = null
+    private var fraction = -1f
     private var stashed = false
     private var unavailable = false
     private val batch = FloatArray(Core.MAX_BATCH * 3)
 
-    fun request(shape: QuickShapeResult) {
+    fun request(shape: ShapePreviewTarget) {
         latest = shape
     }
 
-    fun update(brush: BrushStart): Boolean {
-        val shape = latest ?: return false
-        if (unavailable || rendered == shape) return false
-        val points = QuickShapeReplay.samples(original, shape, pressure, recognized)
+    fun update(brush: BrushStart, final: Boolean = false): Boolean {
+        val target = latest ?: return false
+        val progress = if (final) 1f else target.progress
+        if (unavailable || progress <= 0f || (rendered === target && fraction == progress)) return false
+        if (interpolating !== target) {
+            interpolating = target
+            morph = if (progress == 1f) null else {
+                QuickShapeMorph(original, recognized, target.previous, target.shape, pressure)
+            }
+        }
+        val points = morph?.frame(progress) ?: QuickShapeReplay.samples(original, target.shape, pressure, recognized)
         if (points.size < 12 || points.size % 6 != 0) return false
         if (!stashed) {
             stashed = Core.stashFreehand()
@@ -58,15 +70,16 @@ internal class DesktopShapeReplay(
                 return false
             }
         }
-        rendered = shape
+        rendered = target
+        fraction = progress
         return true
     }
 
     /** False signals that the edited preview was rejected and the original was committed instead. */
     fun finish(brush: BrushStart, keepOriginal: Boolean): Boolean {
         if (!keepOriginal) {
-            update(brush)
-            if (stashed && rendered != null && rendered == latest && Core.endStroke()) return true
+            update(brush, final = true)
+            if (stashed && rendered === latest && fraction == 1f && Core.endStroke()) return true
         }
         check(if (stashed) Core.restoreFreehand() else Core.endStroke())
         return keepOriginal

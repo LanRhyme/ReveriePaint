@@ -324,6 +324,28 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun blankTapCommitsTheFinalShapeEvenBeforeTheFirstAnimationFrame() {
+        heldLine()
+        event {
+            session.up()
+            state.quickShape.edit()
+            session.down(100f, 120f, 1f, StudioTool.Brush)
+            session.up()
+            assertTrue(state.quickShape.active)
+        }
+        edit {
+            down(800f, 420f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertFalse(state.quickShape.active)
+        assertEquals(state.ink, pixel(300, 120))
+        assertEquals(0, pixel(800, 420))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.canUndo)
+        assertFalse(state.document.modified)
+    }
+
+    @Test
     fun cancellingHeldShapeKeepsTheFreehandPixelsAndCannotLeakAcrossStrokes() {
         heldLine()
         event {

@@ -38,5 +38,6 @@
     <string name="quick_shape_hint_generic">Drag control points to reshape; drag elsewhere to move</string>
     <string name="quick_shape_contour_straight">Straight</string>
     <string name="quick_shape_contour_curved">Curved</string>
-    <string name="quick_shape_reshape_shift">Drag a handle to resize. Hold Shift while dragging to reshape the contour.</string>
+    <string name="quick_shape_hold_contour">Hold to reshape</string>
+    <string name="quick_shape_confirm">Confirm</string>
 </resources>

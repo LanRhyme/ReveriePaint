@@ -10,6 +10,25 @@ import kotlin.test.*
 class StudioQuickShapePanelTest {
     private val rect = QuickShapeResult(QuickShapeType.RECTANGLE, emptyList(), Point2D(60f, 50f), 30f, 20f)
 
+    private fun shapeEdits(type: QuickShapeType, box: Boolean, contour: Boolean): List<ShapeEdit> {
+        val menu = ShapeMenu(type, box, contour)
+        return listOfNotNull(menu.primary) + menu.groups.flatten()
+    }
+
+    @Test fun directConversionsRemainOutsideThePropertyGroups() {
+        for (type in listOf(QuickShapeType.RECTANGLE, QuickShapeType.QUADRILATERAL)) {
+            val menu = ShapeMenu(type, true, true)
+            assertEquals(ShapeEdit.Square, menu.primary)
+            assertEquals(listOf(ShapeEdit.Parallelogram, ShapeEdit.Rectangle), menu.groups.first())
+            assertEquals(listOf(ShapeEdit.Horizontal, ShapeEdit.Vertical, ShapeEdit.Diagonal), menu.groups[1])
+        }
+        val contour = ShapeMenu(QuickShapeType.CONTOUR, true, true)
+        assertNull(contour.primary)
+        assertEquals(ShapeEdit.Square, contour.groups.first().last())
+        assertEquals(listOf(ShapeEdit.Straight, ShapeEdit.Curved), contour.groups.last())
+        assertEquals(ShapeEdit.Equilateral, ShapeMenu(QuickShapeType.TRIANGLE, false, false).primary)
+    }
+
     @Test fun lineSnapsAreTheOnlyEditingActionsForALine() {
         val line = QuickShapeResult(QuickShapeType.LINE, listOf(Point2D(2f, 3f), Point2D(5f, 7f)))
         val actions = shapeEdits(line.type, true, true)

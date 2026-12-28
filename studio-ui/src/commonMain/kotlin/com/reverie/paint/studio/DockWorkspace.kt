@@ -48,6 +48,7 @@ fun DockWorkspace(
     toolCount: Int = 6,
     cursors: DockCursors = DockCursors(),
     canvasOnly: Boolean = false,
+    raiseCanvas: Boolean = false,
     panels: PaintingPanelDisplay = PaintingPanelDisplay(),
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) {
@@ -74,7 +75,7 @@ fun DockWorkspace(
                 .onPreviewKeyEvent(input::onKey).focusRequester(input.focus).focusable(),
             contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
-            DockSurface(input, label, canvasOnly, panels, content)
+            DockSurface(input, label, canvasOnly, raiseCanvas, panels, content)
             DockOverlay(input, label)
         }
     }
@@ -99,6 +100,7 @@ private fun DockSurface(
     input: DockInteraction,
     label: (DockItem) -> String,
     canvasOnly: Boolean,
+    raiseCanvas: Boolean,
     panels: PaintingPanelDisplay,
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) = with(input) {
@@ -127,8 +129,9 @@ private fun DockSurface(
     val viewport = geometry.viewport
     val canvasVisible = workspace.visible(DockItem.CANVAS)
     val bounds = if (canvasOnly) DockRect(0f, 0f, geometry.width, geometry.height) else viewport.tabBody
+    val level = if (raiseCanvas) 1900f else geometry.level(viewport.window)
     Box(
-        Modifier.dockAt(bounds, geometry.level(viewport.window), canvasVisible)
+        Modifier.dockAt(bounds, level, canvasVisible)
             .clipToBounds().panel(viewport.window),
     ) {
         content(DockItem.CANVAS, panelFlow)

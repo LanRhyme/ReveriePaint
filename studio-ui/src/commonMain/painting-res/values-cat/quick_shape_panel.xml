@@ -37,5 +37,6 @@
     <string name="quick_shape_hint_line">拽端点调方向，拽别处挪走整条线喵</string>
     <string name="quick_shape_hint_quad">拽四个角改形状，拽别处挪走整只喵</string>
     <string name="quick_shape_hint_triangle">拽三个顶点改形状，拽别处挪走整只喵</string>
-    <string name="quick_shape_reshape_shift">拖动控制点调整大小，按住 Shift 拖动能调整轮廓喵</string>
+    <string name="quick_shape_hold_contour">按住调整轮廓</string>
+    <string name="quick_shape_confirm">好喵！</string>
 </resources>

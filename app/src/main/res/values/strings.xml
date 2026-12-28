@@ -4145,7 +4145,6 @@
     <string name="quick_shape_relaxed_hint">Tolerate uneven rectangle edges, rounded corners and arc wobble; arc recognition must also be enabled</string>
     <string name="quick_shape_box_handles_hint">Resize rectangles at corners and edge midpoints; rotate with the separate handle</string>
     <string name="quick_shape_contour_setting_hint">Hold the button while dragging a rectangle handle with another finger or pen</string>
-    <string name="quick_shape_hold_contour">Hold to reshape</string>
     <string name="quick_shape_conversions">Quadrilateral conversions</string>
     <string name="quick_shape_conversions_hint">Show buttons to convert to a parallelogram, rectangle, or square while editing</string>
 
