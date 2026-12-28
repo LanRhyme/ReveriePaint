@@ -123,6 +123,9 @@ class StudioCanvasTransformSceneTest {
             return assertNotNull(node, "Missing control: $text")
         }
 
+        val done get() = named(Res.string.common_done).boundsInRoot
+        val standard get() = named(Res.string.transform_mode_standard).boundsInRoot
+
         fun click(id: StringResource) {
             val control = named(id)
             assertFalse(SemanticsProperties.Disabled in control.config)
@@ -158,6 +161,72 @@ class StudioCanvasTransformSceneTest {
         ui.click(Res.string.common_done)
         assertEquals(listOf(plan), ui.commits)
         assertFalse(ui.cancelled)
+    }
+
+    @Test fun draggingDoneUncoversARotatedCornerWithoutCommittingOrScalingIt() = Editor().use { ui ->
+        // Place the rotated corner under Done, independent of font metrics and viewport fitting.
+        val start = ui.done.center
+        val standard = ui.standard.center
+        ui.draft.update(StudioTransform(rotation = 30f))
+        val delta = (start - ui.frame.corners[2]) / ui.state.viewport.scale
+        ui.draft.nudge(delta.x, delta.y)
+        ui.render()
+        val original = ui.draft.value
+        val requests = ui.requests.size
+        val corner = ui.frame.corners[2]
+        assertTrue((corner - start).getDistance() < .01f)
+
+        ui.pointer(Press, start)
+        ui.pointer(Move, start - Offset(0f, 40f))
+        ui.pointer(Move, start - Offset(110f, 120f))
+        assertEquals(original, ui.draft.value)
+        ui.pointer(Release, start - Offset(110f, 120f))
+        ui.render(18)
+        val displacement = ui.done.center - start
+        assertTrue(displacement.x < -80f && displacement.y < -80f)
+        assertTrue((ui.standard.center - standard - displacement).getDistance() < 1f)
+        assertEquals(original, ui.draft.value)
+        assertEquals(requests, ui.requests.size)
+        assertTrue(ui.commits.isEmpty())
+        assertFalse(ui.cancelled)
+
+        val center = ui.frame.center
+        val scaled = center + (corner - center) * .75f
+        ui.pointer(Press, corner)
+        ui.pointer(Move, scaled)
+        ui.pointer(Release, scaled)
+        val plan = ui.draft.value
+        assertEquals(.75f, plan.scaleX, .001f)
+        assertEquals(.75f, plan.scaleY, .001f)
+        assertEquals(original, plan.copy(scaleX = 1f, scaleY = 1f))
+        val button = ui.done.center
+        ui.pointer(Press, button)
+        ui.pointer(Release, button)
+        assertEquals(listOf(plan), ui.commits)
+    }
+
+    @Test fun panelDraggedPastTheLeftEdgeCanBePulledBackByTheVisibleEnd() = Editor().use { ui ->
+        val start = Offset(ui.done.right - 6f, ui.done.center.y)
+        val end = Offset(2f, start.y - 45f)
+        ui.pointer(Press, start)
+        ui.pointer(Move, start - Offset(0f, 45f))
+        ui.pointer(Move, end)
+        ui.pointer(Release, end)
+        ui.render(18)
+        // The recoverable 48 dp include 12 dp of outer padding and 12 dp inside the capsule.
+        assertEquals(48f, ui.done.right + 24f, 1f)
+        val grab = Offset(ui.done.right / 2f, ui.done.center.y)
+        val back = grab + Offset(510f, -70f)
+        ui.pointer(Press, grab)
+        ui.pointer(Move, grab - Offset(0f, 40f))
+        ui.pointer(Move, back)
+        ui.pointer(Release, back)
+        ui.render(18)
+        assertTrue(ui.standard.left > 0f && ui.done.right > 500f)
+        assertTrue(ui.commits.isEmpty())
+        assertFalse(ui.cancelled)
+        assertEquals(StudioTransform(), ui.draft.value)
+        assertFalse(ui.draft.canUndo)
     }
 
     @Test fun focusLossRestoresThePreviousScaleWithoutLosingItsUndoStep() = Editor().use { ui ->

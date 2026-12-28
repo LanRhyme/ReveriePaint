@@ -6,19 +6,16 @@ package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,30 +23,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.model.WindowOrigin
-import com.reverie.paint.model.captureEdgeAnchor
 import com.reverie.paint.ui.components.reportUiSlot
-import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
-import com.reverie.paint.ui.painting.clampFloatingDragOffset
-import com.reverie.paint.ui.painting.computeFloatingRestOrigin
+import com.reverie.paint.studio.paintingToolPanelDrag
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
-import kotlin.math.roundToInt
 
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -72,104 +57,17 @@ fun ToolFloatPanel(
     content: @Composable () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val density = LocalDensity.current
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var barW by remember { mutableFloatStateOf(0f) }
-    var barH by remember { mutableFloatStateOf(0f) }
-    var restX by remember { mutableFloatStateOf(0f) }
-    var restY by remember { mutableFloatStateOf(0f) }
-    var hasRestOrigin by remember { mutableStateOf(false) }
-    var isDragging by remember { mutableStateOf(false) }
-    var edgeAnchor by remember { mutableStateOf<FloatingEdgeAnchor?>(null) }
-    // 拖拽期每帧夹取, 复用一个结果容器, 不产生 Pair
-    val clampOut = remember { WindowOrigin() }
-
-    FloatingEdgeAnchorRebaseEffect(
-        enabled = vm != null,
-        isDragging = isDragging,
-        anchor = edgeAnchor,
-        hostW = vm?.floatingHostWidthPx ?: 0f,
-        hostH = vm?.floatingHostHeightPx ?: 0f,
-        isLandscape = vm?.isLandscapeMode ?: true,
-        restX = restX,
-        restY = restY,
-        hasRestOrigin = hasRestOrigin,
-        panelW = barW,
-        panelH = barH,
-        keepInsidePx = 48f * density.density,
-        currentOffset = dragOffset,
-        out = clampOut,
-        onApplyOffset = { dragOffset = it },
-    )
-
     val maxCapsuleW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16)
         .coerceAtLeast(240).dp
     PaintingToolFloatPanel(
         modifier = modifier
             .widthIn(max = maxCapsuleW)
-            .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
-            .onSizeChanged {
-                barW = it.width.toFloat()
-                barH = it.height.toFloat()
-            }
-            .onGloballyPositioned { coords ->
-                val rest = computeFloatingRestOrigin(coords.positionInRoot(), dragOffset)
-                restX = rest.x
-                restY = rest.y
-                hasRestOrigin = true
-            }
-            .reportUiSlot(vm, slot)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { isDragging = true },
-                    onDragEnd = {
-                        isDragging = false
-                        val hostW = vm?.floatingHostWidthPx ?: 0f
-                        val hostH = vm?.floatingHostHeightPx ?: 0f
-                        if (hostW > 0f && hostH > 0f && barW > 0f && barH > 0f) {
-                            edgeAnchor = captureEdgeAnchor(
-                                restX + dragOffset.x,
-                                restY + dragOffset.y,
-                                barW,
-                                barH,
-                                hostW,
-                                hostH,
-                            )
-                        }
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        val hostW = vm?.floatingHostWidthPx ?: 0f
-                        val hostH = vm?.floatingHostHeightPx ?: 0f
-                        if (hostW > 0f && hostH > 0f && barW > 0f && barH > 0f) {
-                            edgeAnchor = captureEdgeAnchor(
-                                restX + dragOffset.x,
-                                restY + dragOffset.y,
-                                barW,
-                                barH,
-                                hostW,
-                                hostH,
-                            )
-                        }
-                    },
-                ) { change, dragAmount ->
-                    change.consume()
-                    val hostW = vm?.floatingHostWidthPx ?: 0f
-                    val hostH = vm?.floatingHostHeightPx ?: 0f
-                    dragOffset = clampFloatingDragOffset(
-                        restX = restX,
-                        restY = restY,
-                        currentOffset = dragOffset,
-                        dragAmount = dragAmount,
-                        hostW = hostW,
-                        hostH = hostH,
-                        panelW = barW,
-                        panelH = barH,
-                        keepInsidePx = 48f * density.density,
-                        out = clampOut,
-                    )
-                }
-            },
+            .paintingToolPanelDrag(
+                hostWidth = vm?.floatingHostWidthPx ?: 0f,
+                hostHeight = vm?.floatingHostHeightPx ?: 0f,
+                landscape = vm?.isLandscapeMode ?: true,
+            )
+            .reportUiSlot(vm, slot),
         opacity = vm?.popupPanelOpacity ?: 0.94f,
         hover = Modifier.systemHoverIcon(context),
         background = if (vm?.blurBackground == true && hazeState != null) {

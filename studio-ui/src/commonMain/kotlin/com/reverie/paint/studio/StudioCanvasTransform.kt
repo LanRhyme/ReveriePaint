@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,7 +85,11 @@ internal fun CanvasTransformOverlay(
     } else {
         LaunchedEffect(editor, draft.value) { editor.requestPreview(draft.value) }
     }
-    Box(modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.BottomCenter) {
+    var origin by remember { mutableStateOf(Offset.Unspecified) }
+    Box(
+        modifier.fillMaxSize().clipToBounds().onGloballyPositioned { origin = it.positionInRoot() },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         Canvas(
             Modifier.matchParentSize().semantics { contentDescription = label }
                 .pointerHoverIcon(PointerIcon.Hand)
@@ -101,6 +107,9 @@ internal fun CanvasTransformOverlay(
             { if (editor.canApply(state)) editor.apply(draft.value) },
             Modifier.padding(horizontal = 8.dp).padding(bottom = bottom.dp),
             opacity = state.appearance.panels.floatingOpacity,
+            panelModifier = Modifier.paintingToolPanelDrag(
+                viewport.width.toFloat(), viewport.height.toFloat(), viewport.width >= viewport.height, origin,
+            ),
         )
     }
 }

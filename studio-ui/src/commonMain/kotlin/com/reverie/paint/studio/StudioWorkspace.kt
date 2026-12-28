@@ -34,6 +34,7 @@ import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.*
+import dev.chrisbanes.haze.hazeSource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoSnackbarHost
 import top.reverienook.revo.ui.RevoSnackbarHostState
@@ -66,6 +67,12 @@ fun StudioWorkspace(
     val labels = studioPanelLabels()
     val status = state.style.status || state.studio && !state.workspace.visible(DockItem.TOP)
     val layout: (Workspace) -> Unit = { state.workspace = it }
+    val tool = state.tool
+    val hasFloatPanel = transform != null || !state.quickShape.active && (
+        tool.selects || tool.gradient || tool == StudioTool.Fill || tool == StudioTool.EncloseFill ||
+            tool == StudioTool.Picker || tool == StudioTool.Measure || tool.shapeType != null
+        )
+    val glass = if (hasFloatPanel) rememberToolPanelGlass() else null
     val panel: @Composable (DockItem, RailFlow) -> Unit = { item, flow ->
         when (item) {
             DockItem.TOP -> PaintingToolbar(state, flow.vertical, title, logo, onCommand, onLayerEdit)
@@ -90,7 +97,10 @@ fun StudioWorkspace(
                             submit.value?.invoke(points, doc)
                         }
                     }
-                    StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden, transform = transform)
+                    StudioCanvas(
+                        state, canvasInput, tiles, modifier = if (glass != null) Modifier.hazeSource(glass) else Modifier,
+                        hiddenPointer = cursors.hidden, transform = transform,
+                    )
                     if (transform == null) StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
                 }
                 if (transform != null) return@Box
@@ -120,7 +130,7 @@ fun StudioWorkspace(
         }
     }
     // Scale the workspace in dp. The canvas retains its original input density and document coordinates.
-    CompositionLocalProvider(LocalDensity provides scaled) {
+    CompositionLocalProvider(LocalDensity provides scaled, LocalToolGlass provides glass) {
         Box(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {

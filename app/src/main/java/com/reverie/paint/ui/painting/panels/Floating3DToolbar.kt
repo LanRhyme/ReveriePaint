@@ -35,10 +35,10 @@ import com.reverie.paint.model.Interaction3DMode
 import com.reverie.paint.model.RenderMode3D
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
-import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.studio.FloatingEdgeAnchorRebaseEffect
 import com.reverie.paint.ui.painting.PaintingMenuIcon
-import com.reverie.paint.ui.painting.clampFloatingDragOffset
-import com.reverie.paint.ui.painting.computeFloatingRestOrigin
+import com.reverie.paint.studio.clampFloatingDragOffset
+import com.reverie.paint.studio.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt

@@ -81,6 +81,7 @@ internal fun StudioTransformPanel(
     onApply: () -> Unit,
     modifier: Modifier = Modifier,
     opacity: Float = 0.94f,
+    panelModifier: Modifier = Modifier,
 ) {
     var showNudge by remember(draft) { mutableStateOf(false) }
     val motion = RevoTheme.motion
@@ -99,7 +100,10 @@ internal fun StudioTransformPanel(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         }
-        PaintingToolFloatPanel(opacity = opacity, hover = Modifier.blockPainting()) {
+        PaintingToolFloatPanel(
+            modifier = panelModifier, opacity = opacity, hover = Modifier.blockPainting(),
+            background = toolPanelGlass(LocalToolGlass.current, opacity),
+        ) {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

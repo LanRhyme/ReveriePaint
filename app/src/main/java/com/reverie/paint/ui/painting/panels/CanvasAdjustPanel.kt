@@ -75,7 +75,7 @@ import com.reverie.paint.model.resolveEdgeAnchor
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.painting.computeFloatingRestOrigin
+import com.reverie.paint.studio.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi

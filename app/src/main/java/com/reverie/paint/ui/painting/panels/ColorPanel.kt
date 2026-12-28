@@ -41,10 +41,10 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
 import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
-import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.studio.FloatingEdgeAnchorRebaseEffect
 import com.reverie.paint.ui.painting.PaintingRevoTheme
-import com.reverie.paint.ui.painting.clampFloatingDragOffset
-import com.reverie.paint.ui.painting.computeFloatingRestOrigin
+import com.reverie.paint.studio.clampFloatingDragOffset
+import com.reverie.paint.studio.computeFloatingRestOrigin
 import com.reverie.paint.ui.painting.topCenteredPillGrip
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot

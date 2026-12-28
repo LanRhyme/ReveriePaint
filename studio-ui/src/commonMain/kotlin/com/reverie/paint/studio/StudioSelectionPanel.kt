@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.workspace.WorkspaceMode
-import kotlin.math.roundToInt
 
 /** Reserve the same bottom rail stack on both hosts, outside the optional timeline. */
 fun FloatingUiConfig.toolPanelBottomDp(floating: Boolean = enabled): Int {
@@ -99,30 +96,22 @@ internal fun StudioToolPanel(
 ) {
     val style = state.style
     val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
-    val getPosition by rememberUpdatedState(position)
-    val setOffset by rememberUpdatedState(onOffset)
-    var size by remember { mutableStateOf(IntSize.Zero) }
+    var origin by remember { mutableStateOf(Offset.Unspecified) }
     var host by remember { mutableStateOf(IntSize.Zero) }
+    val opacity = state.appearance.panels.floatingOpacity
     Box(
-        Modifier.fillMaxSize().padding(bottom = bottom.dp).onSizeChanged { host = it },
+        Modifier.fillMaxSize().onGloballyPositioned {
+            host = it.size
+            origin = it.positionInRoot()
+        }.padding(bottom = bottom.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        fun clamp(offset: Offset): Offset {
-            val dx = ((host.width - size.width) / 2f).coerceAtLeast(0f)
-            val dy = (host.height - size.height).coerceAtLeast(0).toFloat()
-            return Offset(offset.x.coerceIn(-dx, dx), offset.y.coerceIn(-dy, 0f))
-        }
         PaintingToolFloatPanel(
-            modifier = Modifier.widthIn(max = maxPanelWidth(host))
-                .offset { clamp(getPosition()).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
-                .onSizeChanged { size = it }
-                .pointerInput(Unit) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        setOffset(clamp(clamp(getPosition()) + drag))
-                    }
-                },
-            opacity = state.appearance.panels.floatingOpacity,
+            modifier = Modifier.widthIn(max = maxPanelWidth(host)).paintingToolPanelDrag(
+                host.width.toFloat(), host.height.toFloat(), host.width >= host.height, origin, position(), onOffset,
+            ),
+            opacity = opacity,
+            background = toolPanelGlass(LocalToolGlass.current, opacity),
             content = content,
         )
     }
