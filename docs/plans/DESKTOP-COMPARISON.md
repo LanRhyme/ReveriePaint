@@ -111,7 +111,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 |---|---|---|
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
-| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
+| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG、静态 GBR 和一维 GIH。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理、153 个静态和 101 个动态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。DesktopGihMaskTipTest 和 DesktopMaskPipeTest 覆盖动态副笔尖。KPP 预设仍取决于 Krita 版 |
 | 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由，桌面另有数值输入。透视、扭曲和操控变形仍待迁移 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
@@ -603,7 +603,11 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 在每一端单独比较时，22° 旋转下的单图预览与分块画布在纸张上边缘有 13 个像素的裁剪差异。色相应用和重复应用均只改变 Red 层 55,706 个像素，透明度和其余三层不变。替换高斯模糊时图层参数从 `02100000` 变为 `06640000`，原有图层像素不变，合成图变化 1,382,391 个像素。超过预览上限的作品在精细笔触处可见缩采样差异。
 - Linux 与共享模块 1,712 项、Android 共享宿主 542 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 778 项中通过 776 项，跳过两项符号链接测试。Android Debug、双端标准包和便携包、翻译、架构、桌面 116 项 JNI 描述符与导出、Android 双 ABI 符号和依赖检查通过。未运行 lint。原生 Windows、Android 真机、数位笔与硬件渲染仍待验证。
 
-### 仍需对齐的主分支流程
+### 动态蒙版笔尖
 
-- 主分支 `dae49a3b` 的 BrushStudioPage 与 PaintViewModelBrushIO 可导入动态 GIH 副笔尖。桌面自定义蒙版笔尖现可导入 PNG、JPEG、静态 GBR。还需验证 GIH 原始文件、逐印切帧、试画板和画布一致性、重启恢复及笔刷包往返。
-- 逐个读取内置 102 个 GIH，共 733 个 GBR 帧。89 个随机、10 个顺序、3 个按压力选帧。回归需覆盖 `fairy-dust.gih` 的帧数不符、`A_bamboo-leaves.gih` 的序列长度大于帧数、`G_Sparks.gih` 的混合尺寸和 `RGBA anim 01.gih` 的全透明帧。
+- 代码 `32169c8f1`、`0916c2551`、`d202eb72f`。对照主分支 `dae49a3b` 的 BrushStudioPage 和 PaintViewModelBrushIO。沿用双重画笔、副笔尖贴图库和导入反馈，普通桌面版可读取一维 GIH 的顺序、随机和压力选帧。独立印章与主笔尖的格式不变。
+- 检查内置 102 个 GIH，共 733 个 GBR 帧，89 个随机、10 个顺序、3 个按压力选帧。`fairy-dust.gih` 声明四帧只有一帧，普通版排除该文件。其余 101 个逐个加载并落笔。包括 `A_bamboo-leaves.gih` 的序列长度大于帧数、`G_Sparks.gih` 的混合尺寸和 `RGBA anim 01.gih` 的全透明帧。
+- 以 1440 × 960 双层 ORA 验证，专业布局，直径 64 px，副笔尖比例 100%，间距 110%。从圆环 GBR 换成三帧 GIH，故意截断另一文件后导入，检查错误提示、原选择和磁盘副本。试画板清除旧笔迹，原作品保持。画布落笔、撤销、重做、保存、重启，检查恢复后落笔与撤销。
+- 三帧各含一个 18 × 6 的矩形，中心依次在上、中、下。顺序、随机和鼠标满压三组均为 16 个印点，各改变 8,512 个透明度像素。首帧透明样例的缩略图取第二帧，试画四个位置留下两个印点，保存图层留下十个印点，改变 5,320 个透明度像素。压力阈值另以合成输入验证。素材重启、内容去重和归档校验通过。当前机器未启用可选的 Linux Krita 后端，依赖该后端的完整 .revquill 往返用例提前返回。
+- Linux 与 Windows 便携包（Wine64）软件渲染均用 950 × 620 窗口。58 对截图中，试画区 [582, 913) × [155, 472) 和画布区 [90, 642) × [160, 526) 共 37 对逐像素一致。其余 21 对取工作台和选择器全窗，存在字体、行距和控件位置差异。四组保存的 ORA 逐层核对，像素全部一致。首帧透明样例使用含预览修复的包，其余三组使用修复前的包。
+- Wine64 首次在第二次导入时停在空白文件列表，185 秒超时。延长测试驱动中打开选择器后的等待并增加线程记录，新目录重跑通过，停顿原因未确认。Linux 和共享模块 1,729 项、Android 共享宿主 549 项通过。应用单测通过 2,975 项，跳过 33 项。Wine64 桌面 788 项中通过 786 项，符号链接条件跳过两项。Android Debug、双端便携包、翻译、架构、116 项桌面 JNI、Android 双 ABI 导出及依赖通过。暂缓 lint，未验证原生 Windows、Android 真机、数位笔或硬件渲染。
