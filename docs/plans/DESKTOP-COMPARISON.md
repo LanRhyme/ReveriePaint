@@ -37,6 +37,7 @@
 | 测量 | A MeasurePanel、S PaintingMeasure 共享面板、28 dp 端点命中和反色线条。拖动创建，靠近端点可调整，面板可清除或设置线宽 | 屏幕旋转、镜像不改变文档读数。测量不参与保存与撤销 | StudioMeasureTest、StudioAllToolsSceneTest、DesktopSessionTest |
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
+| 选区 → 撤销与反选 | A `ReverieCoreSelection.cpp`、`PaintViewModelShortcutActions`，D `DesktopRaster::commitSelection`、`DesktopRaster::invertSelection`。按操作先后撤销和重做，反选以 128 为界。无选区时快捷键反选整张画布 | 临时选区操作不更改作品修订号。保存选区到历史会改变工程，重新载入只改变当前选区。预览未确认不入栈 | DesktopSelectionCoverageTest、DesktopSelectionModesTest、DesktopStoredSelectionTest、LayerTransformTest、DesktopSessionTest |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
 ## 一级设置
@@ -243,3 +244,11 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 复查上节的退出异常，JVM 报告中可见 `DestroyJavaVM`、`ToolkitShutdown` 和 `AWT-Shutdown`。当时没有绘画引擎线程记录。仅凭该报告无法归因，本轮未改变关闭顺序。
 - 使用 Windows 便携包内的 Temurin 17，在隔离 Wine64 虚拟显示器中交替启动最小 Swing 窗口和正式 `ReveriePaint.exe`，各三轮。正式程序通过启动器命令行打开同一 ORA 副本，按标题核对文稿窗口。两类窗口均确认归属打包的 `javaw.exe` 后发送 `WM_CLOSE`，等待 Java 进程结束并检查退出码。程序内未注入 Robot，未调用强退。
 - 两类窗口六次退出码均为 0，ORA 字节未改变。此前一次异常仍待跟踪。以上未覆盖原生 Windows、Android 真机及硬件加速渲染。
+
+### 选区与笔画撤销顺序复测
+
+- 打开原始双图层 ORA 副本，文档 1440 × 960，窗口客户区 950 × 620。在 (310, 380) 点画，按 M 从 (172, 210) 框选到 (262, 296)。连续按两次 Ctrl+Z，先移除框选再撤销笔画。两次 Ctrl+Shift+Z 先恢复笔画再恢复框选。Ctrl+D 取消后撤销三次，依次恢复框选、仅保留笔画、恢复原图。标题星号随笔画修改变化。
+- 无选区时按 Ctrl+Shift+I 全画布反选，取消后重新框选相同区域。F5 羽化 8 px，反选再撤销，F8 存储软边选区。再次反选并存储第二项，Ctrl+S 写回。重开后从「存储选区」依次载入两项，各自撤销、重做。最后取消选区，全程核对文稿修改标记。
+- 使用上节相同的主分支参考算法和矩形坐标，仅执行羽化。以 128 为阈值校验第二张蒙版，灰度 0–127 反选为 255，128–255 反选为 0。动态斜纹与虚线不用于判断软边覆盖值。
+- Linux x64 和 Windows x64 便携包（Wine64）各记录 30 帧。两端点画在画布取样区域内各改变 24 个像素。撤销框选后该区域与点画后逐像素相同，撤销笔画后恢复原图。两端各自解码的两个原图层均与输入一致。软边蒙版逐字节匹配参考值，14,528 个像素部分选中。反选蒙版所有像素符合阈值规则，1,331,016 个像素完全选中。
+- Linux 四模块 1436 项、Wine64 桌面 652 项、Android 共享模块宿主 489 项通过。应用单测通过 2974 项、跳过 33 项。Debug 构建、109 项桌面 JNI 签名与双端导出及依赖检查、架构与 i18n 通过。暂缓 lint。未验证原生 Windows、Android 真机或硬件加速渲染。
