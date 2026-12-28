@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
@@ -158,6 +160,53 @@ class DesktopBrushAssetsTest {
                 if (library === tips) assertContentEquals(main.mask, readImageTip(decoded, asset.label).mask)
             }
         }
+    }
+
+    @Test fun thinTextureAndMaskLinesSurvivePreviewReductionAtEveryPhase() = runBlocking {
+        val line = 0xff0066ff.toInt()
+        for (pattern in listOf(true, false)) {
+            val folder = if (pattern) "patterns" else "brushes"
+            fun library() = DesktopBrushAssetStore(directory, folder, pattern) { null }
+            val active = library()
+            for (phase in 0..2) {
+                val file = directory.resolve("stripe$phase.png")
+                val image = BufferedImage(576, 96, BufferedImage.TYPE_INT_ARGB)
+                for (x in 0 until image.width) for (y in 0 until image.height) {
+                    image.setRGB(x, y, if (x % 3 == phase) line else 0x00ff0000)
+                }
+                assertTrue(ImageIO.write(image, "png", file))
+                val name = active.install(file).filename
+                val restarted = library()
+                assertTrue(name in restarted.restore())
+                for (assets in listOf(active, restarted)) {
+                    val preview = assertNotNull(assets.thumbnail(name))
+                    assertEquals(192 to 32, preview.width to preview.height)
+                    val pixels = preview.toPixelMap()
+                    for (x in 0 until preview.width) {
+                        // One opaque blue stripe, two fully transparent red pixels. No red halo.
+                        assertEquals(0x550066ff, pixels[x, 17].toArgb(), "pattern=$pattern phase=$phase x=$x")
+                    }
+                    val original = assets.image(name)
+                    assertEquals(576 to 96, original.width to original.height)
+                    assertEquals(line, original.getRGB(phase, 17))
+                    assertEquals(0, original.getRGB((phase + 1) % 3, 17) ushr 24)
+                }
+            }
+        }
+    }
+
+    @Test fun previewIncludesBothEndsOfAnOddOnePixelWideTexture() = runBlocking {
+        val file = directory.resolve("thin.png")
+        val image = BufferedImage(1, 577, BufferedImage.TYPE_INT_ARGB)
+        image.setRGB(0, 0, 0xff00ff00.toInt())
+        image.setRGB(0, 576, 0xff0000ff.toInt())
+        assertTrue(ImageIO.write(image, "png", file))
+        val preview = assertNotNull(store.thumbnail(store.install(file).filename))
+        assertEquals(1 to 192, preview.width to preview.height)
+        val pixels = preview.toPixelMap()
+        assertEquals(0x5500ff00, pixels[0, 0].toArgb())
+        assertEquals(0, pixels[0, 1].toArgb())
+        assertEquals(0x550000ff, pixels[0, 191].toArgb())
     }
 
     @Test fun brushPixelBudgetAppliesAfterSamplingButSourceEdgesAreStillBounded() {

@@ -11,7 +11,10 @@ import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
 import com.reverie.paint.model.decodeBrushPattern
 import com.reverie.paint.model.decodeBrushPipe
 import com.reverie.paint.model.decodeBrushTip
+import java.awt.image.AreaAveragingScaleFilter
 import java.awt.image.BufferedImage
+import java.awt.image.FilteredImageSource
+import java.awt.image.PixelGrabber
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -22,8 +25,12 @@ import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.security.MessageDigest
 import java.util.HexFormat
 import javax.imageio.stream.MemoryCacheImageInputStream
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+// Each decoded PNG can occupy 16 MiB. Share the limit between the pattern and mask pickers.
+private val brushPreviewIo = Dispatchers.IO.limitedParallelism(2)
 
 internal data class ImportedBrushAsset(val filename: String, val label: String)
 
@@ -219,11 +226,7 @@ internal class DesktopBrushAssetStore(
     private fun decode(bytes: ByteArray, edge: Int = IMPORT_PATTERN_EDGE) = fileIO(FileError.DAMAGED) {
         MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
             input.checkPng()
-            withImageReader(input, true, IMPORT_PATTERN_EDGE, IMPORT_PATTERN_EDGE) { reader, width, height ->
-                val step = maxOf(1, maxOf(width, height) / edge)
-                val params = reader.defaultReadParam.apply { setSourceSubsampling(step, step, 0, 0) }
-                reader.read(0, params).thumbnail(edge)
-            }
+            readImage(input, true, IMPORT_PATTERN_EDGE, IMPORT_PATTERN_EDGE).brushPreview(edge)
         }
     }
 
@@ -231,7 +234,7 @@ internal class DesktopBrushAssetStore(
         if (!runtimeName.matches(filename)) {
             return if (pattern) desktopPatternThumbnail(filename) else desktopMaskTipThumbnail(filename)
         }
-        return withContext(Dispatchers.IO) {
+        return withContext(brushPreviewIo) {
             try {
                 preview(filename, PREVIEW_EDGE).toComposeImageBitmap()
             } catch (_: IOException) {
@@ -277,4 +280,16 @@ internal class DesktopBrushAssetStore(
         private val stored = Regex("""([a-f0-9]{64})_([^/\\\p{Cc}]{1,48})\.(png|gih)""")
         private val runtimeName = Regex("""rp_(?:[pb]_[a-f0-9]{64}\.png|b_[a-f0-9]{64}\.gih)""")
     }
+}
+
+/** Average premultiplied coverage. Point sampling can miss every stripe of a repeating texture. */
+private fun BufferedImage.brushPreview(edge: Int): BufferedImage {
+    val scale = edge.toDouble() / maxOf(width, height)
+    if (scale >= 1) return this
+    val w = (width * scale).roundToInt().coerceAtLeast(1)
+    val h = (height * scale).roundToInt().coerceAtLeast(1)
+    val filtered = FilteredImageSource(source, AreaAveragingScaleFilter(w, h))
+    val pixels = IntArray(w * h)
+    if (!PixelGrabber(filtered, 0, 0, w, h, pixels, 0, w).grabPixels()) fail(FileError.DAMAGED)
+    return BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, w, h, pixels, 0, w) }
 }
