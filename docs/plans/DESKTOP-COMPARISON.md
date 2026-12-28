@@ -112,6 +112,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioPixelFilterDialog、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层预览按选区应用，滤镜图层修改现有节点 | 当前限单个可见目标，不展开组或批量修改 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
+| 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
@@ -523,3 +524,10 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 两个保存副本的三层名称与像素保持不变，调整参数从 02100000 变为 06500000。合成图相对模糊样本变化 1,382,372 个像素。与未加滤镜的基准按 80% 反相计算的各 RGB 通道误差最大为 1，Alpha 均为 255。
 - Linux 与 Wine64 使用软件渲染，34 对截图中 32 对取样区完全一致。画布取 [90, 642) × [160, 508)，编辑器取 [125, 830) × [110, 275)，选区生效时取内部 [178, 335) × [216, 340)。数值框打开和框内按 F5 两对各差 836 个像素，位于框体上边及标题区域 x = 255–694、y = 213–269。关闭后预览一致。全窗口仍有字体和选区斜纹等差异。
 - Linux 桌面和共享模块 1,651 项、Android 共享宿主 525 项通过。应用 3,008 项通过 2,975 项，跳过 33 项。Wine64 桌面 751 项通过 749 项，跳过两项符号链接测试。Debug、双端便携包、翻译、架构、JNI 与原生符号检查通过。按要求暂缓 lint，原生 Windows、Android 真机、数位笔和硬件渲染仍待验证。
+
+### 三种布局的落笔提示
+
+- 代码 `d73715a6a`。按 Android 主分支 `dae49a3b` 的 CanvasTouchViewToolGesture、PaintingPage 和 PaintingActionToast 对照。选层时不再常驻通用警告。尝试落笔时复用图层提示及图标，一秒后消失。连续触发更新计时，失败不写历史，也不再弹阻断式错误对话框。选区移动和其他引擎错误仍按原逻辑处理。
+- Linux 首次同时启动三个虚拟显示环境，AWT 返回异常内容尺寸，脚本在落笔前停止。改为错开启动，只采用稳定的 950 × 620 内容区。首次撤销建组后点到不透明度数值，画布点击关闭了滑块。复测改点图层行空白处，检查高亮确实切回滤镜层后再落笔。
+- Linux 与 Wine64 软件渲染共 30 对截图。专业工作区画布取 [90, 642) × [160, 508)，贴边与悬浮取 [90, 832) × [120, 554)，每对画布取样完全一致。滤镜层连续两次落笔均有提示，切回颜料层后第一笔改变 1,537 个显示像素，撤销恢复。三种布局的滤镜层提示区域均差 2,445 像素。专业工作区内锁定、隐藏、图层组提示各差 983、1,014、1,774 像素。两端提示外框边界相同，文字渲染仍有差异，关闭提示后该区域一致。
+- Linux 桌面及共享模块 1,654 项通过，Android 共享宿主 527 项通过。应用 3,008 项通过 2,975 项，跳过 33 项。Wine64 桌面 752 项通过 750 项，跳过两项符号链接测试。Debug、双端便携包、翻译、架构、JNI 与原生符号检查通过。暂缓 lint，未验证原生 Windows、Android 真机、数位笔及硬件渲染。
