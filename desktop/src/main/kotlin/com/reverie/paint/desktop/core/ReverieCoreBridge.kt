@@ -525,7 +525,11 @@ object ReverieCoreBridge {
     /** Per-dab flow for the next portable brush stroke, independent of the opacity in the ink color. */
     external fun setBrushFlow(flow: Float): Boolean
 
-    /** Replaces the engine's single immutable brush asset cache. Zero means invalid input or no surface. */
+    /**
+     * Replaces the immutable surface cache. Invalid inputs return zero without invalidating the previous key.
+     * Mask frames use consecutive row-major alpha planes of equal size (up to 64 planes and 4 MiB total).
+     * Modes are 0 static, 1 random, 2 incremental and 3 pressure. No mask uses the static defaults.
+     */
     external fun configureRasterSurface(
         patternWidth: Int, patternHeight: Int, pattern: ByteArray?, scale: Float,
         maskWidth: Int, maskHeight: Int, mask: ByteArray?, ratio: Float, spacing: Float, angle: Float, blend: Int,
@@ -533,6 +537,7 @@ object ReverieCoreBridge {
         scatter: Float = 0f, scatterBothAxes: Boolean = true, textureMinimum: Float = -1f,
         textureMode: Int = 0, textureSoft: Boolean = false, textureStrength: Float = 1f,
         patternAlpha: ByteArray? = null, textureBackground: Int = -1,
+        maskFrames: Int = 1, maskMode: Int = 0,
     ): Long
 
     /**

@@ -28,21 +28,9 @@ float snapAxis(double value)
 {
     return std::abs(value) < 1e-12 ? 0.f : float(value);
 }
-} // namespace
 
-void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing)
+void buildIntegral(int w, int h, const uint8_t *mask, int32_t *integral)
 {
-    width = w;
-    height = h;
-    scale = size / std::max(w, h);
-    spacing = untilNext = size * step;
-    erase = erasing;
-    std::copy_n(pixels, w * h, mask);
-    const auto limits = std::minmax_element(mask, mask + w * h);
-    maximum = *limits.second;
-    solid = *limits.first == maximum;
-    if (solid || .15f * scale >= 1) return;
-
     // Integral of coverage at texel boundaries. One table handles every
     // pressure-dependent reduction, including thin or non-power-of-two masks.
     const int stride = w + 1;
@@ -58,6 +46,77 @@ void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float si
             row[x + 1] = above[x + 1] + sum;
         }
     }
+}
+} // namespace
+
+// A pipe belongs to the immutable brush asset shared by the document and scratchpad.
+// Prepare its reduction tables once, never while advancing individual dabs or copies.
+bool DesktopRaster::BrushSurface::preparePipe()
+{
+    if (maskWidth < 1 || maskWidth > MaxStampSide || maskHeight < 1 || maskHeight > MaxStampSide ||
+        mask.empty() || mask.size() > MaxMaskBytes) return false;
+    const int area = maskWidth * maskHeight;
+    if (mask.size() % area || mask.size() / area > MaxMaskFrames) return false;
+    frames.resize(mask.size() / area);
+    const auto *pixels = mask.data();
+    for (auto &frame : frames) {
+        const auto limits = std::minmax_element(pixels, pixels + area);
+        frame.maximum = *limits.second;
+        frame.solid = *limits.first == frame.maximum;
+        pipeMaximum = std::max(pipeMaximum, frame.maximum);
+        if (!frame.solid) {
+            frame.integral.resize((maskWidth + 1) * (maskHeight + 1));
+            buildIntegral(maskWidth, maskHeight, pixels, frame.integral.data());
+        }
+        pixels += area;
+    }
+    return pipeMaximum != 0;
+}
+
+void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing,
+                                   uint8_t pipeMaximum)
+{
+    width = w;
+    height = h;
+    scale = size / std::max(w, h);
+    spacing = untilNext = size * step;
+    erase = erasing;
+    dabIndex = 0;
+    animated = pipeMaximum != 0;
+    if (animated) {
+        // A blank frame skips only that dab. The rest of the pipe must still advance.
+        maximum = pipeMaximum;
+        solid = false;
+        return;
+    }
+    std::copy_n(pixels, w * h, mask);
+    const auto limits = std::minmax_element(mask, mask + w * h);
+    maximum = *limits.second;
+    solid = *limits.first == maximum;
+    if (!solid && .15f * scale < 1) buildIntegral(w, h, mask, integral);
+}
+
+DesktopRaster::Stamp::Sampler DesktopRaster::Stamp::sampler(const BrushSurface *surface, uint64_t index,
+                                                            float pressure) const
+{
+    if (!animated) return {width, height, solid, maximum, mask, integral};
+    // Resolve from the dab's arc-length index. Clipping and symmetry never consume extra random values.
+    const auto count = surface->frames.size();
+    size_t slot;
+    switch (surface->maskMode) {
+    case BrushSurface::Random:
+        slot = mixBits((seed ^ 0x94d049bb133111ebULL) + index) % count;
+        break;
+    case BrushSurface::Pressure:
+        slot = size_t(pressure * float(count - 1) + .5f);
+        break;
+    default:
+        slot = index % count;
+        break;
+    }
+    const auto &frame = surface->frames[slot];
+    return {width, height, frame.solid, frame.maximum, surface->mask.data() + slot * width * height,
+            frame.integral.data()};
 }
 
 void DesktopRaster::Stamp::prepareMaxima()
@@ -83,7 +142,7 @@ void DesktopRaster::Stamp::prepareMaxima()
     }
 }
 
-float DesktopRaster::Stamp::sample(float x, float y, float zoom, float inverse) const
+float DesktopRaster::Stamp::Sampler::sample(float x, float y, float zoom, float inverse) const
 {
     const float w = width * zoom, h = height * zoom;
     const float wx = std::min(std::min(1.f, w), .5f * w + .5f - std::abs(x));
@@ -143,7 +202,8 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
     const bool pressureTexture = &field == &m_coverage && m_surface && m_surface->pressureTexture();
     if (!m_brushFlow || !pressure) return {};
     // Dodge and height operators can raise coverage above the raw tip maximum.
-    const auto cap = buildUp || pressureTexture ? 255 : uint8_t(tip.maximum * opacity + .5f);
+    const auto sampler = tip.sampler(m_surface.get(), index, pressure);
+    const auto cap = buildUp || pressureTexture ? 255 : uint8_t(sampler.maximum * opacity + .5f);
     if (!cap) return {};
     const auto &axis = tip.axis(branch, index);
     const float sizeFactor = .15f + .85f * pressure;
@@ -202,7 +262,7 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
                 const auto limit = tip.maxima[ty / Stamp::Block][tx / Stamp::Block];
                 if (coverage[col] >= uint8_t(limit * opacity + .5f)) continue;
             }
-            const float amount = tip.sample(u, v, zoom, inverse);
+            const float amount = sampler.sample(u, v, zoom, inverse);
             auto alpha = uint8_t(amount * opacity + .5f);
             if (alpha && pressureTexture) alpha = pressureTextureAlpha(alpha, col, row, pressure);
             const auto value = buildUp ? accumulateFlow(coverage[col], alpha) : alpha;
@@ -240,7 +300,7 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
     if (!tip.maximum || !(m_color >> 24)) return;
     const int width = tip.width, height = tip.height, used = m_copyCount;
     // Building the extra bounds table pays off for many overlapping branches.
-    tip.bounded = !tip.solid && used >= 4 && .5f / tip.scale <= Stamp::Block;
+    tip.bounded = !tip.animated && !tip.solid && used >= 4 && .5f / tip.scale <= Stamp::Block;
     if (tip.bounded) tip.prepareMaxima();
     constexpr double radians = 3.14159265358979323846 / 180;
     const float cosine = snapAxis(std::cos(angle * radians)), sine = snapAxis(std::sin(angle * radians));

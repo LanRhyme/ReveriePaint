@@ -126,6 +126,7 @@ int64_t DesktopRaster::configureSurface(BrushSurface surface)
           surface.textureMode >= 0 && surface.textureMode <= 15 &&
           surface.textureStrength >= 0 && surface.textureStrength <= 1 &&
           (surface.textureMinimum == -1 || (surface.textureMinimum >= 0 && surface.textureMinimum <= 1)))) return 0;
+    if (surface.maskMode != BrushSurface::Static && !surface.preparePipe()) return 0;
     m_loadedSurface = std::make_shared<BrushSurface>(std::move(surface));
     m_surfaceKey = m_surfaceKey == INT64_MAX ? 1 : m_surfaceKey + 1;
     return m_surfaceKey;
@@ -146,15 +147,14 @@ bool DesktopRaster::startSurfaceMask(float size)
         const float diameter = size * s.ratio;
         // Keep the same off-canvas step bound as a sampled primary tip.
         m_maskTip->prepare(s.maskWidth, s.maskHeight, s.mask.data(), diameter,
-                           std::max(s.spacing, .025f / diameter), false);
+                           std::max(s.spacing, .025f / diameter), false, s.pipeMaximum);
         m_maskTip->flipX = s.flipX;
         m_maskTip->flipY = s.flipY;
         m_maskTip->scatterBothAxes = s.scatterBothAxes;
         m_maskTip->normalX = 0;
         m_maskTip->normalY = 1;
-        if (s.flipX || s.flipY || s.scatter) {
+        if (s.flipX || s.flipY || s.scatter || s.maskMode == BrushSurface::Random) {
             m_maskTip->seed = ++m_maskStrokeSequence * 0x9e3779b97f4a7c15ULL;
-            m_maskTip->dabIndex = 0;
         }
         startStamp(*m_maskTip, m_maskCoverage, s.angle, s.scatter);
     }

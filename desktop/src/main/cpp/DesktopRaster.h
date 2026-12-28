@@ -27,6 +27,8 @@ constexpr int MaxStrokeCopies = 71;
 constexpr int MaxShapeVertices = 24; // 12 star tips and their inner corners
 bool hasKritaBrushes();
 constexpr int MaxStampSide = 512;
+constexpr int MaxMaskFrames = 64;
+constexpr int MaxMaskBytes = 4 * 1024 * 1024;
 constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
 // Live filter and transform previews share the canvas and its sampling budget.
@@ -368,6 +370,16 @@ public:
         float textureStrength = 1;
         std::vector<uint8_t> patternAlpha;
         Pixel textureBackground = 0xffffffff;
+        enum MaskMode { Static, Random, Incremental, Pressure };
+        int maskMode = Static;
+        struct MaskFrame {
+            bool solid;
+            uint8_t maximum;
+            std::vector<int32_t> integral;
+        };
+        std::vector<MaskFrame> frames;
+        uint8_t pipeMaximum = 0;
+        bool preparePipe();
         bool colorTexture() const { return textureMode == 2 || textureMode == 3; }
         bool pressureTexture() const { return textureMinimum >= 0 && !pattern.empty(); }
     };
@@ -489,7 +501,7 @@ private:
         int width, height;
         float scale;
         double spacing, untilNext;
-        bool erase, solid, bounded;
+        bool erase, solid, bounded, animated;
         uint8_t maximum;
         bool flipX = false, flipY = false;
         uint64_t seed = 0, dabIndex = 0;
@@ -502,10 +514,19 @@ private:
         static constexpr int Block = 8, Blocks = MaxStampSide / Block;
         uint8_t maxima[Blocks][Blocks];
 
-        void prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing);
+        void prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing,
+                     uint8_t pipeMaximum = 0);
         const Branch &axis(int branch, uint64_t index) const;
         void prepareMaxima();
-        float sample(float x, float y, float scale, float inverse) const;
+        struct Sampler {
+            int width, height;
+            bool solid;
+            uint8_t maximum;
+            const uint8_t *mask;
+            const int32_t *integral;
+            float sample(float x, float y, float scale, float inverse) const;
+        };
+        Sampler sampler(const BrushSurface *surface, uint64_t index, float pressure) const;
     };
     struct Gradient {
         enum Kind { Linear, Radial, Conical, Symmetric, Diamond };

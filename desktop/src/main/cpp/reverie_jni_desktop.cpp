@@ -999,24 +999,30 @@ JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, ji
                                                jboolean flipX, jboolean flipY,
                                                jfloat scatter, jboolean scatterBothAxes, jfloat textureMinimum,
                                                jint textureMode, jboolean textureSoft, jfloat textureStrength,
-                                               jbyteArray patternAlpha, jint textureBackground)
+                                               jbyteArray patternAlpha, jint textureBackground,
+                                               jint maskFrames, jint maskMode)
 {
+    if (maskFrames < 1 || maskFrames > MaxMaskFrames ||
+        maskMode < DesktopRaster::BrushSurface::Static || maskMode > DesktopRaster::BrushSurface::Pressure ||
+        (maskMode == DesktopRaster::BrushSurface::Static ? maskFrames != 1 : !mask)) return 0;
     try {
         DesktopRaster::BrushSurface surface{pw, ph, mw, mh, scale, ratio, spacing, angle, blend, {}, {},
                                             flipX != JNI_FALSE, flipY != JNI_FALSE,
                                             scatter, scatterBothAxes != JNI_FALSE, textureMinimum,
                                             textureMode, textureSoft != JNI_FALSE, textureStrength, {},
-                                            Pixel(textureBackground)};
-        const auto read = [&](jbyteArray bytes, int w, int h, int edge, std::vector<uint8_t> &out) {
+                                            Pixel(textureBackground), maskMode, {}};
+        const auto read = [&](jbyteArray bytes, int w, int h, int edge, std::vector<uint8_t> &out, int count = 1) {
             if (!bytes) return w == 0 && h == 0;
-            if (w < 1 || w > edge || h < 1 || h > edge || env->GetArrayLength(bytes) != w * h) return false;
-            out.resize(w * h);
-            env->GetByteArrayRegion(bytes, 0, w * h, reinterpret_cast<jbyte *>(out.data()));
+            if (w < 1 || w > edge || h < 1 || h > edge) return false;
+            const int size = w * h * count; // At most 512² × 64 for masks or 2048² for patterns.
+            if (size > MaxMaskBytes || env->GetArrayLength(bytes) != size || env->ExceptionCheck()) return false;
+            out.resize(size);
+            env->GetByteArrayRegion(bytes, 0, size, reinterpret_cast<jbyte *>(out.data()));
             return !env->ExceptionCheck();
         };
         if (!read(pattern, pw, ph, 2048, surface.pattern) ||
             (patternAlpha && !read(patternAlpha, pw, ph, 2048, surface.patternAlpha)) ||
-            !read(mask, mw, mh, MaxStampSide, surface.mask)) return 0;
+            !read(mask, mw, mh, MaxStampSide, surface.mask, maskFrames)) return 0;
         return g_core.configureSurface(std::move(surface));
     } catch (...) {
         return 0;
