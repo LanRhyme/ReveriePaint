@@ -156,7 +156,7 @@ fun main(args: Array<String>) {
                             controller.settingsOverCanvas -> DesktopSettings(
                                 controller, initialPage = controller.settingsStart,
                             ) { controller.settingsOverCanvas = false }
-                            controller.brushStudio -> DesktopBrushWorkbench(session) { controller.brushStudio = false }
+                            controller.brushStudio -> DesktopBrushWorkbench(session, controller::leaveBrushStudio)
                             else -> {
                                 val extract = stringResource(Res.string.palettes_extract)
                                 val palettes = remember(controller, extract) {

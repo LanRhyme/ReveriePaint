@@ -52,34 +52,39 @@ internal class DesktopBrushStore(directory: File) {
         }
     }
 
-    fun save(library: StudioPresets) {
-        val current = library.edits.mapValuesTo(mutableMapOf()) { (_, settings) -> DesktopBrushRecord.encode(settings) }
-        if (library.catalog != BrushCatalog()) {
-            val metadata = library.catalog.toCatalogJson()
-            if (readBrushCatalog(metadata) != library.catalog) throw IOException("Invalid brush catalog")
+    /** Active settings and per-preset overrides must share the same lock, even on first launch. */
+    fun withBrushLock(update: () -> Unit) = withLibraryLock(guard, update)
+
+    fun save(library: StudioPresets) = withBrushLock {
+        saveLocked(library.edits, library.catalog)
+    }
+
+    fun saveLocked(edits: Map<String, StudioPresetSettings>, catalog: BrushCatalog) {
+        val current = edits.mapValuesTo(mutableMapOf()) { (_, settings) -> DesktopBrushRecord.encode(settings) }
+        if (catalog != BrushCatalog()) {
+            val metadata = catalog.toCatalogJson()
+            if (readBrushCatalog(metadata) != catalog) throw IOException("Invalid brush catalog")
             current[BRUSH_CATALOG] = metadata
         }
         val changed = (current.keys + loaded.keys).filter { current[it] != loaded[it] }
         if (changed.isEmpty()) return
-        withLibraryLock(guard) {
-            val merged = read().toMutableMap()
-            for (name in changed) {
-                val value = current[name]
-                if (merged[name] != loaded[name] && merged[name] != value) {
-                    throw IOException("Brush changed in a different window")
-                }
-                if (value == null) merged.remove(name) else merged[name] = value
+        val merged = read().toMutableMap()
+        for (name in changed) {
+            val value = current[name]
+            if (merged[name] != loaded[name] && merged[name] != value) {
+                throw IOException("Brush changed in a different window")
             }
-            val data = Properties().apply {
-                putAll(merged)
-                setProperty("version", if (BRUSH_CATALOG in merged) "2" else "1")
-            }
-            val text = java.io.StringWriter().also { data.writeSettings(it) }.toString()
-            val bytes = text.encodeToByteArray()
-            if (bytes.size > SIZE_LIMIT) throw IOException("Brush settings exceed the size limit")
-            atomicWrite(file) { it.write(bytes) }
-            loaded = current
+            if (value == null) merged.remove(name) else merged[name] = value
         }
+        val data = Properties().apply {
+            putAll(merged)
+            setProperty("version", if (BRUSH_CATALOG in merged) "2" else "1")
+        }
+        val text = java.io.StringWriter().also { data.writeSettings(it) }.toString()
+        val bytes = text.encodeToByteArray()
+        if (bytes.size > SIZE_LIMIT) throw IOException("Brush settings exceed the size limit")
+        atomicWrite(file) { it.write(bytes) }
+        loaded = current
     }
 
     private fun read(): Map<String, String> {

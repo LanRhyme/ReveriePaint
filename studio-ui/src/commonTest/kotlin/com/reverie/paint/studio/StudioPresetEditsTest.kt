@@ -11,6 +11,20 @@ class StudioPresetEditsTest {
         defaults.applyTo(this)
     }
 
+    @Test fun snapshotIncludesPendingValuesAndResetsWithoutUpdatingTheLibrary() {
+        state.diameter = 96f
+        val captured = state.snapshotPresetEdits()
+        assertTrue(state.presets.edits.isEmpty())
+        state.rememberPresetEdits()
+        assertEquals(captured, state.presets.edits.toMap())
+        defaults.applyTo(state)
+        assertTrue(state.snapshotPresetEdits().isEmpty())
+        assertEquals(captured, state.presets.edits.toMap())
+        state.rememberPresetEdits()
+        assertTrue(state.presets.edits.isEmpty())
+        assertEquals(96f, captured.getValue(defaults.filename).size)
+    }
+
     @Test fun portableFlowAndPresetFlowHaveIndependentWorkbenchHistory() {
         state.portableBrushFlow = .63f
         val initial = BrushWorkbenchSnapshot(state)

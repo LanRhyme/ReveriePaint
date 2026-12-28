@@ -69,10 +69,24 @@ internal fun StudioState.presetEdits(filename: String): StudioPresetSettings? {
 
 /** Commit pending slider changes when saving or leaving a brush, outside the stroke input path. */
 fun StudioState.rememberPresetEdits() {
+    pendingPresetEdits { filename, edit ->
+        if (edit == null) presets.edits.remove(filename) else presets.edits[filename] = edit
+    }
+}
+
+/** Capture both tools for a background save without modifying the observed workbench. */
+fun StudioState.snapshotPresetEdits(): Map<String, StudioPresetSettings> {
+    var edits = presets.edits.toMap()
+    pendingPresetEdits { filename, edit ->
+        if (edits[filename] != edit) edits = if (edit == null) edits - filename else edits + (filename to edit)
+    }
+    return edits
+}
+
+private fun StudioState.pendingPresetEdits(emit: (String, StudioPresetSettings?) -> Unit) {
     fun remember(settings: StudioPresetSettings, defaults: StudioPresetSettings?) {
         if (settings.filename != defaults?.filename) return
-        if (settings == defaults) presets.edits.remove(settings.filename)
-        else presets.edits[settings.filename] = settings
+        emit(settings.filename, settings.takeUnless { it == defaults })
     }
     val brush = presets.active
     val smudge = smudgeSettings

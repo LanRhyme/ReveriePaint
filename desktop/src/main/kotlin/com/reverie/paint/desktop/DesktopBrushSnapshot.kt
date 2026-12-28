@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.model.BrushCatalog
+import com.reverie.paint.model.toProfileJson
+import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StudioPreset
+import com.reverie.paint.studio.StudioPresetSettings
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.snapshotPresetEdits
+import java.util.Properties
+
+internal const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
+
+/** Values only. Never hand a live StudioState or the mutable preset library to the writer. */
+internal data class DesktopBrushSnapshot(
+    val edits: Map<String, StudioPresetSettings>,
+    val catalog: BrushCatalog,
+    val active: StudioPreset?,
+    val tip: BrushTip?,
+    val stampId: String?,
+    val diameter: Float,
+    val opacity: Float,
+    val autoTip: KritaTip,
+    val rasterSurface: RasterSurface,
+    val portableFlow: Float,
+    val smudgePresetId: String?,
+    val smudgeDiameter: Float,
+    val smudgeOpacity: Float,
+    val smudgeFlow: Float,
+    val workspaceSetupCompleted: Boolean,
+    val onboardingCompleted: Boolean,
+) {
+    /** Null removes an optional key, e.g. returning to the portable brush or clearing smoothing. */
+    fun settings(): Map<String, String?> = buildMap {
+        put("tip", tip?.name)
+        put("stamp_id", stampId)
+        put("diameter", tip?.let { diameter.toString() })
+        put("opacity", opacity.toString())
+        put("preset_name", active?.filename)
+        put("preset_flow", active?.flow?.toString())
+        put("preset_angle", active?.angle?.toString())
+        put("preset_spacing", active?.spacing?.toString())
+        put("preset_dynamics", active?.dynamics?.encoded)
+        put("preset_streamline", active?.streamline?.toString())
+        put("preset_taper", active?.taper?.toString())
+        put("preset_smoothing", active?.smoothing?.toProfileJson()?.toString())
+        put("krita_shape", autoTip.shape.name)
+        put("krita_ratio", autoTip.ratio.toString())
+        put("krita_hardness", autoTip.hardness.toString())
+        put("krita_spacing", autoTip.spacing.toString())
+        put("krita_angle", autoTip.angle.toString())
+        put("smudge_diameter", smudgeDiameter.toString())
+        put("smudge_opacity", smudgeOpacity.toString())
+        put("smudge_flow", smudgeFlow.toString())
+        put("smudge_preset", smudgePresetId)
+        put(PORTABLE_BRUSH_FLOW, portableFlow.toString())
+        val surface = Properties().apply { storeRasterSurface(rasterSurface) }
+        for (key in surface.stringPropertyNames()) put(key, surface.getProperty(key))
+    }
+}
+
+/** The same ownership rules as rememberPresetEdits, without publishing edits from snapshotFlow. */
+internal fun DesktopPreferences.captureBrush(state: StudioState): DesktopBrushSnapshot {
+    val brush = state.presets.active
+    val diameter = state.requestedBrushDiameter
+    // Closing at Home before creating a document must not commit the fallback round brush.
+    val pending = initialBrushPending && state.presets.names.isEmpty() && brush == null &&
+        state.tip == BrushTip.Round && diameter == BrushTip.Round.diameter && state.stamps.selectedId == null
+    return DesktopBrushSnapshot(
+        state.snapshotPresetEdits(), state.presets.catalog, brush, state.tip.takeUnless { pending },
+        state.stamps.selectedId, diameter, state.brushOpacity,
+        state.autoTip, state.rasterSurface, state.portableBrushFlow,
+        state.smudgePresetId, state.smudgeDiameter, state.smudgeOpacity, state.smudgeFlow,
+        workspaceSetupCompleted, state.onboarding.completed,
+    )
+}

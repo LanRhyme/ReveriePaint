@@ -60,6 +60,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.util.Properties
 
 private const val MAX_RECENT = 8
@@ -71,7 +73,6 @@ private const val QUICK_SLIDER_SLOTS = "quick_slider_slots"
 internal const val QUICK_COLOR_TAB = "quick_color_tab"
 internal const val QUICK_COLOR_FOLLOWS_STYLUS = "quick_color_follows_stylus"
 internal const val QUICK_COLOR_AUTO_HIDE_ON_STROKE = "quick_color_auto_hide_on_stroke"
-private const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
 private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
 private val dragSlots = DragKey.entries.flatMap {
     listOf(it.slot("global"), it.slot("brush"), it.slot("eraser"))
@@ -105,6 +106,8 @@ private fun configHome(): File {
 /** Persistent editor and window preferences. Document state and active gestures are never saved. */
 internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val file = configDirectory.resolve("settings.properties")
+    private var loadedSettings: Properties? = null
+    private var restoredBrush: DesktopBrushSnapshot? = null
     private var unknownDrags = emptyList<String>()
     val wallpaper = DesktopWallpaper(configDirectory)
     val backupPlanStore = DesktopBackupPlanStore(configDirectory)
@@ -215,18 +218,19 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         }
         brushStore.restore(state.presets)
         stampStore.restore(state.stamps)
+        loadedSettings = Properties()
         val values = try {
-            val bytes = file.inputStream().use { it.readNBytes(MAX_SETTINGS_BYTES + 1) }
-            if (bytes.size > MAX_SETTINGS_BYTES) return
-            Properties().apply { bytes.inputStream().reader(Charsets.UTF_8).use { load(it) } }
+            readSettings()
         } catch (_: IOException) {
-            return
-        } catch (_: IllegalArgumentException) {
-            return // malformed Unicode escape in a hand-edited properties file
+            null
         } catch (_: SecurityException) {
+            null
+        }
+        if (values == null) {
+            restoredBrush = captureBrush(state)
             return
         }
-        if (values.getProperty("version") != "1") return
+        loadedSettings = values
         fun read(key: String) = values.getProperty(key)
         fun path(key: String): File? = try {
             read(key)?.let(::File)?.toPath()?.takeIf { it.isAbsolute }?.normalize()?.toFile()
@@ -438,6 +442,78 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val indexedGallery = List(MAX_GALLERY) { path("gallery_$it") }
         gallery = (indexedGallery.filterNotNull() + recent).distinct().take(MAX_GALLERY)
         values.restoreGalleryFolders(galleryFolders, gallery, indexedGallery)
+        restoredBrush = captureBrush(state)
+    }
+
+    private fun readSettings(): Properties? {
+        val bytes = try {
+            Files.newInputStream(file.toPath(), NOFOLLOW_LINKS).use { it.readNBytes(MAX_SETTINGS_BYTES + 1) }
+        } catch (_: NoSuchFileException) {
+            return null
+        }
+        if (bytes.size > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
+        val values = Properties()
+        try {
+            bytes.decodeToString(throwOnInvalidSequence = true).reader().use { values.load(it) }
+        } catch (error: IllegalArgumentException) {
+            throw IOException("Cannot replace unreadable desktop settings", error)
+        }
+        if (values.getProperty("version") != "1") throw IOException("Unknown desktop settings version")
+        return values
+    }
+
+    /** Called by the serial writer with a UI snapshot. Never save palettes, stamps or workspace here. */
+    @Throws(IOException::class)
+    internal fun saveBrush(snapshot: DesktopBrushSnapshot) {
+        try {
+            Files.createDirectories(file.toPath().parent)
+            persistBrush(snapshot, null)
+        } catch (error: SecurityException) {
+            throw IOException(error)
+        }
+    }
+
+    private fun persistBrush(snapshot: DesktopBrushSnapshot, full: Properties?) {
+        val local = snapshot.settings()
+        val baseline = restoredBrush?.settings()
+        brushStore.withBrushLock {
+            val disk = readSettings()
+            val before = loadedSettings
+            // Old files omit defaults. Treat unmodified disk keys as the values restored in
+            // this window, even if a newer writer has since made other defaults explicit.
+            val remote = local.keys.associateWith { key ->
+                val value = disk?.getProperty(key)
+                if (before != null && value == before.getProperty(key)) baseline?.get(key) else value
+            }
+            // Never combine a preset name from one window and the dynamics from another.
+            val remoteChanged = baseline != null && remote != baseline
+            val keepRemote = remoteChanged && local == baseline
+            if (remoteChanged && !keepRemote && local != remote) throw IOException("Brush changed in a different window")
+
+            val values = full ?: Properties().apply {
+                if (disk != null) putAll(disk) else {
+                    setProperty("version", "1")
+                    setProperty("workspace_setup_completed_v2", snapshot.workspaceSetupCompleted.toString())
+                    setProperty(ONBOARDING_COMPLETED, snapshot.onboardingCompleted.toString())
+                }
+            }
+            for ((key, value) in local) {
+                val selected = if (keepRemote) disk?.getProperty(key) else value
+                if (selected == null) values.remove(key) else values.setProperty(key, selected)
+            }
+            // Check the size and conflicts before replacing either file. The library itself
+            // merges independent per-preset edits against the last version this window wrote.
+            val bytes = if (values == disk) null else ByteArrayOutputStream().also { output ->
+                output.writer(Charsets.UTF_8).use { values.writeSettings(it) }
+                if (output.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
+            }
+            brushStore.saveLocked(snapshot.edits, snapshot.catalog)
+            if (bytes != null) atomicWrite(file) { bytes.writeTo(it) }
+            if (!keepRemote) {
+                loadedSettings = values
+                restoredBrush = snapshot
+            }
+        }
     }
 
     @Throws(IOException::class)
@@ -550,36 +626,10 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_pigment", state.mixing.pigment.toString())
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("brush_size_scales_with_canvas", state.brushSizeScalesWithCanvas.toString())
-            // Closing at Home before creating a document must not commit the fallback round brush.
-            val uninitialized = initialBrushPending && state.presets.names.isEmpty() && state.presets.active == null &&
-                state.tip == BrushTip.Round && state.requestedBrushDiameter == BrushTip.Round.diameter &&
-                state.stamps.selectedId == null
-            if (!uninitialized) {
-                setProperty("tip", state.tip.name)
-                setProperty("diameter", state.requestedBrushDiameter.toString())
-            }
-            storeRasterSurface(state.rasterSurface)
             setProperty("brush_panel_view_mode", state.presets.mode.prefValue)
             setProperty("preset_category", state.presets.category)
             setProperty("preset_recent", state.presets.recent.joinToString("\n"))
             setProperty("preset_favorites", state.presets.favorites.joinToString("\n"))
-            state.presets.active?.let {
-                setProperty("preset_name", it.filename)
-                setProperty("preset_flow", it.flow.toString())
-                setProperty("preset_angle", it.angle.toString())
-                setProperty("preset_spacing", it.spacing.toString())
-                setProperty("preset_dynamics", it.dynamics.encoded)
-                setProperty("preset_streamline", it.streamline.toString())
-                setProperty("preset_taper", it.taper.toString())
-                it.smoothing?.let { filter -> setProperty("preset_smoothing", filter.toProfileJson().toString()) }
-            }
-            with(state.autoTip) {
-                setProperty("krita_shape", shape.name)
-                setProperty("krita_ratio", ratio.toString())
-                setProperty("krita_hardness", hardness.toString())
-                setProperty("krita_spacing", spacing.toString())
-                setProperty("krita_angle", angle.toString())
-            }
             setProperty("measure_stroke_w", state.measure.width.toString())
             with(state.liquify) {
                 setProperty("liquify_mode", mode.id.toString())
@@ -592,13 +642,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("pressure_curve", state.pressureCurve.encode())
             setProperty("speed_pressure", state.speedPressure.toString())
             setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())
-            setProperty("opacity", state.brushOpacity.toString())
-            setProperty("smudge_diameter", state.smudgeDiameter.toString())
-            setProperty("smudge_opacity", state.smudgeOpacity.toString())
-            setProperty("smudge_flow", state.smudgeFlow.toString())
-            state.smudgePresetId?.let { setProperty("smudge_preset", it) }
             setProperty("smudge_category", state.smudgeCategory)
-            setProperty(PORTABLE_BRUSH_FLOW, state.portableBrushFlow.toString())
             setProperty("color", state.color.toArgb().toString())
             setProperty("secondary_color", state.secondaryColor.toArgb().toString())
             setProperty("previous_color", state.previousColor.toArgb().toString())
@@ -611,15 +655,10 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         try {
             Files.createDirectories(file.toPath().parent)
             state.rememberPresetEdits()
-            brushStore.save(state.presets)
             paletteStore.save(state.palettes)
             stampStore.save(state.stamps)
-            state.stamps.selectedId?.let { values.setProperty("stamp_id", it) }
             state.palettes.selectedId?.let { values.setProperty("palette_id", it) }
-            val bytes = ByteArrayOutputStream()
-            bytes.writer(Charsets.UTF_8).use { values.writeSettings(it) }
-            if (bytes.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
-            atomicWrite(file) { bytes.writeTo(it) }
+            persistBrush(captureBrush(state), values)
             unknownDrags = retained
         } catch (error: SecurityException) {
             throw IOException(error)

@@ -108,7 +108,11 @@ internal class DesktopController(
     val homeTab get() = if (tab == 0) backRootTab else tab
     var startInTemplates = false
         private set
+    private val brushAutosave = DesktopBrushAutosave(tasks, { prefs.captureBrush(state) }, prefs::saveBrush) {
+        if (session.error == null) session.error = SessionError(Res.string.brush_metadata_save_failed)
+    }
     var brushStudio by mutableStateOf(false)
+        private set
     var settingsOverCanvas by mutableStateOf(false)
     var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
     var creationBack: (() -> Unit)? = null
@@ -189,7 +193,13 @@ internal class DesktopController(
         if (!painting || state.busy || blocked || session.drawing || settingsOverCanvas) return
         state.cancelShortcutInput()
         state.history.dismiss()
+        brushAutosave.enter()
         brushStudio = true
+    }
+
+    fun leaveBrushStudio() {
+        brushAutosave.leave()
+        brushStudio = false
     }
 
     fun key(event: KeyEvent): Boolean {
@@ -203,7 +213,7 @@ internal class DesktopController(
         if (blocked || setupRequired) return false
         if (brushStudio) {
             if (event.key != Key.Escape || event.type != KeyEventType.KeyDown || state.editingText) return false
-            brushStudio = false
+            leaveBrushStudio()
             return true
         }
         if (!painting || settingsOverCanvas) {
@@ -897,7 +907,7 @@ internal class DesktopController(
         prefs.maximized = windowState.placement == WindowPlacement.Maximized ||
             windowState.placement == WindowPlacement.Fullscreen && previousPlacement == WindowPlacement.Maximized
         try {
-            prefs.save(state)
+            brushAutosave.saveOnClose { prefs.save(state) }
         } catch (_: IOException) {
             modal = Modal.SettingsFailure
             return

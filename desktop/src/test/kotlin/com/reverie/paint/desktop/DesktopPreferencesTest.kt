@@ -921,7 +921,8 @@ class DesktopPreferencesTest {
         preferences.save(state)
         state.dark = false
         preferences.save(state)
-        assertEquals(listOf(file), root.listFiles()!!.toList())
+        // Only the atomic settings target and the shared, persistent brush lock should remain.
+        assertEquals(setOf(file, root.resolve("brushes.lock")), root.listFiles()!!.toSet())
         val loaded = StudioState()
         DesktopPreferences(root).restore(loaded)
         assertFalse(loaded.dark)
