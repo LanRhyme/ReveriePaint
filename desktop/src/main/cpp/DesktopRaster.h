@@ -247,6 +247,12 @@ public:
     void close();
     const Document &document() const { return m_current; }
     bool painting() const { return m_brush >= 0 || m_fill != nullptr; }
+    bool setBrushFlow(float flow)
+    {
+        if (painting() || m_current.layers.empty() || !(flow >= 0 && flow <= 1)) return false;
+        m_brushFlow = flow;
+        return true;
+    }
     bool setPigmentMixing(bool enabled)
     {
         if (painting() || m_current.layers.empty()) return false;
@@ -511,7 +517,16 @@ private:
     bool attachSurface(float size, int64_t key, const DesktopRaster &owner);
     unsigned surfaceAlpha(unsigned coverage, int at) const;
     void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle);
-    void moveStamp(Stamp &tip, std::vector<uint8_t> &field, Point point);
+    void moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point);
+    // Built-in tips use their continuous capsule at full flow and 10% diameter spacing otherwise.
+    double flowSpacing() const { return m_radius > 2.5f ? .2 * m_radius : .5; }
+    DirtyRect flowDab(int branch, double x, double y, float pressure);
+    uint8_t tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy) const;
+    uint8_t accumulateFlow(uint8_t prior, uint8_t dab) const
+    {
+        // The stroke opacity is applied once in strokePixel, after the individual dabs build up.
+        return uint8_t(prior + (255 - prior) * dab * (m_brushFlow / 255.f) + .5f);
+    }
     DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, float x, float y, float pressure);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
@@ -584,6 +599,8 @@ private:
     std::vector<uint8_t> m_maskCoverage;
     std::shared_ptr<LiquifyState> m_liquify;
     bool m_pigmentMixing = false;
+    float m_brushFlow = 1;
+    double m_flowUntilNext = 0;
     int m_brush = -1;
     float m_radius = 0;
     Pixel m_color = 0;

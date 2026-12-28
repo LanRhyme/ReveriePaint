@@ -470,6 +470,9 @@ object ReverieCoreBridge {
     external fun undo(): Boolean
     external fun redo(): Boolean
 
+    /** Per-dab flow for the next portable brush stroke, independent of the opacity in the ink color. */
+    external fun setBrushFlow(flow: Float): Boolean
+
     /** Replaces the engine's single immutable brush asset cache. Zero means invalid input or no surface. */
     external fun configureRasterSurface(
         patternWidth: Int, patternHeight: Int, pattern: ByteArray?, scale: Float,

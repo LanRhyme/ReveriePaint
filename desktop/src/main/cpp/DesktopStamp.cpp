@@ -122,7 +122,10 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
 {
     const auto &axis = tip.branches[branch];
     const float opacity = std::sqrt(pressure);
-    const auto cap = uint8_t(tip.maximum * opacity + .5f);
+    // The secondary stamp is a mask applied to completed coverage. Never apply brush flow twice.
+    const bool buildUp = &field == &m_coverage && m_brushFlow < 1;
+    if (!m_brushFlow || !pressure) return {};
+    const auto cap = buildUp ? 255 : uint8_t(tip.maximum * opacity + .5f);
     if (!cap) return {};
     const float zoom = tip.scale * (.15f + .85f * pressure);
     const float inverse = 1.f / zoom;
@@ -135,7 +138,7 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
     if (left >= right || top >= bottom) return {};
     const float rx = tip.width * zoom * .5f + .5f, ry = tip.height * zoom * .5f + .5f;
     const bool clipRows = (axis.xy || axis.yx) && right - left > 16;
-    const bool bounds = tip.bounded && .5f * inverse <= Stamp::Block;
+    const bool bounds = !buildUp && tip.bounded && .5f * inverse <= Stamp::Block;
     bool changed = false;
     for (int row = top; row < bottom; ++row) {
         const float dy = row + .5f - y;
@@ -163,8 +166,9 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
             }
             const float amount = tip.sample(u, v, zoom, inverse);
             const auto alpha = uint8_t(amount * opacity + .5f);
-            if (alpha > coverage[col]) {
-                coverage[col] = alpha;
+            const auto value = buildUp ? accumulateFlow(coverage[col], alpha) : alpha;
+            if (value > coverage[col]) {
+                coverage[col] = value;
                 changed = true;
             }
         }
@@ -215,16 +219,24 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
     }
 }
 
-void DesktopRaster::moveStamp(Stamp &tip, std::vector<uint8_t> &field, Point point)
+// A null tip uses the built-in procedural brush. Both tip families share exactly the same
+// spacing, off-canvas clipping, pressure interpolation and symmetry phase.
+void DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point)
 {
-    if (!tip.maximum || !(m_color >> 24)) return;
+    if ((tip && !tip->maximum) || !m_brushFlow || !(m_color >> 24)) return;
+    const auto emit = [&](int branch, double x, double y, float pressure) {
+        return tip ? stampDab(*tip, field, branch, float(x), float(y), pressure)
+                   : flowDab(branch, x, y, pressure);
+    };
+    const double spacing = tip ? tip->spacing : flowSpacing();
+    double &untilNext = tip ? tip->untilNext : m_flowUntilNext;
     const auto &origin = m_last;
     const double length = std::hypot(double(point.x) - origin.x, double(point.y) - origin.y);
     if (!length) {
-        if (point.pressure > origin.pressure && tip.untilNext == tip.spacing) {
+        if (point.pressure > origin.pressure && untilNext == spacing) {
             for (int i = 0; i <= m_copyCount; ++i) {
                 const auto at = i ? m_copies[i - 1].map(point) : point;
-                maskBounds(stampDab(tip, field, i, at.x, at.y, at.pressure));
+                maskBounds(emit(i, at.x, at.y, at.pressure));
             }
         }
         return;
@@ -233,28 +245,28 @@ void DesktopRaster::moveStamp(Stamp &tip, std::vector<uint8_t> &field, Point poi
     // Maintain one arc-length phase across batches, corners and all branches.
     // Max coordinate magnitude is 2^20 and minimum spacing is .025 px, so
     // even a complete off-canvas segment has fewer than 2^27 samples.
-    const double first = tip.untilNext;
-    const double epsilon = tip.spacing * 1e-7;
-    const int steps = first > length + epsilon ? 0 : 1 + int((length + epsilon - first) / tip.spacing);
-    tip.untilNext = std::min(tip.spacing, first + steps * tip.spacing - length);
+    const double first = untilNext;
+    const double epsilon = spacing * 1e-7;
+    const int steps = first > length + epsilon ? 0 : 1 + int((length + epsilon - first) / spacing);
+    untilNext = std::min(spacing, first + steps * spacing - length);
     if (!steps || (!origin.pressure && !point.pressure)) return;
     const auto rect = editBounds();
     for (int i = 0; i <= m_copyCount; ++i) {
-        const auto &axis = tip.branches[i];
         const auto start = i ? m_copies[i - 1].map(origin) : origin;
         const auto end = i ? m_copies[i - 1].map(point) : point;
         const double dx = double(end.x) - start.x, dy = double(end.y) - start.y;
-        const double rx = axis.halfWidth * tip.scale + 1, ry = axis.halfHeight * tip.scale + 1;
+        const double rx = tip ? tip->branches[i].halfWidth * tip->scale + 1 : m_radius + 1;
+        const double ry = tip ? tip->branches[i].halfHeight * tip->scale + 1 : m_radius + 1;
         double from = 0, to = 1;
         if (!clipAxis(start.x, dx, rect.x - rx, rect.x + rect.w + rx, from, to) ||
             !clipAxis(start.y, dy, rect.y - ry, rect.y + rect.h + ry, from, to)) continue;
-        const int begin = std::max(0, int(std::floor((from * length - first) / tip.spacing)));
-        const int limit = std::min(steps, 1 + int(std::ceil((to * length - first) / tip.spacing)));
+        const int begin = std::max(0, int(std::floor((from * length - first) / spacing)));
+        const int limit = std::min(steps, 1 + int(std::ceil((to * length - first) / spacing)));
         DirtyRect damage;
         for (int k = begin; k < limit; ++k) {
-            const double t = std::min(1.0, (first + k * tip.spacing) / length);
+            const double t = std::min(1.0, (first + k * spacing) / length);
             const float pressure = float(origin.pressure + (double(point.pressure) - origin.pressure) * t);
-            const auto dab = stampDab(tip, field, i, float(start.x + dx * t), float(start.y + dy * t), pressure);
+            const auto dab = emit(i, start.x + dx * t, start.y + dy * t, pressure);
             damage = dirtyRectUnited(damage, dab);
         }
         maskBounds(damage);

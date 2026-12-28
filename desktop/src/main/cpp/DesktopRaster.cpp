@@ -228,6 +228,7 @@ void DesktopRaster::clearDocument()
     m_graph.reset();
 #endif
     m_pigmentMixing = false;
+    m_brushFlow = 1;
     m_current = {};
     m_projection = {};
     resetUndoHistory();

@@ -73,11 +73,11 @@ void DesktopRaster::clearMask()
     m_extent = {};
 }
 
-void DesktopRaster::cover(int x, int y, float distance, float pressure, const StrokeCopy *copy)
+uint8_t DesktopRaster::tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy) const
 {
     const float radius = m_radius * (.15f + .85f * pressure);
     float amount = std::min(1.f, radius + .5f - distance);
-    if (amount <= 0 || pressure <= 0) return;
+    if (amount <= 0 || pressure <= 0) return 0;
     int grainX = x, grainY = y;
     if (copy && (m_brush == Pencil || m_brush == Spray)) {
         // Texture is anchored in the original branch, even when reflected.
@@ -94,12 +94,48 @@ void DesktopRaster::cover(int x, int y, float distance, float pressure, const St
     } else if (m_brush == Spray) {
         // Stable grain during a stroke, fresh droplets on subsequent passes.
         const float density = .42f * (1.f - distance / (radius + .5f));
-        if (grain(grainX, grainY, unsigned(m_current.revision)) >= density) return;
+        if (grain(grainX, grainY, unsigned(m_current.revision)) >= density) return 0;
     }
-    // Single-stroke opacity is independent of packet rate, pauses and overlapping segments.
-    const auto alpha = uint8_t(amount * std::sqrt(pressure) * 255.f + .5f);
+    return uint8_t(amount * std::sqrt(pressure) * 255.f + .5f);
+}
+
+void DesktopRaster::cover(int x, int y, float distance, float pressure, const StrokeCopy *copy)
+{
+    const auto alpha = tipAlpha(x, y, distance, pressure, copy);
+    if (!alpha) return;
     auto &pixel = m_coverage[y * m_current.width + x];
     pixel = std::max(pixel, alpha);
+}
+
+DirtyRect DesktopRaster::flowDab(int branch, double x, double y, float pressure)
+{
+    if (!pressure || !m_brushFlow || !(m_color >> 24)) return {};
+    const auto *copy = branch ? &m_copies[branch - 1] : nullptr;
+    const float nx = copy ? copy->a + copy->b : 1.f;
+    const float ny = copy ? copy->c + copy->d : 1.f;
+    const float skew = m_brush == Calligraphy ? 4.f : 0.f;
+    const float pad = m_radius * (.15f + .85f * pressure) + .5f;
+    const auto rect = editBounds();
+    const int left = std::max(rect.x, int(std::floor(x - pad)));
+    const int right = std::min(rect.x + rect.w, int(std::ceil(x + pad)));
+    const int top = std::max(rect.y, int(std::floor(y - pad)));
+    const int bottom = std::min(rect.y + rect.h, int(std::ceil(y + pad)));
+    if (left >= right || top >= bottom) return {};
+    // Subtract in document precision first. Rounding an absolute center to float would bias
+    // the branch further from the origin when a guide mirrors a fractional dab position.
+    for (int row = top; row < bottom; ++row) {
+        const float dy = float(row + .5 - y);
+        auto *coverage = m_coverage.data() + row * m_current.width;
+        for (int col = left; col < right; ++col) {
+            if (coverage[col] == 255) continue;
+            const float dx = float(col + .5 - x);
+            const float normal = dx * nx + dy * ny;
+            const float distance = std::sqrt(dx * dx + dy * dy + skew * normal * normal);
+            const auto dab = tipAlpha(col, row, distance, pressure, copy);
+            if (dab) coverage[col] = accumulateFlow(coverage[col], dab);
+        }
+    }
+    return {left, top, right - left, bottom - top};
 }
 
 void DesktopRaster::traceAll(Point a, Point b)
@@ -264,8 +300,14 @@ bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, f
     m_radius = size * .5f;
     if (isShape(brush)) m_shape = {};
     m_last = {x, y, isShape(brush) ? 1.f : pressure};
-    if (gradient()) beginGradient(endColor);
-    else trace(m_last, m_last);
+    if (gradient()) {
+        beginGradient(endColor);
+    } else if (m_brushFlow < 1 && !isShape(brush)) {
+        m_flowUntilNext = flowSpacing();
+        maskBounds(flowDab(0, x, y, pressure));
+    } else {
+        trace(m_last, m_last);
+    }
     return true;
 }
 
@@ -300,7 +342,14 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
     if (used < 0) return false;
     if (!beginStroke(x, y, pressure, color, size, brush)) return false;
     m_copyCount = used;
-    for (int i = 0; i < m_copyCount; ++i) trace(m_last, m_last, &m_copies[i]);
+    for (int i = 0; i < m_copyCount; ++i) {
+        if (m_brushFlow < 1 && !isShape(brush)) {
+            const auto p = m_copies[i].map(m_last);
+            maskBounds(flowDab(i + 1, p.x, p.y, p.pressure));
+        } else {
+            trace(m_last, m_last, &m_copies[i]);
+        }
+    }
     return true;
 }
 
@@ -336,9 +385,10 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         const Point next{p[0], p[1], p[2]};
-        if (m_brush == StampBrush) moveStamp(*m_stamp, m_coverage, next);
+        if (m_brush == StampBrush) moveDabs(m_stamp.get(), m_coverage, next);
+        else if (m_brushFlow < 1) moveDabs(nullptr, m_coverage, next);
         else traceAll(m_last, next);
-        if (m_surface && !m_surface->mask.empty()) moveStamp(*m_maskTip, m_maskCoverage, next);
+        if (m_surface && !m_surface->mask.empty()) moveDabs(m_maskTip.get(), m_maskCoverage, next);
         m_last = next;
     }
     return true;
@@ -347,7 +397,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
 // Only the session's engine thread enters this method. No operation changes the active
 // surface, so autosaving and reading the original document remain safe between input batches.
 int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
-                           int brush, Pixel ink, float size, [[maybe_unused]] float flow, float angle, float spacing,
+                           int brush, Pixel ink, float size, float flow, float angle, float spacing,
                            int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
                            const SampledTip &stamp, int64_t surfaceKey)
 {
@@ -371,7 +421,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
     const auto execute = [&]() -> bool {
         switch (action) {
         case ScratchOp::Begin: {
-            if (pad.painting()) return false;
+            if (pad.painting() || !pad.setBrushFlow(flow)) return false;
             const float x = points[0], y = points[1], pressure = points[2];
             bool accepted = false;
             if (brush == -1) {

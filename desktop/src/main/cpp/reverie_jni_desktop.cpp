@@ -239,6 +239,11 @@ JNIEXPORT jboolean BRIDGE(create)(JNIEnv *env, jobject, jint w, jint h, jint col
     });
 }
 
+JNIEXPORT jboolean BRIDGE(setBrushFlow)(JNIEnv *, jobject, jfloat flow)
+{
+    return g_core.setBrushFlow(flow);
+}
+
 JNIEXPORT jboolean BRIDGE(setPigmentMixing)(JNIEnv *, jobject, jboolean enabled)
 {
     return g_core.setPigmentMixing(enabled == JNI_TRUE);
