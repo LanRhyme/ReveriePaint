@@ -6,6 +6,7 @@ import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
+import com.reverie.paint.model.SelectionShape
 import kotlin.test.*
 
 class LassoDraftTest {
@@ -71,6 +72,98 @@ class LassoDraftTest {
         tap(130, 90, 2000)
         draft.finish(doc, ::publish)
         assertEquals(listOf(10, 10, 160, 10, 130, 90), commits.single())
+    }
+
+    @Test fun firstHybridLoopPublishesEverySampleExactlyOnceOnRelease() {
+        draft.mode = LassoSubMode.HYBRID
+        draft.start(doc, Offset(30f, 30f), 0, 1f, ::publish)
+        draft.move(Offset(220f, 30f))
+        draft.move(Offset(220f, 150f))
+        draft.move(Offset(30f, 150f))
+        draft.move(Offset(33f, 32f))
+        assertTrue(commits.isEmpty())
+        draft.release(doc, ::publish)
+        draft.release(doc, ::publish)
+        assertEquals(listOf(30, 30, 220, 30, 220, 150, 30, 150, 33, 32), commits.single())
+        assertFalse(draft.active)
+    }
+
+    @Test fun hybridLoopIncludesTheClosingStrokeWhenThereWereOnlyOneOrTwoEarlierVertices() {
+        draft.mode = LassoSubMode.HYBRID
+        for (vertices in 1..2) {
+            tap(30, 30, 0)
+            if (vertices == 2) tap(220, 30, 600)
+            draft.start(doc, Offset(190f, 80f), 1200, 1f, ::publish)
+            draft.move(Offset(180f, 150f))
+            draft.move(Offset(20f, 150f))
+            draft.move(Offset(30f, 30f))
+            draft.release(doc, ::publish)
+            val prefix = listOf(30, 30, 220, 30).take(vertices * 2)
+            assertEquals(prefix + listOf(190, 80, 180, 150, 20, 150, 30, 30), commits.last())
+            assertEquals(vertices, commits.size)
+            assertFalse(draft.active)
+        }
+    }
+
+    @Test fun releaseNearTheStartOfAnExistingTriangleDoesNotAddAnotherSegment() {
+        draft.mode = LassoSubMode.HYBRID
+        draft.start(doc, Offset(30f, 30f), 0, 1f, ::publish)
+        draft.move(Offset(220f, 30f))
+        draft.move(Offset(220f, 150f))
+        draft.release(doc, ::publish)
+        assertEquals(1, draft.count)
+        assertTrue(draft.canFinish)
+        draft.start(doc, Offset(120f, 150f), 600, 1f, ::publish)
+        draft.move(Offset(70f, 100f))
+        draft.move(Offset(54f, 30f))
+        draft.release(doc, ::publish)
+        assertEquals(listOf(30, 30, 220, 30, 220, 150), commits.single())
+        assertFalse(draft.active)
+    }
+
+    @Test fun polylineThirdVertexInsideSnapRadiusStillBelongsToTheResult() {
+        tap(30, 30, 0)
+        tap(220, 30, 600)
+        draft.start(doc, Offset(160f, 150f), 1200, 1f, ::publish)
+        draft.move(Offset(30f, 54f))
+        draft.release(doc, ::publish)
+        assertEquals(listOf(30, 30, 220, 30, 30, 54), commits.single())
+        assertFalse(draft.active)
+    }
+
+    @Test fun hybridStrokeOutsideSnapRadiusStaysOpenUntilExplicitFinish() {
+        draft.mode = LassoSubMode.HYBRID
+        draft.start(doc, Offset(30f, 30f), 0, 1f, ::publish)
+        draft.move(Offset(220f, 30f))
+        draft.move(Offset(220f, 150f))
+        draft.move(Offset(30f, 55f))
+        draft.release(doc, ::publish)
+        assertTrue(commits.isEmpty())
+        assertEquals(1, draft.count)
+        assertTrue(draft.canFinish)
+        draft.finish(doc, ::publish)
+        assertEquals(listOf(30, 30, 220, 30, 220, 150, 30, 55), commits.single())
+    }
+
+    @Test fun cancelledOrOverflowingReturnStrokePreservesThePreviousDraft() {
+        draft.mode = LassoSubMode.HYBRID
+        tap(30, 30, 0)
+        tap(220, 30, 600)
+        tap(220, 150, 1200)
+        for (overflow in listOf(false, true)) {
+            draft.start(doc, Offset(60f, 150f), 1800, 1f, ::publish)
+            if (overflow) {
+                repeat(SelectionShape.MAX_POINTS) { draft.move(Offset(if (it % 2 == 0) 40f else 80f, 90f)) }
+            }
+            draft.move(Offset(30f, 30f))
+            if (!overflow) draft.cancelStroke()
+            draft.release(doc, ::publish)
+            assertTrue(commits.isEmpty())
+            assertEquals(3, draft.count)
+            assertTrue(draft.canFinish)
+        }
+        draft.finish(doc, ::publish)
+        assertEquals(listOf(30, 30, 220, 30, 220, 150), commits.single())
     }
 
     @Test fun unfinishedLassoBlocksSavingOrInvertingThePreviousSelection() {

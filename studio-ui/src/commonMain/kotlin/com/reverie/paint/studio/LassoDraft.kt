@@ -102,15 +102,18 @@ class LassoDraft {
         if (!drawing) return
         if (document !== current) return clear()
         drawing = false
+        if (overflow) return cancelStroke()
+        // Android closes an existing polygon without appending the stroke that returned to its start.
+        if (committed >= 6 && closeToStart(end)) return finish(current, submit)
         val tap = used - committed <= 6 && (end - first).getDistance() < snap / 3f
         if (mode == LassoSubMode.POLYLINE || tap) {
             used = committed
-            if (closeToStart(end)) return finish(current, submit)
             append(end)
+            if (overflow) return cancelStroke()
         }
-        if (overflow) return cancelStroke()
-        if (closeToStart(end)) return finish(current, submit)
+        // A first loop or a third vertex only becomes a polygon after committing this segment.
         commitSegment()
+        if (closeToStart(end)) finish(current, submit)
     }
 
     private fun commitSegment() {
