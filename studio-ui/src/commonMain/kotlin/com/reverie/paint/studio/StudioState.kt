@@ -720,7 +720,8 @@ class StudioState {
             document.width > 0 && document.layers.none { it.node.hasText }
         Command.Clear, Command.Cut ->
             document.editable && document.current?.targetAlphaLocked == false
-        Command.Tone, Command.Paste -> document.editable
+        Command.Tone -> document.editable
+        Command.Paste -> document.current != null
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.let { !it.group && !it.adjustment } == true
         Command.OnionSettings, Command.OnionSkin, Command.Animation ->

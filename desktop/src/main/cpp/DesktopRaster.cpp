@@ -233,6 +233,7 @@ void DesktopRaster::close()
 
 void DesktopRaster::clearDocument()
 {
+    cancelClipboardTransform();
     m_puppet.reset();
     resetSelectionModifiers();
     m_freehand = {};
@@ -298,6 +299,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     }
     // Allocate the history slot first. Moving the existing document then cannot fail.
     m_undo.emplace_back();
+    cancelClipboardTransform();
     m_freehand = {};
     // Ordinary steps always inherit the current selection on undo and redo.
     if (!restoreSelection) m_current.selection = {};
@@ -364,6 +366,7 @@ void DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *bas
     if (!m_current.selection.sameAs(next)) {
         // Record only the previous live mask. A selection never changes the saved content revision.
         auto &step = m_undo.emplace_back();
+        cancelClipboardTransform();
         step.restoreSelection = true;
         step.selectionOnly = true;
         step.bytes = m_current.selection.shape ? m_current.selection.shape->bytes() : 0;
@@ -387,6 +390,7 @@ void DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *bas
 
 void DesktopRaster::restoreHistory(History &step, History &inverse)
 {
+    cancelClipboardTransform();
     m_freehand = {};
     // Redo can restore the latest modifier result. A different result must start from its own coverage.
     if (step.restoreSelection && !step.selectionOnly) m_selectionBase = {};
@@ -535,10 +539,11 @@ bool DesktopRaster::setTextLayer(int64_t revision, int64_t layerId, std::u16stri
     return true;
 }
 
-bool DesktopRaster::importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read)
+std::shared_ptr<Raster> DesktopRaster::positionedImage(int width, int height, int x, int y,
+                                                        const ReadPixels &read) const
 {
-    if (!canInsertLayer() || name.size() > MaxNameLength || !read || !validDimensions(width, height, 1) ||
-        x <= -width || y <= -height || x >= m_current.width || y >= m_current.height) return false;
+    if (!read || !validDimensions(width, height, 1) || x <= -width || y <= -height ||
+        x >= m_current.width || y >= m_current.height) return {};
     // Read only intersecting spans. The decoded input can be much larger than
     // the canvas, and a second full-size copy of it would be unnecessary.
     const int left = std::max(x, 0), right = std::min(x + width, m_current.width);
@@ -546,10 +551,62 @@ bool DesktopRaster::importLayer(std::u16string name, int width, int height, int 
     auto image = std::make_shared<Raster>(m_current.width, m_current.height);
     Pixel row[MaxSide]{};
     for (int i = top; i < bottom; ++i) {
-        if (!read((i - y) * width + left - x, right - left, row + left)) return false;
+        if (!read((i - y) * width + left - x, right - left, row + left)) return {};
         image->putRow(i, row);
     }
+    return image;
+}
+
+bool DesktopRaster::importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read)
+{
+    if (!canInsertLayer() || name.size() > MaxNameLength) return false;
+    auto image = positionedImage(width, height, x, y, read);
+    if (!image) return false;
     insertLayer(std::move(name), std::move(image), true);
+    return true;
+}
+
+bool DesktopRaster::beginClipboardTransform(int64_t revision, int64_t layerId, int width, int height, int x, int y,
+                                            const ReadPixels &read)
+{
+    if (!editable() || m_selectionPreview || !m_clipboard.source.layers.empty() ||
+        revision != m_current.revision) return false;
+    const auto &target = m_current.layers[m_current.active];
+    if (target.id != layerId || target.maskSelected || target.alphaLocked) return false;
+    auto image = positionedImage(width, height, x, y, read);
+    if (!image) return false;
+    const auto bounds = image->alphaBounds();
+    if (dirtyRectEmpty(bounds)) return false;
+
+    // Clipboard alpha already includes the original selection. Puppet and pixel sampling both use this
+    // isolated document without the destination's selection, masks, or other selected layers.
+    Document source;
+    source.width = m_current.width;
+    source.height = m_current.height;
+    source.revision = revision;
+    source.active = 0;
+    source.layers.push_back({layerId, {}, true, false, 255, std::move(image)});
+    m_clipboard.source = std::move(source);
+    m_clipboard.bounds = bounds;
+    return true;
+}
+
+bool DesktopRaster::pasteClipboardLayer(int64_t revision, std::u16string name, int width, int height, int x, int y,
+                                       const ReadPixels &read)
+{
+    if (painting() || m_selectionPreview || !m_clipboard.source.layers.empty() || !hasLayer(m_current.active) ||
+        revision != m_current.revision || name.size() > MaxNameLength ||
+        !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
+    auto image = positionedImage(width, height, x, y, read);
+    if (!image || dirtyRectEmpty(image->alphaBounds(true))) return false;
+
+    // The active layer may be inside a hidden or locked group. Always add the fallback at root level.
+    auto next = m_current;
+    next.active = int(next.layers.size());
+    next.layers.push_back({m_nextId, std::move(name), true, false, 255, std::move(image)});
+    next.selection = {};
+    commit(std::move(next), 0, true);
+    ++m_nextId;
     return true;
 }
 
@@ -557,6 +614,7 @@ bool DesktopRaster::selectLayer(int index)
 {
     if (painting() || !hasLayer(index)) return false;
     m_selectionPreview.reset();
+    cancelClipboardTransform();
     if (index != m_current.active || m_current.layers[index].maskSelected) m_freehand = {};
     m_current.layers[m_current.active].maskSelected = false;
     m_current.active = index;
@@ -778,12 +836,10 @@ void DesktopRaster::refresh(const Document &doc, const FrameView &view)
                     });
                 }
             } else if (!useGraph) {
-                if (view.background >= 0) compositeLayer(doc.layers[view.background], rect.x, right, y, out);
-                for (int i = 0; i < view.count; ++i) {
-                    const auto [index, tint] = view.ghosts[i];
-                    compositeGhost(doc.layers[index], tint, view.tint, rect.x, right, y);
-                }
-                compositeLayer(doc.layers[view.active], rect.x, right, y, out);
+                view.visit([&](int index, const Pixel *tint) {
+                    if (tint) compositeGhost(doc.layers[index], *tint, view.tint, rect.x, right, y);
+                    else compositeLayer(doc.layers[index], rect.x, right, y, out);
+                });
             }
             for (int x = rect.x; x < rect.x + rect.w; ++x) {
                 const int at = row + x;

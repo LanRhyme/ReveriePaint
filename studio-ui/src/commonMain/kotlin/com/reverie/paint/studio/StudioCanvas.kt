@@ -169,7 +169,8 @@ fun StudioCanvas(
         }) {
             val filtered = CanvasDecorGeometry.shouldFilterBitmap(scale, state.appearance.magnificationInterpolation)
             val quality = if (filtered) FilterQuality.Low else FilterQuality.None
-            val identity = edit is StudioCanvasTransform && edit.draft.value == StudioTransform()
+            // Clipboard pixels are absent from the live tiles even before moving or after reset.
+            val identity = edit is StudioCanvasTransform && !edit.clipboard && edit.draft.value == StudioTransform()
             val image = when {
                 identity -> null
                 edit != null -> edit.preview()

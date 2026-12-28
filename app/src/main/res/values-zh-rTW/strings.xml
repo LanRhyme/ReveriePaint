@@ -2566,11 +2566,6 @@
     <string name="canvas_edit_selection_hint">剪下與複製當前圖層的選區內容</string>
     <string name="canvas_edit_layer_hint">剪下與複製當前圖層的畫布內內容</string>
     <string name="canvas_edit_clipboard_hint">僅限當前畫作內貼上，每次貼上生成新圖層</string>
-    <string name="canvas_edit_pasted_layer">貼上的圖層</string>
-    <string name="canvas_edit_pasted">已貼上到新圖層</string>
-    <string name="canvas_edit_cut_done">已剪下，可撤銷</string>
-    <string name="canvas_edit_copied">已複製</string>
-    <string name="canvas_edit_failed">操作未完成，請檢查當前圖層與選區</string>
     <string name="toast_project_save_failed">儲存失敗，修改尚未儲存，請重試</string>
 
     <!-- Canvas View Lock & Krita Weighted Smoothing -->

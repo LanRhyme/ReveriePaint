@@ -34,6 +34,17 @@ class StudioActions {
 
     fun copyOverlaps() = show(Res.string.toast_transform_copy_overlaps, Res.drawable.ic_copy)
 
+    fun clipboard(command: Command, success: Boolean, newLayer: Boolean = false) {
+        val label = when {
+            !success -> Res.string.canvas_edit_failed
+            command == Command.Copy -> Res.string.canvas_edit_copied
+            command == Command.Cut -> Res.string.canvas_edit_cut_done
+            newLayer -> Res.string.canvas_edit_pasted
+            else -> Res.string.paste
+        }
+        show(label, Res.drawable.ic_copy)
+    }
+
     fun noRecentFilter() = show(Res.string.shortcut_no_recent, Res.drawable.ic_image_adjust)
 
     fun viewFlip(horizontal: Boolean, active: Boolean) {
@@ -96,14 +107,7 @@ class StudioHistory(private val actions: StudioActions = StudioActions()) {
 internal fun BoxScope.StudioHistoryHud(state: StudioState) {
     val history = state.history
     val session = history.session
-    val actions = state.actions
-    val historyIcon = actions.icon == Res.drawable.ic_undo || actions.icon == Res.drawable.ic_redo
-    PaintingActionToast(
-        actions.message?.let { stringResource(it) }, actions.icon, actions.revision,
-        onTimeout = { actions.message = null }, painter = { painterResource(it) },
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = if (state.studio) 8.dp else 56.dp),
-        enabled = history.toastEnabled || !historyIcon,
-    )
+    StudioActionToast(state)
     if (history.barEnabled) {
         PaintingUndoScrubBar(
             session,
@@ -113,4 +117,16 @@ internal fun BoxScope.StudioHistoryHud(state: StudioState) {
             surface = Modifier.background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity)),
         )
     }
+}
+
+@Composable
+internal fun BoxScope.StudioActionToast(state: StudioState) {
+    val actions = state.actions
+    val historyIcon = actions.icon == Res.drawable.ic_undo || actions.icon == Res.drawable.ic_redo
+    PaintingActionToast(
+        actions.message?.let { stringResource(it) }, actions.icon, actions.revision,
+        onTimeout = { actions.message = null }, painter = { painterResource(it) },
+        modifier = Modifier.align(Alignment.TopCenter).padding(top = if (state.studio) 8.dp else 56.dp),
+        enabled = state.history.toastEnabled || !historyIcon,
+    )
 }

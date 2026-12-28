@@ -94,6 +94,7 @@ internal class DesktopController(
     val state = session.state
     var nextSelectionName: String? = null
     var selectionLayerName: String? = null
+    var pastedLayerName: String? = null
     val localBackups = DesktopLocalBackups(this, tasks)
     val gradientMaps = DesktopGradientMaps(this, tasks)
     val painting get() = state.document.width > 0
@@ -123,6 +124,7 @@ internal class DesktopController(
             if (activeModal !== value) {
                 gradientMaps.finishReplace(false)
                 (activeModal as? Modal.Adjustment)?.preview?.close()
+                if ((activeModal as? Modal.Transform)?.editor?.clipboard == true) session.cancelPaste()
             }
             if (value != null) {
                 state.layerOpacity.cancel()
@@ -362,7 +364,12 @@ internal class DesktopController(
             }
             Command.Navigator -> showOverview(navigate = true)
             Command.Recovery -> recoveryCopies()
-            Command.Copy, Command.Cut, Command.Paste -> session.transfer(command)
+            Command.Copy, Command.Cut -> session.transfer(command)
+            Command.Paste -> session.settled {
+                if (!blocked && state.available(command)) session.paste(pastedLayerName) { selection ->
+                    openTransform(selection, pasted = true)
+                }
+            }
             Command.Save -> save()
             Command.SaveAs -> save(forceNew = true)
             Command.SaveTemplate -> session.properties { modal = Modal.SaveTemplate(it.dpi ?: 300) }
@@ -429,11 +436,17 @@ internal class DesktopController(
         }
     }
 
-    private fun openTransform(selection: TransformSelection = TransformSelection.Keep) {
-        val targets = state.transformTargets()
-        if (targets.isEmpty() || blocked) return
+    private fun openTransform(selection: TransformSelection = TransformSelection.Keep, pasted: Boolean = false) {
+        val clipboard = selection == TransformSelection.Clipboard
+        fun currentTargets() = if (clipboard) listOf(state.document.active) else state.transformTargets()
+        val targets = currentTargets()
+        if (targets.isEmpty() || blocked) {
+            if (clipboard) session.cancelPaste()
+            return
+        }
         session.transformPreview(targets, selection, ::previewFailure) { preview, bounds, puppetPreview ->
-            if (blocked || state.transformTargets() != targets) {
+            if (blocked || currentTargets() != targets) {
+                if (clipboard) session.cancelPaste()
                 preview.close()
                 return@transformPreview
             }
@@ -441,15 +454,19 @@ internal class DesktopController(
                 bounds, { preview.image }, preview::request,
                 apply = { plan ->
                     if ((modal as? Modal.Transform)?.preview === preview) {
-                        modal = null
+                        // Queue the commit before the modal releases the temporary clipboard device.
                         session.transform(preview.original, plan, targets, bounds, selection)
+                        modal = null
                     }
                 },
                 dismiss = { if ((modal as? Modal.Transform)?.preview === preview) modal = null },
                 allowAdvanced = selection != TransformSelection.Copy,
                 puppetPreview = puppetPreview,
+                clipboard = clipboard,
             )
             modal = Modal.Transform(preview, targets, bounds, editor)
+            // Opening the editor clears the previous tool's feedback.
+            if (pasted) state.actions.clipboard(Command.Paste, success = true, newLayer = !clipboard)
         }
     }
 

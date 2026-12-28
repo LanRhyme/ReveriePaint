@@ -2571,11 +2571,6 @@
     <string name="canvas_edit_selection_hint">現在のレイヤーの選択範囲を切り取り/コピーします</string>
     <string name="canvas_edit_layer_hint">現在のレイヤーのキャンバス内を描画内容ごと切り取り/コピーします</string>
     <string name="canvas_edit_clipboard_hint">貼り付けは現在の作品内でのみ有効で、実行ごとに新規レイヤーが作成されます</string>
-    <string name="canvas_edit_pasted_layer">貼り付けたレイヤー</string>
-    <string name="canvas_edit_pasted">新規レイヤーに貼り付けました</string>
-    <string name="canvas_edit_cut_done">切り取りました（元に戻す可能）</string>
-    <string name="canvas_edit_copied">コピーしました</string>
-    <string name="canvas_edit_failed">処理を完了できませんでした。現在のレイヤーと選択範囲を確認してください</string>
     <string name="toast_project_save_failed">保存に失敗しました。変更は保存されていません。再試行してください</string>
 
     <!-- Canvas View Lock & Krita Weighted Smoothing -->

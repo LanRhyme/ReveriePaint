@@ -4596,12 +4596,96 @@ class DesktopSessionTest {
         waitForIo()
         assertNull(session.error)
         assertEquals(0, pixel(142, 28))
-        event { session.transfer(Command.Paste) }
+        val paste = openTransform(listOf(0), Command.Paste)
+        assertTrue(paste.editor.clipboard)
+        assertEquals(0, pixel(142, 28))
+        event { paste.editor.apply(StudioTransform()) }
         waitForIo()
         assertNull(session.error)
         assertEquals(ink, pixel(142, 28))
-        edit { command(Command.Deselect) }
         assertNull(state.document.selection)
+    }
+
+    @Test fun featheredClipboardHasOnlyOneCoveragePassAndCancelDoesNotTouchTheStack() {
+        event { session.create(72, 56, transparent = true) }
+        waitForIo()
+        edit {
+            state.diameter = 46f
+            state.color = Color.Red
+            down(36f, 28f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit {
+            down(25f, 17f, 1f, StudioTool.Select)
+            move(47f, 39f, 1f)
+            up()
+        }
+        event { controller.execute(Command.FeatherSelection) }
+        waitForIo()
+        assertNull(session.error)
+        val feather = assertNotNull(state.document.selection)
+        event { controller.execute(Command.Copy) }
+        waitForIo()
+        assertNull(session.error)
+        val clip = assertIs<BufferedImage>(clipboard.getData(DataFlavor.imageFlavor))
+        val pixels = clip.getRGB(0, 0, clip.width, clip.height, null, 0, clip.width)
+        val index = pixels.indexOfFirst { (it ushr 24) in 48..207 }
+        assertTrue(index >= 0)
+        val expected = pixels[index] ushr 24
+        edit { command(Command.AddLayer) }
+        edit { layer(LayerEdit.Show(0, false)) }
+        assertEquals(feather, state.document.selection)
+        val before = state.document
+        val test = openTransform(listOf(1), Command.Paste)
+        assertTrue(test.editor.clipboard)
+        val x = test.bounds.x + index % clip.width
+        val y = test.bounds.y + index / clip.width
+        event { test.editor.requestPreview(StudioTransform()) }
+        waitForEditPreview(test.preview)
+        assertEquals(expected, assertNotNull(test.preview.image).toPixelMap()[x, y].toArgb() ushr 24)
+        event { test.editor.dismiss() }
+        assertEquals(before, state.document)
+        assertEquals(0, pixel(x, y))
+        val retry = openTransform(listOf(1), Command.Paste)
+        event { retry.editor.apply(StudioTransform()) }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(state.document.selection)
+        assertEquals(expected, pixel(x, y) ushr 24)
+        edit { command(Command.Undo) }
+        assertEquals(feather, state.document.selection)
+        assertEquals(0, pixel(x, y))
+        edit { command(Command.Redo) }
+        assertEquals(expected, pixel(x, y) ushr 24)
+    }
+
+    @Test fun lockedPasteUsesANewRootAndCancellingOnlyTheTransformKeepsTheNewLayer() {
+        edit {
+            state.color = Color.Red
+            state.diameter = 10f
+            down(31f, 32f, 1f, StudioTool.Brush)
+            up()
+        }
+        event { controller.execute(Command.Copy) }
+        waitForIo()
+        edit { layer(LayerEdit.Lock(0, true)) }
+        val before = state.document.layers.single().copy(preview = null)
+        val ink = pixel(31, 32)
+        event {
+            state.markedLayerIds = setOf(before.id)
+            controller.pastedLayerName = "Pasted"
+        }
+        val paste = openTransform(listOf(1), Command.Paste)
+        assertFalse(paste.editor.clipboard)
+        assertEquals(before, state.document.layers.first().copy(preview = null))
+        assertTrue(state.markedLayerIds.isEmpty())
+        assertEquals("Pasted", state.document.current?.name)
+        event { paste.editor.dismiss() }
+        assertNull(controller.modal)
+        assertEquals(2, state.document.layers.size)
+        edit { command(Command.Undo) }
+        assertEquals(before, state.document.layers.single().copy(preview = null))
+        assertEquals(ink, pixel(31, 32))
     }
 
     @Test
@@ -4613,11 +4697,16 @@ class DesktopSessionTest {
         assertTrue(ImageIO.write(image, "PNG", file))
         event { session.open(file) }
         waitForIo()
-        for (command in listOf(Command.Cut, Command.Paste, Command.Copy)) {
-            event { session.transfer(command) }
-            waitForIo()
-            assertNull(session.error)
-        }
+        event { controller.execute(Command.Cut) }
+        waitForIo()
+        assertNull(session.error)
+        val paste = openTransform(listOf(state.document.active), Command.Paste)
+        event { paste.editor.apply(StudioTransform()) }
+        waitForIo()
+        assertNull(session.error)
+        event { controller.execute(Command.Copy) }
+        waitForIo()
+        assertNull(session.error)
         val copy = assertIs<BufferedImage>(clipboard.getData(DataFlavor.imageFlavor))
         assertContentEquals(original, copy.getRGB(0, 0, 3, 1, null, 0, 3))
     }

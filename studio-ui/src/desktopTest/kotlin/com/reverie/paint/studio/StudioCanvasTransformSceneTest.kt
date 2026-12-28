@@ -34,7 +34,18 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioCanvasTransformSceneTest {
-    private class Editor(allowAdvanced: Boolean = true) : AutoCloseable {
+    @Test fun clipboardProjectionIsVisibleBeforeAnyMovementAndAfterUndo() {
+        Editor(clipboard = true).use {
+            it.publish()
+            it.draft.nudge(10f, 0f)
+            it.render()
+            it.draft.undo()
+            assertEquals(StudioTransform(), it.draft.value)
+            it.publish()
+        }
+    }
+
+    private class Editor(allowAdvanced: Boolean = true, clipboard: Boolean = false) : AutoCloseable {
         private val size = IntSize(1000, 700)
         val state = StudioState().apply {
             val layer = StudioLayer(3L, "Test", true, false, 255)
@@ -64,7 +75,7 @@ class StudioCanvasTransformSceneTest {
         val editor = StudioCanvasTransform(
             CanvasArea(74, 62, 160, 110), { image }, { requests += it },
             { commits += it; visible = false }, { cancelled = true; visible = false },
-            allowAdvanced = allowAdvanced, puppetPreview = { solved },
+            allowAdvanced = allowAdvanced, puppetPreview = { solved }, clipboard = clipboard,
         )
         val draft get() = editor.draft
         val frame get() = CanvasTransformFrame(state.viewport, editor.source, draft.value, size, 1f)

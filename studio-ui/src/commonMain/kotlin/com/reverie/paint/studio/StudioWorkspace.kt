@@ -103,7 +103,10 @@ fun StudioWorkspace(
                     )
                     if (edit == null) StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
                 }
-                if (edit != null) return@Box
+                if (edit != null) {
+                    if (edit is StudioCanvasTransform) StudioActionToast(state)
+                    return@Box
+                }
                 if (canvasOverlay != null) {
                     val style = state.style
                     val padding = remember(style) { style.canvasOverlayPadding() }

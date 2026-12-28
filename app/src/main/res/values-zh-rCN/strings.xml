@@ -3732,11 +3732,6 @@
     <string name="canvas_edit_selection_hint">剪切与复制当前图层的选区内容</string>
     <string name="canvas_edit_layer_hint">剪切与复制当前图层的画布内内容</string>
     <string name="canvas_edit_clipboard_hint">仅限当前画作内粘贴，每次粘贴生成新图层</string>
-    <string name="canvas_edit_pasted_layer">粘贴的图层</string>
-    <string name="canvas_edit_pasted">已粘贴到新图层</string>
-    <string name="canvas_edit_cut_done">已剪切，可撤销</string>
-    <string name="canvas_edit_copied">已复制</string>
-    <string name="canvas_edit_failed">操作未完成，请检查当前图层与选区</string>
     <string name="toast_project_save_failed">保存失败，修改尚未保存，请重试</string>
     <string name="toast_save_failed_disk_full">存储空间不足，工程保存失败，请清理空间或另存为</string>
     <string name="toast_save_failed_memory">可用内存不足导致保存失败，请尝试合并图层或重启应用</string>

@@ -138,6 +138,17 @@ bool FrameView::operator==(const FrameView &other) const
            std::equal(ghosts.begin(), ghosts.begin() + count, other.ghosts.begin());
 }
 
+Pixel DesktopRaster::ghostPixel(Pixel dst, Pixel src, Pixel tint, int strength, unsigned opacity)
+{
+    const auto channel = [&](int shift) {
+        const unsigned a = (src >> shift) & 255;
+        const unsigned b = (tint >> shift) & 255;
+        return ((a * (100 - strength) + b * strength + 50) / 100) << shift;
+    };
+    const Pixel color = channel(16) | channel(8) | channel(0);
+    return over(dst, color, PixelAlpha::premultiply(src >> 24, opacity));
+}
+
 void DesktopRaster::compositeGhost(const Layer &layer, Pixel tint, int strength, int left, int right, int y)
 {
     const auto opacity = PixelAlpha::premultiply(tint >> 24, layer.opacity);
@@ -149,13 +160,7 @@ void DesktopRaster::compositeGhost(const Layer &layer, Pixel tint, int strength,
             for (int column = x; column < end; ++column) {
                 const Pixel src = span[column - x];
                 if (!(src >> 24)) continue;
-                const auto channel = [&](int shift) {
-                    const unsigned a = (src >> shift) & 255;
-                    const unsigned b = (tint >> shift) & 255;
-                    return ((a * (100 - strength) + b * strength + 50) / 100) << shift;
-                };
-                const Pixel color = channel(16) | channel(8) | channel(0);
-                row[column] = over(row[column], color, PixelAlpha::premultiply(src >> 24, opacity));
+                row[column] = ghostPixel(row[column], src, tint, strength, opacity);
             }
         }
         x = end;

@@ -2644,11 +2644,6 @@
     <string name="canvas_edit_selection_hint">剪切与复制当前图层选区里的内容喵</string>
     <string name="canvas_edit_layer_hint">剪切与复制当前图层画布里的内容喵</string>
     <string name="canvas_edit_clipboard_hint">只在当前画作内粘贴，每次粘贴生成新图层喵</string>
-    <string name="canvas_edit_pasted_layer">贴进来的图层</string>
-    <string name="canvas_edit_pasted">贴到新图层啦</string>
-    <string name="canvas_edit_cut_done">已经叼走了，可以倒退一爪喵</string>
-    <string name="canvas_edit_copied">分身变好啦</string>
-    <string name="canvas_edit_failed">没做成，检查一下当前图层和选区喵</string>
     <string name="toast_project_save_failed">没藏好，改动还没保存，再试一次喵 (｡•́︿•̀｡)</string>
 
     <!-- Canvas View Lock & Krita Weighted Smoothing -->

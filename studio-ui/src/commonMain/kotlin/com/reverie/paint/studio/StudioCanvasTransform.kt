@@ -34,6 +34,7 @@ class StudioCanvasTransform(
     val apply: (StudioTransform) -> Unit,
     val dismiss: () -> Unit,
     val allowAdvanced: Boolean = true,
+    val clipboard: Boolean = false,
     val puppetPreview: () -> StudioPuppetPreview? = { null },
 ) : StudioCanvasEdit(preview) {
     internal val draft = TransformDraft()

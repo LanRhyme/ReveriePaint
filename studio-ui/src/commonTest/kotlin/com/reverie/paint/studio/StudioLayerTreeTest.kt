@@ -14,6 +14,21 @@ import org.jetbrains.compose.resources.StringResource
 import kotlin.test.*
 
 class StudioLayerTreeTest {
+    @Test fun clipboardFeedbackOnlyAnnouncesANewLayerWhenOneWasCreated() {
+        val actions = StudioActions()
+        actions.clipboard(Command.Copy, true)
+        assertEquals(Res.string.canvas_edit_copied, actions.message)
+        actions.clipboard(Command.Cut, true)
+        assertEquals(Res.string.canvas_edit_cut_done, actions.message)
+        actions.clipboard(Command.Paste, true)
+        assertEquals(Res.string.paste, actions.message)
+        actions.clipboard(Command.Paste, true, newLayer = true)
+        assertEquals(Res.string.canvas_edit_pasted, actions.message)
+        actions.clipboard(Command.Paste, false)
+        assertEquals(Res.string.canvas_edit_failed, actions.message)
+        assertEquals(Res.drawable.ic_copy, actions.icon)
+    }
+
     @Test
     fun layerSwipesFollowTheSameSelectionAndRevealRules() {
         assertEquals(setOf(3), layerSelectionAfterSwipe(setOf(3), 1, -1, includeActive = true))

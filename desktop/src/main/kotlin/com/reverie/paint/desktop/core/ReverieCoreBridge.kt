@@ -465,12 +465,14 @@ object ReverieCoreBridge {
      * Supply one of quad (TL, TR, BR, BL), mesh (4×4 row-major controls) or puppet (density followed by
      * packed pins) in absolute document coordinates to override the affine parameters. Copy only supports affine.
      * Optional single-slot puppetResult receives [vertex count, triangle count, rest XY, indices, posed XY, order].
+     * A frame uses [active, background, tint, ghost index, ARGB tint, ...] in the same order as beginFrameTiles.
+     * Null renders the complete layer stack. The projection only affects preview, never commit targets.
      */
     external fun renderLayersTransform(
         width: Int, height: Int, indices: IntArray, bounds: IntArray,
         tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
         selectionMode: Int = 0, quad: FloatArray? = null, mesh: FloatArray? = null,
-        puppet: FloatArray? = null, puppetResult: Array<FloatArray?>? = null,
+        puppet: FloatArray? = null, puppetResult: Array<FloatArray?>? = null, frame: IntArray? = null,
     ): ByteArray?
 
     external fun applyLayersTransform(
@@ -586,6 +588,14 @@ object ReverieCoreBridge {
     external fun copySelection(argb: IntArray): Boolean
 
     /** Paste over the active layer and select the intersection of the pasted image and the canvas. */
+    external fun beginClipboardTransform(
+        revision: Long, layerId: Long, argb: IntArray, width: Int, height: Int, x: Int, y: Int,
+    ): Boolean
+    external fun cancelClipboardTransform()
+    external fun pasteClipboardLayer(
+        revision: Long, name: String, argb: IntArray, width: Int, height: Int, x: Int, y: Int,
+    ): Boolean
+
     external fun pasteSelection(x: Int, y: Int, width: Int, height: Int, argb: IntArray): Boolean
 
     external fun setUndoLimit(steps: Int)

@@ -40,6 +40,8 @@ internal class DesktopFrameProjection(private val plan: FrameProjection) {
         }
     }
 
+    fun transformView() = intArrayOf(plan.active, plan.background, plan.tint) + packed
+
     fun begin(rects: IntArray, force: Boolean) =
         Core.beginFrameTiles(rects, force, plan.active, plan.background, plan.tint, packed)
 

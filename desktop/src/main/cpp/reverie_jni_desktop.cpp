@@ -252,6 +252,19 @@ jbyteArray renderPreview(JNIEnv *env, int width, int height, Render render)
     return result;
 }
 
+template<class Work>
+jboolean withImageRows(JNIEnv *env, jintArray pixels, jint width, jint height, Work work)
+{
+    if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height)
+        return JNI_FALSE;
+    return edit([&] {
+        return work([&](int offset, int count, Pixel *out) {
+            env->GetIntArrayRegion(pixels, offset, count, reinterpret_cast<jint *>(out));
+            return !env->ExceptionCheck();
+        });
+    });
+}
+
 std::shared_ptr<Raster> importArgb(JNIEnv *env, jintArray pixels, int width, int height)
 {
     if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height) return {};
@@ -287,14 +300,14 @@ jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect
     return JNI_TRUE;
 }
 
-bool readGhosts(JNIEnv *env, jintArray ghosts, FrameView &view)
+bool readGhosts(JNIEnv *env, jintArray ghosts, FrameView &view, int start = 0)
 {
-    const int length = ghosts ? env->GetArrayLength(ghosts) : -1;
+    const int length = ghosts ? env->GetArrayLength(ghosts) - start : -1;
     if (length < 0 || length > FrameView::MaxGhosts * 2 || length % 2) return false;
     view.count = length / 2;
     if (length) {
         jint pairs[FrameView::MaxGhosts * 2];
-        env->GetIntArrayRegion(ghosts, 0, length, pairs);
+        env->GetIntArrayRegion(ghosts, start, length, pairs);
         if (env->ExceptionCheck()) return false;
         for (int i = 0; i < view.count; ++i) view.ghosts[i] = {pairs[2 * i], Pixel(pairs[2 * i + 1])};
     }
@@ -556,16 +569,32 @@ JNIEXPORT jboolean BRIDGE(addLayer)(JNIEnv *env, jobject, jstring name)
 JNIEXPORT jboolean BRIDGE(importLayer)(JNIEnv *env, jobject, jstring name, jintArray pixels,
                                        jint width, jint height, jint x, jint y)
 {
-    if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height) {
-        return JNI_FALSE;
-    }
-    return edit([&] {
+    return withImageRows(env, pixels, width, height, [&](const DesktopRaster::ReadPixels &read) {
         std::u16string text;
-        if (!readName(env, name, text)) return false;
-        return g_core.importLayer(std::move(text), width, height, x, y, [&](int offset, int count, Pixel *out) {
-            env->GetIntArrayRegion(pixels, offset, count, reinterpret_cast<jint *>(out));
-            return !env->ExceptionCheck();
-        });
+        return readName(env, name, text) && g_core.importLayer(std::move(text), width, height, x, y, read);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(beginClipboardTransform)(JNIEnv *env, jobject, jlong revision, jlong layerId,
+                                                   jintArray pixels, jint width, jint height, jint x, jint y)
+{
+    return withImageRows(env, pixels, width, height, [&](const DesktopRaster::ReadPixels &read) {
+        return g_core.beginClipboardTransform(revision, layerId, width, height, x, y, read);
+    });
+}
+
+JNIEXPORT void BRIDGE(cancelClipboardTransform)(JNIEnv *, jobject)
+{
+    g_core.cancelClipboardTransform();
+}
+
+JNIEXPORT jboolean BRIDGE(pasteClipboardLayer)(JNIEnv *env, jobject, jlong revision, jstring name, jintArray pixels,
+                                               jint width, jint height, jint x, jint y)
+{
+    return withImageRows(env, pixels, width, height, [&](const DesktopRaster::ReadPixels &read) {
+        std::u16string text;
+        return readName(env, name, text) &&
+               g_core.pasteClipboardLayer(revision, std::move(text), width, height, x, y, read);
     });
 }
 
@@ -835,7 +864,7 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
                                                   jintArray bounds, jfloat tx, jfloat ty, jfloat scaleX,
                                                   jfloat scaleY, jfloat rotation, jboolean nearest, jint selectionMode,
                                                   jfloatArray quad, jfloatArray mesh, jfloatArray puppet,
-                                                  jobjectArray puppetResult)
+                                                  jobjectArray puppetResult, jintArray frameView)
 {
     if (puppetResult && (!puppet || env->GetArrayLength(puppetResult) != 1)) return nullptr;
     int rows[MaxLayers];
@@ -848,6 +877,17 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
         !readPuppet(env, puppet, transform))
         return nullptr;
     DesktopRaster::TransformPreview preview;
+    if (frameView) {
+        if (env->GetArrayLength(frameView) < 3) return nullptr;
+        jint header[3];
+        env->GetIntArrayRegion(frameView, 0, 3, header);
+        if (env->ExceptionCheck()) return nullptr;
+        auto &view = preview.frame.emplace();
+        view.active = header[0];
+        view.background = header[1];
+        view.tint = header[2];
+        if (!readGhosts(env, frameView, view, 3)) return nullptr;
+    }
     auto frame = renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderLayersTransformRow(area, preview, rows, count, rect, transform, width, height, y, row);
     });

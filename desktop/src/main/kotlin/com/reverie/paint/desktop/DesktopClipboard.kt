@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.CanvasArea
+import java.awt.AlphaComposite
 import java.awt.Image
 import java.awt.Toolkit
 import java.awt.datatransfer.Clipboard
@@ -13,56 +15,164 @@ import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import javax.swing.ImageIcon
 
-/**
- * Only explicit copy/cut/paste commands access the system clipboard. All image conversion runs on
- * the engine worker. A cut clears its source only after the clipboard accepted the complete image.
- */
+/** Straight ARGB, already multiplied by selection coverage once in Core.copySelection. */
+internal data class DesktopClipboardImage(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val argb: IntArray,
+)
+
+/** Clipboard access and image conversion run only on explicit commands on the engine worker. */
 internal class DesktopClipboard(
     private val clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard },
 ) {
     fun copy(cut: Boolean): Boolean {
         val info = Core.info()
-        val width = info.selection?.width ?: info.width
-        val height = info.selection?.height ?: info.height
-        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-        if (!Core.copySelection((image.raster.dataBuffer as DataBufferInt).data)) return false
-        clipboard().setContents(ClipboardContent(image), null)
+        val layer = info.layers.getOrNull(info.active) ?: return false
+        if (layer.node.group || layer.node.adjustment || (cut && !info.canCut())) return false
+        val image = info.copyVisiblePixels() ?: return false
+        try {
+            clipboard().setContents(ClipboardContent(image), null)
+        } catch (_: Exception) {
+            // A busy system clipboard must never turn a cut into a destructive clear.
+            return false
+        }
         return !cut || Core.clearLayer()
     }
 
-    fun paste(): Boolean {
-        val source = clipboard().getData(DataFlavor.imageFlavor) as? Image ?: return false
-        val loaded = if (source is BufferedImage) source else ImageIcon(source).image
-        val width = loaded.getWidth(null)
-        val height = loaded.getHeight(null)
-        if (!CanvasArea(0, 0, width, height).valid()) return false
-        val argb = if (loaded is BufferedImage) {
-            // Drawing with SrcOver would round-trip straight colors through premultiplied alpha.
-            // getRGB also works with subimages, arbitrary strides and color models.
-            loaded.getRGB(0, 0, width, height, null, 0, width)
-        } else {
-            val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-            val graphics = image.createGraphics()
-            try {
-                graphics.composite = java.awt.AlphaComposite.Src
-                if (!graphics.drawImage(loaded, 0, 0, null)) return false
-            } finally {
-                graphics.dispose()
-            }
-            (image.raster.dataBuffer as DataBufferInt).data
-        }
+    fun read(): DesktopClipboardImage? {
         val info = Core.info()
-        val x = info.selection?.x ?: (info.width - width) / 2
-        val y = info.selection?.y ?: (info.height - height) / 2
-        return Core.pasteSelection(x, y, width, height, argb)
+        if (info.active !in info.layers.indices) return null
+        return try {
+            // Query both flavors from one transfer. After another app copies, no cached origin survives.
+            val contents = clipboard().getContents(null) ?: return null
+            if (contents.isDataFlavorSupported(localImage)) {
+                val local = contents.getTransferData(localImage) as? ClipboardContent
+                if (local != null) return local.snapshot(info)
+            }
+            if (!contents.isDataFlavorSupported(DataFlavor.imageFlavor)) return null
+            val source = contents.getTransferData(DataFlavor.imageFlavor) as? Image ?: return null
+            info.readExternal(source)
+        } catch (_: Exception) {
+            // A transfer may disappear during the request or provide an invalid image.
+            null
+        }
+    }
+}
+
+// Mirror the native clear preconditions before replacing a valid system clipboard.
+private fun DocumentInfo.canCut(): Boolean {
+    val layer = layers[active]
+    if (layer.isBackground || !layer.node.paint) return false
+    if (layer.node.maskSelected) {
+        if (layer.node.maskEnabled != true || layer.node.maskLocked) return false
+    } else if (layer.alphaLocked || layer.node.hasText) return false
+    var depth = layer.node.depth + 1
+    for (index in active..layers.lastIndex) {
+        val row = layers[index]
+        if (row.node.depth >= depth) continue
+        if (!row.visible || row.locked) return false
+        depth = row.node.depth
+        if (depth == 0) return true
+    }
+    return false
+}
+
+private fun DocumentInfo.copyVisiblePixels(): DesktopClipboardImage? {
+    val w = selection?.width ?: width
+    val h = selection?.height ?: height
+    val pixels = IntArray(w * h)
+    if (!Core.copySelection(pixels)) return null
+    // An irregular or feathered selection can cover only transparent pixels.
+    var left = w
+    var top = h
+    var right = 0
+    var bottom = 0
+    for (y in 0 until h) {
+        val start = y * w
+        for (x in 0 until w) {
+            if (pixels[start + x] ushr 24 == 0) continue
+            left = minOf(left, x)
+            top = minOf(top, y)
+            right = maxOf(right, x + 1)
+            bottom = y + 1
+        }
+    }
+    if (left == w) return null
+    val croppedWidth = right - left
+    val croppedHeight = bottom - top
+    val argb = if (croppedWidth == w && croppedHeight == h) pixels else {
+        IntArray(croppedWidth * croppedHeight).also { cropped ->
+            for (row in 0 until croppedHeight) {
+                val start = (top + row) * w + left
+                pixels.copyInto(cropped, row * croppedWidth, start, start + croppedWidth)
+            }
+        }
+    }
+    return DesktopClipboardImage(
+        (selection?.x ?: 0) + left, (selection?.y ?: 0) + top, croppedWidth, croppedHeight, argb,
+    )
+}
+
+private fun DocumentInfo.placeImage(
+    w: Int, h: Int, argb: IntArray, x: Int? = selection?.x, y: Int? = selection?.y,
+): DesktopClipboardImage {
+    // The temporary raster is canvas-sized. Avoid clipping a fitting image before the user can move it.
+    fun place(origin: Int?, room: Int) = if (origin == null || room < 0) room / 2 else origin.coerceIn(0, room)
+    return DesktopClipboardImage(place(x, width - w), place(y, height - h), w, h, argb)
+}
+
+private fun DocumentInfo.readExternal(source: Image): DesktopClipboardImage? {
+    val loaded = if (source is BufferedImage) source else ImageIcon(source).image
+    val w = loaded.getWidth(null)
+    val h = loaded.getHeight(null)
+    if (!CanvasArea(0, 0, w, h).valid()) return null
+    val argb = if (loaded is BufferedImage) {
+        // Preserve low-alpha channels, nonstandard strides and subimage offsets.
+        loaded.getRGB(0, 0, w, h, null, 0, w)
+    } else {
+        val image = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+        val graphics = image.createGraphics()
+        try {
+            graphics.composite = AlphaComposite.Src
+            if (!graphics.drawImage(loaded, 0, 0, null)) return null
+        } finally {
+            graphics.dispose()
+        }
+        (image.raster.dataBuffer as DataBufferInt).data
+    }
+    if (argb.size != w * h || argb.none { it ushr 24 != 0 }) return null
+    return placeImage(w, h, argb)
+}
+
+// The platform image flavor remains available to other applications. AWT can wrap Transferable
+// instances even in this JVM, so use a local-only flavor instead of comparing object identity.
+private val localImage = DataFlavor(
+    DataFlavor.javaJVMLocalObjectMimeType + ";class=" + ClipboardContent::class.java.name,
+    "ReveriePaint clipboard image",
+    ClipboardContent::class.java.classLoader,
+)
+
+private class ClipboardContent(private val image: DesktopClipboardImage) : Transferable {
+    fun snapshot(info: DocumentInfo): DesktopClipboardImage {
+        val pixels = image.argb.copyOf()
+        // A different, smaller document may have no overlap at the original position.
+        return if (image.x >= info.width || image.y >= info.height) {
+            info.placeImage(image.width, image.height, pixels)
+        } else info.placeImage(image.width, image.height, pixels, image.x, image.y)
     }
 
-    private class ClipboardContent(private val image: BufferedImage) : Transferable {
-        override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
-        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
-        override fun getTransferData(flavor: DataFlavor): Any {
-            if (!isDataFlavorSupported(flavor)) throw UnsupportedFlavorException(flavor)
-            return image
+    override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor, localImage)
+
+    override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor || flavor == localImage
+
+    override fun getTransferData(flavor: DataFlavor): Any = when (flavor) {
+        localImage -> this
+        DataFlavor.imageFlavor -> BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB).apply {
+            image.argb.copyInto((raster.dataBuffer as DataBufferInt).data)
         }
+        else -> throw UnsupportedFlavorException(flavor)
     }
 }

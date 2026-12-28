@@ -225,6 +225,15 @@ struct FrameView {
     int opacityIndex = -1; // Display-only override, including for isolated frames and ghosts.
     int opacity = 255;
 
+    // Frame mode uses a pinned background, faint-to-strong onion skins, then the active drawing.
+    template<class Draw>
+    void visit(Draw draw) const
+    {
+        if (background >= 0) draw(background, nullptr);
+        for (int i = 0; i < count; ++i) draw(ghosts[i].first, &ghosts[i].second);
+        draw(active, nullptr);
+    }
+
     bool valid(const Document &doc) const;
     bool operator==(const FrameView &other) const;
 };
@@ -238,7 +247,7 @@ struct ToneTable {
 };
 
 // Wire values shared with ReverieCoreBridge. Preserve all jint bits until validation.
-enum class SelectionTransform : int { None = 0, Cut = 1, Copy = 2 };
+enum class SelectionTransform : int { None = 0, Cut = 1, Copy = 2, Clipboard = 3 };
 
 constexpr int MaxPuppetFloats = 1 + 256 * 7; // Density and packed [rest XY, current XY, angle, lock, depth].
 
@@ -279,6 +288,7 @@ class DesktopRaster {
 public:
     struct TransformPreview {
         TransformSources sources{};
+        std::optional<FrameView> frame;
         std::shared_ptr<Transform> plan;
         std::vector<float> puppetResult;
     };
@@ -305,6 +315,11 @@ public:
                       std::shared_ptr<Raster> image, TextJson json);
     using ReadPixels = std::function<bool(int offset, int count, Pixel *out)>;
     bool importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read);
+    bool beginClipboardTransform(int64_t revision, int64_t layerId, int width, int height, int x, int y,
+                                 const ReadPixels &read);
+    void cancelClipboardTransform() { if (!m_clipboard.source.layers.empty()) m_clipboard = {}; }
+    bool pasteClipboardLayer(int64_t revision, std::u16string name, int width, int height, int x, int y,
+                             const ReadPixels &read);
     bool removeLayer(int index);
     bool moveLayer(int from, int to);
     bool editBranches(int anchor, const int *indices, int count, NodeAction action,
@@ -616,16 +631,18 @@ private:
     void compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols,
                         Draw draw, LayerArea *area = nullptr) const;
     void compositeGhost(const Layer &layer, Pixel tint, int strength, int left, int right, int y);
+    static Pixel ghostPixel(Pixel dst, Pixel src, Pixel tint, int strength, unsigned opacity);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
     template<int MaxSide = MaxThumbnailSide, class Select, class Adjust>
     bool renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y, uint8_t *out,
-                               bool wholeLayers, Select select, Adjust adjust) const;
+                               bool wholeLayers, Select select, Adjust adjust, const FrameView *frame = nullptr) const;
     template<int MaxSide = MaxThumbnailSide, class Adjust>
     bool renderPreviewRow(LayerArea &area, int width, int height, int y, uint8_t *out, Adjust adjust,
                           const Document *preview = nullptr) const;
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
+    std::shared_ptr<Raster> positionedImage(int width, int height, int x, int y, const ReadPixels &read) const;
     bool transformSources(TransformSources &sources, const int *indices, int count, SelectionTransform mode) const;
     const Puppet *preparePuppet(const int *indices, int count, DirtyRect bounds, const LayerTransform &t) const;
     bool commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
@@ -696,6 +713,12 @@ private:
     std::unique_ptr<DesktopRaster> m_scratch;
     Document m_current;
     mutable std::shared_ptr<Puppet> m_puppet;
+    // A detached source for a single paste. Its sole plane carries the destination ID for stale-target checks.
+    struct {
+        Document source;
+        DirtyRect bounds;
+        mutable std::shared_ptr<Puppet> puppet;
+    } m_clipboard;
     SelectionBaseline m_selectionBase;
     uint64_t m_nextModifierKey = 1;
     std::unique_ptr<SelectionPreview> m_selectionPreview;

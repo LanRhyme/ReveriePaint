@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="canvas_edit_pasted_layer">貼上的圖層</string>
+    <string name="canvas_edit_pasted">已貼上到新圖層</string>
+    <string name="canvas_edit_cut_done">已剪下，可撤銷</string>
+    <string name="canvas_edit_copied">已複製</string>
+    <string name="canvas_edit_failed">操作未完成，請檢查當前圖層與選區</string>
+</resources>

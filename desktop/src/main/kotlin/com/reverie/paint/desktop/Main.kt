@@ -55,6 +55,7 @@ fun main(args: Array<String>) {
         val background = key(state.appLanguage) { stringResource(Res.string.background_name) }
         val nextSelectionName = key(state.appLanguage) { state.savedSelections.nextName() }
         val insertionIndex by remember { derivedStateOf { state.document.active + 1 } }
+        val pastedLayerName = key(state.appLanguage) { stringResource(Res.string.canvas_edit_pasted_layer) }
         val selectionLayerName = key(state.appLanguage) {
             stringResource(Res.string.layer_default_selection, insertionIndex)
         }
@@ -89,6 +90,7 @@ fun main(args: Array<String>) {
             controller.labels = labels
             controller.nextSelectionName = nextSelectionName
             controller.selectionLayerName = selectionLayerName
+            controller.pastedLayerName = pastedLayerName
         }
         DisposableEffect(session) {
             if (initial != null) session.open(initial) else controller.recoveryCopies(startup = true)

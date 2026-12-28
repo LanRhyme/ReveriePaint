@@ -43,8 +43,8 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** Matches the native transform modes. Only selection-menu actions consume the selection on commit. */
-internal enum class TransformSelection(val code: Int) { Keep(0), Cut(1), Copy(2) }
+/** Matches the native transform modes. Selection-menu actions and clipboard paste consume the selection on commit. */
+internal enum class TransformSelection(val code: Int) { Keep(0), Cut(1), Copy(2), Clipboard(3) }
 
 /**
  * Single-window controller. Public mutations run on the event thread. Every JNI call, display
@@ -1012,6 +1012,7 @@ internal class DesktopSession(
             check(original == document)
             val rect = Core.transformBounds(indices, selection.code)
             if (rect == null && selection != TransformSelection.Keep) {
+                if (selection == TransformSelection.Clipboard) Core.cancelClipboardTransform()
                 publish {
                     state.busy = false
                     if (state.document == original) state.actions.emptySelection()
@@ -1020,9 +1021,13 @@ internal class DesktopSession(
             }
             checkNotNull(rect)
             val bounds = CanvasArea(rect[0], rect[1], rect[2], rect[3])
+            val frame = display.settings.projection(original)?.let { DesktopFrameProjection(it).transformView() }
             publish {
                 state.busy = false
-                if (state.document != original) return@publish
+                if (state.document != original) {
+                    if (selection == TransformSelection.Clipboard) cancelPaste()
+                    return@publish
+                }
                 // DesktopEditPreview publishes one result before starting the next render.
                 // Do not hit-test a mesh until its matching image is on the canvas.
                 var pending: StudioPuppetPreview? = null
@@ -1038,7 +1043,7 @@ internal class DesktopSession(
                             w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
                             quad = quad?.toFloatArray(),
                             mesh = mesh?.toFloatArray(),
-                            puppet = puppet?.pack(), puppetResult = geometry,
+                            puppet = puppet?.pack(), puppetResult = geometry, frame = frame,
                         )
                         pending = puppet?.let {
                             checkNotNull(StudioPuppetPreview.unpack(it, checkNotNull(geometry?.single())))
@@ -1089,15 +1094,61 @@ internal class DesktopSession(
         }
     }
 
+    /** Paste stages an independent device for the active paint layer. Only the fallback creates a layer now. */
+    fun paste(name: String?, ready: (TransformSelection) -> Unit) {
+        val original = state.document
+        submit(true) {
+            val target = original.current
+            val inPlace = original.editable && target != null && !target.alphaLocked && !target.node.maskSelected
+            val info = Core.info()
+            val image = try {
+                if (workerDocument == original) clipboard.read() else null
+            } catch (_: Exception) {
+                null
+            }
+            val accepted = image != null && with(image) {
+                if (inPlace) {
+                    Core.beginClipboardTransform(info.revision, checkNotNull(target).id, argb, width, height, x, y)
+                } else {
+                    Core.pasteClipboardLayer(info.revision, name ?: nextPaintName(), argb, width, height, x, y)
+                }
+            }
+            if (!accepted) {
+                publish {
+                    state.busy = false
+                    state.actions.clipboard(Command.Paste, success = false)
+                }
+            } else if (inPlace) {
+                publish {
+                    state.busy = false
+                    if (state.document == original) {
+                        ready(TransformSelection.Clipboard)
+                    } else cancelPaste()
+                }
+            } else {
+                refresh {
+                    state.busy = false
+                    state.markedLayerIds = emptySet()
+                    ready(TransformSelection.Keep)
+                }
+            }
+        }
+    }
+
+    fun cancelPaste() {
+        if (!disposed) engine.execute { Core.cancelClipboardTransform() }
+    }
+
     fun transfer(command: Command) = submit(true) {
         val ok = try {
-            if (command == Command.Paste) clipboard.paste() else clipboard.copy(command == Command.Cut)
+            require(command == Command.Copy || command == Command.Cut)
+            clipboard.copy(command == Command.Cut)
         } catch (_: Exception) {
             false
         }
         refresh {
             state.busy = false
-            if (!ok) error = SessionError(Res.string.clipboard_error)
+            state.actions.clipboard(command, ok)
         }
     }
 

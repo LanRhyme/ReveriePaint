@@ -544,11 +544,15 @@ const DesktopRaster::Puppet *DesktopRaster::preparePuppet(const int *indices, in
 {
     if (t.puppet.empty()) return nullptr;
     const int density = int(t.puppet[0]);
-    if (!m_puppet || !m_puppet->matches(m_current, indices, count, bounds, density)) {
-        m_puppet = std::make_shared<Puppet>(m_current, indices, count, bounds, density);
+    const bool paste = t.selectionMode == SelectionTransform::Clipboard;
+    const auto &doc = paste ? m_clipboard.source : m_current;
+    auto &cache = paste ? m_clipboard.puppet : m_puppet;
+    if (paste) indices = &doc.active; // One detached clipboard plane, regardless of the target's index.
+    if (!cache || !cache->matches(doc, indices, count, bounds, density)) {
+        cache = std::make_shared<Puppet>(doc, indices, count, bounds, density);
     }
-    if (!m_puppet->solve(t.puppet)) return nullptr;
-    return m_puppet.get();
+    if (!cache->solve(t.puppet)) return nullptr;
+    return cache.get();
 }
 
 struct DesktopRaster::Transform {
@@ -731,6 +735,17 @@ struct DesktopRaster::Transform {
         return over(base, sample, PixelAlpha::premultiply(sample >> 24, amount));
     }
 
+    // Transform onto transparency before compositing over the untouched destination. The identity
+    // case must paste too, unlike a normal transform, whose unmodified output is already on the layer.
+    Pixel pastePixel(const Raster &image, Pixel before, int x, int y, bool *hasInk = nullptr) const
+    {
+        if (!contains(target, x, y)) return before;
+        const auto sample = identity ? image.pixel(x, y) : compose(image, 0, x, y);
+        if (!(sample >> 24)) return before;
+        if (hasInk) *hasInk = true;
+        return over(before, sample, sample >> 24);
+    }
+
     size_t apply(Layer &layer, uint8_t *mapped) const;
 };
 
@@ -738,6 +753,16 @@ bool DesktopRaster::transformSources(TransformSources &sources, const int *indic
                                      SelectionTransform mode) const
 {
     if (!indices || count < 1 || count > MaxLayers || painting()) return false;
+    if (mode == SelectionTransform::Clipboard) {
+        const auto &source = m_clipboard.source;
+        if (count != 1 || indices[0] != m_current.active || !editable() || m_selectionPreview ||
+            source.layers.empty() || source.revision != m_current.revision) return false;
+        const auto &layer = m_current.layers[m_current.active];
+        if (layer.maskSelected || layer.alphaLocked || layer.id != source.layers.front().id) return false;
+        sources.fill(nullptr);
+        sources[m_current.active] = source.layers.front().image.get();
+        return true;
+    }
     if (mode != SelectionTransform::None) {
         if (mode != SelectionTransform::Cut && mode != SelectionTransform::Copy) return false;
         if (dirtyRectEmpty(m_current.selection)) return false;
@@ -764,6 +789,7 @@ DirtyRect DesktopRaster::transformBounds(const int *indices, int count, Selectio
 {
     TransformSources sources;
     if (!transformSources(sources, indices, count, mode)) return {};
+    if (mode == SelectionTransform::Clipboard) return m_clipboard.bounds;
     DirtyRect content;
     for (int k = 0; k < count; ++k) {
         const auto &image = *sources[indices[k]];
@@ -786,8 +812,11 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformPreview &
                                               uint8_t *out) const
 {
     auto &sources = preview.sources;
+    const bool paste = t.selectionMode == SelectionTransform::Clipboard;
     if (!y) {
-        const auto rect = editBounds();
+        if (preview.frame && !preview.frame->valid(m_current)) return false;
+        const auto rect = paste ? m_clipboard.bounds : editBounds();
+        if (paste && (bounds.w != rect.w || bounds.h != rect.h)) return false;
         // The caller obtained these bounds at tool entry. Don't scan all the pixels on every drag.
         if (!t.valid() || dirtyRectEmpty(bounds) || bounds.x < rect.x || bounds.y < rect.y ||
             bounds.x > rect.x + rect.w - bounds.w || bounds.y > rect.y + rect.h - bounds.h ||
@@ -798,7 +827,7 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformPreview &
             const int source = m_current.indexOf(layer.sourceId);
             if (source >= 0 && !m_current.layers[source].maskSelected) sources[i] = sources[source];
         }
-        const auto &region = m_current.selection;
+        const auto &region = paste ? m_clipboard.source.selection : m_current.selection;
         const auto *puppet = preparePuppet(indices, count, bounds, t);
         if (!t.puppet.empty() && !puppet) return false;
         if (puppet) preview.puppetResult = puppet->geometry();
@@ -812,8 +841,11 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformPreview &
         image = sources[index];
         return image != nullptr;
     };
-    const auto adjust = [&](Pixel before, int col, int row) { return plan.compose(*image, before, col, row); };
-    return renderLayerPreviewRow<MaxCanvasPreviewSide>(area, m_current, w, h, y, out, false, select, adjust);
+    const auto adjust = [&](Pixel before, int col, int row) {
+        return paste ? plan.pastePixel(*image, before, col, row) : plan.compose(*image, before, col, row);
+    };
+    return renderLayerPreviewRow<MaxCanvasPreviewSide>(area, m_current, w, h, y, out, false, select, adjust,
+                                                       preview.frame ? &*preview.frame : nullptr);
 }
 
 bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &t, uint8_t *out) const
@@ -846,12 +878,34 @@ bool DesktopRaster::applyLayersTransform(const int *indices, int count, DirtyRec
 
 bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t)
 {
-    const auto &region = m_current.selection;
+    const bool paste = t.selectionMode == SelectionTransform::Clipboard;
+    const auto &region = paste ? m_clipboard.source.selection : m_current.selection;
     const bool selected = !dirtyRectEmpty(region);
     const auto *puppet = preparePuppet(indices, count, bounds, t);
     if (!t.puppet.empty() && !puppet) return false;
     const Transform plan(selected ? region : SelectionRegion(bounds), bounds, m_current.width, m_current.height,
                          t, puppet);
+    if (paste) {
+        const auto &image = *m_clipboard.source.layers.front().image;
+        const auto &target = *m_current.layers[m_current.active].image;
+        const auto &to = plan.target;
+        if (dirtyRectEmpty(to)) return false;
+        auto output = std::make_shared<Raster>(target);
+        bool hasInk = false;
+        for (int y = to.y; y < to.y + to.h; ++y) {
+            for (int x = to.x; x < to.x + to.w; ++x) {
+                const auto before = target.pixel(x, y);
+                const auto after = plan.pastePixel(image, before, x, y, &hasInk);
+                if (after != before) output->setPixel(x, y, after);
+            }
+        }
+        // A transformed bounding box can intersect the canvas while all its ink falls outside.
+        if (!hasInk) return false;
+        const SelectionRegion empty{};
+        commitLayer(std::move(output), &empty);
+        cancelClipboardTransform(); // Also release a paste whose pixels were identical.
+        return true;
+    }
     const bool clearSelection = t.selectionMode != SelectionTransform::None;
     if (plan.identity) {
         if (clearSelection && !t.mesh && !puppet) commitSelection({});

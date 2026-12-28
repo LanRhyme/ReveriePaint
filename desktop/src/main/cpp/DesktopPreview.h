@@ -22,7 +22,8 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
 // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
 template<int MaxSide, class Select, class Adjust>
 bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y,
-                                          uint8_t *out, bool wholeLayers, Select select, Adjust adjust) const
+                                          uint8_t *out, bool wholeLayers, Select select, Adjust adjust,
+                                          const FrameView *frame) const
 {
     if (!out || width < 1 || width > MaxSide ||
         height < 1 || height > MaxSide || y < 0 || y >= height) return false;
@@ -30,9 +31,11 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
     int cols[MaxSide];
     Pixel pixels[MaxSide]{};
     for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
-    const auto draw = [&](int i, Pixel *target, int row) {
+    const auto draw = [&](int i, Pixel *target, int row, const Pixel *tint = nullptr) {
         const auto &layer = doc.layers[i];
-        if (!layer.visible || !layer.opacity) return;
+        if (!layer.visible) return;
+        const auto opacity = tint ? PixelAlpha::premultiply(*tint >> 24, layer.opacity) : layer.opacity;
+        if (!opacity) return;
         const bool active = select(i);
         Pixel source[Raster::Side];
         const Pixel *span = nullptr;
@@ -58,11 +61,14 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
                 src = Layer::masked(src, factor);
             }
             if (!(src >> 24)) continue;
-            target[x] = layer.clipEnd >= 0 ? src : layerPixel(target[x], src, layer);
+            if (tint) target[x] = ghostPixel(target[x], src, *tint, frame->tint, opacity);
+            else target[x] = layer.clipEnd >= 0 ? src : layerPixel(target[x], src, layer);
         }
     };
     const Pixel *line = pixels;
-    if (doc.filterMargin || wholeLayers) {
+    if (frame) {
+        frame->visit([&](int index, const Pixel *tint) { draw(index, pixels, sourceRow(y), tint); });
+    } else if (doc.filterMargin || wholeLayers) {
         // Compute the sampled projection once per request, not once per row. Tone and transform
         // previews also run through any effects above the active paint layer.
         if (!y) {
