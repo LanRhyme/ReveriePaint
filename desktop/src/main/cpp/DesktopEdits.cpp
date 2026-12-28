@@ -138,6 +138,33 @@ bool DesktopRaster::mergeDown(int index)
     return true;
 }
 
+bool DesktopRaster::flipCanvas(bool horizontal)
+{
+    const int width = m_current.width, height = m_current.height;
+    if (painting() || !validDimensions(width, height, m_current.planeCount())) return false;
+
+    auto next = m_current;
+    size_t bytes = 0;
+    Pixel row[MaxSide];
+    auto flip = [&](std::shared_ptr<const Raster> &plane) {
+        auto out = std::make_shared<Raster>(width, height);
+        for (int y = 0; y < height; ++y) {
+            plane->readRow(y, row);
+            if (horizontal) std::reverse(row, row + width);
+            out->putRow(horizontal ? y : height - 1 - y, row);
+        }
+        plane = std::move(out);
+        bytes += size_t(width) * height * sizeof(Pixel);
+    };
+    // Mirror all stored planes, including hidden/locked ones. commit rebinds clones to their sources.
+    for (auto &layer : next.layers) {
+        if (layer.kind == LayerKind::Paint) flip(layer.image);
+        if (layer.mask) flip(layer.mask);
+    }
+    commit(std::move(next), bytes);
+    return true;
+}
+
 bool DesktopRaster::flipLayer(bool horizontal)
 {
     if (!editable() || alphaLocked()) return false;

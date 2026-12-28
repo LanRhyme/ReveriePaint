@@ -49,6 +49,29 @@ class StudioGearSceneTest {
         )
     }
 
+    @Test fun flipsShareOneToastWithHistoryAndIgnoreTheUndoToastPreference() {
+        val state = StudioState()
+        val actions = state.actions
+        state.history.toastEnabled = false
+        actions.viewFlip(horizontal = true, active = true)
+        assertEquals(Res.string.toast_view_flip_h_on, actions.message)
+        assertEquals(Res.drawable.ic_flip_horizontal, actions.icon)
+        actions.viewFlip(horizontal = false, active = false)
+        assertEquals(Res.string.toast_view_flip_v_off, actions.message)
+        assertEquals(Res.drawable.ic_flip_vertical, actions.icon)
+        actions.canvasFlip(horizontal = false)
+        val revision = actions.revision
+        actions.canvasFlip(horizontal = false)
+        assertEquals(revision + 1, actions.revision)
+        state.history.notifyAction(redo = false)
+        assertEquals(Res.string.toast_canvas_flip_v_done, actions.message)
+        state.history.toastEnabled = true
+        state.history.notifyAction(redo = false)
+        assertEquals(Res.string.toast_undo, actions.message)
+        state.history.reset()
+        assertNull(actions.message)
+    }
+
     @Test fun exportChoicesReflectCurrentLayerSupport() {
         val flat = listOf("png", "jpg", "webp", "tiff")
         val all = listOf("png", "jpg", "webp", "psd", "tiff")
@@ -70,6 +93,7 @@ class StudioGearSceneTest {
             }
             val edits = mutableListOf<LayerEdit>()
             val commands = mutableListOf<Command>()
+            val flips = mutableListOf<Boolean>()
             val exports = mutableListOf<String>()
             val settings = mutableListOf<SettingsSubPage>()
             val memory = mutableStateOf(false)
@@ -78,7 +102,7 @@ class StudioGearSceneTest {
             var releases = 0
             val host = StudioGearHost(
                 { done -> done(GearInfo(RasterMetadata(227, 2, 18, 123), "2026/04/01", "10 / 15 MiB")) },
-                edits::add, exports::add, settings::add, { memory.value = true },
+                edits::add, exports::add, settings::add, { memory.value = true }, flips::add,
             )
             val height = if (mode == WorkspaceMode.FLOATING) 420 else 700
             val scene = ImageComposeScene(780, height, coroutineContext = Dispatchers.Unconfined) {
@@ -178,6 +202,24 @@ class StudioGearSceneTest {
                 assertEquals(2, releases)
                 click(Res.string.common_close)
                 click(Res.string.layout_menu)
+                for ((title, command) in listOf(
+                    Res.string.canvas_action_flip_h to Command.Mirror,
+                    Res.string.canvas_action_flip_v to Command.FlipVertical,
+                )) {
+                    click(title)
+                    assertEquals(command, commands.single())
+                    commands.clear()
+                    click(Res.string.layout_menu)
+                    val label = runBlocking { getString(title) }
+                    val hold = generateSequence(find(label)) { it.parent }
+                        .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnLongClick)?.action }
+                    assertTrue(assertNotNull(hold, label)())
+                    render()
+                    assertEquals(command == Command.Mirror, flips.single())
+                    assertTrue(commands.isEmpty())
+                    flips.clear()
+                    click(Res.string.layout_menu)
+                }
                 click(Res.string.canvas_action_stamp)
                 assertEquals(NodeAction.StampVisible, (edits.single() as LayerEdit.Node).action)
                 click(Res.string.layout_menu)

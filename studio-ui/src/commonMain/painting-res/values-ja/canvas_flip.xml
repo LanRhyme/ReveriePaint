@@ -1,0 +1,8 @@
+<resources>
+    <string name="toast_view_flip_h_on">ビューを左右反転しました</string>
+    <string name="toast_view_flip_h_off">ビューの左右反転を解除しました</string>
+    <string name="toast_view_flip_v_on">ビューを上下反転しました</string>
+    <string name="toast_view_flip_v_off">ビューの上下反転を解除しました</string>
+    <string name="toast_canvas_flip_h_done">キャンバスを左右反転しました</string>
+    <string name="toast_canvas_flip_v_done">キャンバスを上下反転しました</string>
+</resources>

@@ -34,6 +34,7 @@ class StudioGearHost(
     val export: (String) -> Unit,
     val settings: (SettingsSubPage) -> Unit,
     val openMemory: () -> Unit,
+    val flipCanvas: (horizontal: Boolean) -> Unit,
 )
 
 val LocalStudioGear = staticCompositionLocalOf<StudioGearHost?> { null }
@@ -116,6 +117,9 @@ internal fun StudioGearPanel(
                 SettingsTab.CANVAS -> StudioCanvasPage(state, info, ::run, openMemory = {
                     dismiss()
                     host.openMemory()
+                }, flipCanvas = { horizontal ->
+                    dismiss()
+                    host.flipCanvas(horizontal)
                 }) { change ->
                     dismiss()
                     host.edit(change)
@@ -148,7 +152,7 @@ private fun drawingDuration(seconds: Long): String {
 @Composable
 private fun StudioCanvasPage(
     state: StudioState, info: GearInfo?, execute: (Command) -> Unit,
-    openMemory: () -> Unit, edit: (LayerEdit) -> Unit,
+    openMemory: () -> Unit, flipCanvas: (Boolean) -> Unit, edit: (LayerEdit) -> Unit,
 ) {
     val doc = state.document
     @Composable
@@ -156,6 +160,11 @@ private fun StudioCanvasPage(
         CanvasActionTile(
             painterResource(icon), stringResource(title), { execute(command) }, Modifier.weight(1f),
             active = active, enabled = state.available(command),
+            onLongClick = when (command) {
+                Command.Mirror -> ({ flipCanvas(true) })
+                Command.FlipVertical -> ({ flipCanvas(false) })
+                else -> null
+            },
         )
     }
     PaintingPanelScroll {

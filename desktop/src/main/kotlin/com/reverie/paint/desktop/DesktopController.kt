@@ -242,6 +242,12 @@ internal class DesktopController(
         return studioKey(state, event, session.drawing, session::cancel) { execute(it, fromPanel = false) }
     }
 
+    fun flipCanvas(horizontal: Boolean) {
+        val command = if (horizontal) Command.Mirror else Command.FlipVertical
+        if (blocked || session.drawing || state.lasso.drawing || !state.available(command)) return
+        session.flipCanvas(horizontal)
+    }
+
     fun execute(command: Command) = execute(command, fromPanel = true)
 
     private fun execute(command: Command, fromPanel: Boolean) {
@@ -302,8 +308,11 @@ internal class DesktopController(
             Command.ActualSize -> view.reset(actual = true)
             Command.RotateLeft -> view.rotate(false)
             Command.RotateRight -> view.rotate(true)
-            Command.Mirror -> view.mirror()
-            Command.FlipVertical -> view.mirror(vertical = true)
+            Command.Mirror, Command.FlipVertical -> {
+                val horizontal = command == Command.Mirror
+                view.mirror(vertical = !horizontal)
+                state.actions.viewFlip(horizontal, if (horizontal) view.mirrored else view.flippedY)
+            }
             Command.LockView -> view.locked = !view.locked
             Command.Filters, Command.Tone, Command.Transform -> session.settled {
                 if (state.available(command)) {

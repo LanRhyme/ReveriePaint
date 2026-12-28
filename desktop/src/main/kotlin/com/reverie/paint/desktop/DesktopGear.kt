@@ -25,6 +25,7 @@ internal fun DesktopController.gearHost() = StudioGearHost(
         }
     },
     openMemory = ::openMemory,
+    flipCanvas = ::flipCanvas,
     edit = session::layer,
     export = ::exportFromGear,
     settings = { page ->

@@ -542,6 +542,11 @@ JNIEXPORT jboolean BRIDGE(flipLayer)(JNIEnv *, jobject, jboolean horizontal)
     return edit([&] { return g_core.flipLayer(horizontal); });
 }
 
+JNIEXPORT jboolean BRIDGE(flipCanvas)(JNIEnv *, jobject, jboolean horizontal)
+{
+    return edit([&] { return g_core.flipCanvas(horizontal); });
+}
+
 JNIEXPORT jboolean BRIDGE(filterLayer)(JNIEnv *, jobject, jint filter)
 {
     return edit([&] { return g_core.filterLayer(filter); });

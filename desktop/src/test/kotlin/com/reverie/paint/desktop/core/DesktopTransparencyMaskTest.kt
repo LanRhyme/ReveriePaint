@@ -146,6 +146,55 @@ class DesktopTransparencyMaskTest {
     }
 
     @Test
+    fun canvasFlipMovesHiddenLockedPixelsAndDisabledMaskTogetherOutsideSelection() {
+        val paper = LayerInfo(0, "Paper", true, 255, locked = true, isBackground = true)
+        val layer = LayerInfo(1, "Ink", false, 200, alphaLocked = true, node = LayerNode(maskEnabled = false))
+        val base = intArrayOf(red, black, -1, -1, red, black)
+        val ink = intArrayOf(0, red, 0, 0x804080c0.toInt(), 0, black)
+        val mask = intArrayOf(black, -1, -1, black, black, -1)
+        assertTrue(Core.replaceDocument(3, 2, listOf(paper, layer), arrayOf(base, ink), 1, arrayOf(null, mask)))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        val before = Core.info()
+        fun checkPlanes(vararg order: Int) {
+            val doc = Core.info()
+            assertEquals(before.layers, doc.layers)
+            assertEquals(before.active, doc.active)
+            assertEquals(before.selection, doc.selection)
+            assertEquals(before.storedSelectionRevision, doc.storedSelectionRevision)
+            fun reorder(src: IntArray) = IntArray(order.size) { src[order[it]] }
+            assertContentEquals(reorder(base), pixels())
+            assertContentEquals(reorder(ink), pixels(index = 1))
+            assertContentEquals(reorder(mask), pixels(mask = true, index = 1))
+        }
+        assertTrue(Core.flipCanvas(horizontal = true))
+        assertEquals(before.undoCount + 1, Core.info().undoCount)
+        checkPlanes(2, 1, 0, 5, 4, 3)
+        assertTrue(Core.undo())
+        checkPlanes(0, 1, 2, 3, 4, 5)
+        assertTrue(Core.redo())
+        checkPlanes(2, 1, 0, 5, 4, 3)
+        assertTrue(Core.flipCanvas(horizontal = false))
+        checkPlanes(5, 4, 3, 2, 1, 0)
+    }
+
+    @Test
+    fun canvasFlipRebindsCloneAndRefusesAnUnfinishedStroke() {
+        val layer = LayerInfo(0, "Ink", true, 255)
+        val ink = intArrayOf(red, 0, 0, black)
+        assertTrue(Core.replaceDocument(2, 2, listOf(layer), arrayOf(ink), 0))
+        assertTrue(Core.beginStroke(.5f, .5f, 1f, black, 8f, Core.ROUND))
+        assertFalse(Core.flipCanvas(horizontal = false))
+        Core.cancelStroke()
+        assertTrue(Core.editNode(0, NodeAction.Clone, name = "Copy"))
+        assertTrue(Core.setLayerVisible(0, false))
+        assertTrue(Core.flipCanvas(horizontal = false))
+        assertEquals(red, Core.pick(0, 1))
+        assertEquals(black, Core.pick(1, 0))
+        assertTrue(Core.undo())
+        assertEquals(red, Core.pick(0, 0))
+    }
+
+    @Test
     fun canvasPaddingRevealsOnlyNewPixelsAndClearRespectsSelection() {
         val layer = LayerInfo(0, "Paint", true, 255, node = LayerNode(maskEnabled = true))
         val ink = IntArray(128) { red }

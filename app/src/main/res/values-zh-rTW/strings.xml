@@ -913,12 +913,6 @@
     <string name="quick_action_lock_view">固定視角</string>
     <string name="quick_action_flip_h">檢視翻轉·橫</string>
     <string name="quick_action_flip_v">檢視翻轉·縱</string>
-    <string name="toast_view_flip_h_on">檢視水平翻轉</string>
-    <string name="toast_view_flip_h_off">已取消檢視水平翻轉</string>
-    <string name="toast_view_flip_v_on">檢視垂直翻轉</string>
-    <string name="toast_view_flip_v_off">已取消檢視垂直翻轉</string>
-    <string name="toast_canvas_flip_h_done">已完全水平翻轉畫布</string>
-    <string name="toast_canvas_flip_v_done">已完全垂直翻轉畫布</string>
     <string name="quick_action_reset_view">居中回正</string>
     <string name="quick_action_zoom_in">放大畫布</string>
     <string name="quick_action_zoom_out">縮小畫布</string>

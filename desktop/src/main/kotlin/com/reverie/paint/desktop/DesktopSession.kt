@@ -683,14 +683,19 @@ internal class DesktopSession(
         }
     }
 
-    private fun edit(exclusive: Boolean = false, selecting: Boolean = false, operation: () -> Boolean) {
+    private fun edit(
+        exclusive: Boolean = false,
+        selecting: Boolean = false,
+        onAccepted: () -> Unit = {},
+        operation: () -> Boolean,
+    ) {
         val request = state.layerFlash.begin(selecting, state.appearance.speed)
         submit(exclusive) {
             val previous = if (request != null) workerDocument?.current?.id else null
             val accepted = operation()
             refresh {
                 if (exclusive) state.busy = false
-                if (!accepted) error = SessionError(Res.string.engine_rejected)
+                if (accepted) onAccepted() else error = SessionError(Res.string.engine_rejected)
             }
             // Queue the normal selection first. A late hint cannot change or delay the selected layer.
             if (accepted && request != null && !request.cancelled) {
@@ -822,6 +827,11 @@ internal class DesktopSession(
     }
 
     fun crop(x: Int, y: Int, width: Int, height: Int) = edit(true) { Core.cropCanvas(x, y, width, height) }
+
+    fun flipCanvas(horizontal: Boolean) = edit(exclusive = true, onAccepted = {
+        state.viewport.clearMirror(horizontal)
+        state.actions.canvasFlip(horizontal)
+    }) { Core.flipCanvas(horizontal) }
 
     fun resize(plan: Resize) = edit(true) {
         when (plan) {

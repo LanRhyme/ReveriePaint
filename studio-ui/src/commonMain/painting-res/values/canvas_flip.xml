@@ -1,0 +1,8 @@
+<resources>
+    <string name="toast_view_flip_h_on">View Flipped Horizontally</string>
+    <string name="toast_view_flip_h_off">View Flip H Off</string>
+    <string name="toast_view_flip_v_on">View Flipped Vertically</string>
+    <string name="toast_view_flip_v_off">View Flip V Off</string>
+    <string name="toast_canvas_flip_h_done">Canvas Flipped Horizontally</string>
+    <string name="toast_canvas_flip_v_done">Canvas Flipped Vertically</string>
+</resources>

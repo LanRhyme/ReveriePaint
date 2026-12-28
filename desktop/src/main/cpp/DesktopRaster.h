@@ -278,6 +278,7 @@ public:
     bool duplicateLayer(int index, std::u16string name);
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
+    bool flipCanvas(bool horizontal);
     bool filterLayer(int filter);
     bool renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int index, int width, int height,
                               int y, uint8_t *out) const;

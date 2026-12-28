@@ -124,6 +124,46 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun viewFlipIsTransientAndCanvasFlipClearsOnlyTheAppliedAxisAfterPublication() {
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        val original = state.document
+        val ink = pixel(32, 36)
+        assertNotEquals(0, ink)
+        val view = state.viewport
+        event {
+            view.resize(900, 600, original.width, original.height)
+            view.pan(47f, -23f)
+            controller.execute(Command.Mirror)
+            controller.execute(Command.FlipVertical)
+        }
+        assertTrue(view.mirrored && view.flippedY)
+        assertEquals(original, state.document)
+        assertEquals(ink, pixel(32, 36))
+        val position = view.view
+        event { controller.gearHost().flipCanvas(true) }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(view.mirrored)
+        assertTrue(view.flippedY)
+        assertEquals(position, view.view)
+        assertEquals(ink, pixel(original.width - 1 - 32, 36))
+        assertEquals(0, pixel(32, 36))
+        edit { command(Command.Undo) }
+        assertEquals(ink, pixel(32, 36))
+        assertFalse(view.mirrored)
+        assertTrue(view.flippedY)
+        event {
+            view.locked = true
+            controller.gearHost().flipCanvas(false)
+            assertFalse(state.busy)
+            assertTrue(view.flippedY)
+        }
+    }
+
+    @Test
     fun releaseCachesKeepsPublishedTilesAndBothHistoryStacksAndRebuildsOnDemand() {
         edit {
             down(32f, 36f, 1f, StudioTool.Brush)

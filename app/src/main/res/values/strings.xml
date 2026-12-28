@@ -1498,12 +1498,6 @@
     <string name="quick_action_lock_view">Lock View</string>
     <string name="quick_action_flip_h">View Flip H</string>
     <string name="quick_action_flip_v">View Flip V</string>
-    <string name="toast_view_flip_h_on">View Flipped Horizontally</string>
-    <string name="toast_view_flip_h_off">View Flip H Off</string>
-    <string name="toast_view_flip_v_on">View Flipped Vertically</string>
-    <string name="toast_view_flip_v_off">View Flip V Off</string>
-    <string name="toast_canvas_flip_h_done">Canvas Flipped Horizontally</string>
-    <string name="toast_canvas_flip_v_done">Canvas Flipped Vertically</string>
     <string name="quick_action_reset_view">Center &amp; Reset</string>
     <string name="quick_action_zoom_in">Zoom in</string>
     <string name="quick_action_zoom_out">Zoom out</string>

@@ -10,20 +10,52 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.history.HistorySessionState
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
 
+/** All canvas actions share one transient message, including when the same action is repeated. */
+class StudioActions {
+    internal var message by mutableStateOf<StringResource?>(null)
+    internal var icon by mutableStateOf<DrawableResource?>(null)
+        private set
+    internal var revision by mutableLongStateOf(0L)
+        private set
+
+    internal fun show(text: StringResource, drawable: DrawableResource) {
+        message = text
+        icon = drawable
+        revision++
+    }
+
+    fun viewFlip(horizontal: Boolean, active: Boolean) {
+        val text = when {
+            horizontal && active -> Res.string.toast_view_flip_h_on
+            horizontal -> Res.string.toast_view_flip_h_off
+            active -> Res.string.toast_view_flip_v_on
+            else -> Res.string.toast_view_flip_v_off
+        }
+        show(text, if (horizontal) Res.drawable.ic_flip_horizontal else Res.drawable.ic_flip_vertical)
+    }
+
+    fun canvasFlip(horizontal: Boolean) {
+        show(
+            if (horizontal) Res.string.toast_canvas_flip_h_done else Res.string.toast_canvas_flip_v_done,
+            if (horizontal) Res.drawable.ic_flip_horizontal else Res.drawable.ic_flip_vertical,
+        )
+    }
+}
+
 /** UI-only mirrors. The engine owns history entries and both stack depths. */
-class StudioHistory {
+class StudioHistory(private val actions: StudioActions = StudioActions()) {
     var session by mutableStateOf(HistorySessionState())
         private set
     var barEnabled by mutableStateOf(true)
     var toastEnabled by mutableStateOf(true)
     var scrubTo: ((Int) -> Unit)? = null
     var activity: () -> Unit = {}
-    internal var action by mutableStateOf<Command?>(null)
-    internal var revision by mutableLongStateOf(0L)
 
     fun updateBarEnabled(enabled: Boolean) {
         barEnabled = enabled
@@ -32,13 +64,15 @@ class StudioHistory {
 
     fun notifyAction(redo: Boolean) {
         if (!toastEnabled) return
-        action = if (redo) Command.Redo else Command.Undo
-        revision++
+        actions.show(
+            if (redo) Res.string.toast_redo else Res.string.toast_undo,
+            if (redo) Res.drawable.ic_redo else Res.drawable.ic_undo,
+        )
     }
 
     fun dismiss() {
         session.hide()
-        action = null
+        actions.message = null
     }
 
     fun reset() {
@@ -52,14 +86,13 @@ class StudioHistory {
 internal fun BoxScope.StudioHistoryHud(state: StudioState) {
     val history = state.history
     val session = history.session
-    val redo = history.action == Command.Redo
-    val message = if (history.action == null) null
-    else stringResource(if (redo) Res.string.toast_redo else Res.string.toast_undo)
+    val actions = state.actions
+    val historyIcon = actions.icon == Res.drawable.ic_undo || actions.icon == Res.drawable.ic_redo
     PaintingActionToast(
-        message, if (redo) Res.drawable.ic_redo else Res.drawable.ic_undo, history.revision,
-        onTimeout = { history.action = null }, painter = { painterResource(it) },
+        actions.message?.let { stringResource(it) }, actions.icon, actions.revision,
+        onTimeout = { actions.message = null }, painter = { painterResource(it) },
         modifier = Modifier.align(Alignment.TopCenter).padding(top = if (state.studio) 8.dp else 56.dp),
-        enabled = history.toastEnabled,
+        enabled = history.toastEnabled || !historyIcon,
     )
     if (history.barEnabled) {
         PaintingUndoScrubBar(

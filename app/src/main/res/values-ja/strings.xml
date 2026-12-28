@@ -913,12 +913,6 @@
     <string name="quick_action_lock_view">ビューをロック</string>
     <string name="quick_action_flip_h">ビュー左右反転</string>
     <string name="quick_action_flip_v">ビュー上下反転</string>
-    <string name="toast_view_flip_h_on">ビューを左右反転しました</string>
-    <string name="toast_view_flip_h_off">ビューの左右反転を解除しました</string>
-    <string name="toast_view_flip_v_on">ビューを上下反転しました</string>
-    <string name="toast_view_flip_v_off">ビューの上下反転を解除しました</string>
-    <string name="toast_canvas_flip_h_done">キャンバスを左右反転しました</string>
-    <string name="toast_canvas_flip_v_done">キャンバスを上下反転しました</string>
     <string name="quick_action_reset_view">位置・回転をリセット</string>
     <string name="quick_action_zoom_in">倍率拡大(Z)</string>
     <string name="quick_action_zoom_out">倍率縮小(M)</string>

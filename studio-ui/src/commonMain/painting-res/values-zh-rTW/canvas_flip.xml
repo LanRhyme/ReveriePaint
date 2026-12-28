@@ -1,0 +1,8 @@
+<resources>
+    <string name="toast_view_flip_h_on">檢視水平翻轉</string>
+    <string name="toast_view_flip_h_off">已取消檢視水平翻轉</string>
+    <string name="toast_view_flip_v_on">檢視垂直翻轉</string>
+    <string name="toast_view_flip_v_off">已取消檢視垂直翻轉</string>
+    <string name="toast_canvas_flip_h_done">已完全水平翻轉畫布</string>
+    <string name="toast_canvas_flip_v_done">已完全垂直翻轉畫布</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="toast_view_flip_h_on">水平翻转啦喵</string>
+    <string name="toast_view_flip_h_off">翻回来了</string>
+    <string name="toast_view_flip_v_on">垂直翻转啦喵</string>
+    <string name="toast_view_flip_v_off">翻回来了</string>
+    <string name="toast_canvas_flip_h_done">画布彻底水平翻转啦喵 (=｀ω´=)</string>
+    <string name="toast_canvas_flip_v_done">画布彻底垂直翻转啦喵 (=｀ω´=)</string>
+</resources>

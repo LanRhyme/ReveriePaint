@@ -63,7 +63,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 驻笔与编辑 | A ui/painting/canvas/QuickShapeEditor 和 panels/QuickShapeTopBar，S PaintingQuickShapeBar，D DesktopShapeReplay。共用顶部提示、变换操作、控制点、识别和插值算法 | 桌面由串行引擎队列重绘，原生暂存手绘，提交时补齐最后一帧。鼠标支持 Shift，实际多指输入仍取决于平台 | StudioQuickShapeTest、PaintingPanelSceneTest、DesktopSessionTest |
 | 绘图辅助 | A ui/painting/panels/DrawingGuidePanel、canvas/CanvasGuidesOverlay 和 CanvasTouchViewAssist，S PaintingGuideContent、PaintingDrawingGuides、PaintingGuideHandles。共用侧边浮窗内容、网格、对称、普通透视、3D 和鱼眼几何 | 桌面按文档宽高保存灭点相对位置，画布外可保留。3D 仅显示。构图线入口在时间轴，桌面浮窗无 Android 背景模糊 | StudioGuideHandlesTest、DesktopGuidePreferencesTest、BufferedGuideStrokeTest、FisheyeStrokeTest |
-| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、水平/垂直视图翻转、滤镜。盖印走 `NodeAction.StampVisible`，翻转走 `viewport.mirror` | 内存详情能释放可重建缓存，另有清空历史确认。用量只计 JVM 堆。视图翻转不改像素，未接长按翻转整个文档 | StudioGearSceneTest、DesktopSessionTest |
+| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像 | 内存详情能释放可重建缓存，另有清空历史确认。用量只计 JVM 堆。桌面锁定视图时，翻转按钮仍沿用禁用规则 | StudioGearSceneTest、DesktopSessionTest、DesktopTransparencyMaskTest |
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 未接重播引导 | StudioGearSceneTest、HomeSettingsSceneTest |
 | 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
@@ -167,3 +167,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 齿轮 → 画布 → 运行内存详情 → 立即释放缓存，提示与堆用量同步。传输缓冲、笔刷预览和已解码素材在引擎线程释放。JVM 回收时机不固定，不能用堆用量差推断已释放字节数。内存弹窗 [282, 668) × [300, 419) 有 3,920 个像素不同，两端文字栅格和纵向间距仍有差异。
 - 退出保存使用不含时间戳的属性格式。过渡版本在 Wine64 两次缩窗后保存成功，但退出时在 `AWT-Windows` 事件循环异常。另一次测试在首屏 Skiko 段落绘制时异常。取消 Compose 主动结束进程并接入 RevoUI 后，最终 Windows 包在 Wine64 的两次开图缩窗、一次内存操作和一次辅助线流程均以 0 退出。辅助线的 16 个画布检查区域与 Linux 一致，驻笔延时在两端都写入 650 ms。这些复测不能确定旧异常的根因。
 - Linux 四模块共 1,378 项通过。Android 共享宿主 471 项、应用 2,977 项通过，另跳过 33 项，调试包构建通过。Windows 便携包在 Wine64 通过 625 项桌面测试。以上未覆盖原生 Windows、Android 真机或完整 Krita 运行库。
+
+### 画布翻转复测
+
+- 对照主分支 `dae49a3b` 的 `CanvasTabPage`、`PaintViewModelLayers` 和 `ReverieCoreLayerOps`。三种布局共用 `CanvasActionTile`、`PaintingActionToast` 和五套翻转文案。关闭撤销提示后仍显示翻转提示。
+- 测试覆盖隐藏层、锁定背景、禁用蒙版、克隆层、局部选区和未结束的笔画。整图翻转在引擎线程一次提交，保留选区、平移和另一轴镜像。撤销恢复文档像素，不重新启用该轴的视图镜像。
+- Linux 软件渲染，1440 × 960 双层 ORA，2120 × 1029 工作区窗口，开启贴边适配。以 ORA 内的 `mergedimage.png` 和其水平、垂直镜像为基准，在 1∶1 下排除外沿 12 像素，原图、垂直视图镜像、两个方向整图翻转、两次撤销共六次对照均无像素差异。
+- Linux 950 × 620 窗口，画布检查区 [90, 642) × [160, 526)。垂直视图镜像与整图翻转的缩小显示在图案边缘有 1,822 个像素不同，灰度差最大 9。两次撤销后均与打开时一致。
+- Windows x64 便携包在 Wine64 复跑 950 × 620 流程。以上六个状态的同一画布检查区均与 Linux 逐像素一致。轻点不产生修改标记，长按后标题出现星号，撤销后消失。两端关闭后 ORA 文件均与原样本逐字节一致。
+- Linux 四模块 1,382 项通过，Wine64 桌面 628 项通过，两端各 107 个 JNI 接口和动态库依赖检查通过。Android 共享宿主 471 项通过，应用 2,977 项通过、33 项跳过，Debug 打包和双 ABI 符号检查通过。未在原生 Windows、Android 真机或完整 Krita 运行库下复测。

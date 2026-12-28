@@ -226,7 +226,8 @@ sealed interface LayerEdit {
 @Stable
 class StudioState {
     var document by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
-    val history = StudioHistory()
+    val actions = StudioActions()
+    val history = StudioHistory(actions)
     val layerFlash = StudioLayerFlash()
     val panelEvasion = StudioPanelEvasion(this)
     var workspace by mutableStateOf(Workspace.default())
@@ -606,6 +607,12 @@ class StudioViewport {
         if (locked) return
         val step = if (clockwise) CanvasViewportStep.ROTATE_CW else CanvasViewportStep.ROTATE_CCW
         view = step.apply(view.zoom, view.rotation, view.panX, view.panY, false) ?: return
+        refresh()
+    }
+
+    /** The pixels have already moved. Keep the pan and the other view axis unchanged. */
+    fun clearMirror(horizontal: Boolean) {
+        if (horizontal) mirrored = false else flippedY = false
         refresh()
     }
 

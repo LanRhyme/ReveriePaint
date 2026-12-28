@@ -315,6 +315,7 @@ object ReverieCoreBridge {
     external fun duplicateLayer(index: Int, name: String): Boolean
     external fun mergeDown(index: Int): Boolean
     external fun flipLayer(horizontal: Boolean): Boolean
+    external fun flipCanvas(horizontal: Boolean): Boolean
     external fun filterLayer(filter: Int): Boolean
 
     /**
