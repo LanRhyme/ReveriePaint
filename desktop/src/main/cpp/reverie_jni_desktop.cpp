@@ -958,6 +958,11 @@ JNIEXPORT jboolean BRIDGE(selectLasso)(JNIEnv *env, jobject, jintArray xy, jint 
     });
 }
 
+JNIEXPORT jlong BRIDGE(selectionRevision)(JNIEnv *, jobject)
+{
+    return g_core.selectionRevision();
+}
+
 JNIEXPORT jintArray BRIDGE(selectionOutline)(JNIEnv *env, jobject)
 {
     const auto &shape = g_core.displayedSelection().shape;

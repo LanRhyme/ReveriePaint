@@ -4709,6 +4709,90 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun sameLayerStrokeDoesNotInvalidateAQueuedSelectionErase() {
+        prepareSelectionErase()
+        val region = state.document.selection
+        clearInSameEvent {
+            state.color = Color.Blue
+            state.diameter = 6f
+            down(10f, 10f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(region, state.document.selection)
+        assertEquals(0, pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Blue.toArgb(), pixel(10, 10))
+    }
+
+    private fun softSelectionAction(firstMode: Int? = null, action: DesktopSession.() -> Unit) {
+        event {
+            // A queued layer-alpha edit changes coverage without changing the published contour.
+            if (firstMode != null) session.layer(LayerEdit.FromLayer(state.document.active, firstMode))
+            session.action()
+        }
+        waitForIo()
+        assertNull(session.error)
+    }
+
+    @Test
+    fun queuedInvertAndExpandCannotRetargetAnUnpublishedSoftSelection() {
+        for (operation in listOf(Command.InvertSelection, Command.ExpandSelection)) {
+            prepareSoftSelection()
+            val region = state.document.selection
+            softSelectionAction(firstMode = 2) { controller.execute(operation) }
+            assertEquals(region, state.document.selection, operation.name)
+            // Invert selects all at alpha 64. A four-pixel expansion also reaches every corner.
+            softSelectionAction { controller.execute(operation) }
+            assertEquals(CanvasArea(0, 0, 16, 16), state.document.selection, operation.name)
+            edit { command(Command.Undo) }
+            clearInSameEvent()
+            assertEquals(96, pixel(8, 8) ushr 24, operation.name)
+        }
+    }
+
+    @Test
+    fun queuedSaveAndUpdateNeverCaptureAnUnpublishedSoftSelection() {
+        prepareSoftSelection()
+        val library = state.savedSelections
+        val save = SavedSelectionEdit.Save("Soft")
+        softSelectionAction(firstMode = 2) { editSavedSelection(save) }
+        assertTrue(library.items.isEmpty())
+        softSelectionAction { editSavedSelection(save) }
+        val id = library.items.single().id
+        val update = SavedSelectionEdit.Update(id)
+        val load = SavedSelectionEdit.Load(id, 0)
+
+        // The saved alpha must remain 64 even as the live mask returns to 128.
+        softSelectionAction(firstMode = 0) { editSavedSelection(update) }
+        softSelectionAction { editSavedSelection(load) }
+        clearInSameEvent()
+        assertEquals(96, pixel(8, 8) ushr 24)
+        edit { command(Command.Undo) } // Erase
+        edit { command(Command.Undo) } // Load
+
+        softSelectionAction { editSavedSelection(update) }
+        edit { command(Command.Deselect) }
+        softSelectionAction { editSavedSelection(load) }
+        clearInSameEvent()
+        assertEquals(64, pixel(8, 8) ushr 24)
+    }
+
+    @Test
+    fun queuedStoredSelectionMergeNeedsThePublishedMaskButReplacementUsesOnlyTheSavedId() {
+        prepareSoftSelection()
+        softSelectionAction { editSavedSelection(SavedSelectionEdit.Save("Soft")) }
+        val id = state.savedSelections.items.single().id
+        softSelectionAction(firstMode = 2) { editSavedSelection(SavedSelectionEdit.Load(id, 1)) }
+        clearInSameEvent()
+        assertEquals(96, pixel(8, 8) ushr 24)
+        edit { command(Command.Undo) }
+        softSelectionAction(firstMode = 2) { editSavedSelection(SavedSelectionEdit.Load(id, 0)) }
+        clearInSameEvent()
+        assertEquals(64, pixel(8, 8) ushr 24)
+    }
+
+    @Test
     fun queuedSoftMaskReplacementCannotRetargetCutToNewLayer() {
         prepareSoftSelection()
         val before = state.document

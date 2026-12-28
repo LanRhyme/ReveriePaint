@@ -376,6 +376,8 @@ public:
     bool commitSelectionPreview();
     bool cancelSelectionPreview();
     const SelectionRegion &displayedSelection() const;
+    // Runtime identity of the committed live mask, independent of the saved document revision.
+    int64_t selectionRevision() const { return m_selectionRevision; }
     bool saveSelection(std::u16string id, std::u16string name);
     bool renameSelection(const std::u16string &id, std::u16string name);
     bool updateSelection(const std::u16string &id);
@@ -724,6 +726,7 @@ private:
     uint64_t m_nextModifierKey = 1;
     std::unique_ptr<SelectionPreview> m_selectionPreview;
     int64_t m_nextId = 1;
+    int64_t m_selectionRevision = 0;
     int64_t m_nextRevision = 1;
     std::deque<History> m_undo;
     std::deque<History> m_redo;

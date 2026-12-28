@@ -104,8 +104,8 @@ internal class DesktopSession(
     private var workerGradient: GradientPreview? = null
     private val previews = DesktopBrushPreviews(engine) { inStroke }
     private var workerDocument: StudioDocument? = null
-    // The UI coalesces structurally equal snapshots. Equal outlines can hide different mask coverage.
-    private var publishedSelection: CanvasArea? = null
+    // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
+    private var publishedSelectionRevision = 0L
     var recovered by mutableStateOf(false)
         private set
     private var disposed = false
@@ -312,7 +312,7 @@ internal class DesktopSession(
             canvasCard = null
             canvasEntrance = CanvasEntrance.Document
             recentFilter = null
-            publishedSelection = null
+            publishedSelectionRevision = 0L
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
             state.clearOverlayPanels()
@@ -544,6 +544,7 @@ internal class DesktopSession(
         if (!reset) stats.changed(info.revision, stroke)
         val version = stats.version(info.revision)
         val doc = snapshot(info, version, reset, stroke)
+        val selectionRevision = Core.selectionRevision()
         val saved = savedSelections.read(info, reset)
         workerDocument = doc
         if (!doc.modified && checkpointVersion != null) clearRecovery()
@@ -563,7 +564,7 @@ internal class DesktopSession(
             state.layerOpacity.cancel()
             opacity.clear()
             textEditor.revision = info.revision
-            publishedSelection = doc.selection
+            publishedSelectionRevision = selectionRevision
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
             if (reset) {
@@ -982,9 +983,9 @@ internal class DesktopSession(
     /** Layer creation is its own undo step. Cancelling the following transform leaves this layer in place. */
     fun selectionToLayer(cut: Boolean, name: String?, done: () -> Unit) {
         val original = state.document
-        val selection = publishedSelection
+        val selectionRevision = publishedSelectionRevision
         submit(true) {
-            if (workerDocument != original || workerDocument?.selection !== selection) {
+            if (workerDocument != original || Core.selectionRevision() != selectionRevision) {
                 publish { state.busy = false }
                 return@submit
             }
@@ -1147,16 +1148,16 @@ internal class DesktopSession(
         if (!disposed) engine.execute { Core.cancelClipboardTransform() }
     }
 
-    private class PixelTarget(private val layer: StudioLayer?, private val selection: CanvasArea?) {
+    private class PixelTarget(private val layer: StudioLayer?, private val selectionRevision: Long) {
         fun matches(doc: StudioDocument?): Boolean {
             val current = doc?.current ?: return false
             return layer != null && current.id == layer.id && current.node.maskSelected == layer.node.maskSelected &&
-                doc.selection === selection
+                Core.selectionRevision() == selectionRevision
         }
     }
 
     fun transfer(command: Command) {
-        val target = PixelTarget(state.document.current, publishedSelection)
+        val target = PixelTarget(state.document.current, publishedSelectionRevision)
         submit(true) {
             val ok = try {
                 require(command == Command.Copy || command == Command.Cut)
@@ -1185,6 +1186,15 @@ internal class DesktopSession(
         refresh { info -> history.complete(step, changed, info) }
     }
 
+    private fun editSelection(operation: () -> Boolean) {
+        val revision = publishedSelectionRevision
+        edit(true) {
+            // The earlier edit will publish the replacement selection. Never apply an old command to it.
+            if (Core.selectionRevision() != revision) return@edit true
+            operation()
+        }
+    }
+
     fun command(command: Command, fromPanel: Boolean = true) {
         if (state.typography.active && command == Command.Undo) return state.typography.finish(false)
         if (state.gradientDraft.active && command == Command.Undo) return state.cancelGradient()
@@ -1193,11 +1203,8 @@ internal class DesktopSession(
             Command.Undo, Command.Redo -> history.request(command == Command.Redo, fromPanel)
             Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection -> {
                 if (!state.available(command)) return
-                val original = state.document
                 val radius = selectionSmoothingStep(state.selectionOptions.smooth)
-                edit(true) {
-                    // A queued selection edit must not retarget the shortcut onto another mask.
-                    if (original != workerDocument) return@edit true
+                editSelection {
                     when (command) {
                         Command.ExpandSelection -> Core.adjustSelection(SELECTION_STEP_PX, 0, 0)
                         Command.ContractSelection -> Core.adjustSelection(-SELECTION_STEP_PX, 0, 0)
@@ -1216,17 +1223,14 @@ internal class DesktopSession(
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
             Command.Clear -> {
-                val target = PixelTarget(state.document.current, publishedSelection)
+                val target = PixelTarget(state.document.current, publishedSelectionRevision)
                 edit {
                     // Never turn a stale erase-selection request into a whole-layer clear.
                     if (!target.matches(workerDocument)) return@edit true
                     Core.clearLayer()
                 }
             }
-            Command.InvertSelection -> {
-                val doc = state.document
-                edit(true) { doc == workerDocument && Core.invertSelection() }
-            }
+            Command.InvertSelection -> editSelection { Core.invertSelection() }
             else -> editCommand(command)
         }
     }
@@ -1256,19 +1260,24 @@ internal class DesktopSession(
     }
 
     fun applySelectionModifiers(options: SelectionOptions) {
-        val original = state.document
         if (error != null) return
-        edit(true) {
-            original == workerDocument && Core.applySelectionModifiers(options.expand, options.smooth, options.feather)
-        }
+        editSelection { Core.applySelectionModifiers(options.expand, options.smooth, options.feather) }
     }
 
     fun editSavedSelection(action: SavedSelectionEdit) {
         if (error != null || state.lasso.active) return
-        val original = state.document
+        val revision = publishedSelectionRevision
+        val usesSelection = when (action) {
+            is SavedSelectionEdit.Save, is SavedSelectionEdit.Update -> true
+            is SavedSelectionEdit.Load -> action.mode != 0
+            is SavedSelectionEdit.Delete, is SavedSelectionEdit.Rename -> false
+        }
         submit(exclusive = true) {
-            // Don't save an unrelated region when a queued edit changed the active selection.
-            val accepted = original == workerDocument && savedSelections.apply(action)
+            if (usesSelection && Core.selectionRevision() != revision) {
+                publish { state.busy = false }
+                return@submit
+            }
+            val accepted = savedSelections.apply(action)
             refresh {
                 state.busy = false
                 if (accepted) state.savedSelections.completed(action)

@@ -512,6 +512,9 @@ object ReverieCoreBridge {
 
     /** Null for rectangles, empty for ellipses. A (-1, -1) prefix marks each loop of a compound mask. */
     private external fun selectionOutline(): IntArray?
+    /** Tracks committed selection changes, including undo and redo, without marking the document dirty. */
+    external fun selectionRevision(): Long
+
     external fun deselect(): Boolean
     external fun invertSelection(): Boolean
 

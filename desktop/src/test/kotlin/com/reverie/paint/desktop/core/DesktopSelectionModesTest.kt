@@ -22,6 +22,56 @@ class DesktopSelectionModesTest {
         assertTrue(Core.fill(0, 0, ink))
     }
 
+    @Test fun liveMaskRevisionSurvivesPaintAndPreviewButChangesWithSelectionHistory() {
+        create()
+        val before = Core.info()
+        val empty = Core.selectionRevision()
+        assertTrue(Core.setSelection(2, 3, 7, 5))
+        val selected = Core.selectionRevision()
+        assertNotEquals(empty, selected)
+        assertEquals(before.revision, Core.info().revision)
+        assertTrue(Core.clearLayer())
+        assertEquals(selected, Core.selectionRevision())
+        assertTrue(Core.undo())
+        assertEquals(selected, Core.selectionRevision())
+        assertTrue(Core.beginSelectionPreview(false, 0, 0, 1))
+        assertEquals(selected, Core.selectionRevision())
+        assertTrue(Core.cancelSelectionPreview())
+        assertEquals(selected, Core.selectionRevision())
+        assertTrue(Core.undo())
+        val undone = Core.selectionRevision()
+        assertNotEquals(selected, undone)
+        assertNull(Core.info().selection)
+        assertTrue(Core.redo())
+        val restored = Core.selectionRevision()
+        assertNotEquals(undone, restored)
+        assertNotEquals(selected, restored)
+        assertEquals(SelectionRect(2, 3, 7, 5), Core.info().selection)
+        assertTrue(Core.newDocument(w, h, 0))
+        assertNotEquals(restored, Core.selectionRevision())
+    }
+
+    @Test fun movingASelectionChangesItsRevisionButEditingTheSavedListDoesNot() {
+        create()
+        assertTrue(Core.setSelection(1, 2, 4, 5))
+        val selected = Core.selectionRevision()
+        assertTrue(Core.saveSelection("a", "Saved"))
+        assertTrue(Core.renameSelection("a", "Renamed"))
+        assertTrue(Core.undo())
+        assertEquals(selected, Core.selectionRevision())
+        assertTrue(Core.moveSelection(5, 0))
+        val moved = Core.selectionRevision()
+        assertNotEquals(selected, moved)
+        assertEquals(SelectionRect(6, 2, 4, 5), Core.info().selection)
+        assertTrue(Core.undo())
+        val restored = Core.selectionRevision()
+        assertNotEquals(moved, restored)
+        assertEquals(SelectionRect(1, 2, 4, 5), Core.info().selection)
+        assertTrue(Core.redo())
+        assertNotEquals(restored, Core.selectionRevision())
+        assertEquals(SelectionRect(6, 2, 4, 5), Core.info().selection)
+    }
+
     private fun checkMask(expected: BooleanArray) =
         checkMask(IntArray(expected.size) { if (expected[it]) 255 else 0 })
 

@@ -233,6 +233,7 @@ void DesktopRaster::close()
 
 void DesktopRaster::clearDocument()
 {
+    ++m_selectionRevision;
     cancelClipboardTransform();
     m_puppet.reset();
     resetSelectionModifiers();
@@ -303,7 +304,10 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     m_freehand = {};
     // Ordinary steps always inherit the current selection on undo and redo.
     if (!restoreSelection) m_current.selection = {};
-    else m_selectionBase = {};
+    else {
+        ++m_selectionRevision;
+        m_selectionBase = {};
+    }
     m_selectionPreview.reset();
     m_undo.back() = {std::move(m_current), cost, restoreSelection};
     m_undoBytes += cost;
@@ -376,6 +380,8 @@ void DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *bas
         m_redo.clear();
         trimUndo();
     }
+    // A new baseline can have the same visible outline but different fractional coverage.
+    ++m_selectionRevision;
     m_current.selection = std::move(next);
     // Even an unchanged result can come from a new raw mask. Adopt it before dropping the preview.
     if (baseline) {
@@ -393,7 +399,10 @@ void DesktopRaster::restoreHistory(History &step, History &inverse)
     cancelClipboardTransform();
     m_freehand = {};
     // Redo can restore the latest modifier result. A different result must start from its own coverage.
-    if (step.restoreSelection && !step.selectionOnly) m_selectionBase = {};
+    if (step.restoreSelection) {
+        ++m_selectionRevision;
+        if (!step.selectionOnly) m_selectionBase = {};
+    }
     m_selectionPreview.reset();
     if (step.selectionOnly) {
         inverse.restoreSelection = true;
