@@ -16,23 +16,21 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.studio.SelectionContour
 
 /**
  * 画布装饰层的 Compose 绘制, CanvasOverlay 与前缓冲重放 ([FrontBufferDecorRecorder]) 共用。
  * 调用方已把 DrawScope 变换到"位图居中"坐标。
  */
 internal object CanvasDecorDraw {
-    private const val ANTS_TILE_SIZE = 16
+    private const val ANTS_TILE_SIZE = SelectionContour.TILE
 
     private val antsTileBitmap: Bitmap = run {
         val b = Bitmap.createBitmap(ANTS_TILE_SIZE, ANTS_TILE_SIZE, Bitmap.Config.ARGB_8888)
         val pixels = IntArray(ANTS_TILE_SIZE * ANTS_TILE_SIZE)
-        val colBlack = 0xD9000000.toInt()
-        val colWhite = 0xFFFFFFFF.toInt()
         for (y in 0 until ANTS_TILE_SIZE) {
             for (x in 0 until ANTS_TILE_SIZE) {
-                val d = ((x + 2 * y) % ANTS_TILE_SIZE + ANTS_TILE_SIZE) % ANTS_TILE_SIZE
-                pixels[y * ANTS_TILE_SIZE + x] = if (d < ANTS_TILE_SIZE / 2) colBlack else colWhite
+                pixels[y * ANTS_TILE_SIZE + x] = SelectionContour.pixel(x, y)
             }
         }
         b.setPixels(pixels, 0, ANTS_TILE_SIZE, 0, 0, ANTS_TILE_SIZE, ANTS_TILE_SIZE)
@@ -65,14 +63,14 @@ internal object CanvasDecorDraw {
      */
     fun DrawScope.drawSelectionAnts(outlinePath: Path, scale: Float, animFraction: Float) {
         val state = threadLocalAntsState.get()!!
-        val tileScreenPx = 10.dp.toPx()
+        val tileScreenPx = SelectionContour.PERIOD_DP.dp.toPx()
         val shaderScale = (tileScreenPx / ANTS_TILE_SIZE) / scale
         state.matrix.reset()
         state.matrix.setScale(shaderScale, shaderScale)
         state.matrix.postTranslate((animFraction * tileScreenPx) / scale, 0f)
         state.shader.setLocalMatrix(state.matrix)
 
-        state.paint.strokeWidth = 1.35.dp.toPx() / scale
+        state.paint.strokeWidth = SelectionContour.WIDTH_DP.dp.toPx() / scale
         drawContext.canvas.nativeCanvas.drawPath(outlinePath.asAndroidPath(), state.paint)
     }
 

@@ -910,6 +910,78 @@ class StudioCanvasTest {
         }
     }
 
+    @Test fun previewKeepsTheCombinedSelectionInteriorClearInEveryMode() {
+        state.appearance.speed = UiAnimationSpeed.OFF
+        state.tool = StudioTool.Select
+        state.document = state.document.copy(selection = CanvasArea(392, 240, 160, 160))
+        state.selectionPreview = CanvasArea(472, 240, 160, 160)
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            scene.render(0L).close()
+            state.viewport.reset(actual = true)
+            fun sample(mode: Int, time: Long): List<Boolean> {
+                state.selectionMode = mode
+                Snapshot.sendApplyNotifications()
+                return scene.render(time * 1_000_000L).use { frame ->
+                    val pixels = frame.toComposeImageBitmap().toPixelMap()
+                    // Original only, intersection, live only, outside both.
+                    listOf(360, 450, 530, 630).map { pixels[it, 350] == Color.White }
+                }
+            }
+            assertEquals(listOf(false, true, true, false), sample(0, 16))
+            assertEquals(listOf(true, true, true, false), sample(1, 32))
+            assertEquals(listOf(true, false, false, false), sample(2, 48))
+            assertEquals(listOf(false, true, false, false), sample(3, 64))
+            state.tool = StudioTool.MagicWand
+            state.colorPreviewVisible = true
+            assertEquals(listOf(false, true, true, false), sample(2, 80))
+            state.colorPreviewVisible = false
+            state.selectionPreview = null
+            assertEquals(listOf(true, true, false, false), sample(2, 96))
+        }
+    }
+
+    @Test fun selectionFlashesOnceAndAntsKeepMovingOnTheBrushUntilAnimationIsDisabled() {
+        state.appearance.speed = UiAnimationSpeed.NORMAL
+        state.tool = StudioTool.Brush
+        val area = CanvasArea(392, 240, 160, 160)
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            scene.render(0L).close()
+            state.viewport.reset(actual = true)
+            fun row(time: Long, y: Int): List<Color> {
+                // Deliver the animation tick before sampling its draw invalidation.
+                Snapshot.sendApplyNotifications()
+                scene.render((time - 1) * 1_000_000L).close()
+                Snapshot.sendApplyNotifications()
+                return scene.render(time * 1_000_000L).use { frame ->
+                    val pixels = frame.toComposeImageBitmap().toPixelMap()
+                    assertEquals(Color.White, pixels[290, 350])
+                    (360 until 460).map { pixels[it, y] }
+                }
+            }
+            state.document = state.document.copy(selection = area)
+            row(16, 270)
+            row(32, 270)
+            assertTrue(row(160, 268).any { it != Color.White })
+            assertTrue(row(512, 268).all { it == Color.White })
+            val first = row(528, 270)
+            assertTrue(first.any { it.red < .9f })
+            assertNotEquals(first, row(1128, 270))
+            state.document = state.document.copy(selection = area.copy(), modified = true)
+            row(1144, 268)
+            assertTrue(row(1264, 268).all { it == Color.White })
+            state.appearance.speed = UiAnimationSpeed.OFF
+            val fixed = row(1400, 270)
+            assertTrue(fixed.any { it.red < .9f })
+            assertEquals(fixed, row(2000, 270))
+            state.document = state.document.copy(selection = null)
+            assertTrue(row(2016, 270).all { it == Color.White })
+        }
+    }
+
     @Test fun selectionStripesStayOutsideSelectionAndFollowOpacityOnlyDuringSelection() {
         state.tool = StudioTool.Select
         state.appearance.speed = UiAnimationSpeed.OFF

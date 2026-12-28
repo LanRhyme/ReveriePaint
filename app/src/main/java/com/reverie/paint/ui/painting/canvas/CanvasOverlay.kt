@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
 import com.reverie.paint.studio.PaintingTransformFrame
+import com.reverie.paint.studio.SelectionContour
 import com.reverie.paint.studio.drawColorLoupe
 import com.reverie.paint.studio.drawPaintingTransformControls
 import com.reverie.paint.studio.rememberLoupeLabel
@@ -102,7 +103,7 @@ internal fun CanvasOverlay(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
+            animation = tween(SelectionContour.CYCLE_MS, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "selectionFraction"
@@ -119,7 +120,7 @@ internal fun CanvasOverlay(
             selectionFlashProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 360,
+                    durationMillis = SelectionContour.FLASH_MS,
                     easing = FastOutSlowInEasing,
                 ),
             )

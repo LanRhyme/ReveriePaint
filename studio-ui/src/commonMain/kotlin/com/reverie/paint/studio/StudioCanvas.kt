@@ -105,10 +105,7 @@ fun StudioCanvas(
     val measureText = if (state.tool == StudioTool.Measure) rememberTextMeasurer(cacheSize = 2) else null
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
     val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
-    val selectionMask = if (enclosure == null && edit == null) rememberSelectionMask(state) else null
-    val enclosurePhase = if (enclosure != null) rememberSelectionPhase(state.appearance.speed) else null
-    val selectionPath = remember { SelectionPath() }
-    val draftPath = remember { Path() }
+    val selectionOverlay = rememberSelectionOverlay(state, edit != null, enclosure != null)
     val gradientStops = remember(state) {
         derivedStateOf {
             val gradient = state.gradient
@@ -210,23 +207,7 @@ fun StudioCanvas(
                     gradient.start, gradient.end, gradientStops.value, gradient.handle, scale, accent,
                 )
             }
-            val outline = enclosure?.outline()
-            val selection = state.selectionPreview ?: state.document.selection.takeUnless {
-                state.colorPreviewVisible || ((state.lasso.active || outline != null) && state.selectionMode == 0)
-            }
-            if (selection != null) {
-                val path = selectionPath.update(selection)
-                selectionMask?.draw(this, state, path)
-                val stroke = 1.dp.toPx() / scale
-                drawPath(path, Color.White, style = Stroke(stroke * 1.5f))
-                val dash = PathEffect.dashPathEffect(floatArrayOf(5 * stroke, 4 * stroke))
-                drawPath(path, Color.Black, style = Stroke(stroke, pathEffect = dash))
-            }
-            // Enclose and Fill draws only the live boundary. The engine still clips to the saved selection.
-            if (outline != null) clipRect(0f, 0f, width.toFloat(), height.toFloat()) {
-                drawLassoBoundary(outline, scale, enclosurePhase?.value ?: 0f, multiPart = false)
-            }
-            state.lasso.draw(this, draftPath, state, selectionMask, accent)
+            selectionOverlay?.draw(this, state, enclosure?.outline(), accent)
         }
         if (edit != null) return@Canvas
         if (state.quickShape.active) drawQuickShapeHandles(state, accent, panelColor)

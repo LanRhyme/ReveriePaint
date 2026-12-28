@@ -157,7 +157,9 @@ class LassoDraft {
         if (document !== current) clear()
     }
 
-    internal fun draw(scope: DrawScope, path: Path, state: StudioState, mask: SelectionMask?, accent: Color) {
+    internal fun draw(
+        scope: DrawScope, path: Path, state: StudioState, mask: SelectionMask?, accent: Color, previous: Path?,
+    ) {
         val scale = state.viewport.scale
         if (!active || document !== state.document || !scale.isFinite() || scale <= 0f) return
         fun vertex(i: Int) = Offset(points[i].toFloat(), points[i + 1].toFloat())
@@ -170,7 +172,9 @@ class LassoDraft {
         if (drawing) path.lineTo(tip.x, tip.y)
         if (used >= 6 || (drawing && used >= 4)) {
             path.close()
-            if (state.selectionMode == 0 || state.document.selection == null) mask?.draw(scope, state, path)
+            mask?.draw(scope, state, path, previous)
+        } else if (previous != null) {
+            mask?.draw(scope, state, previous)
         }
         scope.drawLassoBoundary(path, scale, mask?.progress ?: 0f, multiPart = true)
         for (segment in 1 until count) {

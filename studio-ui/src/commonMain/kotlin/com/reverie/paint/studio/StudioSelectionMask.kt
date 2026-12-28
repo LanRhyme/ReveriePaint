@@ -27,14 +27,8 @@ object SelectionStripe {
 }
 
 @Composable
-internal fun rememberSelectionMask(state: StudioState): SelectionMask? {
-    val selected by remember(state) {
-        derivedStateOf {
-            state.lasso.active || state.selectionPreview != null || state.document.selection != null
-        }
-    }
-    if (!state.tool.selects || !selected) return null
-    val phase = rememberSelectionPhase(state.appearance.speed)
+internal fun rememberSelectionMask(state: StudioState, phase: State<Float>?): SelectionMask? {
+    if (!state.tool.selects) return null
     val period = with(LocalDensity.current) { SelectionStripe.PERIOD_DP.dp.toPx() }
     return remember(period, phase) { SelectionMask(period, phase) }
 }
@@ -44,7 +38,9 @@ internal fun rememberSelectionPhase(speed: UiAnimationSpeed): State<Float>? {
     return if (speed == UiAnimationSpeed.OFF) null else {
         rememberInfiniteTransition(label = "selection").animateFloat(
             0f, 1f,
-            infiniteRepeatable(tween(if (speed == UiAnimationSpeed.FAST) 800 else 1200, easing = LinearEasing)),
+            infiniteRepeatable(
+                tween(if (speed == UiAnimationSpeed.FAST) 800 else SelectionContour.CYCLE_MS, easing = LinearEasing),
+            ),
             label = "selection phase",
         )
     }
@@ -103,7 +99,7 @@ internal class SelectionMask(private val period: Float, private val phase: State
         end = Offset(period / 2f, -period / 2f), tileMode = TileMode.Repeated,
     )
 
-    fun draw(scope: DrawScope, state: StudioState, path: Path) = with(scope) {
+    fun draw(scope: DrawScope, state: StudioState, path: Path, previous: Path? = null) = with(scope) {
         val viewport = state.viewport
         val view = viewport.view
         val scale = viewport.scale
@@ -113,19 +109,29 @@ internal class SelectionMask(private val period: Float, private val phase: State
         val offset = progress * period
         val alpha = SelectionStripe.alpha(state.appearance.selectionMaskOpacity) / 255f
         // Clip in document coordinates, then undo the viewport for screen-fixed stripe spacing.
+        fun shade() {
+            withTransform({
+                translate(width / 2f, height / 2f)
+                scale(
+                    if (viewport.mirrored) -1f / scale else 1f / scale,
+                    if (viewport.flippedY) -1f / scale else 1f / scale, Offset.Zero,
+                )
+                rotate(-view.rotation, Offset.Zero)
+                translate(-center.x - view.panX + offset, -center.y - view.panY)
+            }) {
+                drawRect(stripes, Offset(-period, 0f), Size(size.width + period, size.height), alpha = alpha)
+            }
+        }
         clipRect(0f, 0f, width, height) {
-            clipPath(path, ClipOp.Difference) {
-                withTransform({
-                    translate(width / 2f, height / 2f)
-                    scale(
-                        if (viewport.mirrored) -1f / scale else 1f / scale,
-                        if (viewport.flippedY) -1f / scale else 1f / scale, Offset.Zero,
-                    )
-                    rotate(-view.rotation, Offset.Zero)
-                    translate(-center.x - view.panX + offset, -center.y - view.panY)
-                }) {
-                    drawRect(stripes, Offset(-period, 0f), Size(size.width + period, size.height), alpha = alpha)
-                }
+            if (previous == null || state.selectionMode == 0) {
+                clipPath(path, ClipOp.Difference) { shade() }
+            } else if (state.selectionMode == 1) {
+                clipPath(previous, ClipOp.Difference) { clipPath(path, ClipOp.Difference) { shade() } }
+            } else {
+                // Shade disjoint regions so subtract/intersect never apply the stripe opacity twice.
+                clipPath(previous, ClipOp.Difference) { shade() }
+                val op = if (state.selectionMode == 2) ClipOp.Intersect else ClipOp.Difference
+                clipPath(previous) { clipPath(path, op) { shade() } }
             }
         }
     }

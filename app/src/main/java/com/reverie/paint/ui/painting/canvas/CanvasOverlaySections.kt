@@ -35,6 +35,7 @@ import com.reverie.paint.core.TypographyEngine
 import com.reverie.paint.core.brushOpacity
 import com.reverie.paint.core.isLayerEffectivelyHidden
 import com.reverie.paint.studio.SelectionStripe
+import com.reverie.paint.studio.drawSelectionContourFlash
 import com.reverie.paint.studio.drawPaintingGradientHandles
 import com.reverie.paint.studio.gradientDisplayStops
 import com.reverie.paint.studio.drawLassoBoundary
@@ -1078,22 +1079,7 @@ private fun DrawScope.drawSelectionOutlineAndLivePath(
             if (isOutlineVisible) {
                 clipRect(visLeft, visTop, visRight, visBottom) {
                     with(CanvasDecorDraw) { drawSelectionAnts(outlinePath, currentScale, animFraction) }
-                    val flashFrac = selectionFlashProgress.value
-                    if (flashFrac < 1f) {
-                        val flashAlpha = (1f - flashFrac).coerceIn(0f, 1f)
-                        val glowWidth = (2.2.dp + 5.0.dp * flashFrac).toPx() / currentScale
-                        val coreWidth = (1.5.dp + 0.8.dp * (1f - flashFrac)).toPx() / currentScale
-                        drawPath(
-                            path = outlinePath,
-                            color = Morandi.accent.copy(alpha = 0.55f * flashAlpha),
-                            style = Stroke(width = glowWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        )
-                        drawPath(
-                            path = outlinePath,
-                            color = Color.White.copy(alpha = 0.90f * flashAlpha),
-                            style = Stroke(width = coreWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        )
-                    }
+                    drawSelectionContourFlash(outlinePath, currentScale, selectionFlashProgress.value, Morandi.accent)
                 }
             }
         }
