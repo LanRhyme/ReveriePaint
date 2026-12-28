@@ -54,6 +54,12 @@ class StudioPaletteSceneTest {
 
         fun click(label: StringResource) = click(control(label))
 
+        fun longPress(hex: String) {
+            val node = control(hex)
+            assertTrue(node.config[SemanticsActions.OnLongClick].action?.invoke() == true)
+            render()
+        }
+
         fun setName(value: String) {
             val input = assertNotNull(find { SemanticsActions.SetText in it })
             assertTrue(input.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
@@ -74,10 +80,16 @@ class StudioPaletteSceneTest {
         for ((width, height, quick) in listOf(
             Triple(390, 495, false), Triple(312, 390, false), Triple(510, 294, true), Triple(420, 546, true),
         )) {
-            val state = StudioState().apply { colorTab = StudioColorTab.Palette }
+            val state = StudioState().apply {
+                colorTab = StudioColorTab.Palette
+                quickColorTab = 2
+                // Avoid matching the black and white swatches from the recent row instead of the palette.
+                palettes.clearRecent()
+            }
             Panel(width, height) {
                 if (quick) StudioQuickColor(state) else StudioColorPanel(state)
             }.use { panel ->
+                if (quick && height == 294) panel.scrollToEnd()
                 for (color in palette) {
                     val hex = color.paletteHex()
                     val bounds = panel.control(hex).boundsInRoot
@@ -155,15 +167,15 @@ class StudioPaletteSceneTest {
     }
 
     @Test fun recentColorsAreReachableInANarrowPanelAndClearingRequiresConfirmation() {
-        val state = StudioState()
+        val state = StudioState().apply { quickColorTab = 2 }
         val library = state.palettes
         library.addRecent(Color(0xFF12543F))
         Panel(198, 290) { StudioQuickColor(state) }.use { panel ->
-            panel.scrollToEnd()
             val recent = panel.control("#12543F")
             assertTrue(recent.boundsInRoot.height >= 23f)
             panel.click(recent)
             assertEquals(Color(0xFF12543F), state.color)
+            panel.scrollToEnd()
             panel.click(Res.string.palettes_title)
         }
         assertTrue(library.managing)
@@ -174,6 +186,57 @@ class StudioPaletteSceneTest {
             panel.click(Res.string.palettes_clear)
             panel.click(Res.string.palettes_clear)
             assertTrue(library.recent.isEmpty())
+        }
+    }
+
+    @Test fun quickPaletteClearsRecentAddsCurrentInkAndRemovesThePressedPosition() {
+        val state = StudioState().apply {
+            quickColorTab = 2
+            palettes.create("Ink", listOf("#123456", "#FF0000"))
+            palettes.addRecent(Color(0xFF12543F))
+        }
+        val library = state.palettes
+        Panel(420, 540) { StudioQuickColor(state) }.use { panel ->
+            val recent = panel.control("#12543F")
+            assertTrue(recent.boundsInRoot.bottom < panel.control("#123456").boundsInRoot.top)
+            panel.click(recent)
+            assertEquals(Color(0xFF12543F), state.color)
+            panel.click(Res.string.clear)
+            assertTrue(library.quickRecent.isEmpty())
+            panel.click(Res.string.quick_color_add_palette)
+            assertEquals(listOf("#123456", "#FF0000", "#12543F"), library.colors)
+            assertEquals(Res.string.color_pal_saved_cur_color, state.actions.message)
+            panel.click(panel.control("#123456"))
+            assertEquals(Color(0xFF12543F), state.previousColor)
+            panel.click(Res.string.palettes_add)
+            assertEquals(listOf("#123456", "#FF0000", "#12543F", "#123456"), library.colors)
+            panel.longPress("#123456")
+            assertEquals(listOf("#FF0000", "#12543F", "#123456"), library.colors)
+            assertEquals(Res.string.color_pal_removed_color, state.actions.message)
+            assertEquals(Color(0xFF123456), state.color)
+            assertEquals(2, state.quickColorTab)
+        }
+    }
+
+    @Test fun quickPaletteCopiesReadOnlySwatchesAndKeepsTheChooserReachable() {
+        val state = StudioState().apply { quickColorTab = 2 }
+        val library = state.palettes
+        val original = library.colors
+        state.selectColor(Color(0xFF123456))
+        Panel(420, 540) { StudioQuickColor(state) }.use { panel ->
+            panel.click(Res.string.quick_color_add_palette)
+            assertEquals(original + "#123456", library.current?.colors)
+            panel.longPress("#152031")
+            assertEquals(original.drop(1) + "#123456", library.colors)
+            panel.click(Res.string.palettes_choose)
+            panel.click(Res.string.palettes_default)
+            assertNull(library.current)
+            assertEquals(original, library.colors)
+            assertEquals(1, library.users.size)
+            state.busy = true
+            panel.render()
+            assertTrue(SemanticsProperties.Disabled in panel.control(Res.string.quick_color_add_palette).config)
+            assertTrue(SemanticsProperties.Disabled in panel.control("#152031").config)
         }
     }
 

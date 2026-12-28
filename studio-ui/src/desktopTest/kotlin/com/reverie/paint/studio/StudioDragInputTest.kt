@@ -62,6 +62,25 @@ class StudioDragInputTest {
         assertTrue(state.panelVisible(DockItem.QUICK_COLOR))
     }
 
+    @Test fun releasingPaletteKeyWhileEditingADirectValueWaitsForConfirmationOrCancel() {
+        assertTrue(key(Key.Q))
+        val anchor = assertNotNull(state.windows.temporaryColor)
+        drag.editPalette(true)
+        state.editingText = true
+        assertTrue(key(Key.Q, release = true))
+        assertEquals(DragAction.OFF, drag.action)
+        assertSame(anchor, state.windows.temporaryColor)
+        state.editingText = false
+        drag.editPalette(false)
+        assertNull(state.windows.temporaryColor)
+        assertTrue(key(Key.Q))
+        drag.editPalette(true)
+        drag.editPalette(false)
+        assertNotNull(state.windows.temporaryColor)
+        assertTrue(key(Key.Q, release = true))
+        assertNull(state.windows.temporaryColor)
+    }
+
     @Test fun scopeAndChordTransitionsRespectContactBoundariesAndCancellation() {
         state.shortcutDrags = mapOf(
             "brush:R" to DragAction.ERASE, "eraser:R" to DragAction.OFF, "global:R" to DragAction.PICK,

@@ -473,6 +473,9 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 Gesture.Rotate
                             } else Gesture.Pan
                         } else {
+                            if (state.quickColorAutoHideOnStroke) {
+                                state.windows = state.windows.dismissTemporaryColor()
+                            }
                             pickOffset = when {
                                 tool != StudioTool.Picker -> Offset.Unspecified
                                 // Alt/right-click is a direct sample. The dedicated tool follows the offset setting.

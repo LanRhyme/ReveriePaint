@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.model.workspace.DockRect
+import com.reverie.paint.model.workspace.PaletteAnchor
+import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
+import com.reverie.paint.studio.home.StudioTheme
+import kotlin.test.*
+
+class StudioQuickColorPageTest {
+    private val state = StudioState().apply {
+        appearance.speed = UiAnimationSpeed.OFF
+        colorTab = StudioColorTab.Harmony
+    }
+
+    private fun page() = Panel(240, 220) {
+        StudioTheme(state, painting = true) { StudioQuickColorPage(state, state.quickColorTab) }
+    }
+
+    @Test fun achromaticHueSurvivesTabSwitchAndExternalChangesUpdateTheSliders() {
+        state.color = Color.Gray
+        state.quickColorTab = 3
+        page().use { panel ->
+            val h = panel.text("H").boundsInRoot
+            panel.click(110f, h.center.y)
+            val angle = panel.control { config ->
+                config.getOrNull(SemanticsProperties.Text)?.any { it.text.endsWith("°") } == true
+            }.config[SemanticsProperties.Text].first().text.removeSuffix("°").toFloat()
+            assertTrue(angle in 155f..205f, angle.toString())
+            assertEquals(Color.Gray.toArgb(), state.color.toArgb())
+            state.quickColorTab = 1
+            panel.settleBrushTab()
+            panel.pointer(PointerEventType.Press, Offset(183f, 82f))
+            val ink = state.color
+            assertEquals(Color.Gray, state.previousColor)
+            panel.pointer(PointerEventType.Move, Offset(235f, 5f))
+            panel.pointer(PointerEventType.Release, Offset(235f, 5f))
+            assertNotEquals(ink, state.color)
+            val live = Hsv.from(state.color, 0f)
+            assertEquals(angle, live.hue, 1f)
+            assertTrue(live.saturation > .9f && live.value > .9f, live.toString())
+            assertEquals(Color.Gray, state.previousColor)
+            state.quickColorTab = 3
+            state.selectColor(Color.Blue)
+            panel.settleBrushTab()
+            panel.text("240°")
+            panel.text("#0000FF")
+            assertEquals(StudioColorTab.Harmony, state.colorTab)
+        }
+    }
+
+    @Test fun compactSliderLabelsTrackTheSelectedModelAndWheelChangesTheBrushColor() {
+        state.color = Color.Red
+        state.quickColorTab = 3
+        page().use { panel ->
+            for ((model, label) in listOf("hsv" to "V", "hsl" to "L", "hsy" to "Y'", "v-hsv" to "V")) {
+                state.colorModel = model
+                panel.settleDialog()
+                panel.text(label)
+                panel.text("#FF0000")
+            }
+            state.colorModel = "hsv"
+            state.quickColorTab = 0
+            panel.settleBrushTab()
+            panel.click(120f, 110f)
+            assertNotEquals(Color.Red.toArgb(), state.color.toArgb())
+            assertEquals(Color.Red.toArgb(), state.previousColor.toArgb())
+        }
+    }
+
+    @Test fun temporaryPanelInRailLayoutsClampsThePointerAndFitsSmallHosts() {
+        assertEquals(DockRect(0f, 0f, 212f, 272f), PaletteAnchor(20f, 12f).railBounds(800f, 600f, 2f))
+        assertEquals(DockRect(100f, 90f, 212f, 272f), PaletteAnchor(310f, 300f).railBounds(800f, 600f, 2f))
+        assertEquals(DockRect(588f, 328f, 212f, 272f), PaletteAnchor(1590f, 1180f).railBounds(800f, 600f, 2f))
+        assertEquals(DockRect(294f, 164f, 212f, 272f), PaletteAnchor().railBounds(800f, 600f, 2f))
+        assertEquals(DockRect(0f, 0f, 180f, 140f), PaletteAnchor().railBounds(180f, 140f, 2f))
+    }
+}

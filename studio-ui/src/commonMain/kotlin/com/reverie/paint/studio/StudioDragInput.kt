@@ -37,6 +37,13 @@ internal class StudioDragInput(private val state: StudioState) {
     var action by mutableStateOf(DragAction.OFF)
         private set
     var pointer = Offset.Unspecified
+    private var editingPalette = false
+
+    // The numeric editor is hosted by the transient palette. Keep it alive while the user types.
+    fun editPalette(active: Boolean) {
+        editingPalette = active
+        if (!active && action != DragAction.PALETTE) state.windows = state.windows.dismissTemporaryColor()
+    }
     val canDismiss get() = action != DragAction.OFF &&
         (!keys.inContact || action == DragAction.ROTATE || action == DragAction.PAN)
 
@@ -81,10 +88,12 @@ internal class StudioDragInput(private val state: StudioState) {
 
     private fun sync() {
         if (keys.action == action) return
-        if (action == DragAction.PALETTE) state.windows = state.windows.dismissTemporaryColor()
+        if (action == DragAction.PALETTE && !editingPalette) {
+            state.windows = state.windows.dismissTemporaryColor()
+        }
         action = keys.action
         if (action == DragAction.PALETTE && !state.panelVisible(DockItem.QUICK_COLOR)) {
-            val point = pointer.takeIf { it.isSpecified }
+            val point = pointer.takeIf { it.isSpecified && state.quickColorFollowsStylus }
             val anchor = PaletteAnchor(point?.x, point?.y)
             state.windows = if (state.studio) state.windows.toggleTemporaryColor(anchor)
             else state.windows.copy(temporaryColor = anchor)

@@ -89,15 +89,29 @@ internal fun QuickEditor(
     railSwatch: Boolean = false,
     body: @Composable () -> Unit,
 ) {
+    QuickEditor(state, item, title, trigger = { open ->
+        if (swatch == null) ActionIcon(icon, title, enabled = !state.busy, selected = selected, onClick = open)
+        else if (railSwatch) {
+            PaintingRailSwatch(swatch, Modifier.size(32.dp).clickable(onClickLabel = title, onClick = open))
+        } else RevoColorDot(swatch, title, open, size = 32.dp)
+    }, body = body)
+}
+
+@Composable
+internal fun QuickEditor(
+    state: StudioState,
+    item: DockItem,
+    title: String,
+    trigger: @Composable (() -> Unit) -> Unit,
+    body: @Composable () -> Unit,
+) {
     var popup by remember { mutableStateOf(false) }
     val open: () -> Unit = {
         val layout = state.workspace
         if (state.studio && layout.locked && item !in layout.items) popup = true
         else state.openEditor(item)
     }
-    if (swatch == null) ActionIcon(icon, title, enabled = !state.busy, selected = selected, onClick = open)
-    else if (railSwatch) PaintingRailSwatch(swatch, Modifier.size(32.dp).clickable(onClickLabel = title, onClick = open))
-    else RevoColorDot(swatch, title, open, size = 32.dp)
+    trigger(open)
     if (popup) {
         RevoDialogSurface({ popup = false }) {
             Row(verticalAlignment = Alignment.CenterVertically) {

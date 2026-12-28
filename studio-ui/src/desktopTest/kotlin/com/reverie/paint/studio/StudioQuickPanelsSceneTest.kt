@@ -12,11 +12,15 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.workspace.DockItem.*
+import com.reverie.paint.model.workspace.PaletteAnchor
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioQuickPanelsSceneTest {
@@ -191,17 +195,71 @@ class StudioQuickPanelsSceneTest {
         }
     }
 
-    @Test fun swatchesSwapPreviousInkAndActivateTheEyedropper() {
+    @Test fun quickColorTabsFitFloatingAndDockedSizesAndStayIndependentOfTheEditor() {
+        val labels = listOf(
+            Res.string.color_tab_wheel, Res.string.color_tab_square,
+            Res.string.color_tab_palette, Res.string.color_tab_slider,
+        )
+        for ((width, height) in listOf(260 to 330, 212 to 272, 198 to 290)) {
+            val state = ready().apply {
+                colorTab = StudioColorTab.Harmony
+                colorModel = "hsl"
+            }
+            PaintingPanelSceneTest.Panel(width, height) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioQuickColor(state) }
+            }.use { panel ->
+                panel.text("HSL")
+                for (index in listOf(1, 2, 3, 0)) {
+                    panel.click(labels[index])
+                    panel.settleBrushTab()
+                    assertEquals(index, state.quickColorTab)
+                    assertEquals(StudioColorTab.Harmony, state.colorTab)
+                }
+                state.colorModel = "hsy"
+                panel.settleDialog()
+                panel.text("HSY'")
+            }
+        }
+    }
+
+    @Test fun quickColorSettingsStayOpenAcrossTogglesAndRetainThePickerAndEditor() {
         val state = ready()
+        state.workspace = state.workspace.hide(COLOR)
         val initial = state.color
-        Panel(280, 360, Res.string.palette_swap, StudioTool.Picker.title) { StudioQuickColor(state) }.use { panel ->
-            panel.click(panel.control("#152031"))
-            assertEquals(Color(0xFF152031), state.color)
-            assertEquals(initial, state.previousColor)
+        val follows = state.quickColorFollowsStylus
+        val hides = state.quickColorAutoHideOnStroke
+        state.selectColor(Color(0xFF152031))
+        Panel(
+            280, 360, Res.string.palette_swap, Res.string.common_settings, Res.string.quick_color_follow_stylus,
+            Res.string.quick_color_auto_hide_on_stroke, StudioTool.Picker.title, Res.string.quick_open_color,
+        ) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioQuickColor(state) }
+        }.use { panel ->
             panel.click(panel.control(Res.string.palette_swap))
             assertEquals(initial, state.color)
+            assertEquals(Color(0xFF152031), state.previousColor)
+            panel.click(panel.control(Res.string.common_settings))
+            panel.click(panel.control(Res.string.quick_color_follow_stylus))
+            assertEquals(!follows, state.quickColorFollowsStylus)
+            panel.click(panel.control(Res.string.quick_color_auto_hide_on_stroke))
+            assertEquals(!hides, state.quickColorAutoHideOnStroke)
             panel.click(panel.control(StudioTool.Picker.title))
             assertEquals(StudioTool.Picker, state.tool)
+            panel.click(panel.control(Res.string.quick_open_color))
+            assertTrue(state.workspace.visible(COLOR))
+        }
+    }
+
+    @Test fun closingTheTemporaryQuickColorWindowLeavesTheLayoutUntouched() {
+        val state = ready()
+        val layout = state.workspace
+        state.windows = state.windows.copy(temporaryColor = PaletteAnchor())
+        PaintingPanelSceneTest.Panel(198, 290) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioQuickColor(state) }
+        }.use { panel ->
+            panel.click(Res.string.common_close)
+            assertNull(state.windows.temporaryColor)
+            assertSame(layout, state.workspace)
         }
     }
 

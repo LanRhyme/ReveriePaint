@@ -260,6 +260,9 @@ class StudioState {
     internal var cancelPanelDrag: (() -> Unit)? = null
     internal val brushColors = StudioColorSelection()
     var colorTab by brushColors::colorTab
+    var quickColorTab by mutableIntStateOf(0)
+    var quickColorFollowsStylus by mutableStateOf(true)
+    var quickColorAutoHideOnStroke by mutableStateOf(false)
 
     fun applyStyle(next: StudioLayoutStyle) {
         if (next.mode != style.mode || next.panelPinning != style.panelPinning) clearOverlayPanels()
@@ -283,6 +286,7 @@ class StudioState {
     fun openEditor(item: DockItem) = showPanel(item, studio || !panelVisible(item))
 
     fun showPanel(item: DockItem, open: Boolean = true) {
+        if (item == DockItem.QUICK_COLOR) windows = windows.dismissTemporaryColor()
         if (studio) workspace = if (open) workspace.focus(item) else workspace.hide(item)
         else if (!open) {
             if (overlay == item) overlay = null

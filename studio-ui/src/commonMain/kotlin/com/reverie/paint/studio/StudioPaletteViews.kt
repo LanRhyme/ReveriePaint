@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,39 +22,8 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-/** Both color panels share the selection and history. The manager is hosted once above the dock. */
 @Composable
-internal fun StudioPaletteSwatches(state: StudioState, columns: Int) {
-    val palettes = state.palettes
-    val count = columns.coerceIn(1, 16)
-    val actions = @Composable {
-        if (palettes.users.isNotEmpty()) PaletteChooser(state, iconOnly = true)
-        ActionIcon(Icons.Rounded.Settings, stringResource(Res.string.palettes_title), !state.busy) {
-            palettes.managing = true
-        }
-    }
-    // Leave the original palette in view. Below the minimum grid width the controls follow it.
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val beside = maxWidth >= (count * 19 + 42).dp
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Swatches(state, palettes.colors, count) }
-                if (beside) Column(Modifier.padding(start = 4.dp)) { actions() }
-            }
-            if (!beside) Row(Modifier.horizontalScroll(rememberScrollState())) { actions() }
-            if (palettes.recent.isNotEmpty()) {
-                Text(stringResource(Res.string.palettes_recent), color = RevoTheme.colors.subText, fontSize = 12.sp)
-                Swatches(state, palettes.recent, count)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PaletteChooser(state: StudioState, iconOnly: Boolean = false) {
+internal fun PaletteChooser(state: StudioState, iconOnly: Boolean = false) {
     val palettes = state.palettes
     val builtIn = stringResource(Res.string.palettes_default)
     val name = palettes.current?.name ?: builtIn
@@ -62,7 +31,11 @@ private fun PaletteChooser(state: StudioState, iconOnly: Boolean = false) {
     var open by remember(state) { mutableStateOf(false) }
     Box {
         if (iconOnly) {
-            ActionIcon(Icons.Rounded.Palette, "$choose  ($name)", !state.busy) { open = true }
+            Icon(
+                Icons.Rounded.KeyboardArrowDown, "$choose  ($name)",
+                Modifier.size(16.dp).clickable(enabled = !state.busy) { open = true },
+                tint = RevoTheme.colors.subText,
+            )
         } else {
             RevoTextButton(
                 { open = true }, Modifier.fillMaxWidth().semantics { contentDescription = choose },

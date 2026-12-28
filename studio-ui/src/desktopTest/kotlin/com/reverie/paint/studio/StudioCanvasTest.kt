@@ -270,6 +270,39 @@ class StudioCanvasTest {
         }
     }
 
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun temporaryPaletteRespectsTheFollowAndAutoHidePreferences() {
+        fun send(type: KeyEventType) = studioKey(state, KeyEvent(Key.Q, type), false, { fail() }, { fail() })
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            state.keyboard.drag.pointer = Offset(400f, 250f)
+            state.quickColorFollowsStylus = false
+            assertTrue(send(KeyEventType.KeyDown))
+            assertNull(assertNotNull(state.windows.temporaryColor).xPx)
+            scene.primaryMouse(PointerEventType.Press)
+            scene.primaryMouse(PointerEventType.Release)
+            assertNotNull(state.windows.temporaryColor)
+            assertTrue(send(KeyEventType.KeyUp))
+            assertNull(state.windows.temporaryColor)
+            state.quickColorFollowsStylus = true
+            state.quickColorAutoHideOnStroke = true
+            assertTrue(send(KeyEventType.KeyDown))
+            assertEquals(450f, assertNotNull(state.windows.temporaryColor).xPx)
+            scene.primaryMouse(PointerEventType.Press)
+            assertNull(state.windows.temporaryColor)
+            scene.primaryMouse(PointerEventType.Release)
+            assertNull(state.windows.temporaryColor)
+            assertTrue(send(KeyEventType.KeyUp))
+            val panel = com.reverie.paint.model.workspace.DockItem.QUICK_COLOR
+            state.showPanel(panel)
+            assertTrue(send(KeyEventType.KeyDown))
+            scene.primaryMouse(PointerEventType.Press)
+            scene.primaryMouse(PointerEventType.Release)
+            assertTrue(send(KeyEventType.KeyUp))
+            assertTrue(state.panelVisible(panel))
+        }
+    }
+
     @Test fun ctrlAltDragScalesTheOriginalDiameterInDpUntilReleaseWithoutEditingTheDocument() {
         state.diameter = 24f
         val document = state.document

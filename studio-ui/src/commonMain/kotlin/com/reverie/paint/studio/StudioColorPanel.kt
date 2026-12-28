@@ -76,6 +76,17 @@ private fun ColorPanelContent(state: StudioState, embedded: Boolean, page: @Comp
     ) { page(it, embedded) }
 }
 
+@Composable
+internal fun rememberStudioHsv(selection: StudioColorSelection, model: String): MutableState<Hsv> {
+    val cursor = remember(selection, model) { mutableStateOf(Hsv.from(selection.color, 0f, model)) }
+    LaunchedEffect(selection.color) {
+        if (selection.color.toArgb() != cursor.value.color.toArgb()) {
+            cursor.value = Hsv.from(selection.color, cursor.value.hue, model)
+        }
+    }
+    return cursor
+}
+
 /** Keep the same HSV cursor across page changes, including the hue of an achromatic selection. */
 @Composable
 internal fun StudioColorEditor(
@@ -83,14 +94,7 @@ internal fun StudioColorEditor(
     selection: StudioColorSelection,
     content: @Composable (editHex: () -> Unit, page: @Composable (Int, Boolean) -> Unit) -> Unit,
 ) {
-    var hsv by remember(selection, state.colorModel) {
-        mutableStateOf(Hsv.from(selection.color, 0f, state.colorModel))
-    }
-    LaunchedEffect(selection.color) {
-        if (selection.color.toArgb() != hsv.color.toArgb()) {
-            hsv = Hsv.from(selection.color, hsv.hue, state.colorModel)
-        }
-    }
+    var hsv by rememberStudioHsv(selection, state.colorModel)
     fun select(next: Hsv) {
         hsv = next
         selection.color = next.color
@@ -248,7 +252,7 @@ private fun StudioQuickSwatches(state: StudioState, selection: StudioColorSelect
 }
 
 @Composable
-private fun ChannelInput(
+internal fun ChannelInput(
     state: StudioState, selection: StudioColorSelection,
     label: String, value: Float, max: Float, suffix: String,
     commit: (Float) -> Unit, dismiss: () -> Unit,
