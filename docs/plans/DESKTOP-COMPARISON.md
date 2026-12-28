@@ -116,6 +116,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
 | 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版与宿主共用一行，名称和锁定状态分别保存 | PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
 | 图层 → 不透明度 | A LayerRow、LayerDetailPanel、PaintViewModelLayers，S LayerOpacityChip、StudioLayerOpacity、PaintingLayerOpacity，D DesktopOpacityPreview、DesktopTiles、DesktopRaster。行内横拖每 40 ms 最多预览一次，滤镜行只更新数字。详情滑杆每 50 ms 最多预览一次。背景层不允许拖动 | 桌面沿用已有的点按弹出滑杆，预览规则与详情一致。Esc 取消。保留原始 8 位数值以避免百分比往返的取整损失 | StudioLayerOpacityTest、StudioLayerOpacitySceneTest、DesktopSessionTest、DesktopOpacityProjectionTest |
+| 滤镜图层 → 渐变映射 → 我的色卡 | A LayerGradientEditor 和 S StudioLayerFilterDialog、StudioToneDialog 共用 PaintingGradientSwatches。D DesktopGradientMapStore 与 Android 使用相同的 GradientMapSwatchCodec。保存、导入、导出、点选与删除独立于填充渐变 | StudioGradientSwatchSceneTest、GradientMapSwatchCodecTest、DesktopGradientMapStoreTest、DesktopSessionTest、GradientFilesTest。桌面严格校验 GGR，不覆盖损坏的色卡库 |
 | 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
 
@@ -439,3 +440,11 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux x64 和 Windows x64 便携包（Wine64）各记录 22 帧，原始 ORA 字节未变。工作台取 [580, 923) × [117, 565)，画布取 [90, 642) × [160, 508)。共 16 对取样区逐像素一致，包括全部已落笔的画面。5 对空试画板各有 868 个差异像素，全部在提示文字 [691, 811) × [338, 351)。另 1 对打开笔尖选择器时相差 13,792 个像素。全窗口相差 13,780–66,631 个像素。
 - 按照各个直角印点内深色像素重心与外框中心的相对位置判定方向。试画板每笔 11 点，关闭时均为原方向，仅 X 时有 8 个水平翻转，仅 Y 时有 8 个垂直翻转，双轴时有 8 个同时翻转。画布 17 点，重做后逐像素还原，撤销后恢复底色。重启后两端均保留 Step 及双轴开启，重新试画 11 点并再次检测到两种朝向。次数只描述本次样本。
 - 开发期间一次 Windows 构建结束后检测到 Kotlin 源码已增加两个翻转参数，旧包仍使用上轮描述符。该包仅用于快捷键复测。重新构建 Linux 和 Windows 包后，111 个桌面 JNI 源码签名、JVM 描述符及两端导出与运行依赖均通过。Linux 桌面和共享模块 1,601 项、Wine64 桌面 718 项、Android 宿主 520 项通过，应用 3,008 项中跳过 33 项，无失败。未覆盖原生 Windows、Android 真机及可选 Krita 运行库。
+
+### 渐变映射的我的色卡与色彩调整
+
+- 代码 `8656ae07`、`4c3d3630`。对照 Android 主分支 `dae49a3b` 的 LayerGradientEditor 和 GradientMapSwatchStore。共享色卡编解码、列表和命名弹窗。Android 保留原偏好键和输入法处理。桌面使用本机独立文件，覆盖前校验存储版本。
+- Linux x64 与 Windows x64 便携包（Wine64）使用 950 × 620 中文专业工作区。打开黑白圆环测试 ORA，在滤镜图层的渐变映射中导入损坏文件，再导入 Sky.ggr。按文件内部名称得到 Lagoon，色标位置为 0、30%、100%。导入后预览未变。将原黑白渐变另存为 ink，选用 Lagoon，导出时两次建议 Lagoon.ggr，实际写到 Export.ggr。第二次取消覆盖。两端导出字节一致，解码后色标和颜色正确。
+- 放弃编辑后重开，仍有两张色卡。点 Lagoon 并确认，撤销、重做再撤销。重启应用后两张色卡都保留，点选 Lagoon 后删除 ink，当前预览不变。源 ORA 与填充工具的绿红渐变均未改动。分别在 [120, 830) × [80, 270) 和 [90, 642) × [160, 508) 比较预览与画布，应用后分别变化 134,900 和 192,096 个像素，撤销和重做精确恢复对应画面。
+- 以上 32 对截图中 29 对取样区逐像素相同。命名与输入两帧各差 596 个像素，覆盖提示差 11,034 个。全窗口相差 5,073–36,842 个像素。另将同一份色卡文件用于纯色 ORA，Ctrl+M → 渐变映射，检查初始预览 #887700，选择 Lagoon 后预览和确认均为 #77BBAA，撤销还原 #4D9AC9。8 对截图的预览 [90, 469) × [228, 488) 或画布取样完全相同，全窗口相差 13,865–36,281 个像素。像素滤镜复用相同编辑器，此轮未单独操作该入口。
+- Linux 桌面和共享 1,617 项、Android 宿主 520 项通过，应用 3,008 项跳过 33 项，无失败。Windows 首轮创建符号链接返回成功但实际无目录项，独立探针复现。仅当 Windows 环境不支持时跳过该项，Linux 仍执行全部断言。复测 Wine64 桌面 728 项，通过 726 项，色卡库与原生库各跳过一项符号链接测试。Android Debug、双端打包、架构、翻译、JNI 和原生符号通过。未覆盖原生 Windows、Android 真机及可选 Krita 运行库。
