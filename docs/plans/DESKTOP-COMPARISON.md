@@ -38,6 +38,7 @@
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
 | 选区 → 撤销与反选 | A `ReverieCoreSelection.cpp`、`PaintViewModelShortcutActions`，D `DesktopRaster::commitSelection`、`DesktopRaster::invertSelection`。按操作先后撤销和重做，反选以 128 为界。无选区时快捷键反选整张画布 | 临时选区操作不更改作品修订号。保存选区到历史会改变工程，重新载入只改变当前选区。预览未确认不入栈 | DesktopSelectionCoverageTest、DesktopSelectionModesTest、DesktopStoredSelectionTest、LayerTransformTest、DesktopSessionTest |
+| 选区 → 复制和剪切 | A `SelectionToolbar`、`PaintViewModelTransform`，S `PaintingSelectionToolbar`、`StudioCanvasTransform`，D `DesktopController`、`DesktopTransform`。四项均进入画布变换，当前层确认后清选区，新层单独记录建层和变换 | `MultiLayerTransformTest`、`DesktopSessionTest`、`DesktopSelectionModesTest`。检查软选区、套索空洞、多层重叠、组内插层、空像素拒绝、取消与分步撤销 |
 | 修饰键与按住拖动 | A ShortcutControls 与 S StudioShortcutEditor 共用 ShortcutDragOptions、ShortcutDragSource 和五种语言的文案。两端用 document-core 的 ShortcutDragState 处理六组按键、工具继承和笔画边界 | 桌面 F1 先暂存，应用后本机保存。R 默认绕视口中心旋转，Q 临时调用 StudioQuickColor。保留 Shift 加中键的独立桌面旋转。系统按键和触控笔仍需逐端实测 | SharedShortcutDragStateTest、StudioDragInputTest、StudioShortcutDragSceneTest、CanvasHoldRotationTest、DesktopPreferencesTest |
 | 渐变浮条和手柄 | A ToolPanels、CanvasOverlaySections、CanvasTouchViewShapeGesture 和 S StudioGradientPanel、StudioCanvas 共用 PaintingGradientPanel、drawPaintingGradientHandles 和 GradientHandleGeometry。D DesktopSession 预览和确认 | 桌面有 Enter、Esc 和撤销入口，窄窗固定确认和取消。两端共用混合菜单和防断层开关。桌面预览直接合成到目标图层投影，Android 使用画布覆盖层 |
 | 主副色与动态渐变 | A QuickColorWindow、QuickOklchWindow 和 S StudioQuickColor、StudioOklch 共用 PaintingQuickColorSwap、PaintingOklchSwap。X 交换，D 恢复黑白，支持自定义按键。D DesktopPreferences 与 DesktopSettingsBackup 保存副色 | 动态渐变随当前配色更新至确认。可选 Krita 预设的渐变笔尖、纹理及试画区混色需要带引擎复测 |
@@ -580,12 +581,22 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 逐层检查六份 ORA。每种布局两端的四个图层及合成图像素完全一致，组结构、选中状态、锁定蓝层和背景均保留。不同布局的适配缩放不同，拖动落点按屏幕像素取整。相对原图，专业合成图变化 78,922 个像素，贴边与悬浮各变化 78,824 个像素。
 - Linux 与共享模块 1,697 项、Android 共享宿主 541 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 771 项中通过 769 项，跳过两项符号链接测试。Android Debug、双端标准包与便携包、翻译、架构、桌面 116 项 JNI、Android 双 ABI 符号与依赖检查通过。未验证原生 Windows、Android 真机、数位笔及硬件渲染。按要求暂缓 lint。
 
+### 选区复制和剪切后直接变换
+
+- 代码 `a5b807237`、`64ffb9eb3`、`e48b6e025`。对照主分支 `dae49a3b` 的 `SelectionToolbar`、`PaintViewModelTransform` 和 `PaintingPage`。复用选区工具栏、画布变换浮条、手柄和通知。原层复制保留源像素，剪切移走源像素，取消保留原选区。到新层时先建层并清除旧多选，取消变换仍保留新层。单独选择移动工具仍可直接拖动。
+- 选区模式按蒙版覆盖与像素不透明度共同确定变换框。空选区和套索空洞不会回退为整层。原层确认后连同解除选区一起记录历史。新层插入与变换各占一步。JNI 测试覆盖羽化、多层、半透明重叠、无位移、失效边界及撤销重做。会话测试覆盖过期回调、Esc 取消、重复按键、空像素、已有多选、套索和普通移动工具。
+- 950 × 620 窗口打开 720 × 480 的四层作品，当前层为 Red。按 M 框选红层，复制到当前图层，拖动后按 Esc。再次复制并点完成后撤销。剪切到当前图层，拖动后按 Enter，再撤销。复制到新图层，按 Esc 并撤销建层。最后剪切到新层并移动，两次撤销、两次重做后保存 ORA。
+- 首次实测发现 Compose 未替换 Android 的 `%d` 占位符。五语改用 `%1$d` 后重跑，核对真实保存的图层名为「选区 4」。六份作品中原层均从 [69, 143) × [169, 275) 剪下 7,844 个像素，新层不透明度总量等于这 7,844 个不透明像素。专业与另两种布局的水平移动分别为 128 和 187 个屏幕像素，对应文档亚像素位置不同，边缘透明度因此不同。各布局分别比较两端的五个图层和合成图。同一布局下五个图层和合成图均逐像素一致，各份合成图相对原作变化 15,794 个像素。
+- Linux 与 Windows 便携包（Wine64）软件渲染，专业、贴边、悬浮各 26 对。专业画布取 [90, 642) × [165, 506)，另两种布局取 [70, 880) × [120, 506)，菜单打开时下边界取 348。68 对取样区一致，另 10 对仅出现在显示选区的步骤。活动选区外的斜纹和边界随时间变化，向内缩 4 像素后选框内部逐像素一致。整窗仍有文字和临时通知差异。
+- 专业布局另取 16 对。在红层框住仅下方蓝层有内容的区域，原层复制和剪切到新层均显示空像素提示，不建层、不丢选区。再选取红色区域，在原层复制并从中心放大，确认后显示重合提示，撤销并取消选择后回到原图。两端各 16 张截图中 11 对取样区相同，其余 5 对仍为选区覆盖动画。原始文件字节不变。
+- Linux 与共享模块 1,706 项、Android 共享宿主 542 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 777 项中通过 775 项，跳过两项符号链接测试。Linux 回归中首页水彩背景动画测试一次读到相同画面，独立重复 20 次及完整桌面重跑均通过。保留失败报告，尚未确定原因。
+- Android Debug、双端标准包与便携包、翻译、架构、桌面 116 项 JNI 描述符与导出、Android 双 ABI 符号和依赖检查通过。未验证原生 Windows、Android 真机、数位笔和硬件渲染。按要求暂缓 lint。
+
 ### 仍需对齐的主分支流程
 
-以下三项来自 `dae49a3b` 与桌面源码对照，尚未完成双端实窗验证。
+以下两项来自 `dae49a3b` 与桌面源码对照，尚未完成双端实窗验证。
 
 | 操作 | 主分支行为 | 桌面差异与复测要点 |
 |---|---|---|
-| 选区菜单复制或剪切 | `SelectionToolbar` 和 `PaintViewModelTransform` 在原层和新层两条路径都进入变换。空像素选区提示并返回 | `DesktopSession.command` 原层进入平移，新层插入后结束。需要验证原层复制保留源像素、新层清选区、组内插层、空选区、取消、缩略图和撤销 |
 | 缩放或旋转画布后调整滤镜图层 | `PaintingPage` 在画布上显示控制条，可继续改变视口 | `StudioLayerFilterDialog` 弹窗按整图适配。需要验证滚轮、中键与横拖调值、长按对比互不抢占，取消及确认后视口保留 |
 | 导入动态 GIH 蒙版笔尖 | `BrushStudioPage` 与 `PaintViewModelBrushIO` 接受 GIH 副笔尖 | `DesktopBrushAssets` 可导入 PNG、JPEG、静态 GBR。动态笔尖还需按管道规则切帧、重启恢复原始文件，并核对试画和实际落笔。纹理的 PAT 导入与多帧笔尖分开验证 |
