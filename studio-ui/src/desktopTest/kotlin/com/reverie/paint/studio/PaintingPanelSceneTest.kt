@@ -1716,6 +1716,70 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection() {
+        for (field in listOf(PresetField.Pattern, PresetField.Tip, PresetField.MaskTip)) {
+            val pattern = field == PresetField.Pattern
+            val builtin = if (pattern) "Linen.pat" else "A_Linen.gbr"
+            val library = StudioPresets()
+            val selected = mutableStateOf(builtin)
+            var dismissed = false
+            val choose: (String, (String?) -> Unit) -> Unit = { _, result ->
+                val custom = if (pattern) library.customPatterns else library.customMaskTips
+                val name = if (custom.isEmpty()) "Stencil" else "Stripes"
+                val file = "$name.png"
+                val next = custom + (file to name)
+                if (pattern) library.customPatterns = next else library.customMaskTips = next
+                result(file)
+            }
+            if (pattern) {
+                library.patterns = listOf(builtin)
+                library.importPattern = choose
+            } else {
+                library.maskTips = listOf(builtin)
+                library.importMaskTip = choose
+            }
+            val button = if (pattern) Res.string.brush_studio_pattern_import else Res.string.brush_studio_tip_import_btn
+            Panel(720, 560) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    val select = { file: String -> selected.value = file }
+                    val dismiss = { dismissed = true }
+                    if (pattern) StudioPatternPicker(library, selected.value, select, dismiss)
+                    else StudioBrushTipPicker(
+                        library, selected.value, select, dismiss, automatic = field == PresetField.MaskTip,
+                    )
+                }
+            }.use { panel ->
+                fun assertHidden(label: String) {
+                    assertNull(panel.findControl {
+                        it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == label } == true
+                    }, "$field should hide $label")
+                }
+                panel.settleDialog()
+                panel.click(Res.string.brush_studio_tip_filter_custom)
+                panel.click(button)
+                panel.settleDialog()
+                assertEquals("Stencil.png", selected.value)
+                panel.text(customAssetLabel("Stencil"))
+                assertHidden("Linen")
+
+                panel.click(Res.string.brush_studio_tip_filter_builtin)
+                panel.click(button)
+                panel.settleDialog()
+                assertEquals("Stripes.png", selected.value)
+                panel.text("Linen")
+                assertHidden(customAssetLabel("Stripes"))
+                assertFalse(dismissed)
+
+                panel.click(Res.string.brush_studio_tip_filter_custom)
+                panel.text(customAssetLabel("Stripes"))
+                val first = panel.text(customAssetLabel("Stencil")).boundsInRoot.center
+                panel.click(first.x, first.y)
+                assertEquals("Stencil.png", selected.value)
+                assertTrue(dismissed)
+            }
+        }
+    }
+
     @Test fun rasterTextureRequiresAnImageAndOmitsUnsupportedKritaControls() {
         val pattern = "rp_p_${"a".repeat(64)}.png"
         val state = StudioState()

@@ -239,7 +239,8 @@ internal fun PaintingPatternGrid(
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
     val colors = RevoTheme.colors
-    var category by remember(allowCustom, selected) { mutableIntStateOf(0) }
+    // Import changes the active asset in place. Keep the chosen category even if it hides that asset.
+    var category by remember(allowCustom) { mutableIntStateOf(0) }
     if (allowCustom) {
         Spacer(Modifier.height(10.dp))
         val categories = listOf(
