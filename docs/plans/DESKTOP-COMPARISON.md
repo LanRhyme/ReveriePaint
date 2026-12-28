@@ -109,7 +109,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
-| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
+| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持「深度随压感变化」及最小深度，设置与画布、试画板相连 | DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
@@ -466,3 +466,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux x64 与 Windows x64 便携包（Wine64）各 24 帧。取首个印点 [595, 645) × [236, 286) 内蓝通道小于 120 的像素。圆形 0%、50%、100% 分别为 772、978、1,568 个，方形 50% 为 1,090 个，Step 为 981 个。两端全部相同。回切和重启后方形试画均逐像素还原。画布上各有 16,734 个像素变化，撤销和重做精确还原对应画面。两个系统的配置均保留方形、硬度 0.5 和空文件名，源 ORA 未变。
 - 对比画布 [90, 642) × [160, 508) 或工作台 [580, 923) × [117, 565)，16 对取样区一致，包含全部落笔画面。7 对空试画板各有 868 个差异像素，打开选择器时有 13,208 个。全窗口相差 13,780–68,043 个像素。
 - Linux 桌面和共享 1,622 项、Android 宿主 520 项通过，应用 3,008 项跳过 33 项。Wine64 桌面 733 项中通过 731 项，跳过两项符号链接测试。Debug、双端便携包、翻译、架构、JNI 和原生符号通过。未覆盖原生 Windows、Android 真机、数位笔及可选 Krita 运行库，未与 Krita 渲染逐像素对照。
+
+### 自定义纹理的感压与最小深度
+
+- 代码 `0b195e37`。主分支 `dae49a3b` 的 BrushStudioTabsExtra 与 PresetPropertyMap 使用负值关闭纹理深度感压。普通桌面复用 PaintingBrushTexture。关闭时保留原来的固定深度路径，开启时对主笔尖的每个采样点使用强度比例 `m + (1 - m) × p`，其中 m 是最小深度，p 是当前压力。强度作用于已缓存的纹理衰减量。先处理主笔尖，再按流量累积覆盖率，不对副笔尖二次施加纹理。因此低流量反复叠画可能与在整笔末尾加固定纹理的效果不同。
+- DesktopTexturePressureTest 分别覆盖首点、沿线插值、低流量重叠、镜像、印章、蒙版、橡皮擦、缓存替换与失效、试画板、预览和撤销重做。初次橡皮用例在不透明背景上读取合成 Alpha，无法判断可编辑层的透明度。改为在透明背景上先绘制实色再擦除。DesktopRasterSurfaceTest 另检查自定义 PNG 的透明区域、半透明像素、纹理强度与下限组合。面板场景输入 37%，更换自定义素材、关闭、重新开启及复位，保留独立蒙版设置。
+- 实窗在 950 × 620 中文专业工作区载入既有的 Etching 五阶灰度纹理。关闭速度模拟，将全局压力曲线两个端点的输出固定为 25%。主笔径 60 px、纹理缩放 300%、强度 100%，禁用蒙版。从 (620, 261) 拖至 (906, 261)。以相同坐标比较关闭感压、开启并调到 0%、50%、100%、再关闭、恢复 50% 和重启后试画。Linux 初次点在滑杆下方，读数一直为 0%，该轮未计入。重新对准滑杆后，逐项检查读数和笔迹。
+- Linux x64 与 Windows x64 便携包（Wine64）各记录 21 帧。试画板取 y=261、x ∈ [640, 881) 的蓝通道，最小深度 0%、50%、100% 的平均值依次为 137.710、160.664、183.830，暗部最小值均为 118。关闭和 100% 的试画逐像素相同。恢复 50% 以及重启后再次试画，均复现原笔迹。滑杆在 y=475 扫描，三档滑块右端分别在 x=182、351、520。中间和满格时蓝通道为 255 的像素数在 Windows 比 Linux 少 4 个，集中在填充端点，设置文件的下限均为 0.5。
+- 撤销试画后撤回空白。返回画布，以原始倍率从 (115, 303) 拖至 (603, 303)，撤销、重做再撤销。画布取样区 [90, 642) × [160, 508) 各变化 11,136 个像素，逐像素恢复对应画面。源 ORA 未变。工作台取试画区 [580, 923) × [117, 565)。共 16 对取样区完全相同，含所有落笔画面，另外 5 对空试画板各差 868 个像素。全窗口相差 13,780–42,146 个像素。
+- Linux 桌面和共享 1,628 项、Android 宿主 520 项通过，应用 3,008 项跳过 33 项。Wine64 桌面 738 项通过 736 项，跳过两项符号链接测试。Debug、双端打包、架构、翻译、JNI 和原生符号通过。此轮使用普通版正片叠底纹理，未覆盖可选 Krita、原生 Windows、Android 真机或数位笔硬件输入。
