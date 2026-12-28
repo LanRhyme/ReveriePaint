@@ -1226,6 +1226,10 @@ class PaintingPanelSceneTest {
         }.use { panel ->
             panel.text(runBlocking { getString(Res.string.layer_bg_settings_title) })
             panel.text("#123456")
+            val blendLabel = runBlocking { getString(Res.string.style_blend) }
+            assertNull(panel.findControl { cfg ->
+                cfg.getOrNull(SemanticsProperties.Text)?.any { it.text == blendLabel } == true
+            })
             fun pick() {
                 panel.click(Res.string.layer_bg_color)
                 panel.settleDialog()

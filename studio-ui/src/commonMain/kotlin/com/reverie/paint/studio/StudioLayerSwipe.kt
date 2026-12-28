@@ -84,7 +84,7 @@ internal fun StudioLayerSwipeRow(
                     swipe.revealed = null
                     edit(LayerEdit.Node(index, operation))
                 }
-                val unlocked = enabled && doc.unlocked(index)
+                val unlocked = enabled && doc.unlocked(index) && !layer.node.maskLocked
                 PaintingLayerDrawer(
                     modifier = placement,
                     mask = true,

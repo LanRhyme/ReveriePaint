@@ -740,7 +740,11 @@ internal class DesktopSession(
         // Never reinterpret a click on a stale row as an edit to its new occupant.
         val original = state.document
         val snapshot = original.layers
-        val id = snapshot.getOrNull(change.index)?.id ?: return
+        val layer = snapshot.getOrNull(change.index) ?: return
+        val id = layer.id
+        if (layer.isBackground &&
+            (change is LayerEdit.Rename || change is LayerEdit.Opacity || change is LayerEdit.Blend)
+        ) return
         if (change is LayerEdit.Opacity && !disposed && !state.busy && !drawing) opacity.commit(change)
         if (change is LayerEdit.Node && change.action == NodeAction.Rasterize) {
             if (!original.canRasterize(change.index)) return
@@ -784,7 +788,7 @@ internal class DesktopSession(
             ) return@edit true
             if (change is LayerEdit.Node && current[change.index] != snapshot[change.index]) {
                 val action = change.action
-                if (action in NodeAction.AddMask..NodeAction.RemoveMask || action == NodeAction.SetBackground) {
+                if (action in NodeAction.AddMask..NodeAction.RenameMask) {
                     return@edit true
                 }
             }

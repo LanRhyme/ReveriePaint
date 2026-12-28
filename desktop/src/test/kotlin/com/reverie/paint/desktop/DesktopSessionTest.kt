@@ -1575,6 +1575,43 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun maskEditsIgnoreAQueuedTargetSwitchAndLockOnlyTheMask() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        val host = assertNotNull(state.document.current).name
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        edit {
+            layer(LayerEdit.Select(0))
+            layer(LayerEdit.Node(0, NodeAction.LockMask, 1))
+            layer(LayerEdit.Node(0, NodeAction.RenameMask, name = "Stale"))
+        }
+        fun current() = assertNotNull(state.document.current)
+        assertFalse(current().node.maskSelected)
+        assertFalse(current().node.maskLocked)
+        assertEquals("", current().node.maskName)
+        edit { layer(LayerEdit.Node(0, NodeAction.SelectMask)) }
+        edit { layer(LayerEdit.Node(0, NodeAction.LockMask, 1)) }
+        assertFalse(state.document.editable)
+        edit { layer(LayerEdit.Node(0, NodeAction.RenameMask, name = "Edges")) }
+        assertEquals(host, current().name)
+        assertEquals("Edges", current().node.maskName)
+        edit { command(Command.Undo) }
+        assertEquals("", current().node.maskName)
+        assertTrue(current().node.maskLocked)
+        edit { command(Command.Redo) }
+        edit { layer(LayerEdit.Select(0)) }
+        assertTrue(state.document.editable)
+        edit {
+            state.color = Color.Red
+            down(2f, 2f, 1f, StudioTool.Fill)
+            up()
+        }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertTrue(current().node.maskLocked)
+        assertEquals("Edges", current().node.maskName)
+    }
+
+    @Test
     fun pairedMaskSelectionRoutesPaintingAndAnInactiveDrawerStillTargetsItsOwnLayer() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()

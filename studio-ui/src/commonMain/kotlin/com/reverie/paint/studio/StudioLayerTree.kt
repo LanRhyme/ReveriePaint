@@ -4,6 +4,14 @@ package com.reverie.paint.studio
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
+
+/** The host and attached mask share a row index but their lock controls address distinct targets. */
+internal val StudioLayer.targetLocked get() = if (node.maskSelected) node.maskLocked else locked
+
+internal fun StudioLayer.toggleTargetLock(index: Int): LayerEdit =
+    if (node.maskSelected) LayerEdit.Node(index, NodeAction.LockMask, if (node.maskLocked) 0 else 1)
+    else LayerEdit.Lock(index, !locked)
 
 /** Branches are stored bottom-first. UI positions never cross the document boundary. */
 internal fun StudioDocument.parent(index: Int): Int {
@@ -59,7 +67,8 @@ internal fun StudioDocument.canDeleteSelection(indices: Set<Int>): Boolean {
     val branch = selectedBranches(indices)
     return branch.size < layers.size && layers.indices.none {
         val node = layers[it].node
-        if (it in branch) layers[it].locked else node.kind == LayerKind.Clone && node.argument in branch
+        if (it in branch) layers[it].locked || node.maskLocked
+        else node.kind == LayerKind.Clone && node.argument in branch
     }
 }
 
@@ -69,7 +78,8 @@ internal fun StudioDocument.canFlatten(index: Int): Boolean {
     if (children.isEmpty()) return false
     return layers.indices.none { i ->
         val node = layers[i].node
-        if (i in children) layers[i].locked else node.kind == LayerKind.Clone && node.argument in children
+        if (i in children) layers[i].locked || node.maskLocked
+        else node.kind == LayerKind.Clone && node.argument in children
     }
 }
 

@@ -145,7 +145,7 @@ fun LayerAttributeChip(
     text: String,
     description: String,
     modified: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
@@ -153,7 +153,7 @@ fun LayerAttributeChip(
         modifier.clip(RevoSmoothCornerShape(RevoTheme.corners.xs))
             .background(colors.panelHi.copy(alpha = .45f))
             .semantics { contentDescription = "$description $text" }
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .defaultMinSize(minHeight = 18.dp)
             .padding(horizontal = 5.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,

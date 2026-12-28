@@ -24,6 +24,7 @@ import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.DefaultLayerName
+import com.reverie.paint.document.isSelectionLabel
 import com.reverie.paint.document.layerSelectionAfterSwipe
 import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.model.workspace.DockItem
@@ -37,6 +38,8 @@ internal fun StudioDocument.toggleAlpha(index: Int, mode: LayerAlpha): LayerEdit
     val next = if (layers[index].node.alpha == mode) LayerAlpha.Normal else mode
     return LayerEdit.Node(index, NodeAction.SetAlpha, next.code)
 }
+
+private data class RenameTarget(val index: Int, val mask: Boolean)
 
 private enum class LayerPage { List, Details, Blend, Filters }
 
@@ -76,7 +79,9 @@ internal fun StudioLayerPanel(
         (insertionParent < 0 || doc.layers[insertionParent].node.depth < LayerNode.MAX_DEPTH)
     // IDs survive reordering and visibility edits. A different document, inserted/removed row
     // or changed lock ends the batch, so undo cannot resurrect an obsolete selection.
-    val membership = remember(doc.layers) { doc.layers.associate { it.id to it.locked } }
+    val membership = remember(doc.layers) {
+        doc.layers.associate { it.id to (it.locked to it.node.maskLocked) }
+    }
     var marked by remember(state, membership) { mutableStateOf(emptySet<Long>()) }
     val batch: Set<Int> = remember(doc.layers, marked) {
         if (marked.isEmpty()) emptySet() else doc.layers.indices.filterTo(mutableSetOf()) {
@@ -89,7 +94,7 @@ internal fun StudioLayerPanel(
         mutableStateOf(if (closeQuickDetails == null) LayerPage.List else LayerPage.Details)
     }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
-    var renameId by remember { mutableStateOf<Long?>(null) }
+    var renameTarget by remember(doc.layers, active) { mutableStateOf<RenameTarget?>(null) }
     var removeId by remember(doc.layers) { mutableStateOf<Long?>(null) }
     var askRasterize by remember(doc.layers, active) { mutableStateOf(false) }
     fun canRasterizeCurrent(): Boolean {
@@ -121,14 +126,20 @@ internal fun StudioLayerPanel(
     }
     val deleteTitle = stringResource(Res.string.delete_layer)
     val renameTitle = stringResource(Res.string.rename_layer)
-    val renameIndex = renameId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: -1
-    if (renameIndex in doc.layers.indices) {
+    renameTarget?.let { (renameIndex, mask) ->
+        val target = doc.layers[renameIndex]
+        val initial = if (mask) {
+            target.node.maskName.ifBlank { stringResource(Res.string.layer_mask_row_label) }
+        } else target.name
         NameDialog(
-            state, renameTitle, doc.layers[renameIndex].name, { renameId = null },
-            { it.isNotBlank() && it.length <= 1024 },
-        ) {
-            onEdit(LayerEdit.Rename(renameIndex, it))
-            renameId = null
+            state, renameTitle, initial, { renameTarget = null },
+            { if (mask) isSelectionLabel(it, 1024) else it.isNotBlank() && it.length <= 1024 },
+        ) { name ->
+            renameTarget = null
+            if (!state.busy && state.document == doc && name != initial) {
+                if (mask) onEdit(LayerEdit.Node(renameIndex, NodeAction.RenameMask, name = name))
+                else onEdit(LayerEdit.Rename(renameIndex, name))
+            }
         }
     }
     if (askBatch && batch.isNotEmpty()) {
@@ -155,7 +166,7 @@ internal fun StudioLayerPanel(
     }
 
     val blendIndex = blendLayerId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: active
-    if (page == LayerPage.Blend && blendIndex in doc.layers.indices) {
+    if (page == LayerPage.Blend && doc.layers.getOrNull(blendIndex)?.isBackground == false) {
         val layer = doc.layers[blendIndex]
         val desktopModes = remember(state.layerBlendModes) { state.layerBlendModes.associateBy { it.menuId } }
         PaintingBlendModes(
@@ -198,7 +209,8 @@ internal fun StudioLayerPanel(
     if (page == LayerPage.Details) {
         StudioLayerDetails(
             state, current, active, onEdit, execute, closeQuickDetails ?: { page = LayerPage.List },
-            { blendLayerId = null; page = LayerPage.Blend }, { renameId = current.id }, { removeId = current.id },
+            { blendLayerId = null; page = LayerPage.Blend },
+            { renameTarget = RenameTarget(active, current.node.maskSelected) }, { removeId = current.id },
             rasterize = ::rasterize,
         )
         return
@@ -223,18 +235,20 @@ internal fun StudioLayerPanel(
             onGroup = { onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.Group, above, groupName)) },
             more = {
                 LayerOptions(
-                    state, active, above, canInsert, { renameId = current.id }, { removeId = current.id },
+                    state, active, above, canInsert,
+                    { renameTarget = RenameTarget(active, current.node.maskSelected) }, { removeId = current.id },
                     onEdit, execute, batch, askBatch = { askBatch = true }, rasterize = ::rasterize,
                     openFilters = if (filter == null) null else ({ page = LayerPage.Filters }),
                 )
             },
             properties = {
-                val unlocked = !state.busy && doc.unlocked(active)
+                val host = !current.node.maskSelected
+                val unlocked = host && !state.busy && doc.unlocked(active)
                 PaintingLayerPropertyButtons(
-                    locked = current.locked,
-                    alphaLocked = current.alphaLocked,
-                    clipped = current.node.alpha == LayerAlpha.Clip,
-                    inherited = current.node.alpha == LayerAlpha.Inherit,
+                    locked = current.targetLocked,
+                    alphaLocked = current.targetAlphaLocked,
+                    clipped = host && current.node.alpha == LayerAlpha.Clip,
+                    inherited = host && current.node.alpha == LayerAlpha.Inherit,
                     canMerge = state.available(Command.MergeDown),
                     canLock = !state.busy && !current.isBackground,
                     canLockAlpha = unlocked && current.supportsPaint,
@@ -244,7 +258,7 @@ internal fun StudioLayerPanel(
                     useInherit = state.layerHeaderInheritAlpha,
                     canDeleteBatch = !state.busy && doc.canDeleteSelection(batch),
                     merge = { execute(Command.MergeDown) },
-                    toggleLock = { onEdit(LayerEdit.Lock(active, !current.locked)) },
+                    toggleLock = { onEdit(current.toggleTargetLock(active)) },
                     toggleLockAlpha = { onEdit(LayerEdit.AlphaLock(active, !current.alphaLocked)) },
                     toggleClip = { onEdit(doc.toggleAlpha(active, LayerAlpha.Clip)) },
                     toggleInherit = { onEdit(doc.toggleAlpha(active, LayerAlpha.Inherit)) },
@@ -295,7 +309,7 @@ internal fun StudioLayerPanel(
                                 if (index != active || current.node.maskSelected) onEdit(LayerEdit.Select(index))
                             },
                             target = drag?.target,
-                            onRename = { renameId = id },
+                            onRename = { renameTarget = RenameTarget(index, false) },
                             onBlend = {
                                 blendLayerId = doc.layers[index].id
                                 page = LayerPage.Blend
@@ -366,13 +380,13 @@ private fun LayerOptions(
             canImport = state.available(Command.ImportLayer),
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
-            addMask = if (unlocked && layer.supportsPaint) ({
+            addMask = if (unlocked && layer.supportsPaint && !layer.node.hasMask) ({
                 edit(LayerEdit.Node(index, NodeAction.AddMask))
             }) else null,
             stampVisible = { edit(LayerEdit.Node(index, stamp, name = stampName)) },
             importImage = { execute(Command.ImportLayer) },
             extraTypes = {
-                if (layer.node.paint) {
+                if (layer.node.paint && !layer.node.maskSelected) {
                     RevoDropdownMenuItem(
                         clone, enabled = doc.unlocked(doc.parent(index)),
                         onClick = { apply(LayerEdit.Node(index, NodeAction.Clone, name = clone)) },
@@ -404,12 +418,32 @@ private fun LayerOptions(
                     )
                     return@PaintingLayerMenu
                 }
+                if (layer.node.maskSelected) {
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_op_rename), onClick = { open = false; rename() },
+                    )
+                    RevoDropdownMenuItem(
+                        stringResource(
+                            if (layer.node.maskLocked) Res.string.layer_unlock else Res.string.layer_op_lock_layer,
+                        ),
+                        leadingIcon = { Icon(painterResource(Res.drawable.ic_lock), null, Modifier.size(18.dp)) },
+                        onClick = { apply(layer.toggleTargetLock(index)) },
+                    )
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.layer_op_remove_mask), enabled = unlocked && !layer.node.maskLocked,
+                        leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
+                        onClick = { apply(LayerEdit.Node(index, NodeAction.RemoveMask)) },
+                    )
+                    return@PaintingLayerMenu
+                }
                 RevoDropdownMenuItem(
                     stringResource(Command.Duplicate.title), enabled = state.available(Command.Duplicate),
                     leadingIcon = { Icon(painterResource(Res.drawable.ic_copy), null, Modifier.size(18.dp)) },
                     onClick = { open = false; execute(Command.Duplicate) },
                 )
-                RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
+                if (!layer.isBackground) {
+                    RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
+                }
                 RevoDropdownMenuItem(
                     stringResource(Res.string.delete_layer), enabled = !state.busy && doc.canDelete(index),
                     leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
@@ -508,7 +542,7 @@ private fun StudioLayerRow(
                     )
                     PaintingLayerTypeIcon(layer.node.kind)
                 },
-                nameModifier = if (enabled) {
+                nameModifier = if (enabled && !layer.isBackground) {
                     Modifier.layerNameGesture(layer.id, selected, onClick, onRename)
                 } else Modifier,
             ) {
@@ -522,7 +556,8 @@ private fun StudioLayerRow(
                 if (layer.blend != LayerMode.Normal) {
                     LayerAttributeChip(
                         stringResource(layer.blend.title), stringResource(Res.string.style_blend),
-                        modified = true, onClick = onBlend, modifier = Modifier.weight(1f, fill = false),
+                        modified = true, onClick = onBlend.takeUnless { layer.isBackground },
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
             }
@@ -531,10 +566,10 @@ private fun StudioLayerRow(
                 solo = solo,
                 clipped = layer.node.alpha == LayerAlpha.Clip,
                 inherited = layer.node.alpha == LayerAlpha.Inherit,
-                alphaLocked = layer.alphaLocked,
-                locked = layer.locked,
+                alphaLocked = layer.targetAlphaLocked,
+                locked = layer.targetLocked,
                 reference = layer.isReference,
-                unlock = if (enabled && !layer.isBackground) ({ edit(LayerEdit.Lock(index, false)) }) else null,
+                unlock = if (enabled && !layer.isBackground) ({ edit(layer.toggleTargetLock(index)) }) else null,
             )
         }
     }
@@ -640,11 +675,15 @@ private fun StudioLayerDetails(
         PaintingLayerHeading(stringResource(title), stringResource(Res.string.common_back), back)
         if (layer.node.maskSelected) {
             val visible = layer.node.maskEnabled == true
+            val editable = unlocked && !layer.node.maskLocked
             PaintingMaskOperations(
                 visible = visible,
                 canModify = unlocked,
-                canEdit = unlocked,
-                canApply = unlocked && visible && !layer.alphaLocked,
+                canEdit = editable,
+                canApply = editable && visible && !layer.alphaLocked,
+                canRemove = editable,
+                canRename = enabled,
+                rename = rename,
                 toggle = { edit(LayerEdit.Node(index, NodeAction.EnableMask, if (visible) 0 else 1)) },
                 invert = { edit(LayerEdit.Node(index, NodeAction.InvertMask)) },
                 apply = { edit(LayerEdit.Node(index, NodeAction.ApplyMask)); back() },
@@ -652,9 +691,14 @@ private fun StudioLayerDetails(
                 remove = { edit(LayerEdit.Node(index, NodeAction.RemoveMask)); back() },
                 selection = selection,
             )
+            PaintingLayerToggle(
+                painterResource(Res.drawable.ic_lock), stringResource(Res.string.layer_op_lock_layer),
+                layer.node.maskLocked, enabled,
+            ) { edit(layer.toggleTargetLock(index)) }
             return@Column
         }
         StudioLayerColor(state, layer, index, edit)
+        if (layer.isBackground) return@Column
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )
@@ -663,7 +707,7 @@ private fun StudioLayerDetails(
             PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
         }
         PaintingLayerDivider()
-        if (!layer.isBackground) LayerOpacityControl(state, index, layer, edit) { control ->
+        LayerOpacityControl(state, index, layer, edit) { control ->
             PaintingLayerOpacity(
                 stringResource(Res.string.layer_opacity), control.value / 255f, control::change,
                 control::finish, enabled, sliderModifier = control.contactModifier,
@@ -676,7 +720,7 @@ private fun StudioLayerDetails(
                 }
             }
         }
-        PaintingLayerLabels(layer.colorLabel, enabled && !layer.isBackground) { label ->
+        PaintingLayerLabels(layer.colorLabel, enabled) { label ->
             if (label != layer.colorLabel) edit(LayerEdit.ColorLabel(index, label))
         }
         PaintingLayerDivider()
@@ -738,7 +782,7 @@ private fun StudioLayerDetails(
                 canDelete = canDelete,
                 canFlip = state.available(Command.FlipLayerH),
                 canMerge = state.available(Command.MergeDown),
-                canLock = enabled && !layer.isBackground,
+                canLock = enabled,
                 canLockAlpha = unlocked && layer.supportsPaint,
                 clear = { execute(Command.Clear) },
                 delete = remove,

@@ -203,7 +203,8 @@ data class StudioDocument(
     val current get() = layers.getOrNull(active)
     val referenceLayer get() = layers.firstOrNull { it.isReference }
     val editable get() = current?.let {
-        it.supportsPaint && (!it.node.maskSelected || it.node.maskEnabled == true) && canEdit(active)
+        it.supportsPaint && canEdit(active) &&
+            (!it.node.maskSelected || it.node.maskEnabled == true && !it.node.maskLocked)
     } == true
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
     val independentFrames get() = layers.all { it.node.independent }

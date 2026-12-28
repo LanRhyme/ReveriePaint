@@ -117,6 +117,46 @@ class StudioLayerTreeTest {
         assertFalse(state.available(Command.Clear))
     }
 
+    @Test fun maskLockKeepsItsHostPaintableButProtectsTheWholeBranchFromDestructiveActions() {
+        val state = StudioState()
+        val ink = doc.layers[2]
+        val selected = ink.node.copy(maskEnabled = true, maskSelected = true, maskLocked = true)
+        fun layers(node: LayerNode, hostLocked: Boolean = false, ancestorLocked: Boolean = false) =
+            doc.layers.dropLast(1).mapIndexed { i, layer ->
+                when (i) {
+                    2 -> ink.copy(node = node, locked = hostLocked)
+                    4 -> layer.copy(locked = ancestorLocked)
+                    else -> layer
+                }
+            }
+        state.document = doc.copy(layers = layers(selected))
+        assertFalse(state.document.editable)
+        assertFalse(state.available(Command.Clear))
+        assertFalse(state.available(Command.Transform))
+        assertTrue(state.available(Command.LayerToSelection))
+        assertEquals(LayerEdit.Node(2, NodeAction.LockMask, 0), state.document.layers[2].toggleTargetLock(2))
+
+        state.document = doc.copy(layers = layers(selected.copy(maskSelected = false)))
+        assertTrue(state.document.editable)
+        assertTrue(state.available(Command.Clear))
+        assertEquals(LayerEdit.Lock(2, true), state.document.layers[2].toggleTargetLock(2))
+        assertFalse(state.document.canDelete(2))
+        assertFalse(state.document.canDelete(4))
+        assertFalse(state.document.canDeleteSelection(setOf(1, 3)))
+        assertFalse(state.document.canFlatten(4))
+        assertTrue(state.document.canDelete(1))
+
+        val unlocked = selected.copy(maskLocked = false)
+        assertFalse(doc.copy(layers = layers(unlocked, hostLocked = true)).editable)
+        assertFalse(doc.copy(layers = layers(unlocked, ancestorLocked = true)).editable)
+        val restored = doc.copy(layers = layers(unlocked))
+        assertTrue(restored.editable)
+        assertTrue(restored.canDelete(2))
+        assertTrue(restored.canDelete(4))
+        assertTrue(restored.canDeleteSelection(setOf(1, 3)))
+        assertTrue(restored.canFlatten(4))
+    }
+
     @Test fun filterRasterizationRemovesALayerAndHonorsAncestorLocks() {
         val filter = item(11, 0, LayerKind.Adjustment, LayerAdjustment.Invert.encode())
         val single = doc.copy(layers = listOf(filter), active = 0)

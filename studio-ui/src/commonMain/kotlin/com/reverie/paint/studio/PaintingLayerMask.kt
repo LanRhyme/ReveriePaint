@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
@@ -36,15 +38,16 @@ fun PaintingMaskThumbnail(
         painterResource(Res.drawable.ic_link), stringResource(Res.string.layer_mask_linked_badge),
         Modifier.size(13.dp), if (selected) colors.accent else colors.subText.copy(alpha = .5f),
     )
+    val label = stringResource(Res.string.layer_mask_row_label)
     Box(
-        Modifier.size(36.dp).clip(shape)
+        Modifier.size(36.dp).clip(shape).semantics { contentDescription = label }
             .border(if (selected) 2.dp else 1.dp, if (selected) colors.accent else colors.hairline, shape)
             .clickable(enabled = enabled, interactionSource = null, indication = null, onClick = select),
         contentAlignment = Alignment.Center,
     ) {
         val alpha = if (visible) 1f else .45f
         if (preview != null) {
-            Image(preview, stringResource(Res.string.layer_mask_row_label), Modifier.fillMaxSize(), alpha = alpha)
+            Image(preview, null, Modifier.fillMaxSize(), alpha = alpha)
         } else {
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = alpha)))
         }
@@ -80,6 +83,8 @@ fun PaintingMaskOperations(
     remove: () -> Unit,
     canApply: Boolean = canEdit,
     rename: (() -> Unit)? = null,
+    canRename: Boolean = canModify,
+    canRemove: Boolean = canModify,
     selection: @Composable () -> Unit = {},
 ) {
     PaintingLayerToggle(
@@ -88,7 +93,7 @@ fun PaintingMaskOperations(
     )
     if (rename != null) {
         PaintingLayerAction(
-            painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), canModify, rename,
+            painterResource(Res.drawable.ic_rename), stringResource(Res.string.layer_op_rename), canRename, rename,
         )
     }
     PaintingLayerAction(
@@ -102,6 +107,6 @@ fun PaintingMaskOperations(
     )
     selection()
     PaintingLayerAction(
-        painterResource(Res.drawable.ic_trash), stringResource(Res.string.layer_op_remove_mask), canModify, remove,
+        painterResource(Res.drawable.ic_trash), stringResource(Res.string.layer_op_remove_mask), canRemove, remove,
     )
 }
