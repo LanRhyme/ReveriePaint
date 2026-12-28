@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.reverie.paint.R
+import com.reverie.paint.model.textFontId
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -178,7 +179,8 @@ object FontManager {
                 } catch (_: Throwable) {}
             }
         }
-        if (family == "bundled:lxgw_wenkai" || family == "霞鹜文楷") {
+        val id = textFontId(family)
+        if (id == "bundled:lxgw_wenkai") {
             typefaceCache["bundled:lxgw_wenkai"]?.let { return it }
             val ctx = context ?: appContext
             if (ctx != null) {
@@ -191,7 +193,7 @@ object FontManager {
                 } catch (_: Throwable) {}
             }
         }
-        if (family == "衬线体" || family == "衬线" || family == "serif" || family == "system:serif" || family == "system:serif_cjk") {
+        if (id == "system:serif") {
             typefaceCache["system:serif_cjk"]?.let { return it }
             for (p in SYSTEM_SERIF_CJK_PATHS) {
                 val f = File(p)
@@ -207,11 +209,11 @@ object FontManager {
             }
             return Typeface.SERIF
         }
-        return when (family) {
-            "等宽体", "等宽", "monospace", "system:monospace" -> Typeface.MONOSPACE
-            "手写体", "手写", "cursive", "system:cursive" -> Typeface.create("cursive", Typeface.NORMAL)
-            "无衬线体", "黑体", "sans-serif", "system:sans" -> Typeface.SANS_SERIF
-            "系统默认", "default", "system:default" -> Typeface.DEFAULT
+        return when (id) {
+            "system:monospace" -> Typeface.MONOSPACE
+            "system:cursive" -> Typeface.create("cursive", Typeface.NORMAL)
+            "system:sans" -> Typeface.SANS_SERIF
+            "system:default" -> Typeface.DEFAULT
             else -> null
         }
     }
@@ -234,12 +236,12 @@ object FontManager {
             if (match != null) return match.displayName
             return file.nameWithoutExtension.substringBeforeLast("_")
         }
-        return when (familyId) {
-            "bundled:lxgw_wenkai", "霞鹜文楷" -> context.getString(R.string.typography_font_lxgw_wenkai)
-            "衬线体", "衬线", "serif", "system:serif", "system:serif_cjk" -> context.getString(R.string.typography_font_serif)
-            "等宽体", "等宽", "monospace", "system:monospace" -> context.getString(R.string.typography_font_monospace)
-            "手写体", "手写", "cursive", "system:cursive" -> context.getString(R.string.typography_font_cursive)
-            "无衬线体", "黑体", "sans-serif", "system:sans" -> context.getString(R.string.typography_font_sans)
+        return when (textFontId(familyId)) {
+            "bundled:lxgw_wenkai" -> context.getString(R.string.typography_font_lxgw_wenkai)
+            "system:serif" -> context.getString(R.string.typography_font_serif)
+            "system:monospace" -> context.getString(R.string.typography_font_monospace)
+            "system:cursive" -> context.getString(R.string.typography_font_cursive)
+            "system:sans" -> context.getString(R.string.typography_font_sans)
             else -> context.getString(R.string.typography_font_default)
         }
     }

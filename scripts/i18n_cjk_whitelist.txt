@@ -4,8 +4,7 @@
 core/BrushGroupIds.kt|legacy localized brush-group names used only for one-time migration
 core/PerfTrace.kt|debug-only performance HUD diagnostics
 model/PmxParser.kt|PMX bone names, untranslatable model data
-core/FontManager.kt|legacy persisted font-family aliases
-core/TypographyEngine.kt|legacy persisted font-family aliases
+document-core/src/commonMain/kotlin/com/reverie/paint/model/FontFamilyAliases.kt|legacy persisted font-family aliases moved from FontManager and TypographyEngine
 core/UndoActionFormatter.kt|localized undo labels emitted by the native engine
 document-core/src/jvmSharedMain/kotlin/com/reverie/paint/model/ReleaseNotesLocalizer.kt|release-note language markers and parsing regex
 document-core/src/commonMain/kotlin/com/reverie/paint/model/ShortcutBindings.kt|legacy persisted shortcut binding labels
@@ -14,7 +13,7 @@ document-core/src/commonMain/kotlin/com/reverie/paint/document/LayerNames.kt|leg
 core/PaintViewModelLayers.kt|legacy localized layer-name matching
 core/PaintViewModelPanels.kt|comic-panel structural layer names
 core/PaintViewModelStoryboard.kt|legacy storyboard layer-name matching
-core/PaintViewModelProjects.kt|legacy crash-recovery/text layer-name matching
+core/PaintViewModelProjects.kt|legacy crash-recovery layer-name matching
 core/stylus/StylusDriver.kt|hardware model identifiers
 core/stylus/HuaweiStylusAdapter.kt|hardware model identifiers
 core/stylus/XiaomiStylusAdapter.kt|hardware model identifiers

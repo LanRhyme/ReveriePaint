@@ -8,6 +8,7 @@ import com.reverie.paint.document.MAX_TEXT_ITEM_LENGTH
 import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.model.layoutVerticalText
 import com.reverie.paint.model.plugin.parseHexColor
+import com.reverie.paint.model.textFontId
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
@@ -39,13 +40,13 @@ internal object DesktopTypography {
         if (face != null) Font(face, Font.PLAIN, 1) else bundled
     }
 
-    private fun family(name: String, imported: (String) -> Font?): Font = when (name) {
-        "bundled:lxgw_wenkai", "霞鹜文楷" -> bundled
-        "衬线体", "衬线", "serif", "system:serif", "system:serif_cjk" -> Font(Font.SERIF, Font.PLAIN, 1)
-        "等宽体", "等宽", "monospace", "system:monospace" -> Font(Font.MONOSPACED, Font.PLAIN, 1)
-        "手写体", "手写", "cursive", "system:cursive" -> cursive
-        "无衬线体", "黑体", "sans-serif", "system:sans" -> Font(Font.SANS_SERIF, Font.PLAIN, 1)
-        "系统默认", "default", "system:default" -> system
+    private fun family(name: String, imported: (String) -> Font?): Font = when (textFontId(name)) {
+        "bundled:lxgw_wenkai" -> bundled
+        "system:serif" -> Font(Font.SERIF, Font.PLAIN, 1)
+        "system:monospace" -> Font(Font.MONOSPACED, Font.PLAIN, 1)
+        "system:cursive" -> cursive
+        "system:sans" -> Font(Font.SANS_SERIF, Font.PLAIN, 1)
+        "system:default" -> system
         // The host may look up a family ID in its own local catalog. Never open a project's fontPath.
         else -> imported(name) ?: system
     }

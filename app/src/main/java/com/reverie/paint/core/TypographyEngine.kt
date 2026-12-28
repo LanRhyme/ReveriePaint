@@ -43,14 +43,7 @@ object TypographyEngine {
         return if (custom != null) {
             if (style != Typeface.NORMAL) Typeface.create(custom, style) else custom
         } else {
-            val base = when (family) {
-                "衬线体", "衬线", "serif", "system:serif" -> Typeface.SERIF
-                "等宽体", "等宽", "monospace", "system:monospace" -> Typeface.MONOSPACE
-                "手写体", "手写", "cursive", "system:cursive" -> Typeface.create("cursive", Typeface.NORMAL)
-                "无衬线体", "黑体", "sans-serif", "system:sans" -> Typeface.SANS_SERIF
-                else -> Typeface.DEFAULT
-            }
-            Typeface.create(base, style)
+            Typeface.create(Typeface.DEFAULT, style)
         }
     }
 

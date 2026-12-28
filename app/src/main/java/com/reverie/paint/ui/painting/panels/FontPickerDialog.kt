@@ -48,6 +48,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.FontItem
 import com.reverie.paint.core.FontManager
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.textFontId
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.showActionToast
@@ -155,13 +156,7 @@ fun FontPickerDialog(
                 }
 
                 items(presetFonts, key = { it.id }) { item ->
-                    val isSelected = cfg.fontPath.isNullOrBlank() && (
-                        cfg.fontFamilyName == item.id ||
-                            (item.id == "system:default" && (cfg.fontFamilyName == "default" || cfg.fontFamilyName == "系统默认")) ||
-                            (item.id == "system:serif" && (cfg.fontFamilyName == "serif" || cfg.fontFamilyName == "衬线体")) ||
-                            (item.id == "system:monospace" && (cfg.fontFamilyName == "monospace" || cfg.fontFamilyName == "等宽体")) ||
-                            (item.id == "system:cursive" && (cfg.fontFamilyName == "cursive" || cfg.fontFamilyName == "手写体"))
-                    )
+                    val isSelected = cfg.fontPath.isNullOrBlank() && textFontId(cfg.fontFamilyName) == item.id
 
                     FontItemCard(
                         font = item,
