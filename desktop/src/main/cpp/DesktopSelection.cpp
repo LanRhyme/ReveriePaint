@@ -310,18 +310,82 @@ bool DesktopRaster::selectEllipse(int x, int y, int width, int height, int mode)
 bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
 {
     SelectionRegion region;
-    if (painting() || !rasterizeLasso(std::move(points), region)) return false;
+    if (painting() || !rasterizeLasso(std::move(points), region, true)) return false;
     return applySelection(region, mode);
 }
 
-bool DesktopRaster::rasterizeLasso(std::vector<int32_t> points, SelectionRegion &region) const
+namespace {
+// Each crossing starts or ends a span. Integrate its position over the row and store the
+// change in coverage at each column. A single prefix sum then fills even very long spans.
+void addLassoEdge(std::vector<double> &delta, double x0, double x1, double weight)
+{
+    if (x1 < x0) std::swap(x0, x1);
+    const int first = int(x0);
+    // The last entry is a sentinel. A vertical edge at width has no pixels to its right.
+    if (first >= int(delta.size()) - 1) return;
+    if (x1 <= first + 1) {
+        const double part = weight * ((x0 + x1) * .5 - first);
+        delta[first] += weight - part;
+        delta[first + 1] += part;
+        return;
+    }
+    // A shallow edge may cross many columns. In each, the area of the trapezoid equals
+    // the height spent in that column times the horizontal coverage at its midpoint.
+    const double scale = weight / (x1 - x0);
+    for (int col = first; col < x1; ++col) {
+        const double a = std::max(x0, double(col));
+        const double b = std::min(x1, double(col + 1));
+        const double height = scale * (b - a);
+        const double part = height * ((a + b) * .5 - col);
+        delta[col] += height - part;
+        delta[col + 1] += part;
+    }
+}
+
+struct LassoEdge {
+    double top, bottom;
+};
+
+// Integer vertices mean each active edge spans the entire row. Sort by the top crossing
+// (breaking ties at the bottom) to apply QPainter's odd-even rule independent of winding.
+void addLassoRow(std::vector<LassoEdge> &edges, std::vector<double> &delta, std::vector<double> &crossings)
+{
+    std::sort(edges.begin(), edges.end(), [](LassoEdge a, LassoEdge b) {
+        return a.top != b.top ? a.top < b.top : a.bottom < b.bottom;
+    });
+    if (std::is_sorted(edges.begin(), edges.end(), [](LassoEdge a, LassoEdge b) { return a.bottom < b.bottom; })) {
+        for (size_t i = 0; i < edges.size(); ++i) {
+            addLassoEdge(delta, edges[i].top, edges[i].bottom, i % 2 ? -1 : 1);
+        }
+        return;
+    }
+    // A self-intersection inside this row changes span partners. Re-sort fractional spans
+    // only here, with bounded work even if a freehand path crosses itself thousands of times.
+    constexpr int samples = 8;
+    crossings.resize(edges.size());
+    for (int s = 0; s < samples; ++s) {
+        const double t = (s + .5) / samples;
+        for (size_t i = 0; i < edges.size(); ++i) {
+            crossings[i] = edges[i].top + t * (edges[i].bottom - edges[i].top);
+        }
+        std::sort(crossings.begin(), crossings.end());
+        for (size_t i = 0; i < crossings.size(); ++i) {
+            addLassoEdge(delta, crossings[i], crossings[i], (i % 2 ? -1. : 1.) / samples);
+        }
+    }
+}
+} // namespace
+
+bool DesktopRaster::rasterizeLasso(std::vector<int32_t> points, SelectionRegion &region, bool antialias) const
 {
     if (points.size() < 6 || points.size() % 2 || points.size() > MaxLassoPoints * 2) return false;
     int left = m_current.width, top = m_current.height, right = 0, bottom = 0;
     const int size = int(points.size());
-    for (int i = 0; i < size; i += 2) {
+    bool diagonal = false;
+    for (int i = 0, j = size - 2; i < size; j = i, i += 2) {
         const int x = points[i], y = points[i + 1];
         if (x < 0 || y < 0 || x > m_current.width || y > m_current.height) return false;
+        diagonal |= x != points[j] && y != points[j + 1];
         left = std::min(left, x);
         right = std::max(right, x);
         top = std::min(top, y);
@@ -334,23 +398,50 @@ bool DesktopRaster::rasterizeLasso(std::vector<int32_t> points, SelectionRegion 
         points[i + 1] -= top;
     }
     auto shape = std::make_shared<SelectionShape>();
-    shape->bits.resize((region.w * region.h + 63) / 64);
-    // Even-odd fill matches Android's QPainter::drawPolygon. For each pixel row, compute the
-    // first covered column after every crossing at y + .5. Pairing handles concave paths and loops.
-    std::vector<int> edges;
-    edges.reserve(size / 2);
+    // Android disables antialiasing for enclose-and-fill. Integer orthogonal polygons
+    // also have no fractional pixels, so retain the compact mask in both cases.
+    const bool soft = antialias && diagonal;
+    if (soft) shape->alpha.resize(region.w * region.h);
+    else shape->bits.resize((region.w * region.h + 63) / 64);
+    std::vector<double> delta(soft ? region.w + 1 : 0);
+    std::vector<LassoEdge> edges;
+    std::vector<double> crossings;
+    if (soft) edges.reserve(size / 2);
+    crossings.reserve(size / 2);
     bool covered = false;
     for (int row = 0; row < region.h; ++row) {
         edges.clear();
+        crossings.clear();
         for (int i = 0, j = size - 2; i < size; j = i, i += 2) {
             const int y0 = points[j + 1], y1 = points[i + 1];
             if ((row < y0) == (row < y1)) continue;
-            const double x = points[j] + (row + .5 - y0) * (points[i] - points[j]) / (y1 - y0);
-            edges.push_back(int(std::ceil(x - .5)));
+            if (soft) {
+                // Evaluate from the upper vertex so reversing a path cannot change rounding.
+                const int a = y0 < y1 ? j : i, b = y0 < y1 ? i : j;
+                const auto xAt = [&](double y) {
+                    return points[a] + (y - points[a + 1]) * (points[b] - points[a]) / (points[b + 1] - points[a + 1]);
+                };
+                edges.push_back({xAt(row), xAt(row + 1)});
+            } else {
+                const double x = points[j] + (row + .5 - y0) * (points[i] - points[j]) / (y1 - y0);
+                crossings.push_back(std::ceil(x - .5));
+            }
         }
-        std::sort(edges.begin(), edges.end());
-        for (size_t i = 1; i < edges.size(); i += 2) {
-            for (int col = edges[i - 1]; col < edges[i]; ++col) {
+        if (soft) {
+            std::fill(delta.begin(), delta.end(), 0.);
+            addLassoRow(edges, delta, crossings);
+            double area = 0;
+            for (int col = 0; col < region.w; ++col) {
+                area += delta[col];
+                const auto alpha = uint8_t(std::clamp(area, 0., 1.) * 255 + .5);
+                shape->alpha[row * region.w + col] = alpha;
+                covered |= alpha != 0;
+            }
+            continue;
+        }
+        std::sort(crossings.begin(), crossings.end());
+        for (size_t i = 1; i < crossings.size(); i += 2) {
+            for (int col = int(crossings[i - 1]); col < crossings[i]; ++col) {
                 shape->include(row * region.w + col);
                 covered = true;
             }

@@ -23,6 +23,104 @@ class DesktopSelectionShapeTest {
 
     private fun inside(i: Int) = i % w !in 56..71 || i / w < 18
 
+    private fun savedCoverage(id: String): IntArray {
+        assertTrue(Core.saveSelection(id, id))
+        val mask = assertNotNull(Core.storedSelectionMask(id))
+        return IntArray(mask.size) { mask[it].toInt() and 255 }
+    }
+
+    @Test fun diagonalCoverageClipsCopyAndClearAndSurvivesUndo() {
+        assertTrue(Core.newDocument(w, h, 0))
+        assertTrue(Core.fill(0, 0, cyan))
+        assertTrue(Core.selectLasso(intArrayOf(8, 8, 48, 8, 8, 48)))
+        val selection = assertNotNull(Core.info().selection)
+        assertIs<SelectionShape.Lasso>(selection.shape)
+        val coverage = savedCoverage("triangle")
+        val edge = 28 * w + 27
+        assertEquals(255, coverage[edge - 1])
+        assertEquals(128, coverage[edge])
+        assertEquals(0, coverage[edge + 1])
+        val copy = IntArray(40 * 40)
+        assertTrue(Core.copySelection(copy))
+        assertEquals(128, copy[(28 - 8) * 40 + 27 - 8] ushr 24)
+        assertTrue(Core.clearLayer())
+        val cleared = pixels()
+        assertContentEquals(IntArray(w * h) { 255 - coverage[it] }, IntArray(w * h) { cleared[it] ushr 24 })
+        assertTrue(Core.undo())
+        assertContentEquals(IntArray(w * h) { cyan }, pixels())
+        assertEquals(selection, Core.info().selection)
+        assertContentEquals(coverage, savedCoverage("restored"))
+    }
+
+    @Test fun thinTriangleReplacesPreviousSelectionEvenWhenNoPixelCenterIsInside() {
+        assertTrue(Core.newDocument(64, 64, 0))
+        assertTrue(Core.setSelection(0, 0, 2, 2))
+        val previous = Core.info().selection
+        val thin = intArrayOf(10, 10, 30, 31, 51, 51)
+        assertTrue(Core.selectLasso(thin))
+        assertEquals(
+            SelectionRect(10, 10, 41, 41, SelectionShape.Lasso(listOf(0, 0, 20, 21, 41, 41))),
+            Core.info().selection,
+        )
+        val coverage = savedCoverage("thin")
+        assertEquals(0, coverage[0])
+        assertTrue(coverage.max() in 1..254)
+        // Triangle area is 20.5 square pixels, with at most two rounded samples per row.
+        assertTrue(kotlin.math.abs(coverage.sum() - 20.5 * 255) <= 41)
+        assertTrue(Core.undo()) // Save
+        assertTrue(Core.undo()) // Select
+        assertEquals(previous, Core.info().selection)
+        // Enclose-and-fill uses a hard seed mask before its own edge filtering on Android.
+        assertFalse(Core.encloseAndFill(thin, red, 1, 0, 0, 0, 0, 0, 0, true, false))
+        assertEquals(previous, Core.info().selection)
+    }
+
+    @Test fun crossedAndRepeatedPathsUseOddEvenCoverageRegardlessOfDirection() {
+        assertTrue(Core.newDocument(5, 5, 0))
+        val bow = intArrayOf(0, 0, 5, 5, 0, 5, 5, 0)
+        assertTrue(Core.selectLasso(bow))
+        val coverage = savedCoverage("bow")
+        assertContentEquals(intArrayOf(
+            128, 255, 255, 255, 128,
+            0, 128, 255, 128, 0,
+            0, 0, 128, 0, 0,
+            0, 128, 255, 128, 0,
+            128, 255, 255, 255, 128,
+        ), coverage)
+        assertTrue(Core.selectLasso(intArrayOf(5, 0, 0, 5, 5, 5, 0, 0)))
+        assertContentEquals(coverage, savedCoverage("reverse"))
+        val before = Core.info()
+        assertFalse(Core.selectLasso(bow + bow))
+        assertEquals(before, Core.info())
+    }
+
+    @Test fun diagonalEdgesCombineWithSoftCoverageUsingTheAndroidMaskRules() {
+        val soft = byteArrayOf(80, 80, 192.toByte(), 80)
+        assertTrue(Core.replaceDocument(
+            2, 2, listOf(LayerInfo(0, "Paint", true, 255)), arrayOf(IntArray(4)), 0,
+            selections = listOf(StoredSelectionInfo("soft", "Soft")), selectionMasks = arrayOf(soft),
+        ))
+        val triangle = intArrayOf(0, 0, 2, 0, 0, 2) // 255, 128, 128, 0
+        for ((mode, expected) in listOf(
+            1 to intArrayOf(255, 128, 192, 80),
+            2 to intArrayOf(0, 40, 96, 80),
+            3 to intArrayOf(80, 80, 128, 0),
+        )) {
+            assertTrue(Core.loadSelection("soft", 0))
+            assertTrue(Core.selectLasso(triangle, mode))
+            assertContentEquals(expected, savedCoverage("mode$mode"))
+        }
+        assertContentEquals(soft, Core.storedSelectionMask("soft"))
+    }
+
+    @Test fun shallowEdgeSpanningMaximumWidthHasASmoothRampUpToTheCanvasBoundary() {
+        val width = 8192
+        assertTrue(Core.newDocument(width, 1, 0))
+        assertTrue(Core.selectLasso(intArrayOf(0, 0, width, 0, width, 1)))
+        val coverage = savedCoverage("ramp")
+        assertContentEquals(IntArray(width) { ((2 * it + 1) * 255 + width) / (2 * width) }, coverage)
+    }
+
     @Test fun concaveLassoSpansTilesAndFullCanvasBoundsWithoutLeakingIntoTheNotch() {
         assertTrue(Core.newDocument(w, h, 0))
         assertTrue(Core.fill(0, 0, cyan))

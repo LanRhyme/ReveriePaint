@@ -18,7 +18,7 @@ constexpr int MaxContourPairs = 131072;
 struct SelectionShape {
     // Empty for an ellipse. A lasso is local XY pairs. Compound masks start each contour with (-1, -1).
     std::vector<int32_t> outline;
-    // Hard selections retain the compact bitset. Only feathered masks need a full byte per pixel.
+    // Hard selections retain the compact bitset. Fractional coverage needs a full byte per pixel.
     std::vector<uint64_t> bits;
     std::vector<uint8_t> alpha;
     size_t bytes() const {

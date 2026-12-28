@@ -599,7 +599,7 @@ private:
     bool applySelection(const SelectionRegion &incoming, int mode);
     const Raster *sampleLayer(int sampling) const;
     bool colorCandidates(const ColorSelection &options, std::vector<uint8_t> &mask, bool thresholds = false);
-    bool rasterizeLasso(std::vector<int32_t> points, SelectionRegion &region) const;
+    bool rasterizeLasso(std::vector<int32_t> points, SelectionRegion &region, bool antialias = false) const;
     bool renderFill(FillPreview &fill, int tolerance);
     bool previewValid() const;
     void resetSelectionModifiers();
