@@ -6,7 +6,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.model.SELECTION_FEATHER_PX
+import com.reverie.paint.model.SELECTION_STEP_PX
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.model.selectionSmoothingStep
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
@@ -870,6 +873,21 @@ internal class DesktopSession(
         if (command == Command.Undo && state.selectionMoveOrigin != null) return cancel()
         when (command) {
             Command.Undo, Command.Redo -> history.request(command == Command.Redo, fromPanel)
+            Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection -> {
+                if (!state.available(command)) return
+                val original = state.document
+                val radius = selectionSmoothingStep(state.selectionOptions.smooth)
+                edit(true) {
+                    // A queued selection edit must not retarget the shortcut onto another mask.
+                    if (original != workerDocument) return@edit true
+                    when (command) {
+                        Command.ExpandSelection -> Core.adjustSelection(SELECTION_STEP_PX, 0, 0)
+                        Command.ContractSelection -> Core.adjustSelection(-SELECTION_STEP_PX, 0, 0)
+                        Command.FeatherSelection -> Core.adjustSelection(0, 0, SELECTION_FEATHER_PX)
+                        else -> Core.adjustSelection(0, radius, 0)
+                    }
+                }
+            }
             Command.SelectAll, Command.LayerToSelection -> {
                 if (!state.available(command)) return
                 // Ctrl+A always replaces. The explicit layer action follows the selection panel's combine mode.

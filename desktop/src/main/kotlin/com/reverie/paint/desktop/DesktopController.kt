@@ -264,11 +264,12 @@ internal class DesktopController(
         }
         if (session.drawing && command != Command.Close) return
         if (state.lasso.active) {
-            if (command == Command.Undo) {
-                state.lasso.undo()
-                return
+            when (command) {
+                Command.Undo, Command.UndoLassoPoint -> return state.lasso.undo()
+                Command.FinishLasso -> return state.lasso.finish(state.document, session::selectLasso)
+                Command.CancelLasso -> return state.lasso.clear()
+                else -> if (state.lasso.drawing && command != Command.Close) return
             }
-            if (state.lasso.drawing && command != Command.Close) return
         }
         val view = state.viewport
         when (command) {

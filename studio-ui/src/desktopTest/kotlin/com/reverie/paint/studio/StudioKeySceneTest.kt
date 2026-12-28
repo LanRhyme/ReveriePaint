@@ -8,6 +8,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.studio.resources.*
@@ -18,6 +19,45 @@ import kotlin.test.*
 class StudioKeySceneTest {
     private fun press(key: Key, ctrl: Boolean = false, shift: Boolean = false) =
         KeyEvent(key, KeyEventType.KeyDown, isCtrlPressed = ctrl, isShiftPressed = shift)
+
+    @Test fun onlyGrowAndShrinkRepeatAndIncompleteLassosKeepTheirOwnUndo() {
+        val state = StudioState()
+        state.shortcutBehavior = state.shortcutBehavior.copy(autoRepeat = true)
+        val keyboard = state.keyboard
+        for (action in listOf(
+            Command.ExpandSelection, Command.ContractSelection, Command.SmoothSelection,
+            Command.FeatherSelection, Command.UndoLassoPoint, Command.FinishLasso, Command.CancelLasso,
+        )) {
+            assertTrue(StudioShortcuts.Default.keys(action).isEmpty())
+            assertTrue(keyboard.accept(Key.F8, action, 0L))
+            assertFalse(keyboard.accept(Key.F8, action, 1L))
+            val repeats = action == Command.ExpandSelection || action == Command.ContractSelection
+            assertEquals(repeats, keyboard.accept(Key.F8, action, 500L))
+            keyboard.release(Key.F8)
+        }
+        state.document = StudioDocument(64, 64, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false)
+        state.shortcuts = StudioShortcuts.decode(
+            "selection_lasso_undo\tF6\nselection_lasso_finish\tF7\nselection_lasso_cancel\tF8",
+        )
+        val draft = state.lasso
+        val calls = mutableListOf<Command>()
+        fun send(key: Key) {
+            studioKey(state, press(key), false, { fail() }) { calls += it }
+            studioKey(state, KeyEvent(key, KeyEventType.KeyUp), false, { fail() }) { calls += it }
+        }
+        send(Key.F6)
+        send(Key.F8)
+        assertTrue(calls.isEmpty())
+        draft.addVertex(state.document, Offset(10f, 10f))
+        draft.addVertex(state.document, Offset(20f, 10f))
+        send(Key.F7)
+        assertTrue(calls.isEmpty())
+        send(Key.F6)
+        draft.addVertex(state.document, Offset(20f, 20f))
+        send(Key.F7)
+        send(Key.F8)
+        assertEquals(listOf(Command.UndoLassoPoint, Command.FinishLasso, Command.CancelLasso), calls)
+    }
 
     @Test fun zoomShortcutTogglesBackWithoutChangingTheGradientMode() {
         val state = StudioState()

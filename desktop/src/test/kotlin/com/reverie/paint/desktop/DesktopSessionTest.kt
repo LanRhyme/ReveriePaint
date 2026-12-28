@@ -2928,6 +2928,53 @@ class DesktopSessionTest {
         assertNull(state.document.selection)
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun selectionKeysAccumulateWithoutChangingSliderValuesOrDirtyingTheProject() {
+        event { session.create(96, 96, transparent = true) }
+        waitForIo()
+        val options = SelectionOptions(expand = 2, smooth = 3, feather = 1)
+        edit {
+            state.shortcuts = StudioShortcuts.decode(
+                "selection_expand\tF6\nselection_contract\tF7\nselection_smooth\tF8\nselection_feather\tF9",
+            )
+            state.selectionOptions = options
+            down(28f, 28f, 1f, StudioTool.Select)
+            move(64f, 64f, 1f)
+            up()
+        }
+        val original = assertNotNull(state.document.selection)
+        fun press(key: Key) {
+            event {
+                assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
+                controller.key(KeyEvent(key, KeyEventType.KeyUp))
+            }
+            waitForIo()
+            assertNull(session.error)
+            assertEquals(options, state.selectionOptions)
+            assertFalse(state.document.modified)
+        }
+        press(Key.F6)
+        val grown = assertNotNull(state.document.selection)
+        assertEquals(original.width + 8, grown.width)
+        press(Key.F6)
+        assertEquals(original.width + 16, state.document.selection?.width)
+        press(Key.F7)
+        assertEquals(grown.width, state.document.selection?.width)
+        val shrunk = state.document.selection
+        press(Key.F8)
+        val smoothed = assertNotNull(state.document.selection)
+        press(Key.F9)
+        assertEquals(smoothed.width + 16, state.document.selection?.width)
+        edit { command(Command.Undo) }
+        assertEquals(smoothed, state.document.selection)
+        edit { command(Command.Undo) }
+        assertEquals(shrunk, state.document.selection)
+        edit { command(Command.Redo) }
+        assertEquals(smoothed, state.document.selection)
+        assertFalse(state.document.modified)
+    }
+
     @Test
     fun storedSelectionFollowsProjectHistoryAndRemainsUsableAfterReopen() {
         val library = state.savedSelections
