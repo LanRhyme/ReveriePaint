@@ -150,11 +150,22 @@ class DesktopSelectionShapeTest {
         assertTrue(Core.redo())
         assertEquals(to, Core.info().selection)
         assertTrue(Core.undo())
+        val lassoState = Core.info()
+        assertTrue(lassoState.canRedo)
         assertTrue(Core.selectEllipse(1, 1, 16, 16))
+        val ellipse = lassoState.copy(
+            selection = SelectionRect(1, 1, 16, 16, SelectionShape.Ellipse),
+            undoCount = lassoState.undoCount + 1, redoCount = 0,
+        )
+        assertEquals(ellipse, Core.info())
+        assertFalse(Core.redo())
         assertTrue(Core.undo())
-        assertEquals(SelectionShape.Ellipse, Core.info().selection?.shape)
+        assertEquals(lassoState, Core.info())
+        assertEquals(from, Core.info().selection)
+        assertEquals(red, Core.pick(2, 4))
         assertTrue(Core.redo())
-        assertEquals(SelectionShape.Ellipse, Core.info().selection?.shape)
+        assertEquals(ellipse, Core.info())
+        assertEquals(red, Core.pick(2, 4))
     }
 
     @Test fun invalidOutlinesAreAtomicAndShapeDoesNotSurviveReplacement() {

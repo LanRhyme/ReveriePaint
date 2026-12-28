@@ -35,7 +35,8 @@ class DesktopLayerPropertiesTest {
         assertEquals(white, Core.info())
         assertTrue(Core.editNode(0, NodeAction.SetBackground, color))
         val painted = Core.info()
-        assertEquals(1, painted.undoCount)
+        assertEquals(1, white.undoCount)
+        assertEquals(white.undoCount + 1, painted.undoCount)
         assertEquals(color, painted.backgroundColor)
         assertEquals(white.layers, painted.layers)
         assertEquals(white.active, painted.active)
@@ -134,7 +135,7 @@ class DesktopLayerPropertiesTest {
         assertTrue(Core.setLayerColorLabel(0, 6))
     }
 
-    @Test fun selectionUsesRawSoftAlphaAndCombinesWithoutChangingTheTargetOrHistory() {
+    @Test fun selectionUsesRawSoftAlphaAndCombinesAsOneUndoStepWithoutChangingTheTarget() {
         val hidden = layer.copy(visible = false, opacity = 0, locked = true)
         val source = pixels(0, 1, 64, 128, 255)
         val previous = byteArrayOf(-1, -2, 80, 65, 0)
@@ -147,7 +148,11 @@ class DesktopLayerPropertiesTest {
             val before = Core.info()
             assertTrue(Core.selectFromLayer(0, mode))
             val after = Core.info()
-            assertEquals(before.copy(selection = after.selection), after)
+            assertEquals(before.copy(selection = after.selection, undoCount = before.undoCount + 1), after)
+            assertTrue(Core.undo())
+            assertEquals(before.copy(redoCount = 1), Core.info())
+            assertTrue(Core.redo())
+            assertEquals(after, Core.info())
             val expected = List(5) { i ->
                 val a = previous[i].toInt() and 255
                 val b = source[i] ushr 24

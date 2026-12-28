@@ -4,6 +4,7 @@ package com.reverie.paint.desktop.core
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.model.UndoLimits
 import kotlin.random.Random
 import kotlin.test.*
 
@@ -71,6 +72,7 @@ class DesktopSelectionModesTest {
 
     @Test fun disjointIslandsDiagonalContactAndHolesRoundTripThroughContoursAndPixelReadback() {
         create()
+        val base = Core.info()
         val selection = BooleanArray(w * h)
         fun rect(x: Int, y: Int, width: Int, height: Int, mode: Int) {
             assertTrue(Core.setSelection(x, y, width, height, mode))
@@ -106,7 +108,46 @@ class DesktopSelectionModesTest {
         assertEquals(SelectionRect(0, 0, w, h), Core.info().selection)
         assertTrue(Core.invertSelection())
         assertNull(Core.info().selection)
-        assertEquals(1, Core.info().undoCount)
+        assertEquals(base.copy(undoCount = UndoLimits.DEFAULT), Core.info())
+    }
+
+    @Test fun selectionsUndoBeforeThePaintBelowThemAndOnlyActualChangesDiscardRedo() {
+        create()
+        val painted = Core.info()
+        assertTrue(Core.setSelection(1, 2, 5, 6))
+        val rectangle = painted.copy(undoCount = 2, selection = SelectionRect(1, 2, 5, 6))
+        assertEquals(rectangle, Core.info())
+        assertTrue(Core.selectEllipse(1, 2, 5, 6))
+        val ellipse = rectangle.copy(undoCount = 3, selection = SelectionRect(1, 2, 5, 6, SelectionShape.Ellipse))
+        assertEquals(ellipse, Core.info())
+        assertTrue(Core.invertSelection())
+        val inverted = Core.info()
+        assertEquals(ellipse.copy(undoCount = 4, selection = inverted.selection), inverted)
+        assertTrue(Core.deselect())
+        assertTrue(Core.deselect())
+        assertEquals(painted.copy(undoCount = 5), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(inverted.copy(redoCount = 1), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(ellipse.copy(redoCount = 2), Core.info())
+        assertTrue(Core.selectEllipse(1, 2, 5, 6))
+        assertEquals(ellipse.copy(redoCount = 2), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(rectangle.copy(redoCount = 3), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(painted.copy(redoCount = 4), Core.info())
+        assertContentEquals(IntArray(w * h) { ink }, pixels(0))
+        assertTrue(Core.undo())
+        assertContentEquals(IntArray(w * h), pixels(0))
+        assertTrue(Core.redo())
+        assertEquals(painted.copy(redoCount = 4), Core.info())
+        assertTrue(Core.selectLasso(intArrayOf(2, 2, 8, 2, 5, 8)))
+        val triangle = Core.info()
+        assertIs<SelectionShape.Lasso>(triangle.selection?.shape)
+        assertEquals(painted.copy(undoCount = 2, selection = triangle.selection), triangle)
+        assertFalse(Core.redo())
+        assertTrue(Core.undo())
+        assertEquals(painted.copy(redoCount = 1), Core.info())
     }
 
     @Test fun ellipseAndLassoCombineWithoutExposingTheEnclosedPixelsToEdits() {

@@ -544,7 +544,8 @@ class StudioState {
         Command.FinishLasso -> lasso.canFinish && !lasso.drawing
         Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,
         Command.SaveSelection -> document.selection != null && !lasso.active && selectionMoveOrigin == null
-        Command.Deselect, Command.InvertSelection -> document.selection != null
+        Command.InvertSelection -> document.width > 0 && !lasso.active && selectionMoveOrigin == null
+        Command.Deselect -> document.selection != null
         Command.CopySelectionNew, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&

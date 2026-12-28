@@ -164,8 +164,10 @@ bool SelectionRegion::merge(const SelectionRegion &incoming, int mode)
 
 bool DesktopRaster::applySelection(const SelectionRegion &incoming, int mode)
 {
-    if (painting() || !m_current.selection.merge(incoming, mode)) return false;
-    resetSelectionModifiers();
+    if (painting()) return false;
+    auto next = m_current.selection;
+    if (!next.merge(incoming, mode)) return false;
+    commitSelection(std::move(next));
     return true;
 }
 
@@ -364,7 +366,13 @@ bool DesktopRaster::invertSelection()
 {
     if (painting() || m_current.layers.empty()) return false;
     SelectionRegion inverse(0, 0, m_current.width, m_current.height);
-    if (!dirtyRectEmpty(m_current.selection) && !combine(inverse, m_current.selection, Subtract)) return false;
+    // ReverieCore::invertSelection thresholds soft edges. Subtract still uses fractional coverage.
+    if (!dirtyRectEmpty(m_current.selection)) {
+        const auto inverted = [&](int x, int y) -> uint8_t {
+            return m_current.selection.coverage(x, y) > 127 ? 0 : 255;
+        };
+        if (!buildMask(inverse, 0, 0, m_current.width, m_current.height, inverted)) return false;
+    }
     return applySelection(inverse, Replace);
 }
 

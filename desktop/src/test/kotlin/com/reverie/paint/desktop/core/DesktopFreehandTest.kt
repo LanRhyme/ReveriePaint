@@ -18,10 +18,13 @@ class DesktopFreehandTest {
 
     @Test fun repeatedPreviewsRestoreExactSymmetryAndSelectionWithoutConsumingUndoOrRedo() {
         assertTrue(Core.newDocument(16, 8, 0))
+        val initial = Core.info()
+        assertTrue(Core.setSelection(2, 0, 12, 6))
         assertTrue(Core.renameLayer(0, "Future"))
         assertTrue(Core.undo())
-        assertTrue(Core.setSelection(2, 0, 12, 6))
         val before = Core.info()
+        assertEquals(1, before.undoCount)
+        assertEquals(1, before.redoCount)
         val blank = pixels()
         assertTrue(Core.beginSymmetricStroke(
             1f, 1f, .35f, 0xc04f62fd.toInt(), 4f, Core.SOFT, floatArrayOf(-1f, 0f, 16f, 0f, 1f, 0f),
@@ -48,8 +51,14 @@ class DesktopFreehandTest {
         assertEquals(before.selection, Core.info().selection)
         assertFalse(Core.redo())
         assertTrue(Core.undo())
+        assertEquals(before, Core.info())
+        assertTrue(Core.undo())
+        assertEquals(initial.copy(redoCount = 2), Core.info())
         assertContentEquals(blank, pixels())
         assertFalse(Core.undo())
+        assertTrue(Core.redo())
+        assertEquals(before, Core.info())
+        assertContentEquals(blank, pixels())
         assertTrue(Core.redo())
         assertContentEquals(expected, pixels())
     }
@@ -57,6 +66,7 @@ class DesktopFreehandTest {
     @Test fun emptyReplayCanBeRestoredAndAnAcceptedReplayDiscardsTheOriginal() {
         assertTrue(Core.newDocument(16, 8, 0))
         assertTrue(Core.setSelection(0, 0, 8, 8))
+        val selected = Core.info()
         dab()
         val expected = pixels()
         assertTrue(Core.stashFreehand())
@@ -74,7 +84,12 @@ class DesktopFreehandTest {
         assertFalse(Core.restoreFreehand())
         assertContentEquals(fitted, pixels())
         assertTrue(Core.undo())
+        assertEquals(selected.copy(redoCount = 1), Core.info())
+        assertTrue(Core.undo())
+        assertNull(Core.info().selection)
         assertFalse(Core.undo())
+        assertTrue(Core.redo())
+        assertEquals(selected.copy(redoCount = 1), Core.info())
         dab(3.5f)
         assertTrue(Core.stashFreehand())
         assertTrue(Core.restoreFreehand())

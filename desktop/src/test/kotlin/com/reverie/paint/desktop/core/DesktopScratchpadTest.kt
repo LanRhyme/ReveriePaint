@@ -20,10 +20,12 @@ class DesktopScratchpadTest {
     @Test fun documentPixelsSelectionAndRedoAreIsolatedFromPreviewEdits() {
         assertTrue(Core.newDocument(6, 5, 0))
         assertTrue(Core.fill(1, 1, 0xffaa6611.toInt()))
-        assertTrue(Core.addLayer("test"))
-        assertTrue(Core.undo())
         assertTrue(Core.setSelection(1, 1, 3, 2))
+        assertTrue(Core.addLayer("test"))
+        val added = Core.info()
+        assertTrue(Core.undo())
         val before = Core.info()
+        assertEquals(SelectionRect(1, 1, 3, 2), before.selection)
         assertTrue(before.canRedo)
         val doc = IntArray(30)
         assertTrue(Core.render(doc))
@@ -41,6 +43,7 @@ class DesktopScratchpadTest {
         assertEquals(before, Core.info())
         assertContentEquals(doc, IntArray(30).also { assertTrue(Core.render(it)) })
         assertTrue(Core.redo())
+        assertEquals(added, Core.info())
     }
 
     @Test fun truncatingThePreviewHistoryDoesNotHideRetainedInk() {

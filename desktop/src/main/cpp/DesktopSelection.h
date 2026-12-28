@@ -29,6 +29,8 @@ struct SelectionShape {
 
 struct SelectionRegion : DirtyRect {
     std::shared_ptr<const SelectionShape> shape;
+    // A history entry can refer to the latest raw modifier mask without retaining a full canvas.
+    uint64_t modifierKey = 0;
 
     SelectionRegion() = default;
     SelectionRegion(const DirtyRect &rect) : DirtyRect(rect) {}
@@ -44,6 +46,13 @@ struct SelectionRegion : DirtyRect {
         return (shape->bits[at / 64] >> (at % 64)) & 1 ? 255 : 0;
     }
     bool contains(int col, int row) const { return coverage(col, row) != 0; }
+    bool sameAs(const SelectionRegion &other) const {
+        if (x != other.x || y != other.y || w != other.w || h != other.h) return false;
+        if (shape == other.shape) return true;
+        // Equal bounds alone cannot identify a feathered edge or a hole in a compound mask.
+        return shape && other.shape && shape->alpha == other.shape->alpha &&
+               shape->bits == other.shape->bits && shape->outline == other.shape->outline;
+    }
     bool merge(const SelectionRegion &incoming, int mode);
     bool assignMask(int left, int top, int width, int height, const uint8_t *pixels);
     uint32_t clipped(uint32_t pixel, int col, int row) const {

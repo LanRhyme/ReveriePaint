@@ -291,10 +291,7 @@ void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRe
 {
     const size_t bytes = image->changeCost(*m_current.layers[m_current.active].target());
     if (!bytes) {
-        if (selection) {
-            m_current.selection = *selection;
-            resetSelectionModifiers();
-        }
+        if (selection) commitSelection(*selection);
         return;
     }
     auto next = m_current;
@@ -336,26 +333,37 @@ void DesktopRaster::trimUndo()
     }
 }
 
-void DesktopRaster::commitSelection(SelectionRegion next)
+void DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *baseline)
 {
-    // Only keep the previous mask. No layer snapshots, active-layer changes or new content revision.
-    auto &step = m_undo.emplace_back();
-    step.restoreSelection = true;
-    step.selectionOnly = true;
-    step.bytes = m_current.selection.shape ? m_current.selection.shape->bytes() : 0;
-    step.state.selection = std::move(m_current.selection);
+    if (!m_current.selection.sameAs(next)) {
+        // Record only the previous live mask. A selection never changes the saved content revision.
+        auto &step = m_undo.emplace_back();
+        step.restoreSelection = true;
+        step.selectionOnly = true;
+        step.bytes = m_current.selection.shape ? m_current.selection.shape->bytes() : 0;
+        step.state.selection = std::move(m_current.selection);
+        m_freehand = {};
+        m_undoBytes += step.bytes;
+        m_redo.clear();
+        trimUndo();
+    }
     m_current.selection = std::move(next);
-    resetSelectionModifiers();
-    m_freehand = {};
-    m_undoBytes += step.bytes;
-    m_redo.clear();
-    trimUndo();
+    // Even an unchanged result can come from a new raw mask. Adopt it before dropping the preview.
+    if (baseline) {
+        if (baseline != &m_selectionBase) m_selectionBase = std::move(*baseline);
+        m_current.selection.modifierKey = m_selectionBase.result.modifierKey = m_nextModifierKey++;
+    } else {
+        m_selectionBase = {};
+        m_current.selection.modifierKey = 0;
+    }
+    m_selectionPreview.reset();
 }
 
 void DesktopRaster::restoreHistory(History &step, History &inverse)
 {
     m_freehand = {};
-    if (step.restoreSelection) m_selectionBase = {};
+    // Redo can restore the latest modifier result. A different result must start from its own coverage.
+    if (step.restoreSelection && !step.selectionOnly) m_selectionBase = {};
     m_selectionPreview.reset();
     if (step.selectionOnly) {
         inverse.restoreSelection = true;

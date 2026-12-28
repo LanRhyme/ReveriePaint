@@ -62,11 +62,73 @@ class DesktopSelectionCoverageTest {
                 }.toByte()
             }, capture())
         }
+    }
+
+    @Test fun invertThresholdsAt128AndUndoRestoresTheOriginalSoftValues() {
+        val original = bytes(1, 0, 127, 128, 254)
+        open(5, 1, IntArray(5) { ink }, original)
+        val before = Core.info()
+        assertTrue(Core.invertSelection())
+        val inverse = before.copy(undoCount = 2, selection = SelectionRect(0, 0, 3, 1))
+        assertEquals(inverse, Core.info())
+        val copy = IntArray(3)
+        assertTrue(Core.copySelection(copy))
+        assertContentEquals(IntArray(3) { ink }, copy)
+        assertTrue(Core.invertSelection())
+        assertEquals(before.copy(undoCount = 3, selection = SelectionRect(3, 0, 2, 1)), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(inverse.copy(redoCount = 1), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 2), Core.info())
+        val restored = IntArray(5)
+        assertTrue(Core.copySelection(restored))
+        assertContentEquals(IntArray(5) { faded(unsigned(original, it)) }, restored)
+        assertTrue(Core.redo())
+        assertEquals(inverse.copy(redoCount = 1), Core.info())
+    }
+
+    @Test fun loadingSoftMasksWithIdenticalContoursTracksCoverageAndLeavesStoredSlotsAlone() {
+        val a = bytes(20, 27, 33)
+        val b = bytes(20, 28, 33)
+        open(3, 1, IntArray(3) { ink }, a, b)
+        val first = Core.info()
+        assertEquals(1, first.undoCount)
+        fun checkClip(mask: ByteArray) {
+            val copy = IntArray(3)
+            assertTrue(Core.copySelection(copy))
+            assertContentEquals(IntArray(3) { faded(unsigned(mask, it)) }, copy)
+        }
+        checkClip(a)
+        assertTrue(Core.loadSelection("1", 0))
+        val second = first.copy(undoCount = 2)
+        assertEquals(second, Core.info())
+        checkClip(b)
+        assertTrue(Core.undo())
         assertTrue(Core.loadSelection("0", 0))
-        assertTrue(Core.invertSelection())
-        assertContentEquals(ByteArray(5) { (255 - unsigned(a, it)).toByte() }, capture())
-        assertTrue(Core.invertSelection())
-        assertContentEquals(a, capture())
+        assertEquals(first.copy(redoCount = 1), Core.info())
+        checkClip(a)
+        assertTrue(Core.redo())
+        assertEquals(second, Core.info())
+        checkClip(b)
+        assertContentEquals(a, Core.storedSelectionMask("0"))
+        assertContentEquals(b, Core.storedSelectionMask("1"))
+    }
+
+    @Test fun repeatedSliderValueIsANoopAndClearingTheMaskIsUndoable() {
+        assertTrue(Core.newDocument(7, 1, 0))
+        assertTrue(Core.setSelection(3, 0, 1, 1))
+        val point = Core.info()
+        assertTrue(Core.applySelectionModifiers(1, 0, 0))
+        val grown = point.copy(undoCount = 2, selection = SelectionRect(2, 0, 3, 1))
+        assertEquals(grown, Core.info())
+        assertTrue(Core.applySelectionModifiers(1, 0, 0))
+        assertEquals(grown, Core.info())
+        assertTrue(Core.applySelectionModifiers(-1, 0, 0))
+        assertEquals(grown.copy(selection = null, undoCount = 3), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(grown.copy(redoCount = 1), Core.info())
+        assertTrue(Core.undo())
+        assertEquals(point.copy(redoCount = 2), Core.info())
     }
 
     @Test fun featherAndShapeSlidersAlwaysUseTheRawBaselineIncludingAfterAnEmptyResult() {
@@ -111,23 +173,25 @@ class DesktopSelectionCoverageTest {
         assertTrue(Core.setSelection(15, 0, 1, 1))
         assertTrue(Core.applySelectionModifiers(1, 0, 0))
         val original = Core.info()
+        assertEquals(2, original.undoCount)
         assertEquals(SelectionRect(14, 0, 3, 1), original.selection)
         assertTrue(Core.adjustSelection(4, 0, 0))
         assertTrue(Core.adjustSelection(4, 0, 0))
-        assertEquals(original.copy(undoCount = 2, selection = SelectionRect(6, 0, 19, 1)), Core.info())
+        val expanded = original.copy(undoCount = original.undoCount + 2, selection = SelectionRect(6, 0, 19, 1))
+        assertEquals(expanded, Core.info())
         assertTrue(Core.applySelectionModifiers(0, 0, 0))
-        assertEquals(SelectionRect(6, 0, 19, 1), Core.info().selection)
+        assertEquals(expanded, Core.info())
         assertTrue(Core.undo())
         assertEquals(SelectionRect(10, 0, 11, 1), Core.info().selection)
         assertTrue(Core.undo())
         assertEquals(original.copy(redoCount = 2), Core.info())
         assertTrue(Core.redo())
         assertTrue(Core.adjustSelection(-4, 0, 0))
-        assertEquals(original.copy(undoCount = 2), Core.info())
+        assertEquals(original.copy(undoCount = original.undoCount + 2), Core.info())
         assertTrue(Core.adjustSelection(-4, 0, 0))
         assertNull(Core.info().selection)
         assertTrue(Core.undo())
-        assertEquals(original.copy(undoCount = 2, redoCount = 1), Core.info())
+        assertEquals(original.copy(undoCount = original.undoCount + 2, redoCount = 1), Core.info())
     }
 
     @Test fun standaloneSmoothingRemovesSpecksAndFillsNotchesAsOneUndoStep() {
@@ -135,7 +199,8 @@ class DesktopSelectionCoverageTest {
         open(15, 1, IntArray(15) { ink }, row)
         val original = Core.info()
         assertTrue(Core.adjustSelection(0, 1, 0))
-        val smoothed = original.copy(undoCount = 1, selection = SelectionRect(4, 0, 7, 1))
+        assertEquals(1, original.undoCount)
+        val smoothed = original.copy(undoCount = original.undoCount + 1, selection = SelectionRect(4, 0, 7, 1))
         assertEquals(smoothed, Core.info())
         assertTrue(Core.undo())
         assertEquals(original.copy(redoCount = 1), Core.info())
@@ -245,6 +310,28 @@ class DesktopSelectionCoverageTest {
         assertEquals(prior, Core.info())
     }
 
+    @Test fun toleranceDragPublishesOneUndoStepAndCancellationPreservesRedo() {
+        open(5, 1, intArrayOf(ink, red, ink, red + 12, ink))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        val before = Core.info()
+        assertTrue(Core.beginSelectionPreview(true, 1, 0, 1, sampleLayers = 0))
+        assertTrue(Core.updateSelectionPreview(20))
+        val preview = Core.info()
+        assertIs<SelectionShape.Compound>(preview.selection?.shape)
+        assertEquals(before.copy(selection = preview.selection), preview)
+        assertTrue(Core.commitSelectionPreview())
+        val committed = preview.copy(undoCount = before.undoCount + 1)
+        assertEquals(committed, Core.info())
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertTrue(Core.beginSelectionPreview(true, 1, 0, 20, sampleLayers = 0))
+        assertTrue(Core.updateSelectionPreview(1))
+        assertTrue(Core.cancelSelectionPreview())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertTrue(Core.redo())
+        assertEquals(committed, Core.info())
+    }
+
     @Test fun tolerancePreviewIsReversibleAndPostMergeSlidersModifyOnlyTheColorToolMask() {
         val source = IntArray(11) { ink }.apply {
             this[2] = red
@@ -267,6 +354,13 @@ class DesktopSelectionCoverageTest {
         assertFalse(Core.commitSelectionPreview())
         assertTrue(Core.beginSelectionPreview(true, 2, 0, 1, sampleLayers = 0, mode = 1))
         assertTrue(Core.commitSelectionPreview())
+        val combined = Core.info()
+        assertEquals(old.undoCount + 1, combined.undoCount)
+        assertTrue(Core.undo())
+        assertEquals(old.copy(redoCount = 1), Core.info())
+        assertTrue(Core.redo())
+        assertEquals(combined, Core.info())
+        // Only the color match at x=2 should grow. The original x=9 is outside the adjustable baseline.
         assertTrue(Core.applySelectionModifiers(1, 0, 0))
         assertContentEquals(bytes(0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 0), capture())
         assertTrue(Core.applySelectionModifiers(0, 0, 0))

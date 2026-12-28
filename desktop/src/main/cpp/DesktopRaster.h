@@ -488,7 +488,7 @@ private:
     void markFull();
     void resetUndoHistory();
     void trimUndo();
-    void commitSelection(SelectionRegion next);
+    void commitSelection(SelectionRegion next, SelectionBaseline *baseline = nullptr);
     void restoreHistory(History &step, History &inverse);
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
@@ -569,6 +569,7 @@ private:
     std::unique_ptr<DesktopRaster> m_scratch;
     Document m_current;
     SelectionBaseline m_selectionBase;
+    uint64_t m_nextModifierKey = 1;
     std::unique_ptr<SelectionPreview> m_selectionPreview;
     int64_t m_nextId = 1;
     int64_t m_nextRevision = 1;

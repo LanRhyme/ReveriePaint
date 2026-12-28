@@ -302,10 +302,7 @@ bool DesktopRaster::applyTransform(const LayerTransform &t)
     // A narrow sliver of the bounding box may hit the canvas but contain no selected samples.
     if (!mapped.empty() && !to.assignMask(to.x, to.y, to.w, to.h, mapped.data())) return false;
     if (output) commitLayer(std::move(output), selected ? &to : nullptr);
-    else if (selected) {
-        m_current.selection = to;
-        resetSelectionModifiers();
-    }
+    else if (selected) commitSelection(std::move(to));
     return true;
 }
 } // namespace reverie::desktop

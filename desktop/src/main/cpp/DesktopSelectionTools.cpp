@@ -298,18 +298,18 @@ bool DesktopRaster::applySelectionModifiers(int expand, int smooth, int blur)
     if (painting() || m_selectionPreview || m_current.layers.empty()) return false;
     const auto &current = m_current.selection;
     const int w = m_current.width, h = m_current.height;
-    const auto &last = m_selectionBase.result;
-    if (m_selectionBase.raw.empty() || last.shape != current.shape || last.x != current.x ||
-        last.y != current.y || last.w != current.w || last.h != current.h) {
+    if (!current.modifierKey || current.modifierKey != m_selectionBase.result.modifierKey) {
         if (dirtyRectEmpty(current)) return true;
         SelectionBaseline fresh;
         fresh.fromLive = true;
         fresh.original = current;
         fresh.raw = liveCoverage(current, w, h);
         if (!modify(fresh, w, h, expand, smooth, blur)) return false;
-        m_selectionBase = std::move(fresh);
-    } else if (!modify(m_selectionBase, w, h, expand, smooth, blur)) return false;
-    m_current.selection = m_selectionBase.result;
+        commitSelection(fresh.result, &fresh);
+    } else {
+        if (!modify(m_selectionBase, w, h, expand, smooth, blur)) return false;
+        commitSelection(m_selectionBase.result, &m_selectionBase);
+    }
     return true;
 }
 
@@ -355,9 +355,7 @@ bool DesktopRaster::colorSelection(ColorSelection options, bool preview)
         m_selectionPreview = std::make_unique<SelectionPreview>(
             SelectionPreview{o, std::move(base), m_current.active, layer.maskSelected});
     } else {
-        m_selectionPreview.reset();
-        m_current.selection = base.result;
-        m_selectionBase = std::move(base);
+        commitSelection(base.result, &base);
     }
     return true;
 }
@@ -386,16 +384,15 @@ bool DesktopRaster::updateSelectionPreview(int tolerance)
 bool DesktopRaster::commitSelectionPreview()
 {
     if (!previewValid()) return false;
-    m_selectionBase = std::move(m_selectionPreview->baseline);
-    m_current.selection = m_selectionBase.result;
-    m_selectionPreview.reset();
+    auto &base = m_selectionPreview->baseline;
+    commitSelection(base.result, &base);
     return true;
 }
 
 bool DesktopRaster::cancelSelectionPreview()
 {
     if (!m_selectionPreview) return false;
-    m_selectionPreview.reset();
+    resetSelectionModifiers();
     return true;
 }
 } // namespace reverie::desktop

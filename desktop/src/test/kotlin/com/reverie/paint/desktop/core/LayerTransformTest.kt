@@ -59,9 +59,7 @@ class LayerTransformTest {
                 assertEquals(selection, Core.info().selection)
                 val after = Core.info()
                 assertTrue(Core.undo())
-                assertEquals(before.revision, Core.info().revision)
-                assertEquals(before.selection, Core.info().selection)
-                assertFalse(Core.info().canUndo)
+                assertEquals(before.copy(redoCount = 1), Core.info())
                 assertContentEquals(original, pixels())
                 assertTrue(Core.redo())
                 assertEquals(after, Core.info())
@@ -271,15 +269,34 @@ class LayerTransformTest {
         assertContentEquals(frame(), preview(4, 1))
         assertEquals(before, Core.info())
         assertContentEquals(initial, pixels())
-        assertTrue(Core.setSelection(2, 0, 1, 1))
-        assertTrue(transform(tx = 1f))
-        assertEquals(SelectionRect(3, 0, 1, 1), Core.info().selection)
-        assertEquals(before.revision, Core.info().revision)
         assertEquals(0, Core.beginRenderTiles(rects))
         assertTrue(Core.redo())
         open(3, 3, IntArray(9) { green })
         assertTrue(transform(angle = -90f))
         assertFalse(Core.info().canUndo)
+    }
+
+    @Test
+    fun translatingAnEmptySelectionChangesOnlyTheMaskAndHistory() {
+        val initial = intArrayOf(red, 0x00123456, 0, 0)
+        for (useTransform in listOf(false, true)) {
+            open(4, 1, initial)
+            val rects = IntArray(32)
+            assertEquals(1, Core.beginRenderTiles(rects))
+            val before = Core.info()
+            assertTrue(Core.setSelection(2, 0, 1, 1))
+            val selected = before.copy(selection = SelectionRect(2, 0, 1, 1), undoCount = 1)
+            assertEquals(selected, Core.info())
+            assertTrue(if (useTransform) transform(tx = 1f) else Core.moveSelection(1, 0))
+            val moved = before.copy(selection = SelectionRect(3, 0, 1, 1), undoCount = 2)
+            assertEquals(moved, Core.info())
+            assertTrue(Core.undo())
+            assertEquals(selected.copy(redoCount = 1), Core.info())
+            assertTrue(Core.redo())
+            assertEquals(moved, Core.info())
+            assertContentEquals(initial, pixels())
+            assertEquals(0, Core.beginRenderTiles(rects))
+        }
     }
 
     @Test

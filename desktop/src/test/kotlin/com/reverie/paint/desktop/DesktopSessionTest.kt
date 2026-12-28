@@ -631,6 +631,10 @@ class DesktopSessionTest {
         edit { command(Command.Undo) }
         assertEquals(selected.selection, state.document.selection)
         assertEquals(0, pixel(25, 25))
+        assertTrue(state.document.canUndo)
+        edit { command(Command.Undo) }
+        assertNull(state.document.selection)
+        assertEquals(0, pixel(25, 25))
         assertFalse(state.document.canUndo)
         assertTrue(state.document.canRedo)
     }
