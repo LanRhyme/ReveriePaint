@@ -20,15 +20,15 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
 }
 
 // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
-template<class Select, class Adjust>
+template<int MaxSide, class Select, class Adjust>
 bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y,
                                           uint8_t *out, bool wholeLayers, Select select, Adjust adjust) const
 {
-    if (!out || width < 1 || width > MaxThumbnailSide ||
-        height < 1 || height > MaxThumbnailSide || y < 0 || y >= height) return false;
+    if (!out || width < 1 || width > MaxSide ||
+        height < 1 || height > MaxSide || y < 0 || y >= height) return false;
     const auto sourceRow = [&](int line) { return (2 * line + 1) * doc.height / (2 * height); };
-    int cols[MaxThumbnailSide];
-    Pixel pixels[MaxThumbnailSide]{};
+    int cols[MaxSide];
+    Pixel pixels[MaxSide]{};
     for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
     const auto draw = [&](int i, Pixel *target, int row) {
         const auto &layer = doc.layers[i];
@@ -76,7 +76,7 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
         if (area.pixels.size() != size_t(width * height)) return false;
         line = area.pixels.data() + y * width;
     } else {
-        compositeStack<MaxThumbnailSide>(doc, pixels, width, sourceRow(y), 0, cols, [&](int i, Pixel *target) {
+        compositeStack<MaxSide>(doc, pixels, width, sourceRow(y), 0, cols, [&](int i, Pixel *target) {
             draw(i, target, sourceRow(y));
         });
     }

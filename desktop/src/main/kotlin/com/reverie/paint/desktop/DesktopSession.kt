@@ -920,7 +920,7 @@ internal class DesktopSession(
             publish {
                 state.busy = false
                 if (state.document != original) return@publish
-                val preview = DesktopEditPreview<StudioTransform>(original, engine, ::publish, onFailure) { w, h, plan ->
+                val preview = DesktopEditPreview<StudioTransform>(original, engine, ::publish, onFailure, maxSide = 1024) { w, h, plan ->
                     check(workerDocument === original)
                     with(plan) { Core.renderLayersTransform(w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest) }
                 }

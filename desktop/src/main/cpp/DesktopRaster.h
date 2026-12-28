@@ -29,6 +29,8 @@ bool hasKritaBrushes();
 constexpr int MaxStampSide = 512;
 constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
+// Live transforms cover the whole canvas, not just the small adjustment preview.
+constexpr int MaxTransformSide = 1024;
 
 // Bit positions are the LayerBlend ordinals, including any unavailable entries.
 enum class BlendMode {
@@ -568,7 +570,7 @@ private:
     void compositeGhost(const Layer &layer, Pixel tint, int strength, int left, int right, int y);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
-    template<class Select, class Adjust>
+    template<int MaxSide = MaxThumbnailSide, class Select, class Adjust>
     bool renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y, uint8_t *out,
                                bool wholeLayers, Select select, Adjust adjust) const;
     template<class Adjust>

@@ -27,6 +27,24 @@ class MultiLayerTransformTest {
     }
 
     @Test
+    fun livePreviewKeepsSinglePixelsAcrossTileBoundariesAndCapsBothAxes() {
+        val base = IntArray(1024) { if (it % 2 == 0) blue else -1 }
+        val top = IntArray(1024).also { it[511] = red }
+        assertTrue(Core.replaceDocument(1024, 1, listOf(ink, ink), arrayOf(base, top), 1))
+        val targets = intArrayOf(1)
+        val bounds = assertNotNull(Core.transformBounds(targets))
+        fun render(w: Int, h: Int) =
+            Core.renderLayersTransform(w, h, targets, bounds, 1f, 0f, 1f, 1f, 0f, false)
+        assertNull(render(1025, 1))
+        assertNull(render(1, 1025))
+        val preview = assertNotNull(render(1024, 1))
+        assertTrue(Core.applyLayersTransform(targets, bounds, 1f, 0f, 1f, 1f, 0f, false))
+        assertContentEquals(frame(), preview)
+        assertContentEquals(base, pixels(0))
+        assertEquals(red, pixels(1)[512])
+    }
+
+    @Test
     fun boundsIntersectTheUnionWithTheSelectionAndFallBackToSelectionThenCanvas() {
         val lower = IntArray(80).also { it[12] = red }
         val upper = IntArray(80).also { it[65] = 0x01000000 }

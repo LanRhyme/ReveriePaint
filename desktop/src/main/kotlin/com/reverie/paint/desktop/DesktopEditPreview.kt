@@ -18,6 +18,7 @@ internal class DesktopEditPreview<T : Any>(
     private val engine: Executor,
     private val publish: (() -> Unit) -> Unit,
     private val failed: (Throwable) -> Unit,
+    private val maxSide: Int = 512,
     private val renderPixels: (Int, Int, T) -> ByteArray?,
 ) : AutoCloseable {
     var image by mutableStateOf<ImageBitmap?>(null)
@@ -60,7 +61,7 @@ internal class DesktopEditPreview<T : Any>(
 
     /** Always sample the unmodified document. Only Apply writes pixels or pushes an undo record. */
     private fun render(plan: T): Bitmap {
-        val (width, height) = TransformPreviewPolicy.previewSize(original.width, original.height, maxDim = 512)
+        val (width, height) = TransformPreviewPolicy.previewSize(original.width, original.height, maxDim = maxSide)
         val pixels = checkNotNull(renderPixels(width, height, plan))
         check(pixels.size == width * height * 4)
         val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)

@@ -173,13 +173,13 @@ bool readTone(JNIEnv *env, jintArray table, jboolean luminance, jint opacity, To
     return !env->ExceptionCheck();
 }
 
-template<class Render>
+template<int MaxSide = MaxThumbnailSide, class Render>
 jbyteArray renderPreview(JNIEnv *env, int width, int height, Render render)
 {
-    if (width < 1 || width > MaxThumbnailSide || height < 1 || height > MaxThumbnailSide) return nullptr;
+    if (width < 1 || width > MaxSide || height < 1 || height > MaxSide) return nullptr;
     // Only neighborhood filters need an intermediate image. Never pin JVM memory during compositing.
     LayerArea area;
-    uint8_t row[MaxThumbnailSide * 4];
+    uint8_t row[MaxSide * 4];
     jbyteArray result = nullptr;
     for (int y = 0; y < height; ++y) {
         if (!edit([&] { return render(area, y, row); })) return nullptr;
@@ -727,7 +727,7 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
     if (count < 1 || !readTransformBounds(env, bounds, rect)) return nullptr;
     const LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE};
     TransformSources sources{};
-    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+    return renderPreview<MaxTransformSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderLayersTransformRow(area, sources, rows, count, rect, transform, width, height, y, row);
     });
 }
