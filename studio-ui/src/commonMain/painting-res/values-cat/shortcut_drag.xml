@@ -1,0 +1,16 @@
+<resources>
+    <string name="tool_brush">画笔</string>
+    <string name="tool_eraser">橡皮擦</string>
+    <string name="tool_picker">拾色</string>
+    <string name="tool_pan">抓手</string>
+    <string name="shortcut_drag_rotate">旋转画布</string>
+    <string name="shortcut_drag_size">拖动调笔径</string>
+    <string name="shortcut_drag_palette">临时色板</string>
+    <string name="shortcut_drag_off">不使用</string>
+    <string name="shortcut_drag_inherit">继承全局</string>
+    <string name="shortcut_drag_global">全局</string>
+    <string name="shortcut_drag_title">按住再拖动</string>
+    <string name="shortcut_drag_conflict">%1$s 已绑定普通操作，先解绑再启用修饰键喵</string>
+    <string name="shortcut_mod_explain">工具设置优先于全局，松键后等这笔画完再恢复喵</string>
+    <string name="shortcut_modifier_reserved">这个键在管拖动操作，先去修饰键里停用喵</string>
+</resources>

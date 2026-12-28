@@ -1,0 +1,16 @@
+<resources>
+    <string name="tool_brush">畫筆</string>
+    <string name="tool_eraser">橡皮擦</string>
+    <string name="tool_picker">拾色</string>
+    <string name="tool_pan">抓手</string>
+    <string name="shortcut_drag_rotate">旋轉畫布</string>
+    <string name="shortcut_drag_size">拖曳調整筆徑</string>
+    <string name="shortcut_drag_palette">臨時色板</string>
+    <string name="shortcut_drag_off">不使用</string>
+    <string name="shortcut_drag_inherit">繼承全域</string>
+    <string name="shortcut_drag_global">全域</string>
+    <string name="shortcut_drag_title">按住並拖曳</string>
+    <string name="shortcut_drag_conflict">%1$s 已綁定一般操作，解除綁定後即可啟用修飾鍵</string>
+    <string name="shortcut_mod_explain">工具設定優先於全域設定，放開按鍵後，會等目前筆畫結束再還原</string>
+    <string name="shortcut_modifier_reserved">此鍵用於拖曳操作，請先在修飾鍵中停用</string>
+</resources>

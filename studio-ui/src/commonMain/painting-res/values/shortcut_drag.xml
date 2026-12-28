@@ -1,0 +1,16 @@
+<resources>
+    <string name="tool_brush">Brush</string>
+    <string name="tool_eraser">Eraser</string>
+    <string name="tool_picker">Eyedropper</string>
+    <string name="tool_pan">Pan</string>
+    <string name="shortcut_drag_rotate">Rotate view</string>
+    <string name="shortcut_drag_size">Adjust brush size</string>
+    <string name="shortcut_drag_palette">Temporary palette</string>
+    <string name="shortcut_drag_off">Disabled</string>
+    <string name="shortcut_drag_inherit">Use global</string>
+    <string name="shortcut_drag_global">Global</string>
+    <string name="shortcut_drag_title">Hold and drag</string>
+    <string name="shortcut_drag_conflict">%1$s is assigned to a command. Unbind it to enable the modifier.</string>
+    <string name="shortcut_mod_explain">Tool overrides take priority. Release the key to return after the current stroke.</string>
+    <string name="shortcut_modifier_reserved">This key is used by a modifier. Disable it first in Modifiers.</string>
+</resources>

@@ -628,8 +628,6 @@
     <string name="tool_group_other">Other</string>
 
     <!-- Tools -->
-    <string name="tool_brush">Brush</string>
-    <string name="tool_eraser">Eraser</string>
     <string name="tool_smudge">Smudge</string>
     <string name="tool_blur">Blur</string>
     <string name="tool_fill">Fill</string>
@@ -641,7 +639,6 @@
     <string name="tool_select">Selection</string>
     <string name="tool_transform">Transform</string>
     <string name="tool_crop">Crop</string>
-    <string name="tool_picker">Eyedropper</string>
     <string name="tool_text">Text</string>
     <string name="tool_liquify">Liquify</string>
     <string name="tool_mixing_palette">Mixing Palette</string>
@@ -651,7 +648,6 @@
     <string name="tool_reference">Reference</string>
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>
-    <string name="tool_pan">Pan</string>
 
     <!-- Default Project & Layer Names -->
     <string name="project_default_name">Untitled Artwork</string>
@@ -5363,19 +5359,9 @@
     <string name="shortcut_no_frame">Select a keyframe on the timeline first</string>
     <string name="shortcut_pick_hint">Tap the canvas to pick a layer</string>
     <string name="shortcut_zoom_hint">Zoom around the pen tip · Hold to repeat</string>
-    <string name="shortcut_drag_rotate">Rotate view</string>
-    <string name="shortcut_drag_size">Adjust brush size</string>
-    <string name="shortcut_drag_palette">Temporary palette</string>
-    <string name="shortcut_drag_off">Disabled</string>
-    <string name="shortcut_drag_inherit">Use global</string>
-    <string name="shortcut_drag_global">Global</string>
-    <string name="shortcut_drag_title">Hold and drag</string>
     <string name="shortcut_bind_tab">Bindings</string>
     <string name="shortcut_mod_tab">Modifiers</string>
     <string name="shortcut_threshold">Hold delay · %1$d ms</string>
-    <string name="shortcut_drag_conflict">%1$s is assigned to a command. Unbind it to enable the modifier.</string>
-    <string name="shortcut_modifier_reserved">This key is used by a modifier. Disable it first in Modifiers.</string>
-    <string name="shortcut_mod_explain">Tool overrides take priority. Release the key to return after the current stroke.</string>
     <string name="shortcut_filter_items">Individual filters</string>
     <string name="shortcut_filter_actions">Controls</string>
     <string name="shortcut_new_items">New</string>

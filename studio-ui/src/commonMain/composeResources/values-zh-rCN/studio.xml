@@ -1,8 +1,5 @@
 <resources>
-    <string name="tool_brush">画笔</string>
-    <string name="tool_eraser">橡皮擦</string>
     <string name="tool_fill">填充</string>
-    <string name="tool_picker">吸管</string>
     <string name="tool_line">直线</string>
     <string name="tool_rectangle">矩形</string>
     <string name="tool_ellipse">椭圆</string>

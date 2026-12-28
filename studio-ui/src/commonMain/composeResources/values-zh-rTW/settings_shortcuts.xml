@@ -47,5 +47,4 @@
     <string name="shortcut_mod_tab">修飾鍵</string>
     <string name="shortcut_threshold">長按閾值 · %1$d 毫秒</string>
     <string name="shortcut_section_view_zoom">縮放</string>
-    <string name="shortcut_drag_size">拖曳調整筆徑</string>
 </resources>

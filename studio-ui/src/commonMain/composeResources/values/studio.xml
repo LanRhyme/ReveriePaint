@@ -1,8 +1,5 @@
 <resources>
-    <string name="tool_brush">Brush</string>
-    <string name="tool_eraser">Eraser</string>
     <string name="tool_fill">Fill</string>
-    <string name="tool_picker">Pick color</string>
     <string name="tool_line">Line</string>
     <string name="tool_rectangle">Rectangle</string>
     <string name="tool_ellipse">Ellipse</string>

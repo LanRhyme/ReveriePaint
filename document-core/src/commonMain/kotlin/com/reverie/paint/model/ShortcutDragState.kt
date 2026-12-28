@@ -1,15 +1,40 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
+enum class DragAction { PAN, ROTATE, PICK, SIZE, ZOOM, PALETTE, ERASE, OFF }
+
+enum class DragKey(val key: String, val default: DragAction) {
+    SPACE("Space", DragAction.PAN),
+    R("R", DragAction.ROTATE),
+    ALT("Alt", DragAction.PICK),
+    SIZE("Ctrl + Alt", DragAction.SIZE),
+    ZOOM("Ctrl + Space", DragAction.ZOOM),
+    Q("Q", DragAction.PALETTE),
+    ;
+
+    val normalized = normalizeShortcut(key)
+    fun slot(scope: String) = "$scope:$name"
+
+    fun resolve(overrides: Map<String, DragAction>, tool: String): DragAction =
+        overrides[slot(tool)] ?: overrides[slot("global")] ?: default
+
+    companion object {
+        fun forKey(key: String): DragKey? {
+            val normalized = normalizeShortcut(key)
+            return entries.firstOrNull { it.normalized == normalized }
+        }
+    }
+}
+
 /** Keep left/right keys separate even though they select the same shortcut. */
-internal enum class DragButton(val base: DragKey? = null) {
+enum class DragButton(val base: DragKey? = null) {
     CTRL_LEFT, CTRL_RIGHT, META_LEFT, META_RIGHT,
     ALT_LEFT(DragKey.ALT), ALT_RIGHT(DragKey.ALT),
     SPACE(DragKey.SPACE), R(DragKey.R), Q(DragKey.Q),
 }
 
 /** Keyboard lifetime is independent of pointer lifetime. Only a new contact may use a new action. */
-internal class ShortcutDragState {
+class ShortcutDragState {
     // The most recently pressed drag key wins. Key repeats never reorder this set.
     private val held = linkedSetOf<DragButton>()
     private val control get() = held.any { it.base == null }

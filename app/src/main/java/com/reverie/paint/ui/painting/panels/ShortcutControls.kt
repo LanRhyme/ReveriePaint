@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting.panels
 
+import com.reverie.paint.studio.ShortcutDragOptions
+import com.reverie.paint.studio.ShortcutDragSource
 import com.reverie.paint.studio.ShortcutFilterBar
 import com.reverie.paint.studio.ShortcutGlobalOptions
 import com.reverie.paint.studio.ShortcutLookupDialog
 import com.reverie.paint.studio.ShortcutStatus
 import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,12 +20,8 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
-import com.reverie.paint.ui.components.*
 import top.reverienook.revo.ui.RevoChip
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoSegmentedBar
-import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
 internal enum class FilterGroup(val label: Int) {
@@ -80,52 +76,15 @@ internal fun ShortcutFilters(
 
 @Composable
 internal fun ShortcutModifierPage(vm: PaintViewModel) {
-    val colors = RevoTheme.colors
-    val scopes = listOf("global", "brush", "eraser")
-    var selected by remember { mutableIntStateOf(0) }
-    val scope = scopes[selected]
     val input = vm.shortcutInput
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(stringResource(R.string.shortcut_drag_title), color = colors.text, fontSize = 14.sp)
-        Segments(listOf(R.string.shortcut_drag_global, R.string.tool_brush, R.string.tool_eraser), selected) {
-            selected = it
-        }
-        Text(stringResource(R.string.shortcut_mod_explain), color = colors.subText, fontSize = 11.sp)
-        DragKey.entries.forEach { key ->
-            val slot = key.slot(scope)
-            val overridden = findShortcutDefinitionForKey(vm.shortcutBindings, key.key) != null
-            val current = input.overrides[slot] ?: key.default.takeIf { selected == 0 }
-            var open by remember(slot) { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(key.key, color = colors.text, fontSize = 13.sp)
-                    if (selected != 0) Text(stringResource(key.resolve(input.overrides, "global").label),
-                        color = colors.subText, fontSize = 10.sp)
-                }
-                Box {
-                    RevoChip(stringResource(current?.label ?: R.string.shortcut_drag_inherit) + " ▾", { open = true })
-                    RevoDropdownMenu(open, { open = false }) {
-                        if (selected != 0) {
-                            RevoDropdownMenuItem(stringResource(R.string.shortcut_drag_inherit), {
-                                input.overrides -= slot
-                                vm.saveShortcutInput()
-                                open = false
-                            }, selected = current == null)
-                        }
-                        DragAction.entries.forEach { item ->
-                            RevoDropdownMenuItem(stringResource(item.label), {
-                                input.overrides += slot to item
-                                vm.saveShortcutInput()
-                                open = false
-                            }, selected = current == item, enabled = !overridden || item == DragAction.OFF)
-                        }
-                    }
-                }
-            }
-            if (overridden) Text(stringResource(R.string.shortcut_drag_conflict, key.key),
-                color = colors.error, fontSize = 11.sp)
-        }
+    ShortcutDragOptions(
+        input.overrides,
+        overridden = { findShortcutDefinitionForKey(vm.shortcutBindings, it.key) != null },
+        onChange = {
+            input.overrides = it
+            vm.saveShortcutInput()
+        },
+    ) {
         val behavior = ShortcutBehavior(vm.shortcutAutoRepeatEnabled, vm.shortcutHoldTemporaryTools, input.threshold)
         ShortcutGlobalOptions(
             behavior,
@@ -142,24 +101,17 @@ internal fun ShortcutModifierPage(vm: PaintViewModel) {
                 vm.saveShortcutInput()
             }
         }
-        RevoTextButton(onClick = {
-            input.overrides = input.overrides.filterKeys { !it.startsWith("$scope:") }
-            vm.saveShortcutInput()
-        }) { Text(stringResource(R.string.settings_shortcut_reset)) }
     }
 }
 
 @Composable
 internal fun ShortcutSource(vm: PaintViewModel, query: String, onModifiers: () -> Unit) {
     val colors = RevoTheme.colors
-    val key = DragKey.forKey(query)
-    if (key != null) {
-        val used = findShortcutDefinitionForKey(vm.shortcutBindings, query) != null
-        val text = if (used) stringResource(R.string.shortcut_drag_conflict, query)
-            else stringResource(R.string.shortcut_mod_tab) + " · " +
-                stringResource(key.resolve(vm.shortcutInput.overrides, vm.currentToolId).label)
-        RevoTextButton(onClick = onModifiers) { Text(text) }
-    }
+    ShortcutDragSource(
+        query, vm.currentToolId, vm.shortcutInput.overrides,
+        overridden = { findShortcutDefinitionForKey(vm.shortcutBindings, it.key) != null },
+        onModifiers = onModifiers,
+    )
     if (query in listOf("VolumeUp", "VolumeDown") && vm.physicalButtons.volume(query == "VolumeUp").enabled) {
         Text(stringResource(R.string.shortcut_key_source), color = colors.accent, fontSize = 12.sp)
     }

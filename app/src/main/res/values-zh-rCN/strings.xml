@@ -619,8 +619,6 @@
     <string name="tool_group_other">其他</string>
 
     <!-- Tools -->
-    <string name="tool_brush">画笔</string>
-    <string name="tool_eraser">橡皮擦</string>
     <string name="tool_smudge">混合涂抹</string>
     <string name="tool_blur">模糊</string>
     <string name="tool_fill">填充</string>
@@ -632,7 +630,6 @@
     <string name="tool_select">选区</string>
     <string name="tool_transform">变换</string>
     <string name="tool_crop">裁剪</string>
-    <string name="tool_picker">拾色</string>
     <string name="tool_text">文本</string>
     <string name="tool_liquify">液化</string>
     <string name="tool_mixing_palette">调色板</string>
@@ -642,7 +639,6 @@
     <string name="tool_reference">参考</string>
     <string name="tool_symmetry">对称</string>
     <string name="tool_perspective">透视</string>
-    <string name="tool_pan">抓手</string>
 
     <!-- Default Project & Layer Names -->
     <string name="project_default_name">未命名作品</string>
@@ -5278,19 +5274,9 @@
     <string name="shortcut_no_frame">请先在时间轴选中关键帧</string>
     <string name="shortcut_pick_hint">点按画布选择图层</string>
     <string name="shortcut_zoom_hint">围绕笔尖缩放 · 按住可连续调节</string>
-    <string name="shortcut_drag_rotate">旋转画布</string>
-    <string name="shortcut_drag_size">拖动调笔径</string>
-    <string name="shortcut_drag_palette">临时色板</string>
-    <string name="shortcut_drag_off">不使用</string>
-    <string name="shortcut_drag_inherit">继承全局</string>
-    <string name="shortcut_drag_global">全局</string>
-    <string name="shortcut_drag_title">按住并拖动</string>
     <string name="shortcut_bind_tab">操作绑定</string>
     <string name="shortcut_mod_tab">修饰键</string>
     <string name="shortcut_threshold">长按阈值 · %1$d 毫秒</string>
-    <string name="shortcut_drag_conflict">%1$s 已绑定普通操作，解绑后可启用修饰键</string>
-    <string name="shortcut_modifier_reserved">此键用于拖动操作，请先在修饰键中停用</string>
-    <string name="shortcut_mod_explain">工具设置优先于全局，松键后会等当前笔画结束再恢复</string>
     <string name="shortcut_filter_items">单项</string>
     <string name="shortcut_filter_actions">操作</string>
     <string name="shortcut_new_items">新增</string>

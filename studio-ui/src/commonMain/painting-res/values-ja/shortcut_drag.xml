@@ -1,0 +1,16 @@
+<resources>
+    <string name="tool_brush">ブラシ</string>
+    <string name="tool_eraser">消しゴム</string>
+    <string name="tool_picker">スポイト</string>
+    <string name="tool_pan">手のひら</string>
+    <string name="shortcut_drag_rotate">キャンバスを回転</string>
+    <string name="shortcut_drag_size">ドラッグでブラシサイズを調整</string>
+    <string name="shortcut_drag_palette">一時パレット</string>
+    <string name="shortcut_drag_off">使用しない</string>
+    <string name="shortcut_drag_inherit">全体設定を継承</string>
+    <string name="shortcut_drag_global">全体設定</string>
+    <string name="shortcut_drag_title">押しながらドラッグ</string>
+    <string name="shortcut_drag_conflict">%1$s には通常の操作が割り当てられています。割り当てを解除すると修飾キーとして使えます</string>
+    <string name="shortcut_mod_explain">ツール別の設定が全体設定より優先されます。キーを離すと現在のストロークが終わってから元に戻ります</string>
+    <string name="shortcut_modifier_reserved">このキーはドラッグ操作に使われています。先に修飾キーの設定で無効にしてください</string>
+</resources>

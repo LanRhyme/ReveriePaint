@@ -414,8 +414,6 @@
     <string name="tool_group_other">其他</string>
 
     <!-- Tools -->
-    <string name="tool_brush">畫筆</string>
-    <string name="tool_eraser">橡皮擦</string>
     <string name="tool_smudge">混合塗抹</string>
     <string name="tool_blur">模糊</string>
     <string name="tool_fill">填充</string>
@@ -427,7 +425,6 @@
     <string name="tool_select">選區</string>
     <string name="tool_transform">變換</string>
     <string name="tool_crop">裁剪</string>
-    <string name="tool_picker">拾色</string>
     <string name="tool_text">文本</string>
     <string name="tool_liquify">液化</string>
     <string name="tool_mixing_palette">調色盤</string>
@@ -3067,7 +3064,6 @@
     <string name="gallery_toast_path_copied">已複製儲存路徑到剪貼簿</string>
     <string name="create_target_folder_chip">歸入畫集: %s</string>
     <string name="create_target_folder_detach">移出畫集</string>
-    <string name="tool_pan">抓手</string>
     <string name="crash_report_auto_reporting">崩潰報告會自動匿名上報，可在設定裡關閉</string>
     <string name="crash_report_auto_off">自動上報已關閉</string>
     <string name="crash_report_upload_once">僅上報這一條</string>
@@ -5210,19 +5206,9 @@
     <string name="shortcut_no_frame">請先在時間軸選取關鍵幀</string>
     <string name="shortcut_pick_hint">點按畫布選擇圖層</string>
     <string name="shortcut_zoom_hint">以筆尖為中心縮放 · 按住可連續調整</string>
-    <string name="shortcut_drag_rotate">旋轉畫布</string>
-    <string name="shortcut_drag_size">拖曳調整筆徑</string>
-    <string name="shortcut_drag_palette">臨時色板</string>
-    <string name="shortcut_drag_off">不使用</string>
-    <string name="shortcut_drag_inherit">繼承全域</string>
-    <string name="shortcut_drag_global">全域</string>
-    <string name="shortcut_drag_title">按住並拖曳</string>
     <string name="shortcut_bind_tab">操作綁定</string>
     <string name="shortcut_mod_tab">修飾鍵</string>
     <string name="shortcut_threshold">長按閾值 · %1$d 毫秒</string>
-    <string name="shortcut_drag_conflict">%1$s 已綁定一般操作，解除綁定後即可啟用修飾鍵</string>
-    <string name="shortcut_modifier_reserved">此鍵用於拖曳操作，請先在修飾鍵中停用</string>
-    <string name="shortcut_mod_explain">工具設定優先於全域設定，放開按鍵後，會等目前筆畫結束再還原</string>
     <string name="shortcut_filter_items">單項</string>
     <string name="shortcut_filter_actions">操作</string>
     <string name="shortcut_new_items">新增</string>
