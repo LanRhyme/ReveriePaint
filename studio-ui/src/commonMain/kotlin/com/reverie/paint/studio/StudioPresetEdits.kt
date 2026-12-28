@@ -83,6 +83,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val limits = state.presets.catalog.sizeLimits[preset?.filename]
     private val diameter = state.requestedDiameter
     private val opacity = state.opacity
+    private val portableFlow = state.portableBrushFlow
     private val smoothing = state.smoothing
     private val pressureSmoothing = state.pressureSmoothing
     private val speedPressure = state.speedPressure
@@ -93,7 +94,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
 
     fun changed(state: StudioState): Boolean =
         preset != state.activePreset || diameter != state.requestedDiameter || opacity != state.opacity ||
-            smoothing != state.smoothing || tip != state.autoTip ||
+            portableFlow != state.portableBrushFlow || smoothing != state.smoothing || tip != state.autoTip ||
             (surface != null && surface != state.rasterSurface) ||
             credits != state.presets.catalog.copies[preset?.filename]?.credits ||
             limits != state.presets.catalog.sizeLimits[preset?.filename] ||
@@ -115,6 +116,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         }
         state.restoreBrushDiameter(diameter)
         state.opacity = opacity
+        state.portableBrushFlow = portableFlow
         state.smoothing = smoothing
         state.pressureSmoothing = pressureSmoothing
         state.speedPressure = speedPressure

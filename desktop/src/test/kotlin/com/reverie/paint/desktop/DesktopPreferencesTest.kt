@@ -95,6 +95,36 @@ class DesktopPreferencesTest {
         checkGallery(DesktopPreferences(root).also { it.restore(StudioState()) })
     }
 
+    @Test fun quickSliderChoiceAndPortableFlowSurviveRestartIndependentlyOfOpacityAndPresetFlow() {
+        val prefs = DesktopPreferences(root)
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        val state = restore()
+        assertEquals(0, state.quickSliderMode)
+        assertEquals(1f, state.portableBrushFlow)
+        state.quickSliderMode = 1
+        state.portableBrushFlow = .27f
+        state.opacity = .8f
+        state.applyStyle(state.style.copy(panelPinning = true))
+        prefs.save(state)
+        file.appendText("\npreset_name=Round.kpp\npreset_flow=0.6\n")
+        with(restore()) {
+            assertEquals(1, quickSliderMode)
+            assertEquals(.27f, portableBrushFlow)
+            assertEquals(.8f, opacity)
+            assertEquals(.6f, presets.active?.flow)
+            assertTrue(style.panelPinning)
+        }
+        file.appendText("\nquick_slider=-1\nportable_brush_flow=0\n")
+        assertEquals(0f, restore().portableBrushFlow)
+        for (bad in listOf("NaN", "Infinity", "-0.01", "1.1", "oops")) {
+            file.appendText("\nquick_slider=2\nportable_brush_flow=$bad\n")
+            with(restore()) {
+                assertEquals(0, quickSliderMode)
+                assertEquals(1f, portableBrushFlow)
+            }
+        }
+    }
+
     @Test fun longPressPickerKeepsTheLevelWhileDisabledAndBoundsInvalidPreferences() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)

@@ -4,4 +4,10 @@
     <string name="auto_hide_panels_on_stroke_title">运笔靠近面板时半透明避让</string>
     <string name="auto_hide_panels_on_stroke_desc">笔尖进入面板外围时内容变为 50% 半透明并保留边框，离开后立即恢复喵~</string>
     <string name="tool_zoom">缩放</string>
+    <string name="settings_quick_slider">快捷滑块</string>
+    <string name="settings_quick_slider_flow">流量</string>
+    <string name="settings_quick_slider_opacity">不透明度</string>
+    <string name="settings_panel_pinning_title">面板固定与自由平移</string>
+    <string name="settings_panel_pinning_desc">图层和画笔面板可以钉住，也能在画布上拖着走喵</string>
+    <string name="tool_rail_flow">画笔流量</string>
 </resources>

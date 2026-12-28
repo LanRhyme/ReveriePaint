@@ -401,6 +401,24 @@ class StudioState {
             if (value.isFinite()) requestedDiameter = limitedDiameter(value)
         }
     var opacity by mutableFloatStateOf(1f)
+    var quickSliderMode by mutableIntStateOf(0)
+    private var portableFlow by mutableFloatStateOf(1f)
+    var portableBrushFlow: Float
+        get() = portableFlow
+        set(value) {
+            if (value.isFinite()) portableFlow = value.coerceIn(0f, 1f)
+        }
+
+    /** Preset edits stay with their paintop, independently of the portable brushes and stamps. */
+    var brushFlow: Float
+        get() = activePreset?.flow ?: portableBrushFlow
+        set(value) {
+            if (!value.isFinite()) return
+            val current = activePreset
+            if (current == null) portableBrushFlow = value
+            else presets.active = current.copy(flow = value.coerceIn(0f, 1f))
+        }
+
     var color by brushColors::color
     var previousColor by brushColors::previousColor
     var fadeToTransparent by mutableStateOf(false)

@@ -60,6 +60,8 @@ import java.util.Properties
 private const val MAX_RECENT = 8
 private const val MAX_GALLERY = 192
 private const val MAX_SETTINGS_BYTES = 128 * 1024
+private const val QUICK_SLIDER_MODE = "quick_slider"
+private const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
 private val desktopPanels get() = studioPanels
 
 /** Remove unsupported mobile panes, including the references left in saved restore positions. */
@@ -203,6 +205,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         )
         state.viewport.locked = read("is_view_transform_locked")?.toBooleanStrictOrNull() ?: false
         state.applyStyle(values.restoreLayoutStyle())
+        state.quickSliderMode = read(QUICK_SLIDER_MODE)?.toIntOrNull()?.takeIf { it in 0..1 } ?: 0
         state.history.barEnabled = read("undo_bar")?.toBooleanStrictOrNull() ?: true
         state.history.toastEnabled = read("undo_toast")?.toBooleanStrictOrNull() ?: true
         state.layerFlash.enabled = read("layer_flash_enabled")?.toBooleanStrictOrNull() ?: false
@@ -323,6 +326,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val defaultTip = KritaTip()
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
+        state.portableBrushFlow = number(PORTABLE_BRUSH_FLOW, 0f..1f, 1f)
         fun isPreset(name: String) = name.endsWith(".kpp") || name.endsWith(".myb")
         read("preset_category")?.let { state.presets.category = it }
         state.presets.mode = BrushPanelViewMode.fromPrefs(read("brush_panel_view_mode"), false)
@@ -401,6 +405,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeShapeOptions(state.shapeOptions)
             setProperty("is_view_transform_locked", state.viewport.locked.toString())
             storeLayoutStyle(state.style)
+            setProperty(QUICK_SLIDER_MODE, state.quickSliderMode.toString())
             setProperty("undo_bar", state.history.barEnabled.toString())
             setProperty("undo_toast", state.history.toastEnabled.toString())
             setProperty("layer_flash_enabled", state.layerFlash.enabled.toString())
@@ -525,6 +530,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("speed_pressure", state.speedPressure.toString())
             setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())
             setProperty("opacity", state.opacity.toString())
+            setProperty(PORTABLE_BRUSH_FLOW, state.portableBrushFlow.toString())
             setProperty("color", state.color.toArgb().toString())
             setProperty("previous_color", state.previousColor.toArgb().toString())
             setProperty("width", windowWidth.toString())

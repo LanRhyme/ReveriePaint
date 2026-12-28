@@ -829,9 +829,6 @@
     <string name="settings_shortcuts_title">ショートカット</string>
     <string name="settings_more_settings">詳細設定</string>
     <string name="settings_stroke_stabilizer">スタビライザー</string>
-    <string name="settings_quick_slider">クイックスライダー</string>
-    <string name="settings_quick_slider_flow">流量</string>
-    <string name="settings_quick_slider_opacity">不透明度</string>
     <string name="settings_quick_slider_height">スライダーの長さ</string>
     <string name="settings_quick_slider_height_compact">会社:</string>
     <string name="settings_quick_slider_height_standard">標準</string>
@@ -840,8 +837,6 @@
     <string name="settings_layer_height_compact">会社:</string>
     <string name="settings_layer_height_standard">標準</string>
     <string name="settings_layer_height_spacious">広め</string>
-    <string name="settings_panel_pinning_title">パネルの固定とドラッグ移動</string>
-    <string name="settings_panel_pinning_desc">レイヤーパネルやブラシパネルを固定し、キャンバス上で自由にドラッグ移動できるようにします</string>
     <string name="settings_layer_header_inherit_alpha_title">レイヤー上部ショートカットを「透明度を継承」にする</string>
     <string name="settings_layer_header_inherit_alpha_desc">有効にするとレイヤーパネル上部のショートカットが「クリッピングマスク」から「透明度を継承」に切り替わります</string>
     <string name="settings_fit_canvas_to_edges">キャンバスを画面の端まで表示</string>
@@ -991,7 +986,6 @@
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">その他のツール</string>
     <string name="tool_rail_brush_size">ブラシのサイズ</string>
-    <string name="tool_rail_flow">流量</string>
     <string name="tool_all_tools_title">すべてのツール</string>
     <string name="tool_customize_bar">ツールバーのカスタマイズ</string>
     <string name="tool_customize_title">ツールバーのカスタマイズ</string>
@@ -3142,8 +3136,6 @@
     <string name="shortcut_section_panel_window">ウィンドウ</string>
     <string name="shortcut_section_anim_play">再生</string>
     <string name="shortcut_section_anim_frame">フレームとオニオンスキン</string>
-    <string name="shortcut_def_brush_flow_inc">ブラシ流量を上げる</string>
-    <string name="shortcut_def_brush_flow_dec">ブラシ流量を下げる</string>
     <string name="shortcut_def_brush_prev_preset">前のブラシプリセット</string>
     <string name="shortcut_def_brush_next_preset">次のブラシプリセット</string>
     <string name="shortcut_def_reset_colors">デフォルト色にリセット</string>

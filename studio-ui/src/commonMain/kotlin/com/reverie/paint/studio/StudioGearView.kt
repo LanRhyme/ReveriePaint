@@ -34,21 +34,27 @@ internal fun StudioGearView(state: StudioState, back: () -> Unit, layout: () -> 
     val appearance = state.appearance
     StudioGearSubPage(stringResource(Res.string.settings_view_display), back) {
         SettingsCard {
+            PaintingQuickSliderMode(state.quickSliderMode) { state.quickSliderMode = it }
+            SettingsInnerDivider()
+            PaintingViewSliderStyle(appearance.panels.sliderStyle) {
+                appearance.panels = appearance.panels.copy(sliderStyle = it)
+            }
+            SettingsInnerDivider()
+            PaintingPanelPinningSwitch(state.style.panelPinning) {
+                state.applyStyle(state.style.copy(panelPinning = it))
+            }
+            SettingsInnerDivider()
+            PaintingPanelEvasionSwitch(appearance.autoHidePanelsOnStroke) { appearance.autoHidePanelsOnStroke = it }
+            SettingsInnerDivider()
+            PaintingLayerHeaderSwitch(state.layerHeaderInheritAlpha) { state.layerHeaderInheritAlpha = it }
+        }
+        SettingsCard {
             StudioRotationSettings(state)
             SettingsInnerDivider()
             PaintingViewSampling(
                 appearance.magnificationInterpolation, { appearance.magnificationInterpolation = it },
                 appearance.pixelGridEnabled, { appearance.pixelGridEnabled = it },
             )
-        }
-        SettingsCard {
-            PaintingViewSliderStyle(appearance.panels.sliderStyle) {
-                appearance.panels = appearance.panels.copy(sliderStyle = it)
-            }
-            SettingsInnerDivider()
-            PaintingPanelEvasionSwitch(appearance.autoHidePanelsOnStroke) { appearance.autoHidePanelsOnStroke = it }
-            SettingsInnerDivider()
-            PaintingLayerHeaderSwitch(state.layerHeaderInheritAlpha) { state.layerHeaderInheritAlpha = it }
             SettingsInnerDivider()
             StudioSwitchItem(stringResource(Res.string.settings_undo_toast), state.history.toastEnabled) {
                 state.history.toastEnabled = it

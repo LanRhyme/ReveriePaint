@@ -3,6 +3,8 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,6 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -37,6 +42,58 @@ fun PaintingSubPageHeader(title: String, onBack: () -> Unit) {
         )
         Spacer(Modifier.width(6.dp))
         Text(title, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun PaintingQuickSliderMode(mode: Int, onSelect: (Int) -> Unit) {
+    val colors = RevoTheme.colors
+    @Composable
+    fun option(value: Int, title: String) {
+        val selected = mode == value
+        Row(
+            Modifier.selectable(selected, role = Role.RadioButton) { onSelect(value) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RevoRadioButton(selected = selected, onClick = null)
+            Spacer(Modifier.width(6.dp))
+            Text(title, color = if (selected) colors.text else colors.subText, fontSize = 12.sp)
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            stringResource(Res.string.settings_quick_slider), Modifier.weight(1f).padding(end = 8.dp),
+            color = colors.text, fontSize = 13.sp,
+        )
+        Row(
+            Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            option(1, stringResource(Res.string.settings_quick_slider_flow))
+            option(0, stringResource(Res.string.settings_quick_slider_opacity))
+        }
+    }
+}
+
+@Composable
+fun PaintingPanelPinningSwitch(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = RevoTheme.colors
+    val title = stringResource(Res.string.settings_panel_pinning_title)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = colors.text, fontSize = 13.sp)
+            Text(stringResource(Res.string.settings_panel_pinning_desc), color = colors.subText, fontSize = 11.sp)
+        }
+        RevoSwitch(enabled, onChange, Modifier.semantics { contentDescription = title })
     }
 }
 

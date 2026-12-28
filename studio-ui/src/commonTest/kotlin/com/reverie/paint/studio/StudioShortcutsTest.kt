@@ -45,6 +45,27 @@ class StudioShortcutsTest {
         assertEquals(saved, StudioShortcuts.decode(saved).encode())
     }
 
+    @Test fun flowShortcutsRoundTripWithTheMobileIdsAndLeaveOpacityAlone() {
+        val state = StudioState()
+        assertTrue(StudioShortcuts.Default.keys(InkAction.IncreaseFlow).isEmpty())
+        val custom = assertNotNull(StudioShortcuts.Default.merge("brush_flow_inc\tF5\nbrush_flow_dec\tF6"))
+        val saved = StudioShortcuts.decode(custom.encode())
+        val inc = assertNotNull(saved.owner("F5"))
+        val dec = assertNotNull(saved.owner("F6"))
+        assertEquals(InkAction.IncreaseFlow, inc)
+        assertEquals(InkAction.DecreaseFlow, dec)
+        state.opacity = .4f
+        state.brushFlow = .35f
+        state.activate(inc) { fail() }
+        assertEquals(.45f, state.brushFlow, .0001f)
+        assertTrue(state.toolPreview.flow)
+        repeat(10) { state.activate(dec) { fail() } }
+        assertEquals(.01f, state.brushFlow)
+        repeat(11) { state.activate(inc) { fail() } }
+        assertEquals(1f, state.brushFlow)
+        assertEquals(.4f, state.opacity)
+    }
+
     @Test fun brushControlsUseMobileIdsAndDoNotOverrideExistingCustomBindings() {
         val defaults = StudioShortcuts.Default
         assertEquals(InkAction.DecreaseOpacity, defaults.owner("Ctrl+["))

@@ -51,7 +51,7 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
     DisposableEffect(pad) { onDispose { pad.dispose() } }
     LaunchedEffect(
         state.activePreset, state.tip, state.autoTip, state.stamps.current, state.diameter, state.opacity,
-        state.rasterSurface,
+        state.rasterSurface, state.brushFlow,
     ) {
         if (!pad.drawing && pad.hasInk) pad.clear()
     }
@@ -149,6 +149,7 @@ internal class DesktopScratchpad(
         var ink = 0
         var secondary = 0
         var diameter = 1f
+        var flow = 1f
 
         fun add(x: Float, y: Float, pressure: Float, elapsedMs: Int = 0) {
             times[count] = elapsedMs
@@ -220,6 +221,7 @@ internal class DesktopScratchpad(
         start.tip = state.autoTip
         start.ink = ink.copy(alpha = state.opacity).toArgb()
         start.diameter = diameter
+        start.flow = state.brushFlow
         start.brush = when {
             stamp != null -> Core.SCRATCH_STAMP
             start.preset != null -> Core.SCRATCH_PRESET
@@ -338,7 +340,7 @@ internal class DesktopScratchpad(
         val stamp = b.stamp
         val flags = Core.processScratchpad(
             b.op, width, height, b.points, b.count, b.brush, b.ink, b.diameter,
-            preset?.flow ?: 1f, stamp?.angle ?: preset?.angle ?: b.tip.angle,
+            b.flow, stamp?.angle ?: preset?.angle ?: b.tip.angle,
             stamp?.spacing ?: preset?.spacing ?: b.tip.spacing,
             b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer, b.times,
             stamp?.width ?: 0, stamp?.height ?: 0, b.mask, surfaces.prepare(b.surface),

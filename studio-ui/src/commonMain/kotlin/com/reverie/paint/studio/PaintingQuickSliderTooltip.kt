@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import top.reverienook.revo.ui.*
+
+/** 滑块拖拽时的悬浮数值与笔刷尺寸预览气泡（支持进入/退出动效及动效速度开关）。 */
+@Composable
+fun PaintingQuickSliderTooltip(
+    visible: Boolean,
+    isHorizontal: Boolean,
+    leftHand: Boolean,
+    valueText: String,
+    popupAlpha: Float,
+    previewCircleRadiusPx: Float? = null,
+) {
+    val colors = RevoTheme.colors
+    val density = LocalDensity.current
+    val visibleState = remember { MutableTransitionState(false) }
+    LaunchedEffect(visible) {
+        visibleState.targetState = visible
+    }
+    if (!visibleState.currentState && !visibleState.targetState) {
+        return
+    }
+
+    Popup(
+        alignment = when {
+            isHorizontal -> Alignment.TopCenter
+            leftHand -> Alignment.CenterEnd
+            else -> Alignment.CenterStart
+        },
+        offset = with(density) {
+            when {
+                isHorizontal -> IntOffset(0, -54.dp.roundToPx())
+                leftHand -> IntOffset(-44.dp.roundToPx(), 0)
+                else -> IntOffset(44.dp.roundToPx(), 0)
+            }
+        },
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = if (RevoTheme.motion == RevoMotion.Off) {
+                EnterTransition.None
+            } else {
+                fadeIn(RevoTheme.motion.exitTween(110)) + scaleIn(RevoTheme.motion.popupSpring(), initialScale = 0.88f)
+            },
+            exit = if (RevoTheme.motion == RevoMotion.Off) {
+                ExitTransition.None
+            } else {
+                fadeOut(RevoTheme.motion.popupExitSpec()) +
+                    scaleOut(RevoTheme.motion.popupExitSpec(), targetScale = 0.88f)
+            },
+        ) {
+            val tooltipShape = RevoSmoothCornerShape(RevoTheme.corners.sm)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .shadow(8.dp, tooltipShape, spotColor = Color.Black.copy(alpha = 0.25f))
+                        .clip(tooltipShape)
+                        .background(colors.panel.copy(alpha = popupAlpha))
+                        .glassBorder(tooltipShape)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        valueText,
+                        color = colors.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                if (previewCircleRadiusPx != null && previewCircleRadiusPx > 0f) {
+                    val safeRadius = previewCircleRadiusPx.coerceIn(2.5f, 100f)
+                    val canvasBoxSize = with(density) { ((safeRadius + 4f) * 2f).toDp() }
+                    Box(
+                        modifier = Modifier
+                            .shadow(8.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.2f))
+                            .clip(CircleShape)
+                            .background(colors.panel.copy(alpha = (popupAlpha * 0.75f).coerceIn(0.2f, 0.95f)))
+                            .glassBorder(CircleShape)
+                            .size(canvasBoxSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val c = Offset(size.width / 2f, size.height / 2f)
+                            drawCircle(colors.accent.copy(alpha = 0.12f), radius = safeRadius, center = c)
+                            drawCircle(
+                                Color.Black.copy(alpha = 0.6f),
+                                radius = safeRadius + 0.8f,
+                                center = c,
+                                style = Stroke(width = 1.6f),
+                            )
+                            drawCircle(
+                                Color.White,
+                                radius = safeRadius,
+                                center = c,
+                                style = Stroke(width = 1.2f),
+                            )
+                            if (safeRadius >= 10f) {
+                                drawCircle(Color.Black.copy(alpha = 0.6f), radius = 2.2f, center = c)
+                                drawCircle(Color.White, radius = 1.2f, center = c)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

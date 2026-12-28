@@ -2,4 +2,6 @@
     <string name="shortcut_def_brush_opacity_inc">Increase Opacity</string>
     <string name="shortcut_def_brush_opacity_dec">Decrease Opacity</string>
     <string name="shortcut_def_toggle_eraser">Toggle Brush / Eraser</string>
+    <string name="shortcut_def_brush_flow_inc">Increase Brush Flow</string>
+    <string name="shortcut_def_brush_flow_dec">Decrease Brush Flow</string>
 </resources>

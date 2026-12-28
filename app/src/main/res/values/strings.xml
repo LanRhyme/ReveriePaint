@@ -907,8 +907,6 @@
     <string name="shortcut_section_plugin_panels">Plugin Panels</string>
     <string name="shortcut_section_plugin_dialogs">Plugin Dialogs</string>
     <string name="shortcut_section_plugin_filters">Plugin Filters</string>
-    <string name="shortcut_def_brush_flow_inc">Increase Brush Flow</string>
-    <string name="shortcut_def_brush_flow_dec">Decrease Brush Flow</string>
     <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>
     <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
     <string name="shortcut_def_reset_colors">Reset Colors</string>
@@ -1394,9 +1392,6 @@
     <string name="settings_shortcuts_title">Shortcuts</string>
     <string name="settings_more_settings">More Settings</string>
     <string name="settings_stroke_stabilizer">Stabilizer</string>
-    <string name="settings_quick_slider">Quick Slider</string>
-    <string name="settings_quick_slider_flow">Flow</string>
-    <string name="settings_quick_slider_opacity">Opacity</string>
     <string name="settings_quick_slider_height">Slider Length</string>
     <string name="settings_quick_slider_height_compact">Compact</string>
     <string name="settings_quick_slider_height_standard">Standard</string>
@@ -1405,8 +1400,6 @@
     <string name="settings_layer_height_compact">Compact</string>
     <string name="settings_layer_height_standard">Standard</string>
     <string name="settings_layer_height_spacious">Spacious</string>
-    <string name="settings_panel_pinning_title">Panel Pin &amp; Drag</string>
-    <string name="settings_panel_pinning_desc">Allow pinning and dragging layer and brush panels freely</string>
     <string name="settings_large_brush_guard_title">Large Brush Performance Guard</string>
     <string name="settings_large_brush_guard_desc">Limit stroke density of large brushes to keep fast strokes smooth; turn off to restore the original preset density</string>
     <string name="settings_layer_header_inherit_alpha_title">Layer Header Shortcut for Inherit Alpha</string>
@@ -1580,7 +1573,6 @@
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">More Tools</string>
     <string name="tool_rail_brush_size">Brush Size</string>
-    <string name="tool_rail_flow">Flow</string>
     <string name="tool_all_tools_title">All Tools</string>
     <string name="tool_customize_bar">Customize Toolbar</string>
     <string name="tool_customize_title">Customize Toolbar</string>

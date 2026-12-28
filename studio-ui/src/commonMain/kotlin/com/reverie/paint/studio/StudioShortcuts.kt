@@ -26,17 +26,19 @@ sealed interface StudioAction {
 internal enum class InkAction(
     override val bindingId: String,
     override val title: StringResource,
-    key: String,
+    key: String? = null,
 ) : StudioAction {
     Swap("swap_colors", Res.string.palette_swap, "X"),
     Smaller("brush_size_dec", Res.string.keys_smaller, "["),
     Larger("brush_size_inc", Res.string.keys_larger, "]"),
     DecreaseOpacity("brush_opacity_dec", Res.string.shortcut_def_brush_opacity_dec, OPACITY_DECREASE_SHORTCUT),
     IncreaseOpacity("brush_opacity_inc", Res.string.shortcut_def_brush_opacity_inc, OPACITY_INCREASE_SHORTCUT),
+    DecreaseFlow("brush_flow_dec", Res.string.shortcut_def_brush_flow_dec),
+    IncreaseFlow("brush_flow_inc", Res.string.shortcut_def_brush_flow_inc),
     ToggleEraser("toggle_eraser", Res.string.shortcut_def_toggle_eraser, TOGGLE_ERASER_SHORTCUT),
     ;
 
-    override val defaults = listOf(desktopShortcut(key))
+    override val defaults = if (key == null) emptyList() else listOf(desktopShortcut(key))
 }
 
 /** The logical keys shared by recording and dispatch. Keep system, navigation and hold keys free. */

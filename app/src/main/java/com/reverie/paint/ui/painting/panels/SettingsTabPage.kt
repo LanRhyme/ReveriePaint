@@ -55,6 +55,8 @@ import com.reverie.paint.studio.PaintingSpeedPressure
 import com.reverie.paint.studio.PaintingLayerFlashSwitch
 import com.reverie.paint.studio.PaintingLayerHeaderSwitch
 import com.reverie.paint.studio.PaintingPanelEvasionSwitch
+import com.reverie.paint.studio.PaintingPanelPinningSwitch
+import com.reverie.paint.studio.PaintingQuickSliderMode
 import com.reverie.paint.studio.PaintingSubPageHeader
 import com.reverie.paint.studio.PaintingUndoBarSwitch
 import com.reverie.paint.studio.PaintingRotationSettings
@@ -141,90 +143,12 @@ internal fun SettingsTabPage(
 
                     // 控件与交互设置卡片
                     SettingsCard {
-                        // 快捷滑块: 单选 流量 vs 不透明度
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                stringResource(R.string.settings_quick_slider),
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                color = colors.text,
-                                fontSize = 13.sp,
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                // 流量 (Flow)
-                                val isFlow = vm.quickSliderMode == 1
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { vm.updateQuickSliderMode(1) },
-                                ) {
-                                    RevoRadioButton(selected = isFlow, onClick = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        stringResource(R.string.settings_quick_slider_flow),
-                                        color = if (isFlow) colors.text else colors.subText,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-
-                                // 不透明度 (Opacity)
-                                val isOpacity = vm.quickSliderMode == 0
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { vm.updateQuickSliderMode(0) },
-                                ) {
-                                    RevoRadioButton(selected = isOpacity, onClick = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        stringResource(R.string.settings_quick_slider_opacity),
-                                        color = if (isOpacity) colors.text else colors.subText,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                            }
-                        }
-
+                        PaintingQuickSliderMode(vm.quickSliderMode, vm::updateQuickSliderMode)
                         SettingsInnerDivider()
-
                         PaintingViewSliderStyle(vm.quickSliderStyle) { vm.updateQuickSliderStyle(it) }
-
                         SettingsInnerDivider()
-
-                        // 面板固定与自由平移 (画笔与图层面板)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_panel_pinning_title),
-                                    color = colors.text,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_panel_pinning_desc),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.panelPinningEnabled,
-                                onCheckedChange = { vm.updatePanelPinningEnabled(it) },
-                            )
-                        }
-
+                        PaintingPanelPinningSwitch(vm.panelPinningEnabled, vm::updatePanelPinningEnabled)
                         SettingsInnerDivider()
-
                         PaintingPanelEvasionSwitch(vm.autoHidePanelsOnStroke, vm::updateAutoHidePanelsOnStroke)
 
                         SettingsInnerDivider()

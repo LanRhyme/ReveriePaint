@@ -4,4 +4,10 @@
     <string name="auto_hide_panels_on_stroke_title">運筆接近時のパネル半透明化</string>
     <string name="auto_hide_panels_on_stroke_desc">ペン先がパネル周辺に入ると枠線を残してコンテンツを 50% 半透明化し、離れると即座に復元します</string>
     <string name="tool_zoom">ズーム</string>
+    <string name="settings_quick_slider">クイックスライダー</string>
+    <string name="settings_quick_slider_flow">流量</string>
+    <string name="settings_quick_slider_opacity">不透明度</string>
+    <string name="settings_panel_pinning_title">パネルの固定とドラッグ移動</string>
+    <string name="settings_panel_pinning_desc">レイヤーパネルやブラシパネルを固定し、キャンバス上で自由にドラッグ移動できるようにします</string>
+    <string name="tool_rail_flow">流量</string>
 </resources>

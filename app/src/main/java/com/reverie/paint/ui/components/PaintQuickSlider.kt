@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.components
 
 import com.reverie.paint.studio.PaintingQuickSliderGroup
+import com.reverie.paint.studio.PaintingQuickSliderTooltip
 import com.reverie.paint.studio.PaintingQuickSliderStyleSelector
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -17,7 +18,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -29,14 +29,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,9 +51,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -117,13 +113,6 @@ internal fun PaintQuickSlider(
     val style = vm.quickSliderStyle.revo()
     val length = vm.quickSliderHeightDp.dp
     val leftHand = vm.leftHandMode
-    val tooltipOffset = with(LocalDensity.current) {
-        when {
-            isHorizontal -> IntOffset(0, -54.dp.roundToPx())
-            leftHand -> IntOffset(-44.dp.roundToPx(), 0)
-            else -> IntOffset(44.dp.roundToPx(), 0)
-        }
-    }
     var popup by remember { mutableStateOf(false) }
     PaintingQuickSliderGroup(isHorizontal, label, length) { sliderModifier ->
         Box {
@@ -140,14 +129,10 @@ internal fun PaintQuickSlider(
                 // 画布在抬手与手势取消时都需要提交最后一个采样值
                 onInteractionEnd = { value, _ -> onRelease(value) },
                 tooltip = { visible ->
-                    SliderDragTooltipPopup(
+                    PaintingQuickSliderTooltip(
                         visible = visible,
-                        alignment = when {
-                            isHorizontal -> Alignment.TopCenter
-                            leftHand -> Alignment.CenterEnd
-                            else -> Alignment.CenterStart
-                        },
-                        offset = tooltipOffset,
+                        isHorizontal = isHorizontal,
+                        leftHand = leftHand,
                         valueText = valueText,
                         previewCircleRadiusPx = previewCircleRadiusPx,
                         popupAlpha = vm.popupPanelOpacity,
@@ -511,109 +496,6 @@ private fun SliderFineTunePopup(
                                         }
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 滑块拖拽时的悬浮数值与笔刷尺寸预览气泡（支持进入/退出动效及动效速度开关）。 */
-@Composable
-private fun SliderDragTooltipPopup(
-    visible: Boolean,
-    alignment: Alignment,
-    offset: IntOffset,
-    valueText: String,
-    previewCircleRadiusPx: Float?,
-    popupAlpha: Float,
-) {
-    val colors = RevoTheme.colors
-    val density = LocalDensity.current
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(visible) {
-        visibleState.targetState = visible
-    }
-    if (!visibleState.currentState && !visibleState.targetState) {
-        return
-    }
-
-    Popup(
-        alignment = alignment,
-        offset = offset,
-        properties = PopupProperties(
-            focusable = false,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
-        ),
-    ) {
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = if (RevoTheme.motion == RevoMotion.Off) {
-                EnterTransition.None
-            } else {
-                fadeIn(RevoTheme.motion.exitTween(110)) + scaleIn(RevoTheme.motion.popupSpring(), initialScale = 0.88f)
-            },
-            exit = if (RevoTheme.motion == RevoMotion.Off) {
-                ExitTransition.None
-            } else {
-                fadeOut(RevoTheme.motion.popupExitSpec()) +
-                    scaleOut(RevoTheme.motion.popupExitSpec(), targetScale = 0.88f)
-            },
-        ) {
-            val tooltipShape = PaintCornerShape(RevoTheme.corners.sm)
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .shadow(8.dp, tooltipShape, spotColor = Color.Black.copy(alpha = 0.25f))
-                        .clip(tooltipShape)
-                        .background(colors.panel.copy(alpha = popupAlpha))
-                        .glassBorder(tooltipShape)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        valueText,
-                        color = colors.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                if (previewCircleRadiusPx != null && previewCircleRadiusPx > 0f) {
-                    val safeRadius = previewCircleRadiusPx.coerceIn(2.5f, 100f)
-                    val canvasBoxSize = with(density) { ((safeRadius + 4f) * 2f).toDp() }
-                    Box(
-                        modifier = Modifier
-                            .shadow(8.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.2f))
-                            .clip(CircleShape)
-                            .background(colors.panel.copy(alpha = (popupAlpha * 0.75f).coerceIn(0.2f, 0.95f)))
-                            .glassBorder(CircleShape)
-                            .size(canvasBoxSize),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val c = Offset(size.width / 2f, size.height / 2f)
-                            drawCircle(colors.accent.copy(alpha = 0.12f), radius = safeRadius, center = c)
-                            drawCircle(
-                                Color.Black.copy(alpha = 0.6f),
-                                radius = safeRadius + 0.8f,
-                                center = c,
-                                style = Stroke(width = 1.6f),
-                            )
-                            drawCircle(
-                                Color.White,
-                                radius = safeRadius,
-                                center = c,
-                                style = Stroke(width = 1.2f),
-                            )
-                            if (safeRadius >= 10f) {
-                                drawCircle(Color.Black.copy(alpha = 0.6f), radius = 2.2f, center = c)
-                                drawCircle(Color.White, radius = 1.2f, center = c)
                             }
                         }
                     }

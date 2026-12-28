@@ -82,6 +82,11 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             updateToolOpacity(tool, value)
             toolPreview.show(size = false)
         }
+        InkAction.DecreaseFlow, InkAction.IncreaseFlow -> {
+            brushFlow = if (action == InkAction.IncreaseFlow) (brushFlow + .1f).coerceAtMost(1f)
+            else (brushFlow - .1f).coerceAtLeast(.01f)
+            toolPreview.show(size = false, flow = true)
+        }
         InkAction.ToggleEraser -> tool = if (tool == StudioTool.Eraser) StudioTool.Brush else StudioTool.Eraser
     }
 }

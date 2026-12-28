@@ -121,11 +121,11 @@ private fun StudioBrushEditor(
                 when (tab) {
                     StudioTab.GENERAL -> {
                         PaintingBrushBasics(
-                            state.diameter.toDouble(), state.opacity.toDouble(), preset?.flow?.toDouble(),
+                            state.diameter.toDouble(), state.opacity.toDouble(), state.brushFlow.toDouble(),
                             state.brushLimits.minimum, state.brushMaximum(),
                             { state.diameter = it.toFloat() },
                             { state.opacity = it.toFloat() },
-                            { state.presets.active = preset?.copy(flow = it.toFloat()) },
+                            { state.brushFlow = it.toFloat() },
                         ) { label, value, min, max, percent, change ->
                             BrushParameter(
                                 state, label, value.toFloat(), min.toFloat()..max.toFloat(),

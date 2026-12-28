@@ -70,6 +70,13 @@ internal fun ActionIcon(
     }
 }
 
+internal fun quickSliderPercent(value: Float): String {
+    val percent = value * 100f
+    if (percent >= 10f) return "${percent.roundToInt()}%"
+    val tenths = (percent * 10f).roundToInt()
+    return "${tenths / 10}.${tenths % 10}%"
+}
+
 @Composable
 fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = false) {
     val sliders = state.appearance.panels
@@ -78,7 +85,9 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
     val preview = state.toolPreview
     val liquify = owner == StudioTool.Liquify
     val shape = owner.shapeType != null
-    DisposableEffect(preview, owner) {
+    val triple = flow.lanes >= 3
+    val useFlow = !triple && state.flowSecondary
+    DisposableEffect(preview, owner, triple, useFlow) {
         onDispose { if (preview.pinned) preview.release() }
     }
     val limits = state.brushLimits
@@ -86,9 +95,14 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
     val scale = remember(limits, shape, maximum) {
         if (shape) BrushSizeScale(1.0, 100.0) else BrushSizeScale(limits.minimum, maximum)
     }
-    val size = if (shape) state.shapeOptions.strokeWidth else state.diameter
+    val size = if (shape) state.shapeOptions.strokeWidth else state.cursorDiameter
     val diameter: @Composable (Modifier) -> Unit = { modifier ->
         key(owner) {
+            val text = when {
+                liquify -> state.liquify.sizeText
+                shape -> state.shapeWidthText
+                else -> state.diameterText
+            }
             RevoQuickSlider(
                 if (liquify) state.liquify.position else scale.fraction(size.toDouble()),
                 {
@@ -101,35 +115,59 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
                     }
                 },
                 stringResource(if (shape) Res.string.shape_stroke_width else Res.string.brush_size),
-                when {
-                    liquify -> state.liquify.sizeText
-                    shape -> state.shapeWidthText
-                    else -> state.diameterText
-                }, modifier = modifier, orientation = orientation, tooltip = {},
+                text, modifier = modifier, orientation = orientation,
+                tooltip = { visible ->
+                    PaintingQuickSliderTooltip(
+                        visible, !flow.vertical, state.style.leftHand, text, sliders.floatingOpacity,
+                        if (visible) size * state.viewport.scale * .5f else null,
+                    )
+                },
                 style = sliders.sliderStyle.revo(), tapered = true,
                 onInteractionEnd = { _, _ -> if (owner == state.tool && preview.size) preview.release() },
             )
         }
     }
-    val opacity: @Composable (Modifier) -> Unit = { modifier ->
-        key(owner) {
-            val value = if (liquify) state.liquify.strength else state.toolOpacity.toFloat()
+    val percent: @Composable (Modifier, Boolean) -> Unit = { modifier, isFlow ->
+        key(owner, isFlow) {
+            val value = when {
+                isFlow -> state.brushFlow
+                liquify -> state.liquify.strength
+                else -> state.toolOpacity.toFloat()
+            }
+            val title = when {
+                isFlow -> Res.string.tool_rail_flow
+                liquify -> Res.string.liquify_strength
+                else -> Res.string.tool_rail_opacity
+            }
+            val text = quickSliderPercent(value)
             RevoQuickSlider(
                 value, {
-                    if (owner == state.tool) {
-                        if (liquify) state.liquify = state.liquify.copy(strength = it.coerceAtLeast(.05f))
-                        else {
-                            state.updateToolOpacity(owner, it.toDouble())
-                            preview.show(size = false, pinned = true)
+                    if (owner == state.tool && (triple || isFlow == state.flowSecondary)) {
+                        when {
+                            isFlow -> state.brushFlow = it
+                            liquify -> state.liquify = state.liquify.copy(strength = it.coerceAtLeast(.05f))
+                            else -> state.updateToolOpacity(owner, it.toDouble())
                         }
+                        if (isFlow || !liquify) preview.show(size = false, pinned = true, flow = isFlow)
                     }
                 },
-                stringResource(if (liquify) Res.string.liquify_strength else Res.string.opacity),
-                "${(value * 100).roundToInt()}%", modifier = modifier, orientation = orientation,
-                style = sliders.sliderStyle.revo(), tooltip = {},
-                onInteractionEnd = { _, _ -> if (owner == state.tool && !preview.size) preview.release() },
+                stringResource(title), text, modifier = modifier, orientation = orientation,
+                style = sliders.sliderStyle.revo(),
+                tooltip = { visible ->
+                    PaintingQuickSliderTooltip(
+                        visible, !flow.vertical, state.style.leftHand, text, sliders.floatingOpacity,
+                    )
+                },
+                onInteractionEnd = { _, _ ->
+                    if (owner == state.tool && !preview.size && preview.flow == isFlow) preview.release()
+                },
             )
         }
+    }
+    @Composable
+    fun secondary(modifier: Modifier) {
+        percent(modifier, useFlow)
+        if (triple) percent(modifier, true)
     }
     if (includeColor) {
         val length = sliders.sliderHeight.dp
@@ -142,7 +180,10 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
                 ) { StudioColorPanel(state) }
             },
             sizeSlider = { PaintingQuickSliderGroup(!flow.vertical, "S", length, diameter) },
-            secondary = { PaintingQuickSliderGroup(!flow.vertical, "O", length, opacity) },
+            secondary = {
+                if (!useFlow) PaintingQuickSliderGroup(!flow.vertical, "O", length) { percent(it, false) }
+                if (triple || useFlow) PaintingQuickSliderGroup(!flow.vertical, "F", length) { percent(it, true) }
+            },
         )
         return
     }
@@ -153,7 +194,7 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             ) {
                 diameter(Modifier.fillMaxHeight().width(26.dp))
-                opacity(Modifier.fillMaxHeight().width(26.dp))
+                secondary(Modifier.fillMaxHeight().width(26.dp))
             }
         } else {
             Column(
@@ -161,7 +202,7 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 diameter(Modifier.weight(1f).width(26.dp))
-                opacity(Modifier.weight(1f).width(26.dp))
+                secondary(Modifier.weight(1f).width(26.dp))
             }
         }
     } else {
@@ -170,7 +211,7 @@ fun StudioSliders(state: StudioState, flow: RailFlow, includeColor: Boolean = fa
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             diameter(Modifier.weight(1f).height(26.dp))
-            opacity(Modifier.weight(1f).height(26.dp))
+            secondary(Modifier.weight(1f).height(26.dp))
         }
     }
 }

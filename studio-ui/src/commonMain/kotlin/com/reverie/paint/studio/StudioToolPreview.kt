@@ -15,6 +15,11 @@ internal val StudioTool.opacityTarget: OpacityTarget
         else -> OpacityTarget.BRUSH
     }
 
+/** Tools with a separate strength, fill, or stroke width keep their own secondary control. */
+internal val StudioState.flowSecondary: Boolean
+    get() = quickSliderMode == 1 && tool.opacityTarget == OpacityTarget.BRUSH && tool.shapeType == null &&
+        tool != StudioTool.Liquify && tool != StudioTool.EncloseFill
+
 internal val StudioState.toolOpacity: Double
     get() = when (tool.opacityTarget) {
         OpacityTarget.FILL -> sampling.fill.opacity
@@ -39,14 +44,17 @@ internal class StudioToolPreview {
         private set
     var size by mutableStateOf(false)
         private set
+    var flow by mutableStateOf(false)
+        private set
     var pinned by mutableStateOf(false)
         private set
     var revision by mutableLongStateOf(0L)
         private set
 
-    fun show(size: Boolean, pinned: Boolean = false) {
+    fun show(size: Boolean, pinned: Boolean = false, flow: Boolean = false) {
         if (!pinned || !this.pinned) revision++
         this.size = size
+        this.flow = flow && !size
         this.pinned = pinned
         visible = true
     }
@@ -58,6 +66,7 @@ internal class StudioToolPreview {
     fun clear() {
         visible = false
         pinned = false
+        flow = false
     }
 }
 
@@ -76,7 +85,11 @@ internal fun StudioToolPreviewOverlay(state: StudioState, modifier: Modifier = M
     val accent = RevoTheme.colors.accent
     PaintingCirclePreview(
         visible = !state.busy,
-        color = if (liquify) accent.copy(alpha = .24f) else state.color.copy(alpha = state.toolOpacity.toFloat()),
+        color = when {
+            liquify -> accent.copy(alpha = .24f)
+            preview.flow -> state.color.copy(alpha = state.brushFlow)
+            else -> state.color.copy(alpha = state.toolOpacity.toFloat())
+        },
         diameterPx = if (preview.size) ({
             val width = if (state.tool.shapeType != null) state.shapeOptions.strokeWidth else state.cursorDiameter
             width * state.viewport.scale

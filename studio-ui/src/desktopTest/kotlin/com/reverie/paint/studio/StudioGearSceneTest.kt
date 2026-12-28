@@ -19,6 +19,7 @@ import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.home.SettingsSubPage
 import com.reverie.paint.studio.home.StudioTheme
@@ -247,6 +248,18 @@ class StudioGearSceneTest {
                 assertFalse(state.pigmentMixing)
                 click(Res.string.settings_view_display)
                 assertTrue(settings.isEmpty())
+                assertEquals(0, state.quickSliderMode)
+                click(Res.string.settings_quick_slider_flow)
+                assertEquals(1, state.quickSliderMode)
+                val pinTitle = runBlocking { getString(Res.string.settings_panel_pinning_title) }
+                assertFalse(state.style.panelPinning)
+                clickText(pinTitle, descriptionOnly = true)
+                assertTrue(state.style.panelPinning)
+                if (!state.studio) {
+                    state.showPanel(DockItem.LAYERS)
+                    state.togglePanelPin(DockItem.LAYERS)
+                    assertEquals(listOf(DockItem.LAYERS), state.pinnedPanels)
+                }
                 assertTrue(state.appearance.pixelGridEnabled)
                 assertFalse(state.appearance.magnificationInterpolation)
                 click(Res.string.settings_magnification_interpolation)
@@ -276,6 +289,13 @@ class StudioGearSceneTest {
                 click(Res.string.common_back)
                 assertEquals(beforeView, settingsList()[SemanticsProperties.VerticalScrollAxisRange].value())
                 click(Res.string.settings_view_display)
+                assertEquals(1, state.quickSliderMode)
+                click(Res.string.settings_quick_slider_opacity)
+                assertEquals(0, state.quickSliderMode)
+                assertTrue(state.style.panelPinning)
+                clickText(pinTitle, descriptionOnly = true)
+                assertFalse(state.style.panelPinning)
+                assertTrue(state.pinnedPanels.isEmpty())
                 click(Res.string.settings_pixel_grid)
                 assertTrue(state.appearance.pixelGridEnabled)
                 assertTrue(state.appearance.magnificationInterpolation)

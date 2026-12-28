@@ -1093,6 +1093,7 @@ internal class DesktopSession(
         val freehand = tool == StudioTool.Brush || tool == StudioTool.Eraser
         val stamp = if (freehand) state.stamps.current else null
         val preset = if (freehand) state.activePreset else null
+        val flow = state.brushFlow
         val auto = if (freehand && stamp == null && state.tip == BrushTip.Krita) state.autoTip else null
         val mask = stamp?.let { tipMask(it.id) }
         if (stamp != null && mask == null) {
@@ -1152,6 +1153,7 @@ internal class DesktopSession(
                 next.shape(initialX, initialY, ink, brush, shape, options, copies ?: noCopies)
             } else {
                 next.open(initialX, initialY, initialPressure) { px, py, p ->
+                    if (preset == null && !Core.setBrushFlow(flow)) return@open false
                     when {
                         preset != null -> next.preset(px, py, p, ink, size, preset, copies ?: noCopies)
                         auto != null -> next.autoTip(px, py, p, ink, size, auto, copies ?: noCopies)

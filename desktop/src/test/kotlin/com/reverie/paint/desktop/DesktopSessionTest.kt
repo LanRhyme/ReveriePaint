@@ -1601,6 +1601,31 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun portableFlowIsCapturedAtPenDownAndAppliesOnlyToThatStroke() {
+        if (state.kritaAvailable) return
+        edit {
+            state.diameter = 12f
+            state.opacity = .5f
+            state.brushFlow = 0f
+            down(32.5f, 36.5f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertFalse(state.document.canUndo)
+        edit {
+            state.brushFlow = .5f
+            down(32.5f, 36.5f, 1f, StudioTool.Brush)
+            state.brushFlow = 1f
+            up()
+        }
+        assertEquals(64, pixel(32, 36) ushr 24)
+        edit {
+            down(62.5f, 36.5f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(128, pixel(62, 36) ushr 24)
+    }
+
+    @Test
     fun rasterTextureAndSecondaryTipAreCapturedBeforeTheEngineReceivesTheStroke() {
         if (state.kritaAvailable) return
         val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)

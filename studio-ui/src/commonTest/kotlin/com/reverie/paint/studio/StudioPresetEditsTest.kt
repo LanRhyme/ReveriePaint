@@ -11,6 +11,28 @@ class StudioPresetEditsTest {
         defaults.applyTo(this)
     }
 
+    @Test fun portableFlowAndPresetFlowHaveIndependentWorkbenchHistory() {
+        state.portableBrushFlow = .63f
+        val initial = BrushWorkbenchSnapshot(state)
+        assertEquals(.7f, state.brushFlow)
+        state.brushFlow = .22f
+        assertEquals(.22f, state.presetEdits("ink.kpp")?.preset?.flow)
+        initial.revert(state)
+        assertEquals(.7f, state.brushFlow)
+        state.chooseQuickBrush(BrushTip.Soft)
+        val portable = BrushWorkbenchSnapshot(state)
+        assertEquals(.63f, state.brushFlow)
+        state.brushFlow = Float.NaN
+        assertFalse(portable.changed(state))
+        state.brushFlow = .14f
+        assertTrue(portable.changed(state))
+        portable.revert(state)
+        assertFalse(portable.changed(state))
+        assertEquals(.63f, state.brushFlow)
+        assertEquals(.6f, state.opacity)
+        assertNull(state.presets.active)
+    }
+
     @Test fun changingToAQuickBrushRetainsThePreviousPresetBeforeReplacingTheSize() {
         assertNull(state.presetEdits("ink.kpp"))
         state.diameter = 196f

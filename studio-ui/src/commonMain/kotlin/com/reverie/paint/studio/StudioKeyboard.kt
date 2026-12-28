@@ -38,6 +38,7 @@ internal class StudioKeyboard(private val state: StudioState) {
             val repeat = when (action) {
                 Command.Undo, Command.Redo -> ShortcutRepeat.SLOW
                 Command.ZoomIn, Command.ZoomOut, Command.PreviousFrame, Command.NextFrame,
+                InkAction.IncreaseFlow, InkAction.DecreaseFlow,
                 InkAction.IncreaseOpacity, InkAction.DecreaseOpacity, InkAction.Larger, InkAction.Smaller ->
                     ShortcutRepeat.FAST
                 else -> ShortcutRepeat.NONE

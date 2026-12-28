@@ -829,9 +829,6 @@
     <string name="settings_shortcuts_title">快捷鍵設定</string>
     <string name="settings_more_settings">更多設定</string>
     <string name="settings_stroke_stabilizer">抖動修正</string>
-    <string name="settings_quick_slider">快捷滑塊</string>
-    <string name="settings_quick_slider_flow">流量</string>
-    <string name="settings_quick_slider_opacity">不透明度</string>
     <string name="settings_quick_slider_height">滑塊長度</string>
     <string name="settings_quick_slider_height_compact">緊湊</string>
     <string name="settings_quick_slider_height_standard">標準</string>
@@ -840,8 +837,6 @@
     <string name="settings_layer_height_compact">緊湊</string>
     <string name="settings_layer_height_standard">標準</string>
     <string name="settings_layer_height_spacious">寬鬆</string>
-    <string name="settings_panel_pinning_title">面板固定與自由平移</string>
-    <string name="settings_panel_pinning_desc">允許固定圖層與畫筆面板並在畫布上拖動平移</string>
     <string name="settings_layer_header_inherit_alpha_title">圖層頂部快捷為繼承透明度</string>
     <string name="settings_layer_header_inherit_alpha_desc">開啟後圖層面板頂部快捷按鈕切換為繼承透明度，關閉則為剪下蒙版</string>
     <string name="settings_fit_canvas_to_edges">適應畫布時貼邊顯示</string>
@@ -991,7 +986,6 @@
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">更多工具</string>
     <string name="tool_rail_brush_size">筆刷大小</string>
-    <string name="tool_rail_flow">畫筆流量</string>
     <string name="tool_all_tools_title">全部工具</string>
     <string name="tool_customize_bar">自定義工具欄</string>
     <string name="tool_customize_title">自定義工具欄快捷鍵</string>
@@ -3137,8 +3131,6 @@
     <string name="shortcut_section_panel_window">視窗</string>
     <string name="shortcut_section_anim_play">播放</string>
     <string name="shortcut_section_anim_frame">幀與洋蔥皮</string>
-    <string name="shortcut_def_brush_flow_inc">增大筆刷流量</string>
-    <string name="shortcut_def_brush_flow_dec">減小筆刷流量</string>
     <string name="shortcut_def_brush_prev_preset">上一筆刷預設</string>
     <string name="shortcut_def_brush_next_preset">下一筆刷預設</string>
     <string name="shortcut_def_reset_colors">恢復預設顏色</string>
