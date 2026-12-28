@@ -111,7 +111,7 @@ internal class DesktopSession(
         private set
     var canvasEntrance by mutableStateOf(CanvasEntrance.Document)
         private set
-    var loadingProject by mutableStateOf(false)
+    var pendingCanvas by mutableStateOf<PendingCanvas?>(null)
         private set
 
     fun monitorTiles(meter: DesktopTileMeter?) {
@@ -498,7 +498,7 @@ internal class DesktopSession(
         }
         publish {
             if (exclusive) {
-                loadingProject = false
+                pendingCanvas = null
                 state.busy = false
             }
             history.reset()
@@ -521,13 +521,13 @@ internal class DesktopSession(
     }
 
     private fun submit(
-        exclusive: Boolean = false, historyStep: Boolean = false, loading: Boolean = false, block: () -> Unit,
+        exclusive: Boolean = false, historyStep: Boolean = false, loading: PendingCanvas? = null, block: () -> Unit,
     ) {
         if (disposed || state.busy || drawing) return
         if (!historyStep) state.history.dismiss()
         if (exclusive || historyStep) state.layerFlash.cancel()
         if (exclusive) {
-            loadingProject = loading
+            pendingCanvas = loading
             state.busy = true
         }
         engine.execute {
@@ -544,7 +544,7 @@ internal class DesktopSession(
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300,
         pigmentMixing: Boolean = false, entrance: CanvasEntrance = CanvasEntrance.QuickCreate, done: () -> Unit = {},
-    ) = submit(true) {
+    ) = submit(true, loading = if (entrance == CanvasEntrance.CreationPage) PendingCanvas(entrance) else null) {
         val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigmentMixing.takeIf { it })
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         if (pigmentMixing) check(Core.setPigmentMixing(true))
@@ -557,6 +557,7 @@ internal class DesktopSession(
         savedVersion = stats.version(revision)
         creationStats?.recordCanvas()
         refresh(reset = true) {
+            pendingCanvas = null
             canvasEntrance = entrance
             recovered = false
             target = null
@@ -569,7 +570,7 @@ internal class DesktopSession(
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
         imagePigmentMixing: Boolean = false, card: Rect? = null, done: () -> Unit = {},
-    ) = submit(true, loading = true) {
+    ) = submit(true, loading = PendingCanvas(CanvasEntrance.Document, card)) {
         require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file)
         if (restore) recovery.requireOffered(file)
@@ -590,7 +591,7 @@ internal class DesktopSession(
         if (asTemplate) creationStats?.recordCanvas()
         savedVersion = if (independent) null else stats.version(revision)
         refresh(reset = true) {
-            loadingProject = false
+            pendingCanvas = null
             canvasCard = card
             recovered = restore
             source = file.takeUnless { independent }

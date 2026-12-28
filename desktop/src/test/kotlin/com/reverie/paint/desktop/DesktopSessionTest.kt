@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -750,7 +751,7 @@ class DesktopSessionTest {
 
     @Test
     fun onlySuccessfulCardOpensSupplyAnAnchorForTheReturnTrip() {
-        val rect = androidx.compose.ui.geometry.Rect(18f, 34f, 240f, 288f)
+        val rect = Rect(18f, 34f, 240f, 288f)
         val file = directory.resolve("work.png")
         ImageIO.write(BufferedImage(96, 64, BufferedImage.TYPE_INT_ARGB), "png", file)
         event { session.returnHome() }
@@ -771,26 +772,88 @@ class DesktopSessionTest {
         waitForIo()
         assertFalse(controller.painting)
         assertNull(session.canvasCard)
-        event { session.open(file, card = rect) }
+        event {
+            session.open(file, card = rect)
+            assertEquals(PendingCanvas(CanvasEntrance.Document, rect), session.pendingCanvas)
+            assertNull(session.canvasCard)
+            assertFalse(controller.painting)
+        }
         waitForIo()
+        event {
+            assertNull(session.error)
+            assertNull(session.pendingCanvas)
+            assertEquals(rect, session.canvasCard)
+        }
         edit {
             down(16f, 20f, 1f, StudioTool.Brush)
             up()
         }
         assertEquals(rect, session.canvasCard)
         assertTrue(state.document.canUndo)
-        event { session.create(128, 64, entrance = CanvasEntrance.CreationPage) }
+        event {
+            session.create(128, 64, entrance = CanvasEntrance.CreationPage)
+            assertEquals(PendingCanvas(CanvasEntrance.CreationPage), session.pendingCanvas)
+            assertEquals(rect, session.canvasCard)
+        }
         waitForIo()
-        assertNull(session.error)
-        assertNull(session.canvasCard)
-        assertEquals(CanvasEntrance.CreationPage, session.canvasEntrance)
-        event { session.create(128, 64) }
+        event {
+            assertNull(session.error)
+            assertNull(session.pendingCanvas)
+            assertNull(session.canvasCard)
+            assertEquals(CanvasEntrance.CreationPage, session.canvasEntrance)
+            session.create(128, 64)
+            assertTrue(state.busy)
+            assertNull(session.pendingCanvas)
+            session.open(file, card = rect)
+            assertNull(session.pendingCanvas)
+        }
         waitForIo()
-        assertEquals(CanvasEntrance.QuickCreate, session.canvasEntrance)
-        event { session.open(file, card = rect) }
+        event {
+            assertNull(session.error)
+            assertNull(session.pendingCanvas)
+            assertEquals(CanvasEntrance.QuickCreate, session.canvasEntrance)
+            session.open(file, card = rect)
+        }
         waitForIo()
         assertEquals(CanvasEntrance.Document, session.canvasEntrance)
         assertEquals(rect, session.canvasCard)
+    }
+
+    @Test
+    fun rejectedCanvasRequestsCannotReplaceThePendingEntranceAndFailuresClearIt() {
+        val rect = Rect(18f, 34f, 240f, 288f)
+        val missing = directory.resolve("missing.ora")
+        event { session.returnHome() }
+        waitForIo()
+        event {
+            session.open(missing, card = rect)
+            val expected = PendingCanvas(CanvasEntrance.Document, rect)
+            assertEquals(expected, session.pendingCanvas)
+            // No worker completion can be published until this event returns.
+            session.open(missing, card = Rect(300f, 34f, 522f, 288f))
+            assertEquals(expected, session.pendingCanvas)
+            session.create(128, 64)
+            assertEquals(expected, session.pendingCanvas)
+        }
+        waitForIo()
+        event {
+            assertNotNull(session.error)
+            assertNull(session.pendingCanvas)
+            assertNull(session.canvasCard)
+            assertFalse(controller.painting)
+            session.error = null
+            session.create(0, 64, entrance = CanvasEntrance.CreationPage)
+            assertEquals(PendingCanvas(CanvasEntrance.CreationPage), session.pendingCanvas)
+            session.open(missing, card = rect)
+            assertEquals(PendingCanvas(CanvasEntrance.CreationPage), session.pendingCanvas)
+        }
+        waitForIo()
+        event {
+            assertNotNull(session.error)
+            assertNull(session.pendingCanvas)
+            assertNull(session.canvasCard)
+            assertFalse(controller.painting)
+        }
     }
 
     @Test

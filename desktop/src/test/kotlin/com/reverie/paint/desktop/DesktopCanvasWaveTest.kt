@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -9,10 +10,15 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.UiAnimationSpeed
@@ -98,6 +104,93 @@ class DesktopCanvasWaveTest {
             painting = true
             assertEquals(canvas, sample())
             assertTrue(state.canvasWaveEnabled())
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun pendingLightFollowsTheSourceAndReleasesInputBeforeItsFadeEnds() {
+        val state = StudioState()
+        var pending by mutableStateOf<PendingCanvas?>(null)
+        var capturing by mutableStateOf(false)
+        var clicks = 0
+        val scene = ImageComposeScene(400, 360) {
+            RevoTheme(RevoStyle()) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(Color.Black).clickable(indication = null, interactionSource = null) {
+                        clicks++
+                    })
+                    CanvasLoadingHint(state, pending, capturing)
+                }
+            }
+        }
+        var time = 0L
+        fun frame(): Pair<Int, Int> {
+            Snapshot.sendApplyNotifications()
+            time += 32_000_000L
+            return scene.render(time).use {
+                val pixels = it.toComposeImageBitmap().toPixelMap()
+                fun lit(left: Int, top: Int, right: Int, bottom: Int): Int {
+                    var count = 0
+                    for (y in top until bottom step 2) for (x in left until right step 2) {
+                        if (pixels[x, y] != Color.Black) count++
+                    }
+                    return count
+                }
+                lit(0, 0, 150, 150) to lit(110, 250, 290, 360)
+            }
+        }
+        fun click() {
+            for (down in listOf(true, false)) {
+                scene.sendPointerEvent(
+                    if (down) PointerEventType.Press else PointerEventType.Release,
+                    Offset(200f, 155f), type = PointerType.Mouse, timeMillis = time / 1_000_000,
+                    buttons = PointerButtons(isPrimaryPressed = down), button = PointerButton.Primary,
+                )
+                frame()
+            }
+        }
+        fun settle() { repeat(12) { frame() } }
+        val dark = 0 to 0
+        try {
+            assertEquals(dark, frame())
+            pending = PendingCanvas(CanvasEntrance.CreationPage)
+            assertEquals(dark, frame())
+            pending = null
+            repeat(10) { assertEquals(dark, frame()) }
+            pending = PendingCanvas(CanvasEntrance.Document, Rect(35f, 35f, 110f, 110f))
+            settle()
+            val card = frame()
+            assertTrue(card.first > 20 && card.second == 0, card.toString())
+            click()
+            assertEquals(0, clicks)
+            pending = null
+            capturing = true
+            // A slow gallery capture cannot leave a dark frame between the two stages.
+            settle()
+            assertTrue(frame().first > 20)
+            capturing = false
+            frame()
+            click()
+            assertEquals(1, clicks)
+            settle()
+            assertEquals(dark, frame())
+
+            pending = PendingCanvas(CanvasEntrance.CreationPage)
+            settle()
+            val creation = frame()
+            assertTrue(creation.first == 0 && creation.second > 20, creation.toString())
+            state.renderScheduleMode = RenderScheduleMode.POWER_SAVER
+            assertEquals(dark, frame())
+            click()
+            assertEquals(1, clicks)
+            state.appearance.speed = UiAnimationSpeed.OFF
+            state.renderScheduleMode = RenderScheduleMode.BALANCED
+            assertEquals(dark, frame())
+            pending = null
+            frame()
+            click()
+            assertEquals(2, clicks)
         } finally {
             scene.close()
         }

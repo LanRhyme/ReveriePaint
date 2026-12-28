@@ -1,20 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toIntSize
+import com.reverie.paint.model.DistortionWavePalette
+import com.reverie.paint.model.DistortionWaveStyle
 import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.model.WaveFront
+import com.reverie.paint.model.WaveParticle
+import com.reverie.paint.model.WaveRect
+import com.reverie.paint.model.WaveRgb
+import com.reverie.paint.model.WaveSize
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.WaveLoadingHint
+import com.reverie.paint.studio.drawWaveFrame
+import com.reverie.paint.studio.drawWaveParticles
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.project_loading_progress
 import kotlinx.coroutines.delay
@@ -30,6 +48,11 @@ internal fun Rect.inViewport(size: IntSize): Boolean = isFinite && !isEmpty &&
     left >= -24f && top >= -24f && right <= size.width + 24f && bottom <= size.height + 24f
 
 internal enum class CanvasEntrance { Document, CreationPage, QuickCreate }
+
+internal data class PendingCanvas(val entrance: CanvasEntrance, val card: Rect? = null)
+
+private fun IntSize.waveBounds(entrance: CanvasEntrance, card: Rect?, density: Float) =
+    if (entrance == CanvasEntrance.CreationPage) creationWaveBounds(density) else card?.takeIf { it.inViewport(this) }
 
 // Android tryCreateCanvas(null) uses a 120 x 48 dp button centered at 85% of the viewport.
 // It is not a gallery card. Do not reuse its location when closing the canvas.
@@ -84,13 +107,36 @@ internal fun DesktopCanvasStage(
             }
             content()
         }
-        CanvasLoadingHint(!controller.painting && controller.session.loadingProject)
+        CanvasLoadingHint(
+            state, if (controller.painting) null else controller.session.pendingCanvas,
+            capturing = controller.painting && !mounted && !leaving,
+        )
     }
 }
 
 @Composable
-internal fun BoxScope.CanvasLoadingHint(waiting: Boolean) {
+internal fun BoxScope.CanvasLoadingHint(
+    state: StudioState, pending: PendingCanvas?, capturing: Boolean = false,
+) {
+    val waiting = pending != null
     var slow by remember { mutableStateOf(false) }
+    if (state.canvasWaveEnabled()) {
+        val speed = state.appearance.speed
+        val style = remember(speed) { DistortionWaveStyle.forSpeed(speed, cornerRadiusDp = 32f) }
+        // The engine can finish before RevoUI has captured the gallery and mounted
+        // the canvas. Keep the last light outside that snapshot until the scene switches.
+        var lastSource by remember { mutableStateOf<PendingCanvas?>(null) }
+        if (!capturing) SideEffect { lastSource = pending }
+        AnimatedContent(
+            targetState = if (capturing) lastSource else pending,
+            modifier = Modifier.matchParentSize(),
+            transitionSpec = {
+                (EnterTransition.None togetherWith fadeOut(tween((style.anticipation * 1000).toInt()))).using(null)
+            },
+        ) { request ->
+            if (request != null) CanvasGathering(request, style, active = request == pending)
+        }
+    }
     if (waiting) {
         Box(Modifier.matchParentSize().pointerInput(Unit) {
             awaitPointerEventScope {
@@ -105,6 +151,38 @@ internal fun BoxScope.CanvasLoadingHint(waiting: Boolean) {
     val colors = RevoTheme.colors
     WaveLoadingHint(slow, colors.panelHi, colors.accent, colors.text) {
         stringResource(Res.string.project_loading_progress)
+    }
+}
+
+/** Use the same pre-launch frame as Android until the engine publishes the first tiles. */
+@Composable
+private fun CanvasGathering(request: PendingCanvas, style: DistortionWaveStyle, active: Boolean) {
+    val accent = RevoTheme.colors.accent
+    val dark = RevoTheme.current.dark
+    val palette = remember(accent, dark) {
+        DistortionWavePalette.fromMorandiAccent(WaveRgb(accent.red, accent.green, accent.blue), dark)
+    }
+    val particles = remember(style) { List(style.particleCount) { WaveParticle(it, style) } }
+    val path = remember { Path() }
+    val position = remember { FloatArray(2) }
+    var seconds by remember { mutableFloatStateOf(0f) }
+    // On a fast load the outgoing content may already be fading before its first draw.
+    // Freeze the last frame instead of starting a second gathering over the reveal.
+    LaunchedEffect(request, active) {
+        if (!active) return@LaunchedEffect
+        val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+        if (scale <= 0f) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { seconds = (it - start) / 1_000_000_000f / scale }
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        if (size.width < 16f || size.height < 16f || seconds <= 0f) return@Canvas
+        val bounds = size.toIntSize().waveBounds(request.entrance, request.card, density)
+        val rect = bounds?.let { WaveRect(it.left, it.top, it.right, it.bottom).scaleBy(1f / density) }
+        val viewport = WaveSize(size.width / density, size.height / density)
+        val front = WaveFront.gathering(seconds, rect, viewport, style)
+        drawWaveFrame(size.width, size.height, density, front, style, palette, null, path)
+        drawWaveParticles(particles, front, density, position)
     }
 }
 
@@ -133,9 +211,9 @@ internal fun DesktopCanvasReveal(
         RevoWaveReveal(
             visible = visible, retainBackground = retainBackground,
             modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
-            sourceBounds = if (visible && entrance == CanvasEntrance.CreationPage) {
-                viewport.creationWaveBounds(LocalDensity.current.density)
-            } else card?.takeIf { it.inViewport(viewport) },
+            sourceBounds = viewport.waveBounds(
+                if (visible) entrance else CanvasEntrance.Document, card, LocalDensity.current.density,
+            ),
             background = { background() },
             content = { content() },
         )
