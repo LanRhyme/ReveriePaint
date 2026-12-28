@@ -109,7 +109,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
-| 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
+| 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，按方向信息校正。自定义笔尖、双重画笔副笔尖及纹理共用静态无损 WebP 导入 | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、静态无损 WebP、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG、静态无损 WebP、静态 GBR 和一维 GIH。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理、153 个静态和 101 个动态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。DesktopGihMaskTipTest 和 DesktopMaskPipeTest 覆盖动态副笔尖。KPP 预设仍取决于 Krita 版 |
 | 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由、透视、扭曲和操控变形，前两种可数值输入。StudioPerspectiveTest、DesktopPerspectiveTest 验证角点与投影。StudioMeshTest、DesktopMeshTransformTest、StudioPuppetTest、DesktopPuppetTransformTest 覆盖两类网格、图钉和撤销 |
@@ -759,7 +759,21 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 联调版 Linux 及共享模块通过 1,914 项，Android 共享宿主通过 601 项，应用通过 2,980 项、跳过 33 项。Android Debug、Linux 与 Windows x64 普通包及便携包构建成功。Windows x64 便携包在 Wine64 下通过 866 项，三项符号链接测试因环境限制跳过。
 - 翻译、架构及两端 122 项桌面 JNI 声明、编译描述符、导出与依赖校验通过。Android 两个 ABI 的 430 项 JNI 及依赖闭包检查通过，保留三个退役导出。按要求暂缓 lint。
 
+### 素材方向、笔尖替换与透明滤镜图层
+
+以 Android 主分支 `dae49a3b` 的 PaintViewModelBrushIO、ImageImportHelper、BrushStudioTips、ReverieCoreRender 和 ReverieCoreFilterKernels 为参照。桌面代码截至 `5dead1156`，组件使用 RevoUI 本地联调版 `ef256d1`。Linux 及 Wine64 中的 Windows x64 便携包均使用中文、软件渲染、950 × 620 专业工作区。以隔离配置启动，实际操作窗口并通过文件选择器导入素材。以下两端均指这两种运行环境。
+
+- **纹理与双重画笔**。将 15 × 9、不对称的 PNG 纹理设为 EXIF 方向 6，再导入已转正副本。库中只保留一张 9 × 15 图片。给同一张 45 × 32 角形副笔尖分别设置方向 6 和 8，导入第一支后试画，尝试用截断文件替换，再导入第二支并试画。损坏文件未改变选择，两支副笔尖分别朝向右下和左上。切回第一支，64 像素、间距 110%，落笔、撤销重做、保存并退出。重开时核对纹理和副笔尖标识、图像字节与第二次落笔。三张入库图的 RGBA 和独立按标记转正的结果相同。历史版本已丢弃方向的素材需要从原文件重新导入。
+- **普通自定义笔尖**。选择单块 VP8L 无损 WebP 箭头，试画、落笔、撤销重做、保存并退出。重开再印一次，撤销后查看笔尖设置。独立读取笔尖库，宽高为 80 × 64，间距 25%，角度 0°。5,120 个蒙版字节均等于源图 Alpha，重开后仍选中该笔尖。不支持有损、扩展或动画 WebP。
+- **滤镜图层**。隐藏背景，在透明图层上画红绿蓝圆形和细线。在高斯模糊图层设置里把不透明度从满值拖到 49%，拖到 0% 后按 Esc 取消，再拖到 49% 松手，撤销重做并保存。预览、松手和重开画面一致。重开后高斯参数仍为 16，不透明度为 125/255。检查 ORA 合成图，相对原画层有 70,512 个像素从全透明变为有覆盖，每个像素至少一个颜色通道达到 250，无纯黑边。
+- **专项测试**。DesktopBrushPngOrientationTest 覆盖八个方向、大小端、像素块前后、重复块、CRC 错误与预览。BrushTextureSceneTest 核对缩略图首次失败后只重试一次，替换素材取消旧请求。DesktopOpacityProjectionTest 与 DocumentFilesTest 核对跨瓦片、预览、确认、历史、ORA 和栅格化。反相用例输入 `0x01010203`，不透明度 128/255，修复前为 `0x01808080`，按主分支计算为 `0x017f7f7f`。仅普通混合模式切换了计算路径。
+- **画面对照**。共 75 组截图，前 59 组为素材与滤镜实操，后 16 组为指针移出复测（取样 [90,642) × [160,526)），画布取样 [99,624) × [173,485)，试画区取样 [584,907) × [168,460)。保存和重开的画布取样、三次试画的试画区、三份作品的颜料层与合成图均逐像素一致。纹理叠加角形副笔尖的一笔改变 12,200 个像素，单击箭头笔尖改变 1,045 个像素。工作台重开的纹理和副笔尖缩略图，Linux 取样左上角为 (178,169)，Wine64 取样左上角为 (178,170)，各自取 46 × 46 后逐像素相同。整窗保留文字、控件位置和动画的差异，不对截图做整体平移。Windows 包关闭笔尖对话框的一帧仍在淡出，下一步试画区一致。
+- **仍有差异**。用无损 WebP 箭头落笔，直接把鼠标移到窗口外，Wine64 的笔刷圆环仍显示在最后落笔位置。首次及重开后各多 303 个差异像素，延迟约两秒再次取样仍在，经侧栏移出后差异归零。普通圆笔落笔和悬停后直接移出也可复现，分别差 261 和 337 个像素。两端的 SkiaLayer 均收到了 AWT `MOUSE_EXITED`。仅悬停显示受影响，保存的颜料层和合成图相同。
+- **运行记录**。一次 Linux 自动化初始化时窗口尺寸尚未稳定，增加窗口尺寸复核后重跑成功。Wine64 首次运行在取消纹理导入后再次打开文件选择器时停住，隔离进程到时退出。同一包复跑时记录到 AWT 事件线程停在 Java2D 的 `D3DSurfaceData.initOps`，当时 Swing 正在绘制文件选择器按钮的图标，尚未选择文件。通过 `-Dsun.java2d.d3d=false` 单独关闭该路径后成功。修复版只在 Windows 的 Skiko 软件模式下给 Java2D 设置缺省值。实窗测试启动前确认参数未传入，进入主程序后再检查 Windows 为 `false`、Linux 未设置。DesktopDialogRenderingTest 覆盖 GPU 配置及显式覆盖。原生 Windows 仍须单独复核。
+- **验证范围**。Linux 桌面与共享模块通过 1,921 项，Android 共享宿主通过 601 项，应用通过 2,980 项、跳过 33 项。Android Debug、Linux 与 Windows x64 普通包和便携包构建成功。Windows x64 包在 Wine64 下通过 871 项，三项符号链接测试因环境限制跳过。翻译、架构、两个桌面平台的 122 项 JNI 声明和导出、Android 两个 ABI 的 430 项 JNI 以及原生库依赖检查通过。原生 Windows、Android 真机、硬件加速及数位笔仍待复核，按要求暂缓 lint。
+
 ### 仍需对齐的主分支流程
 
+- 跟进直接移出窗口时的悬停光标残留，并检查重入、侧栏切换与拖出画布后抬笔。
 - 发布版组件仍需接入联调接口。原生 Windows、Android 真机与 GPU 上复核慢读作品、卡片边缘点击、非专业布局分段入场，以及前轮 Wine64 运行时崩溃。
 - 继续核对自定义字体跨设备重开、中文输入法组合文本、选区交互、复杂混排与导出，补原生 Windows、Android 真机、数位笔和硬件渲染实测。
