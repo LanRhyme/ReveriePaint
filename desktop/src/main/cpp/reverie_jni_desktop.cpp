@@ -32,6 +32,7 @@ constexpr int Reference = 1 << 30;
 constexpr jlong Background = jlong(1) << 31;
 constexpr int LabelShift = 32;
 constexpr jlong MaskLocked = jlong(1) << 36; // Four bits for color labels 0..8.
+constexpr jlong HasText = jlong(1) << 37; // Output only. replaceLayers derives it from each JSON string.
 static_assert(int(BlendMode::Count) <= (1 << (KindShift - BlendShift)));
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
@@ -135,6 +136,32 @@ bool readName(JNIEnv *env, jstring name, std::u16string &out)
     if (env->ExceptionCheck()) return false;
     out.assign(value, value + count);
     return true;
+}
+
+// Text payloads can be much larger than names. Never reserve their maximum on the JVM thread stack.
+bool readTextJson(JNIEnv *env, jstring string, TextJson &out)
+{
+    if (!string) return false;
+    const int length = env->GetStringLength(string);
+    if (length > MaxTextLength) return false;
+    if (!length) {
+        out.reset();
+        return true;
+    }
+    std::vector<jchar> data(length);
+    env->GetStringRegion(string, 0, length, data.data());
+    if (env->ExceptionCheck()) return false;
+    out = std::make_shared<const std::u16string>(data.begin(), data.end());
+    return true;
+}
+
+bool readLayerText(JNIEnv *env, jobjectArray strings, int index, TextJson &out)
+{
+    auto value = static_cast<jstring>(env->GetObjectArrayElement(strings, index));
+    if (!value) return false;
+    const bool ok = readTextJson(env, value, out);
+    env->DeleteLocalRef(value);
+    return ok;
 }
 
 bool importSelections(JNIEnv *env, jobjectArray labels, jobjectArray masks, Document &next)
@@ -327,11 +354,13 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                          jlongArray flags, jobjectArray pixels, jint active, jintArray arguments,
                                          jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
-                                         jobjectArray selectionMasks, jobjectArray uuids, jobjectArray maskNames)
+                                         jobjectArray selectionMasks, jobjectArray uuids, jobjectArray maskNames,
+                                         jobjectArray textLayers)
 {
-    if (!names || !flags || !pixels || !arguments || !uuids || !maskNames) return JNI_FALSE;
+    if (!names || !flags || !pixels || !arguments || !uuids || !maskNames || !textLayers) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
+        env->GetArrayLength(textLayers) != count ||
         env->GetArrayLength(uuids) != count || env->GetArrayLength(maskNames) != count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
         env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count) ||
@@ -396,6 +425,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             if (!maskName || !readName(env, maskName, layer.maskName)) return false;
             env->DeleteLocalRef(maskName);
             if (!masked && !layer.maskName.empty()) return false;
+            if (!readLayerText(env, textLayers, i, layer.textJson)) return false;
             if (mappings) {
                 auto data = static_cast<jintArray>(env->GetObjectArrayElement(mappings, i));
                 if (env->ExceptionCheck() || !readMapping(env, data, next.layers.back().mapping)) return false;
@@ -433,7 +463,7 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (layer.mask && layer.maskEnabled ? MaskEnabled : 0) |
                           (layer.maskSelected ? MaskSelected : 0) | (layer.reference ? Reference : 0) |
                           (layer.background ? Background : 0) | (jlong(layer.colorLabel) << LabelShift) |
-                          (layer.maskLocked ? MaskLocked : 0);
+                          (layer.maskLocked ? MaskLocked : 0) | (layer.textJson ? HasText : 0);
         // A paint node has no argument. Its paper color is a read-only hint, never a project property.
         if (layer.background) values[count++] = jint(doc.backgroundColor);
         else values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
@@ -462,6 +492,38 @@ JNIEXPORT jstring BRIDGE(layerMaskName)(JNIEnv *env, jobject, jint index)
     jchar value[MaxNameLength];
     std::copy(name.begin(), name.end(), value);
     return env->NewString(value, jsize(name.size()));
+}
+
+JNIEXPORT jstring BRIDGE(layerTextJson)(JNIEnv *env, jobject, jint index)
+{
+    const auto &layers = g_core.document().layers;
+    if (index < 0 || index >= int(layers.size()) || !layers[index].textJson) return nullptr;
+    const auto &text = *layers[index].textJson;
+    jstring result = nullptr;
+    edit([&] {
+        const std::vector<jchar> value(text.begin(), text.end());
+        result = env->NewString(value.data(), jsize(value.size()));
+        return result != nullptr;
+    });
+    return result;
+}
+
+JNIEXPORT jboolean BRIDGE(setTextLayer)(JNIEnv *env, jobject, jlong revision, jlong layerId, jstring name,
+                                       jintArray argb, jstring json)
+{
+    return edit([&] {
+        const auto &doc = g_core.document();
+        if (!argb || revision != doc.revision) return false;
+        std::u16string label;
+        TextJson text;
+        if (!readName(env, name, label) || !readTextJson(env, json, text)) return false;
+        std::shared_ptr<Raster> image;
+        if (text) {
+            image = importArgb(env, argb, doc.width, doc.height);
+            if (!image) return false;
+        } else if (env->GetArrayLength(argb) != 0) return false;
+        return g_core.setTextLayer(revision, layerId, std::move(label), std::move(image), std::move(text));
+    });
 }
 
 JNIEXPORT jstring BRIDGE(layerUuid)(JNIEnv *env, jobject, jint index)
@@ -611,11 +673,17 @@ JNIEXPORT jboolean BRIDGE(clearLayer)(JNIEnv *, jobject)
     return edit([] { return g_core.clearLayer(); });
 }
 
-JNIEXPORT jboolean BRIDGE(duplicateLayer)(JNIEnv *env, jobject, jint index, jstring name)
+JNIEXPORT jboolean BRIDGE(duplicateLayer)(JNIEnv *env, jobject, jint index, jstring name, jobjectArray textLayers)
 {
+    if (!textLayers) return JNI_FALSE;
+    const int length = env->GetArrayLength(textLayers);
+    if (length && length != int(g_core.document().layers.size())) return JNI_FALSE;
     return edit([&] {
         std::u16string value;
-        return readName(env, name, value) && g_core.duplicateLayer(index, std::move(value));
+        if (!readName(env, name, value)) return false;
+        std::vector<TextJson> texts(length);
+        for (int i = 0; i < length; ++i) if (!readLayerText(env, textLayers, i, texts[i])) return false;
+        return g_core.duplicateLayer(index, std::move(value), texts);
     });
 }
 

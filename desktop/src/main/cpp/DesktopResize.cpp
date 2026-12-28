@@ -184,6 +184,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 {
     if (painting() || !validDimensions(width, height, m_current.planeCount())) return false;
     if (m_current.width == width && m_current.height == height) return true;
+    if (m_current.hasText) return false;
     auto next = m_current;
     next.width = width;
     next.height = height;
@@ -224,6 +225,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
         return false;
     }
     if (m_current.width == width && m_current.height == height && !offsetX && !offsetY) return true;
+    if (m_current.hasText) return false;
     auto next = m_current;
     next.width = width;
     next.height = height;

@@ -44,6 +44,7 @@ bool Document::resolveNodes(bool editing)
     structured = false;
     hasClips = false;
     hasAdjustments = false;
+    hasText = false;
     maskCount = 0;
     filterMargin = 0;
     for (int i = int(layers.size()) - 1; i >= 0; --i) {
@@ -59,6 +60,11 @@ bool Document::resolveNodes(bool editing)
             ++maskCount;
         } else if (layer.maskSelected || layer.maskLocked || !layer.maskName.empty()) return false;
         if (layer.mapping && layer.kind != LayerKind::Adjustment) return false;
+        if (layer.textJson) {
+            if (layer.kind != LayerKind::Paint || layer.background || layer.textJson->empty() ||
+                layer.textJson->size() > MaxTextLength) return false;
+            hasText = true;
+        }
         switch (layer.kind) {
         case LayerKind::Paint:
             if (!layer.image || !layer.image->fits(width, height)) return false;
@@ -160,12 +166,21 @@ bool DesktopRaster::moveLayer(int from, int to)
     return true;
 }
 
-bool DesktopRaster::duplicateLayer(int index, std::u16string name)
+bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::vector<TextJson> &texts)
 {
     if (painting() || !hasLayer(index) || name.size() > MaxNameLength ||
         !m_current.unlocked(m_current.parentOf(index))) return false;
     const int first = m_current.firstInBranch(index);
     const int count = index - first + 1;
+    // The host regenerates object UUIDs. Require exactly one replacement for every copied text layer,
+    // indexed in the original document so nested branches cannot receive a sibling's payload.
+    if (!texts.empty() && texts.size() != m_current.layers.size()) return false;
+    for (int i = 0; i < int(m_current.layers.size()); ++i) {
+        const auto &original = m_current.layers[i].textJson;
+        const bool needed = i >= first && i <= index && original;
+        if (needed != (!texts.empty() && bool(texts[i]))) return false;
+        if (needed && (texts[i]->empty() || texts[i]->size() > MaxTextLength || *texts[i] == *original)) return false;
+    }
     int planes = m_current.planeCount() + count;
     for (int i = first; i <= index; ++i) if (m_current.layers[i].mask) ++planes;
     if (!validDimensions(m_current.width, m_current.height, planes)) return false;
@@ -177,6 +192,7 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name)
         copy.id = m_nextId + offset;
         copy.reference = copy.background = false;
         copy.uuid.clear();
+        if (copy.textJson) copy.textJson = texts[first + offset];
         if (copy.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(copy.sourceId);
             if (source >= first && source <= index) copy.sourceId = m_nextId + source - first;
@@ -380,7 +396,7 @@ bool DesktopRaster::flattenGroup(int index)
     for (int i = 0; i < int(m_current.layers.size()); ++i) {
         const auto &layer = m_current.layers[i];
         if (i >= first && i < index) {
-            if (layer.locked || layer.maskLocked) return false;
+            if (layer.locked || layer.maskLocked || layer.textJson) return false;
         } else if (layer.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(layer.sourceId);
             if (source >= first && source < index) return false;
@@ -519,6 +535,11 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         cost = size_t(next.width) * next.height * sizeof(Pixel);
         break;
     case NodeAction::Rasterize:
+        if (selected.textJson) {
+            if (selected.maskSelected) return false;
+            layers[index].textJson.reset();
+            break;
+        }
         if (selected.kind == LayerKind::Adjustment) {
             if (layers.size() == 1) return false;
             // As in ReverieCore::rasterizeLayer, process lower siblings independently. In

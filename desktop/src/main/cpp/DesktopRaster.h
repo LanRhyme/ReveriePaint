@@ -23,6 +23,7 @@ constexpr int MaxLayers = 128;
 constexpr int MaxDepth = 16;
 constexpr int MaxTotalPixels = 64 * 1024 * 1024;
 constexpr int MaxNameLength = 1024;
+constexpr int MaxTextLength = 512 * 1024; // UTF-16 code units, shared with the layer text codec.
 constexpr int MaxBatch = 256;
 constexpr int MaxStrokeCopies = 71;
 constexpr int MaxShapeVertices = 24; // 12 star tips and their inner corners
@@ -114,6 +115,9 @@ constexpr int MaxControls = 4 + 8 * 256;
 Pixel mapTone(Pixel source, const Pixel *table, bool luminance);
 Pixel mixFilterOpacity(Pixel source, Pixel effect, unsigned opacity);
 
+// Kotlin owns the text schema and layout. History shares each immutable payload with its rendered plane.
+using TextJson = std::shared_ptr<const std::u16string>;
+
 struct Layer {
     int64_t id = 0;
     std::u16string name;
@@ -144,6 +148,7 @@ struct Layer {
     bool background = false;
     std::u16string uuid = {};
     int colorLabel = 0;
+    TextJson textJson = {};
 
     const auto &target() const { return maskSelected ? mask : image; }
     auto &target() { return maskSelected ? mask : image; }
@@ -195,6 +200,7 @@ struct Document {
     bool hasGroups = false;
     bool hasClips = false;
     bool hasAdjustments = false;
+    bool hasText = false;
     int maskCount = 0;
     int planeCount() const { return int(layers.size()) + maskCount; }
     int filterMargin = 0;
@@ -295,6 +301,8 @@ public:
         return true;
     }
     bool addLayer(std::u16string name);
+    bool setTextLayer(int64_t revision, int64_t layerId, std::u16string name,
+                      std::shared_ptr<Raster> image, TextJson json);
     using ReadPixels = std::function<bool(int offset, int count, Pixel *out)>;
     bool importLayer(std::u16string name, int width, int height, int x, int y, const ReadPixels &read);
     bool removeLayer(int index);
@@ -316,7 +324,7 @@ public:
     bool setLayerOpacity(int index, int opacity);
     bool renameLayer(int index, std::u16string name);
     bool clearLayer();
-    bool duplicateLayer(int index, std::u16string name);
+    bool duplicateLayer(int index, std::u16string name, const std::vector<TextJson> &texts = {});
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
     bool flipCanvas(bool horizontal);
@@ -588,7 +596,7 @@ private:
     int renderGroupRows(int index, const std::function<void(int, const Pixel *)> &consume);
     bool flattenGroup(int index);
     void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
-                     std::shared_ptr<Raster> afterCut = {});
+                     std::shared_ptr<Raster> afterCut = {}, TextJson textJson = {});
     bool alphaLocked() const {
         const auto &layer = m_current.layers[m_current.active];
         return !layer.maskSelected && layer.alphaLocked;

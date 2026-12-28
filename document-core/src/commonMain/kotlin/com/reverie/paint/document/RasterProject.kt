@@ -67,6 +67,7 @@ data class RasterLimits(
         if (!fits(document.width, document.height, document.planeCount)) fail(ProjectIssue.LIMIT)
         validateSelections(document)
         document.validateLayerIdentities()
+        document.validateTextLayers()
         valid(document.active in document.layers.indices)
         val siblings = BooleanArray(LayerNode.MAX_DEPTH + 1)
         for (layer in document.layers) {
@@ -111,7 +112,7 @@ data class RasterLimits(
             if (node.group) valid(source.path.isEmpty()) else valid(source.path.isNotEmpty() && paths.add(source.path))
             valid(node.hasMask == (source.maskPath != null))
             source.maskPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
-            if (!node.paint || node.hasMask) supported(source.x == 0 && source.y == 0)
+            if (!node.paint || node.hasMask || node.hasText) supported(source.x == 0 && source.y == 0)
             supported(source.x in 0 until document.width && source.y in 0 until document.height)
         }
     }

@@ -2,6 +2,10 @@
 package com.reverie.paint.desktop.core
 
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.model.TypographyConfig
+import com.reverie.paint.document.textItemKey
+import com.reverie.paint.document.decodeLayerText
+import com.reverie.paint.document.encodeLayerText
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerBlend
@@ -108,6 +112,7 @@ object ReverieCoreBridge {
     private const val BACKGROUND = 1 shl 31
     private const val LABEL_SHIFT = 32
     private const val MASK_LOCKED = 1L shl 36
+    private const val HAS_TEXT = 1L shl 37
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
@@ -195,6 +200,18 @@ object ReverieCoreBridge {
             (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT) or
                 (if (layer.node.maskLocked) MASK_LOCKED else 0L)
         }
+        val textLayers = try {
+            val ids = mutableSetOf<String>()
+            Array(layers.size) { index ->
+                val layer = layers[index]
+                val items = layer.node.textItems
+                if (items.isNotEmpty() && (!layer.node.paint || layer.isBackground)) return false
+                if (items.any { !ids.add(it.textItemKey()) }) return false
+                encodeLayerText(items)
+            }
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
         return replaceLayers(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
             IntArray(layers.size) { layers[it].node.argument }, masks,
@@ -210,7 +227,7 @@ object ReverieCoreBridge {
                 val layer = layers[index]
                 layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
             },
-            Array(layers.size) { layers[it].node.maskName },
+            Array(layers.size) { layers[it].node.maskName }, textLayers,
         )
     }
 
@@ -218,7 +235,7 @@ object ReverieCoreBridge {
         width: Int, height: Int, names: Array<String>, flags: LongArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
-        maskNames: Array<String>,
+        maskNames: Array<String>, textLayers: Array<String>,
     ): Boolean
 
     /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
@@ -266,6 +283,9 @@ object ReverieCoreBridge {
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                     maskLocked = attributes and MASK_LOCKED != 0L,
                     maskName = if (flags and MASK != 0) layerMaskName(index) else "",
+                    textItems = if (attributes and HAS_TEXT != 0L) {
+                        decodeLayerText(checkNotNull(layerTextJson(index)))
+                    } else emptyList(),
                 ),
                 flags and REFERENCE != 0, flags and BACKGROUND != 0, layerUuid(index),
                 (attributes ushr LABEL_SHIFT).toInt() and 15,
@@ -324,7 +344,47 @@ object ReverieCoreBridge {
     external fun setLayerColorLabel(index: Int, label: Int): Boolean
     external fun renameLayer(index: Int, name: String): Boolean
     external fun clearLayer(): Boolean
-    external fun duplicateLayer(index: Int, name: String): Boolean
+    private external fun duplicateLayer(index: Int, name: String, textLayers: Array<String>): Boolean
+    private external fun layerTextJson(index: Int): String?
+    private external fun setTextLayer(
+        revision: Long, layerId: Long, name: String, argb: IntArray, json: String,
+    ): Boolean
+
+    /** Commit the rendered paint plane and editable items in the same native history entry. */
+    fun commitTextLayer(
+        revision: Long, layerId: Long, name: String, argb: IntArray, items: List<TypographyConfig>,
+    ): Boolean {
+        val doc = info()
+        if (doc.revision != revision) return false
+        val used = doc.layers.asSequence().filter { it.id != layerId }
+            .flatMap { it.node.textItems.asSequence() }.map { it.textItemKey() }.toSet()
+        if (items.any { it.textItemKey() in used }) return false
+        return try {
+            setTextLayer(revision, layerId, name, argb, encodeLayerText(items))
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+    }
+
+    /** Children precede their group. Give each copied text item its own stable identity. */
+    fun duplicateLayer(index: Int, name: String): Boolean {
+        val layers = info().layers
+        val root = layers.getOrNull(index)?.node ?: return false
+        var first = index
+        while (first > 0 && layers[first - 1].node.depth > root.depth) --first
+        if ((first..index).none { layers[it].node.hasText }) return duplicateLayer(index, name, emptyArray())
+        val copies = Array(layers.size) { "" }
+        return try {
+            for (i in first..index) {
+                copies[i] = encodeLayerText(layers[i].node.textItems.map {
+                    it.copy(id = kotlin.uuid.Uuid.random().toString())
+                })
+            }
+            duplicateLayer(index, name, copies)
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+    }
     external fun mergeDown(index: Int): Boolean
     external fun flipLayer(horizontal: Boolean): Boolean
     external fun flipCanvas(horizontal: Boolean): Boolean

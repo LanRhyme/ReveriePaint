@@ -66,7 +66,7 @@ private fun checkStaticProject(meta: JSONObject) {
         "RGB", "RGB 8-bit", "RGB 8-bit (sRGB)",
     ))
     supported(!meta.flag("isCollab"))
-    for (name in listOf("active3DLayers", "activeTextLayers", "assets")) {
+    for (name in listOf("active3DLayers", "assets")) {
         supported(meta.emptyList(name))
     }
     if (meta.has("layer_comps")) supported(meta.getJSONObject("layer_comps").emptyList("items"))
@@ -177,6 +177,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         if (meta.has(BACKGROUND_INDEX)) add(BACKGROUND_INDEX)
         if (reference != null) add(REFERENCE_LAYER)
         if (selections.isNotEmpty()) add(STORED_SELECTIONS)
+        if (meta.has(ACTIVE_TEXT_LAYERS)) add(ACTIVE_TEXT_LAYERS)
     }
     var editable = desktop && keys - revpStatsFields == fields && metadata.completeFor(meta) &&
         tree != null && !tree.hasAttributes()
@@ -202,6 +203,8 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         }
         layer
     }
+    // REVP indices include Android's reserved paper. Bind before removing it.
+    meta.restoreLayerText(layers)
     // Older projects without selection metadata open on the first paint layer in ReverieCore.
     val requested = manifest.selectedLayerIndex(default = 1)
     val selected = if (desktop) requested else requested.coerceIn(layers.indices)
@@ -256,6 +259,7 @@ internal fun ProjectArchiveCodec.writeRevp(
         put("createdTime", metadata.createdTime ?: now)
         putStats(metadata)
         putSelections(info.selections)
+        putLayerText(layers)
         put("modifiedTime", now)
         if (useExistingPaper) put(EXISTING_PAPER, true)
         if (referenceId != null) put(REFERENCE_LAYER, referenceId)

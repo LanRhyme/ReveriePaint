@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.TypographyConfig
+
 /** Bottom-first, children immediately precede their parent. Clone indices only exist at the transfer boundary. */
 enum class LayerKind(val code: Int) { Paint(0), Group(1), Fill(2), Clone(3), Adjustment(4) }
 
@@ -19,13 +21,16 @@ data class LayerNode(
     val maskLocked: Boolean = false,
     /** Empty keeps the default mask label in the current UI language. */
     val maskName: String = "",
+    /** Paint pixels remain the saved projection. Only a confirmed text edit regenerates them. */
+    val textItems: List<TypographyConfig> = emptyList(),
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
     val paint get() = kind == LayerKind.Paint
-    val rasterizable get() = adjustment || kind == LayerKind.Clone || kind == LayerKind.Fill
+    val hasText get() = textItems.isNotEmpty()
+    val rasterizable get() = hasText || adjustment || kind == LayerKind.Clone || kind == LayerKind.Fill
     val hasMask get() = maskEnabled != null
-    val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask
+    val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask && !hasText
 
     companion object {
         const val MAX_DEPTH = 16

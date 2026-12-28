@@ -102,7 +102,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         cost = bytes;
         break;
     case NodeAction::ApplyMask:
-        if (layer.alphaLocked || !layer.maskEnabled) return false;
+        if (layer.textJson || layer.alphaLocked || !layer.maskEnabled) return false;
         target.image = makeRaster(next.width, next.height, [&](int x, int y) {
             return Layer::masked(layer.image->pixel(x, y), layer.mask->pixel(x, y));
         });
@@ -128,7 +128,8 @@ bool DesktopRaster::mergeDown(int index)
     if (painting() || index <= 0 || !hasLayer(index)) return false;
     const auto &upper = m_current.layers[index];
     const auto &lower = m_current.layers[index - 1];
-    if (upper.mask || lower.mask || upper.kind != LayerKind::Paint || lower.kind != LayerKind::Paint ||
+    if (upper.textJson || lower.textJson || upper.mask || lower.mask ||
+        upper.kind != LayerKind::Paint || lower.kind != LayerKind::Paint ||
         upper.depth != lower.depth || !m_current.unlocked(index, true)) return false;
     for (const auto &layer : m_current.layers) {
         if (layer.sourceId == upper.id || layer.sourceId == lower.id) return false;
@@ -156,7 +157,7 @@ bool DesktopRaster::mergeDown(int index)
 bool DesktopRaster::flipCanvas(bool horizontal)
 {
     const int width = m_current.width, height = m_current.height;
-    if (painting() || !validDimensions(width, height, m_current.planeCount())) return false;
+    if (painting() || m_current.hasText || !validDimensions(width, height, m_current.planeCount())) return false;
 
     auto next = m_current;
     size_t bytes = 0;
@@ -241,7 +242,7 @@ bool DesktopRaster::filterLayer(int filter)
 // never just unlocked layers. Neither rotation nor cropping increases the pixel count.
 bool DesktopRaster::rotateCanvas(bool clockwise)
 {
-    if (painting() || m_current.layers.empty()) return false;
+    if (painting() || m_current.hasText || m_current.layers.empty()) return false;
     auto next = m_current;
     std::swap(next.width, next.height);
     if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
@@ -268,6 +269,7 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     if (painting() || x < 0 || y < 0 || width < 1 || height < 1 ||
         x > m_current.width - width || y > m_current.height - height) return false;
     if (width == m_current.width && height == m_current.height) return true;
+    if (m_current.hasText) return false;
     auto next = m_current;
     next.width = width;
     next.height = height;

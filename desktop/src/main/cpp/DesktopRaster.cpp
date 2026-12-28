@@ -280,6 +280,13 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     next.backgroundColor = solidBackground(next, m_current);
     for (const auto &layer : m_current.layers) {
         cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size() + layer.maskName.size()) * sizeof(char16_t);
+        if (layer.textJson) {
+            // Only charge the old payload when a replacement or deletion leaves it owned by history.
+            const int index = next.indexOf(layer.id);
+            if (index < 0 || next.layers[index].textJson != layer.textJson) {
+                cost += layer.textJson->size() * sizeof(char16_t);
+            }
+        }
     }
     cost += m_current.selectionChangeCost(next);
     if (restoreSelection && m_current.selection.shape) {
@@ -422,6 +429,7 @@ bool DesktopRaster::editable() const
     if (!hasLayer(m_current.active) || painting()) return false;
     const auto &layer = m_current.layers[m_current.active];
     return !layer.background && layer.kind == LayerKind::Paint &&
+           (!layer.textJson || layer.maskSelected) &&
            (!layer.maskSelected || (layer.maskEnabled && !layer.maskLocked)) &&
            m_current.unlocked(m_current.active, true);
 }
@@ -437,7 +445,7 @@ bool DesktopRaster::canInsertLayer() const
 }
 
 void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
-                                std::shared_ptr<Raster> afterCut)
+                                std::shared_ptr<Raster> afterCut, TextJson textJson)
 {
     auto next = m_current;
     size_t cost = 0;
@@ -452,6 +460,7 @@ void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> ima
     if (!child) ++next.active;
     Layer layer{m_nextId, std::move(name), true, false, 255, std::move(image)};
     layer.depth = selected.depth + int(child);
+    layer.textJson = std::move(textJson);
     next.layers.insert(next.layers.begin() + next.active, std::move(layer));
     commit(std::move(next), cost, clearSelection);
     ++m_nextId;
@@ -461,6 +470,40 @@ bool DesktopRaster::addLayer(std::u16string name)
 {
     if (!canInsertLayer() || name.size() > MaxNameLength) return false;
     insertLayer(std::move(name), std::make_shared<Raster>(m_current.width, m_current.height), false);
+    return true;
+}
+
+bool DesktopRaster::setTextLayer(int64_t revision, int64_t layerId, std::u16string name,
+                                 std::shared_ptr<Raster> image, TextJson json)
+{
+    // The host lays out the entire layer asynchronously. Never attach an old projection to a new document.
+    if (painting() || m_selectionPreview || revision != m_current.revision || name.size() > MaxNameLength ||
+        bool(json) != bool(image)) return false;
+    if (json && (json->empty() || json->size() > MaxTextLength ||
+                 !image->fits(m_current.width, m_current.height))) return false;
+    if (!layerId) {
+        if (!json || !canInsertLayer()) return false;
+        insertLayer(std::move(name), std::move(image), false, {}, std::move(json));
+        return true;
+    }
+
+    const int index = m_current.indexOf(layerId);
+    if (!hasLayer(index) || !m_current.unlocked(index, true)) return false;
+    const auto &layer = m_current.layers[index];
+    if (!layer.textJson || layer.alphaLocked || layer.maskSelected) return false;
+    if (!json) {
+        // Removing the last object clears the paint plane, leaving its mask, name and stack position intact.
+        image = std::make_shared<Raster>(m_current.width, m_current.height);
+        name = layer.name;
+    }
+    auto next = m_current;
+    next.active = index;
+    auto &target = next.layers[index];
+    target.image = std::move(image);
+    target.textJson = std::move(json);
+    target.name = std::move(name);
+    const size_t cost = target.image->changeCost(*layer.image);
+    commit(std::move(next), cost);
     return true;
 }
 

@@ -15,11 +15,12 @@ private val commonAttributes = setOf(
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
     "reverie:mask-src", "reverie:mask-enabled", "reverie:mask-locked", "reverie:mask-name", "reverie:mapping",
-    "reverie:reference", "reverie:background",
+    "reverie:reference", "reverie:background", "reverie:text-items",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of", "reverie:adjustment",
 )
 private val checkedExtensions = listOf(
     "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
+    "text-items",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -154,6 +155,10 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
         node.copy(
             alpha = alpha, maskEnabled = maskEnabled, maskLocked = extensionFlag("mask-locked"),
             maskName = maskName.orEmpty(),
+            textItems = getAttributeNodeNS(EXTENSION, "text-items")?.let {
+                valid(it.value.isNotEmpty())
+                decodeLayerText(it.value)
+            }.orEmpty(),
         ),
         isReference = extensionFlag("reference"), isBackground = extensionFlag("background"),
         uuid = getAttributeNodeNS(EXTENSION, "uuid")?.value,
@@ -169,7 +174,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         if (metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
-            info.layers.any { it.alphaLocked || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
+            info.layers.any { it.alphaLocked || it.node.hasText || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
                 it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
@@ -198,6 +203,7 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             if (layer.isReference) setAttributeNS(EXTENSION, "reverie:reference", "true")
             if (layer.isBackground) setAttributeNS(EXTENSION, "reverie:background", "true")
             layer.uuid?.let { setAttributeNS(EXTENSION, "reverie:uuid", it) }
+            if (node.hasText) setAttributeNS(EXTENSION, "reverie:text-items", encodeLayerText(node.textItems))
             if (layer.alphaLocked) setAttributeNS(EXTENSION, "reverie:alpha-locked", "true")
             node.maskEnabled?.let { enabled ->
                 setAttributeNS(EXTENSION, "reverie:mask-src", oraMaskPath(index))
