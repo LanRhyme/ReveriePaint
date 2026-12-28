@@ -103,8 +103,13 @@ internal class DesktopSession(
     private var stroke: Stroke? = null
     var error by mutableStateOf<SessionError?>(null)
     private val frames = DesktopFrames()
-    val frame: List<DisplayTile> get() = frames.snapshot()
-    val drawTiles: TileRenderer = { quality -> frames.draw(this, quality) }
+    private val opacity = DesktopOpacityPreview(engine) { source, change ->
+        if (workerDocument == source && !inStroke) display.previewOpacity(change) else null
+    }
+    val frame: List<DisplayTile> get() = opacity.frames.snapshot().ifEmpty { frames.snapshot() }
+    val drawTiles: TileRenderer = { quality ->
+        if (!opacity.frames.draw(this, quality)) frames.draw(this, quality)
+    }
 
     // Root coordinates of the card that supplied the current document, independent of brush input.
     var canvasCard by mutableStateOf<Rect?>(null)
@@ -145,6 +150,11 @@ internal class DesktopSession(
 
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
+        state.layerOpacity.onPreview = { change ->
+            if (change == null || (!disposed && !state.busy && !drawing && error == null)) {
+                opacity.request(state.document, change)
+            }
+        }
         state.history.scrubTo = history::scrubTo
         state.history.activity = history::activity
         state.presets.select = ::choosePreset
@@ -476,6 +486,8 @@ internal class DesktopSession(
                 state.flipbook.display = view
             }
             if (tiles != null) frames.present(tiles)
+            state.layerOpacity.cancel()
+            opacity.clear()
             if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
@@ -502,6 +514,8 @@ internal class DesktopSession(
                 state.busy = false
             }
             history.reset()
+            state.layerOpacity.cancel()
+            opacity.clear()
             state.panelEvasion.cancel()
             error = message
         }
@@ -510,6 +524,7 @@ internal class DesktopSession(
     /** Drain queued pen-up and edits before inspecting the dirty bit or changing files. */
     fun settled(then: () -> Unit) {
         if (state.busy || disposed) return
+        state.layerOpacity.cancel()
         if (state.quickShape.active) state.quickShape.keepFreehand() else up()
         state.busy = true
         engine.execute {
@@ -524,6 +539,7 @@ internal class DesktopSession(
         exclusive: Boolean = false, historyStep: Boolean = false, loading: PendingCanvas? = null, block: () -> Unit,
     ) {
         if (disposed || state.busy || drawing) return
+        state.layerOpacity.cancel()
         if (!historyStep) state.history.dismiss()
         if (exclusive || historyStep) state.layerFlash.cancel()
         if (exclusive) {
@@ -725,6 +741,7 @@ internal class DesktopSession(
         val original = state.document
         val snapshot = original.layers
         val id = snapshot.getOrNull(change.index)?.id ?: return
+        if (change is LayerEdit.Opacity && !disposed && !state.busy && !drawing) opacity.commit(change)
         if (change is LayerEdit.Node && change.action == NodeAction.Rasterize) {
             if (!original.canRasterize(change.index)) return
             edit(exclusive = snapshot[change.index].node.adjustment) {
@@ -754,6 +771,9 @@ internal class DesktopSession(
         edit(selecting = change is LayerEdit.Select) {
             val current = workerDocument?.layers ?: return@edit true
             if (current.getOrNull(change.index)?.id != id) return@edit true
+            if (change is LayerEdit.Opacity && current[change.index].opacity != snapshot[change.index].opacity) {
+                return@edit true
+            }
             if (targetIndex != null && current.getOrNull(targetIndex)?.id != targetId) return@edit true
             val subtree = change is LayerEdit.Branches ||
                 (change is LayerEdit.Node && (change.action == NodeAction.FlattenGroup ||
@@ -1024,6 +1044,7 @@ internal class DesktopSession(
             return
         }
         if (disposed || state.busy || drawing || error != null) return
+        state.layerOpacity.cancel()
         state.layerFlash.cancel()
         val doc = state.document
         if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return
@@ -1584,6 +1605,9 @@ internal class DesktopSession(
         if (disposed) return
         cancel()
         disposed = true
+        state.layerOpacity.cancel()
+        state.layerOpacity.onPreview = {}
+        opacity.clear()
         state.layerFlash.cancel()
         frames.present(emptyList())
         state.presets.select = {}

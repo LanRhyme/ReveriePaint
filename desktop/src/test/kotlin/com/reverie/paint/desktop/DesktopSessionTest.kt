@@ -124,6 +124,92 @@ class DesktopSessionTest {
         directory.deleteRecursively()
     }
 
+    private fun waitForAlpha(alpha: Int) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+        var actual = -1
+        while (System.nanoTime() < deadline) {
+            event { actual = pixel(32, 36) ushr 24 }
+            if (actual == alpha) return
+            Thread.sleep(5)
+        }
+        assertEquals(alpha, actual)
+    }
+
+    @Test
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun opacityPreviewOnlyChangesPublishedPixelsAndEscDiscardsEveryQueuedFrame() {
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        val original = state.document
+        val top = original.active
+        val base = session.frame
+        val drag = state.layerOpacity.begin(top, original.layers[top].id, inline = true)
+        event {
+            for (i in 1..7) drag.change(i * 20, i * 50L)
+        }
+        waitForAlpha(140)
+        event {
+            assertSame(original, state.document)
+            assertFalse(state.busy)
+            assertFalse(session.drawing)
+            drag.change(80, 500L)
+            drag.change(40, 600L)
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            assertSame(base, session.frame)
+            drag.change(5, 700L)
+            drag.finish { fail("Cancelled opacity committed") }
+        }
+        edit {}
+        assertSame(original, state.document)
+        assertSame(base, session.frame)
+        assertEquals(255, pixel(32, 36) ushr 24)
+        edit {
+            down(900f, 200f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(255, pixel(32, 36) ushr 24)
+        edit { command(Command.Undo) }
+        edit { command(Command.Undo) }
+        assertFalse(state.document.canUndo)
+        assertEquals(0, pixel(32, 36))
+    }
+
+    @Test
+    fun layerOpacityDragCommitsOnceAndUndoRestoresTheExactInitialByte() {
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        val index = state.document.active
+        edit { layer(LayerEdit.Opacity(index, 127)) }
+        val original = state.document
+        val drag = state.layerOpacity.begin(index, original.layers[index].id)
+        event { drag.change(210, 0L) }
+        waitForAlpha(210)
+        edit {
+            drag.change(90, 100L)
+            drag.change(53, 110L)
+            drag.finish(::layer)
+            // Until the worker publishes the commit, keep displaying the preview.
+            assertEquals(210, pixel(32, 36) ushr 24)
+        }
+        assertEquals(53, pixel(32, 36) ushr 24)
+        assertEquals(53, state.document.layers[index].opacity)
+        edit { command(Command.Undo) }
+        assertEquals(127, state.document.layers[index].opacity)
+        assertEquals(127, pixel(32, 36) ushr 24)
+        val cancelled = state.layerOpacity.begin(index, original.layers[index].id)
+        edit {
+            cancelled.change(70)
+            command(Command.Redo)
+            cancelled.finish { fail("Redo left a live drag") }
+        }
+        assertEquals(53, pixel(32, 36) ushr 24)
+        assertFalse(state.document.canRedo)
+    }
+
     @Test
     fun viewFlipIsTransientAndCanvasFlipClearsOnlyTheAppliedAxisAfterPublication() {
         edit {

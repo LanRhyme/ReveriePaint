@@ -10,6 +10,7 @@ import com.reverie.paint.model.ONION_PAST_RGB
 import com.reverie.paint.studio.Flipbook
 import com.reverie.paint.studio.FrameProjection
 import com.reverie.paint.studio.FrameSequence
+import com.reverie.paint.studio.LayerEdit
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import kotlin.math.sqrt
@@ -41,6 +42,9 @@ internal class DesktopFrameProjection(private val plan: FrameProjection) {
 
     fun begin(rects: IntArray, force: Boolean) =
         Core.beginFrameTiles(rects, force, plan.active, plan.background, plan.tint, packed)
+
+    fun previewOpacity(rects: IntArray, change: LayerEdit.Opacity) =
+        Core.beginOpacityTiles(rects, change.index, change.value, plan.active, plan.background, plan.tint, packed)
 
     fun pick(x: Int, y: Int) = Core.pickFrame(x, y, plan.background)
 }

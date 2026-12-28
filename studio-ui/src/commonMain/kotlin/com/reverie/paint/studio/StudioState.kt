@@ -240,6 +240,7 @@ class StudioState {
     val actions = StudioActions()
     val history = StudioHistory(actions)
     val layerFlash = StudioLayerFlash()
+    val layerOpacity = StudioLayerOpacity(this)
     val panelEvasion = StudioPanelEvasion(this)
     var workspace by mutableStateOf(Workspace.default())
     var layerHeaderInheritAlpha by mutableStateOf(false)

@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.IntOffset
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.DisplayTile
 import com.reverie.paint.studio.FrameDisplay
+import com.reverie.paint.studio.LayerEdit
 import com.reverie.paint.studio.StudioDocument
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
@@ -51,14 +52,22 @@ internal class DesktopTiles(initial: FrameDisplay) {
 
     fun preview() = render(width, height, false, projection)
 
+    // Keep the regular cache alive. Cancelling a drag must reveal it without a round trip to the worker.
+    fun previewOpacity(change: LayerEdit.Opacity) =
+        checkNotNull(render(width, height, true, projection, change))
+
     private fun render(
-        w: Int, h: Int, full: Boolean, view: DesktopFrameProjection?,
+        w: Int, h: Int, full: Boolean, view: DesktopFrameProjection?, opacity: LayerEdit.Opacity? = null,
     ): List<DisplayTile>? {
         val active = meter
         val startNs = if (active != null) System.nanoTime() else 0L
         val rebuild = full || retry || w != width || h != height
         retry = true
-        val count = view?.begin(rectangles, rebuild) ?: Core.beginRenderTiles(rectangles, rebuild)
+        val count = when {
+            opacity == null -> view?.begin(rectangles, rebuild) ?: Core.beginRenderTiles(rectangles, rebuild)
+            view != null -> view.previewOpacity(rectangles, opacity)
+            else -> Core.beginOpacityTiles(rectangles, opacity.index, opacity.value, -1, -1, 0, intArrayOf())
+        }
         check(count >= 0)
         if (count == 0) {
             retry = false
@@ -88,10 +97,12 @@ internal class DesktopTiles(initial: FrameDisplay) {
                 )
             }
         }
-        width = w
-        height = h
-        frame = next
-        retry = false
+        if (opacity == null) {
+            width = w
+            height = h
+            frame = next
+            retry = false
+        }
         active?.record(System.nanoTime() - startNs)
         return next
     }

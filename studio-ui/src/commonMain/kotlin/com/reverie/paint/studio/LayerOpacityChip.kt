@@ -44,6 +44,7 @@ class LayerOpacityScrub(
     val onChange: (Int) -> Unit,
     /** 松手: (起手百分比, 终值百分比) —— 起手值用于把撤销旧值修回拖动前, 见层内实现 */
     val onEnd: (startPercent: Int, endPercent: Int) -> Unit,
+    val onCancel: (() -> Unit)? = null,
 )
 
 /** 走满 0%~100% 需要的横向距离: 200dp 约等于每 2dp 一个百分点, 与详情页滑杆手感接近 */
@@ -77,7 +78,7 @@ fun LayerOpacityChip(
         if (!scrubbing && percent != display) display = percent
     }
 
-    val shown = if (livePreview || scrubbing) display else percent
+    val shown = if (livePreview) display else percent
     val shape = RevoSmoothCornerShape(RevoTheme.corners.xs)
     val colors = RevoTheme.colors
     val background = when {
@@ -135,12 +136,17 @@ fun LayerOpacityChip(
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 pressGate?.pressedInside = true
                                 var claimed = false
+                                var released = false
                                 var startPercent = if (livePreview) display else currentPercent
                                 try {
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (change.changedToUpIgnoreConsumed()) break
+                                        if (scrub.onCancel != null && (change.isConsumed || event.changes.size != 1)) break
+                                        if (change.changedToUpIgnoreConsumed()) {
+                                            released = true
+                                            break
+                                        }
                                         val dx = change.position.x - down.position.x
                                         val dy = change.position.y - down.position.y
                                         if (!claimed) {
@@ -167,7 +173,8 @@ fun LayerOpacityChip(
                                     pressGate?.pressedInside = false
                                     if (claimed) {
                                         scrubbing = false
-                                        scrub.onEnd(startPercent, display)
+                                        if (released || scrub.onCancel == null) scrub.onEnd(startPercent, display)
+                                        else scrub.onCancel.invoke()
                                     }
                                 }
                             }

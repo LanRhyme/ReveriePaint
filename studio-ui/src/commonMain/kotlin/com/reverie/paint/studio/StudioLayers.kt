@@ -273,7 +273,7 @@ internal fun StudioLayerPanel(
                         },
                     ) {
                         StudioLayerRow(
-                            doc.layers[index], index, index == active, !state.busy, onEdit,
+                            state, doc.layers[index], index, index == active, !state.busy, onEdit,
                             row, id in collapsed, onCollapse = {
                                 collapsed = if (id in collapsed) collapsed - id else collapsed + id
                             },
@@ -462,7 +462,7 @@ private fun LayerOptions(
 
 @Composable
 private fun StudioLayerRow(
-    layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
+    state: StudioState, layer: StudioLayer, index: Int, selected: Boolean, enabled: Boolean, edit: (LayerEdit) -> Unit,
     row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
     visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit, solo: Boolean,
     marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit, onMask: () -> Unit,
@@ -518,7 +518,7 @@ private fun StudioLayerRow(
                     LayerKind.Clone -> PaintingLayerTypeTag(stringResource(Res.string.layer_clone))
                     else -> Unit
                 }
-                LayerOpacity(layer, index, edit)
+                LayerOpacity(state, layer, index, edit)
                 if (layer.blend != LayerMode.Normal) {
                     LayerAttributeChip(
                         stringResource(layer.blend.title), stringResource(Res.string.style_blend),
@@ -541,33 +541,30 @@ private fun StudioLayerRow(
 }
 
 @Composable
-private fun LayerOpacity(layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+private fun LayerOpacity(state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit) {
+    var open by remember(layer.id, index) { mutableStateOf(false) }
     val title = stringResource(Res.string.style_layer_opacity)
+    if (layer.isBackground) {
+        LayerOpacityChip(layer.opacity.opacityPercent(), title)
+        return
+    }
     Box {
-        val currentEdit by rememberUpdatedState(edit)
-        val scrub = remember(index, layer.id) {
-            LayerOpacityScrub(
-                onChange = {},
-                onEnd = { start, end ->
-                    if (end != start) currentEdit(LayerEdit.Opacity(index, (end * 255f / 100).roundToInt()))
-                },
+        LayerOpacityControl(state, index, layer, edit, inline = true) { control ->
+            LayerOpacityChip(
+                control.value.opacityPercent(), title,
+                control.contactModifier.clickable(enabled = !state.busy) { open = true },
+                scrub = control.scrub.takeUnless { state.busy }, livePreview = false,
             )
         }
-        LayerOpacityChip(
-            (layer.opacity * 100f / 255).roundToInt(), title,
-            Modifier.clickable { open = true }, scrub = scrub, livePreview = false,
-        )
         RevoDropdownMenu(open, { open = false }, minWidth = 214.dp) {
-            var opacity by remember(layer.opacity) { mutableIntStateOf(layer.opacity) }
-            RevoQuickSlider(
-                opacity / 255f, { opacity = (it * 255).roundToInt() },
-                title, "${(opacity * 100f / 255).roundToInt()}%",
-                modifier = Modifier.padding(10.dp).width(190.dp).height(28.dp),
-                onValueChangeFinished = {
-                    if (opacity != layer.opacity) edit(LayerEdit.Opacity(index, opacity))
-                },
-            )
+            LayerOpacityControl(state, index, layer, edit, enabled = open) { control ->
+                RevoQuickSlider(
+                    control.value / 255f, control::change, title, "${control.value.opacityPercent()}%",
+                    modifier = Modifier.padding(10.dp).width(190.dp).height(28.dp).then(control.contactModifier),
+                    enabled = !state.busy && open,
+                    onValueChangeFinished = control::finish,
+                )
+            }
         }
     }
 }
@@ -627,10 +624,6 @@ private fun StudioLayerDetails(
             onDismiss = { groupPicker = false },
         )
     }
-    var opacity by remember(layer.id, layer.opacity) { mutableIntStateOf(layer.opacity) }
-    fun apply(value: Int) {
-        if (enabled && value != layer.opacity) edit(LayerEdit.Opacity(index, value))
-    }
     val selection: @Composable () -> Unit = {
         PaintingLayerSelectionAction(
             hasSelection = doc.selection != null,
@@ -670,11 +663,18 @@ private fun StudioLayerDetails(
             PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
         }
         PaintingLayerDivider()
-        PaintingLayerOpacity(
-            stringResource(Res.string.layer_opacity), opacity / 255f, { opacity = (it * 255).roundToInt() },
-            { apply(opacity); opacity = layer.opacity }, enabled,
-        ) {
-            PaintingLayerOpacityReadout(opacity / 255f, enabled) { apply((it * 255).roundToInt()) }
+        if (!layer.isBackground) LayerOpacityControl(state, index, layer, edit) { control ->
+            PaintingLayerOpacity(
+                stringResource(Res.string.layer_opacity), control.value / 255f, control::change,
+                control::finish, enabled, sliderModifier = control.contactModifier,
+            ) {
+                PaintingLayerOpacityReadout(control.value / 255f, enabled) {
+                    val value = (it * 255).roundToInt()
+                    if (!state.busy && state.document === doc && value != layer.opacity) {
+                        edit(LayerEdit.Opacity(index, value))
+                    }
+                }
+            }
         }
         PaintingLayerLabels(layer.colorLabel, enabled && !layer.isBackground) { label ->
             if (label != layer.colorLabel) edit(LayerEdit.ColorLabel(index, label))

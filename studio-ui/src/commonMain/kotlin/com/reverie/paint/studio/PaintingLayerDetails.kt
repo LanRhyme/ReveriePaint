@@ -163,6 +163,7 @@ fun PaintingLayerOpacity(
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
     enabled: Boolean = true,
+    sliderModifier: Modifier = Modifier,
     readout: @Composable () -> Unit,
 ) {
     Row(
@@ -174,7 +175,8 @@ fun PaintingLayerOpacity(
     }
     RevoSlider(
         value = value, onValueChange = onValueChange, onValueChangeFinished = onValueChangeFinished,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(20.dp), enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(20.dp).then(sliderModifier),
+        enabled = enabled,
     )
     PaintingLayerDivider()
 }

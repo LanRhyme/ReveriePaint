@@ -21,9 +21,10 @@ internal class DesktopFrames {
     private val retained = BitSet()
 
     @Synchronized
-    fun draw(scope: DrawScope, quality: FilterQuality) {
-        if (generation.longValue == 0L) return
+    fun draw(scope: DrawScope, quality: FilterQuality): Boolean {
+        if (generation.longValue == 0L || current.isEmpty()) return false
         scope.drawDisplayTiles(current, quality)
+        return true
     }
 
     /** Explicit snapshots can outlive the draw call. Leave their handles to Skia's JVM cleaner. */

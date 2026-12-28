@@ -110,6 +110,7 @@ internal class DesktopController(
         set(value) {
             if (activeModal !== value) (activeModal as? Modal.Adjustment)?.preview?.close()
             if (value != null) {
+                state.layerOpacity.cancel()
                 state.cancelShortcutInput()
                 state.history.dismiss()
             }
@@ -210,7 +211,7 @@ internal class DesktopController(
         // Key-up must still release any tool held before the editor took focus.
         if (state.editingText && event.type == KeyEventType.KeyDown) return false
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
-            (state.cancelShortcutDrag() || state.cancelOverlayDrag())
+            (state.layerOpacity.cancel() || state.cancelShortcutDrag() || state.cancelOverlayDrag())
         ) return true
         if (state.lasso.active && event.type == KeyEventType.KeyDown) {
             when (event.key) {
