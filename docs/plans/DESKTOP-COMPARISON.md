@@ -111,7 +111,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
-| 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest。桌面和 Android 共用标准浮条按钮、手柄和缩放算法，桌面「标准」打开数值弹窗。自由、透视、扭曲和操控变形仍待迁移 |
+| 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由，桌面另有数值输入。透视、扭曲和操控变形仍待迁移 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioPixelFilterDialog、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
@@ -559,7 +559,7 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 使用 950 × 620 窗口，打开含两层可写色块和锁定蓝层的嵌套组。Ctrl+T 进入变换，拖动、撤销、缩小、重置、开启吸附并旋转至 30° 后取消。用 V 再次进入，分别按 Shift+向右方向键和点按微调箭头再撤销。选「翻转 → 水平翻转」，打开数值弹窗并取消，确认浮条变换，撤销、重做、保存，再次进入并退出。
 - Linux 与 Windows 便携包（Wine64）软件渲染各运行三种布局。每种布局 26 对，共 78 对取样区逐像素一致。专业画布取 [90, 642) × [160, 508)，另两种布局取 [70, 880) × [120, 508) 避开顶部恢复副本通知，翻转菜单弹出时下边界取 420。数值弹窗预览取 [83, 485) × [181, 449)。另保留整窗截图和差异计数，浮条文字、按钮和临时通知仍有差异。Linux 虚拟窗口边距异常的启动样本重跑，最终均核对窗口尺寸。
 - 取红色色块直边估算吸附后的角度，三种布局均在 29.95° 至 30.00° 之间。6 份 ORA 逐层检查 Red 和 Green 在横坐标 [42, 452) 内的水平镜像结果，Blue、Paper、组结构和选中、锁定标志保持原样，每份合成图变化 111,584 个像素。
-- 桌面尚缺自由、透视、扭曲和操控变形。桌面「标准」按钮打开数值弹窗，Android 这里是模式列表。本批测试时旋转后下方手柄可能被浮条遮住，后续浮条拖动与模糊验证见下节。未验证原生 Windows、Android 真机、数位笔和硬件渲染。
+- 本批测试时桌面「标准」按钮直接打开数值弹窗，旋转后的下方手柄可能被浮条遮住。后续浮条拖动与模式菜单验证见下两节。未验证原生 Windows、Android 真机、数位笔和硬件渲染。
 - Linux 桌面和共享模块 1,688 项、Android 共享宿主 538 项通过。应用 3,008 项通过 2,975 项，跳过 33 项。Wine64 桌面 771 项通过 769 项，跳过两项符号链接测试。Android Debug、双端便携包、翻译、架构、桌面 116 项 JNI 和 Android 双 ABI 符号检查通过。按要求暂缓 lint。
 
 ### 底部工具浮条的拖动、靠边与模糊
@@ -570,3 +570,22 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux 与 Windows 便携包（Wine64）软件渲染各运行三种布局，每种布局 21 对。专业画布取 [90, 642) × [223, 506)，贴边与悬浮取 [70, 880) × [223, 506)。放大时分别取 [94, 749) 或 [70, 1000) × [222, 590)。54 对取样区逐像素一致，另 9 对差异集中在浮条标签行，整窗还有面板字体和临时通知差异。六份 ORA 中 Red、Green 均精确向右移动 10 个像素，Blue、Paper、分组、选中和锁定状态未变，每份合成图变化 12,480 个像素。
 - Linux 贴边布局初次启动时虚拟窗口上报无效尺寸，重新启动后尺寸正常。Wine64 贴边布局首次放大窗口时 Windows Temurin 17.0.21.1 的 C1 编译线程在 `jvm.dll` 中发生访问异常，同一包新目录重跑通过。保留崩溃日志，原因待查。未验证原生 Windows、Android 真机、数位笔及硬件渲染。
 - Linux 和共享模块 1,694 项、Android 共享宿主 541 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 771 项中通过 769 项，跳过两项符号链接测试。Android Debug、双端便携包、翻译、架构、桌面 116 项 JNI、Android 双 ABI 符号与依赖检查通过。按要求暂缓 lint。
+
+### 自由变换与标准模式的角点比例
+
+- 代码 `edbbf17e6`、`4b14aa73d`。对照主分支 `dae49a3b` 的 `TransformPanel`、`TransformState.reset` 和 `CanvasTouchViewToolGesture`。共用 `TransformMode`、五语图标文案、`PaintingToolBubbleDropdown` 与 `transformScaleFactors`。桌面在模式菜单末尾保留「数值输入」，透视、扭曲和操控变形尚未迁移。
+- 修正标准模式拖动边柄后角点也跟着解锁的问题。画布缩放约束由变换模式决定，数值弹窗仍独立管理宽高联动。切换模式不改动预览、不插入撤销步骤。重置回到标准模式，清空本次草稿历史。
+- 在 950 × 620 的三种布局中对 720 × 480 嵌套组操作。Ctrl+T 进入标准，选择自由，拖右下角把宽度缩至约 50%、高度缩至约 75%。切回标准继续缩小，分两次撤销。再拖右边柄至约 60% 宽，拖角点保持新比例。重置后再次选择自由并缩小，进入数值输入后取消，确认、撤销、重做、保存，再次进入并退出。
+- Linux 与 Windows 便携包（Wine64）软件渲染各跑三种布局，每种 25 对。专业取 [90, 642) × [160, 508)，另两种布局取 [70, 880) × [120, 508)，模式菜单展开时下边界取 386。数值弹窗预览取 [83, 485) × [181, 449)。75 对取样区逐像素一致。另检查菜单展开与选中状态、角点和边柄的实测缩放、撤销和重置。整窗仍有字体与临时通知差异。Linux 贴边布局首次上报无效窗口尺寸，重新启动后通过。
+- 逐层检查六份 ORA。每种布局两端的四个图层及合成图像素完全一致，组结构、选中状态、锁定蓝层和背景均保留。不同布局的适配缩放不同，拖动落点按屏幕像素取整。相对原图，专业合成图变化 78,922 个像素，贴边与悬浮各变化 78,824 个像素。
+- Linux 与共享模块 1,697 项、Android 共享宿主 541 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 771 项中通过 769 项，跳过两项符号链接测试。Android Debug、双端标准包与便携包、翻译、架构、桌面 116 项 JNI、Android 双 ABI 符号与依赖检查通过。未验证原生 Windows、Android 真机、数位笔及硬件渲染。按要求暂缓 lint。
+
+### 仍需对齐的主分支流程
+
+以下三项来自 `dae49a3b` 与桌面源码对照，尚未完成双端实窗验证。
+
+| 操作 | 主分支行为 | 桌面差异与复测要点 |
+|---|---|---|
+| 选区菜单复制或剪切 | `SelectionToolbar` 和 `PaintViewModelTransform` 在原层和新层两条路径都进入变换。空像素选区提示并返回 | `DesktopSession.command` 原层进入平移，新层插入后结束。需要验证原层复制保留源像素、新层清选区、组内插层、空选区、取消、缩略图和撤销 |
+| 缩放或旋转画布后调整滤镜图层 | `PaintingPage` 在画布上显示控制条，可继续改变视口 | `StudioLayerFilterDialog` 弹窗按整图适配。需要验证滚轮、中键与横拖调值、长按对比互不抢占，取消及确认后视口保留 |
+| 导入动态 GIH 蒙版笔尖 | `BrushStudioPage` 与 `PaintViewModelBrushIO` 接受 GIH 副笔尖 | `DesktopBrushAssets` 可导入 PNG、JPEG、静态 GBR。动态笔尖还需按管道规则切帧、重启恢复原始文件，并核对试画和实际落笔。纹理的 PAT 导入与多帧笔尖分开验证 |
