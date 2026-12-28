@@ -105,6 +105,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
 
 ## 本次窗口实测范围
@@ -283,3 +284,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 复用各端从文件选择器导入的三份素材和相同笔刷设置，重新打开输入 ORA 的副本。在试画板从 (634, 222) 横划到 (893, 222)，换折角后在 y = 347 重复横划，撤销试画，换回圆环再在 y = 222 重画。最后返回作品并退出。复测全程不向作品落笔。
 - 两端试画区起点均为 y = 115。按上一节相同的固定区域对照，圆环、折角、撤销后重画的圆环三帧差异均为 0 像素，返回作品后主画布取样也一致。空白试画板的提示文字仍有 868 个像素不同。两个 ORA 副本均与输入逐字节一致。上述数字不代表整窗或原生 Windows 已一致。
 - 使用 Linux x64 与 Windows x64 便携包（Wine64）软件渲染。Linux 四模块 1446 项、Wine64 桌面 658 项、Android 共享模块宿主 489 项通过。应用单测通过 2974 项、跳过 33 项。Debug 构建、109 项桌面 JNI 与双端动态依赖、架构及 i18n 检查通过。暂缓 lint，未验证原生 Windows 和 Android 真机。
+
+### 滤镜图层栅格化复测
+
+- 对照主分支 `dae49a3b` 的 `ReverieCoreLayerOps.cpp` 和 `PaintViewModelShortcutActions.kt`。菜单与详情先确认，快捷键默认未绑定，绑定后直接执行。桌面以背景标志识别纸张，透明作品的第一个普通颜料层也能接收效果。桌面额外保护锁定分支和最后一层。
+- 用含白底、黑色圆环和 16 px 高斯模糊滤镜的 1440 × 960 ORA。客户区 950 × 620，打开更多图层菜单，向下滚动至栅格化，取消。再次打开并确认，撤销，按自定义的 F6，撤销、重做、保存，再启动并重开。
+- Linux x64 与 Windows x64 便携包（Wine64）软件渲染各取 11 帧。固定区域 [90, 642) × [160, 508) 除确认框覆盖帧外均无跨端像素差异。确认框的文字和高度有差异，含遮罩及阴影的取样区相差 13,014 像素。各端两次撤销和取消都恢复初始画面，按键、重做、保存和重开均与菜单确认结果相同。
+- 两份 ORA 中滤镜节点已移除，颜料层选中，锁定的白底像素未变。与输入相比，颜料层有 111,010 个像素的透明度发生变化。单独编译主分支高斯模糊的水平和垂直内核，按半径 9 各执行三次，循环改为串行。解码两份颜料层后均与计算结果逐字节相同。
+- 实时滤镜模糊合成图，栅格化先模糊透明图层再叠加白底。分次取整造成两者有 137,480 个原尺寸像素不同，单通道最大差值为 6，缩放后的窗口取样区相差 21,104 像素。按这两种顺序独立计算，分别与输入和输出 ORA 的合成图逐像素一致。该例不能代表全部滤镜或 Android 真机渲染。
+- Linux 四模块 1,459 项、Wine64 桌面 668 项、Android 共享宿主 490 项通过。应用单测通过 2,974 项、跳过 33 项。Debug 打包、两端各 109 项桌面 JNI 与动态依赖、Android JNI 与依赖、架构及 i18n 检查通过。暂缓 lint，未验证原生 Windows 和 Android 真机。
