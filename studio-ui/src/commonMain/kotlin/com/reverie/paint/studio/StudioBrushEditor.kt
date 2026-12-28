@@ -67,6 +67,26 @@ fun StudioBrushWorkbench(
     scratchpad: (@Composable (Boolean, Modifier) -> Unit)? = null,
     scratchpadVisible: Boolean = true,
     toggleScratchpad: (() -> Unit)? = null,
+    registerBack: ((() -> Unit)?) -> Unit = {},
+) {
+    val overlays = remember { mutableListOf<() -> Unit>() }
+    val back by rememberUpdatedState(onBack)
+    val bind by rememberUpdatedState(registerBack)
+    DisposableEffect(Unit) {
+        bind { (overlays.lastOrNull() ?: back).invoke() }
+        onDispose { bind(null) }
+    }
+    CompositionLocalProvider(LocalPageDismiss provides overlays) {
+        BrushWorkbenchContent(state, onBack, scratchpad, scratchpadVisible, toggleScratchpad)
+    }
+}
+
+@Composable
+private fun BrushWorkbenchContent(
+    state: StudioState, onBack: () -> Unit,
+    scratchpad: (@Composable (Boolean, Modifier) -> Unit)?,
+    scratchpadVisible: Boolean,
+    toggleScratchpad: (() -> Unit)?,
 ) {
     val initial = remember(state.smudgeActive, state.activePreset?.filename, state.tip, state.stamps.selectedId) {
         BrushWorkbenchSnapshot(state)

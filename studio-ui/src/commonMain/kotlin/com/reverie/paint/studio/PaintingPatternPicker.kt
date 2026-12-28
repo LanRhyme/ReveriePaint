@@ -202,6 +202,7 @@ fun PaintingPatternPicker(
     feedback: @Composable BoxScope.() -> Unit = {},
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
+    DismissBeforeLeaving(dismiss)
     val colors = RevoTheme.colors
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(

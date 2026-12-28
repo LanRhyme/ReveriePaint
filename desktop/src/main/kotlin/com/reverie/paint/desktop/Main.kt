@@ -15,6 +15,7 @@ import com.reverie.paint.desktop.files.archiveCodec
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
 import org.jetbrains.skiko.GraphicsApi
@@ -134,9 +135,18 @@ fun main(args: Array<String>) {
             }
             val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
             val outerText = LocalTextStyle.current
-            if (paintingSurface && canvasRedraw != null) DisposableEffect(window, canvasRedraw) {
-                canvasRedraw.attach(window)
-                onDispose { canvasRedraw.close() }
+            if (paintingSurface && canvasRedraw != null) {
+                DisposableEffect(window, canvasRedraw) {
+                    canvasRedraw.attach(window)
+                    onDispose { canvasRedraw.close() }
+                }
+                // A dialog consumes Enter/Esc before controller shortcuts. With a stationary
+                // pointer the software surface may never present the final fade-out frame.
+                LaunchedEffect(window, canvasRedraw) {
+                    snapshotFlow { state.editingText }.drop(1).collect { editing ->
+                        if (!editing) canvasRedraw.shortcutHandled()
+                    }
+                }
             }
             StudioTheme(state) {
                 DesktopCanvasStage(controller, background = { returning, covered, grid ->
@@ -156,7 +166,7 @@ fun main(args: Array<String>) {
                             controller.settingsOverCanvas -> DesktopSettings(
                                 controller, initialPage = controller.settingsStart,
                             ) { controller.settingsOverCanvas = false }
-                            controller.brushStudio -> DesktopBrushWorkbench(session, controller::leaveBrushStudio)
+                            controller.brushStudio -> DesktopBrushWorkbench(controller)
                             else -> {
                                 val extract = stringResource(Res.string.palettes_extract)
                                 val palettes = remember(controller, extract) {

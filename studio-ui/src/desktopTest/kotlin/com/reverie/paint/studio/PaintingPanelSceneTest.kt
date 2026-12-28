@@ -1862,6 +1862,47 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun workbenchBackDismissesTextureMaskTipAndRevertBeforeLeaving() {
+        val state = StudioState()
+        var exits = 0
+        var back: (() -> Unit)? = null
+        Panel(860, 1200) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioBrushWorkbench(state, onBack = { exits++ }, registerBack = { back = it })
+            }
+        }.use { panel ->
+            fun dismiss(label: StringResource) {
+                panel.settleDialog()
+                val value = runBlocking { getString(label) }
+                fun control() = panel.findControl {
+                    it.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true ||
+                        it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == value } == true
+                }
+                assertNotNull(control(), value)
+                assertNotNull(back).invoke()
+                panel.settleDialog()
+                assertNull(control(), value)
+                assertEquals(0, exits)
+            }
+            panel.click(Res.string.brush_studio_tab_texture)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_tex_enable)
+            dismiss(Res.string.common_close)
+            assertEquals(RasterSurface(), state.rasterSurface)
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_masking_enable)
+            panel.click(Res.string.brush_studio_masking_tip_choose)
+            dismiss(Res.string.common_close)
+            panel.click(Res.string.brush_studio_revert_changes)
+            dismiss(Res.string.brush_studio_revert_confirm)
+            assertEquals(RasterSurface(masking = true), state.rasterSurface)
+            assertNotNull(back).invoke()
+            assertEquals(1, exits)
+        }
+        assertNull(back)
+    }
+
     @Test fun rasterTextureRequiresAnImageAndRetainsItsSettingsWhileDisabled() {
         val pattern = "rp_p_${"a".repeat(64)}.png"
         val state = StudioState()

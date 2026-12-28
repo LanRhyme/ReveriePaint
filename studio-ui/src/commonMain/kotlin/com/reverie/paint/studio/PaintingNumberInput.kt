@@ -107,6 +107,7 @@ internal fun PaintingNumberDialog(
     dismiss: () -> Unit,
     commit: (Double) -> Unit,
 ) {
+    DismissBeforeLeaving(dismiss)
     RevoDialogSurface(onDismissRequest = dismiss, maxWidth = 240.dp) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(

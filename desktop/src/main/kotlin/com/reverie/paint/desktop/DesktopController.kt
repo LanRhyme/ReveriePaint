@@ -115,6 +115,7 @@ internal class DesktopController(
         private set
     var settingsOverCanvas by mutableStateOf(false)
     var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
+    var brushStudioBack: (() -> Unit)? = null
     var creationBack: (() -> Unit)? = null
     var dashboardBack: (() -> Unit)? = null
     var requestCanvasReturn: (() -> Unit)? = null
@@ -198,6 +199,7 @@ internal class DesktopController(
     }
 
     fun leaveBrushStudio() {
+        brushStudioBack = null
         brushAutosave.leave()
         brushStudio = false
     }
@@ -213,7 +215,7 @@ internal class DesktopController(
         if (blocked || setupRequired) return false
         if (brushStudio) {
             if (event.key != Key.Escape || event.type != KeyEventType.KeyDown || state.editingText) return false
-            leaveBrushStudio()
+            brushStudioBack?.invoke() ?: leaveBrushStudio()
             return true
         }
         if (!painting || settingsOverCanvas) {

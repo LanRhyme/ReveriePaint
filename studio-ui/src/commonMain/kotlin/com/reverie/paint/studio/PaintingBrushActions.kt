@@ -33,6 +33,7 @@ fun PaintingBrushRevertButton(enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun PaintingBrushRevertDialog(running: Boolean, dismiss: () -> Unit, revert: () -> Unit) {
+    DismissBeforeLeaving { if (!running) dismiss() }
     RevoConfirmDialog(
         title = stringResource(Res.string.brush_studio_revert_changes),
         message = stringResource(Res.string.brush_studio_revert_confirm),

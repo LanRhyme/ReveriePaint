@@ -41,7 +41,8 @@ internal fun BrushTip.nativeBrush() = when (this) {
 }
 
 @Composable
-internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
+internal fun DesktopBrushWorkbench(controller: DesktopController) {
+    val session = controller.session
     val state = session.state
     var ink by remember { mutableStateOf(state.color) }
     var visible by remember { mutableStateOf(true) }
@@ -119,8 +120,9 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
         }
     }
     StudioBrushWorkbench(
-        state, back, preview,
+        state, controller::leaveBrushStudio, preview,
         scratchpadVisible = visible, toggleScratchpad = { visible = !visible },
+        registerBack = { controller.brushStudioBack = it },
     )
 }
 
