@@ -1,0 +1,5 @@
+<resources>
+    <string name="layer_default_selection">选区 %1$d</string>
+    <string name="toast_selection_empty_pixels">选区里什么都没有喵</string>
+    <string name="toast_transform_copy_overlaps">副本和原件叠在一起了，拖一下就能看到分身喵</string>
+</resources>

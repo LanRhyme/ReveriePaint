@@ -1,0 +1,5 @@
+<resources>
+    <string name="layer_default_selection">Selection %1$d</string>
+    <string name="toast_selection_empty_pixels">No pixels within selection</string>
+    <string name="toast_transform_copy_overlaps">Copy overlaps the original — drag it to see the duplicated content</string>
+</resources>

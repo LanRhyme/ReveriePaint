@@ -681,7 +681,6 @@
     <string name="layer_default_filter">Filter Layer</string>
     <string name="layer_default_filter_indexed">Filter Layer %d</string>
     <string name="layer_default_stamp">Stamp Visible Layers</string>
-    <string name="layer_default_selection">Selection %d</string>
 
     <!-- Project Action Toasts -->
     <string name="toast_project_autosaved">Artwork autosaved</string>
@@ -809,7 +808,6 @@
     <string name="setting_speed_pressure_influence_desc">Adjust the intensity of stroke speed variation on pressure</string>
     <string name="setting_speed_pressure_finger_only_title">Only for Finger/Capacitive Pens</string>
     <string name="setting_speed_pressure_finger_only_desc">Automatically preserves hardware pressure when a pressure-sensitive stylus is used</string>
-    <string name="toast_selection_empty_pixels">No pixels within selection</string>
     <string name="toast_selection_from_layer_success">Selection created from layer</string>
     <string name="toast_selection_layer_empty">Current layer has no pixel content</string>
     <string name="toast_selection_points_min">Selection requires at least 3 points</string>
@@ -1781,7 +1779,6 @@
     <string name="toast_transform_blocks_undo">Finish or cancel the transform first</string>
     <string name="toast_transform_cancelled">Transform cancelled</string>
     <string name="toast_transform_nothing_applied">Nothing to transform — the selection has no pixels</string>
-    <string name="toast_transform_copy_overlaps">Copy overlaps the original — drag it to see the duplicated content</string>
     <string name="canvas_toast_group_empty">Layer group is empty, cannot transform</string>
     <string name="quick_shape_title">Quick Shape: %s</string>
 

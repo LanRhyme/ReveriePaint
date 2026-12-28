@@ -21,6 +21,22 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class PaintingSavedSelectionsSceneTest {
+    @Test fun selectionLayerNamesUseTheInsertedIndexAndNotTheAndroidFormatToken() = runBlocking {
+        val name = getString(Res.string.layer_default_selection, 17)
+        assertTrue("17" in name)
+        assertFalse('%' in name)
+    }
+
+    @Test fun selectionMessagesUseTheSharedCanvasNotice() {
+        val actions = StudioActions()
+        actions.emptySelection()
+        assertEquals(Res.string.toast_selection_empty_pixels, actions.message)
+        assertEquals(Res.drawable.ic_lasso, actions.icon)
+        actions.copyOverlaps()
+        assertEquals(Res.string.toast_transform_copy_overlaps, actions.message)
+        assertEquals(Res.drawable.ic_copy, actions.icon)
+    }
+
     private class Panel(width: Int = 540) : AutoCloseable {
         var items by mutableStateOf<List<PaintingSavedSelection>>(emptyList())
         var hasSelection by mutableStateOf(false)

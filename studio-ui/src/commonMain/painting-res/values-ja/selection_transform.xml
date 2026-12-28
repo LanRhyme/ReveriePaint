@@ -1,0 +1,5 @@
+<resources>
+    <string name="layer_default_selection">選択範囲 %1$d</string>
+    <string name="toast_selection_empty_pixels">選択範囲内にピクセルがありません</string>
+    <string name="toast_transform_copy_overlaps">複製が元の画像と重なっています、ドラッグすると複製された内容を確認できます</string>
+</resources>

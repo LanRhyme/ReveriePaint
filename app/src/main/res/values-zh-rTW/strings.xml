@@ -455,7 +455,6 @@
     <string name="layer_default_filter">濾鏡圖層</string>
     <string name="layer_default_filter_indexed">濾鏡圖層 %d</string>
     <string name="layer_default_stamp">蓋印可見圖層</string>
-    <string name="layer_default_selection">選區 %d</string>
 
     <!-- Project Action Toasts -->
     <string name="toast_project_autosaved">作品已自動儲存</string>
@@ -509,7 +508,6 @@
     <!-- Tool Action Toasts -->
     <string name="toast_undo">撤銷</string>
     <string name="toast_redo">恢復</string>
-    <string name="toast_selection_empty_pixels">選區範圍內無畫素</string>
     <string name="toast_selection_from_layer_success">已根據圖層內容建立選區</string>
     <string name="toast_selection_layer_empty">當前圖層無有效畫素內容</string>
     <string name="toast_selection_points_min">選區至少需要3個點</string>
@@ -3182,7 +3180,6 @@
     <string name="toast_transform_blocks_undo">變換進行中, 請先確認或取消變換</string>
     <string name="toast_transform_cancelled">已取消變形</string>
     <string name="toast_transform_nothing_applied">選區裡沒有內容，這次變換沒有產生任何改動</string>
-    <string name="toast_transform_copy_overlaps">副本與原件重合了，拖動一下就能看到複製出來的那份</string>
     <string name="brush_locate_current_preset">定位當前筆刷所在分組</string>
     <string name="brush_located_toast">已定位至分組: %s</string>
     <string name="brush_import_too_large">畫筆包太大 (超過 64MB), 請先在電腦上拆分後再匯入</string>

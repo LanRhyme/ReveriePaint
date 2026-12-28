@@ -30,6 +30,10 @@ class StudioActions {
         revision++
     }
 
+    fun emptySelection() = show(Res.string.toast_selection_empty_pixels, Res.drawable.ic_lasso)
+
+    fun copyOverlaps() = show(Res.string.toast_transform_copy_overlaps, Res.drawable.ic_copy)
+
     fun noRecentFilter() = show(Res.string.shortcut_no_recent, Res.drawable.ic_image_adjust)
 
     fun viewFlip(horizontal: Boolean, active: Boolean) {

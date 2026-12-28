@@ -1,0 +1,5 @@
+<resources>
+    <string name="layer_default_selection">選區 %1$d</string>
+    <string name="toast_selection_empty_pixels">選區範圍內無畫素</string>
+    <string name="toast_transform_copy_overlaps">副本與原件重合了，拖動一下就能看到複製出來的那份</string>
+</resources>

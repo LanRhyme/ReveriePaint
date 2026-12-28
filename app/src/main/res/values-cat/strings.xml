@@ -466,7 +466,6 @@
     <string name="layer_default_filter">滤镜图层</string>
     <string name="layer_default_filter_indexed">滤镜图层 %d</string>
     <string name="layer_default_stamp">盖印可见图层</string>
-    <string name="layer_default_selection">选区 %d</string>
 
     <!-- Project Action Toasts -->
     <string name="toast_project_autosaved">作品已经悄悄藏好啦喵 (＾ω＾)</string>
@@ -544,7 +543,6 @@
     <string name="telemetry_notice_disable">别上报了</string>
     <string name="toast_undo">倒退了一爪喵</string>
     <string name="toast_redo">又抓回一爪喵</string>
-    <string name="toast_selection_empty_pixels">选区里什么都没有喵</string>
     <string name="toast_selection_from_layer_success">照图层内容圈好选区啦喵~</string>
     <string name="toast_selection_layer_empty">这层还没画东西喵</string>
     <string name="toast_selection_points_min">选区至少要 3 个点</string>
@@ -1209,7 +1207,6 @@
     <string name="toast_layer_delete_locked">图层锁着呢，先解锁才能拍飞喵 (´･ω･`)</string>
     <string name="toast_layer_delete_stale">图层列表刚更新过，再来一次喵~</string>
     <string name="toast_transform_nothing_applied">选区里空空的，这次变换什么也没改喵</string>
-    <string name="toast_transform_copy_overlaps">副本和原件叠在一起了，拖一下就能看到分身喵</string>
     <string name="canvas_toast_group_empty">图层组是空的，没法变换喵~ (´･ω･`)</string>
     <string name="quick_shape_title">速创形状: %s</string>
 

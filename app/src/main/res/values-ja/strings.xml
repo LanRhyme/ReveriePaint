@@ -455,7 +455,6 @@
     <string name="layer_default_filter">フィルタレイヤー</string>
     <string name="layer_default_filter_indexed">フィルターレイヤー %d</string>
     <string name="layer_default_stamp">表示レイヤーのコピーを結合</string>
-    <string name="layer_default_selection">選択範囲 %d</string>
 
     <!-- Project Action Toasts -->
     <string name="toast_project_autosaved">作品を自動保存しました</string>
@@ -509,7 +508,6 @@
     <!-- Tool Action Toasts -->
     <string name="toast_undo">元に戻す</string>
     <string name="toast_redo">やり直す</string>
-    <string name="toast_selection_empty_pixels">選択範囲内にピクセルがありません</string>
     <string name="toast_selection_from_layer_success">レイヤーから選択範囲を作成しました</string>
     <string name="toast_selection_layer_empty">現在のレイヤーに描画内容がありません</string>
     <string name="toast_selection_points_min">選択範囲には3つ以上のポイントが必要です</string>
@@ -3187,7 +3185,6 @@
     <string name="toast_transform_blocks_undo">変形処理中です、先に変形を確定またはキャンセルしてください</string>
     <string name="toast_transform_cancelled">変形をキャンセルしました</string>
     <string name="toast_transform_nothing_applied">選択範囲内に描画内容がないため、変形は適用されませんでした</string>
-    <string name="toast_transform_copy_overlaps">複製が元の画像と重なっています、ドラッグすると複製された内容を確認できます</string>
     <string name="brush_locate_current_preset">現在のブラシが属するグループを表示</string>
     <string name="brush_located_toast">グループ「%s」を表示しました</string>
     <string name="brush_import_too_large">ブラシパックのサイズが大きすぎます (64MB超)、PC等で分割してからインポートしてください</string>

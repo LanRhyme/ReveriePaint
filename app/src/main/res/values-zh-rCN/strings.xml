@@ -671,7 +671,6 @@
     <string name="layer_default_filter">滤镜图层</string>
     <string name="layer_default_filter_indexed">滤镜图层 %d</string>
     <string name="layer_default_stamp">盖印可见图层</string>
-    <string name="layer_default_selection">选区 %d</string>
 
     <!-- Project Action Toasts -->
     <string name="toast_project_autosaved">作品已自动保存</string>
@@ -798,7 +797,6 @@
     <string name="setting_speed_pressure_influence_desc">调节运笔速度对笔画粗细压感的强弱影响</string>
     <string name="setting_speed_pressure_finger_only_title">仅对手指/无压感笔生效</string>
     <string name="setting_speed_pressure_finger_only_desc">接入具备真实硬件压感的手写笔时，自动使用真实硬件压感</string>
-    <string name="toast_selection_empty_pixels">选区范围内无像素</string>
     <string name="toast_selection_from_layer_success">已根据图层内容创建选区</string>
     <string name="toast_selection_layer_empty">当前图层无有效像素内容</string>
     <string name="toast_selection_points_min">选区至少需要3个点</string>
@@ -1756,7 +1754,6 @@
     <string name="toast_transform_blocks_undo">变换进行中, 请先确认或取消变换</string>
     <string name="toast_transform_cancelled">已取消变换</string>
     <string name="toast_transform_nothing_applied">选区里没有内容，这次变换没有产生任何改动</string>
-    <string name="toast_transform_copy_overlaps">副本与原件重合了，拖动一下就能看到复制出来的那份</string>
     <string name="canvas_toast_group_empty">图层组为空，无法进行变换</string>
     <string name="quick_shape_title">驻笔成形: %s</string>
 
