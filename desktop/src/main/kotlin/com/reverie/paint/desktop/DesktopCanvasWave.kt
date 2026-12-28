@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toIntSize
 import com.reverie.paint.model.DistortionWavePalette
 import com.reverie.paint.model.DistortionWaveStyle
-import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.WaveFront
 import com.reverie.paint.model.WaveParticle
@@ -44,7 +43,7 @@ import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoWaveReveal
 
 internal fun StudioState.canvasWaveEnabled() = appearance.canvasOpenWaveEnabled &&
-    appearance.speed != UiAnimationSpeed.OFF && renderScheduleMode != RenderScheduleMode.POWER_SAVER
+    appearance.speed != UiAnimationSpeed.OFF
 
 internal fun Rect.inViewport(size: IntSize): Boolean = isFinite && !isEmpty &&
     left >= -24f && top >= -24f && right <= size.width + 24f && bottom <= size.height + 24f

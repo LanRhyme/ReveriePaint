@@ -29,7 +29,7 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
 class DesktopCanvasWaveTest {
-    @Test fun animationAndPowerSettingsGateTheEffectWithoutChangingThePreference() {
+    @Test fun animationAndWavePreferencesApplyIndependentlyOfStrokeScheduling() {
         val state = StudioState()
         assertTrue(state.canvasWaveEnabled())
         state.renderScheduleMode = RenderScheduleMode.BALANCED
@@ -37,7 +37,9 @@ class DesktopCanvasWaveTest {
         state.appearance.speed = UiAnimationSpeed.FAST
         assertTrue(state.canvasWaveEnabled())
         state.renderScheduleMode = RenderScheduleMode.POWER_SAVER
-        assertFalse(state.canvasWaveEnabled())
+        assertTrue(state.canvasWaveEnabled())
+        state.appearance.speed = UiAnimationSpeed.NORMAL
+        assertTrue(state.canvasWaveEnabled())
         state.renderScheduleMode = RenderScheduleMode.PERFORMANCE
         state.appearance.speed = UiAnimationSpeed.OFF
         assertFalse(state.canvasWaveEnabled())
@@ -181,10 +183,13 @@ class DesktopCanvasWaveTest {
             val creation = frame()
             assertTrue(creation.first == 0 && creation.second > 20, creation.toString())
             state.renderScheduleMode = RenderScheduleMode.POWER_SAVER
+            assertTrue(frame().second > 20)
+            state.appearance.canvasOpenWaveEnabled = false
             assertEquals(dark, frame())
             click()
             assertEquals(1, clicks)
             state.appearance.speed = UiAnimationSpeed.OFF
+            state.appearance.canvasOpenWaveEnabled = true
             state.renderScheduleMode = RenderScheduleMode.BALANCED
             assertEquals(dark, frame())
             pending = null
