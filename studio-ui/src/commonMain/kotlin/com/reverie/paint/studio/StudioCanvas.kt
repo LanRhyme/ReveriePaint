@@ -402,28 +402,24 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     else event.changes.firstOrNull { it.id == pointer }
                     if (change == null) continue
                     val point = change.position
-                    if (!point.isFinite) {
+                    if (!point.isFinite || change.isConsumed || state.busy) {
                         viewport.shortcutZoom.leave()
-                        cancelDraw()
-                        if (gesture != Gesture.None) state.keyboard.cancel()
-                        gesture = Gesture.None
-                        cursor.clear()
-                        continue
-                    }
-                    if (change.isConsumed || state.busy) {
-                        viewport.shortcutZoom.leave()
+                        state.keyboard.drag.pointer = Offset.Unspecified
                         cursor.clear()
                         cancelDraw()
                         if (gesture != Gesture.None) state.keyboard.cancel()
                         gesture = Gesture.None
                         continue
                     }
-                    cursor.position = if (event.type == PointerEventType.Exit) Offset.Unspecified else point
+                    // Captured moves and releases can follow Exit. Keep their raw samples for the stroke only.
+                    val outside = event.type == PointerEventType.Exit ||
+                        point.x < 0f || point.y < 0f || point.x >= size.width || point.y >= size.height
+                    cursor.position = if (outside) Offset.Unspecified else point
                     state.keyboard.drag.pointer = cursor.position
                     cursor.eraser = change.type == PointerType.Eraser
                     // Keep the raw canvas position independent of the brush cursor and picker offsets.
                     when {
-                        event.type == PointerEventType.Exit -> viewport.shortcutZoom.leave()
+                        outside -> viewport.shortcutZoom.leave()
                         !change.pressed && change.type == PointerType.Mouse ->
                             state.keyboard.zoomPoint(point.x, point.y)
                         !change.pressed && (change.type == PointerType.Stylus || change.type == PointerType.Eraser) ->

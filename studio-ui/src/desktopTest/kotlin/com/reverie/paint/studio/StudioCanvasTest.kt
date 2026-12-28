@@ -3,11 +3,13 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
@@ -18,6 +20,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.DragAction
@@ -723,6 +726,122 @@ class StudioCanvasTest {
             assertEquals(Offset(450f, 366f), state.sampling.samplePoint)
             click(PointerButton.Secondary)
             assertEquals(Offset(450f, 414f), state.sampling.samplePoint)
+        }
+    }
+
+    @Test fun exitClearsTheBrushRingAndAnchorsAfterHoverOrLiftUntilTheMouseReturns() {
+        state.tool = StudioTool.Brush
+        state.diameter = 40f
+        state.appearance.cursor = CursorPreferences(brushMode = 2, style = 0)
+        state.sampling.longPressEnabled = false
+        // The right 120 px belong to a panel outside the canvas but inside the host window.
+        ImageComposeScene(1020, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) }, Modifier.padding(end = 120.dp))
+        }.withScene { scene ->
+            scene.render(0L).close()
+            Snapshot.sendApplyNotifications()
+            scene.render(8_000_000L).close()
+            var time = 8_000_000L
+            fun ringAt(point: Offset): Boolean {
+                // Hover-only mode changes the pointer icon at contact boundaries. Let recomposition settle.
+                repeat(2) {
+                    Snapshot.sendApplyNotifications()
+                    time += 16_000_000L
+                    scene.render(time).close()
+                }
+                Snapshot.sendApplyNotifications()
+                time += 16_000_000L
+                return scene.render(time).use { frame ->
+                    val pixels = frame.toComposeImageBitmap().toPixelMap()
+                    val x = point.x.toInt()
+                    val y = point.y.toInt()
+                    (y - 24..y + 24).any { row -> (x - 24..x + 24).any { col -> pixels[col, row] != Color.White } }
+                }
+            }
+            val first = Offset(320f, 350f)
+            scene.sendPointerEvent(PointerEventType.Move, first, type = PointerType.Mouse)
+            assertTrue(ringAt(first))
+            // Some hosts report the last inside coordinate when the pointer leaves the entire window.
+            scene.sendPointerEvent(PointerEventType.Exit, first, type = PointerType.Mouse)
+            assertFalse(ringAt(first))
+            assertEquals(Offset.Unspecified, state.keyboard.drag.pointer)
+            assertTrue(points.isEmpty())
+
+            val next = Offset(550f, 350f)
+            scene.sendPointerEvent(PointerEventType.Move, next, type = PointerType.Mouse)
+            assertTrue(ringAt(next))
+            assertFalse(ringAt(first))
+            scene.primaryMouse(PointerEventType.Press, 100f)
+            assertFalse(ringAt(next))
+            scene.primaryMouse(PointerEventType.Release, 100f)
+            assertTrue(ended)
+            assertTrue(ringAt(next), "Hover did not resume after mouse release at ${state.keyboard.drag.pointer}")
+            scene.sendPointerEvent(PointerEventType.Exit, next, type = PointerType.Mouse)
+            assertFalse(ringAt(next))
+            assertEquals(Offset.Unspecified, state.keyboard.drag.pointer)
+
+            // Replaying the busy and document updates of an undo must not resurrect a hover.
+            state.busy = true
+            assertFalse(ringAt(next))
+            state.document = state.document.copy(canRedo = true)
+            state.busy = false
+            assertFalse(ringAt(next))
+            checkKeyboardZoom(Key.Equals, Offset(450f, 350f), 1.2f)
+            assertFalse(ringAt(next))
+            scene.sendPointerEvent(PointerEventType.Move, first, type = PointerType.Mouse)
+            assertTrue(ringAt(first))
+            checkKeyboardZoom(Key.Minus, first, 1f)
+            state.busy = true
+            scene.sendPointerEvent(PointerEventType.Exit, first, type = PointerType.Mouse)
+            state.busy = false
+            assertEquals(Offset.Unspecified, state.keyboard.drag.pointer)
+            scene.sendPointerEvent(PointerEventType.Move, first, type = PointerType.Mouse)
+            assertTrue(ringAt(first))
+            scene.sendPointerEvent(PointerEventType.Move, Offset(965f, 350f), type = PointerType.Mouse)
+            assertFalse(ringAt(first))
+            assertEquals(Offset.Unspecified, state.keyboard.drag.pointer)
+            checkKeyboardZoom(Key.Equals, Offset(450f, 350f), 1.2f)
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun draggingOutsideKeepsTheOriginalStrokeUntilReleaseInsideOrOutside() {
+        fun send(type: KeyEventType) = studioKey(state, KeyEvent(Key.Q, type), false, { fail() }, { fail() })
+        state.tool = StudioTool.Brush
+        state.sampling.longPressEnabled = false
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            Snapshot.sendApplyNotifications()
+            scene.render(8_000_000L).close()
+            fun inDocument(dx: Float): Offset {
+                val out = FloatArray(2)
+                state.viewport.screenToDoc(450f + dx, 350f, out)
+                return Offset(out[0], out[1])
+            }
+            for (release in listOf(510f, 110f)) {
+                points.clear()
+                ended = false
+                scene.primaryMouse(PointerEventType.Press)
+                scene.primaryMouse(PointerEventType.Move, 490f)
+                assertTrue(state.keyboard.contact)
+                assertFalse(ended)
+                assertEquals(inDocument(0f), points.first())
+                assertEquals(inDocument(490f), points.last())
+                if (release < 450f) scene.primaryMouse(PointerEventType.Move, 125f)
+                scene.primaryMouse(PointerEventType.Release, release)
+                assertEquals(inDocument(release), points.last())
+                assertTrue(ended)
+                assertFalse(state.keyboard.contact)
+                assertTrue(send(KeyEventType.KeyDown))
+                val anchor = assertNotNull(state.windows.temporaryColor)
+                val inside = release < 450f
+                assertEquals(if (inside) 450f + release else null, anchor.xPx)
+                assertEquals(if (inside) 350f else null, anchor.yPx)
+                assertTrue(send(KeyEventType.KeyUp))
+                val pivot = if (inside) Offset(450f + release, 350f) else Offset(450f, 350f)
+                checkKeyboardZoom(Key.Equals, pivot, 1.2f)
+                checkKeyboardZoom(Key.Minus, pivot, 1f)
+            }
         }
     }
 
